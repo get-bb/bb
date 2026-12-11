@@ -7736,6 +7736,130 @@ describe("acp bridge: live session state", () => {
     ]);
   });
 
+  it("does not re-emit unchanged commands or session options across thread/resume", async () => {
+    const envVars = {
+      FAKE_ACP_LOAD_SESSION: "1",
+      FAKE_ACP_SESSION_OPTIONS: "1",
+    };
+    const first = await startThread({ envVars });
+    await completeTurnWith(
+      first.providerThreadId,
+      "advertise-commands",
+      executionOptions({}),
+    );
+    expect(threadStates("bb/provider-commands")).toHaveLength(1);
+    expect(threadStates("bb/session-options")).toHaveLength(1);
+
+    await stopThread(first.providerThreadId);
+    const resumeId = sendRequest("thread/resume", {
+      threadId: first.bbThreadId,
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: { acpLaunchSpec: acpLaunchSpec({ envVars }) },
+      }),
+      providerThreadId: first.providerThreadId,
+    });
+    expect((await waitForResponse(resumeId)).error).toBeUndefined();
+    await completeTurnWith(
+      first.providerThreadId,
+      "advertise-commands",
+      executionOptions({}),
+    );
+
+    expect(threadStates("bb/provider-commands")).toHaveLength(1);
+    expect(threadStates("bb/session-options")).toHaveLength(1);
+  });
+
+  it("re-emits changed session options on thread/resume and evicts cached state on thread/discard and fresh thread/start", async () => {
+    const envVars = {
+      FAKE_ACP_LOAD_SESSION: "1",
+      FAKE_ACP_SESSION_OPTIONS: "1",
+    };
+    const first = await startThread({ envVars });
+    await completeTurnWith(first.providerThreadId, "advertise-commands", {
+      ...executionOptions({}),
+      sessionOptions: { approach: "plan" },
+    });
+    expect(threadStates("bb/provider-commands")).toHaveLength(1);
+    expect(threadStates("bb/session-options")).toHaveLength(2);
+
+    await stopThread(first.providerThreadId);
+    const resumeId = sendRequest("thread/resume", {
+      threadId: first.bbThreadId,
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: { acpLaunchSpec: acpLaunchSpec({ envVars }) },
+      }),
+      providerThreadId: first.providerThreadId,
+    });
+    expect((await waitForResponse(resumeId)).error).toBeUndefined();
+    expect(threadStates("bb/session-options")).toHaveLength(3);
+    expect(threadStates("bb/provider-commands")).toHaveLength(1);
+
+    const discardId = sendRequest("thread/discard", {
+      threadId: first.bbThreadId,
+      providerThreadId: first.providerThreadId,
+    });
+    expect((await waitForResponse(discardId)).error).toBeUndefined();
+
+    const startWithThreadId = async (threadId: string): Promise<string> => {
+      const startId = sendRequest("thread/start", {
+        threadId,
+        cwd: workspaceDir,
+        instructionMode: "append",
+        options: executionOptions({
+          providerOptions: { acpLaunchSpec: acpLaunchSpec({ envVars }) },
+        }),
+      });
+      const response = await waitForResponse(startId);
+      expect(response.error).toBeUndefined();
+      return (response.result as { providerThreadId: string }).providerThreadId;
+    };
+
+    const restartedProviderThreadId = await startWithThreadId(first.bbThreadId);
+    await completeTurnWith(
+      restartedProviderThreadId,
+      "advertise-commands",
+      executionOptions({}),
+    );
+    expect(threadStates("bb/provider-commands")).toHaveLength(2);
+    expect(threadStates("bb/session-options")).toHaveLength(4);
+
+    const freshProviderThreadId = await startWithThreadId(first.bbThreadId);
+    await completeTurnWith(
+      freshProviderThreadId,
+      "advertise-commands",
+      executionOptions({}),
+    );
+    expect(threadStates("bb/provider-commands")).toHaveLength(3);
+    expect(threadStates("bb/session-options")).toHaveLength(5);
+  });
+
+  it("does not re-emit unchanged commands or session options across an internal session rebuild", async () => {
+    const envVars = {
+      FAKE_ACP_LOAD_SESSION: "1",
+      FAKE_ACP_SESSION_OPTIONS: "1",
+    };
+    const first = await startThread({ envVars, permissionMode: "full" });
+    await completeTurnWith(
+      first.providerThreadId,
+      "advertise-commands",
+      executionOptions({ permissionMode: "full" }),
+    );
+    expect(threadStates("bb/provider-commands")).toHaveLength(1);
+    expect(threadStates("bb/session-options")).toHaveLength(1);
+
+    await completeTurnWith(
+      first.providerThreadId,
+      "advertise-commands",
+      executionOptions({ permissionMode: "accept-edits" }),
+    );
+    expect(threadStates("bb/provider-commands")).toHaveLength(1);
+    expect(threadStates("bb/session-options")).toHaveLength(1);
+  });
+
   function setConfigRequests(requestLog: string): unknown[] {
     return loggedAcpRequests(requestLog)
       .filter((request) => request.method === "session/set_config_option")

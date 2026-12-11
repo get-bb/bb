@@ -247,6 +247,7 @@ interface AcpThreadSession {
   agentTurnQuietTimer: ReturnType<typeof setTimeout> | undefined;
   agentUpdateCount: number;
   publishedThreadState: Map<string, string>;
+  observedThreadStateKinds: Set<ExtensionKind>;
   capabilities: AcpAgentCapabilities | undefined;
   supportsImageInput: boolean;
   supportsLoadSession: boolean;
@@ -292,6 +293,8 @@ type AcpDeferredStartEmitter = (
 ) => void;
 
 const sessionsByBbThreadId = new Map<string, AcpThreadSession>();
+const publishedThreadStateByBbThreadId = new Map<string, Map<string, string>>();
+const MAX_PUBLISHED_THREAD_STATE_CACHE_ENTRIES = 500;
 const agentConnections = new Set<AcpAgentConnection>();
 let shuttingDown = false;
 
@@ -2665,6 +2668,10 @@ async function startAgentSession(
   const params = request.params;
   const bbThreadId = params.threadId;
 
+  if (request.kind === "start") {
+    publishedThreadStateByBbThreadId.delete(bbThreadId);
+  }
+
   const existing = sessionsByBbThreadId.get(bbThreadId);
   if (existing) {
     await stopSession(existing);
@@ -2780,7 +2787,11 @@ async function startAgentSession(
     agentTurnQuietTimer: undefined,
     agentUpdateCount: 0,
     turnOutputCount: 0,
-    publishedThreadState: new Map(),
+    publishedThreadState:
+      request.kind === "resume"
+        ? seedPublishedThreadState(bbThreadId)
+        : new Map(),
+    observedThreadStateKinds: new Set(),
     capabilities: undefined,
     supportsImageInput: false,
     supportsLoadSession: false,
@@ -3244,6 +3255,39 @@ function startsAgentWork(events: readonly AcpSessionEvent[]): boolean {
   );
 }
 
+function seedPublishedThreadState(bbThreadId: string): Map<string, string> {
+  const cached = publishedThreadStateByBbThreadId.get(bbThreadId);
+  if (cached === undefined) {
+    return new Map();
+  }
+  publishedThreadStateByBbThreadId.delete(bbThreadId);
+  publishedThreadStateByBbThreadId.set(bbThreadId, cached);
+  return new Map(cached);
+}
+
+function rememberPublishedThreadState(
+  bbThreadId: string,
+  kind: string,
+  serialized: string,
+): void {
+  const cached =
+    publishedThreadStateByBbThreadId.get(bbThreadId) ??
+    new Map<string, string>();
+  publishedThreadStateByBbThreadId.delete(bbThreadId);
+  cached.set(kind, serialized);
+  publishedThreadStateByBbThreadId.set(bbThreadId, cached);
+  while (
+    publishedThreadStateByBbThreadId.size >
+    MAX_PUBLISHED_THREAD_STATE_CACHE_ENTRIES
+  ) {
+    const oldest = publishedThreadStateByBbThreadId.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    publishedThreadStateByBbThreadId.delete(oldest);
+  }
+}
+
 function publishThreadState(
   session: AcpThreadSession,
   kind: ExtensionKind,
@@ -3253,12 +3297,16 @@ function publishThreadState(
   if (session.providerThreadId === "" || session.stopping) {
     return;
   }
+  if (isEmpty && !session.observedThreadStateKinds.has(kind)) {
+    return;
+  }
   const serialized = JSON.stringify(payload);
   const published = session.publishedThreadState.get(kind);
   if (published === serialized || (published === undefined && isEmpty)) {
     return;
   }
   session.publishedThreadState.set(kind, serialized);
+  rememberPublishedThreadState(session.bbThreadId, kind, serialized);
   sendThreadDeltas(session.bbThreadId, [
     { kind: "extension.state", extensionKind: kind, payload },
   ]);
@@ -3348,11 +3396,17 @@ function publishSessionStateEvents(
   session: AcpThreadSession,
   events: readonly AcpSessionEvent[],
 ): void {
-  if (
-    events.some(
-      (event) => event.type === "commands" || event.type === "configOptions",
-    )
-  ) {
+  let changed = false;
+  for (const event of events) {
+    if (event.type === "commands") {
+      session.observedThreadStateKinds.add(THREAD_PROVIDER_COMMANDS_STATE_KIND);
+      changed = true;
+    } else if (event.type === "configOptions") {
+      session.observedThreadStateKinds.add(THREAD_SESSION_OPTIONS_STATE_KIND);
+      changed = true;
+    }
+  }
+  if (changed) {
     publishSessionSnapshot(session);
   }
 }
@@ -3373,10 +3427,10 @@ function noteAgentResponse(
       if (session.providerThreadId !== "") {
         return;
       }
-      publishSessionStateEvents(
-        session,
-        session.model.applySessionSetup(result),
-      );
+      session.model.applySessionSetup(result);
+      if ("configOptions" in result || "modes" in result) {
+        session.observedThreadStateKinds.add(THREAD_SESSION_OPTIONS_STATE_KIND);
+      }
       return;
     case "session/set_config_option":
     case "session/set_model":
@@ -4813,6 +4867,7 @@ async function handleRequest(
     }
 
     case "thread/discard":
+      publishedThreadStateByBbThreadId.delete(request.params.threadId);
       sendResult(request.id, { ok: true });
       return;
 
