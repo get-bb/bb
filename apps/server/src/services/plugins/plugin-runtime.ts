@@ -2284,6 +2284,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       released: new AbortController(),
       invocations: new Set(),
     };
+    let entry: unknown;
     try {
       const serverEntry = await attempt.prepare(() =>
         resolveServerEntry(row, manifest),
@@ -2336,14 +2337,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         };
       }
       attempt.endPreparation();
-      const entry = mod.default;
-      if (typeof entry !== "function" || contexts.has(row.id)) {
-        return contexts.transition(() => activate(entry));
-      }
-      return activate(entry);
+      entry = mod.default;
     } catch (error) {
       return rejectCandidate(error);
     }
+    if (typeof entry !== "function" || contexts.has(row.id)) {
+      return contexts.transition(() => activate(entry));
+    }
+    return activate(entry);
 
     async function rejectCandidate(error: unknown) {
       for (const rollback of rollbackGenerations.reverse()) rollback();
