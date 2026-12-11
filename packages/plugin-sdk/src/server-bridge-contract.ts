@@ -30,7 +30,11 @@ interface PluginServerBridgeSessionParams {
   instructionMode: InstructionMode;
 }
 
-/** `thread/start` as a function call: the host bridge's params without `cwd`. */
+/**
+ * `thread/start` as a function call: the host bridge's params without `cwd`.
+ * bb also starts a thread again after its context was cleared; the provider
+ * thread it gets then must hold none of the old one's messages.
+ */
 export type PluginServerBridgeThreadStartParams =
   PluginServerBridgeSessionParams;
 

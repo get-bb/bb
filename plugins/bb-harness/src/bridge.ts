@@ -622,6 +622,44 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     }
   }
 
+  async function endConversation(
+    threadId: string,
+  ): Promise<ConversationId | undefined> {
+    const conversation = await server.conversationOf(threadId);
+    if (conversation !== undefined) {
+      await requestThreadStop(conversation.id);
+      await args.jobs?.stopAll(conversation.id).catch((error: unknown) => {
+        args.log(
+          `the background scripts of thread ${threadId} were not stopped`,
+          error,
+        );
+      });
+      await args.idle?.forget(conversation.id).catch(() => undefined);
+    }
+    shownCompactions.delete(threadId);
+    publishedOptions.delete(threadId);
+    const forgotten = await server.forget(threadId);
+    if (forgotten === undefined) {
+      return undefined;
+    }
+    await workOf(threadId);
+    await args.outputs
+      ?.removeConversation(forgotten.conversationId)
+      .catch(() => undefined);
+    return forgotten.conversationId;
+  }
+
+  async function endSpokenConversation(
+    threadId: string,
+  ): Promise<ConversationId | undefined> {
+    const conversation = await server.conversationOf(threadId);
+    if (conversation === undefined) {
+      return undefined;
+    }
+    const { messages } = await conversation.context(PI_CONTEXT);
+    return messages.length === 0 ? undefined : endConversation(threadId);
+  }
+
   async function abortUnfollowedWork(harness: Harness): Promise<void> {
     const inspection = await harness.inspect(PI_CONTEXT);
     const tasks = foregroundTasks(inspection.tasks);
@@ -875,10 +913,16 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
 
   const started: PiBridge = {
     async threadStart(params) {
+      const ended = await endSpokenConversation(params.threadId);
       const conversation = await server.ensureConversation(
         params.threadId,
         settingsFor(params.options).model,
       );
+      if (ended !== undefined) {
+        args.log(
+          `thread ${params.threadId} started a new conversation ${conversation.id}: its conversation ${ended} was stopped and is no longer mapped`,
+        );
+      }
       return { providerThreadId: providerThreadIdFor(conversation.id) };
     },
 
@@ -1031,29 +1075,12 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     },
 
     async threadDeleted(threadId) {
-      const conversation = await server.conversationOf(threadId);
-      if (conversation !== undefined) {
-        await requestThreadStop(conversation.id);
-        await args.jobs?.stopAll(conversation.id).catch((error: unknown) => {
-          args.log(
-            `the background scripts of thread ${threadId} were not stopped`,
-            error,
-          );
-        });
-        await args.idle?.forget(conversation.id).catch(() => undefined);
-      }
-      shownCompactions.delete(threadId);
-      publishedOptions.delete(threadId);
-      const forgotten = await server.forget(threadId);
-      if (forgotten === undefined) {
+      const ended = await endConversation(threadId);
+      if (ended === undefined) {
         return;
       }
-      await workOf(threadId);
-      await args.outputs
-        ?.removeConversation(forgotten.conversationId)
-        .catch(() => undefined);
       args.log(
-        `thread ${threadId} was deleted: its work was stopped and its conversation ${forgotten.conversationId} is no longer mapped; pi-durable cannot delete a conversation, so its rows stay in ${server.storagePath}`,
+        `thread ${threadId} was deleted: its work was stopped and its conversation ${ended} is no longer mapped; pi-durable cannot delete a conversation, so its rows stay in ${server.storagePath}`,
       );
     },
 

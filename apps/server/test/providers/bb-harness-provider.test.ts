@@ -6,9 +6,11 @@ import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import {
   api,
   completedTurns,
+  contextClears,
   createServerPlacedThread,
   getThread,
   send,
+  sendClearCommand,
   storedRows,
   storedTypes,
   timelineText,
@@ -66,6 +68,31 @@ function completedItems(
     .filter((row) => row.type === "item/completed")
     .map((row) => row.data.item as Record<string, unknown>)
     .filter((item) => item.type === itemType);
+}
+
+async function askForContent(
+  harness: TestAppHarness,
+  threadId: string,
+): Promise<string> {
+  const before = completedItems(
+    storedRows(harness, threadId),
+    "agentMessage",
+  ).length;
+  await send(harness, threadId, "/content");
+  const reply = await waitFor(
+    "the reply to /content",
+    () =>
+      completedItems(storedRows(harness, threadId), "agentMessage").at(before),
+    SLOW,
+  );
+  await waitForStatus(harness, threadId, "idle", SLOW);
+  return String(reply.text);
+}
+
+function conversationIds(harness: TestAppHarness, threadId: string): string[] {
+  return storedRows(harness, threadId)
+    .filter((row) => row.type === "thread/identity")
+    .map((row) => String(row.data.providerThreadId));
 }
 
 function streamedText(rows: StoredRow[], itemId: string): string {
@@ -196,6 +223,43 @@ describe("bb harness: a pi-durable harness as a server-placed provider", () => {
       "interrupted",
       "completed",
     ]);
+  }, 60_000);
+
+  it("B1: clearing the context, by the route or by /clear, gives the model a new conversation with nothing from before", async () => {
+    const thread = await createThread(harness, "remember the apple");
+    await waitForTimeline(harness, thread.id, "echo: remember the apple", SLOW);
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+    expect(await askForContent(harness, thread.id)).toContain(
+      "remember the apple",
+    );
+
+    await api(harness, "POST", `/threads/${thread.id}/context/clear`);
+    expect(contextClears(harness, thread.id)).toBe(1);
+    const afterRoute = await askForContent(harness, thread.id);
+    expect(afterRoute).toContain("/content");
+    expect(afterRoute).not.toContain("remember the apple");
+
+    await send(harness, thread.id, "remember the pear");
+    await waitForTimeline(harness, thread.id, "echo: remember the pear", SLOW);
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+    await sendClearCommand(harness, thread.id);
+    expect(contextClears(harness, thread.id)).toBe(2);
+    const afterCommand = await askForContent(harness, thread.id);
+    expect(afterCommand).not.toContain("remember the pear");
+    expect(afterCommand).not.toContain("remember the apple");
+
+    const identities = conversationIds(harness, thread.id);
+    expect(identities).toHaveLength(3);
+    expect(new Set(identities).size).toBe(3);
+    expect(
+      completedItems(storedRows(harness, thread.id), "agentMessage").map(
+        (item) => item.text,
+      ),
+    ).toContain("echo: remember the apple");
+    expect(await getThread(harness, thread.id)).toMatchObject({
+      environmentId: null,
+      status: "idle",
+    });
   }, 60_000);
 
   it("B1: a turn the model fails ends in a readable error and the next message works", async () => {
