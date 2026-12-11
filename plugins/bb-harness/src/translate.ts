@@ -3,6 +3,7 @@ import {
   type ThreadDelta,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import type { NestedCallsOfConversation } from "./nested-calls.js";
+import { shownPicturesOf } from "./shown-pictures.js";
 
 type DeltaOf<Kind extends ThreadDelta["kind"]> = Extract<
   ThreadDelta,
@@ -330,6 +331,10 @@ export interface RunTranslatorArgs {
 
 export function toolKey(callId: string): string {
   return `tool:${callId}`;
+}
+
+export function pictureKey(callId: string, index: number): string {
+  return `picture:${callId}:${index}`;
 }
 
 function keyOf(key: string, item: TextItem | ToolItem) {
@@ -921,5 +926,17 @@ export class RunTranslator {
       },
       out,
     );
+    this.#pictures(callId, message.details, out);
+  }
+
+  #pictures(callId: string, details: unknown, out: ThreadDelta[]): void {
+    shownPicturesOf(details).forEach((picture, index) => {
+      const key = { providerItemId: pictureKey(callId, index) };
+      const item = { type: "imageView" as const, path: picture.path };
+      out.push(
+        { kind: "item.open", key, item },
+        { kind: "item.close", key, item, status: "completed" },
+      );
+    });
   }
 }
