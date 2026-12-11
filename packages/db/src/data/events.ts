@@ -4994,7 +4994,6 @@ export interface ThreadSessionBoundary {
     | typeof THREAD_CONTEXT_CLEAR_OPERATION
     | typeof THREAD_PROVIDER_SWITCH_OPERATION;
   sequence: number;
-  data: string;
 }
 
 /**
@@ -5023,7 +5022,10 @@ export function getLatestCompletedThreadSessionBoundary(
         );
       }
       return connection
-        .select({ sequence: events.sequence, data: events.data })
+        .select({
+          sequence: events.sequence,
+          operation: sql<string>`json_extract(${events.data}, '$.operation')`,
+        })
         .from(events)
         .where(and(...conditions))
         .orderBy(desc(events.sequence))
@@ -5035,22 +5037,15 @@ export function getLatestCompletedThreadSessionBoundary(
     threadId: args.threadId,
   });
   if (row === undefined) return null;
-  const parsed: unknown = JSON.parse(row.data);
-  const operation =
-    typeof parsed === "object" && parsed !== null && "operation" in parsed
-      ? parsed.operation
-      : null;
   return {
     operation:
-      operation === THREAD_PROVIDER_SWITCH_OPERATION
+      row.operation === THREAD_PROVIDER_SWITCH_OPERATION
         ? THREAD_PROVIDER_SWITCH_OPERATION
         : THREAD_CONTEXT_CLEAR_OPERATION,
     sequence: row.sequence,
-    data: row.data,
   };
 }
 
-/** Every completed provider switch on the thread, oldest first. */
 /**
  * Sequence of the thread's latest completed provider switch. Provider-reported
  * state (session options, commands, extension state such as goals) written
@@ -5085,6 +5080,7 @@ const prepareLatestCompletedThreadProviderSwitchSequence = (
     .limit(1)
     .prepare();
 
+/** Every completed provider switch on the thread, oldest first. */
 export function listCompletedThreadProviderSwitches(
   db: DbQueryConnection,
   args: { threadId: string },
