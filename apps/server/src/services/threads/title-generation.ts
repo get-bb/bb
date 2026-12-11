@@ -69,6 +69,7 @@ export interface ThreadMetadataGenerationOutcome {
 function cleanPromptText(input: PromptInput[]): string {
   return input
     .filter((part) => part.type === "text")
+    .filter((part) => part.visibility !== "agent-only")
     .map((part) => part.text.trim())
     .join(" ")
     .replace(/\s+/gu, " ")
