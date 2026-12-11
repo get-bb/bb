@@ -33,10 +33,14 @@ any account state other than `signed-in` counts as signed out.
   status|usage` prints the same data, and `bb ai on|off` changes the setting.
   Every command takes `--json`.
 - The gateway picks the models (`AI_TRANSCRIBE_MODELS` in
-  `apps/ai-gateway/wrangler.jsonc`: MAI-Transcribe 2, then Whisper Large V3
-  Turbo) and moves to the next one when a model refuses. Through OpenRouter,
-  MAI refuses WebM and MP4, so Chrome and Safari recordings are transcribed by
-  Whisper.
+  `apps/ai-gateway/wrangler.jsonc`: MAI-Transcribe 2, then MAI-Transcribe 2.5)
+  and moves to the next one when a model refuses. Whisper Large V3 Turbo is not
+  in the default list: it decodes one language per recording and drops the other
+  one, which loses half of a mixed Korean/English note. Each model gets 30
+  seconds and `bb-ai` waits 65 seconds, so the list stays at two entries.
+- The composer's vocabulary hint is sent as OpenRouter's canonical `prompt`,
+  which OpenAI, Azure OpenAI, Groq, and Together forward; other providers ignore
+  it. Whisper Large V3 Turbo does not accept it.
 
 What leaves the machine while bb cloud is on: the text of a thread's first
 prompt (titles), the changed files with a diff excerpt (commit messages), and

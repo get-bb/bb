@@ -10,7 +10,7 @@
   "vars": {
     "AI_DAILY_BUDGET_MICROS": "500000",
     "AI_MODELS": "google/gemini-3.1-flash-lite,inception/mercury-2.5",
-    "AI_TRANSCRIBE_MODELS": "microsoft/mai-transcribe-2,openai/whisper-large-v3-turbo",
+    "AI_TRANSCRIBE_MODELS": "microsoft/mai-transcribe-2,microsoft/mai-transcribe-2.5",
     "AI_UPSTREAM_BASE_URL": "https://openrouter.ai/api/v1",
   },
   "secrets": { "required": ["OPENROUTER_API_KEY"] },
@@ -36,7 +36,7 @@
       "vars": {
         "AI_DAILY_BUDGET_MICROS": "500000",
         "AI_MODELS": "google/gemini-3.1-flash-lite,inception/mercury-2.5",
-        "AI_TRANSCRIBE_MODELS": "microsoft/mai-transcribe-2,openai/whisper-large-v3-turbo",
+        "AI_TRANSCRIBE_MODELS": "microsoft/mai-transcribe-2,microsoft/mai-transcribe-2.5",
         "AI_UPSTREAM_BASE_URL": "https://openrouter.ai/api/v1",
       },
       "secrets": { "required": ["OPENROUTER_API_KEY"] },

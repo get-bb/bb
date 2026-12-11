@@ -41,7 +41,7 @@ const MODELS = [
 ];
 const TRANSCRIBE_MODELS = [
   "microsoft/mai-transcribe-2",
-  "openai/whisper-large-v3-turbo",
+  "microsoft/mai-transcribe-2.5",
 ];
 const AUDIO = Buffer.from("fake opus frames").toString("base64");
 const NOON = Date.UTC(2026, 8, 22, 12);
