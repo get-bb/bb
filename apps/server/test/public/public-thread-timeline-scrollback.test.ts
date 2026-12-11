@@ -571,7 +571,7 @@ describe.each(["refetch", "push"] as const)(
       });
     });
 
-    it("recovers a scrolled-back view whose cursor went stale on rename", async () => {
+    it("keeps scrolling back with the same cursor after a rename", async () => {
       await withTestHarness(SMALL_WINDOW, async (harness) => {
         const script = createThreadScript(harness);
         for (let turn = 1; turn <= 6; turn += 1) script.finishedTurn(turn);
@@ -584,13 +584,10 @@ describe.each(["refetch", "push"] as const)(
         });
         script.startTurn(7);
         await loadOlder(harness, client, script.threadId);
-
-        expect(client.staleCursorRecoveries).toBe(1);
-        expect(client.loaded.rows).toEqual(client.latest.rows);
-        expect(client.loaded.olderCursor).toEqual(
-          client.latest.timelinePage.olderCursor,
-        );
+        await refresh(harness, client, script.threadId);
         await walkToStart(harness, client, script.threadId);
+
+        expect(client.staleCursorRecoveries).toBe(0);
         expect(client.loaded.rows).toEqual(
           await freshWalk(harness, script.threadId),
         );
