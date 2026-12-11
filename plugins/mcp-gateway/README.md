@@ -168,7 +168,7 @@ Agents whose harness has no MCP skills client (bb harness, or any agent through 
 
 A skill of a connection that is on for the thread loads without a card, so a person who switched a connection on has accepted its skills. A loaded skill reaches the agent with a header naming its connection and address and saying that it came over MCP, so its instructions are from that connection, not from the person or bb; the header names any `allowed-tools`, which bb never grants, and lists the skill's other files. The agent may then read only files of a skill loaded in that thread, each checked against its digest; a file that changed since the load is refused until the skill is loaded again. A connection's Skills tab in Settings lists its skills by name and description (RPC `skills.list`). There is no switch to ask before loading a skill yet.
 
-Picking a skill in the composer's `$` menu ("MCP skills") loads it when the message is sent. Core resolves plugin mentions only for threads whose provider runs on a host (Claude Code, Codex and others). It does not for bb harness threads (server-placed), so there the mention reaches the agent as text and the agent loads the skill with the tool.
+Picking a skill in the composer's `$` menu ("MCP skills") loads it when the message is sent, and its text reaches the agent with the message, for every provider (bb harness included).
 
 When some connection serves skills, the thread instructions get one short line naming at most 20 of them, from a listing kept for 5 minutes and refreshed in the background. With no skills there is no line.
 
