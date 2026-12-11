@@ -13,6 +13,45 @@ function gitShellPath(filePath: string): string {
   return filePath.replaceAll("\\", "/");
 }
 
+interface DelayedUploadPack {
+  refreshStartedPath: string;
+  releaseRefreshPath: string;
+}
+
+async function installDelayedUploadPack(
+  repoPath: string,
+  options: { releaseDelaySeconds?: number } = {},
+): Promise<DelayedUploadPack> {
+  const refreshStartedPath = path.join(repoPath, "refresh-started");
+  const releaseRefreshPath = path.join(repoPath, "release-refresh");
+  const uploadPackPath = path.join(repoPath, "delayed-upload-pack.sh");
+  const quote = (filePath: string) => JSON.stringify(gitShellPath(filePath));
+  const script = [
+    "#!/bin/sh",
+    `touch ${quote(refreshStartedPath)}`,
+    "polls=0",
+    `while [ ! -f ${quote(releaseRefreshPath)} ]; do`,
+    `  if [ ! -d ${quote(repoPath)} ] || [ "$polls" -ge 3000 ]; then exit 1; fi`,
+    "  polls=$((polls + 1))",
+    "  sleep 0.01",
+    "done",
+    ...(options.releaseDelaySeconds === undefined
+      ? []
+      : [`sleep ${options.releaseDelaySeconds}`]),
+    'exec git-upload-pack "$@"',
+    "",
+  ].join("\n");
+  await fs.writeFile(uploadPackPath, script, {
+    encoding: "utf8",
+    mode: 0o755,
+  });
+  await runGitCommand(
+    ["config", "remote.origin.uploadpack", gitShellPath(uploadPackPath)],
+    { cwd: repoPath },
+  );
+  return { refreshStartedPath, releaseRefreshPath };
+}
+
 async function initBranchRepo(): Promise<string> {
   const repoPath = await makeTempDir("bb-host-branches-repo-");
   await runGitCommand(["init", "-b", "develop"], { cwd: repoPath });
@@ -66,18 +105,8 @@ async function initStaleOriginMainRepo(): Promise<StaleOriginMainRepo> {
   });
   await runGitCommand(["push", "origin", "main"], { cwd: clonePath });
 
-  const refreshStartedPath = path.join(repoPath, "refresh-started");
-  const releaseRefreshPath = path.join(repoPath, "release-refresh");
-  const uploadPackPath = path.join(repoPath, "delayed-upload-pack.sh");
-  await fs.writeFile(
-    uploadPackPath,
-    `#!/bin/sh\ntouch ${JSON.stringify(gitShellPath(refreshStartedPath))}\nwhile [ ! -f ${JSON.stringify(gitShellPath(releaseRefreshPath))} ]; do sleep 0.01; done\nsleep 0.2\nexec git-upload-pack "$@"\n`,
-    { encoding: "utf8", mode: 0o755 },
-  );
-  await runGitCommand(
-    ["config", "remote.origin.uploadpack", gitShellPath(uploadPackPath)],
-    { cwd: repoPath },
-  );
+  const { refreshStartedPath, releaseRefreshPath } =
+    await installDelayedUploadPack(repoPath, { releaseDelaySeconds: 0.2 });
   return { releaseRefreshPath, refreshStartedPath, repoPath };
 }
 
@@ -618,20 +647,8 @@ describe("host.list_branch_options dispatch", () => {
       cwd: clonePath,
     });
 
-    const refreshStartedPath = path.join(repoPath, "refresh-started");
-    const releaseRefreshPath = path.join(repoPath, "release-refresh");
-    const uploadPackPath = path.join(repoPath, "delayed-upload-pack.sh");
-    await fs.writeFile(
-      uploadPackPath,
-      `#!/bin/sh\ntouch ${JSON.stringify(gitShellPath(refreshStartedPath))}\nwhile [ ! -f ${JSON.stringify(gitShellPath(releaseRefreshPath))} ]; do sleep 0.01; done\nexec git-upload-pack "$@"\n`,
-      { encoding: "utf8", mode: 0o755 },
-    );
-    await runGitCommand(
-      ["config", "remote.origin.uploadpack", gitShellPath(uploadPackPath)],
-      {
-        cwd: repoPath,
-      },
-    );
+    const { refreshStartedPath, releaseRefreshPath } =
+      await installDelayedUploadPack(repoPath);
     const harness = createHarness();
     let refreshedPromise:
       | ReturnType<typeof dispatchOnlineRpcCommand<"host.list_branch_options">>
