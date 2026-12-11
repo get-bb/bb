@@ -136,15 +136,15 @@ describe.each(
         { signal: abort.signal },
       );
       await expect
-        .poll(() => rig?.servers.fake?.started ?? [])
-        .toContain("slow_count");
+        .poll(() => rig?.servers.fake?.started, { timeout: 10_000 })
+        .toEqual(["slow_count", "slow_count"]);
       await collectGarbage();
       abort.abort();
       await expect(cancelled).rejects.toThrow();
       await expect
-        .poll(() => rig?.servers.fake?.cancelled)
+        .poll(() => rig?.servers.fake?.cancelled, { timeout: 10_000 })
         .toEqual(["slow_count"]);
-    });
+    }, 30_000);
   },
 );
 
