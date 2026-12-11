@@ -3,8 +3,11 @@ import {
   createFakePluginHost,
   makeHostResponse,
 } from "@get-bb/plugin-sdk/testing";
-import plugin from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
 import { usageListMethod, usageFetchMethod } from "./usage-source-contract.js";
+
+const plugin = testFactory(entry);
 
 it.each([{ machineIds: null }, { machineIds: ["host"] }])(
   "resolves resource metadata without native usage support for $machineIds",
@@ -52,6 +55,7 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
               {
                 id: "account",
                 providerId: "external-agent",
+                label: "External Agent",
                 scope: { kind: "host", hostId: "host", hostName: "Host" },
               },
             ],
@@ -59,7 +63,7 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
         },
       },
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     try {
       const snapshot = await host.harness.behavior.callRpc("getUsage", {
         force: false,
@@ -191,7 +195,7 @@ it.each([{ machineIds: null }, { machineIds: ["primary-host"] }])(
         },
       },
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     try {
       const snapshot = await host.harness.behavior.callRpc("getUsage", {
         force: false,
@@ -350,7 +354,7 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
       },
     },
   });
-  plugin(host.bb);
+  await plugin(host.bb);
   const request = {
     force: false,
     machineIds: null,
@@ -481,7 +485,7 @@ it("keeps an unconfigured shared group without hosts or measurement requests", a
       },
     },
   });
-  plugin(host.bb);
+  await plugin(host.bb);
   try {
     await expect(
       host.harness.behavior.callRpc("getUsage", {
@@ -567,7 +571,7 @@ it("collapses known account observations per machine, preserves unknown identiti
     },
   });
   try {
-    plugin(bb);
+    await plugin(bb);
     const snapshot = await harness.behavior.callRpc("getUsage", {
       force: false,
       machineIds: ["host"],

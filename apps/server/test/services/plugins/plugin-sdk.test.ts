@@ -1289,6 +1289,190 @@ describe("plugin bb.sdk against a running server", () => {
     }
   });
 
+  it("reads the v1 inventory of all four unchanged usage providers through Provider Usage", async () => {
+    const server = await startTestServer({ seedFirstPartyProviders: false });
+    const plugins = server.pluginService;
+    try {
+      plugins.bindSdk({ baseUrl: server.baseUrl });
+      const ids = [
+        "account-pool",
+        "provider-acp",
+        "provider-claude-code",
+        "provider-codex",
+      ];
+      for (const name of ["provider-usage", ...ids]) {
+        expect(await plugins.installOfficialPlugin(name), name).toMatchObject({
+          status: name === "account-pool" ? "needs-configuration" : "running",
+        });
+      }
+      for (const method of [
+        "provider-usage.v1.listResources",
+        "provider-usage.v1.getResource",
+      ]) {
+        const published = plugins.discoverRpc({ method });
+        expect(published.map((item) => item.pluginId)).toEqual(ids);
+        for (const item of published.slice(1)) {
+          expect(item.inputSchema).toEqual(published[0].inputSchema);
+          expect(item.outputSchema).toEqual(published[0].outputSchema);
+        }
+      }
+      const result = await requireApi(
+        plugins,
+        "provider-codex",
+      ).sdk.plugins.callRpc({
+        pluginId: "bb--provider-usage",
+        method: "getUsage",
+        input: { force: false, machineIds: null, providerIds: [], maxAgeMs: 0 },
+        outputSchema: z.object({
+          machines: z.array(z.object({ id: z.string(), error: z.null() })),
+        }),
+      });
+      expect(result.machines).toContainEqual({
+        id: "source:account-pool",
+        error: null,
+      });
+    } finally {
+      await plugins.stop();
+      await server.close();
+    }
+  });
+
+  it("isolates incompatible usage sources without losing caller identity or stale readings", async () => {
+    const server = await startTestServer();
+    const plugins = server.pluginService;
+    const dir = await mkdtemp(join(tmpdir(), "bb-usage-"));
+    try {
+      plugins.bindSdk({ baseUrl: server.baseUrl });
+      expect(
+        await plugins.installOfficialPlugin("provider-usage"),
+      ).toMatchObject({ status: "running" });
+      const list = "provider-usage.v1.listResources";
+      const get = "provider-usage.v1.getResource";
+      const usage = "bb--provider-usage";
+      const calls: unknown[] = [];
+      let incompatible = false;
+      for (const id of ["quota", "partial"]) {
+        await plugins.installPath(
+          await writePlugin(dir, {
+            name: "bb-plugin-" + id,
+            serverSource: "export default function plugin() {}",
+          }),
+        );
+        const api = requireApi(plugins, id);
+        api.rpc.register(
+          defineRpcContract({
+            [list]: { input: z.object({}), output: z.json() },
+          }),
+          {
+            [list]: (_, call) => {
+              calls.push(call.experimental_caller);
+              if (incompatible && id === "quota")
+                return { label: id, resources: "wrong version" };
+              return {
+                label: id,
+                resources: [
+                  {
+                    id: "main",
+                    label: "Main",
+                    providerId: "test",
+                    scope: { kind: "shared" },
+                  },
+                ],
+              };
+            },
+          },
+          { experimental_discoverable: true },
+        );
+        if (id === "quota")
+          api.rpc.register(
+            defineRpcContract({
+              [get]: {
+                input: z.object({
+                  resourceId: z.string(),
+                  refresh: z.boolean(),
+                }),
+                output: z.json(),
+              },
+            }),
+            {
+              [get]: (_, call) => {
+                calls.push(call.experimental_caller);
+                if (incompatible) return { observedAt: null, usage: null };
+                return {
+                  observedAt: 1,
+                  usage: {
+                    status: "ok",
+                    accountEmail: null,
+                    planLabel: "Standard",
+                    windows: [],
+                  },
+                };
+              },
+            },
+            { experimental_discoverable: true },
+          );
+      }
+      const read = () =>
+        requireApi(plugins, "quota").sdk.plugins.callRpc({
+          pluginId: usage,
+          method: "getUsage",
+          input: {
+            force: true,
+            machineIds: null,
+            providerIds: ["test"],
+            maxAgeMs: 0,
+          },
+          outputSchema: z.object({
+            machines: z.array(
+              z.object({
+                id: z.string(),
+                error: z.string().nullable(),
+                providers: z.array(z.json()),
+              }),
+            ),
+          }),
+        });
+      const first = await read();
+      expect(first.machines.find((m) => m.id === "source:quota")).toMatchObject(
+        { error: null, providers: [{ usage: { planLabel: "Standard" } }] },
+      );
+      expect(
+        first.machines.find((m) => m.id === "source:partial"),
+      ).toMatchObject({
+        providers: [
+          {
+            usage: {
+              status: "error",
+              message: "Usage could not be refreshed.",
+            },
+          },
+        ],
+      });
+      expect(calls).toEqual(Array(3).fill({ kind: "plugin", pluginId: usage }));
+      incompatible = true;
+      await plugins.setEnabled("partial", false);
+      const second = await read();
+      expect(second.machines.some((m) => m.id === "source:partial")).toBe(
+        false,
+      );
+      expect(
+        second.machines.find((m) => m.id === "source:quota"),
+      ).toMatchObject({
+        error: "Usage resources could not be listed.",
+        providers: [
+          {
+            usage: { planLabel: "Standard" },
+            refreshError: "Usage could not be refreshed.",
+          },
+        ],
+      });
+    } finally {
+      await plugins.stop();
+      await rm(dir, { recursive: true, force: true });
+      await server.close();
+    }
+  });
+
   it("tells rpc handlers which plugin called them and treats every other caller as a client", async () => {
     const server = await startTestServer();
     setExperiments(server.db, { serverRoutes: true });
