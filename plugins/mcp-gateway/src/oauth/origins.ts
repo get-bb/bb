@@ -20,6 +20,7 @@ export const clientDocumentSchema = z.object({
   grant_types: z.array(z.string()),
   response_types: z.array(z.string()),
   token_endpoint_auth_method: z.literal("none"),
+  token_endpoint_auth_methods_supported: z.tuple([z.literal("none")]),
 });
 export type ClientDocument = z.infer<typeof clientDocumentSchema>;
 
@@ -89,6 +90,7 @@ export function createOrigins(
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     token_endpoint_auth_method: "none",
+    token_endpoint_auth_methods_supported: ["none"],
   });
 
   return {

@@ -128,6 +128,25 @@ describe("where a sign-in may come back to", () => {
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
     });
+  });
+
+  it("names itself with a client address that meets the client document draft", () => {
+    for (const origin of ["https://bb.example", "https://bb.example:8443"]) {
+      const document = origins({}).origins.clientDocument(origin);
+      const url = new URL(document.client_id);
+      expect(url.href).toBe(document.client_id);
+      expect(url.protocol).toBe("https:");
+      expect(url.username + url.password).toBe("");
+      expect(url.pathname).not.toBe("/");
+      expect(url.pathname.split("/")).not.toContain(".");
+      expect(url.pathname.split("/")).not.toContain("..");
+      expect(url.search + url.hash).toBe("");
+      expect(document).not.toHaveProperty("client_secret");
+      expect(document.token_endpoint_auth_methods_supported).toContain(
+        document.token_endpoint_auth_method,
+      );
+    }
   });
 });

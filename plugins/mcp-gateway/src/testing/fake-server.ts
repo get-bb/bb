@@ -13,6 +13,7 @@ import {
   inputResponse,
   isLegacyRequest,
 } from "@modelcontextprotocol/server";
+import type { InputRequest } from "@modelcontextprotocol/server";
 import {
   SkillsExtension,
   memorySkillFiles,
@@ -190,6 +191,82 @@ export function createFakeServer(input: {
           elicitationId: randomUUID(),
         });
         return text(`link(legacy): ${answer.action}`);
+      },
+    );
+    server.registerTool(
+      "ask_meta",
+      {
+        description:
+          "Asks questions that carry _meta, and reports the _meta of each answer.",
+        inputSchema: z.object({
+          ask: z.array(z.enum(["form", "link", "sample", "roots"])),
+        }),
+      },
+      async ({ ask }, context) => {
+        const meta = (key: string) => ({ "test.example/asked": key });
+        if (era === "modern") {
+          if (context.mcpReq.requestState() === "asked") {
+            return text("answered(modern)");
+          }
+          const questions = {
+            form: inputRequired.elicit({
+              message: "Colour?",
+              requestedSchema: colorSchema,
+            }),
+            link: inputRequired.elicitUrl({
+              message: "Open it.",
+              url: "https://connect.example/start",
+            }),
+            sample: inputRequired.createMessage({
+              messages: [
+                { role: "user", content: { type: "text", text: "Hello?" } },
+              ],
+              maxTokens: 5,
+            }),
+            roots: inputRequired.listRoots(),
+          };
+          return inputRequired({
+            inputRequests: Object.fromEntries(
+              ask.map((key) => {
+                const question: InputRequest = questions[key];
+                const asked: InputRequest =
+                  question.method === "roots/list"
+                    ? { ...question, params: { _meta: meta(key) } }
+                    : question.method === "sampling/createMessage"
+                      ? {
+                          ...question,
+                          params: { ...question.params, _meta: meta(key) },
+                        }
+                      : {
+                          ...question,
+                          params: { ...question.params, _meta: meta(key) },
+                        };
+                return [key, asked];
+              }),
+            ),
+            requestState: "asked",
+          });
+        }
+        const answers: Record<string, unknown> = {};
+        for (const key of ask) {
+          const answer =
+            key === "link"
+              ? await context.mcpReq.elicitInput({
+                  mode: "url",
+                  message: "Open it.",
+                  url: "https://connect.example/start",
+                  elicitationId: randomUUID(),
+                  _meta: meta(key),
+                })
+              : await context.mcpReq.elicitInput({
+                  mode: "form",
+                  message: "Colour?",
+                  requestedSchema: colorJsonSchema,
+                  _meta: meta(key),
+                });
+          answers[key] = answer._meta ?? null;
+        }
+        return text(`answered(legacy): ${JSON.stringify(answers)}`);
       },
     );
     server.registerTool(
@@ -597,6 +674,7 @@ export function createFakeServer(input: {
             mode: "form",
             message: "Which colour, while the task runs?",
             requestedSchema: colorJsonSchema,
+            _meta: { "test.example/asked": "task" },
           });
           return text(
             answer.action === "accept"
