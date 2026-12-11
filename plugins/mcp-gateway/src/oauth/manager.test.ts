@@ -852,6 +852,7 @@ describe("signing in as a machine with client credentials", () => {
         issuer: made.auth.issuer,
         setAt: made.clock.now,
         refusedAt: null,
+        hasToken: true,
       });
       expect(made.manager.needsSignIn().size).toBe(0);
       expect(made.manager.summaries().get(made.connection.id)?.renews).toBe(
@@ -1013,6 +1014,70 @@ describe("signing in as a machine with client credentials", () => {
     expect(
       made.manager.machines().get(made.connection.id)?.refusedAt,
     ).toBeNull();
+  });
+
+  it("says it could not reach the token endpoint, keeps the credentials and gets a token on the next call", async () => {
+    const made = withSecret();
+    made.auth.moveTokenEndpoint("http://down.localhost/token");
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    const unreachable =
+      "bb couldn't reach down.localhost to get a token: fetch failed. bb will try again on the next call.";
+    expect(await made.gateway.probe(made.target)).toEqual({
+      ok: false,
+      error: unreachable,
+      needsSignIn: false,
+      needsApproval: false,
+    });
+    expect(await made.echo("x")).toBe(unreachable);
+    expect(made.manager.machines().get(made.connection.id)).toMatchObject({
+      refusedAt: null,
+      hasToken: false,
+    });
+    expect(made.lapsed).toEqual([]);
+
+    made.auth.moveTokenEndpoint(null);
+    made.auth.failTokenRequests(503);
+    expect(await made.echo("y")).toMatch(
+      /^bb couldn't get a token from auth\.localhost: .+\. bb will try again on the next call\.$/u,
+    );
+    expect(made.manager.machines().get(made.connection.id)).toMatchObject({
+      refusedAt: null,
+      hasToken: false,
+    });
+
+    made.auth.failTokenRequests(null);
+    expect(await made.echo("z")).toBe("echo(modern): z");
+    expect(made.manager.machines().get(made.connection.id)).toMatchObject({
+      refusedAt: null,
+      hasToken: true,
+    });
+  });
+
+  it("answers a native MCP caller with an error result when the credentials are refused, as for a needed sign-in", async () => {
+    const made = withSecret();
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    const call = () =>
+      modernRequest(made.gateway, {
+        view: { kind: "aggregate" },
+        principal: ANONYMOUS,
+        method: "tools/call",
+        params: { name: "notes__echo", arguments: { text: "hi" } },
+      });
+    expect(JSON.stringify(await call())).toContain("echo(modern): hi");
+    made.auth.refuseMachines();
+    made.auth.expireAccessTokens();
+    const refused = await call();
+    expect(refused.error).toBeUndefined();
+    expect(refused.result).toMatchObject({
+      isError: true,
+      content: [{ type: "text", text: REFUSED }],
+    });
   });
 
   it("forgets the credentials and the token on sign-out and when the connection goes", async () => {

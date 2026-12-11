@@ -246,7 +246,9 @@ function describeConnection(connection: Connection): string {
     connection.machine !== null
       ? connection.machine.refusedAt !== null
         ? `  credentials refused (client ${connection.machine.clientId})`
-        : `  signed in as a machine (client ${connection.machine.clientId})`
+        : connection.machine.hasToken
+          ? `  signed in as a machine (client ${connection.machine.clientId})`
+          : `  machine sign-in set up, no token yet (client ${connection.machine.clientId})`
       : connection.signIn === null
         ? ""
         : connection.signIn.needsMoreAccess
