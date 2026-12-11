@@ -335,7 +335,14 @@ either.
   JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
   thread's model takes (`src/pictures.ts`) and shown to the model as an image;
   in a script the picture follows the script's output and the script gets a
-  description of it (`src/read-pictures.ts`).
+  description of it (`src/read-pictures.ts`). The person sees what the model
+  sees: each picture a call the model made shows it (a `read`, or a script's
+  reads and `image()`), at most 8 a call, is kept with the thread among its
+  project's attachments (`agent/<digest>/<name>`, through the server bridge's
+  `writeAttachment`) and shown in the timeline as an image row after the
+  call's (`src/shown-pictures.ts`); `bb project attachment download
+  <project> <path> --client-file <file>` fetches one by the path its row
+  names.
 - `app.tsx`, `settings-section.tsx`: the Model sign-ins section of the
   plugin's settings page.
 - `src/system-prompt.ts`: what the agent is told, one text per tool mode.

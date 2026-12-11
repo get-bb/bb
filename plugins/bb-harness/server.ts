@@ -48,6 +48,7 @@ import { createScriptJobs } from "./src/script-jobs.js";
 import { createScriptOutputs } from "./src/script-outputs.js";
 import { createScriptSpool } from "./src/script-spool.js";
 import { createPluginTools } from "./src/plugin-tools.js";
+import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 import { createWebSearchTool } from "./src/web-search.js";
@@ -275,10 +276,15 @@ export default function plugin(bb: BbPluginApi): void {
     bbTool,
     skillTool,
   ];
+  const shownPictures = createShownPictures({
+    write: (conversationId, picture) =>
+      attachments.write(conversationId, picture),
+    log,
+  });
   const toolsExtension = {
     name: "bb.tools",
     tools: tools.map((entry) => entry.tool),
-    hooks: [attachments.hook],
+    hooks: [attachments.hook, ...shownPictures.hooks],
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();

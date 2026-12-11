@@ -202,6 +202,35 @@ describe("bb harness reads a picture on a machine", () => {
     );
   }
 
+  async function shownToPerson(threadId: string): Promise<
+    {
+      path: string;
+      parentToolCallId: string | undefined;
+      sha256: string;
+      contentType: string | null;
+    }[]
+  > {
+    const { projectId } = await getThread(harness, threadId);
+    const rows = completedItems(harness, threadId).filter(
+      (item) => item.type === "imageView",
+    );
+    return Promise.all(
+      rows.map(async (row) => {
+        const path = String(row.path);
+        const response = await harness.app.request(
+          `/api/v1/projects/${projectId}/attachments/content?path=${encodeURIComponent(path)}`,
+        );
+        expect(response.status).toBe(200);
+        return {
+          path,
+          parentToolCallId: row.parentToolCallId,
+          sha256: sha(new Uint8Array(await response.arrayBuffer())),
+          contentType: response.headers.get("content-type"),
+        };
+      }),
+    );
+  }
+
   function expectNoPictureBytesStored(threadId: string, data: string): void {
     const at = Math.floor(data.length / 3);
     const piece = data.slice(at, at + 60);
@@ -247,6 +276,18 @@ describe("bb harness reads a picture on a machine", () => {
       const [row] = readRows(threadId);
       expect(row).toMatchObject({ type: "fileRead", path: `bee:${path}` });
       expect(row?.status).toBe("completed");
+      const [picture, ...more] = await shownToPerson(threadId);
+      expect(more).toEqual([]);
+      expect(picture).toEqual({
+        path: expect.stringMatching(/^agent\/[0-9a-f]{32}\/shot\.png$/u),
+        parentToolCallId: undefined,
+        sha256: sha(bytes),
+        contentType: "image/png",
+      });
+      const items = completedItems(harness, threadId).map((item) => item.type);
+      expect(items.indexOf("imageView")).toBeGreaterThan(
+        items.indexOf(mode === "direct" ? "fileRead" : "toolCall"),
+      );
       expectNoPictureBytesStored(
         threadId,
         Buffer.from(bytes).toString("base64"),
@@ -301,6 +342,7 @@ describe("bb harness reads a picture on a machine", () => {
       expect(
         machine.inputs.find((input) => input.method === "read")?.input,
       ).toEqual({ path, picture: null });
+      expect(await shownToPerson(threadId)).toEqual([]);
       expect(completedTurns(harness, threadId)).toEqual(["completed"]);
     }, 60_000);
   }
@@ -356,6 +398,13 @@ describe("bb harness reads a picture on a machine", () => {
     expect(said).toContain(
       "2 more pictures read by the script are not shown: a script shows at most 8. Read them in another script.",
     );
+    const shown = await shownToPerson(threadId);
+    expect(shown.map((picture) => picture.sha256)).toEqual(
+      small.slice(0, 8).map(sha),
+    );
+    expect(shown.map((picture) => picture.path.split("/").at(-1))).toEqual(
+      small.slice(0, 8).map((_, index) => `small-${index + 1}.png`),
+    );
 
     const large = [gif(3_400_000, 4), gif(3_400_000, 5), gif(3_400_000, 6)];
     const largePaths = await Promise.all(
@@ -371,6 +420,33 @@ describe("bb harness reads a picture on a machine", () => {
       sha(large[2] ?? new Uint8Array()),
     ]);
   }, 120_000);
+
+  it("R6: a picture a script shows with image() reaches the person as well as the model, before those it read", async () => {
+    await setUp("code-only");
+    const drawn = flat(40, 30);
+    const read = png(24, 24, () => [200, 30, 30]);
+    const path = await file("read.png", read);
+    const threadId = await ask(
+      `${scriptLine(
+        [
+          `image({ type: "image", data: ${JSON.stringify(Buffer.from(drawn).toString("base64"))}, mimeType: "image/png" });`,
+          `await tools.read({ machine: "bee", path: ${JSON.stringify(path)} });`,
+          `return "shown";`,
+        ].join("\n"),
+      )}\n/pictures`,
+    );
+    expect(seen(threadId).pictures.map((picture) => picture.sha256)).toEqual([
+      sha(drawn),
+      sha(read),
+    ]);
+    const shown = await shownToPerson(threadId);
+    expect(
+      shown.map((picture) => [picture.path.split("/").at(-1), picture.sha256]),
+    ).toEqual([
+      ["picture-1.png", sha(drawn)],
+      ["read.png", sha(read)],
+    ]);
+  }, 60_000);
 
   for (const kind of ["a clean stop", "a crash"] as const) {
     it(`R5: ${kind} in the middle of a script that read a picture: the picture is not read again, and reaches the model once`, async () => {
@@ -437,6 +513,9 @@ describe("bb harness reads a picture on a machine", () => {
         },
       ]);
       expect(said).toContain('"after":"after the picture\\n"');
+      expect(
+        (await shownToPerson(thread.id)).map((picture) => picture.sha256),
+      ).toEqual([sha(bytes)]);
       const opened = startedItems(harness, thread.id).map((item) => item.id);
       const closed = completedItems(harness, thread.id).map((item) => item.id);
       expect(new Set(opened).size).toBe(opened.length);

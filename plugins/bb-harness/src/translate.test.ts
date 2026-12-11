@@ -357,6 +357,65 @@ describe("RunTranslator", () => {
   });
 });
 
+describe("RunTranslator pictures", () => {
+  it("shows each picture a call showed the model as an image item after the call's, once, under a key a replay repeats", () => {
+    const call: TranscriptEntry = {
+      id: 9,
+      kind: "pi.assistant",
+      byTaskId: 10,
+      model: [
+        {
+          role: "assistant",
+          content: [
+            { type: "toolCall", id: "call_1", name: "codemode", arguments: {} },
+          ],
+          stopReason: "toolUse",
+          usage: USAGE,
+        },
+      ],
+    };
+    const result: TranscriptEntry = {
+      id: 10,
+      kind: "pi.tool-result",
+      model: [
+        {
+          role: "toolResult",
+          toolCallId: "call_1",
+          content: [{ type: "text", text: "Script completed" }],
+          details: {
+            calls: [],
+            shownPictures: [
+              { path: "agent/abc/shot-1.png", mimeType: "image/png" },
+              { path: "agent/def/picture-2.png", mimeType: "image/png" },
+            ],
+          },
+        },
+      ],
+    };
+    const replay = () => {
+      const run = translator();
+      return run.sync(view([call, result], { run: { taskId: 10 } }));
+    };
+    const deltas = replay();
+    expect(summary(deltas).slice(2)).toEqual([
+      "item.open tool:call_1",
+      "item.close tool:call_1 completed",
+      "item.open picture:call_1:0",
+      "item.close picture:call_1:0 completed",
+      "item.open picture:call_1:1",
+      "item.close picture:call_1:1 completed",
+    ]);
+    expect(
+      deltas.flatMap((delta) =>
+        delta.kind === "item.close" && delta.item.type === "imageView"
+          ? [delta.item.path]
+          : [],
+      ),
+    ).toEqual(["agent/abc/shot-1.png", "agent/def/picture-2.png"]);
+    expect(summary(replay())).toEqual(summary(deltas));
+  });
+});
+
 describe("withoutHarnessBlock", () => {
   it("shows what pi-durable said about a call without the wrapper it adds for the model", () => {
     const blocked = [
