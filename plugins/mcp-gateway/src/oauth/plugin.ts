@@ -7,18 +7,25 @@ import type { SecretBox } from "../secrets.js";
 import { SignInError } from "./errors.js";
 import { createOAuthManager } from "./manager.js";
 import type { OAuthManager } from "./manager.js";
+import { createOrganization } from "./org.js";
+import type { Organization } from "./org.js";
 import {
   CALLBACK_PATH,
   CLIENT_DOCUMENT_PATH,
   createOrigins,
 } from "./origins.js";
 import { callbackPage } from "./pages.js";
-import { SIGN_IN_CHANNEL, createSignInService } from "./sign-in.js";
+import {
+  ORGANIZATION_ID,
+  SIGN_IN_CHANNEL,
+  createSignInService,
+} from "./sign-in.js";
 import type { SignInEvent, SignInService } from "./sign-in.js";
 import { createOAuthStore } from "./store.js";
 
 export interface SignInWiring {
   oauth: OAuthManager;
+  organization: Organization;
   signIn: SignInService;
   target(connection: ResolvedConnection): UpstreamTarget;
 }
@@ -65,9 +72,24 @@ export function setUpSignIn(
     log(event: string, detail?: Record<string, unknown>): void;
   },
 ): SignInWiring {
-  const oauth = createOAuthManager({
-    store: createOAuthStore(deps.db, deps.box),
+  const store = createOAuthStore(deps.db, deps.box);
+  const origins = createOrigins(bb);
+  const organization = createOrganization({
+    store,
     log: deps.log,
+    onEnded: () =>
+      bb.realtime.publish(SIGN_IN_CHANNEL, {
+        connectionId: ORGANIZATION_ID,
+        outcome: "ended",
+        message: null,
+      } satisfies SignInEvent),
+  });
+  const oauth = createOAuthManager({
+    store,
+    log: deps.log,
+    organization,
+    clientDocument: async () =>
+      origins.reachableClientDocument(await origins.pick(undefined)),
     onLapsed: (connection) =>
       bb.realtime.publish(SIGN_IN_CHANNEL, {
         connectionId: connection.id,
@@ -75,12 +97,12 @@ export function setUpSignIn(
         message: null,
       } satisfies SignInEvent),
   });
-  const origins = createOrigins(bb);
   const target = (connection: ResolvedConnection): UpstreamTarget =>
     withSignIn(deps.toTarget(connection), oauth);
   const signIn = createSignInService({
     connections: deps.connections,
     oauth,
+    organization,
     origins,
     gateway: deps.gateway,
     target,
@@ -92,12 +114,12 @@ export function setUpSignIn(
     CALLBACK_PATH,
     async (context) => {
       try {
-        const connection = await signIn.finish(
+        const signedIn = await signIn.finish(
           new URL(context.req.url).searchParams,
         );
         return callbackPage({
           ok: true,
-          title: `Signed in to ${connection.name}`,
+          title: `Signed in to ${signedIn.name}`,
           detail: "You can close this tab and go back to bb.",
         });
       } catch (error) {
@@ -136,5 +158,5 @@ export function setUpSignIn(
     { auth: "none" },
   );
 
-  return { oauth, signIn, target };
+  return { oauth, organization, signIn, target };
 }

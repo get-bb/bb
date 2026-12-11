@@ -33,6 +33,7 @@ import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import {
   CHOICE_MIGRATIONS,
+  IDP_MIGRATIONS,
   MACHINE_MIGRATIONS,
   OAUTH_MIGRATIONS,
 } from "./oauth/store.js";
@@ -254,6 +255,7 @@ export function setUpGateway(
     ...STDIO_MIGRATIONS,
     ...MACHINE_MIGRATIONS,
     ...CHOICE_MIGRATIONS,
+    ...IDP_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -315,6 +317,21 @@ export function setUpGateway(
         !access.oauth.needsSignIn().has(id)
       );
     },
+    organization: () => {
+      const status = access.organization.status();
+      if (!status.configured || status.label === null) return null;
+      return {
+        label: status.label,
+        ready: status.signedIn,
+        covers: store
+          .list()
+          .filter(
+            (connection) =>
+              connection.command === null &&
+              access.oauth.organizationUse(connection.id),
+          ).length,
+      };
+    },
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   const watch = createSignInWatch({
@@ -337,13 +354,27 @@ export function setUpGateway(
     },
     ended: (connection, threadIds) => {
       void gateway.forget(connection.id).catch(() => undefined);
+      const organization =
+        access.oauth.organizationUse(connection.id) &&
+        !access.organization.ready()
+          ? access.organization.label()
+          : null;
       for (const threadId of threadIds) {
         void signInPrompt
-          .ask({
-            threadId,
-            connectionId: connection.id,
-            reason: `The sign-in to ${connection.name} ended and bb could not renew it. Sign in again so agents in this thread can keep using it.`,
-          })
+          .ask(
+            organization === null
+              ? {
+                  threadId,
+                  connectionId: connection.id,
+                  reason: `The sign-in to ${connection.name} ended and bb could not renew it. Sign in again so agents in this thread can keep using it.`,
+                }
+              : {
+                  threadId,
+                  connectionId: connection.id,
+                  need: "organization",
+                  reason: `The sign-in to your organization (${organization}) ended. Sign in again so agents in this thread can keep using ${connection.name} and the other connections that sign in through it.`,
+                },
+          )
           .catch(() => undefined);
       }
     },
