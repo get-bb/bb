@@ -517,6 +517,7 @@ export function setUpGateway(
     disabledTools: (ids) => switches.disabledTools(ids),
     reviewTools: (target, tools, complete) =>
       review.observe(target, tools, complete),
+    mayCallUnlisted: (target, tool) => review.mayCallUnlisted(target.id, tool),
     onHeldCall: ({ threadId, target, tool, kind }) =>
       notices.held({
         threadId,

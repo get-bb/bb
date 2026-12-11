@@ -99,6 +99,7 @@ export interface ToolReview {
   changes(connectionId: string): ToolChange[];
   held(connectionIds: readonly string[]): Map<string, Map<string, HeldKind>>;
   reviewing(connectionId: string): boolean;
+  mayCallUnlisted(connectionId: string, tool: string): boolean;
   decide(
     connectionId: string,
     decision: ReviewDecision,
@@ -493,6 +494,16 @@ export function createToolReview(deps: ToolReviewDependencies): ToolReview {
     },
     reviewing(connectionId) {
       return stateOf(connectionId)?.review !== 0;
+    },
+    mayCallUnlisted(connectionId, tool) {
+      if (stateOf(connectionId)?.review === 0) return true;
+      return (
+        db
+          .prepare(
+            "SELECT 1 FROM tool_reviews WHERE connection_id = ? AND tool = ?",
+          )
+          .get(connectionId, tool) !== undefined
+      );
     },
     decide,
     setReviewing(connectionId, on, by) {
