@@ -16,7 +16,10 @@ afterEach(() => {
   for (const watch of watches.splice(0)) watch.close();
 });
 
-function world(endNext: OAuthConnection[] = []) {
+function world(
+  endNext: OAuthConnection[] = [],
+  reachable: (threadId: string) => Promise<boolean> = async () => true,
+) {
   const clock = { now: 1_800_000_000_000 };
   const plans: { renews: string[]; aheadMs: number }[] = [];
   const ended: { slug: string; threads: string[] }[] = [];
@@ -38,6 +41,7 @@ function world(endNext: OAuthConnection[] = []) {
     connections: () => [NOTES, DOCS],
     ended: (connection, threads) =>
       ended.push({ slug: connection.slug, threads }),
+    reachable: (threadId) => reachable(threadId),
     log: () => undefined,
     now: () => clock.now,
     intervalMs: 60_000,
@@ -83,6 +87,20 @@ describe("watching sign-ins in the background", () => {
     expect(made.ended).toEqual([
       { slug: "notes", threads: ["thr_a", "thr_b"] },
     ]);
+  });
+
+  it("asks again whether each thread can still use the connection before naming it", async () => {
+    const asked: string[] = [];
+    const made = world([NOTES], async (threadId) => {
+      asked.push(threadId);
+      if (threadId === "thr_broken") throw new Error("no such thread");
+      return threadId === "thr_on";
+    });
+    for (const threadId of ["thr_on", "thr_off", "thr_archived", "thr_broken"])
+      made.watch.used(threadId, NOTES.id);
+    await made.watch.check();
+    expect(asked).toEqual(["thr_on", "thr_off", "thr_archived", "thr_broken"]);
+    expect(made.ended).toEqual([{ slug: "notes", threads: ["thr_on"] }]);
   });
 
   it("looks once at a time", async () => {

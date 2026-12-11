@@ -84,6 +84,9 @@ const threadProjectSchema = z.looseObject({
   id: z.string(),
   projectId: z.string(),
 });
+const threadStateSchema = threadProjectSchema.extend({
+  archivedAt: z.number().nullable().optional(),
+});
 const threadPlaceSchema = z.looseObject({
   host: z.looseObject({ id: z.string() }).nullable().optional(),
   environment: z
@@ -315,6 +318,17 @@ export function setUpGateway(
         .list()
         .filter((connection) => connection.command === null)
         .map(({ id, slug, name, url }) => ({ id, slug, name, url })),
+    reachable: async (threadId, connectionId) => {
+      const thread = threadStateSchema.parse(
+        await bb.sdk.threads.get({ threadId }),
+      );
+      return (
+        (thread.archivedAt ?? null) === null &&
+        switches
+          .visible({ threadId, projectId: thread.projectId })
+          .has(connectionId)
+      );
+    },
     ended: (connection, threadIds) => {
       void gateway.forget(connection.id).catch(() => undefined);
       for (const threadId of threadIds) {

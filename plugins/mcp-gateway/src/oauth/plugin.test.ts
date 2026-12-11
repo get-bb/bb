@@ -349,12 +349,29 @@ describe("a sign-in that ends in the background", () => {
     await made.callback(
       new URL(await made.approve(started.authorizationUrl)).search.slice(1),
     );
-    const used = await made.host.harness.behavior.callAgentTool(
-      "bb_mcp_call_tool",
-      { name: "notes__echo", arguments: { text: "hi" } },
-      { threadId: "thr_used", projectId: "proj_a" },
-    );
-    expect(JSON.stringify(used)).toContain("echo(modern): hi");
+    const archived = new Set<string>();
+    made.host.harness.sdk.stub("threads.get", (input: unknown) => {
+      const { threadId } = z.object({ threadId: z.string() }).parse(input);
+      return {
+        id: threadId,
+        projectId: "proj_a",
+        archivedAt: archived.has(threadId) ? 1 : null,
+      };
+    });
+    for (const threadId of ["thr_used", "thr_off", "thr_archived"]) {
+      const used = await made.host.harness.behavior.callAgentTool(
+        "bb_mcp_call_tool",
+        { name: "notes__echo", arguments: { text: "hi" } },
+        { threadId, projectId: "proj_a" },
+      );
+      expect(JSON.stringify(used)).toContain("echo(modern): hi");
+    }
+    await made.rpc("access.setThread", {
+      threadId: "thr_off",
+      connection: "notes",
+      override: "off",
+    });
+    archived.add("thr_archived");
     expect(instructions()).not.toContain("needs sign-in");
 
     made.auth.expireRefreshTokens();
