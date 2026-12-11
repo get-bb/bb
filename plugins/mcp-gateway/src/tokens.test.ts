@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createSecretBox } from "./secrets.js";
 import {
+  CLI_TOKEN_MIGRATIONS,
+  CLI_TOKEN_TTL_MAX_MS,
   ROTATION_GRACE_MS,
   SESSION_TOKEN_PREFIX,
   TOKEN_MIGRATIONS,
@@ -14,14 +16,16 @@ const SUBJECT = { threadId: "thr_1", projectId: "proj_1", hostId: "host_1" };
 
 function database(): Database.Database {
   const db = new Database(":memory:");
-  for (const statement of TOKEN_MIGRATIONS) db.exec(statement);
+  for (const statement of [...TOKEN_MIGRATIONS, ...CLI_TOKEN_MIGRATIONS]) {
+    db.exec(statement);
+  }
   return db;
 }
 
 describe("session tokens", () => {
   it("names the thread, project and machine it was minted for", () => {
     const tokens = createSessionTokens(createSecretBox(randomBytes(32)));
-    const token = tokens.mint({ ...SUBJECT, ttlMs: 600_000 });
+    const { token } = tokens.mint({ ...SUBJECT, ttlMs: 600_000 });
     expect(token.startsWith(SESSION_TOKEN_PREFIX)).toBe(true);
     expect(tokens.verify(token)).toMatchObject(SUBJECT);
     expect(
@@ -31,7 +35,7 @@ describe("session tokens", () => {
           projectId: null,
           hostId: null,
           ttlMs: 60_000,
-        }),
+        }).token,
       ),
     ).toMatchObject({ threadId: null, projectId: null, hostId: null });
   });
@@ -40,7 +44,7 @@ describe("session tokens", () => {
     let now = 1_000;
     const box = createSecretBox(randomBytes(32));
     const tokens = createSessionTokens(box, { now: () => now });
-    const token = tokens.mint({ ...SUBJECT, ttlMs: 500 });
+    const { token } = tokens.mint({ ...SUBJECT, ttlMs: 500 });
     now = 1_500;
     expect(tokens.verify(token)).toBeNull();
     now = 1_000;
@@ -231,5 +235,114 @@ describe("a thread's stored token", () => {
     const next = reset.forThread({ ...SUBJECT, ttlMs: 600_000 });
     expect(next).not.toBe(first);
     expect(reset.verify(next)).toMatchObject(SUBJECT);
+  });
+});
+
+describe("tokens the CLI prints", () => {
+  const HOSTLESS = { threadId: null, projectId: null, hostId: null };
+
+  it("are stored as a hash only, listed without their secret, and revoked at once", () => {
+    let now = 5_000_000;
+    const db = database();
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db,
+      now: () => now,
+    });
+    const named = tokens.mint({ ...HOSTLESS, ttlMs: 600_000, name: "Cursor" });
+    const plain = tokens.mint({
+      threadId: "thr_9",
+      projectId: "proj_9",
+      hostId: null,
+      ttlMs: 600_000,
+    });
+    const stored = JSON.stringify(db.prepare("SELECT * FROM cli_tokens").all());
+    expect(stored).not.toContain(named.token);
+    expect(stored).not.toContain(plain.token);
+    expect(tokens.listCli()).toEqual([
+      {
+        id: named.id,
+        name: "Cursor",
+        threadId: null,
+        projectId: null,
+        createdAt: 5_000_000,
+        expiresAt: 5_600_000,
+        lastUsedAt: null,
+        revokedAt: null,
+      },
+      expect.objectContaining({
+        id: plain.id,
+        name: null,
+        threadId: "thr_9",
+        projectId: "proj_9",
+      }),
+    ]);
+
+    now += 1_000;
+    expect(tokens.verify(named.token)).toMatchObject({ tokenId: named.id });
+    expect(tokens.listCli()[0]?.lastUsedAt).toBe(5_001_000);
+
+    expect(tokens.revokeCli(named.id)).toBe("revoked");
+    expect(tokens.verify(named.token)).toBeNull();
+    expect(tokens.verify(plain.token)).toMatchObject({ threadId: "thr_9" });
+    expect(tokens.revokeCli(named.id)).toBe("already_revoked");
+    expect(tokens.revokeCli("nope")).toBe("not_found");
+    expect(tokens.listCli()[0]?.revokedAt).toBe(5_001_000);
+
+    now += 600_000;
+    expect(tokens.listCli()).toEqual([]);
+    expect(tokens.revokeCli(plain.id)).toBe("not_found");
+  });
+
+  it("note their last use at most once a minute", () => {
+    let now = 1_000_000;
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db: database(),
+      now: () => now,
+    });
+    const { token } = tokens.mint({ ...HOSTLESS, ttlMs: 3_600_000 });
+    tokens.verify(token);
+    now += 30_000;
+    tokens.verify(token);
+    expect(tokens.listCli()[0]?.lastUsedAt).toBe(1_000_000);
+    now += 30_000;
+    tokens.verify(token);
+    expect(tokens.listCli()[0]?.lastUsedAt).toBe(1_060_000);
+  });
+
+  it("end with their thread", () => {
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db: database(),
+    });
+    const { token } = tokens.mint({
+      threadId: "thr_9",
+      projectId: "proj_9",
+      hostId: null,
+      ttlMs: 600_000,
+    });
+    tokens.revokeThread("thr_9");
+    expect(tokens.verify(token)).toBeNull();
+    expect(tokens.listCli()).toEqual([]);
+  });
+
+  it("still accept a hostless token printed before they were stored, for the rest of its life only", () => {
+    let now = 10_000_000;
+    const box = createSecretBox(randomBytes(32));
+    const before = createSessionTokens(box, { now: () => now });
+    const old = before.mint({ ...HOSTLESS, ttlMs: CLI_TOKEN_TTL_MAX_MS }).token;
+    now += 60_000;
+    const db = database();
+    const upgraded = createSessionTokens(box, { db, now: () => now });
+    expect(upgraded.verify(old)).toMatchObject(HOSTLESS);
+    expect(upgraded.listCli()).toEqual([]);
+
+    now += 2 * 60 * 60_000;
+    const unstored = before.mint({
+      ...HOSTLESS,
+      ttlMs: CLI_TOKEN_TTL_MAX_MS,
+    }).token;
+    expect(upgraded.verify(unstored)).toBeNull();
+    expect(
+      createSessionTokens(box, { db, now: () => now }).verify(unstored),
+    ).toBeNull();
   });
 });
