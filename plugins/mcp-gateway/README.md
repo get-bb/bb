@@ -331,7 +331,7 @@ While a launch card is open in a thread, another request there for the same conn
 
 The launch card has the same known limit as every card (see "Who answers a card: what bb cannot tell").
 
-A restricted machine (its most permissive mode is not "full") refuses to run commands, as an offline or unknown machine does. bb never installs anything: a package runner (`npx`, `bunx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`) gets a warning on the card, a stronger one when the version is not pinned, because the approval covers the command, not the code it downloads. The probe after an approval starts the process, initializes and lists tools, and calls none.
+A restricted machine (its most permissive mode is not "full") refuses to run commands, as an offline or unknown machine does. Settings shows a local command whose machine is offline as "Machine offline" ("<machine> is offline. bb starts the command when the machine is back."), not "Not running". While one is offline the page asks for the machine list every 15 seconds, and when the machine is back it reloads the connections and shows the real state; with every machine online it asks once. bb never installs anything: a package runner (`npx`, `bunx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`) gets a warning on the card, a stronger one when the version is not pinned, because the approval covers the command, not the code it downloads. The probe after an approval starts the process, initializes and lists tools, and calls none.
 
 ### Environment values
 
