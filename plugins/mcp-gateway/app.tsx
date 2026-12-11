@@ -15,9 +15,11 @@ import {
   SECRET_RENDERER_ID,
   SIGN_IN_RENDERER_ID,
   TOOL_APPROVAL_RENDERER_ID,
+  TOOL_CHANGE_RENDERER_ID,
 } from "./src/renderer-ids.js";
 import { ConnectionsSettings } from "./src/settings.js";
 import { SignInCard } from "./src/sign-in-card-view.js";
+import { ToolChangeCard } from "./src/tool-change-card-view.js";
 import {
   ThreadConnectionsInfoSection,
   ThreadConnectionsSection,
@@ -48,6 +50,10 @@ export default definePluginApp((app) => {
     kind: "tool",
     ownsTool: ownsGatewayTool,
     component: McpAppRow,
+  });
+  app.slots.pendingInteraction({
+    id: TOOL_CHANGE_RENDERER_ID,
+    component: ToolChangeCard,
   });
   app.slots.settingsSection({
     id: "connections",

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
 import type { rpcContract } from "./server.js";
+import { ToolChanges } from "./tool-changes.js";
 
 type Contract = typeof rpcContract;
 type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
@@ -115,12 +116,16 @@ function ToolRow({
 
 export function ToolsTab({
   connectionId,
+  connectionName,
   listing,
   onSwitched,
+  onReviewed,
 }: {
   connectionId: string;
+  connectionName: string;
   listing: ToolList | null;
   onSwitched(tool: string, enabled: boolean): void;
+  onReviewed(): void;
 }) {
   const rpc = useRpc<Contract>();
   const [showAll, setShowAll] = useState(false);
@@ -189,15 +194,29 @@ export function ToolsTab({
       </SettingsList>
     );
   }
+  const review = (
+    <ToolChanges
+      connectionId={connectionId}
+      connectionName={connectionName}
+      changes={listing.changes ?? []}
+      onReviewed={onReviewed}
+    />
+  );
   if (listing.tools.length === 0) {
     return (
-      <SettingsList label="Tools">
-        <SettingsListMessage
-          tone={listing.failed.length > 0 ? "error" : "muted"}
-        >
-          {listing.failed[0]?.error ?? "This server offers no tools."}
-        </SettingsListMessage>
-      </SettingsList>
+      <div className="flex flex-col gap-3">
+        {review}
+        <SettingsList label="Tools">
+          <SettingsListMessage
+            tone={listing.failed.length > 0 ? "error" : "muted"}
+          >
+            {listing.failed[0]?.error ??
+              ((listing.changes ?? []).length > 0
+                ? "No approved tools yet."
+                : "This server offers no tools.")}
+          </SettingsListMessage>
+        </SettingsList>
+      </div>
     );
   }
   const truncated = !showAll && listing.tools.length > TRUNCATE_ABOVE;
@@ -206,6 +225,7 @@ export function ToolsTab({
   const everyCall = askFirst?.connection === true;
   return (
     <div className="flex flex-col gap-3">
+      {review}
       <SettingsList label="Approvals">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">

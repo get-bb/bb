@@ -41,6 +41,7 @@ import type { SecretBox } from "../secrets.js";
 import { NeedsLaunchApprovalError } from "../stdio/launch.js";
 import type { LaunchSubject } from "../stdio/launch.js";
 import type { Principal } from "../tokens.js";
+import type { HeldKind, ToolReviewResult } from "../tool-review.js";
 import {
   BUILT_IN_EXTENSIONS,
   NO_EXTENSIONS,
@@ -146,6 +147,17 @@ export interface GatewayOptions {
   connections(scope: Scope | null): UpstreamTarget[];
 
   disabledTools?(connectionIds: readonly string[]): Map<string, Set<string>>;
+  reviewTools?(
+    target: UpstreamTarget,
+    tools: readonly Tool[],
+    complete: boolean,
+  ): ToolReviewResult;
+  onHeldCall?(input: {
+    threadId: string | null;
+    target: UpstreamTarget;
+    tool: string;
+    kind: HeldKind;
+  }): void;
   box: SecretBox;
   version: string;
   askUser?: AskUser;
@@ -213,6 +225,13 @@ export interface CatalogEntry<T> {
   item: T;
 }
 
+export interface CatalogHeld {
+  connection: CatalogConnection;
+  tool: string;
+  kind: HeldKind;
+  enabled: boolean;
+}
+
 export interface CatalogFailure {
   slug: string;
   error: string;
@@ -245,6 +264,7 @@ export interface Gateway {
     },
   ): Promise<{
     tools: CatalogTool[];
+    held: CatalogHeld[];
     failed: CatalogFailure[];
   }>;
 
@@ -628,6 +648,18 @@ export class AppRefusedError extends Error {
   }
 }
 
+const NOTHING_HELD: ReadonlyMap<string, HeldKind> = new Map();
+
+export function heldToolText(
+  connection: string,
+  tool: string,
+  kind: HeldKind,
+): string {
+  return kind === "new"
+    ? `${connection} added the tool ${tool} after a person last reviewed its tools. bb hides it until a person approves it in Settings → MCP connections → ${connection} → Tools. Do not retry until they have.`
+    : `${connection} changed the tool ${tool} (its description or inputs) since a person approved it. bb hides it until a person reviews the change in Settings → MCP connections → ${connection} → Tools. Do not retry until they have.`;
+}
+
 function toolError(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
@@ -911,8 +943,7 @@ export function createGateway(options: GatewayOptions): Gateway {
   const sessions = new Map<string, LegacySession>();
 
   const announcing = new Map<CatalogKind, ReturnType<typeof setTimeout>>();
-  const catalogChanged = (connectionId: string, kind: CatalogKind): void => {
-    stale[kind].add(connectionId);
+  const announceSoon = (kind: CatalogKind): void => {
     if (announcing.has(kind)) return;
     const timer = setTimeout(() => {
       announcing.delete(kind);
@@ -920,6 +951,10 @@ export function createGateway(options: GatewayOptions): Gateway {
     }, CATALOG_CHANGE_SETTLE_MS);
     timer.unref?.();
     announcing.set(kind, timer);
+  };
+  const catalogChanged = (connectionId: string, kind: CatalogKind): void => {
+    stale[kind].add(connectionId);
+    announceSoon(kind);
   };
 
   const markStale = (connectionId: string): void => {
@@ -1094,13 +1129,41 @@ export function createGateway(options: GatewayOptions): Gateway {
           )
         : caller.extensions;
 
-  async function upstreamTools(upstream: Upstream): Promise<Tool[]> {
+  function review(
+    target: UpstreamTarget,
+    tools: readonly Tool[],
+    complete: boolean,
+  ): ReadonlyMap<string, HeldKind> {
+    const result = options.reviewTools?.(target, tools, complete);
+    if (result === undefined) return NOTHING_HELD;
+    if (result.changed) announceSoon("tools");
+    return result.hidden;
+  }
+
+  async function upstreamTools(
+    upstream: Upstream,
+  ): Promise<{ tools: Tool[]; held: ReadonlyMap<string, HeldKind> }> {
     const client = await upstream.client();
     const { tools } = await client.listTools(undefined, {
       timeout: connectTimeoutMs,
       ...refreshOption("tools", upstream.target.id),
     });
-    return tools;
+    return { tools, held: review(upstream.target, tools, true) };
+  }
+
+  function heldCall(
+    principal: Principal,
+    target: UpstreamTarget,
+    tool: string,
+    kind: HeldKind,
+  ): CallToolResult {
+    options.onHeldCall?.({
+      threadId: principal.threadId,
+      target,
+      tool,
+      kind,
+    });
+    return toolError(heldToolText(target.name, tool, kind));
   }
 
   async function upstreamResources(
@@ -1198,18 +1261,29 @@ export function createGateway(options: GatewayOptions): Gateway {
     } = {},
   ): Promise<{
     tools: CatalogTool[];
+    held: CatalogHeld[];
     failed: CatalogFailure[];
     signIn: CatalogConnection[];
   }> {
     const off = disabledTools(
       options.connections(scope).map((target) => target.id),
     );
+    const held: CatalogHeld[] = [];
     const { items, failed, signIn } = await collect(
       scope,
       async (upstream, target) => {
-        const tools = await upstreamTools(upstream);
+        const listed = await upstreamTools(upstream);
         const disabled = off.get(target.id);
-        return tools
+        for (const [tool, kind] of listed.held) {
+          held.push({
+            connection: connectionOf(target),
+            tool,
+            kind,
+            enabled: disabled?.has(tool) !== true,
+          });
+        }
+        return listed.tools
+          .filter((tool) => !listed.held.has(tool.name))
           .map((tool): CatalogTool => ({
             name: exposedName(target.slug, tool.name),
             connection: connectionOf(target),
@@ -1226,15 +1300,15 @@ export function createGateway(options: GatewayOptions): Gateway {
       listOptions.only,
       listOptions.startNothing,
     );
-    return { tools: items, failed, signIn };
+    return { tools: items, held, failed, signIn };
   }
 
   async function listTools(
     scope: Scope | null,
     listOptions: Parameters<Gateway["listTools"]>[1] = {},
   ): ReturnType<Gateway["listTools"]> {
-    const { tools, failed } = await catalogTools(scope, listOptions);
-    return { tools, failed };
+    const { tools, held, failed } = await catalogTools(scope, listOptions);
+    return { tools, held, failed };
   }
 
   async function listResources(
@@ -1363,19 +1437,32 @@ export function createGateway(options: GatewayOptions): Gateway {
   async function resolveExposed(
     name: string,
     scope: Scope,
-  ): Promise<{ upstream: Upstream; tool: Tool } | null> {
+  ): Promise<{
+    upstream: Upstream;
+    tool: Tool;
+    held: HeldKind | null;
+  } | null> {
     const target = visibleTarget(scope, slugOfExposedName(name));
     if (target === undefined) return null;
     const upstream = upstreamFor(target);
-    const find = async (): Promise<Tool | undefined> =>
-      (await upstreamTools(upstream)).find(
-        (tool) => exposedName(target.slug, tool.name) === name,
-      );
-    let tool = await find();
-    if (tool === undefined) {
+    const find = async (): Promise<{
+      tool: Tool | undefined;
+      held: ReadonlyMap<string, HeldKind>;
+    }> => {
+      const listed = await upstreamTools(upstream);
+      return {
+        tool: listed.tools.find(
+          (tool) => exposedName(target.slug, tool.name) === name,
+        ),
+        held: listed.held,
+      };
+    };
+    let found = await find();
+    if (found.tool === undefined) {
       stale.tools.add(target.id);
-      tool = await find();
+      found = await find();
     }
+    const { tool } = found;
     if (
       tool === undefined ||
       isToolOff(target.id, tool.name) ||
@@ -1383,7 +1470,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     ) {
       return null;
     }
-    return { upstream, tool };
+    return { upstream, tool, held: found.held.get(tool.name) ?? null };
   }
 
   async function appTarget(
@@ -2411,15 +2498,20 @@ export function createGateway(options: GatewayOptions): Gateway {
           principal,
           callerOf(context).extensions,
         );
+        const complete = request.params?.cursor === undefined;
+        if (!complete) await upstreamTools(resolved.upstream);
         const listed = await client.listTools(request.params, relayOptions);
+        const held = review(resolved.upstream.target, listed.tools, complete);
         const off = disabledTools([resolved.upstream.target.id]).get(
           resolved.upstream.target.id,
         );
-        return off === undefined
+        return off === undefined && held.size === 0
           ? listed
           : {
               ...listed,
-              tools: listed.tools.filter((tool) => !off.has(tool.name)),
+              tools: listed.tools.filter(
+                (tool) => off?.has(tool.name) !== true && !held.has(tool.name),
+              ),
             };
       });
       server.setRequestHandler("tools/call", (request, context) => {
@@ -2443,18 +2535,31 @@ export function createGateway(options: GatewayOptions): Gateway {
                   ? await resolveExposed(request.params.name, scope)
                   : isToolOff(resolved.upstream.target.id, request.params.name)
                     ? null
-                    : {
-                        upstream: resolved.upstream,
-                        tool: (await upstreamTools(resolved.upstream)).find(
-                          (candidate) => candidate.name === request.params.name,
-                        ),
-                      };
+                    : await (async () => {
+                        const listed = await upstreamTools(resolved.upstream);
+                        return {
+                          upstream: resolved.upstream,
+                          tool: listed.tools.find(
+                            (candidate) =>
+                              candidate.name === request.params.name,
+                          ),
+                          held: listed.held.get(request.params.name) ?? null,
+                        };
+                      })();
               if (placeholder !== null && (found === null || attempts > 1))
                 return signedInResult(placeholder);
               if (found === null) {
                 throw new ProtocolError(
                   ProtocolErrorCode.InvalidParams,
                   `Unknown tool: ${request.params.name}`,
+                );
+              }
+              if (found.held !== null) {
+                return heldCall(
+                  principal,
+                  found.upstream.target,
+                  found.tool?.name ?? request.params.name,
+                  found.held,
                 );
               }
               const answer = await runTool(
@@ -2844,7 +2949,9 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (call === null || isToolOff(upstream.target.id, call.params.name)) {
       return null;
     }
-    const tool = (await upstreamTools(upstream)).find(
+    const listed = await upstreamTools(upstream);
+    if (listed.held.has(call.params.name)) return null;
+    const tool = listed.tools.find(
       (candidate) => candidate.name === call.params.name,
     );
     if (tool === undefined) return null;
@@ -3061,6 +3168,14 @@ export function createGateway(options: GatewayOptions): Gateway {
           async (): Promise<CallToolResult> => {
             const found = await resolveExposed(name, scopeOf(principal));
             if (found === null) return toolError(`Unknown tool: ${name}`);
+            if (found.held !== null) {
+              return heldCall(
+                principal,
+                found.upstream.target,
+                found.tool.name,
+                found.held,
+              );
+            }
             const answer = await runTool(
               found.upstream,
               { name: found.tool.name, definition: found.tool },
@@ -3105,17 +3220,32 @@ export function createGateway(options: GatewayOptions): Gateway {
       signal,
     }) {
       const { upstream, target } = await appTarget(connectionId, principal);
-      const find = async (): Promise<Tool | undefined> =>
-        (await upstreamTools(upstream)).find((tool) => tool.name === name);
-      let tool = await find();
-      if (tool === undefined) {
+      const find = async (): Promise<{
+        tool: Tool | undefined;
+        held: HeldKind | null;
+      }> => {
+        const listed = await upstreamTools(upstream);
+        return {
+          tool: listed.tools.find((tool) => tool.name === name),
+          held: listed.held.get(name) ?? null,
+        };
+      };
+      let found = await find();
+      if (found.tool === undefined) {
         stale.tools.add(target.id);
-        tool = await find();
+        found = await find();
       }
+      const { tool, held } = found;
       if (tool === undefined || isToolOff(target.id, tool.name)) {
         throw new AppRefusedError(
           `${target.name} has no tool ${name} for this thread`,
         );
+      }
+      if (held !== null) {
+        return {
+          status: "done",
+          result: heldCall(principal, target, name, held),
+        };
       }
       if (!callableByApp(tool)) {
         throw new AppRefusedError(
@@ -3296,11 +3426,13 @@ export function createGateway(options: GatewayOptions): Gateway {
             needsSignIn: false,
             needsApproval: false,
           };
-        const toolCount =
+        const listed =
           info.capabilities.tools === undefined
-            ? 0
+            ? []
             : (await client.listTools(undefined, { timeout: connectTimeoutMs }))
-                .tools.length;
+                .tools;
+        if (info.capabilities.tools !== undefined) review(target, listed, true);
+        const toolCount = listed.length;
         return {
           ok: true,
           era: info.era,

@@ -6,12 +6,13 @@ This plugin is in early access: it is on for early adopters (Settings → Experi
 
 - One list of MCP servers for this bb, managed on this page or with `bb mcp-gateway`. Each connection shows whether bb can reach it and which tools it offers.
 - Header values such as API keys stored encrypted on your bb server. bb shows which headers a connection sends, never their values.
-- Sign-in for servers that use OAuth. A connection that needs it says "Needs sign-in"; you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent. Sign out on the connection's page.
-- A choice of who can use each connection: every project, some projects, one project only, or nobody until you turn it on for a project or a thread. Each tool can be switched off. A thread's context popover (the list icon at its top right) and Info tab show its connections and switch them for that thread only.
-- Tools for every agent to find and call a connection's tools, whichever agent it is. A server added in the middle of a conversation works at once.
+- Sign-in for servers that use OAuth: you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent.
+- A choice of who can use each connection: every project, some projects, one project only, or nobody until you turn it on for a project or a thread. Each tool can be switched off. A thread's context popover and Info tab show its connections and switch them for that thread only.
+- Tools for every agent to find and call a connection's tools. A server added mid-conversation works at once.
+- Tools a server adds or changes stay hidden from agents until you approve them on the connection's Tools tab.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
 - A sign-in card in the thread when an agent's call needs a sign-in you have not done yet. Once you sign in, bb runs the call again and the agent gets its result.
-- Agents can ask to add, import, change or remove a connection. You get a card in the thread that says exactly what will happen, and nothing changes until you approve. A new connection is proposed for all projects and every thread; on the card you can narrow it to this project, or to this thread only. A key is something you type into a masked field; the agent never sees it. An agent can switch a connection or a tool off for itself without asking. Per thread you choose what agents may change, and bb can ask before a tool call.
+- Agents can ask to add, import, change or remove a connection. A card in the thread says exactly what will happen; nothing changes until you approve. On the card you can narrow a new connection to this project or to this thread only. Keys go into a masked field the agent never sees. An agent can switch a connection or a tool off for itself without asking. Per thread you choose what agents may change, and bb can ask before a tool call.
 - Servers that run as a command on one of your machines (`add-command`). bb starts one only after you approve exactly what it runs; a change asks again.
 - One MCP address that serves every connection, with each tool named after its connection, as in `linear__create_issue`.
 - Servers and clients on either generation of the protocol (2026-07-28, and 2025-11-25 and older) in any combination. bb translates between them, including questions a server asks while a tool runs.
@@ -30,6 +31,7 @@ Running a command on the thread's own machine. You can also point any MCP client
 - `bb mcp-gateway update|enable|disable|remove <connection>`: change a connection.
 - `bb mcp-gateway access <connection> --project <id> --set on|off|default`: choose which projects (or, with `--thread`, which threads) can use it.
 - `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off for every agent.
+- `bb mcp-gateway review <connection> --approve`: approve tools a server added or changed (`tools <connection> --pending` shows them).
 - `bb mcp-gateway sign-in <connection>`: print the address to open in a browser to sign in. `sign-out <connection>` signs out.
 - `bb mcp-gateway token`: print the MCP address and a short-lived token for it.
 

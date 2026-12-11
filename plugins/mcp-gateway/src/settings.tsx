@@ -23,6 +23,7 @@ import {
   SettingsList,
   SettingsListMessage,
 } from "@/components/ui/settings-section";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   audienceOf,
@@ -66,6 +67,33 @@ type Probe = StandardSchemaV1InferOutput<
   Contract["connections.test"]["output"]
 >;
 type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
+type ToolReview = NonNullable<
+  StandardSchemaV1InferOutput<
+    Contract["connections.list"]["output"]
+  >["toolReview"]
+>;
+type ReviewState = { reviewing: boolean; pending: number };
+const REVIEWING: ReviewState = { reviewing: true, pending: 0 };
+
+let requestedConnection: string | null = null;
+
+export function openConnectionTools(connectionId: string): void {
+  requestedConnection = connectionId;
+}
+
+function takeRequestedConnection(): View {
+  const id = requestedConnection;
+  requestedConnection = null;
+  return id === null
+    ? { kind: "list" }
+    : { kind: "connection", id, tab: "tools" };
+}
+
+function changesLabel(pending: number): string {
+  return pending === 1
+    ? "Review 1 tool change"
+    : `Review ${pending} tool changes`;
+}
 
 type View =
   | { kind: "list" }
@@ -74,7 +102,7 @@ type View =
       tab: "remote" | "command" | "import";
       homeProjectId: string | null;
     }
-  | { kind: "connection"; id: string }
+  | { kind: "connection"; id: string; tab?: string }
   | { kind: "projects"; projectId: string | null };
 
 type Rpc = ReturnType<typeof useRpc<Contract>>;
@@ -502,12 +530,73 @@ function WhoCanUseRow({
   );
 }
 
+function ToolReviewRow({
+  connection,
+  review,
+}: {
+  connection: Connection;
+  review: ReviewState;
+}) {
+  const rpc = useRpc<Contract>();
+  const [reviewing, setReviewing] = useState(review.reviewing);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const change = async (on: boolean): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    setReviewing(on);
+    try {
+      const result = await rpc.call("connections.setToolReview", {
+        connection: connection.id,
+        reviewing: on,
+      });
+      setReviewing(result.reviewing);
+    } catch (switchError) {
+      setReviewing(!on);
+      setError(errorMessage(switchError));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="border-b border-border py-3 text-sm last:border-b-0">
+      <div className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-start gap-3">
+        <span className="text-muted-foreground">Review tool changes</span>
+        <p
+          id={`mcp-tool-review-${connection.id}`}
+          className="min-w-0 text-xs text-muted-foreground"
+        >
+          {reviewing
+            ? "On. When the server adds a tool or changes one, bb hides it from agents until you approve it in Tools."
+            : "Off. Agents get every tool the server adds or changes at once."}{" "}
+          Turn this off only for a server you control: a changed description can
+          give agents instructions you never saw.
+        </p>
+        <Switch
+          aria-label="Review tool changes"
+          aria-describedby={`mcp-tool-review-${connection.id}`}
+          checked={reviewing}
+          disabled={busy}
+          onCheckedChange={(on) => void change(on)}
+        />
+      </div>
+      {error === null ? null : (
+        <p className="mt-1 text-xs text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ConnectionPage({
   connection,
   probe,
   projects,
   threads,
   warning,
+  review,
+  initialTab,
   onBack,
   onChanged,
   onRemoved,
@@ -519,6 +608,8 @@ function ConnectionPage({
   projects: readonly ProjectName[];
   threads: readonly ThreadOn[];
   warning: string | null;
+  review: ReviewState;
+  initialTab: string;
   onBack(): void;
   onChanged(connection: Connection): void;
   onRemoved(): void;
@@ -537,7 +628,7 @@ function ConnectionPage({
   const toolsKey = `${connection.id}:${revision}:${probe === undefined ? "" : JSON.stringify(probe)}`;
   const tools = loaded?.listing ?? null;
   const [advanced, setAdvanced] = useState(false);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(initialTab);
   const listsTools = connection.command === null || tab === "tools";
   const [replacing, setReplacing] = useState(false);
   const [headerName, setHeaderName] = useState("Authorization");
@@ -641,7 +732,17 @@ function ConnectionPage({
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="tools">Tools</TabsTrigger>
+          <TabsTrigger value="tools">
+            Tools
+            {review.pending === 0 ? null : (
+              <span
+                aria-label={changesLabel(review.pending)}
+                className="ml-1.5 rounded-full bg-warning/25 px-1.5 text-xs text-warning-text"
+              >
+                {review.pending}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="skills">Skills</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="logs">Logs</TabsTrigger>
@@ -798,12 +899,19 @@ function ConnectionPage({
                 </span>
                 <span />
               </Detail>
+              <ToolReviewRow
+                key={String(review.reviewing)}
+                connection={connection}
+                review={review}
+              />
             </CollapsibleContent>
           </Collapsible>
         </TabsContent>
         <TabsContent value="tools">
           <ToolsTab
             connectionId={connection.id}
+            connectionName={connection.name}
+            onReviewed={() => setRevision((current) => current + 1)}
             listing={tools}
             onSwitched={(tool, enabled) =>
               setLoaded((current) =>
@@ -879,22 +987,25 @@ function ConnectionRow({
   probe,
   projects,
   threads,
+  pending,
   onOpen,
 }: {
   connection: Connection;
   probe: Probe | undefined;
   projects: readonly ProjectName[];
   threads: readonly ThreadOn[];
+  pending: number;
   onOpen(): void;
 }) {
   const statusId = `mcp-row-status-${connection.id}`;
   const whereId = `mcp-row-where-${connection.id}`;
+  const reviewId = `mcp-row-review-${connection.id}`;
   return (
     <li>
       <button
         type="button"
         aria-label={`Open ${connection.name}`}
-        aria-describedby={`${statusId} ${whereId}`}
+        aria-describedby={`${statusId} ${whereId}${pending === 0 ? "" : ` ${reviewId}`}`}
         className={`grid ${ROW_COLUMNS} w-full px-4 py-3 text-left outline-none hover:bg-state-hover focus-visible:bg-state-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
         onClick={onOpen}
       >
@@ -908,6 +1019,15 @@ function ConnectionRow({
           <span className="block truncate font-mono text-xs text-muted-foreground">
             {subtitleOf(connection)}
           </span>
+          {pending === 0 ? null : (
+            <span
+              id={reviewId}
+              className="mt-0.5 flex items-center gap-1 text-xs font-medium text-warning-text"
+            >
+              <Icon name="AlertTriangle" className="size-3" aria-hidden />
+              {changesLabel(pending)}
+            </span>
+          )}
         </span>
         <span className="col-start-2 flex flex-wrap items-center gap-x-3 @min-[34rem]/connections:contents">
           <Status
@@ -946,7 +1066,8 @@ export function ConnectionsSettings() {
     Record<string, readonly ThreadOn[]>
   >({});
   const [probes, setProbes] = useState<Record<string, Probe>>({});
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [view, setView] = useState<View>(takeRequestedConnection);
+  const [toolReview, setToolReview] = useState<ToolReview>({});
   const [warning, setWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const active = useRef(true);
@@ -995,6 +1116,7 @@ export function ConnectionsSettings() {
           setConnections(listing.connections);
           setProjects(listing.projects);
           setThreadsOn(listing.threadsOn ?? {});
+          setToolReview(listing.toolReview ?? {});
           return listing.connections;
         },
         (listError: unknown) => {
@@ -1146,6 +1268,10 @@ export function ConnectionsSettings() {
         projects={projects}
         threads={threadsOn[open.id] ?? []}
         warning={warning}
+        review={toolReview[open.id] ?? REVIEWING}
+        initialTab={
+          view.kind === "connection" ? (view.tab ?? "overview") : "overview"
+        }
         onBack={() => {
           setWarning(null);
           setView({ kind: "list" });
@@ -1238,6 +1364,7 @@ export function ConnectionsSettings() {
                 probe={probes[connection.id]}
                 projects={projects}
                 threads={threadsOn[connection.id] ?? []}
+                pending={toolReview[connection.id]?.pending ?? 0}
                 onOpen={() =>
                   setView({ kind: "connection", id: connection.id })
                 }

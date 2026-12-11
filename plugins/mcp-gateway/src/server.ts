@@ -54,6 +54,8 @@ import {
 import { loadSecretBox } from "./secrets.js";
 import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
+import { createToolChangeNotices } from "./tool-change-card.js";
+import { TOOL_REVIEW_MIGRATIONS, createToolReview } from "./tool-review.js";
 import type { MachineInfo } from "./stdio/launch.js";
 import { createSignInPrompt } from "./sign-in-card.js";
 import { createSignInWatch } from "./oauth/watch.js";
@@ -84,6 +86,9 @@ import {
   threadAccessInputSchema,
   toTarget,
   toolListSchema,
+  reviewToolsInputSchema,
+  setToolReviewInputSchema,
+  toolReviewSummarySchema,
   updateConnectionInputSchema,
 } from "./service.js";
 import type { ConnectionService, ProjectSummary } from "./service.js";
@@ -110,6 +115,7 @@ const QUESTION_TIMEOUT_MS = 10 * 60_000;
 const SIGN_IN_TIMEOUT_MS = 15 * 60_000;
 const APP_CALL_TIMEOUT_MS = 5 * 60_000;
 const APP_MESSAGE_MAX = 16_384;
+const TOOL_CHANGE_CARD_TIMEOUT_MS = 24 * 60 * 60_000;
 export const ACCESS_CHANNEL = "access";
 
 const threadProjectSchema = z.looseObject({
@@ -166,6 +172,7 @@ export const rpcContract = defineRpcContract({
       connections: z.array(connectionSchema),
       projects: z.array(projectSchema),
       threadsOn: z.record(z.string(), z.array(threadOnSchema)).optional(),
+      toolReview: toolReviewSummarySchema.optional(),
     }),
   },
   "connections.add": {
@@ -236,6 +243,17 @@ export const rpcContract = defineRpcContract({
   "activity.logs": {
     input: connectionReferenceSchema,
     output: z.strictObject({ messages: z.array(serverLogSchema) }),
+  },
+  "tools.review": {
+    input: reviewToolsInputSchema,
+    output: z.strictObject({
+      connection: connectionSchema,
+      tools: z.array(z.string()),
+    }),
+  },
+  "connections.setToolReview": {
+    input: setToolReviewInputSchema,
+    output: z.strictObject({ reviewing: z.boolean() }),
   },
   "access.project": {
     input: projectAccessInputSchema,
@@ -369,6 +387,7 @@ export function setUpGateway(
     ...APP_MIGRATIONS,
     ...MACHINE_MIGRATIONS,
     ...CHOICE_MIGRATIONS,
+    ...TOOL_REVIEW_MIGRATIONS,
   ]);
   const activity = createActivity(db, {
     publish: (connectionId) =>
@@ -470,6 +489,17 @@ export function setUpGateway(
     log,
   });
   bb.onDispose(() => watch.close());
+  const review = createToolReview({
+    db,
+    log,
+    onChanged: () => bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() }),
+  });
+  const notices = createToolChangeNotices({
+    ui: bb.ui,
+    review,
+    log,
+    timeoutMs: TOOL_CHANGE_CARD_TIMEOUT_MS,
+  });
   const snapshots = createToolSnapshots({
     list: async (scope) =>
       (await gateway.listTools(scope, { startNothing: true })).tools,
@@ -485,6 +515,15 @@ export function setUpGateway(
         : store.resolveMany(switches.visible(scope))
       ).map(targetOf),
     disabledTools: (ids) => switches.disabledTools(ids),
+    reviewTools: (target, tools, complete) =>
+      review.observe(target, tools, complete),
+    onHeldCall: ({ threadId, target, tool, kind }) =>
+      notices.held({
+        threadId,
+        connection: { id: target.id, name: target.name },
+        tool,
+        kind,
+      }),
     box,
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
@@ -542,6 +581,7 @@ export function setUpGateway(
     target: targetOf,
     launch,
     switches,
+    review,
     changed,
     removed: (connectionId) => {
       activity.forget(connectionId);
@@ -622,6 +662,7 @@ export function setUpGateway(
         connections,
         projects: await projects(),
         ...(Object.keys(on).length === 0 ? {} : { threadsOn: on }),
+        toolReview: service.toolReview(),
       };
     },
     "connections.add": (input) => refusing(() => service.add(input)),
@@ -677,6 +718,15 @@ export function setUpGateway(
       refusing(() => ({
         messages: activity.logs(service.get(connection).id),
       })),
+    "tools.review": ({ connection, decision, tools }) =>
+      refusing(() =>
+        service.reviewTools(connection, decision, tools, "user:settings"),
+      ),
+    "connections.setToolReview": ({ connection, reviewing }) =>
+      refusing(() => {
+        service.setToolReview(connection, reviewing, "user:settings");
+        return { reviewing: service.reviewing(connection) };
+      }),
     "access.project": async ({ projectId }) => {
       const project = (await projects()).find(
         (candidate) => candidate.id === projectId,
