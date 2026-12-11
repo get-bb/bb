@@ -80,9 +80,11 @@ import {
   withLogRoute,
 } from "./logging.js";
 import type { LogMessage, LogRoute } from "./logging.js";
-import { failureOutcome, logText, secretsOf } from "./activity.js";
+import { failureOutcome, logText, secretsOf, sizeOf } from "./activity.js";
 import type {
   CallOutcome,
+  CatalogListKind,
+  ExposureChoice,
   ServerLogRecord,
   ToolCallRecord,
 } from "./activity.js";
@@ -178,6 +180,18 @@ export interface GatewayOptions {
 
   onServerLog?(message: ServerLogRecord): void;
   onUse?(threadId: string, connectionId: string): void;
+
+  onListed?(
+    connectionId: string,
+    kind: CatalogListKind,
+    count: number,
+    bytes: number,
+  ): void;
+
+  exposure?(
+    principal: Principal,
+    connections: readonly { id: string; tools: number }[],
+  ): ReadonlyMap<string, ExposureChoice>;
 
   parkTtlMs?: number;
 
@@ -1196,6 +1210,24 @@ export function createGateway(options: GatewayOptions): Gateway {
     return result.hidden;
   }
 
+  const lastListed = new Map<string, unknown>();
+  function listed<T>(
+    upstream: Upstream,
+    kind: CatalogListKind,
+    items: T[],
+  ): T[] {
+    const key = `${upstream.target.id}:${kind}`;
+    if (options.onListed === undefined || lastListed.get(key) === items)
+      return items;
+    lastListed.set(key, items);
+    try {
+      options.onListed(upstream.target.id, kind, items.length, sizeOf(items));
+    } catch (error) {
+      log("list-size-not-kept", { error: errorText(error) });
+    }
+    return items;
+  }
+
   async function upstreamTools(
     upstream: Upstream,
   ): Promise<{ tools: Tool[]; held: ReadonlyMap<string, HeldKind> }> {
@@ -1204,7 +1236,10 @@ export function createGateway(options: GatewayOptions): Gateway {
       timeout: connectTimeoutMs,
       ...refreshOption("tools", upstream.target.id),
     });
-    return { tools, held: review(upstream.target, tools, true) };
+    return {
+      tools: listed(upstream, "tools", tools),
+      held: review(upstream.target, tools, true),
+    };
   }
 
   function refusesUnlisted(target: UpstreamTarget, tool: string): boolean {
@@ -1237,7 +1272,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       timeout: connectTimeoutMs,
       ...refreshOption("resources", upstream.target.id),
     };
-    const [listed, templates] = await Promise.all([
+    const [fetched, templates] = await Promise.all([
       client.listResources(undefined, listOptions),
       client
         .listResourceTemplates(undefined, listOptions)
@@ -1247,7 +1282,10 @@ export function createGateway(options: GatewayOptions): Gateway {
           throw error;
         }),
     ]);
-    return { resources: listed.resources, templates };
+    return {
+      resources: listed(upstream, "resources", fetched.resources),
+      templates,
+    };
   }
 
   async function upstreamPrompts(upstream: Upstream): Promise<Prompt[]> {
@@ -1257,7 +1295,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       timeout: connectTimeoutMs,
       ...refreshOption("prompts", upstream.target.id),
     });
-    return prompts;
+    return listed(upstream, "prompts", prompts);
   }
 
   const disabledTools = (
@@ -1369,6 +1407,27 @@ export function createGateway(options: GatewayOptions): Gateway {
   ): ReturnType<Gateway["listTools"]> {
     const { tools, held, failed } = await catalogTools(scope, listOptions);
     return { tools, held, failed };
+  }
+
+  function exposedTo(
+    principal: Principal,
+    tools: CatalogTool[],
+  ): CatalogTool[] {
+    if (options.exposure === undefined) return tools;
+    const counts = new Map<string, number>();
+    for (const entry of tools) {
+      counts.set(
+        entry.connection.id,
+        (counts.get(entry.connection.id) ?? 0) + 1,
+      );
+    }
+    const fixed = options.exposure(
+      principal,
+      [...counts].map(([id, count]) => ({ id, tools: count })),
+    );
+    return tools.filter(
+      (entry) => fixed.get(entry.connection.id) !== "on_demand",
+    );
   }
 
   async function listResources(
@@ -1732,7 +1791,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       approval.granted = true;
     }
     const started = now();
-    const finish = (outcome: CallOutcome | null): void => {
+    const finish = (outcome: CallOutcome | null, result?: unknown): void => {
       if (outcome === null || options.onToolCall === undefined) return;
       try {
         options.onToolCall({
@@ -1742,6 +1801,8 @@ export function createGateway(options: GatewayOptions): Gateway {
           outcome,
           durationMs: Math.max(0, now() - started),
           at: started,
+          requestBytes: sizeOf(args),
+          resultBytes: result === undefined ? 0 : sizeOf(result),
         });
       } catch (error) {
         log("tool-call-not-kept", { error: errorText(error) });
@@ -1802,7 +1863,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (isInputRequiredResult(answer)) return answer;
     const captured = session.takeTask(answer);
     if (captured === null) {
-      finish(answer.isError === true ? "error" : "ok");
+      finish(answer.isError === true ? "error" : "ok", answer);
       return ownMeta(answer);
     }
     try {
@@ -1819,6 +1880,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           : settled.isError === true
             ? "error"
             : "ok",
+        settled,
       );
       return settled;
     } catch (error) {
@@ -2534,7 +2596,9 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (capabilities.tools !== undefined) {
       server.setRequestHandler("tools/list", async (request, context) => {
         if (resolved.kind === "aggregate") {
-          const { tools, signIn } = await catalogTools(scope);
+          const catalog = await catalogTools(scope);
+          const tools = exposedTo(principal, catalog.tools);
+          const { signIn } = catalog;
           const page = pager.page(
             "tools/list",
             [

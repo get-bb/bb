@@ -73,8 +73,11 @@ describe("the call record", () => {
           outcome: "ok",
           durationMs: expect.any(Number),
           at: expect.any(Number),
+          requestBytes: JSON.stringify({ text: "argument-value-77" }).length,
+          resultBytes: expect.any(Number),
         },
       ]);
+      expect(seen.calls[0]?.resultBytes).toBeGreaterThan(0);
       expect(JSON.stringify(seen.calls)).not.toContain("argument-value-77");
     },
   );

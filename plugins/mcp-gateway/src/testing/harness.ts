@@ -89,6 +89,7 @@ export function createTestRig(input: {
       | "onToolCall"
       | "onServerLog"
       | "sessionIdleMs"
+      | "exposure"
     >
   >;
 

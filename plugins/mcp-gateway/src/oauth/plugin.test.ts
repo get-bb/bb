@@ -339,6 +339,27 @@ describe("signing in through the plugin", () => {
     expect((await made.cli("list")).stdout).not.toContain("signed in");
   });
 
+  it("counts a refused sign-in on the connection's usage, by kind", async () => {
+    const made = await world();
+    await made.cli("add", made.url, "--name", "Notes");
+    const started = await made.cli("sign-in", "notes");
+    const address = (started.stdout ?? "")
+      .split("\n")
+      .find((line) => line.startsWith("http"));
+    if (address === undefined) throw new Error("no address was printed");
+    const state = new URL(address).searchParams.get("state") ?? "";
+    await made.callback(
+      new URLSearchParams({
+        error: "access_denied",
+        state,
+        iss: new URL(address).origin,
+      }).toString(),
+    );
+    expect(await made.rpc("usage.get", { connection: "notes" })).toMatchObject({
+      usage: { signInFailures: [{ kind: "denied", count: 1 }] },
+    });
+  });
+
   it("serves bb's client document only at an address bb answers at", async () => {
     const made = await world({}, { appUrl: "https://bb.example" });
     const known = await made.host.harness.behavior.fetchHttp(
