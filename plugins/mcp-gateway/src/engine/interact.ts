@@ -200,6 +200,7 @@ export class Interactor<R> {
   readonly #bootId: string;
   readonly #parked = new Map<string, Parked<R>>();
   readonly #running = new Map<RunningCall<R>, string | null>();
+  readonly #settling = new Set<Promise<void>>();
 
   constructor(options: InteractorOptions) {
     this.#options = options;
@@ -312,6 +313,13 @@ export class Interactor<R> {
       parked.call.abort();
       this.#parked.delete(id);
     }
+  }
+
+  async interrupt(): Promise<void> {
+    for (const call of this.#running.keys()) {
+      call.abort(new InterruptedByRestartError());
+    }
+    await Promise.allSettled([...this.#settling]);
   }
 
   stopThread(threadId: string): number {
@@ -660,7 +668,7 @@ export class Interactor<R> {
       abort: (reason?: unknown) => abort.abort(reason),
     };
     this.#running.set(call, caller.principal.threadId);
-    void work()
+    const settled = work()
       .then(
         (result) => {
           if (route === "push") {
@@ -673,15 +681,18 @@ export class Interactor<R> {
             kind: "failed",
             error: unanswerable
               ? new UnanswerableError(target.name)
-              : abort.signal.reason instanceof ThreadStoppedError
+              : abort.signal.reason instanceof ThreadStoppedError ||
+                  abort.signal.reason instanceof InterruptedByRestartError
                 ? abort.signal.reason
                 : error,
           }),
       )
       .finally(() => {
         this.#running.delete(call);
+        this.#settling.delete(settled);
         caller.signal.removeEventListener("abort", onCallerAbort);
       });
+    this.#settling.add(settled);
     return call;
   }
 }

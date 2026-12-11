@@ -289,6 +289,7 @@ const CLIENT_CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 const MAX_LEGACY_SESSIONS = 256;
 const KEEP_ALIVE_MS = 20_000;
 const CATALOG_CHANGE_SETTLE_MS = 50;
+const INTERRUPT_WAIT_MS = 1_000;
 const MAX_UPSTREAM_SESSIONS = 64;
 const RESERVED_META_PREFIX = "io.modelcontextprotocol/";
 const LEGACY_RESOURCE_NOT_FOUND = -32002;
@@ -2983,6 +2984,15 @@ export function createGateway(options: GatewayOptions): Gateway {
     async close() {
       for (const timer of announcing.values()) clearTimeout(timer);
       announcing.clear();
+      await Promise.race([
+        Promise.all([
+          toolCalls.interrupt(),
+          resourceReads.interrupt(),
+          promptGets.interrupt(),
+        ]),
+        new Promise((resolve) => setTimeout(resolve, INTERRUPT_WAIT_MS)),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
       taskQuestions.close();
       toolCalls.close();
       resourceReads.close();

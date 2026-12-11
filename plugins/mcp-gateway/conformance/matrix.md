@@ -85,7 +85,7 @@ Legend: **covered** = a test asserts it; **conformance** = only the official sui
 
 ## Restarts
 
-`engine/restart.test.ts`: a parked call on a legacy server (both views) is refused after a restart with bb's wording and is not sent again; a `requestState` whose time ran out is "not valid", not a restart; a legacy client's session is unknown (404) and a new one works; a legacy client waiting for its answer sees its stream close and the server is told the call was cancelled; resource subscriptions are released upstream and taken again by the next listen; legacy upstream sessions are ended with DELETE. `engine/era-bridge.test.ts`: a modern server's own `requestState` survives a restart (bb keeps none). `engine/gateway-tasks.test.ts`: a task handle stays valid. `tokens.test.ts`, `native.test.ts`: tokens survive.
+`engine/restart.test.ts`: a parked call on a legacy server (both views) is refused after a restart with bb's wording and is not sent again; a `requestState` whose time ran out is "not valid", not a restart; a legacy client's session is unknown (404) and a new one works; on a graceful stop (a plugin reload) a call still running, such as a legacy client's waiting for its answer, is answered with bb's restart wording before its stream closes, and the server is told the call was cancelled; resource subscriptions are released upstream and taken again by the next listen; legacy upstream sessions are ended with DELETE. `engine/era-bridge.test.ts`: a modern server's own `requestState` survives a restart (bb keeps none). `engine/gateway-tasks.test.ts`: a task handle stays valid. `tokens.test.ts`, `native.test.ts`: tokens survive.
 
 A `requestState` sealed before a restart opens afterwards (the sealing key is on disk), so bb can say the call was interrupted rather than "not valid".
 
@@ -97,4 +97,3 @@ A `requestState` sealed before a restart opens afterwards (the sealing key is on
 - Request body cap is the SDK's 4 MB; the plan says 8 MB.
 - No HTTP+SSE (2024-11-05) fallback upstream.
 - Server icons are not fetched or shown.
-- On a graceful stop (plugin reload), a legacy client's call that waits for its answer gets its stream closed with no JSON-RPC answer; a modern client in the same position gets bb's restart wording on its retry.

@@ -265,7 +265,7 @@ describe("a restart of bb", () => {
     expect(firstText(result)).toBe("echo(legacy): back");
   });
 
-  it("ends a legacy client's call that waits for its answer: the stream closes and the server is told the call was cancelled", async () => {
+  it("answers a legacy client's call that waits for its answer in bb's words before its stream closes, and tells the server the call was cancelled", async () => {
     rig = createTestRig({ servers: { fake: "legacy" } });
     const sessionId = await legacySession(rig);
     const call = await legacyPost(
@@ -290,7 +290,19 @@ describe("a restart of bb", () => {
     reader.releaseLock();
     rig.restart();
     const rest = await readToEnd(call.body);
-    expect(rest).not.toContain('"id":2');
+    const answer = rest
+      .split(/\r?\n/u)
+      .filter((line) => line.startsWith("data:"))
+      .map((line): unknown => JSON.parse(line.slice(5)))
+      .find(
+        (message) =>
+          typeof message === "object" &&
+          message !== null &&
+          "id" in message &&
+          message.id === 2,
+      );
+    expect(answer).toMatchObject({ result: { isError: true } });
+    expect(JSON.stringify(answer)).toMatch(RESTART_WORDING);
     await expect
       .poll(
         () =>
