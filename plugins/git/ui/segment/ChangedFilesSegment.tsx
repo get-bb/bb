@@ -12,11 +12,10 @@ import {
   SectionToggleButton,
 } from "@bb/shared-ui/prompt-stack-disclosure";
 import {
-  CHANGED_FILES_KIND_PREFIX,
   formatChangeSummary,
   renderChangeSummary,
   selectWorkspaceChangedFilesSection,
-  toChangeTally,
+  sectionChangeTally,
   type WorkspaceChangedFilesSection,
 } from "../workspace-change-summary.js";
 import { WorkspaceChangesList } from "../workspace-changes-list.js";
@@ -168,8 +167,8 @@ export function ChangedFilesSegmentView({
   onFileClick: (file: WorkspaceFileStatus) => void;
 }) {
   if (part === "summary") {
-    const tally = toChangeTally(section.stats);
-    const prefix = CHANGED_FILES_KIND_PREFIX[section.kind];
+    const tally = sectionChangeTally(section);
+    const prefix = section.label;
     return (
       <SectionToggleButton
         buttonRef={toggleRef}

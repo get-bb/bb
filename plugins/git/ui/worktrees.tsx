@@ -24,10 +24,11 @@ import {
 import { useGitOtherRepoChanges, useGitWorkspaces } from "./queries.js";
 import {
   formatChangeSummary,
-  toChangeTally,
+  workspaceChangeTotal,
+  type ChangeTally,
 } from "./workspace-change-summary.js";
 
-export type ChangeTally = ReturnType<typeof toChangeTally>;
+export type { ChangeTally };
 
 export interface Worktree {
   id: string;
@@ -259,7 +260,7 @@ export function worktreeChangeTally(
 ): ChangeTally | null {
   if (workspace === undefined && otherRepos === null) return null;
   return addTallies(
-    workspace === undefined ? NO_CHANGES : toChangeTally(workspace.allChanges),
+    workspace === undefined ? NO_CHANGES : workspaceChangeTotal(workspace),
     sumRepoChanges(otherRepos),
   );
 }

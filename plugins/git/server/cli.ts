@@ -6,7 +6,11 @@ import {
   PluginCliError,
   type PluginCliResult,
 } from "@get-bb/plugin-sdk";
-import type { GitFileSideQuery, WorkspaceDiffTarget } from "../contract.js";
+import {
+  describeWorkspaceChanges,
+  type GitFileSideQuery,
+  type WorkspaceDiffTarget,
+} from "../contract.js";
 import type { GitReads } from "./reads.js";
 import type { GitViewed } from "./viewed.js";
 import { BRANCH_LIST_LIMIT_MAX } from "bb-environment-provider-host/git-types";
@@ -292,16 +296,13 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
           }
           const status = result.workspace;
           const mergeBase = status.mergeBase;
+          const changes = describeWorkspaceChanges(status);
           return print(
             `State: ${status.workingTree.state}`,
             `Branch: ${status.branch.currentBranch ?? "(detached)"}`,
             `Default branch: ${status.branch.defaultBranch}`,
-            `Changed files: ${status.workingTree.fileCount}`,
-            status.workingTree.lineStatsComplete
-              ? `Insertions: +${status.workingTree.insertions}`
-              : "Line stats: unavailable for untracked files",
-            status.workingTree.lineStatsComplete &&
-              `Deletions: -${status.workingTree.deletions}`,
+            `All changes: ${changes.allChanges}`,
+            `Uncommitted: ${changes.uncommitted}`,
             mergeBase && `Merge base: ${mergeBase.mergeBaseBranch}`,
             mergeBase &&
               !mergeBase.squashMergeCheckComplete &&

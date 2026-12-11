@@ -6,7 +6,7 @@ import {
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import {
   formatChangeSummary,
-  toChangeTally,
+  workspaceChangeTotal,
 } from "../workspace-change-summary.js";
 import { GIT_DIFF_TAB_ID } from "../../contract.js";
 import { useGitStatus, useShowGitChanges } from "../queries.js";
@@ -117,7 +117,7 @@ export function GitChangesContextCardRow({
   if (environment === null) return <WorktreesChangesRow threadId={threadId} />;
   if (environmentId === null || !workspace) return null;
   if (workspace.allChanges.fileCount === 0) return null;
-  const tally = toChangeTally(workspace.allChanges);
+  const tally = workspaceChangeTotal(workspace);
   return (
     <ChangesRow
       tally={tally}

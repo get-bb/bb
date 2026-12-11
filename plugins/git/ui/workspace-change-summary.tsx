@@ -32,14 +32,14 @@ export interface WorkspaceChangesStatus<
     | null;
 }
 
-interface ChangeTally {
+export interface ChangeTally {
   filesCount: number;
   insertions: number;
   deletions: number;
   lineStatsComplete: boolean;
 }
 
-export function toChangeTally(
+function toChangeTally(
   stats: Omit<WorkspaceChangeStatsLike, "files">,
 ): ChangeTally {
   return {
@@ -48,6 +48,18 @@ export function toChangeTally(
     deletions: stats.deletions,
     lineStatsComplete: stats.lineStatsComplete,
   };
+}
+
+export function workspaceChangeTotal(workspace: {
+  allChanges: Omit<WorkspaceChangeStatsLike, "files">;
+}): ChangeTally {
+  return toChangeTally(workspace.allChanges);
+}
+
+export function sectionChangeTally(
+  section: WorkspaceChangedFilesSection,
+): ChangeTally {
+  return toChangeTally(section.stats);
 }
 
 function formatWorkspaceChangedFilesLabel(changedFiles: number): string {
@@ -111,15 +123,6 @@ type WorkspaceChangedFilesSectionKind =
   | "uncommitted"
   | "untracked"
   | "committed";
-
-export const CHANGED_FILES_KIND_PREFIX: Record<
-  WorkspaceChangedFilesSectionKind,
-  string
-> = {
-  uncommitted: "Uncommitted",
-  untracked: "Untracked",
-  committed: "Committed",
-};
 
 export interface WorkspaceChangedFilesSection<
   File extends WorkspaceChangedFileStatus = WorkspaceChangedFileStatus,
