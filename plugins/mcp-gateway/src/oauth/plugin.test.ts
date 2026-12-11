@@ -1,5 +1,5 @@
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import plugin, { EXPERIMENT_KEY } from "../server.js";
 import {
@@ -322,5 +322,87 @@ describe("signing in through the plugin", () => {
       { headers: { host: "evil.example" } },
     );
     expect(unknown.status).toBe(404);
+  });
+});
+
+describe("a sign-in that ends in the background", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("tells the threads that used it, once, and shows it in Settings", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const made = await world({ accessTokenTtlSeconds: 100 });
+    await made.cli("add", made.url, "--name", "Notes");
+    const instructions = (): string =>
+      made.host.harness.registrations.instructionProvider?.({
+        threadId: "thr_used",
+        projectId: "proj_a",
+      }) ?? "";
+    expect(instructions()).toContain("notes (Notes, needs sign-in)");
+    expect(instructions()).toContain(
+      "One that needs sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them.",
+    );
+    const started = startSchema.parse(
+      await made.rpc("connections.signIn", { connection: "notes" }),
+    );
+    await made.callback(
+      new URL(await made.approve(started.authorizationUrl)).search.slice(1),
+    );
+    const used = await made.host.harness.behavior.callAgentTool(
+      "bb_mcp_call_tool",
+      { name: "notes__echo", arguments: { text: "hi" } },
+      { threadId: "thr_used", projectId: "proj_a" },
+    );
+    expect(JSON.stringify(used)).toContain("echo(modern): hi");
+    expect(instructions()).not.toContain("needs sign-in");
+
+    made.auth.expireRefreshTokens();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const cards = async () => {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const found = made.host.harness.inspection.pendingInteractions.filter(
+          (request) => request.rendererId === "sign-in",
+        );
+        if (found.length > 0) return found;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return [];
+    };
+    const shown = await cards();
+    expect(shown.map((card) => card.threadId)).toEqual(["thr_used"]);
+    expect(JSON.stringify(shown[0]?.payload)).toContain(
+      "The sign-in to Notes ended and bb could not renew it.",
+    );
+    expect(made.host.harness.inspection.realtimeSignals).toContainEqual({
+      channel: "sign-in",
+      payload: {
+        connectionId: expect.any(String),
+        outcome: "ended",
+        message: null,
+      },
+    });
+    const listed = z
+      .object({
+        connections: z.array(
+          z.object({
+            needsSignIn: z.boolean(),
+            signInEndedAt: z.number().nullable(),
+          }),
+        ),
+      })
+      .parse(await made.rpc("connections.list", null));
+    expect(listed.connections).toEqual([
+      { needsSignIn: true, signInEndedAt: expect.any(Number) },
+    ]);
+    expect(instructions()).toContain("notes (Notes, needs sign-in)");
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      made.host.harness.inspection.pendingInteractions.filter(
+        (request) => request.rendererId === "sign-in",
+      ),
+    ).toHaveLength(1);
   });
 });

@@ -59,6 +59,7 @@ export function SignInRow({
   useRealtime("sign-in", (payload) => {
     const event = signInEvent(payload);
     if (event === null || event.connectionId !== connection.id) return;
+    if (event.outcome === "ended") return;
     setPhase({ kind: "idle" });
     setPasting(false);
     setPasted("");
@@ -148,7 +149,11 @@ export function SignInRow({
         <span className="min-w-0 break-words text-foreground">
           {phase.kind === "waiting" || phase.kind === "finishing"
             ? "Finish signing in in the tab that opened."
-            : signInLabel(signIn, needsSignIn)}
+            : signInLabel(
+                signIn,
+                needsSignIn,
+                connection.signInEndedAt !== null,
+              )}
         </span>
         <div className="flex items-center gap-2">
           {phase.kind === "waiting" || phase.kind === "finishing" ? (

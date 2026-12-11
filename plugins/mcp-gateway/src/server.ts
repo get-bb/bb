@@ -37,6 +37,7 @@ import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
 import type { MachineInfo } from "./stdio/launch.js";
 import { createSignInPrompt } from "./sign-in-card.js";
+import { createSignInWatch } from "./oauth/watch.js";
 import { connectionSkillsSchema, createSkillLoader } from "./skill-loader.js";
 import { registerSkillMentions } from "./skill-tools.js";
 import type { SignInPrompt } from "./sign-in-card.js";
@@ -299,10 +300,36 @@ export function setUpGateway(
     connection: (id) => store.find(id),
     isSignedIn: (id) => {
       const summary = access.oauth.summaries().get(id);
-      return summary !== undefined && !summary.needsMoreAccess;
+      return (
+        summary !== undefined &&
+        !summary.needsMoreAccess &&
+        !access.oauth.needsSignIn().has(id)
+      );
     },
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
+  const watch = createSignInWatch({
+    oauth: access.oauth,
+    connections: () =>
+      store
+        .list()
+        .filter((connection) => connection.command === null)
+        .map(({ id, slug, name, url }) => ({ id, slug, name, url })),
+    ended: (connection, threadIds) => {
+      void gateway.forget(connection.id).catch(() => undefined);
+      for (const threadId of threadIds) {
+        void signInPrompt
+          .ask({
+            threadId,
+            connectionId: connection.id,
+            reason: `The sign-in to ${connection.name} ended and bb could not renew it. Sign in again so agents in this thread can keep using it.`,
+          })
+          .catch(() => undefined);
+      }
+    },
+    log,
+  });
+  bb.onDispose(() => watch.close());
   const snapshots = createToolSnapshots({
     list: async (scope) =>
       (await gateway.listTools(scope, { startNothing: true })).tools,
@@ -331,11 +358,13 @@ export function setUpGateway(
       })) === "signed_in",
     log,
     onCatalogChanged: () => snapshots.invalidate(),
+    onUse: (threadId, connectionId) => watch.used(threadId, connectionId),
   });
   bb.onDispose(() => gateway.close());
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
       gateway.stopThread(thread.id);
+      watch.forgetThread(thread.id);
     });
   }
   const changed = (): void => {
