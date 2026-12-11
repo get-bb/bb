@@ -334,6 +334,8 @@ const CLIENT_NAME = "bb-mcp-gateway";
 const CLIENT_CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 const MAX_LEGACY_SESSIONS = 256;
 const KEEP_ALIVE_MS = 20_000;
+const CATALOG_CHANGE_SETTLE_MS = 50;
+const INTERRUPT_WAIT_MS = 1_000;
 const MAX_UPSTREAM_SESSIONS = 64;
 const RESERVED_META_PREFIX = "io.modelcontextprotocol/";
 const LEGACY_RESOURCE_NOT_FOUND = -32002;
@@ -517,6 +519,21 @@ function withoutReservedMeta(value: JsonObject): JsonObject {
   );
   const { _meta: _dropped, ...rest } = value;
   return Object.keys(kept).length === 0 ? rest : { ...rest, _meta: kept };
+}
+
+function forwardedMeta(
+  meta: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (meta === undefined) return undefined;
+  const kept = Object.entries(meta).filter(
+    ([key]) => key !== "progressToken" && !key.startsWith(RESERVED_META_PREFIX),
+  );
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
+function ownMeta<T extends object>(result: T): T {
+  if (isInputRequiredResult(result)) return result;
+  return withoutReservedMeta(result as JsonObject) as T;
 }
 
 function relayedResult(result: JsonObject): JsonObject {
@@ -892,6 +909,18 @@ export function createGateway(options: GatewayOptions): Gateway {
   };
   const sessions = new Map<string, LegacySession>();
 
+  const announcing = new Map<CatalogKind, ReturnType<typeof setTimeout>>();
+  const catalogChanged = (connectionId: string, kind: CatalogKind): void => {
+    stale[kind].add(connectionId);
+    if (announcing.has(kind)) return;
+    const timer = setTimeout(() => {
+      announcing.delete(kind);
+      announce(kind);
+    }, CATALOG_CHANGE_SETTLE_MS);
+    timer.unref?.();
+    announcing.set(kind, timer);
+  };
+
   const markStale = (connectionId: string): void => {
     for (const kind of CATALOG_KINDS) stale[kind].add(connectionId);
   };
@@ -930,10 +959,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       extensions: baseExtensions,
       watchCatalog: true,
       requestTimeoutMs: connectTimeoutMs,
-      onCatalogChanged: (kind) => {
-        stale[kind].add(target.id);
-        announce(kind);
-      },
+      onCatalogChanged: (kind) => catalogChanged(target.id, kind),
       onResourceUpdated: (uri) => resourceSubscriptions.updated(target.id, uri),
       ...keepLogs(target),
       onClosed: () => {
@@ -1028,7 +1054,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           extensions: { ...baseExtensions, ...extensions },
           watchCatalog: false,
           requestTimeoutMs: connectTimeoutMs,
-          onCatalogChanged: () => undefined,
+          onCatalogChanged: (kind) => catalogChanged(target.id, kind),
           ...keepLogs(target),
           onClosed: () => undefined,
           log,
@@ -1592,7 +1618,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                 name: tool.name,
                 arguments: args,
                 ...retry,
-                ...logLevelMeta(client.getProtocolEra()),
+                ...logLevelMeta(client.getProtocolEra(), caller.meta),
               },
               {
                 ...requestOptions,
@@ -1622,7 +1648,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     const captured = session.takeTask(answer);
     if (captured === null) {
       finish(answer.isError === true ? "error" : "ok");
-      return answer;
+      return ownMeta(answer);
     }
     try {
       const settled = await settleTask(
@@ -1764,26 +1790,32 @@ export function createGateway(options: GatewayOptions): Gateway {
     caller: Caller,
     forward: (info: UpstreamInfo) => Extensions,
   ): Promise<ReadResourceResult | InputRequiredResult> {
-    return resourceReads.run(
-      await sessionFor(
-        upstream,
-        caller.principal,
-        (serverEra) => resourceReads.declaresFor(caller, serverEra),
-        forward,
+    return ownMeta(
+      await resourceReads.run(
+        await sessionFor(
+          upstream,
+          caller.principal,
+          (serverEra) => resourceReads.declaresFor(caller, serverEra),
+          forward,
+        ),
+        {
+          params: { uri },
+          run: (client, retry, requestOptions) =>
+            client.readResource(
+              {
+                uri,
+                ...retry,
+                ...logLevelMeta(client.getProtocolEra(), caller.meta),
+              },
+              {
+                ...requestOptions,
+                allowInputRequired: true,
+                cacheMode: "bypass",
+              },
+            ),
+        },
+        caller,
       ),
-      {
-        params: { uri },
-        run: (client, retry, requestOptions) =>
-          client.readResource(
-            { uri, ...retry, ...logLevelMeta(client.getProtocolEra()) },
-            {
-              ...requestOptions,
-              allowInputRequired: true,
-              cacheMode: "bypass",
-            },
-          ),
-      },
-      caller,
     );
   }
 
@@ -1794,27 +1826,29 @@ export function createGateway(options: GatewayOptions): Gateway {
     caller: Caller,
     forward: (info: UpstreamInfo) => Extensions,
   ): Promise<GetPromptResult | InputRequiredResult> {
-    return promptGets.run(
-      await sessionFor(
-        upstream,
-        caller.principal,
-        (serverEra) => promptGets.declaresFor(caller, serverEra),
-        forward,
+    return ownMeta(
+      await promptGets.run(
+        await sessionFor(
+          upstream,
+          caller.principal,
+          (serverEra) => promptGets.declaresFor(caller, serverEra),
+          forward,
+        ),
+        {
+          params: { name, arguments: args },
+          run: (client, retry, requestOptions) =>
+            client.getPrompt(
+              {
+                name,
+                ...(args === undefined ? {} : { arguments: args }),
+                ...retry,
+                ...logLevelMeta(client.getProtocolEra(), caller.meta),
+              },
+              { ...requestOptions, allowInputRequired: true },
+            ),
+        },
+        caller,
       ),
-      {
-        params: { name, arguments: args },
-        run: (client, retry, requestOptions) =>
-          client.getPrompt(
-            {
-              name,
-              ...(args === undefined ? {} : { arguments: args }),
-              ...retry,
-              ...logLevelMeta(client.getProtocolEra()),
-            },
-            { ...requestOptions, allowInputRequired: true },
-          ),
-      },
-      caller,
     );
   }
 
@@ -2210,7 +2244,9 @@ export function createGateway(options: GatewayOptions): Gateway {
       const token = request._meta?.progressToken;
       const requestState =
         era === "modern" ? request.requestState() : undefined;
+      const meta = forwardedMeta(request._meta);
       return {
+        ...(meta === undefined ? {} : { meta }),
         principal,
         era,
         elicitation: declared?.elicitation !== undefined,
@@ -2685,6 +2721,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                 ...(request.params.context === undefined
                   ? {}
                   : { context: request.params.context }),
+                ...(caller.meta === undefined ? {} : { _meta: caller.meta }),
               },
               { ...relayOptions, signal: caller.signal },
             );
@@ -3285,6 +3322,17 @@ export function createGateway(options: GatewayOptions): Gateway {
       await Promise.allSettled(cancels);
     },
     async close() {
+      for (const timer of announcing.values()) clearTimeout(timer);
+      announcing.clear();
+      await Promise.race([
+        Promise.all([
+          toolCalls.interrupt(),
+          resourceReads.interrupt(),
+          promptGets.interrupt(),
+        ]),
+        new Promise((resolve) => setTimeout(resolve, INTERRUPT_WAIT_MS)),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
       taskQuestions.close();
       toolCalls.close();
       resourceReads.close();
