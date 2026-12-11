@@ -48,6 +48,7 @@ import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
 
 import { ACCOUNT_POOL_PROVIDERS } from "./account-pool.js";
+import { withExtraModels } from "./extra-models.js";
 
 registerBunOAuthFlows();
 
@@ -114,7 +115,7 @@ export function modelProviders(): Provider[] {
     zaiProvider(),
     zaiCodingCnProvider(),
   ].sort((a, b) => a.name.localeCompare(b.name));
-  return [...first, ...rest];
+  return [...first, ...rest].map(withExtraModels);
 }
 
 export function isFeatured(provider: Pick<Provider, "id">): boolean {
