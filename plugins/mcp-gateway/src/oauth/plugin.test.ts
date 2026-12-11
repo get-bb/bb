@@ -1,6 +1,10 @@
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { generateKeyPairSync } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
 import plugin, { EXPERIMENT_KEY } from "../server.js";
 import {
   createFakeAuthServer,
@@ -100,7 +104,17 @@ async function world(
       ...host.harness.inspection.logEntries.map((entry) => entry.message),
       JSON.stringify(host.harness.inspection.realtimeSignals),
     ].join("\n");
-  return { host, auth, url, cli, rpc, callback, approve, everythingShown };
+  return {
+    host,
+    auth,
+    url,
+    cli,
+    rpc,
+    callback,
+    approve,
+    shown,
+    everythingShown,
+  };
 }
 
 describe("signing in through the plugin", () => {
@@ -449,5 +463,246 @@ describe("a sign-in that ends in the background", () => {
         (request) => request.rendererId === "sign-in",
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe("signing in as a machine", () => {
+  it("signs in with client credentials from Settings, the CLI and a thread card, and leaves no secret, key, assertion or token anywhere", async () => {
+    const SECRET = "cc-secret-Zq81vNwq0rT5yL3m";
+    const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const pem = pair.privateKey
+      .export({ type: "pkcs8", format: "pem" })
+      .toString();
+    const made = await world({
+      machines: [
+        { clientId: "bb-machine", clientSecret: SECRET },
+        { clientId: "bb-key", publicKey: pair.publicKey },
+      ],
+    });
+    made.host.harness.sdk.stub("threads.get", (input: unknown) => {
+      const { threadId } = z.object({ threadId: z.string() }).parse(input);
+      return { id: threadId, projectId: "proj_a", archivedAt: null };
+    });
+    await made.cli("add", made.url, "--name", "Notes");
+
+    const fromThread = await made.host.harness.behavior.runCli(
+      [
+        "client-credentials",
+        "notes",
+        "--client-id",
+        "bb-machine",
+        "--client-secret",
+        SECRET,
+      ],
+      { threadId: "thr_a", projectId: "proj_a" },
+    );
+    expect(fromThread.exitCode).not.toBe(0);
+    expect(fromThread.stderr).toContain(
+      "client credentials are entered by the person, not in a thread",
+    );
+    expect(made.auth.machineLogins).toEqual([]);
+
+    made.auth.moveTokenEndpoint("http://127.0.0.1:9/token");
+    const unreachable = await made.cli(
+      "client-credentials",
+      "notes",
+      "--client-id",
+      "bb-machine",
+      "--client-secret",
+      SECRET,
+    );
+    expect(unreachable.exitCode).not.toBe(0);
+    expect(unreachable.stdout).toMatch(
+      /^Stored, but bb couldn't reach the sign-in server http:\/\/127\.0\.0\.1:9 to get a token: connect ECONNREFUSED 127\.0\.0\.1:9\. bb will try again on the next call\.$/u,
+    );
+    expect(unreachable.stdout).not.toContain("did not accept");
+    const listed = (await made.cli("list")).stdout;
+    expect(listed).toContain(
+      "machine sign-in set up, no token yet (client bb-machine)",
+    );
+    expect(listed).not.toContain("signed in as a machine");
+    made.auth.moveTokenEndpoint(null);
+
+    expect(
+      await made.rpc("connections.setClientCredentials", {
+        connection: "notes",
+        clientId: "bb-machine",
+        secret: SECRET,
+      }),
+    ).toEqual({
+      connection: expect.any(String),
+      ok: true,
+      state: "signed_in",
+      error: null,
+    });
+    expect((await made.cli("list")).stdout).toContain(
+      "signed in as a machine (client bb-machine)",
+    );
+    expect(
+      (await made.cli("call", "notes__echo", "--args", '{"text":"hi"}')).stdout,
+    ).toBe("echo(modern): hi");
+    const machineOf = async () =>
+      z
+        .object({
+          connections: z.array(
+            z.object({
+              needsSignIn: z.boolean(),
+              machine: z
+                .object({
+                  clientId: z.string(),
+                  kind: z.string(),
+                  refusedAt: z.number().nullable(),
+                })
+                .nullable(),
+            }),
+          ),
+        })
+        .parse(await made.rpc("connections.list", null)).connections[0];
+    expect(await machineOf()).toEqual({
+      needsSignIn: false,
+      machine: { clientId: "bb-machine", kind: "secret", refusedAt: null },
+    });
+
+    const byKey = await made.cli(
+      "client-credentials",
+      "notes",
+      "--client-id",
+      "bb-key",
+      "--private-key",
+      pem,
+      "--json",
+    );
+    expect(byKey.exitCode).toBe(0);
+    expect(made.auth.machineLogins.map((login) => login.method)).toEqual([
+      "client_secret_basic",
+      "private_key_jwt",
+    ]);
+    const before = made.auth.tokenRequests("client_credentials").length;
+
+    made.auth.refuseMachines();
+    made.auth.expireAccessTokens();
+    expect((await made.cli("call", "notes__echo")).stdout).toBe(
+      "Notes refused bb's client credentials: update them in Settings → MCP connections",
+    );
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(
+      before + 1,
+    );
+    expect((await made.cli("call", "notes__echo")).exitCode).not.toBe(0);
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(
+      before + 1,
+    );
+    expect((await machineOf())?.machine?.refusedAt).toEqual(expect.any(Number));
+    expect((await machineOf())?.needsSignIn).toBe(false);
+    expect((await made.cli("list")).stdout).toContain(
+      "credentials refused (client bb-key)",
+    );
+    const instructions =
+      made.host.harness.registrations.instructionProvider?.({
+        threadId: "thr_a",
+        projectId: "proj_a",
+      }) ?? "";
+    expect(instructions).toContain("notes (Notes, credentials refused)");
+    expect(instructions).toContain(
+      "bb_mcp_update_connection with clientCredentials asks them.",
+    );
+    expect(instructions).not.toContain("bb_mcp_sign_in asks them");
+    expect(
+      made.host.harness.inspection.pendingInteractions.filter(
+        (request) => request.rendererId === "sign-in",
+      ),
+    ).toEqual([]);
+
+    made.auth.acceptMachines();
+    const asked = made.host.harness.behavior.callAgentTool(
+      "bb_mcp_update_connection",
+      { connection: "notes", clientCredentials: "secret" },
+      { threadId: "thr_a", projectId: "proj_a" },
+    );
+    const card = async (rendererId: string) => {
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        const found = made.host.harness.inspection.pendingInteractions.find(
+          (request) => request.rendererId === rendererId,
+        );
+        if (found !== undefined) return found;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error(`no ${rendererId} card`);
+    };
+    const approval = approvalPayloadSchema.parse(
+      (await card("approval")).payload,
+    );
+    expect(approval.rows).toContainEqual(
+      expect.objectContaining({
+        label: "Sign-in",
+        value: "A client ID and secret (machine sign-in), which you enter next",
+      }),
+    );
+    made.host.harness.behavior.submitInteraction((await card("approval")).id, {
+      decision: "approve",
+      proposalId: approval.proposalId,
+      digest: approval.digest,
+    });
+    const secretCard = await card("secret");
+    const secretPayload = secretPayloadSchema.parse(secretCard.payload);
+    expect(secretPayload.title).toBe("Client credentials for Notes");
+    expect(
+      secretPayload.fields.map((field) => [field.name, field.display]),
+    ).toEqual([
+      ["Client ID", "plain"],
+      ["Client secret", "masked"],
+    ]);
+    const answer = {
+      proposalId: secretPayload.proposalId,
+      digest: secretPayload.digest,
+      values: { "Client ID": "bb-machine", "Client secret": SECRET },
+    };
+    const described = await secretCard.describeSubmission?.(answer);
+    made.shown.push(JSON.stringify(described));
+    made.host.harness.behavior.submitInteraction(secretCard.id, answer);
+    const result = JSON.stringify(await asked);
+    made.shown.push(result);
+    expect(result).toContain("bb signed in to Notes as a machine.");
+    expect((await machineOf())?.machine?.refusedAt).toBeNull();
+    expect(
+      (await made.cli("call", "notes__echo", "--args", '{"text":"again"}'))
+        .stdout,
+    ).toBe("echo(modern): again");
+    await made.cli("list", "--json");
+    await made.rpc("access.thread", { threadId: "thr_a" });
+
+    const stored = (directory: string): string =>
+      readdirSync(directory, { withFileTypes: true, recursive: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) =>
+          readFileSync(join(entry.parentPath, entry.name)).toString("latin1"),
+        )
+        .join("\n");
+    made.host.bb.storage.database().pragma("wal_checkpoint(FULL)");
+    const everything = [
+      made.everythingShown(),
+      JSON.stringify(made.host.harness.inspection.pendingInteractions),
+      stored(dirname(made.host.bb.storage.experimental_directory())),
+    ].join("\n");
+    const assertions = made.auth
+      .tokenRequests("client_credentials")
+      .flatMap((request) =>
+        request.params.client_assertion === undefined
+          ? []
+          : [request.params.client_assertion],
+      );
+    expect(assertions).toHaveLength(2);
+    const pemBody = pem
+      .split("\n")
+      .filter((line) => line !== "" && !line.startsWith("-----"));
+    for (const secret of [
+      SECRET,
+      Buffer.from(`bb-machine:${SECRET}`).toString("base64"),
+      ...pemBody,
+      ...assertions,
+      ...made.auth.issuedSecrets(),
+    ]) {
+      expect(everything).not.toContain(secret);
+    }
+    expect(everything).toContain("bb-machine");
   });
 });

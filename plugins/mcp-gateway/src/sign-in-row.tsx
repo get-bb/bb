@@ -151,6 +151,7 @@ export function SignInRow({
   };
 
   const { signIn } = connection;
+  if (connection.machine !== null) return null;
   const wantsSignIn = needsSignIn || signIn?.needsMoreAccess === true;
   if (
     signIn === null &&
@@ -163,7 +164,7 @@ export function SignInRow({
 
   return (
     <div className="border-b border-border py-3 text-sm last:border-b-0">
-      <div className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-center gap-3">
+      <div className="grid grid-cols-[9rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
         <span className="text-muted-foreground">Sign-in</span>
         <span className="min-w-0 break-words text-foreground">
           {phase.kind === "waiting" || phase.kind === "finishing"
@@ -176,7 +177,7 @@ export function SignInRow({
                 connection.signInEndedAt !== null,
               )}
         </span>
-        <div className="flex items-center gap-2">
+        <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3">
           {phase.kind === "waiting" || phase.kind === "finishing" ? (
             <Button
               type="button"
