@@ -12,7 +12,10 @@ export const signInCardPayloadSchema = z.strictObject({
   name: z.string(),
   address: z.string(),
   reason: z.string().nullable(),
-  need: z.enum(["sign_in", "more_access"]),
+  need: z.enum(["sign_in", "more_access", "organization"]),
+  organization: z
+    .strictObject({ label: z.string(), covers: z.number() })
+    .optional(),
 });
 export type SignInCardPayload = z.infer<typeof signInCardPayloadSchema>;
 
@@ -36,6 +39,7 @@ export interface SignInPromptDependencies {
   ui: Pick<PluginUi, "requestInput">;
   connection(id: string): { id: string; name: string; url: string } | null;
   isSignedIn(connectionId: string): boolean;
+  organization(): { label: string; covers: number; ready: boolean } | null;
   onSignedIn?(listener: (connectionId: string) => void): () => void;
   timeoutMs: number;
   closeAfterMs?: number;
@@ -70,13 +74,32 @@ export function createSignInPrompt(
   ): Promise<SignInOutcome> => {
     const connection = deps.connection(connectionId);
     if (connection === null) return "declined";
+    const organization = need === "organization" ? deps.organization() : null;
+    if (need === "organization" && organization === null) return "declined";
+    const subject =
+      organization === null
+        ? connection.name
+        : `your organization (${organization.label})`;
     const payload: SignInCardPayload = {
       connectionId,
       name: connection.name,
       address: addressLabel(connection.url),
       reason,
       need,
+      ...(organization === null
+        ? {}
+        : {
+            organization: {
+              label: organization.label,
+              covers: organization.covers,
+            },
+          }),
     };
+    const ready = (): boolean =>
+      need === "organization"
+        ? deps.organization()?.ready === true
+        : deps.isSignedIn(connectionId);
+    const watched = need === "organization" ? "@organization" : connectionId;
     const close = new AbortController();
     let signedInElsewhere: () => void = () => undefined;
     const elsewhere = new Promise<"signed_in">((resolve) => {
@@ -84,11 +107,11 @@ export function createSignInPrompt(
     });
     const stop =
       deps.onSignedIn?.((signedIn) => {
-        if (signedIn !== connectionId || !deps.isSignedIn(connectionId)) return;
+        if (signedIn !== watched || !ready()) return;
         signedInElsewhere();
         setTimeout(() => close.abort(), deps.closeAfterMs ?? CLOSE_AFTER_MS);
       }) ?? (() => undefined);
-    if (deps.isSignedIn(connectionId)) {
+    if (ready()) {
       stop();
       return "signed_in";
     }
@@ -97,17 +120,17 @@ export function createSignInPrompt(
         {
           threadId,
           rendererId: SIGN_IN_RENDERER_ID,
-          title: clamp(`Sign in to ${connection.name}`),
+          title: clamp(`Sign in to ${subject}`),
           payload,
           timeoutMs: deps.timeoutMs,
           presentation: {
             label: {
-              pending: clamp(`Waiting for a sign-in to ${connection.name}`),
-              completed: clamp(`Signed in to ${connection.name}`),
+              pending: clamp(`Waiting for a sign-in to ${subject}`),
+              completed: clamp(`Signed in to ${subject}`),
             },
           },
           describeSubmission: () => ({
-            title: clamp(`Signed in to ${connection.name}`),
+            title: clamp(`Signed in to ${subject}`),
           }),
         },
         { signal: close.signal },
@@ -119,13 +142,17 @@ export function createSignInPrompt(
     if (result.outcome === "cancelled") return "declined";
     if (!signInCardAnswerSchema.safeParse(result.value).success)
       return "declined";
+    if (need === "organization")
+      return deps.organization()?.ready === true ? "signed_in" : "declined";
     return deps.isSignedIn(connectionId) ? "signed_in" : "declined";
   };
 
   return {
     async ask({ threadId, connectionId, reason, need = "sign_in", signal }) {
-      if (deps.isSignedIn(connectionId)) return "signed_in";
-      const key = `${threadId}\u0000${connectionId}`;
+      if (need === "organization") {
+        if (deps.organization()?.ready === true) return "signed_in";
+      } else if (deps.isSignedIn(connectionId)) return "signed_in";
+      const key = `${threadId}\u0000${need === "organization" ? "@organization" : connectionId}`;
       let shared = open.get(key);
       if (shared === undefined) {
         shared = show(threadId, connectionId, reason, need).finally(() => {
