@@ -37,7 +37,12 @@ import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
 import type { rpcContract } from "./server.js";
-import { addressLabel, nameFromAddress } from "./settings-text.js";
+import {
+  addressLabel,
+  nameFromAddress,
+  signInEndedText,
+  signInEvent,
+} from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
@@ -102,16 +107,18 @@ function Status({
   const [tone, text] =
     launch !== null
       ? ([launch.tone, launch.text] as const)
-      : probe === undefined
-        ? ([
-            "bg-muted-foreground/40",
-            imported ? "Not tested" : "Checking…",
-          ] as const)
-        : probe.ok
-          ? (["bg-success", "Connected"] as const)
-          : probe.reason === "needs_sign_in"
-            ? (["bg-warning", "Needs sign-in"] as const)
-            : (["bg-warning", "Can't reach"] as const);
+      : connection?.needsSignIn === true
+        ? (["bg-warning", "Needs sign-in"] as const)
+        : probe === undefined
+          ? ([
+              "bg-muted-foreground/40",
+              imported ? "Not tested" : "Checking…",
+            ] as const)
+          : probe.ok
+            ? (["bg-success", "Connected"] as const)
+            : probe.reason === "needs_sign_in"
+              ? (["bg-warning", "Needs sign-in"] as const)
+              : (["bg-warning", "Can't reach"] as const);
   return (
     <span
       id={id}
@@ -612,7 +619,11 @@ function ConnectionPage({
                     ? launchStatus(connection, probe).detail
                     : connection.importedFrom !== null && probe === undefined
                       ? "Use Test to check this server."
-                      : probeDetail(probe)}
+                      : connection.needsSignIn
+                        ? connection.signInEndedAt === null
+                          ? "The server asks you to sign in."
+                          : signInEndedText(connection.signInEndedAt)
+                        : probeDetail(probe)}
                 </p>
               </div>
               <span />
@@ -628,7 +639,8 @@ function ConnectionPage({
                 <SignInRow
                   connection={connection}
                   needsSignIn={
-                    probe?.ok === false && probe.reason === "needs_sign_in"
+                    connection.needsSignIn ||
+                    (probe?.ok === false && probe.reason === "needs_sign_in")
                   }
                   onChanged={onSignInChanged}
                 />
@@ -936,6 +948,16 @@ export function ConnectionsSettings() {
   }, [load]);
 
   useRealtime("access", () => void refresh());
+  useRealtime("sign-in", (payload) => {
+    const event = signInEvent(payload);
+    if (event?.outcome !== "ended") return;
+    void refresh().then((listed) => {
+      const ended = listed?.find(
+        (connection) => connection.id === event.connectionId,
+      );
+      if (ended !== undefined) void test(ended);
+    });
+  });
 
   if (view.kind === "add") {
     const leave = (): void =>

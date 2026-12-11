@@ -67,6 +67,8 @@ export type LaunchStateView = z.infer<typeof launchStateSchema>;
 export const connectionSchema = storedConnectionSchema.extend({
   launch: launchStateSchema.nullable(),
   signIn: signInSummarySchema.nullable(),
+  needsSignIn: z.boolean(),
+  signInEndedAt: z.number().nullable(),
   projects: z.array(
     z.strictObject({ projectId: z.string(), enabled: z.boolean() }),
   ),
@@ -160,6 +162,7 @@ export const accessEntrySchema = z.strictObject({
   override: overrideSchema,
   on: z.boolean(),
   signedIn: z.boolean(),
+  needsSignIn: z.boolean(),
 });
 export type AccessEntry = z.infer<typeof accessEntrySchema>;
 
@@ -236,7 +239,7 @@ function toProbe(result: ProbeResult): ConnectionProbe {
 
 export interface ConnectionAccess {
   target(connection: ResolvedConnection): UpstreamTarget;
-  oauth: Pick<OAuthManager, "forget" | "summaries">;
+  oauth: Pick<OAuthManager, "forget" | "summaries" | "needsSignIn">;
   switches: AccessStore;
   launch?: LaunchService;
 
@@ -299,6 +302,16 @@ export interface ConnectionService {
   ): Promise<z.infer<typeof toolListSchema>>;
 }
 
+function signInNeeds(
+  needs: ReadonlyMap<string, number | null>,
+  connectionId: string,
+): { needsSignIn: boolean; signInEndedAt: number | null } {
+  return {
+    needsSignIn: needs.has(connectionId),
+    signInEndedAt: needs.get(connectionId) ?? null,
+  };
+}
+
 export function createConnectionService(
   store: ConnectionStore,
   gateway: Gateway,
@@ -329,6 +342,7 @@ export function createConnectionService(
     ...connection,
     launch: launchOf(connection),
     signIn: access.oauth.summaries().get(connection.id) ?? null,
+    ...signInNeeds(access.oauth.needsSignIn(), connection.id),
     projects: switches.overrides(connection.id).projects,
   });
   const launchService = (): LaunchService => {
@@ -361,10 +375,12 @@ export function createConnectionService(
   };
   const list = (): Connection[] => {
     const signIns = access.oauth.summaries();
+    const needs = access.oauth.needsSignIn();
     return store.list().map((connection) => ({
       ...connection,
       launch: launchOf(connection),
       signIn: signIns.get(connection.id) ?? null,
+      ...signInNeeds(needs, connection.id),
       projects: switches.overrides(connection.id).projects,
     }));
   };
@@ -379,6 +395,7 @@ export function createConnectionService(
         switches.rows(scope).map((row) => [row.connectionId, row]),
       );
       const signIns = access.oauth.summaries();
+      const needs = access.oauth.needsSignIn();
       const ordered = store
         .list()
         .sort(
@@ -405,6 +422,7 @@ export function createConnectionService(
             override,
             on: isOn(row, scope),
             signedIn: signIns.has(connection.id),
+            needsSignIn: needs.has(connection.id),
           },
         ];
       });
