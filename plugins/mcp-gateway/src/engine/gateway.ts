@@ -148,6 +148,7 @@ export interface GatewayOptions {
     tools: readonly Tool[],
     complete: boolean,
   ): ToolReviewResult;
+  mayCallUnlisted?(target: UpstreamTarget, tool: string): boolean;
   onHeldCall?(input: {
     threadId: string | null;
     target: UpstreamTarget;
@@ -654,6 +655,10 @@ export function heldToolText(
     : `${connection} changed the tool ${tool} (its description or inputs) since a person approved it. bb hides it until a person reviews the change in Settings → MCP connections → ${connection} → Tools. Do not retry until they have.`;
 }
 
+export function neverListedText(connection: string, tool: string): string {
+  return `${connection} never listed the tool ${tool}; bb only calls tools a person approved. Use a tool from its list.`;
+}
+
 function toolError(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
@@ -1096,6 +1101,10 @@ export function createGateway(options: GatewayOptions): Gateway {
     return { tools, held: review(upstream.target, tools, true) };
   }
 
+  function refusesUnlisted(target: UpstreamTarget, tool: string): boolean {
+    return options.mayCallUnlisted?.(target, tool) === false;
+  }
+
   function heldCall(
     principal: Principal,
     target: UpstreamTarget,
@@ -1348,7 +1357,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     scope: Scope,
   ): Promise<{
     upstream: Upstream;
-    tool: Tool;
+    tool: Tool | null;
     held: HeldKind | null;
   } | null> {
     const target = visibleTarget(scope, slugOfExposedName(name));
@@ -1372,7 +1381,13 @@ export function createGateway(options: GatewayOptions): Gateway {
       found = await find();
     }
     const { tool } = found;
-    if (tool === undefined || isToolOff(target.id, tool.name)) return null;
+    if (tool === undefined) {
+      const own = name.slice(target.slug.length + 2);
+      return isToolOff(target.id, own) || !refusesUnlisted(target, own)
+        ? null
+        : { upstream, tool: null, held: null };
+    }
+    if (isToolOff(target.id, tool.name)) return null;
     return { upstream, tool, held: found.held.get(tool.name) ?? null };
   }
 
@@ -2370,6 +2385,29 @@ export function createGateway(options: GatewayOptions): Gateway {
                   found.held,
                 );
               }
+              if (found.tool === null) {
+                throw new ProtocolError(
+                  ProtocolErrorCode.InvalidParams,
+                  neverListedText(
+                    found.upstream.target.name,
+                    request.params.name.slice(
+                      found.upstream.target.slug.length + 2,
+                    ),
+                  ),
+                );
+              }
+              if (
+                found.tool === undefined &&
+                refusesUnlisted(found.upstream.target, request.params.name)
+              ) {
+                throw new ProtocolError(
+                  ProtocolErrorCode.InvalidParams,
+                  neverListedText(
+                    found.upstream.target.name,
+                    request.params.name,
+                  ),
+                );
+              }
               const answer = await runTool(
                 found.upstream,
                 {
@@ -3256,6 +3294,14 @@ export function createGateway(options: GatewayOptions): Gateway {
           async (): Promise<CallToolResult> => {
             const found = await resolveExposed(name, scopeOf(principal));
             if (found === null) return toolError(`Unknown tool: ${name}`);
+            if (found.tool === null) {
+              return toolError(
+                neverListedText(
+                  found.upstream.target.name,
+                  name.slice(found.upstream.target.slug.length + 2),
+                ),
+              );
+            }
             if (found.held !== null) {
               return heldCall(
                 principal,
