@@ -35,6 +35,7 @@ function timeline(
       <SearchMessageLocationProvider threadId="thr_main">
         <QueryClientProvider client={new QueryClient()}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={timelineRows}
             threadRuntimeDisplayStatus={status}

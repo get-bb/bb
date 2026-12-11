@@ -63,6 +63,8 @@ function renderChildCompleted(text = MARKDOWN_BODY) {
         >
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="system"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -137,11 +139,13 @@ function threadListEntry(
 function renderAgentMessage(
   text = AGENT_BODY,
   {
+    compact = false,
     senderIsPluginSideChat = false,
     senderThreadTitle = "Worker",
     onTitleAction,
     mentions: suppliedMentions,
   }: {
+    compact?: boolean;
     mentions?: readonly PromptTextMention[];
     onTitleAction?: TimelineTitleActionResolver;
     senderIsPluginSideChat?: boolean;
@@ -184,6 +188,8 @@ function renderAgentMessage(
         >
           <ConversationMessageContent
             role="user"
+            compact={compact}
+            originPluginId={null}
             initiator="agent"
             senderThreadId="thr_agent"
             senderThreadTitle={senderThreadTitle}
@@ -628,5 +634,71 @@ describe("GeneratedConversationMessage markdown body (system)", () => {
     );
 
     expect(container.querySelector('img[alt="System diagram"]')).not.toBeNull();
+  });
+});
+
+describe("compact agent message sender", () => {
+  const senderThreadTitle = "BB-3 Fix the login redirect loop on Safari";
+
+  function compactHeader(line: string): HTMLElement {
+    return screen.getByRole("button", {
+      name: `Message from ${senderThreadTitle}: ${line}`,
+    });
+  }
+
+  it("leaves out the sender when the report starts with the sender's own task key", () => {
+    renderAgentMessage("[tasks] BB-3 Final: ready to merge", {
+      compact: true,
+      senderThreadTitle,
+    });
+
+    const header = compactHeader("[tasks] BB-3 Final: ready to merge");
+    expect(header.textContent).toBe("[tasks] BB-3 Final: ready to merge");
+  });
+
+  it.each([
+    [
+      "a mention of another task's thread",
+      `@thread:${RAW_THREAD_ID} has the fix`,
+      "Raw agent mention target has the fix",
+    ],
+    ["a key-shaped word", "UTF-8 decoding is fixed", "UTF-8 decoding is fixed"],
+    [
+      "another task's key",
+      "[tasks] BB-7 Final: ready",
+      "[tasks] BB-7 Final: ready",
+    ],
+  ])("shows the sender when the line starts with %s", (_case, text, line) => {
+    const start = text.indexOf("@thread:");
+    renderAgentMessage(text, {
+      compact: true,
+      senderThreadTitle,
+      mentions:
+        start < 0
+          ? []
+          : [
+              {
+                start,
+                end: start + `@thread:${RAW_THREAD_ID}`.length,
+                resource: {
+                  kind: "thread",
+                  threadId: RAW_THREAD_ID,
+                  label: "Raw agent mention target",
+                },
+              },
+            ],
+    });
+
+    const header = compactHeader(line);
+    expect(header.textContent).toBe(`${senderThreadTitle}:${line}`);
+  });
+
+  it("shows the first prose line when the report opens with a code fence", () => {
+    renderAgentMessage("```diff\n- old\n+ new\n```\nPatched the parser", {
+      compact: true,
+      senderThreadTitle,
+    });
+
+    expect(compactHeader("Patched the parser")).toBeTruthy();
   });
 });

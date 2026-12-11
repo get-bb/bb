@@ -89,6 +89,7 @@ describe("ThreadTimelineRows row isolation", () => {
         <MemoryRouter>
           <QueryClientProvider client={new QueryClient()}>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               threadId="thr_main"
               timelineRows={[
                 conversationRow({
@@ -141,6 +142,7 @@ describe("ThreadTimelineRows row isolation", () => {
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={[
               conversationRow({
@@ -174,6 +176,7 @@ describe("ThreadTimelineRows row isolation", () => {
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={timelineRows}
             threadRuntimeDisplayStatus="idle"
@@ -199,6 +202,7 @@ describe("ThreadTimelineRows row isolation", () => {
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={timelineRows}
             threadRuntimeDisplayStatus="active"
@@ -239,6 +243,7 @@ describe("ThreadTimelineRows row isolation", () => {
             }}
           >
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               threadId="thr_main"
               timelineRows={rows}
               threadRuntimeDisplayStatus="idle"
@@ -262,6 +267,7 @@ describe("ThreadTimelineRows row isolation", () => {
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={timelineRows}
             threadRuntimeDisplayStatus="active"

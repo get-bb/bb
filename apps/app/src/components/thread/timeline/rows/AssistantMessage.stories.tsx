@@ -332,6 +332,7 @@ export function MobileActionsAndSelection() {
           thread={makeThreadResponse({ id: MOBILE_REVIEW_THREAD_ID })}
         />
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           threadId={MOBILE_REVIEW_THREAD_ID}
           threadRuntimeDisplayStatus="idle"
           timelineRows={mobileReviewRows}

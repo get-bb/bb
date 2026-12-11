@@ -42,6 +42,7 @@ import type {
   ThreadStatus,
   ThreadParentNotifications,
   ThreadVisibility,
+  ThreadMessagePresentation,
 } from "@bb/domain";
 import type { AppDeps } from "../../src/types.js";
 import { ARCHIVE_UNDO_GRACE_MS } from "../../src/constants.js";
@@ -275,6 +276,7 @@ export function seedQueuedMessage(
     permissionMode?: PermissionMode;
     senderThreadId?: string | null;
     senderUserId?: string | null;
+    presentation?: ThreadMessagePresentation;
     serviceTier?: string;
     waitingOn?: QueuedMessageWaitingOn | null;
     sendAt?: number | null;
@@ -288,6 +290,7 @@ export function seedQueuedMessage(
     reasoningLevel: args.reasoningLevel ?? "medium",
     permissionMode: args.permissionMode ?? "full",
     senderThreadId: args.senderThreadId ?? null,
+    presentation: args.presentation ?? "message",
     serviceTier: args.serviceTier ?? "default",
     waitingOn: args.waitingOn ?? null,
     sendAt: args.sendAt ?? null,

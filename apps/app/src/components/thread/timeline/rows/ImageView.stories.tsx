@@ -144,6 +144,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[completedImageView]}
           />
@@ -155,6 +156,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([completedImageView.id])}
             timelineRows={[completedImageView]}
@@ -167,6 +169,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([transparentImageView.id])}
             timelineRows={[transparentImageView]}
@@ -179,6 +182,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[runningImageView]}
           />
@@ -190,6 +194,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[interruptedImageView]}
           />
@@ -201,6 +206,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[longPathImageView]}
           />
@@ -212,6 +218,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[completedImageView, secondCompletedImageView]}
           />

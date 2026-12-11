@@ -695,6 +695,9 @@ function printThreadStatus(
     console.log(`  Parent: ${thread.parentThreadId}`);
     console.log(`  Parent notifications: ${thread.parentNotifications}`);
   }
+  if (thread.incomingMessageDisplay !== "full") {
+    console.log(`  Incoming message display: ${thread.incomingMessageDisplay}`);
+  }
   if (thread.pinnedAt !== null) {
     console.log(`  Pinned: ${new Date(thread.pinnedAt).toLocaleString()}`);
   }

@@ -1,3 +1,4 @@
+import type { ThreadMessagePresentation } from "@bb/domain";
 import {
   requestQueuedMachineReadiness,
   requestQueuedMessageDispatch,
@@ -278,6 +279,7 @@ export interface DispatchAttemptArgs {
   origin: ThreadCreateOrigin | null;
   originPluginId: string | null;
   senderUserId: string | null;
+  presentation: ThreadMessagePresentation;
   startedOnBehalfOf: StartedOnBehalfOf | null;
   /** Execution defaults resolved by creation, which the thread row lacks. */
   executionDefaults?: Parameters<typeof buildExecutionOptions>[2];
@@ -356,6 +358,7 @@ async function runOperationDispatch(
   const messageSequence = await sendThreadMessage(deps, {
     environment: source.environment,
     originPluginId: args.originPluginId,
+    presentation: args.presentation,
     payload: args.payload,
     senderUserId: args.senderUserId,
     thread: args.thread,
@@ -496,6 +499,7 @@ async function runDispatchAttempt(
     origin: args.origin,
     originPluginId: args.originPluginId,
     senderUserId: args.senderUserId,
+    presentation: args.presentation,
     requestedBy: args.startedOnBehalfOf,
     payload: args.queuePayload,
     systemNotice,
@@ -700,6 +704,7 @@ async function runDispatchAttempt(
         author,
         claimed,
         originPluginId: args.originPluginId,
+        presentation: args.presentation,
         payload:
           senderThreadId === null
             ? resolvedPayload
@@ -826,6 +831,7 @@ async function runDispatchAttempt(
         execution,
         input,
         originPluginId: args.originPluginId,
+        presentation: args.presentation,
         ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
         senderUserId: args.senderUserId,
         steer:
@@ -883,6 +889,7 @@ async function runDispatchAttempt(
     messageSequence = await sendThreadMessage(deps, {
       environment,
       originPluginId: args.originPluginId,
+      presentation: args.presentation,
       payload: resolvedPayload,
       senderUserId: args.senderUserId,
       thread,
@@ -993,6 +1000,7 @@ interface AdmitPendingThreadArgs {
   author: DispatchAuthor;
   claimed: ClaimedQueuedThreadMessageRow[] | null;
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   payload: SendMessageRequest & { inputGroups?: PromptInput[][] };
   respectManualStopPause: boolean;
   retryOf: TurnRequestRetryMarker | undefined;
@@ -1091,6 +1099,7 @@ async function admitPendingThread(
           fork: startContext.fork,
           input: args.payload.input,
           originPluginId: args.originPluginId,
+          presentation: args.presentation,
           ...(startContext.providerInput === undefined
             ? {}
             : { providerInput: startContext.providerInput }),
@@ -1207,6 +1216,7 @@ export async function compactThreadContext(
       input,
       originPluginId: null,
       senderUserId,
+      presentation: "message",
       steer: null,
       systemNotice: null,
       thread,
@@ -1227,6 +1237,7 @@ export async function compactThreadContext(
     origin: null,
     originPluginId: null,
     senderUserId,
+    presentation: "message",
     startedOnBehalfOf: null,
     trigger: "user",
   });

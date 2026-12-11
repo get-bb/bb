@@ -5,6 +5,7 @@ import {
   threadQueuedMessageSchema,
 } from "@bb/domain";
 import type {
+  ThreadMessagePresentation,
   PermissionMode,
   PromptInput,
   QueuedMessagePayload,
@@ -24,6 +25,7 @@ import { resolveDispatchAuthor } from "./dispatch-author.js";
 interface StoredQueuedThreadMessageRow {
   origin: ThreadCreateOrigin | null;
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   content: string;
   createdAt: number;
   failureReason: string | null;
@@ -193,6 +195,7 @@ export function toThreadQueuedMessage(
     id: row.id,
     origin: row.origin,
     originPluginId: row.originPluginId,
+    presentation: row.presentation,
     initiator: author.initiator,
     senderThreadId: author.senderThreadId,
     threadId: row.threadId,

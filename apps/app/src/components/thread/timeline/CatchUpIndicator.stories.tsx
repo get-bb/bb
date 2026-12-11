@@ -39,6 +39,8 @@ function conversationRow(index: number): TimelineRow {
       role: "user",
       initiator: "user",
       senderThreadId: null,
+      originPluginId: null,
+      presentation: "message",
       systemMessageKind: "unlabeled",
       systemMessageSubject: null,
       turnRequest: { isGrouped: false, kind: "message", status: "accepted" },
@@ -154,6 +156,7 @@ export function Overview() {
           }
         >
           <ThreadTimelineSurface
+            incomingMessageDisplay="full"
             activeThinking={null}
             contextBoundarySeq={null}
             hasOlderTimelineRows={false}

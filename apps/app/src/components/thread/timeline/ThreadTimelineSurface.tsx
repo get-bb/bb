@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type {
   ActiveThinking,
   ActiveTurnDisplay,
+  ThreadIncomingMessageDisplay,
   ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
@@ -49,6 +50,7 @@ export interface HostConnectionNotice {
 export interface ThreadTimelineSurfaceProps {
   activeThinking: ActiveThinking | null;
   activeTurnDisplay?: ActiveTurnDisplay;
+  incomingMessageDisplay: ThreadIncomingMessageDisplay;
   contextBoundarySeq: number | null;
   hasOlderTimelineRows?: boolean;
   hostConnectionNotice?: HostConnectionNotice | null;
@@ -142,6 +144,7 @@ function useTimelineRowsWithPendingStop({
 export function ThreadTimelineSurface({
   activeThinking,
   activeTurnDisplay,
+  incomingMessageDisplay,
   contextBoundarySeq,
   hasOlderTimelineRows = false,
   hostConnectionNotice,
@@ -267,6 +270,7 @@ export function ThreadTimelineSurface({
         ) : timelineRowsWithPendingStop.length > 0 ? (
           <ThreadTimelineRows
             activeTurnDisplay={activeTurnDisplay}
+            incomingMessageDisplay={incomingMessageDisplay}
             onEditMessage={onEditMessage}
             inlineMessageEditor={inlineMessageEditor}
             instanceMessageActions={instanceMessageActions}

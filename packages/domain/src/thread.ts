@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { threadCreateOriginSchema } from "./thread-create-origin.js";
+import { threadMessagePresentationSchema } from "./thread-incoming-message-display.js";
 import {
   environmentHostLifecycleSchema,
   environmentStatusSchema,
@@ -21,6 +22,7 @@ import {
 import { threadStatusSchema, threadStatusValues } from "./thread-status.js";
 import { threadOriginKindSchema } from "./thread-origin-kind.js";
 import { threadParentNotificationsSchema } from "./thread-parent-notifications.js";
+import { threadIncomingMessageDisplaySchema } from "./thread-incoming-message-display.js";
 import { threadVisibilitySchema } from "./thread-visibility.js";
 import {
   threadRuntimeDisplayStatusSchema,
@@ -64,6 +66,7 @@ export const threadQueuedMessageSchema = z.object({
   id: z.string(),
   origin: threadCreateOriginSchema.nullable(),
   originPluginId: z.string().nullable(),
+  presentation: threadMessagePresentationSchema,
   initiator: z.enum(["user", "agent", "system"]),
   senderThreadId: z.string().nullable(),
   /**
@@ -134,6 +137,7 @@ export const threadSchema = z.object({
   originPluginId: z.string().nullable(),
   visibility: threadVisibilitySchema,
   parentNotifications: threadParentNotificationsSchema,
+  incomingMessageDisplay: threadIncomingMessageDisplaySchema,
   archivedAt: z.number().nullable(),
   pinnedAt: z.number().nullable(),
   deletedAt: z.number().nullable(),

@@ -332,6 +332,7 @@ describe("pending admission races", () => {
           pluginSubmission: null,
           origin: null,
           originPluginId: null,
+          presentation: "message",
           startedOnBehalfOf: null,
           trigger: "user",
         });
@@ -747,6 +748,7 @@ describe("message.dispatch hook message author", () => {
         retryOf: { requestId: originalRequestId, attempt: 2 },
         origin: null,
         originPluginId: null,
+        presentation: "message",
         startedOnBehalfOf: null,
         trigger: "user",
       });
@@ -984,6 +986,7 @@ describe("message.dispatch hook message author", () => {
         pluginSubmission: null,
         origin: "sdk",
         originPluginId: null,
+        presentation: "message",
         startedOnBehalfOf: { initiator: "agent", senderThreadId: sender.id },
         trigger: "user",
       });
@@ -1106,6 +1109,7 @@ describe("message.dispatch grouped authors", () => {
         const rows = authors.map((author, index) =>
           createQueuedThreadMessage(harness.db, harness.deps.hub, {
             senderUserId: null,
+            presentation: "message",
             threadId: thread.id,
             content: textInput(`message ${index + 1}`),
             senderThreadId: null,
@@ -1295,6 +1299,7 @@ describe("message.dispatch hooks on the queue drain", () => {
       installHooks(registry);
       createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        presentation: "message",
         threadId: thread.id,
         content: textInput("released draft"),
         senderThreadId: null,

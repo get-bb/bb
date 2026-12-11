@@ -45,6 +45,7 @@ function ErrorRowsPreview({ initialExpanded, rows }: ErrorRowsPreviewProps) {
 }
 
 const baseProps: TimelineRowsStoryBaseProps = {
+  incomingMessageDisplay: "full",
   threadRuntimeDisplayStatus: "idle",
 };
 

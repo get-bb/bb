@@ -67,6 +67,7 @@ export async function acceptThreadSendRequest(
         origin: payload.originPluginId === undefined ? null : "plugin",
         originPluginId: payload.originPluginId ?? null,
         senderUserId: args.senderUserId,
+        presentation: payload.presentation ?? "message",
         startedOnBehalfOf: null,
         trigger: "user",
       }),

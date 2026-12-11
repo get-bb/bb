@@ -1,3 +1,4 @@
+import type { ThreadMessagePresentation } from "@bb/domain";
 import {
   getLatestThreadSequence,
   getNonDestroyedHostByLaunchKey,
@@ -70,6 +71,7 @@ interface RequestThreadProvisionArgs {
   fork: ThreadForkDescriptor | null;
   input: PromptInput[];
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   providerInput?: PromptInput[];
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
@@ -86,6 +88,7 @@ interface RequestThreadTargetReprovisionArgs {
   inputGroups?: PromptInput[][];
   initiator: ThreadTurnInitiator;
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   retryOf?: TurnRequestRetryMarker;
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -320,6 +323,7 @@ export function requestThreadProvision(
       execution: args.execution,
       initiator,
       originPluginId: args.originPluginId,
+      presentation: args.presentation,
       senderThreadId,
       senderUserId: args.senderUserId,
       requestMethod: "thread/start",
@@ -470,6 +474,7 @@ function appendReprovisionTurnRequest(
             execution: args.execution,
             initiator: args.initiator,
             originPluginId: args.originPluginId,
+            presentation: args.presentation,
             senderThreadId: args.senderThreadId,
             senderUserId: args.senderUserId,
             systemMessageKind: args.systemMessageKind,

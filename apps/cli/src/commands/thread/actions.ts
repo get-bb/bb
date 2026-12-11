@@ -5,6 +5,7 @@ import {
   type PermissionMode,
   type ReasoningLevel,
   type ServiceTier,
+  type ThreadIncomingMessageDisplay,
   type ThreadParentNotifications,
   type ThreadVisibility,
 } from "@bb/domain";
@@ -31,12 +32,15 @@ import {
   resolveSenderThreadId,
 } from "../../context-env.js";
 import {
+  parseIncomingMessageDisplay,
   parseParentNotifications,
   parsePermissionMode,
   parseServiceTier,
   SERVICE_TIER_HELP,
+  INCOMING_MESSAGE_DISPLAY_HELP,
   PARENT_NOTIFICATIONS_HELP,
   PERMISSION_MODE_HELP,
+  NOTIFICATION_HELP,
   PLAN_HELP,
   buildPromptInputs,
   uploadClientAttachmentInputs,
@@ -55,6 +59,7 @@ interface ThreadUpdateCommandOptions {
   reasoningLevel?: string;
   visibility?: string;
   parentNotifications?: string;
+  incomingMessageDisplay?: string;
 }
 
 interface ThreadArchiveCommandOptions {
@@ -97,6 +102,7 @@ interface ThreadTellCommandOptions {
   serviceTier?: string;
   mode?: string;
   plan?: boolean;
+  notification?: boolean;
   file?: string[];
   image?: string[];
   sendAt?: string;
@@ -137,6 +143,7 @@ interface PostThreadMessageArgs {
   serviceTier?: ServiceTier;
   senderThreadId?: string;
   plan?: boolean;
+  notification: boolean;
   files?: readonly string[];
   images?: readonly string[];
   sendAt?: number;
@@ -159,6 +166,7 @@ interface ThreadUpdateBody {
   reasoningLevel?: ReasoningLevel;
   visibility?: ThreadVisibility;
   parentNotifications?: ThreadParentNotifications;
+  incomingMessageDisplay?: ThreadIncomingMessageDisplay;
 }
 
 export function registerActionsCommands(
@@ -185,6 +193,7 @@ export function registerActionsCommands(
     )
     .option("--visibility <visibility>", "Thread visibility: visible or hidden")
     .option("--parent-notifications <value>", PARENT_NOTIFICATIONS_HELP)
+    .option("--incoming-message-display <value>", INCOMING_MESSAGE_DISPLAY_HELP)
     .action(
       action(
         async (id: string | undefined, opts: ThreadUpdateCommandOptions) => {
@@ -204,6 +213,9 @@ export function registerActionsCommands(
           const parentNotifications = parseParentNotifications(
             opts.parentNotifications,
           );
+          const incomingMessageDisplay = parseIncomingMessageDisplay(
+            opts.incomingMessageDisplay,
+          );
           if (
             !opts.parentThread &&
             !opts.clearParentThread &&
@@ -213,10 +225,11 @@ export function registerActionsCommands(
             !opts.model &&
             !reasoningLevel &&
             !visibility &&
-            !parentNotifications
+            !parentNotifications &&
+            !incomingMessageDisplay
           ) {
             throw new Error(
-              "No changes requested. Provide --title, --parent-thread, --clear-parent-thread, --section, --clear-section, --model, --reasoning-level, --visibility, or --parent-notifications.",
+              "No changes requested. Provide --title, --parent-thread, --clear-parent-thread, --section, --clear-section, --model, --reasoning-level, --visibility, --parent-notifications, or --incoming-message-display.",
             );
           }
 
@@ -254,6 +267,9 @@ export function registerActionsCommands(
           if (parentNotifications) {
             body.parentNotifications = parentNotifications;
           }
+          if (incomingMessageDisplay) {
+            body.incomingMessageDisplay = incomingMessageDisplay;
+          }
 
           const sdk = createCliBbSdk(getUrl());
           const thread = await sdk.threads.update({ threadId, ...body });
@@ -285,6 +301,9 @@ export function registerActionsCommands(
           }
           if (parentNotifications) {
             console.log(`Parent notifications: ${parentNotifications}`);
+          }
+          if (incomingMessageDisplay) {
+            console.log(`Incoming message display: ${incomingMessageDisplay}`);
           }
         },
       ),
@@ -569,6 +588,7 @@ export function registerActionsCommands(
       "Compact the idle thread's context first, then send this message when compaction finishes",
     )
     .option("--plan", PLAN_HELP)
+    .option("--notification", NOTIFICATION_HELP)
     .option(
       "--file <path>",
       "Upload an absolute path or file: URL from this CLI machine or pass an uploaded attachment path (repeatable)",
@@ -606,6 +626,7 @@ export function registerActionsCommands(
             serviceTier: parseServiceTier(opts.serviceTier),
             senderThreadId,
             plan: opts.plan,
+            notification: opts.notification === true,
             files: opts.file,
             images: opts.image,
             ...(opts.sendAt === undefined
@@ -765,6 +786,7 @@ async function postThreadMessage(
       ...(args.senderThreadId ? { senderThreadId: args.senderThreadId } : {}),
       ...(args.sendAt === undefined ? {} : { sendAt: args.sendAt }),
       ...(args.compactFirst ? { compactFirst: true } : {}),
+      ...(args.notification ? { presentation: "notification" } : {}),
     });
   } catch (error: unknown) {
     throw await withRestoreEnvironmentHint(sdk, args.threadId, error);

@@ -514,6 +514,9 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
     if ("parentNotifications" in payload) {
       metadataUpdate.parentNotifications = payload.parentNotifications;
     }
+    if ("incomingMessageDisplay" in payload) {
+      metadataUpdate.incomingMessageDisplay = payload.incomingMessageDisplay;
+    }
     const updated =
       Object.keys(metadataUpdate).length > 0
         ? updateThread(deps.db, deps.hub, thread.id, metadataUpdate)

@@ -18,6 +18,7 @@ function retryRow(
     id: "queued-retry",
     origin: null,
     originPluginId: null,
+    presentation: "message",
     initiator: "system",
     senderThreadId: null,
     threadId: "thread-wait-retry",

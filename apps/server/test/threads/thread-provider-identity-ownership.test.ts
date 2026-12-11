@@ -165,6 +165,7 @@ async function sendUserMessage(
   await sendThreadMessage(harness.deps, {
     senderUserId: null,
     originPluginId: null,
+    presentation: "message",
     environment: args.environment,
     payload: {
       input: args.input ?? textInput("continue"),

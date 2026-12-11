@@ -418,6 +418,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -436,6 +437,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -469,6 +471,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "Unpin",
         "Mark read",
         "Notify parent, Auto",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -486,6 +489,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "Unpin",
         "Mark read",
         "Notify parent, Auto",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -508,6 +512,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "Copy link",
         "---",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -524,6 +529,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "New thread in environment",
         "---",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -549,6 +555,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -567,6 +574,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -594,6 +602,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -612,6 +621,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -638,6 +648,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -656,6 +667,7 @@ describe.each(SURFACES)("thread actions on the $name", (surface) => {
         "---",
         "Pin",
         "Mark unread",
+        "Incoming messages, Full",
         "---",
         "Rename",
         "Regenerate title",
@@ -977,6 +989,7 @@ describe("thread action registrations", () => {
       "bb--core/pin",
       "bb--core/read",
       "bb--core/parentNotifications",
+      "bb--core/incomingMessageDisplay",
       "bb--core/rename",
       "bb--core/regenerateTitle",
       "fixture/move",
@@ -1079,6 +1092,7 @@ describe("thread action target", () => {
     projectId: baseThread.projectId,
     parentThreadId: null,
     parentNotifications: baseThread.parentNotifications,
+    incomingMessageDisplay: baseThread.incomingMessageDisplay,
     archivedAt: null,
     pinnedAt: null,
     sectionId: "sec_planning",
@@ -1483,6 +1497,7 @@ describe.each([
       "Pin",
       "Mark read",
       "Level for 2",
+      "Incoming messages, Full",
       "---",
       "Archive 2 threads",
       "Delete 2 threads",
@@ -1582,6 +1597,26 @@ describe.each([
     await waitFor(() =>
       expect(sdkThreads.update.mock.calls).toEqual([
         [{ threadId: "thr_read", parentNotifications: "off" }],
+      ]),
+    );
+  });
+
+  it("sets Incoming messages on the selected threads that differ", async () => {
+    sdkThreads.update.mockResolvedValue(readThread);
+    renderSelection([
+      readThread,
+      { ...unreadThread, incomingMessageDisplay: "compact" },
+    ]);
+    fireEvent.contextMenu(screen.getByText("Selection"));
+    const trigger = await screen.findByRole("menuitem", {
+      name: "Incoming messages, Mixed",
+    });
+    if (compact) fireEvent.click(trigger);
+    else fireEvent.keyDown(trigger, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Compact" }));
+    await waitFor(() =>
+      expect(sdkThreads.update.mock.calls).toEqual([
+        [{ threadId: "thr_read", incomingMessageDisplay: "compact" }],
       ]),
     );
   });

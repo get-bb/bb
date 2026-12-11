@@ -15,6 +15,6 @@ Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edi
 }
 ```
 
-Returns: `{ id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; initiator: "user" | "agent" | "system"; senderThreadId: string | null; threadId: string; content: ({ type: "text"; text: string; mentions: { start: number; end: number; resource: { kind: "thread"; threadId…`
+Returns: `{ id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; presentation: "message" | "notification"; initiator: "user" | "agent" | "system"; senderThreadId: string | null; threadId: string; content: ({ type: "text"; text: string; mentions: { start: number; end: nu…`
 
 The types named above are in `references/threads.types.md`.

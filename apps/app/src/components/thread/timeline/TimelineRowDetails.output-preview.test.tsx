@@ -49,6 +49,7 @@ function renderExpandedRow(row: TimelineCommandWorkRow) {
     <MemoryRouter>
       <Wrapper>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           initialExpanded={new Set([row.id])}
           threadId="thr_main"
           timelineRows={[row]}

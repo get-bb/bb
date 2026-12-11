@@ -58,6 +58,7 @@ describe("presentation-driven timeline rows", () => {
   it("falls back to the per-kind glyph when the presentation names an unknown glyph", () => {
     const markup = toMarkup(
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         threadId="thr_main"
         threadRuntimeDisplayStatus="idle"
         timelineRows={[
@@ -108,6 +109,7 @@ describe("plugin timeline renderers", () => {
     const row = extensionRow();
     renderRows(
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         threadId="thr_main"
         threadRuntimeDisplayStatus="idle"
         timelineRows={[row]}
@@ -135,6 +137,7 @@ describe("plugin timeline renderers", () => {
 
     renderRows(
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         threadId="thr_main"
         threadRuntimeDisplayStatus="idle"
         timelineRows={[row]}
@@ -146,6 +149,7 @@ describe("plugin timeline renderers", () => {
 
     renderRows(
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         threadId="thr_main"
         threadRuntimeDisplayStatus="idle"
         timelineRows={[row]}
@@ -169,6 +173,7 @@ describe("plugin timeline renderers", () => {
     const row = extensionRow();
     renderRows(
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         threadId="thr_main"
         threadRuntimeDisplayStatus="idle"
         timelineRows={[row]}

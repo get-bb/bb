@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  threadMessagePresentationSchema,
   backgroundTaskStatusSchema,
   backgroundTaskUsageSchema,
   extensionKindSchema,
@@ -125,6 +126,8 @@ export const timelineUserConversationRowSchema =
     role: z.literal("user"),
     initiator: threadTurnInitiatorSchema,
     senderThreadId: z.string().nullable(),
+    originPluginId: z.string().nullable(),
+    presentation: threadMessagePresentationSchema,
     systemMessageKind: systemMessageKindSchema,
     systemMessageSubject: systemMessageSubjectSchema.nullable(),
     turnRequest: timelineConversationTurnRequestSchema,

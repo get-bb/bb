@@ -191,6 +191,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             initialExpanded={new Set([runningWorkflow.id])}
@@ -204,6 +205,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([completedWorkflow.id])}
             timelineRows={[completedWorkflow]}
@@ -216,6 +218,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([failedWorkflow.id])}
             timelineRows={[failedWorkflow]}
@@ -228,6 +231,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([interruptedWorkflow.id])}
             timelineRows={[interruptedWorkflow]}
@@ -240,6 +244,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([degradedWorkflow.id])}
             timelineRows={[degradedWorkflow]}
@@ -252,6 +257,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             initialExpanded={new Set([noPhasesWorkflow.id])}

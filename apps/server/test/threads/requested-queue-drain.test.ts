@@ -213,6 +213,7 @@ describe("the requested queue drain", () => {
       });
       createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        presentation: "message",
         threadId: thread.id,
         content: textInput(
           "Child was interrupted because its host connection was lost.",
@@ -289,6 +290,7 @@ describe("the requested queue drain", () => {
       });
       const system = createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        presentation: "message",
         threadId: thread.id,
         content: textInput("System notice"),
         model: "gpt-5",

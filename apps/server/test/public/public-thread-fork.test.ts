@@ -1043,6 +1043,7 @@ describe("public thread fork route", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: [],
@@ -1167,10 +1168,12 @@ describe("public thread fork route", () => {
         sendThreadMessage(harness.deps, {
           senderUserId: null,
           originPluginId: null,
+          presentation: "message",
           beforeAppendInTransaction: ({ tx }) => {
             appendClientTurnEventInTransaction(tx, {
               senderUserId: null,
               originPluginId: null,
+              presentation: "message",
               environmentId: thread.environmentId,
               execution: {
                 model: "gpt-5",

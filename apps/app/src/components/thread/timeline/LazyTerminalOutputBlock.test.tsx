@@ -42,6 +42,7 @@ it("requests full command output while the terminal renderer is still downloadin
     <MemoryRouter>
       <Wrapper>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           initialExpanded={new Set([row.id])}
           threadId="thr_main"
           timelineRows={[row]}

@@ -213,6 +213,46 @@ describe("first message of a pending thread", () => {
       expect(firstText(request)).toContain("Please review the plan");
     });
   });
+
+  it("keeps a notification's presentation", async () => {
+    await withTestHarness(async (harness) => {
+      installDispatchHook(() => ({ action: "wait", reason: "Not yet" }));
+      const { host, project } = seedRunnableThread(harness, {
+        hostId: "host-pending-notification",
+        status: "idle",
+      });
+      const pending = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
+        environment: {
+          type: "host",
+          hostId: host.id,
+          workspace: { type: "unmanaged", path: WORKSPACE_PATH },
+        },
+        input: textInput("Created first"),
+        origin: "app",
+        projectId: project.id,
+        providerId: "codex",
+        startedOnBehalfOf: null,
+      });
+      expect(pending.status).toBe("pending");
+      setPluginHookProvider(undefined);
+
+      await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        payload: {
+          input: textInput("[captain] wake"),
+          mode: "auto",
+          originPluginId: "captain",
+          presentation: "notification",
+        },
+        thread: pending,
+      });
+
+      const [request] = turnRequests(harness, pending.id);
+      expect(firstText(request)).toBe("[captain] wake");
+      expect(request?.presentation).toBe("notification");
+    });
+  });
 });
 
 describe("the plugin that sent a turn", () => {

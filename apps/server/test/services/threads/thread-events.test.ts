@@ -62,6 +62,7 @@ describe("thread event appends", () => {
         environmentId: environment.id,
         type: "client/turn/requested",
         originPluginId: null,
+        presentation: "message",
         input: textInput("Keep working"),
         target: { kind: "new-turn" },
         execution: {
@@ -99,6 +100,7 @@ describe("thread event appends", () => {
         environmentId: environment.id,
         type: "client/turn/requested",
         originPluginId: null,
+        presentation: "message",
         input: createStandaloneBuiltinCompactCommandInput(),
         target: { kind: "steer", expectedTurnId: turnId },
         execution: {
@@ -329,6 +331,7 @@ describe("thread event appends", () => {
         environmentId: environment.id,
         type: "client/turn/requested",
         originPluginId: null,
+        presentation: "message",
         input: textInput("kick off the audit"),
         target: { kind: "new-turn" },
         execution: {
@@ -381,6 +384,7 @@ describe("thread event appends", () => {
         environmentId: environment.id,
         type: "client/turn/requested",
         originPluginId: null,
+        presentation: "message",
         input: textInput("agent handoff"),
         target: { kind: "new-turn" },
         execution: {
@@ -429,6 +433,7 @@ describe("thread event appends", () => {
         environmentId: environment.id,
         type: "client/turn/requested",
         originPluginId: "wakeup",
+        presentation: "message",
         input: textInput("status update"),
         target: { kind: "new-turn" },
         execution: {

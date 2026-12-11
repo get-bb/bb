@@ -26,6 +26,7 @@ import {
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindIncomingMessageDisplayColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -90,6 +91,7 @@ function upgradeDatabase(overrides: AppKeybindingOverrides | undefined) {
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
+  rewindIncomingMessageDisplayColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client

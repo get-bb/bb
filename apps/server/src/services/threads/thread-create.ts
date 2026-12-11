@@ -490,6 +490,7 @@ async function createServerPlacedThread(
       origin: request.origin,
       originPluginId: request.originPluginId ?? null,
       senderUserId: thread.createdByUserId,
+      presentation: "message",
       startedOnBehalfOf: request.startedOnBehalfOf,
       trigger: "user",
     });
@@ -621,6 +622,7 @@ async function createPendingThreadAndAttemptFirstDispatch(
       origin: args.request.origin,
       originPluginId: args.request.originPluginId ?? null,
       senderUserId: thread.createdByUserId,
+      presentation: "message",
       startedOnBehalfOf: args.request.startedOnBehalfOf,
       trigger: "user",
     });

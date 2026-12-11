@@ -71,6 +71,8 @@ function userMessage(args: UserMessageArgs): EventProjectionUserMessage {
     messageSeq: args.seq,
     initiator: args.initiator ?? "user",
     senderThreadId: null,
+    originPluginId: null,
+    presentation: "message",
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: args.turnRequest ?? {

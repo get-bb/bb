@@ -953,6 +953,7 @@ export function buildHistoryFixture(
   };
   const retry = createQueuedThreadMessage(db, noopNotifier, {
     senderUserId: null,
+    presentation: "message",
     ...execution,
     threadId: thread.id,
     content: requestInput(historyTurns + 1),
@@ -966,6 +967,7 @@ export function buildHistoryFixture(
   });
   const queued = createQueuedThreadMessage(db, noopNotifier, {
     senderUserId: null,
+    presentation: "message",
     ...execution,
     threadId: thread.id,
     content: [{ type: "text", text: "Then update the docs.", mentions: [] }],

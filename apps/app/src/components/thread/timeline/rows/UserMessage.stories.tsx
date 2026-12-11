@@ -529,6 +529,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -557,6 +559,8 @@ export function Overview() {
           <TimelineStage>
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               initiator="user"
               senderThreadId={null}
               senderThreadTitle={null}
@@ -579,6 +583,8 @@ export function Overview() {
         <TimelineStage>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -598,6 +604,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -620,6 +628,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -643,6 +653,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -665,6 +677,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -687,6 +701,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -706,6 +722,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -729,6 +747,8 @@ export function Overview() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -758,6 +778,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="agent"
             senderThreadId="thr_ux3h8sxg65"
             senderThreadTitle="Render Rich Thread Names"
@@ -780,6 +802,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="agent"
             onTitleAction={() => () => undefined}
             senderThreadId="thr_side_chat"
@@ -803,6 +827,8 @@ export function Overview() {
         <div className="flex w-full max-w-[760px] flex-col gap-3">
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="agent"
             senderThreadId="thr_h4u3fgr6be"
             senderThreadTitle="Full QA post-rebase: prompt timeline app data voice"
@@ -818,6 +844,8 @@ export function Overview() {
           />
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="system"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -840,6 +868,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="system"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -862,6 +892,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="system"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -884,6 +916,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="system"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -936,6 +970,8 @@ export function ActionOverflow() {
         <TimelineStage revealMessageActions>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -957,6 +993,8 @@ export function ActionOverflow() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -980,6 +1018,8 @@ export function ActionOverflow() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -1004,6 +1044,8 @@ export function ActionOverflow() {
         <TimelineStage revealMessageActions>
           <StoryConversationMessage
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="user"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -1033,6 +1075,8 @@ export function ParentChildSystemMessages() {
           <TimelineStage>
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               initiator="system"
               senderThreadId={null}
               senderThreadTitle={null}

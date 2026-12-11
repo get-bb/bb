@@ -80,6 +80,7 @@ function enqueue(
   return createQueuedThreadMessage(db, noopNotifier, {
     ...EXECUTION,
     threadId,
+    presentation: "message",
     content: [
       { type: "text", text: "Then rerun the full suite.", mentions: [] },
     ],
@@ -280,6 +281,7 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
       db.transaction((tx) =>
         createQueuedThreadMessageInTransaction(tx, {
           senderUserId: null,
+          presentation: "message",
           ...EXECUTION,
           threadId: fixture.threadId,
           content: [

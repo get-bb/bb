@@ -144,6 +144,12 @@ function toQueuedMessageOrderResponse(
         "invalid_request",
         "Queued messages from different senders cannot be grouped",
       );
+    case "invalid_presentation":
+      throw new ApiError(
+        409,
+        "invalid_request",
+        "A queued notification can only be grouped with notifications from the same plugin",
+      );
     case "invalid_execution_options":
       throw new ApiError(
         409,
@@ -179,6 +185,12 @@ function toQueuedMessageGroupBoundaryResponse(
         409,
         "invalid_request",
         "Queued messages from different senders cannot be grouped",
+      );
+    case "invalid_presentation":
+      throw new ApiError(
+        409,
+        "invalid_request",
+        "A queued notification can only be grouped with notifications from the same plugin",
       );
     case "invalid_execution_options":
       throw new ApiError(

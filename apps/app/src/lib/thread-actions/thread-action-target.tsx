@@ -35,6 +35,7 @@ function toThreadActionTarget(
     projectId: thread.projectId,
     parentThreadId: thread.parentThreadId,
     parentNotifications: thread.parentNotifications,
+    incomingMessageDisplay: thread.incomingMessageDisplay,
     archivedAt: thread.archivedAt,
     pinnedAt: thread.pinnedAt,
     sectionId: thread.sectionId,
@@ -70,6 +71,7 @@ function sameTarget(
     left.projectId === right.projectId &&
     left.parentThreadId === right.parentThreadId &&
     left.parentNotifications === right.parentNotifications &&
+    left.incomingMessageDisplay === right.incomingMessageDisplay &&
     left.archivedAt === right.archivedAt &&
     left.pinnedAt === right.pinnedAt &&
     left.sectionId === right.sectionId &&

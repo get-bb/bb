@@ -82,6 +82,8 @@ function userRow({
     attachments: null,
     initiator: "user",
     senderThreadId: null,
+    originPluginId: null,
+    presentation: "message",
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: { isGrouped: false, kind: "steer", status: request },

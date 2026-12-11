@@ -346,6 +346,7 @@ describe("a queued bb notice", () => {
       };
       const row = createQueuedThreadMessage(harness.db, harness.hub, {
         senderUserId: null,
+        presentation: "message",
         threadId: thread.id,
         content: textInput("[bb system]\n\nChild thread updates:"),
         senderThreadId: null,

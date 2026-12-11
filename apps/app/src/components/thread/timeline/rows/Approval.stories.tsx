@@ -185,6 +185,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[fileEditWaiting]}
             />
@@ -196,6 +197,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[fileEditDenied]}
             />
@@ -209,6 +211,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantPending]}
             />
@@ -220,6 +223,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantResolving]}
             />
@@ -231,6 +235,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantGrantedTurn]}
             />
@@ -242,6 +247,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantGrantedSession]}
             />
@@ -253,6 +259,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantDenied]}
             />
@@ -264,6 +271,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantInterrupted]}
             />
@@ -275,6 +283,7 @@ export function Overview() {
         >
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[permissionGrantInterruptedBySession]}
             />

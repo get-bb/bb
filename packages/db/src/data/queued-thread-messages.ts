@@ -29,6 +29,7 @@ import {
   evaluateQueuedMessageTransition,
   isQueuedMessageFailedState,
   projectAttachmentPaths,
+  queuedMessagePresentationsCanGroup,
   queuedMessageStateFor,
   queuedMessageWaitingOnSchema,
 } from "@bb/domain";
@@ -47,6 +48,7 @@ import type {
   QueuedMessageWaitHolder,
   QueuedMessageWaitingOn,
   QueuedMessageWaitingOnKind,
+  ThreadMessagePresentation,
 } from "@bb/domain";
 import type {
   DbConnection,
@@ -81,6 +83,7 @@ export interface CreateQueuedThreadMessageInput {
    */
   origin?: ThreadCreateOrigin | null;
   originPluginId?: string | null;
+  presentation: ThreadMessagePresentation;
   /**
    * The thread that asked for this dispatch, when one did. Distinct from
    * `senderThreadId`, which is the sender of a message TO an existing thread:
@@ -376,6 +379,10 @@ export interface QueuedThreadMessageGroupBoundaryInvalidSender {
   kind: "invalid_sender";
 }
 
+export interface QueuedThreadMessageGroupBoundaryInvalidPresentation {
+  kind: "invalid_presentation";
+}
+
 export interface QueuedThreadMessageGroupBoundaryInvalidExecutionOptions {
   kind: "invalid_execution_options";
 }
@@ -392,6 +399,7 @@ export type ReorderQueuedThreadMessageResult =
   | ReorderQueuedThreadMessageStaleNeighbor
   | ReorderQueuedThreadMessageInvalidNeighborOrder
   | QueuedThreadMessageGroupBoundaryInvalidSender
+  | QueuedThreadMessageGroupBoundaryInvalidPresentation
   | QueuedThreadMessageGroupBoundaryInvalidExecutionOptions;
 
 export type SetQueuedThreadMessageGroupBoundaryResult =
@@ -399,6 +407,7 @@ export type SetQueuedThreadMessageGroupBoundaryResult =
   | QueuedThreadMessageGroupBoundaryUnchanged
   | QueuedThreadMessageGroupBoundaryNotFound
   | QueuedThreadMessageGroupBoundaryInvalidSender
+  | QueuedThreadMessageGroupBoundaryInvalidPresentation
   | QueuedThreadMessageGroupBoundaryInvalidExecutionOptions
   | QueuedThreadMessageGroupBoundaryStaleOrder
   | ReorderQueuedThreadMessageClaimed;
@@ -557,6 +566,7 @@ function queuedMessageGroupingEnvelopeMatches(
     firstQueuedMessage !== null &&
     queuedMessage.senderThreadId === firstQueuedMessage.senderThreadId &&
     queuedMessage.senderUserId === firstQueuedMessage.senderUserId &&
+    queuedMessagePresentationsCanGroup(firstQueuedMessage, queuedMessage) &&
     queuedMessage.model === firstQueuedMessage.model &&
     queuedMessage.reasoningLevel === firstQueuedMessage.reasoningLevel &&
     queuedMessage.permissionMode === firstQueuedMessage.permissionMode &&
@@ -780,6 +790,14 @@ function applyQueuedThreadMessageGroupBoundary(
     if (hasMixedSender) {
       return { kind: "invalid_sender" };
     }
+    const hasMixedPresentation = groupedMessages.some(
+      (queuedMessage) =>
+        firstQueuedMessage !== null &&
+        !queuedMessagePresentationsCanGroup(firstQueuedMessage, queuedMessage),
+    );
+    if (hasMixedPresentation) {
+      return { kind: "invalid_presentation" };
+    }
     const hasMixedExecutionOptions = groupedMessages.some(
       (queuedMessage) =>
         !queuedMessageGroupingEnvelopeMatches(
@@ -916,6 +934,7 @@ export function createQueuedThreadMessageInTransaction(
       senderUserId: input.senderUserId,
       origin: input.origin ?? null,
       originPluginId: input.originPluginId ?? null,
+      presentation: input.presentation,
       requestedByInitiator: input.requestedBy?.initiator ?? null,
       requestedByThreadId: input.requestedBy?.senderThreadId ?? null,
       model: input.model,
@@ -1127,10 +1146,21 @@ export function updateQueuedThreadMessage(
         return { kind: "invalid_execution_options" };
       }
       const now = Date.now();
+      const rewritesNotification =
+        input.content !== null && existing.presentation === "notification";
       const contentPatch =
         input.content === null
           ? {}
-          : { content: JSON.stringify(input.content), editHeldUntil: null };
+          : {
+              content: JSON.stringify(input.content),
+              editHeldUntil: null,
+              ...(rewritesNotification
+                ? { presentation: "message" as const, groupWithNext: false }
+                : {}),
+            };
+      if (rewritesNotification) {
+        clearPreviousQueuedMessageGroupEdgeInTransaction(tx, existing, now);
+      }
       if (input.content !== null) {
         acquireProjectAttachmentOwnership(
           tx,
@@ -1814,6 +1844,9 @@ export function reorderQueuedThreadMessage({
             if (groupResult.kind === "invalid_sender") {
               return { kind: "invalid_sender" };
             }
+            if (groupResult.kind === "invalid_presentation") {
+              return { kind: "invalid_presentation" };
+            }
             if (groupResult.kind === "invalid_execution_options") {
               return { kind: "invalid_execution_options" };
             }
@@ -1872,6 +1905,11 @@ export function reorderQueuedThreadMessage({
           if (groupResult.kind === "invalid_sender") {
             throw new ReorderQueuedThreadMessageRollback({
               kind: "invalid_sender",
+            });
+          }
+          if (groupResult.kind === "invalid_presentation") {
+            throw new ReorderQueuedThreadMessageRollback({
+              kind: "invalid_presentation",
             });
           }
           if (groupResult.kind === "invalid_execution_options") {

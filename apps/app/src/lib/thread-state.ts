@@ -43,6 +43,7 @@ function stateOf(source: ThreadSource): ExperimentalThreadState {
     originPluginId: source.originPluginId,
     visibility: source.visibility,
     parentNotifications: source.parentNotifications,
+    incomingMessageDisplay: source.incomingMessageDisplay,
     archivedAt: source.archivedAt,
     pinnedAt: source.pinnedAt,
     deletedAt: source.deletedAt,

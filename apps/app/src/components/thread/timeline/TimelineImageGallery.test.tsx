@@ -53,6 +53,7 @@ it("stops at each end of the loaded page without fetching older history, preserv
     <>
       <MarkdownPreview content="![Outside](https://example.com/outside.png)" />
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         threadId="thread-1"
         threadRuntimeDisplayStatus="idle"
         hasOlderTimelineRows
@@ -117,6 +118,7 @@ it("uses rendered footnote order and excludes unused definitions", () => {
 it("preserves occurrence identity as streaming images settle into cached blocks", async () => {
   const { rerender } = renderTimeline(
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus="active"
       timelineRows={[
@@ -131,6 +133,7 @@ it("preserves occurrence identity as streaming images settle into cached blocks"
   expect(screen.getByRole("status").textContent).toBe("2 / 2");
   rerender(
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus="active"
       timelineRows={[
@@ -147,6 +150,7 @@ it("preserves occurrence identity as streaming images settle into cached blocks"
   });
   rerender(
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus="idle"
       timelineRows={[
@@ -167,6 +171,7 @@ it("preserves identical inline and footnote occurrences when normalized streamin
     "---\ntitle: Images\n---\n\n$$ x\n y $$\n\nSee[^n].\n\n[^n]: ![Same](https://example.com/same.png)\n\n![Same](https://example.com/same.png)\n";
   const timeline = (status: "active" | "idle") => (
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus={status}
       timelineRows={[conversationRow({ id: "streaming", text })]}
@@ -211,6 +216,7 @@ it("includes lazy turn details only while expanded, including during the collaps
   });
   const { container } = renderTimeline(
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus="idle"
       timelineRows={[
@@ -256,6 +262,7 @@ it("includes lazy turn details only while expanded, including during the collaps
 it("never includes images suppressed in ordinary worker messages", () => {
   renderTimeline(
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus="idle"
       timelineRows={[
@@ -373,6 +380,7 @@ it("excludes clipped user-message images until expanded", () => {
   );
   renderTimeline(
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId="thread-1"
       threadRuntimeDisplayStatus="idle"
       timelineRows={[

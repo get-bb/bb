@@ -25,6 +25,10 @@ import { threadCreateOriginValues } from "@bb/domain/thread-create-origin";
 import { threadFailureKindValues } from "@bb/domain/thread-failure-kind";
 import { threadOriginKindValues } from "@bb/domain/thread-origin-kind";
 import { threadParentNotificationsValues } from "@bb/domain/thread-parent-notifications";
+import {
+  threadIncomingMessageDisplayValues,
+  threadMessagePresentationValues,
+} from "@bb/domain/thread-incoming-message-display";
 import { threadVisibilityValues } from "@bb/domain/thread-visibility";
 import type {
   CallerExecutionInputSource,
@@ -772,6 +776,11 @@ export const threads = sqliteTable(
     })
       .notNull()
       .default("auto"),
+    incomingMessageDisplay: text("incoming_message_display", {
+      enum: threadIncomingMessageDisplayValues,
+    })
+      .notNull()
+      .default("full"),
     archivedAt: integer("archived_at"),
     pinnedAt: integer("pinned_at"),
     pinSortKey: text("pin_sort_key"),
@@ -1240,6 +1249,11 @@ export const queuedThreadMessages = sqliteTable(
     senderUserId: text("sender_user_id").references(() => users.id),
     origin: text("origin", { enum: threadCreateOriginValues }),
     originPluginId: text("origin_plugin_id"),
+    presentation: text("presentation", {
+      enum: threadMessagePresentationValues,
+    })
+      .notNull()
+      .default("message"),
     requestedByInitiator: text("requested_by_initiator", {
       enum: startedOnBehalfOfInitiatorValues,
     }),

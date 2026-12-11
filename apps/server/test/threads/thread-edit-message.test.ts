@@ -1513,6 +1513,7 @@ describe("editThreadMessage", () => {
       });
       const retry = createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        presentation: "message",
         threadId: thread.id,
         content: [{ type: "text", text: "Original message", mentions: [] }],
         model: "gpt-5",

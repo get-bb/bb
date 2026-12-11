@@ -33,6 +33,7 @@ function renderRow(row: TimelineRow, initialExpanded: ReadonlySet<string>) {
     <MemoryRouter>
       <Wrapper>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           initialExpanded={initialExpanded}
           threadId="thr_main"
           timelineRows={[row]}
@@ -124,6 +125,7 @@ describe("deferred timeline details", () => {
       <MemoryRouter>
         <Wrapper>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             initialExpanded={new Set(["turn_1"])}
             threadId="thr_main"
             timelineRows={[
@@ -352,6 +354,7 @@ describe("deferred timeline details", () => {
       <MemoryRouter>
         <Wrapper>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             initialExpanded={new Set([running.id])}
             threadId="thr_main"
             timelineRows={rows}

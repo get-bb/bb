@@ -658,6 +658,7 @@ export async function editThreadMessage(
       origin: null,
       originPluginId: null,
       senderUserId: args.senderUserId,
+      presentation: "message",
       startedOnBehalfOf: null,
       trigger: "user",
     });

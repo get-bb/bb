@@ -94,6 +94,8 @@ describe("ConversationMessageContent user images", () => {
           >
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               attachments={null}
               initiator="user"
               mentions={[]}
@@ -130,6 +132,8 @@ describe("ConversationMessageContent user HTML", () => {
         <RouteNavigationProvider>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             attachments={null}
             initiator="user"
             mentions={[]}
@@ -237,6 +241,8 @@ describe("ConversationMessageContent long user messages", () => {
           >
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               attachments={null}
               initiator="user"
               mentions={[]}
@@ -269,6 +275,8 @@ describe("ConversationMessageContent long user messages", () => {
         <RouteNavigationProvider>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             attachments={null}
             initiator="user"
             mentions={[]}
@@ -383,6 +391,8 @@ describe("ConversationMessageContent user thread mentions", () => {
           >
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               attachments={null}
               initiator="user"
               mentions={[]}
@@ -429,6 +439,8 @@ describe("ConversationMessageContent user thread mentions", () => {
           >
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               attachments={null}
               initiator="user"
               mentions={[]}
@@ -466,6 +478,8 @@ describe("ConversationMessageContent automation messages", () => {
         <RouteNavigationProvider>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             attachments={null}
             initiator="user"
             mentions={[]}
@@ -533,6 +547,8 @@ describe("user message overflow", () => {
           <RouteNavigationProvider>
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               initiator="user"
               attachments={null}
               mentions={[]}

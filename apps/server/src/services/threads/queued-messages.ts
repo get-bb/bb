@@ -218,6 +218,7 @@ export async function createQueuedMessageForThread(
         }
         const { hasProviderSession } = admitQueuedMessage(tx, currentThread);
         const queuedMessage = createQueuedThreadMessageInTransaction(tx, {
+          presentation: "message",
           threadId: thread.id,
           content: input,
           senderThreadId,
@@ -536,6 +537,7 @@ async function sendClaimedQueuedMessageForThread(
     origin: lead.origin,
     originPluginId: lead.originPluginId,
     senderUserId: lead.senderUserId,
+    presentation: lead.presentation,
     startedOnBehalfOf: storedQueuedThreadMessageRequestedBy(lead),
     trigger: "auto-dispatch",
   });

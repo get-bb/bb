@@ -1,3 +1,4 @@
+import type { ThreadMessagePresentation } from "@bb/domain";
 import {
   getThread,
   hasStoredProviderTurnCompletedSince,
@@ -54,6 +55,7 @@ interface SendServerPlacedThreadMessageArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
   steer: ServerPlacedSteer | null;
@@ -266,6 +268,7 @@ export function sendServerPlacedThreadMessage(
     inputGroups: args.inputGroups,
     originPluginId: args.originPluginId,
     senderUserId: args.senderUserId,
+    presentation: args.presentation,
     queueInTransaction: ({ tx }) => {
       const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
       if (thread.status === "pending") {

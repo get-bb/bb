@@ -1043,6 +1043,7 @@ function updateJson(args: ThreadUpdateArgs): UpdateThreadRequest {
     sessionOptions: args.sessionOptions,
     visibility: args.visibility,
     parentNotifications: args.parentNotifications,
+    incomingMessageDisplay: args.incomingMessageDisplay,
   };
 }
 
@@ -1055,6 +1056,7 @@ function sendJson(args: ThreadSendArgs): SendMessageRequest {
     reasoningLevel: args.reasoningLevel,
     senderThreadId: args.senderThreadId,
     originPluginId: args.originPluginId,
+    presentation: args.presentation,
     serviceTier: args.serviceTier,
     pluginSubmission: args.pluginSubmission,
     executionInputSources: args.executionInputSources,

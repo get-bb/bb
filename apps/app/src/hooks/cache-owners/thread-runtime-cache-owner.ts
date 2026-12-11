@@ -380,6 +380,7 @@ function buildOptimisticQueuedMessage({
     id: `optimistic-queued-${nanoid()}`,
     origin: null,
     originPluginId: null,
+    presentation: "message",
     initiator: "user",
     senderThreadId: null,
     threadId: request.id,
@@ -660,6 +661,8 @@ function buildOptimisticUserMessageRow({
     attachments: timelineAttachments,
     initiator: "user",
     senderThreadId: null,
+    originPluginId: null,
+    presentation: "message",
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: {

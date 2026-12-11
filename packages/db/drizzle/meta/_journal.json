@@ -1268,6 +1268,13 @@
       "when": 1796793725040,
       "tag": "0180_users_required",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "6",
+      "when": 1796925689650,
+      "tag": "0181_thread_incoming_message_display",
+      "breakpoints": true
     }
   ]
 }

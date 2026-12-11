@@ -191,7 +191,11 @@ export function Overview() {
         hint="production-default — header only, click to expand"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[buildCommand]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[buildCommand]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -199,12 +203,17 @@ export function Overview() {
         hint="status=pending, no exit code yet, output streaming"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[runningCommand]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[runningCommand]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow label="collapsed — error" hint="status=error, exit 1">
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[failedTestCommand]}
           />
@@ -216,6 +225,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[interruptedCommand]}
           />
@@ -227,6 +237,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[waitingApprovalCommand]}
           />
@@ -237,12 +248,17 @@ export function Overview() {
         hint="approvalStatus=denied, user rejected the approval request"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[deniedCommand]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[deniedCommand]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow label="git status" hint="short clean output, exit 0">
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([gitStatusCommand.id])}
             timelineRows={[gitStatusCommand]}
@@ -255,6 +271,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([lintCommand.id])}
             timelineRows={[lintCommand]}
@@ -267,6 +284,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([buildCommand.id])}
             timelineRows={[buildCommand]}
@@ -279,6 +297,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([failedTestCommand.id])}
             timelineRows={[failedTestCommand]}

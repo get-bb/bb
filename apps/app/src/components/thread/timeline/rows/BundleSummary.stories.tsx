@@ -500,6 +500,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(commandBundleRows)])}
             timelineRows={commandBundleRows}
@@ -512,6 +513,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(fileChangeBundleRows)])}
             timelineRows={fileChangeBundleRows}
@@ -524,6 +526,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(explorationBundleRows)])}
             timelineRows={explorationBundleRows}
@@ -536,6 +539,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(toolsBundleRows)])}
             timelineRows={toolsBundleRows}
@@ -548,6 +552,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(delegationsBundleRows)])}
             timelineRows={delegationsBundleRows}
@@ -560,6 +565,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(webResearchBundleRows)])}
             timelineRows={webResearchBundleRows}
@@ -572,6 +578,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([bundleId(commandBundleMixedStatusRows)])}
             timelineRows={commandBundleMixedStatusRows}
@@ -584,6 +591,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={
               new Set([bundleId(fileChangeBundleMixedStatusRows)])
@@ -598,6 +606,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             timelineRows={commandBundleRows}
@@ -730,6 +739,7 @@ export function Conversation() {
         <TimelineStage>
           <PluginComposerHostProvider value={promptDraft.composerHost}>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               threadRuntimeDisplayStatus="active"
               timelineRows={interleavedConversationRows}

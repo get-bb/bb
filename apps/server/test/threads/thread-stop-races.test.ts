@@ -109,6 +109,7 @@ describe("repeated stops", () => {
       });
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        presentation: "message",
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         thread,

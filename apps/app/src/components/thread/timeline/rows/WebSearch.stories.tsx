@@ -125,6 +125,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[multiQuerySearch]}
           />
@@ -135,12 +136,20 @@ export function Overview() {
         hint="status=pending, completedAt null"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[runningSearch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[runningSearch]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow label="collapsed — error" hint="status=error">
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[erroredSearch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[erroredSearch]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -149,6 +158,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[interruptedSearch]}
           />
@@ -160,6 +170,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[singleQuerySearch]}
           />
@@ -171,6 +182,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[multiQuerySearch]}
           />
@@ -181,7 +193,11 @@ export function Overview() {
         hint="one long natural-language query"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[tanstackSearch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[tanstackSearch]}
+          />
         </TimelineStage>
       </StoryRow>
     </StoryCard>

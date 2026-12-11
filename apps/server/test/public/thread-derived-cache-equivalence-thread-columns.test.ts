@@ -73,6 +73,7 @@ const THREAD_COLUMN_CHANGES: {
   },
   visibility: () => ({ visibility: "hidden" }),
   parentNotifications: () => ({ parentNotifications: "off" }),
+  incomingMessageDisplay: () => ({ incomingMessageDisplay: "compact" }),
   archivedAt: () => ({ archivedAt: LATER }),
   pinnedAt: () => ({ pinnedAt: LATER }),
   pinSortKey: () => ({ pinSortKey: "a0" }),

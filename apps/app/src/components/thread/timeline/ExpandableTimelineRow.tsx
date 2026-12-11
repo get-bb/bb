@@ -48,6 +48,7 @@ interface ExpandableTimelineRowProps {
   leadingIconFallback?: IconName;
   leadingIconUrl?: string;
   leadingIconStyle?: CSSProperties;
+  headerAriaLabel?: string;
   headerClassName?: string;
   summaryClassName?: string;
   onTitleAction?: TimelineTitleActionResolver;
@@ -128,6 +129,7 @@ function ExpandableTimelineRowComponent({
   collapsedPreview,
   expandable = true,
   forceExpanded = false,
+  headerAriaLabel,
   headerClassName,
   horizontalPadding = "default",
   onIntent,
@@ -271,6 +273,7 @@ function ExpandableTimelineRowComponent({
         expandable && !isExpanded && collapsedPreviewActive
       }
       className="w-full"
+      headerAriaLabel={headerAriaLabel}
       headerClassName={cn(
         timelineRowHeaderClassName(horizontalPadding),
         headerClassName,

@@ -5,6 +5,7 @@ import {
   encodeClientTurnRequestIdNumber,
   threadScope,
   turnScope,
+  type ThreadMessagePresentation,
 } from "@bb/domain";
 import type {
   ApprovalPendingInteractionResolution,
@@ -93,6 +94,8 @@ type ClientTurnRequestedArgs = EventFactoryRowOptions & {
   input?: PromptInput[];
   inputGroups?: PromptInput[][];
   requestId?: ClientTurnRequestId;
+  originPluginId?: string;
+  presentation?: ThreadMessagePresentation;
   requestMethod?: "thread/start" | "turn/start";
   senderThreadId?: string | null;
   source?: "spawn" | "tell";
@@ -724,6 +727,12 @@ export function createTimelineEventFactory(
           source: args.source ?? "tell",
           initiator,
           senderThreadId,
+          ...(args.originPluginId !== undefined
+            ? { originPluginId: args.originPluginId }
+            : {}),
+          ...(args.presentation !== undefined
+            ? { presentation: args.presentation }
+            : {}),
           ...(args.systemMessageKind !== undefined
             ? { systemMessageKind: args.systemMessageKind }
             : {}),

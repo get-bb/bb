@@ -179,6 +179,7 @@ async function insertParentSystemMessage(
     (tx) => {
       if (!isWritableParent(getThread(tx, args.parentThreadId))) return null;
       return createQueuedThreadMessageInTransaction(tx, {
+        presentation: "message",
         threadId: args.parentThreadId,
         content: args.input,
         senderThreadId: null,

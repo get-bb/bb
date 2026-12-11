@@ -1585,6 +1585,26 @@ describe("QueuedMessagesList", () => {
     expect(result.request.groupBoundaryQueuedMessageId).toBeUndefined();
   });
 
+  it("does not offer to group a notification with a message the user typed", () => {
+    const queuedMessages = [
+      {
+        ...makeQueuedMessage("q_wake", "Captain wake"),
+        originPluginId: "captain",
+        presentation: "notification" as const,
+      },
+      makeQueuedMessage("q_note", "My note"),
+    ];
+
+    expect(
+      resolveQueuedMessageDrag({
+        activeId: "__queued_message_group_divider__",
+        overId: "q_note",
+        combinedIds: ["q_wake", "__queued_message_group_divider__", "q_note"],
+        orderedMessages: queuedMessages,
+      }),
+    ).toBeNull();
+  });
+
   it("updates grouping when dragging the divider", () => {
     const queuedMessages = [
       makeQueuedMessage("q_one", "First queued message"),

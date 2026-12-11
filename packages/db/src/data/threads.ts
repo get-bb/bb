@@ -31,6 +31,7 @@ import type {
   ThreadFailureKind,
   ThreadOriginKind,
   ThreadParentNotifications,
+  ThreadIncomingMessageDisplay,
   ThreadSearchSourceKind,
   ThreadStatus,
   ThreadVisibility,
@@ -2427,6 +2428,7 @@ export interface UpdateThreadInput {
   title?: string | null;
   visibility?: ThreadVisibility;
   parentNotifications?: ThreadParentNotifications;
+  incomingMessageDisplay?: ThreadIncomingMessageDisplay;
 }
 
 export function updateThread(
@@ -2449,6 +2451,12 @@ export function updateThread(
   if (
     "parentNotifications" in input &&
     input.parentNotifications !== existing.parentNotifications
+  ) {
+    changes.push("title-changed");
+  }
+  if (
+    "incomingMessageDisplay" in input &&
+    input.incomingMessageDisplay !== existing.incomingMessageDisplay
   ) {
     changes.push("title-changed");
   }
@@ -2478,6 +2486,9 @@ export function updateThread(
   if ("visibility" in input) set.visibility = input.visibility;
   if ("parentNotifications" in input) {
     set.parentNotifications = input.parentNotifications;
+  }
+  if ("incomingMessageDisplay" in input) {
+    set.incomingMessageDisplay = input.incomingMessageDisplay;
   }
 
   const updated = db

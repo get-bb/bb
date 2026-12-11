@@ -295,6 +295,7 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 const USERS_MIGRATION_WHEN = 1796793724467;
 
 export function dropUsersSchema(db: DbConnection): void {
+  rewindIncomingMessageDisplayColumns(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);
@@ -344,6 +345,7 @@ export function rewindQueuedMessageRecheckAtMigration(db: DbConnection): void {
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
+  rewindIncomingMessageDisplayColumns(db);
   dropThreadEnvironmentLinksTable(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
@@ -433,6 +435,27 @@ export function rewindHostMachineKindColumns(db: DbConnection): void {
   ])
     if (columns.some((existing) => existing.name === name))
       db.$client.exec(`ALTER TABLE hosts DROP COLUMN ${name}`);
+}
+
+export function rewindIncomingMessageDisplayColumns(db: DbConnection): void {
+  const threadColumns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(threads)")
+    .all();
+  if (
+    threadColumns.some(
+      (existing) => existing.name === "incoming_message_display",
+    )
+  ) {
+    db.$client.exec("ALTER TABLE threads DROP COLUMN incoming_message_display");
+  }
+  const queuedColumns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(queued_thread_messages)")
+    .all();
+  if (queuedColumns.some((existing) => existing.name === "presentation")) {
+    db.$client.exec(
+      "ALTER TABLE queued_thread_messages DROP COLUMN presentation",
+    );
+  }
 }
 
 export function rewindHostOwnerThreadColumn(db: DbConnection): void {

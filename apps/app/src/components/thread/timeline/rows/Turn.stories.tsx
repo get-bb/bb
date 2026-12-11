@@ -198,6 +198,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[completedTurnRow]}
           />
@@ -206,6 +207,7 @@ export function Overview() {
       <StoryRow label="expanded" hint="turn body open to its child rows">
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([completedTurnRow.id])}
             timelineRows={[completedTurnRow]}

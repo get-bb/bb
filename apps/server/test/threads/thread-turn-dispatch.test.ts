@@ -54,6 +54,7 @@ it("leaves reprovision unstarted when dispatch admission rejects the request", a
       dispatchTurnDuringReprovision({
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         deps: harness.deps,
         environment,
         execution,

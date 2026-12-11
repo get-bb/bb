@@ -43,6 +43,7 @@ function makeTarget(
     projectId: "proj_test",
     parentThreadId: null,
     parentNotifications: "auto",
+    incomingMessageDisplay: "full",
     archivedAt: null,
     pinnedAt: null,
     sectionId: "sec_a",
