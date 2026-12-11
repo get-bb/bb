@@ -39,6 +39,7 @@
     "storybook": "turbo run storybook --filter=@bb/app",
     "lint": "turbo run lint",
     "lint:type-aware": "oxlint -c .oxlintrc.type-aware.json scripts .github ./*.ts",
+    "plugin-sdk:migration-report": "node scripts/plugin-sdk-migration-report.mjs",
     "check:plugin-forks": "node scripts/check-plugin-forks.mjs",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
