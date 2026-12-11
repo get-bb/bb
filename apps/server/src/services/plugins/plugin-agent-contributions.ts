@@ -122,8 +122,9 @@ export async function resolvePluginProviderEnvHealth(args: {
 
 export function findPluginAgentTool(
   name: string,
+  threadId?: string,
 ): { pluginId: string; record: PluginAgentToolRecord } | undefined {
-  return contributions?.findAgentTool(name);
+  return contributions?.findAgentTool(name, threadId);
 }
 
 export async function resolvePluginMention(args: {
