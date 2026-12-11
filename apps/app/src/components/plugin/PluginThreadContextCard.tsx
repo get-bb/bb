@@ -30,7 +30,10 @@ import {
   createSyncedPreferenceAtom,
   type LastKnownPreferenceStore,
 } from "@/lib/ui-preferences/synced-preference-atom";
-import { InfoSectionHeading } from "@/components/secondary-panel/info/info-list";
+import {
+  InfoListMoreRowContext,
+  InfoSectionHeading,
+} from "@/components/secondary-panel/info/info-list";
 import { PluginSlotMount } from "./PluginSlotMount";
 import { useOrderedReveal } from "@/lib/lazy-parts";
 import {
@@ -43,6 +46,7 @@ import {
   useThreadContextCardSectionCollapse,
 } from "./ThreadContextCardSection";
 import { threadContextSegmentKey } from "./PluginThreadContextSegments";
+import { renderThreadContextCardMoreRow } from "./ThreadContextCardRow";
 
 export type ThreadContextCardLayout = "card" | "banner";
 
@@ -247,7 +251,9 @@ function ThreadContextCardSectionView({
   const body = (
     <div data-thread-context-card-body="" className="contents">
       <ThreadContextCardSectionScopeContext.Provider value={scope}>
-        {children}
+        <InfoListMoreRowContext.Provider value={renderThreadContextCardMoreRow}>
+          {children}
+        </InfoListMoreRowContext.Provider>
       </ThreadContextCardSectionScopeContext.Provider>
     </div>
   );

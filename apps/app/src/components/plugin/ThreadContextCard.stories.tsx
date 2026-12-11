@@ -5,9 +5,13 @@ import { InfoRowTime } from "@bb/shared-ui/info-list-row";
 import {
   INFO_SECTION_TITLE_CLASS,
   InfoList,
+  InfoListMoreRowContext,
 } from "@/components/secondary-panel/info/info-list";
 import { ThreadStatusGlyph } from "@/components/thread/ThreadStatusGlyph";
-import { ThreadContextCardRow } from "./ThreadContextCardRow";
+import {
+  renderThreadContextCardMoreRow,
+  ThreadContextCardRow,
+} from "./ThreadContextCardRow";
 
 export default {
   title: "Thread context card/Rows",
@@ -28,7 +32,11 @@ function Variant({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[180px_288px] items-start gap-x-4">
       <span className="pt-3 text-xs text-muted-foreground">{label}</span>
-      <StoryCard>{children}</StoryCard>
+      <StoryCard>
+        <InfoListMoreRowContext.Provider value={renderThreadContextCardMoreRow}>
+          {children}
+        </InfoListMoreRowContext.Provider>
+      </StoryCard>
     </div>
   );
 }
