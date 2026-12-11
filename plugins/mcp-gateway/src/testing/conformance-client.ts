@@ -13,6 +13,7 @@ import type { OAuthConnection } from "../oauth/manager.js";
 import { withSignIn } from "../oauth/plugin.js";
 import {
   CHOICE_MIGRATIONS,
+  IDP_MIGRATIONS,
   MACHINE_MIGRATIONS,
   OAUTH_MIGRATIONS,
   createOAuthStore,
@@ -74,6 +75,7 @@ async function main(): Promise<void> {
     ...OAUTH_MIGRATIONS,
     ...MACHINE_MIGRATIONS,
     ...CHOICE_MIGRATIONS,
+    ...IDP_MIGRATIONS,
   ])
     database.exec(statement);
   const box = createSecretBox(randomBytes(32));

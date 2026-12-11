@@ -113,6 +113,13 @@ export function SignInRow({
         setPhase({ kind: "idle" });
         return;
       }
+      if (started.status === "signed_in") {
+        setAsked(null);
+        setClientSecret("");
+        setPhase({ kind: "idle" });
+        onChanged();
+        return;
+      }
       setAsked(null);
       setClientSecret("");
       navigate.openUrl(started.authorizationUrl);
