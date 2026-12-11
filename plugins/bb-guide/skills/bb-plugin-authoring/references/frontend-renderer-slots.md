@@ -353,10 +353,18 @@
   one of the plugin's own extension item kinds (`"<pluginId>/<name>"`, as
   declared in `bb.providers.register({ extensionKinds })`) or
   `"tool"` for the generic tool items of the providers this plugin
-  registered. Core kinds (messages, commands, file changes, reads, searches,
+  registered. A `"tool"` registration with `ownsTool: (toolName) => boolean`
+  renders the rows of the plugin's own agent tools (`bb.agents.registerTool`
+  or a tool source) in any provider's thread instead: bb asks it with the
+  tool's own name (a `"bb:"` server prefix removed) for each tool row from
+  bb's tools, the first plugin by id that answers true renders the row, and
+  that wins over the provider's `"tool"` renderer. Answer true only for your
+  own tools. Core kinds (messages, commands, file changes, reads, searches,
   delegations, plan steps) always use bb's renderers and are customized only
   through the bridge's presentation. The component receives `row` (id,
-  threadId, turnId, kind, toolName, status, startedAt, completedAt),
+  threadId, turnId, kind, toolName, callId, status, startedAt, completedAt;
+  for a call to one of the plugin's agent tools `callId` is the one its
+  `execute` received in `ctx.callId`),
   `payload` (the extension item's validated payload, or `{ arguments,
   output }` for a tool call), `presentation` (the bridge's label, icon,
   title, detail, suppress and tint for the row, or null for a row without
