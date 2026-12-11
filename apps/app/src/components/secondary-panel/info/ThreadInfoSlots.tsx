@@ -1,4 +1,8 @@
-import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
+import { useMemo } from "react";
+import {
+  experimental_THREAD_INFO_ROW_GROUPS as ROW_GROUPS,
+  type ExperimentalThreadInfoProps,
+} from "@get-bb/plugin-sdk";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { compareGroupedPlacement } from "@/lib/grouped-placement";
 import { usePluginSlotKind, type PluginSlotSnapshot } from "@/lib/plugin-slots";
@@ -10,6 +14,19 @@ const PENDING_ENTRY = <span data-thread-info-pending="" hidden />;
 type ThreadInfoRegistration =
   | PluginSlotSnapshot["threadInfoRows"][number]
   | PluginSlotSnapshot["threadInfoSections"][number];
+
+type RowPart = "before" | "environment" | "after";
+
+const ENVIRONMENT_ROW_GROUPS: ReadonlySet<string> = new Set([
+  ROW_GROUPS.environment,
+  ROW_GROUPS.pullRequest,
+  ROW_GROUPS.git,
+]);
+
+function rowPart(group: string): RowPart {
+  if (ENVIRONMENT_ROW_GROUPS.has(group)) return "environment";
+  return group < ROW_GROUPS.environment ? "before" : "after";
+}
 
 function useRevealedThreadInfoEntries<Entry extends ThreadInfoRegistration>(
   registrations: readonly Entry[],
@@ -24,25 +41,49 @@ function useRevealedThreadInfoEntries<Entry extends ThreadInfoRegistration>(
   return { entries, pending: entries.length < sorted.length };
 }
 
-export function ThreadInfoRows(props: ExperimentalThreadInfoProps) {
-  const { entries, pending } = useRevealedThreadInfoEntries(
-    usePluginSlotKind("threadInfoRows"),
+function ThreadInfoRowPart({
+  part,
+  ...props
+}: ExperimentalThreadInfoProps & { part: RowPart }) {
+  const registrations = usePluginSlotKind("threadInfoRows");
+  const inPart = useMemo(
+    () => registrations.filter((entry) => rowPart(entry.group) === part),
+    [part, registrations],
   );
+  const { entries, pending } = useRevealedThreadInfoEntries(inPart);
+  const instanceId =
+    part === "environment" && props.environment !== null
+      ? `${props.threadId}/${props.environment.id}`
+      : props.threadId;
   return (
     <>
       {entries.map(({ pluginId, id, generation, component: Component }) => (
         <PluginSlotMount
-          key={`${pluginId}/${id}/${generation}/${props.threadId}`}
+          key={`${pluginId}/${id}/${generation}/${instanceId}`}
           pluginId={pluginId}
           slotKind="threadInfoRow"
           slotId={id}
-          instanceId={props.threadId}
+          instanceId={instanceId}
           crashFallback={null}
         >
           <Component {...props} />
         </PluginSlotMount>
       ))}
       {pending ? PENDING_ENTRY : null}
+    </>
+  );
+}
+
+export function ThreadInfoEnvironmentRows(props: ExperimentalThreadInfoProps) {
+  return <ThreadInfoRowPart {...props} part="environment" />;
+}
+
+export function ThreadInfoRows(props: ExperimentalThreadInfoProps) {
+  return (
+    <>
+      <ThreadInfoRowPart {...props} part="before" />
+      <ThreadInfoEnvironmentRows {...props} />
+      <ThreadInfoRowPart {...props} part="after" />
     </>
   );
 }

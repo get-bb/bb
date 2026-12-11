@@ -18,6 +18,7 @@ import {
   WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
+  spansMachines,
   worktreeTitle,
   type Worktree,
   type WorktreeTallies,
@@ -51,6 +52,7 @@ export function WorktreeSelector({
   value: Worktree;
   onChange: (environmentId: string) => void;
 }) {
+  const showMachine = spansMachines(worktrees);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -67,7 +69,7 @@ export function WorktreeSelector({
         >
           <span className="flex min-w-0 items-center gap-2">
             <WorktreeIcon worktree={value} />
-            <WorktreeLabel worktree={value} />
+            <WorktreeLabel worktree={value} showMachine={showMachine} />
           </span>
           <Icon
             name="ChevronDown"
@@ -92,7 +94,7 @@ export function WorktreeSelector({
           >
             <WorktreeIcon worktree={worktree} />
             <span className="flex min-w-0 flex-1">
-              <WorktreeLabel worktree={worktree} />
+              <WorktreeLabel worktree={worktree} showMachine={showMachine} />
             </span>
             <WorktreeState
               worktree={worktree}

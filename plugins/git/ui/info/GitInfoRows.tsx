@@ -16,7 +16,7 @@ import { useGitStatus } from "../queries.js";
 import type { WorkspaceResolutionFailure } from "bb-environment-provider-host/git-types";
 import type { WorkspaceStatus } from "../../contract.js";
 
-export function CopyableValue({
+function CopyableValue({
   text,
   label,
   title,

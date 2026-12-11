@@ -7607,6 +7607,19 @@ export interface PluginSdkApp {
    */
   experimental_ThreadInfo: ComponentType<ExperimentalThreadTabProps>;
   /**
+   * The environment part of the Info tab's details block: every
+   * `experimental_threadInfoRow` in the environment, pull request and git
+   * groups of {@link PluginSdkApp.experimental_THREAD_INFO_ROW_GROUPS}, bb's
+   * Environment, Machine and Directory rows included, mounted for
+   * `environment`. bb's Info tab draws a thread's own environment with it.
+   * Render it with another environment the thread works in to show that
+   * environment exactly as a thread running in it would, as the Git plugin's
+   * Worktrees section does for each worktree a thread without an environment
+   * made. It draws the rows alone: put it in a column, as the details block
+   * does. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_ThreadInfoEnvironmentRows: ComponentType<ExperimentalThreadInfoProps>;
+  /**
    * bb's collapsible card for the stack above a thread's composer (see
    * {@link ExperimentalCollapsibleStackCardProps}). Render it from a
    * thread-scoped composer banner with `chrome: "bare"`. Experimental: see

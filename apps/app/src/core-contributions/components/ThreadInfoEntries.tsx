@@ -92,9 +92,11 @@ function ProjectRow({ projectId }: ExperimentalThreadInfoProps) {
 
 function EnvironmentProvisioningFailureRow({
   threadId,
+  environment,
 }: ExperimentalThreadInfoProps) {
   const { thread } = useThread(threadId);
   if (
+    environment !== null ||
     thread === null ||
     thread.runtime.failure !== "provisioning" ||
     thread.environmentId !== null

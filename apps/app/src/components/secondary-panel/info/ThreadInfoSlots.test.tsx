@@ -13,7 +13,11 @@ import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { settleLazyModules } from "@/test/lazy-modules";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { InfoSection } from "./info-list";
-import { ThreadInfoRows, ThreadInfoSections } from "./ThreadInfoSlots";
+import {
+  ThreadInfoEnvironmentRows,
+  ThreadInfoRows,
+  ThreadInfoSections,
+} from "./ThreadInfoSlots";
 
 function row(label: string) {
   return function Row({ threadId }: ExperimentalThreadInfoProps) {
@@ -142,6 +146,78 @@ describe("thread Info slots", () => {
       screen.getAllByRole("heading").map((heading) => heading.textContent),
     ).toEqual(["Plugin early1", "Alpha section1", "Plugin late1"]);
     expect(screen.getByText("Plugin between for thr_1")).toBeTruthy();
+  });
+
+  it("draws the environment, pull request and git rows for the environment it is given, and the Info tab draws the other rows around them", async () => {
+    function envRow(label: string) {
+      return function Row({ environment }: ExperimentalThreadInfoProps) {
+        return (
+          <DetailRow label={label}>
+            {environment?.id ?? "no environment"}
+          </DetailRow>
+        );
+      };
+    }
+    setPluginSlotRegistrations(
+      "demo",
+      makePluginRegistrationSet({
+        threadInfoRows: [
+          { id: "late", group: "5_lifecycle", component: envRow("Lifecycle") },
+          { id: "git", group: "3_git", component: envRow("Git") },
+          {
+            id: "pr",
+            group: "2_pullRequest",
+            component: envRow("Pull request"),
+          },
+          {
+            id: "env",
+            group: "2_environment",
+            component: envRow("Environment"),
+          },
+          { id: "thread", group: "1_thread", component: envRow("Thread") },
+        ],
+      }),
+    );
+    const { wrapper: Wrapper } = createQueryClientTestHarness();
+    render(
+      <Wrapper>
+        <MemoryRouter>
+          <dl data-testid="nested">
+            <ThreadInfoEnvironmentRows
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={{ id: "env_2" }}
+            />
+          </dl>
+          <dl data-testid="whole">
+            <ThreadInfoRows
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={{ id: "env_1" }}
+            />
+          </dl>
+        </MemoryRouter>
+      </Wrapper>,
+    );
+    await settleLazyModules();
+
+    const rowsIn = (testId: string) =>
+      [...screen.getByTestId(testId).querySelectorAll("dt")].map(
+        (term) =>
+          `${term.textContent}: ${term.nextElementSibling?.textContent}`,
+      );
+    expect(rowsIn("nested")).toEqual([
+      "Environment: env_2",
+      "Pull request: env_2",
+      "Git: env_2",
+    ]);
+    expect(rowsIn("whole")).toEqual([
+      "Thread: env_1",
+      "Environment: env_1",
+      "Pull request: env_1",
+      "Git: env_1",
+      "Lifecycle: env_1",
+    ]);
   });
 
   it("drops only a crashing plugin row or section", async () => {

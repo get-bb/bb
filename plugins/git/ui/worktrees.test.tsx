@@ -27,6 +27,7 @@ import { WorktreesContextCardSection } from "./context-card/WorktreesContextCard
 import { DiffTab } from "./diff/DiffTab.js";
 import { useDiffTabVisible } from "./diff/diff-tab-visible.js";
 import { WorktreesInfoSection } from "./info/WorktreesInfoSection.js";
+import { branchLabel } from "./worktrees.js";
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -308,7 +309,7 @@ function renderDiff(workEnvironmentIds: readonly string[]) {
 }
 
 describe("the Worktrees section of the thread context card", () => {
-  it("lists usable worktrees first, each with its machine, and its uncommitted lines or the state that stops bb reading it", async () => {
+  it("lists usable worktrees first by name, with their machine when they span machines, and their uncommitted lines or the state that stops bb reading them", async () => {
     const rendered = renderCard([
       "env-paused",
       "env-ui",
@@ -319,11 +320,11 @@ describe("the Worktrees section of the thread context card", () => {
 
     await waitFor(() =>
       expect(rows()).toEqual([
-        "bee:bb/auth-ui+48 -6",
-        "bee:bb/clean",
-        "chinamax:bb/flaky+12 -4",
-        "xmimea:bb/e2ePaused",
-        "chinamax:bb/retrySetting up",
+        "Auth UI · bee+48 -6",
+        "clean · bee",
+        "flaky · chinamax+12 -4",
+        "e2e · xmimeaPaused",
+        "retry · chinamaxSetting up",
       ]),
     );
     expect(screen.getByText("Worktrees")).toBeTruthy();
@@ -333,7 +334,7 @@ describe("the Worktrees section of the thread context card", () => {
 
   it("opens the Diff tab on the worktree whose row is clicked", async () => {
     const card = renderCard(["env-ui", "env-flaky"]);
-    fireEvent.click(await screen.findByRole("button", { name: /bb\/flaky/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /flaky/ }));
 
     expect(card.experimental_panelCalls).toMatchObject([
       { method: "openTab", options: { tab: { id: GIT_DIFF_TAB_ID } } },
@@ -342,7 +343,7 @@ describe("the Worktrees section of the thread context card", () => {
     renderDiff(["env-ui", "env-flaky"]);
     expect(
       (await screen.findByRole("button", { name: "Worktree" })).textContent,
-    ).toBe("chinamax:bb/flaky");
+    ).toBe("flaky · chinamax");
   });
 
   it("draws nothing and reads nothing for a thread that runs in an environment or made no worktree", async () => {
@@ -395,11 +396,7 @@ describe("a worktree whose environment holds several git repositories", () => {
     const rendered = renderCard(["env-multi", "env-folder", "env-ui"]);
 
     await waitFor(() =>
-      expect(rows()).toEqual([
-        "bee:mono/feature+22 -3",
-        "bee:repos+7 -1",
-        "bee:bb/auth-ui+48 -6",
-      ]),
+      expect(rows()).toEqual(["feature+22 -3", "repos+7 -1", "Auth UI+48 -6"]),
     );
     expect(
       callsAbout(rendered, "env-ui").filter((call) => call.method === "files"),
@@ -410,7 +407,7 @@ describe("a worktree whose environment holds several git repositories", () => {
     renderDiff(["env-ui", "env-multi", "env-folder"]);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "bee:bb/auth-ui",
+        "Auth UI",
       ),
     );
     await screen.findByTestId("git-diff-toolbar-selector-slot");
@@ -421,12 +418,12 @@ describe("a worktree whose environment holds several git repositories", () => {
       expect(
         screen.getAllByRole("menuitem").map((item) => item.textContent),
       ).toEqual([
-        "bee:bb/auth-ui3 files +48 -6",
-        "bee:mono/feature4 files +22 -3",
-        "bee:repos2 files +7 -1",
+        "Auth UI3 files +48 -6",
+        "feature4 files +22 -3",
+        "repos2 files +7 -1",
       ]),
     );
-    fireEvent.click(screen.getByRole("menuitem", { name: /mono\/feature/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /feature/ }));
     const headers = () =>
       [...document.querySelectorAll("[data-repo-header]")].map((header) =>
         header.getAttribute("data-repo-header"),
@@ -446,7 +443,15 @@ describe("a worktree whose environment holds several git repositories", () => {
 });
 
 describe("the Worktrees section of the Info tab", () => {
-  it("groups worktrees by machine with the machine's state, and resumes a paused machine only when asked", async () => {
+  function details(): string[] {
+    return [
+      ...document.querySelectorAll(
+        "[data-testid=bb-thread-info-environment-rows]",
+      ),
+    ].map((rows) => rows.getAttribute("data-environment-id") ?? "");
+  }
+
+  it("names each worktree's machine when they span machines, opens one into its environment's own Info rows, and resumes a paused machine only when asked", async () => {
     const rendered = renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
@@ -459,16 +464,22 @@ describe("the Worktrees section of the Info tab", () => {
       ]),
     );
 
-    await waitFor(() => expect(rows()).toHaveLength(5));
-    expect(
-      [...document.querySelectorAll("[data-worktree-machine]")].map(
-        (line) => line.textContent,
-      ),
-    ).toEqual(["bee", "chinamax", "xmimeaPausedResume", "macbookOffline"]);
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        "Auth UI · bee3 files +48 -6",
+        "clean · bee",
+        "flaky · chinamax4 files +12 -4",
+        "e2e · xmimeaPaused",
+        "auth · macbookOffline",
+      ]),
+    );
     expect(screen.getByText("on 4 machines")).toBeTruthy();
-    expect(rows()[0]).toBe("Auth UI3 files +48 -6");
-    expect(rows()[1]).toBe("clean");
-    expect(rows()[3]).toBe("e2e");
+    expect(details()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^e2e/ }));
+    expect(details()).toEqual(["env-paused"]);
+    expect(screen.queryByRole("button", { name: /Show diff/ })).toBeNull();
     expect(resume).not.toHaveBeenCalled();
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
 
@@ -476,27 +487,44 @@ describe("the Worktrees section of the Info tab", () => {
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
   });
 
-  it("names the only machine in the heading, and shows a worktree's branch and folder only when it is opened", async () => {
+  it("opens a lone worktree on its own, and shows a worktree's environment rows and Show diff only once it is opened", async () => {
     renderSlot(
+      { component: WorktreesInfoSection },
+      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+      options(["env-ui"]),
+    );
+    await waitFor(() => expect(details()).toEqual(["env-ui"]));
+    expect(rows()[0]?.startsWith("Auth UI3 files +48 -6")).toBe(true);
+    cleanup();
+
+    const rendered = renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
       options(["env-ui", "env-clean"]),
     );
-
     await waitFor(() =>
       expect(rows()).toEqual(["Auth UI3 files +48 -6", "clean"]),
     );
-    expect(
-      [...document.querySelectorAll("[data-worktree-machine]")].map(
-        (line) => line.textContent,
-      ),
-    ).toEqual(["bee"]);
-    expect(document.querySelector("[data-worktree-details]")).toBeNull();
+    expect(details()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: /Auth UI/ }));
-    expect(
-      await screen.findByRole("button", { name: "Copy directory" }),
-    ).toBeTruthy();
+    expect(details()).toEqual(["env-ui"]);
+    fireEvent.click(screen.getByRole("button", { name: /Show diff/ }));
+    expect(rendered.experimental_panelCalls).toMatchObject([
+      { method: "openTab", options: { tab: { id: GIT_DIFF_TAB_ID } } },
+    ]);
+  });
+});
+
+describe("a worktree's name", () => {
+  it("is its branch without the folder and id bb adds to a managed branch, and the whole branch otherwise", () => {
+    expect(branchLabel("bb/info-tab-copy-env_mran3a8w8s")).toBe(
+      "info-tab-copy",
+    );
+    expect(branchLabel("bb/5-fix-login-thr_5in2df3wjy")).toBe("5-fix-login");
+    expect(branchLabel("bb/env_vtt59bwwcg")).toBe("bb/env_vtt59bwwcg");
+    expect(branchLabel("feature/login")).toBe("feature/login");
+    expect(branchLabel(null)).toBeNull();
   });
 });
 
@@ -510,7 +538,7 @@ describe("the Diff tab's worktree selector", () => {
     ]);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "chinamax:bb/flaky",
+        "flaky · chinamax",
       ),
     );
 
@@ -519,10 +547,10 @@ describe("the Diff tab's worktree selector", () => {
     });
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((item) => item.textContent)).toEqual([
-      "bee:bb/clean",
-      "chinamax:bb/flaky4 files +12 -4",
-      "bee:bb/auth-ui3 files +48 -6",
-      "xmimea:bb/e2ePaused",
+      "clean · bee",
+      "flaky · chinamax4 files +12 -4",
+      "Auth UI · bee3 files +48 -6",
+      "e2e · xmimeaPaused",
     ]);
 
     const paused = items[3];
@@ -530,7 +558,7 @@ describe("the Diff tab's worktree selector", () => {
     fireEvent.click(paused);
     expect(await screen.findByText("xmimea is paused")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-      "xmimea:bb/e2e",
+      "e2e · xmimea",
     );
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
     expect(resume).not.toHaveBeenCalled();

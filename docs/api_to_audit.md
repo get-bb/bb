@@ -4630,7 +4630,7 @@ shortcut hook.
    `useSidebarThreadDraftIds` and `useSidebarThreadRowStatuses` keep their
    identity while nothing changes, at ten thousand threads.
 
-## `app.slots.experimental_threadInfoRow` / `app.slots.experimental_threadInfoSection` / `experimental_THREAD_INFO_ROW_GROUPS` / `experimental_THREAD_INFO_SECTION_GROUPS` / `experimental_ThreadInfo` / `experimental_InfoSection` / `experimental_DetailRow` / `experimental_InfoList` / `experimental_InfoListRow` (`@get-bb/plugin-sdk/app`)
+## `app.slots.experimental_threadInfoRow` / `app.slots.experimental_threadInfoSection` / `experimental_THREAD_INFO_ROW_GROUPS` / `experimental_THREAD_INFO_SECTION_GROUPS` / `experimental_ThreadInfo` / `experimental_ThreadInfoEnvironmentRows` / `experimental_InfoSection` / `experimental_DetailRow` / `experimental_InfoList` / `experimental_InfoListRow` (`@get-bb/plugin-sdk/app`)
 
 A registration is `{ id, group, order?, component }`. The component receives
 `{ threadId, projectId, environment }` and mounts once per visible thread's Info
@@ -4649,7 +4649,16 @@ it. It shows a skeleton while the thread loads, "No thread details available."
 for a thread that is not found or failed to load, and otherwise the same text
 only when no row and no section rendered anything (a CSS `:has` check on `dt`
 and `[data-info-section]`, so emptiness follows what rendered, never core
-fields). The four other components are the Info tab's own building blocks:
+fields). `experimental_ThreadInfoEnvironmentRows` (props
+`ExperimentalThreadInfoProps`) draws only the rows in the `environment`,
+`pullRequest` and `git` groups, for the `environment` it is given.
+`ThreadInfoRows` draws it between the rows of lower and higher groups, so a
+custom group that sorts between those three sorts around the block, not inside
+it. The Info tab draws the thread's own environment with it, and the Git
+plugin's Worktrees section draws each worktree of a thread without an
+environment with it. Open question: whether the block should be a flag on a
+group rather than three named groups. The four other components are the Info
+tab's own building blocks:
 `experimental_InfoSection` (heading, count pill, collapse),
 `experimental_DetailRow` (label/value row with an optional icon),
 `experimental_InfoList` (the "N more" list), and `experimental_InfoListRow`. Inside a section slot,
