@@ -62,7 +62,10 @@ async function isExecutable(file: string): Promise<boolean> {
   }
 }
 
-export function execTailscale(file: string): TailscaleCli {
+export function execTailscale(
+  file: string,
+  platform = process.platform,
+): TailscaleCli {
   return {
     path: file,
     run(args, { timeoutMs }) {
@@ -74,6 +77,10 @@ export function execTailscale(file: string): TailscaleCli {
             timeout: timeoutMs,
             maxBuffer: 8 * 1024 * 1024,
             encoding: "utf8",
+            env:
+              platform === "darwin"
+                ? { ...process.env, TAILSCALE_BE_CLI: "1" }
+                : undefined,
           },
           (error, stdout, stderr) => {
             if (error === null) {
@@ -110,7 +117,8 @@ export function systemTailscale(
   const env = options.env ?? process.env;
   return async () => {
     for (const candidate of tailscaleCandidates(platform, env)) {
-      if (await isExecutable(candidate)) return execTailscale(candidate);
+      if (await isExecutable(candidate))
+        return execTailscale(candidate, platform);
     }
     return null;
   };
