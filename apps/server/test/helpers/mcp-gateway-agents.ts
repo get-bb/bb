@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +71,10 @@ export type AgentReply = z.infer<typeof Reply>;
 
 export interface NativeAgent {
   threadId: string;
+  /** The names of the tools bb's start command offered the thread as its own tools. */
+  offered: string[];
+  /** The command line the agent was started with, when startNativeAgent was asked to record it. */
+  argv(): Promise<string[]>;
   pluginRouteUrl: string;
   request(
     method: string,
@@ -136,7 +140,13 @@ export async function startGatewayRig(cleanup: Cleanup) {
   }
 
   async function startNativeAgent(
-    options: { capabilities?: Record<string, unknown> } = {},
+    options: {
+      capabilities?: Record<string, unknown>;
+      /** Build the start command only once bb offers a tool by this name. */
+      waitForTool?: string;
+      /** Start the agent through a wrapper that records its command line. */
+      recordArgv?: boolean;
+    } = {},
   ): Promise<NativeAgent> {
     const { server } = gateway;
     const cwd = await mkdtemp(join(tmpdir(), "bb-mcp-agent-"));
@@ -189,7 +199,39 @@ export async function startGatewayRig(cleanup: Cleanup) {
         permissionEscalation: "ask",
         syncGeneratedTitle: false,
       });
+    const waitForTool = options.waitForTool;
+    if (waitForTool !== undefined) {
+      await expect
+        .poll(
+          async () =>
+            (await startCommand()).dynamicTools.map((tool) => tool.name),
+          { timeout: 20000, interval: 200 },
+        )
+        .toContain(waitForTool);
+    }
     const command = await startCommand();
+    const argvFile = join(cwd, "agent-argv.json");
+    let executable = FAKE_AGENT;
+    if (options.recordArgv === true) {
+      executable = join(cwd, "agent.mjs");
+      await writeFile(
+        executable,
+        [
+          "#!/usr/bin/env node",
+          'import { spawn } from "node:child_process";',
+          'import { writeFileSync } from "node:fs";',
+          "writeFileSync(" +
+            JSON.stringify(argvFile) +
+            ", JSON.stringify(process.argv.slice(2)));",
+          "const child = spawn(process.execPath, [" +
+            JSON.stringify(FAKE_AGENT) +
+            ', ...process.argv.slice(2)], { stdio: "inherit" });',
+          'child.on("exit", (code) => process.exit(code ?? 0));',
+          'process.on("SIGTERM", () => child.kill("SIGTERM"));',
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+    }
     const stderr: string[] = [];
     const runtime = createAgentRuntime({
       workspacePath: cwd,
@@ -199,7 +241,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
         HOME: cwd,
         USERPROFILE: cwd,
         CLAUDE_CONFIG_DIR: cwd,
-        BB_CLAUDE_CODE_EXECUTABLE: FAKE_AGENT,
+        BB_CLAUDE_CODE_EXECUTABLE: executable,
         BB_FAKE_AGENT_CAPABILITIES: JSON.stringify(options.capabilities ?? {}),
       },
       onEvent: (event) => {
@@ -263,6 +305,12 @@ export async function startGatewayRig(cleanup: Cleanup) {
     }
     return {
       threadId: thread.id,
+      offered: command.dynamicTools.map((tool) => tool.name),
+      async argv() {
+        return z
+          .array(z.string())
+          .parse(JSON.parse(await readFile(argvFile, "utf8")));
+      },
       pluginRouteUrl: pluginRoutes.url,
       request,
       async result(method, params) {
