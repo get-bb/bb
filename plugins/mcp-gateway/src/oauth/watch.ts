@@ -15,6 +15,7 @@ export function createSignInWatch(deps: {
   oauth: Pick<OAuthManager, "renewDue">;
   connections(): readonly OAuthConnection[];
   ended(connection: OAuthConnection, threadIds: string[]): void;
+  reachable(threadId: string, connectionId: string): Promise<boolean>;
   log(event: string, detail?: Record<string, unknown>): void;
   now?: () => number;
   intervalMs?: number;
@@ -43,10 +44,17 @@ export function createSignInWatch(deps: {
       renews: (connectionId) => users.has(connectionId),
     });
     for (const connection of ended) {
-      const threadIds = [...(users.get(connection.id)?.keys() ?? [])];
+      const used = [...(users.get(connection.id)?.keys() ?? [])];
+      const reachable = await Promise.all(
+        used.map((threadId) =>
+          deps.reachable(threadId, connection.id).catch(() => false),
+        ),
+      );
+      const threadIds = used.filter((_, index) => reachable[index]);
       deps.log("sign-in-ended-in-background", {
         slug: connection.slug,
         threads: threadIds.length,
+        skipped: used.length - threadIds.length,
       });
       deps.ended(connection, threadIds);
     }
