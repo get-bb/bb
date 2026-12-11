@@ -79,7 +79,7 @@ export async function experimental_resolveCliHost(
     }
   }
   throw new Error(
-    `Can't tell which machine this bb command runs on (its host daemon did not answer); pass ${flag} <machine>`,
+    `Can't tell which machine this bb command runs on (no host daemon answered, or it runs on a machine this bb server doesn't know); pass ${flag} <machine>`,
   );
 }
 

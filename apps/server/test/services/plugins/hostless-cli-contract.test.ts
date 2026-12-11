@@ -122,13 +122,20 @@ const EXEMPT: Record<string, string> = {
   "tasks:file": "same resolveCliPath call as --description-file",
   "tasks:out": "same resolveCliPath call as --description-file",
   "git:file": "a path inside an explicit environment, not a local file",
+  "git:path": "a repository-relative path inside an explicit environment",
+  "storage-retention:path":
+    "picks a worktree from the last --machine scan; it is never read as a local file",
+  "automations:working-directory":
+    "where a scheduled script runs; script automations run on the bb server's machine, and the option says so",
+  "mcp-gateway:project-path":
+    "an absolute path read on the same --machine as mcp-gateway:host, covered in plugins/mcp-gateway/src/import/plugin.test.ts",
   "automations:output": "not a path",
   "mcp-gateway:host":
     "covered in plugins/mcp-gateway/src/import/plugin.test.ts; its server pulls a module Node cannot type-strip under node_modules",
 };
 
 const PATH_OPTION =
-  /^\s*"?(file|[a-z]+-file|write-env|out|attach|into|output)"?: \{/gmu;
+  /^\s*"?(file|path|dir|directory|cwd|[a-z]+-(?:file|path|dir|directory)|write-env|out|attach|into|output)"?: \{/gmu;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

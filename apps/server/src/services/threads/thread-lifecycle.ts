@@ -79,6 +79,7 @@ import {
   isHostUnavailableApiError,
 } from "../hosts/online-rpc.js";
 import { resolvePrimaryHostId } from "../hosts/primary-host.js";
+import { isServerPlacedProvider } from "./server-placed-thread.js";
 import {
   HOST_CONNECTION_LOST_ERROR_CODE,
   LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -542,6 +543,16 @@ export function requestThreadStorageDeletion(
     reason: "thread-deleted",
   });
   abortPluginToolCallsForThreads([thread.id], "thread-deleted");
+  if (
+    thread.environmentId === null &&
+    isServerPlacedProvider(
+      deps,
+      getThread(deps.db, thread.id)?.providerId ?? "",
+    )
+  ) {
+    deleteServerPlacedThreadStorage(deps, thread.id);
+    return;
+  }
   const host =
     environment === null ? null : getHost(deps.db, environment.hostId);
   if (
@@ -550,9 +561,6 @@ export function requestThreadStorageDeletion(
   ) {
     markThreadStorageDeleted(deps.db, { threadId: thread.id });
     finalizeStoppedThread(deps, { fence: false, threadId: thread.id });
-    if (thread.environmentId === null) {
-      deleteHostlessThreadStorage(deps, thread.id);
-    }
     return;
   }
   if (environment === null) {
@@ -576,16 +584,24 @@ export function requestThreadStorageDeletion(
   });
 }
 
-function deleteHostlessThreadStorage(
+function deleteServerPlacedThreadStorage(
   deps: CommandResultSideEffectsDeps,
   threadId: string,
 ): void {
   const hostId = resolvePrimaryHostId(deps);
   const session =
     hostId === null ? null : getLatestSessionForHost(deps.db, { hostId });
-  if (hostId === null || session === null) return;
+  if (
+    hostId === null ||
+    session === null ||
+    deps.hub.getDaemonSessionIdForHost(hostId) !== session.id ||
+    threadStorageDeletesInFlight.has(threadId)
+  ) {
+    return;
+  }
   const rootPath = joinHostPathSegments(session.dataDir, "thread-storage");
   const storagePath = joinHostPathSegments(rootPath, threadId);
+  threadStorageDeletesInFlight.add(threadId);
   void withThreadStorageDeleteSlot(hostId, async () => {
     try {
       await preservePathPluginsInside(deps.db, storagePath);
@@ -602,9 +618,14 @@ function deleteHostlessThreadStorage(
     } catch (error) {
       deps.logger.warn(
         { err: error, threadId },
-        "Hostless thread storage deletion failed",
+        "Server-placed thread storage deletion failed; the deleted-thread sweep retries it",
       );
+      return;
     }
+    markThreadStorageDeleted(deps.db, { threadId });
+    finalizeStoppedThread(deps, { fence: false, threadId });
+  }).finally(() => {
+    threadStorageDeletesInFlight.delete(threadId);
   });
 }
 
@@ -1235,7 +1256,7 @@ function finalizeDeletedThreadInTransaction(
   thread: NonNullable<ReturnType<typeof getThread>>,
 ): void {
   clearThreadProvisionSchedule(thread.id);
-  if (thread.environmentId !== null && thread.storageDeletedAt === null) {
+  if (thread.storageDeletedAt === null) {
     return;
   }
   if (providerEnvironmentHasPendingWork(deps.db, thread.id)) return;

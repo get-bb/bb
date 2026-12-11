@@ -96,7 +96,8 @@ After a successful agent-tool call, copy its previewDirective into the
 assistant response as one standalone line. Do not edit or repeat it.
 
 Use bb workflows status for compact progress. Redirect bounded history pages
-into a file under $BB_THREAD_STORAGE before inspection because history can
+into a file under $BB_THREAD_STORAGE (when it is set; otherwise a path on the
+machine the command runs on) before inspection because history can
 contain full prompts and results.
 
 A thread without a folder (bb harness) can run workflows too: pass the script

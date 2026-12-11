@@ -2,9 +2,13 @@ import { fetchLocalHostId as fetchSdkLocalHostId } from "@bb/sdk/node";
 
 let cachedHostId: string | null | undefined;
 
+export const LOCAL_HOST_ID_TIMEOUT_MS = 1_500;
+
 export async function findLocalHostId(): Promise<string | null> {
   if (cachedHostId === undefined) {
-    cachedHostId = await fetchSdkLocalHostId();
+    cachedHostId = await fetchSdkLocalHostId({
+      timeoutMs: LOCAL_HOST_ID_TIMEOUT_MS,
+    });
   }
   return cachedHostId;
 }

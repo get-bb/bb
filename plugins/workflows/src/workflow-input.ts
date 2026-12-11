@@ -24,11 +24,13 @@ export async function prepareWorkflowSource(
   input: WorkflowSourceInput,
   cli?: { ctx: PluginCliContext; host: string | undefined },
 ): Promise<PreparedWorkflowSource> {
+  let readOnInvocationHost = false;
   const resolved = await resolveWorkflowSource(input, context, {
     ...(cli === undefined
       ? {}
       : {
           async readInvocationFile(path: string) {
+            readOnInvocationHost = true;
             const file = await experimental_readCliTextFile({
               sdk: bb.sdk,
               ctx: cli.ctx,
@@ -55,6 +57,11 @@ export async function prepareWorkflowSource(
       return bb.sdk.files.read(input);
     },
   });
+  if (cli?.host !== undefined && !readOnInvocationHost) {
+    throw new Error(
+      "--host only applies to --file in a thread without a folder; in a thread with a folder, --file is read inside that folder",
+    );
+  }
   const validation = await validateWorkflowSource(
     resolved.source,
     resolved.environmentId,

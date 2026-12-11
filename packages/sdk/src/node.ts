@@ -38,6 +38,7 @@ export interface CreateNodeBbSdkArgs extends CreateNodeTransportArgs {
 export interface FetchLocalHostIdArgs {
   cliConfig?: CliConfig;
   hostDaemonUrl?: string;
+  timeoutMs?: number;
 }
 
 function resolveCliConfig(cliConfig?: CliConfig): CliConfig {
@@ -118,7 +119,12 @@ export async function fetchLocalHostId(
     const client = createHostDaemonLocalClient(
       args.hostDaemonUrl ?? resolveHostDaemonUrl(args.cliConfig),
     );
-    const response = await client.status.$get();
+    const response = await client.status.$get(undefined, {
+      init:
+        args.timeoutMs === undefined
+          ? {}
+          : { signal: AbortSignal.timeout(args.timeoutMs) },
+    });
     if (!response.ok) {
       return null;
     }

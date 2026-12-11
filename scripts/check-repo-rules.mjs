@@ -73,9 +73,10 @@ export const RULES = [
     id: "no-server-cwd-fallback",
     files: (rel) =>
       rel.startsWith("plugins/") &&
+      !/^plugins\/[^/]+\/src\/bridge\//u.test(rel) &&
       /\.[cm]?[jt]sx?$/u.test(rel) &&
       !TEST_FILE.test(rel),
-    pattern: /\b(?:ctx|context)\.cwd\s*\?\?\s*process\.cwd\(\)/gu,
+    pattern: /\bprocess\.cwd\(\)/gu,
     message:
       "A plugin's process.cwd() is the bb server's directory, not the caller's. Resolve CLI paths with experimental_resolveCliPath / experimental_readCliTextFile from @get-bb/plugin-sdk, which refuse a relative path when the CLI sent no cwd.",
   },
@@ -86,7 +87,7 @@ export const RULES = [
       /\.[cm]?[jt]sx?$/u.test(rel) &&
       !TEST_FILE.test(rel),
     pattern:
-      /has no environment[^"'`\n]*pass --(?:host|machine)|no machine folder|origin thread has no environment/gu,
+      /\b(?:no|without an?) (?:machine|environment|folder|host)\b[^"'`\n]*--(?:host|machine)\b|no machine folder|origin thread has no environment/gu,
     message:
       "A local file or port in a bb command is on the machine the command runs on, not the thread's environment. Resolve it with experimental_resolveCliHost / experimental_resolveCliPath (CLI) or experimental_resolveToolHost (agent tools) from @get-bb/plugin-sdk instead of refusing hostless threads.",
   },

@@ -154,6 +154,20 @@ describe("workflows from an origin thread without an environment", () => {
     });
   });
 
+  it("refuses --host when it would not choose where --file is read", async () => {
+    const { bb, harness } = hostlessHost();
+    harnesses.push(harness);
+    await plugin(bb);
+
+    const result = await harness.runCli(
+      ["validate", "--script", SOURCE, "--host", "other"],
+      HOSTLESS_CLI,
+    );
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain("--host only applies to --file");
+  });
+
   it("refuses a named workflow with a message naming script", async () => {
     const { bb, harness } = hostlessHost();
     harnesses.push(harness);

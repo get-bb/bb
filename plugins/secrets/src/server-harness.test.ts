@@ -18,6 +18,11 @@ describe("secrets plugin server", () => {
             return { hostId: "host-test" };
           },
         },
+        hosts: {
+          async list() {
+            return [{ id: "host-test", name: "test-host" }];
+          },
+        },
         files: {
           async read() {
             return {
@@ -60,6 +65,7 @@ describe("secrets plugin server", () => {
       destination: {
         kind: "dotenv",
         path: "/outside/workspace/plugin/.env.local",
+        machine: "test-host",
       },
       fields: [{ name: "API_KEY" }, { name: "TOKEN" }],
     });
@@ -95,6 +101,11 @@ describe("secrets plugin server", () => {
             return { environmentId: null };
           },
         },
+        hosts: {
+          async list() {
+            return [{ id: "host_inv", name: "laptop" }];
+          },
+        },
         files: {
           async read() {
             return { content: "", contentEncoding: "utf8", sha256: "before" };
@@ -113,6 +124,9 @@ describe("secrets plugin server", () => {
     await vi.waitFor(() =>
       expect(host.harness.pendingInteractions).toHaveLength(1),
     );
+    expect(host.harness.pendingInteractions[0]?.payload).toMatchObject({
+      destination: { machine: "laptop", path: "/w/.env" },
+    });
     host.harness.submitInteraction(host.harness.pendingInteractions[0]!.id, {
       values: { DUMMY: "dummy-only" },
     });
@@ -331,6 +345,11 @@ describe("secrets plugin server", () => {
               return { hostId: "host-test" };
             },
           },
+          hosts: {
+            async list() {
+              return [{ id: "host-test", name: "test-host" }];
+            },
+          },
           files: {
             async read() {
               return {
@@ -381,6 +400,11 @@ describe("secrets plugin server", () => {
               return { hostId: "host-test" };
             },
           },
+          hosts: {
+            async list() {
+              return [{ id: "host-test", name: "test-host" }];
+            },
+          },
         },
       });
       plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
@@ -410,6 +434,11 @@ describe("secrets plugin server", () => {
         environments: {
           async get() {
             return { hostId: "host-test" };
+          },
+        },
+        hosts: {
+          async list() {
+            return [{ id: "host-test", name: "test-host" }];
           },
         },
         files: {

@@ -10,11 +10,6 @@ import {
   type PluginCliContext,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-
-type CliHostContext = Pick<
-  PluginCliContext,
-  "cwd" | "experimental_hostId" | "threadId"
->;
 import type { AutomationService } from "./service.js";
 import type {
   AgentEnvironment,
@@ -50,6 +45,11 @@ import {
   reasoningLevelSchema,
 } from "./rpc-types.js";
 import { interpreterForPath } from "./script-files.js";
+
+type CliHostContext = Pick<
+  PluginCliContext,
+  "cwd" | "experimental_hostId" | "threadId"
+>;
 
 const DURATION_PATTERN =
   /^(\d+)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)$/iu;

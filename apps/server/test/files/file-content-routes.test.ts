@@ -287,43 +287,6 @@ describe("file content routes", () => {
     });
   });
 
-  it("keeps a hostless thread's storage on the server's machine", async () => {
-    await withTestHarness(async (harness) => {
-      const { host, session } = seedHostSession(harness);
-      seedPrimaryHost(harness.deps, host.id);
-      const { project } = seedProjectWithSource(harness, { hostId: host.id });
-      const thread = seedThread(harness, {
-        projectId: project.id,
-        environmentId: null,
-      });
-      const storageRoot = `/tmp/bb-host-data/${host.id}/thread-storage/${thread.id}`;
-      serveFiles(harness, {
-        hostId: host.id,
-        sessionId: session.id,
-        files: new Map([
-          [
-            `${storageRoot}/notes.txt`,
-            { bytes: Buffer.from("hi"), mimeType: "text/plain" },
-          ],
-        ]),
-      });
-
-      const location = await harness.app.request(
-        `/api/v1/threads/${thread.id}/thread-storage/location`,
-      );
-      expect(location.status).toBe(200);
-      await expect(readJson(location)).resolves.toEqual({
-        hostId: host.id,
-        storageRootPath: storageRoot,
-      });
-      const file = await harness.app.request(
-        `/api/v1/threads/${thread.id}/thread-storage/files/notes.txt`,
-      );
-      expect(file.status).toBe(200);
-      expect(await file.text()).toBe("hi");
-    });
-  });
-
   it("serves HTML larger than the preview render limit as sandboxed bytes", async () => {
     await withTestHarness(async (harness) => {
       const { host, session, thread } = seedThreadFixture(harness);

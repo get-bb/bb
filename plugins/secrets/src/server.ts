@@ -228,9 +228,9 @@ async function runRequest(
     );
   }
   const { hostId, path: destinationPath } = destination;
-  const selected = parsed.host
-    ? (await bb.sdk.hosts.list()).find((host) => host.id === hostId)
-    : undefined;
+  const machine =
+    (await bb.sdk.hosts.list()).find((host) => host.id === hostId)?.name ??
+    hostId;
   const fileArgs = { hostId, path: destinationPath };
   let snapshot = await readSnapshot(bb, fileArgs);
   assertNoDuplicateAssignments(snapshot.content, parsed.names);
@@ -245,7 +245,7 @@ async function runRequest(
         destination: {
           kind: "dotenv",
           path: destinationPath,
-          ...(selected ? { machine: selected.name } : {}),
+          machine,
         },
         fields: parsed.names.map((name) => ({
           name,

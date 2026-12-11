@@ -12,7 +12,7 @@ import type {
   PluginCliExecutionResult,
 } from "@get-bb/plugin-sdk";
 import type { ServerRuntimeConfig } from "../types.js";
-import { getNonDestroyedHost } from "@bb/db";
+import { resolveInvokingHostId } from "../services/plugins/invoking-host.js";
 import { ApiError } from "../errors.js";
 import {
   browserRequestProblem,
@@ -63,7 +63,10 @@ import {
 } from "@bb/server-contract";
 
 interface PluginRoutesDeps {
-  config: Pick<ServerRuntimeConfig, "serverPort" | "appUrl" | "devAppPort">;
+  config: Pick<
+    ServerRuntimeConfig,
+    "serverPort" | "appUrl" | "devAppPort" | "dataDir"
+  >;
   db: import("@bb/db").DbConnection;
 }
 
@@ -604,12 +607,13 @@ export function registerPluginRoutes(
       signal?: AbortSignal;
     } = {};
     if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
-    if (
-      typeof body?.hostId === "string" &&
-      getNonDestroyedHost(deps.db, body.hostId) !== null
-    ) {
-      ctx.experimental_hostId = body.hostId;
-    }
+    const hostId = resolveInvokingHostId({
+      access: getRequestAccess(context),
+      db: deps.db,
+      dataDir: deps.config.dataDir,
+      reported: body?.hostId,
+    });
+    if (hostId !== null) ctx.experimental_hostId = hostId;
     if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
     if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
     ctx.signal = context.req.raw.signal;
