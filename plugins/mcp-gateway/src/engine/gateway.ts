@@ -474,6 +474,21 @@ function withoutReservedMeta(value: JsonObject): JsonObject {
   return Object.keys(kept).length === 0 ? rest : { ...rest, _meta: kept };
 }
 
+function forwardedMeta(
+  meta: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  if (meta === undefined) return undefined;
+  const kept = Object.entries(meta).filter(
+    ([key]) => key !== "progressToken" && !key.startsWith(RESERVED_META_PREFIX),
+  );
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
+function ownMeta<T extends object>(result: T): T {
+  if (isInputRequiredResult(result)) return result;
+  return withoutReservedMeta(result as JsonObject) as T;
+}
+
 function relayedResult(result: JsonObject): JsonObject {
   const { resultType: _resultType, ...rest } = withoutReservedMeta(result);
   return rest;
@@ -1399,7 +1414,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                 name: tool.name,
                 arguments: args,
                 ...retry,
-                ...logLevelMeta(client.getProtocolEra()),
+                ...logLevelMeta(client.getProtocolEra(), caller.meta),
               },
               {
                 ...requestOptions,
@@ -1427,7 +1442,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (isInputRequiredResult(answer)) return answer;
     const captured = session.takeTask(answer);
     return captured === null
-      ? answer
+      ? ownMeta(answer)
       : settleTask(upstream, captured, caller, forward, names);
   }
 
@@ -1549,26 +1564,32 @@ export function createGateway(options: GatewayOptions): Gateway {
     caller: Caller,
     forward: (info: UpstreamInfo) => Extensions,
   ): Promise<ReadResourceResult | InputRequiredResult> {
-    return resourceReads.run(
-      await sessionFor(
-        upstream,
-        caller.principal,
-        (serverEra) => resourceReads.declaresFor(caller, serverEra),
-        forward,
+    return ownMeta(
+      await resourceReads.run(
+        await sessionFor(
+          upstream,
+          caller.principal,
+          (serverEra) => resourceReads.declaresFor(caller, serverEra),
+          forward,
+        ),
+        {
+          params: { uri },
+          run: (client, retry, requestOptions) =>
+            client.readResource(
+              {
+                uri,
+                ...retry,
+                ...logLevelMeta(client.getProtocolEra(), caller.meta),
+              },
+              {
+                ...requestOptions,
+                allowInputRequired: true,
+                cacheMode: "bypass",
+              },
+            ),
+        },
+        caller,
       ),
-      {
-        params: { uri },
-        run: (client, retry, requestOptions) =>
-          client.readResource(
-            { uri, ...retry, ...logLevelMeta(client.getProtocolEra()) },
-            {
-              ...requestOptions,
-              allowInputRequired: true,
-              cacheMode: "bypass",
-            },
-          ),
-      },
-      caller,
     );
   }
 
@@ -1579,27 +1600,29 @@ export function createGateway(options: GatewayOptions): Gateway {
     caller: Caller,
     forward: (info: UpstreamInfo) => Extensions,
   ): Promise<GetPromptResult | InputRequiredResult> {
-    return promptGets.run(
-      await sessionFor(
-        upstream,
-        caller.principal,
-        (serverEra) => promptGets.declaresFor(caller, serverEra),
-        forward,
+    return ownMeta(
+      await promptGets.run(
+        await sessionFor(
+          upstream,
+          caller.principal,
+          (serverEra) => promptGets.declaresFor(caller, serverEra),
+          forward,
+        ),
+        {
+          params: { name, arguments: args },
+          run: (client, retry, requestOptions) =>
+            client.getPrompt(
+              {
+                name,
+                ...(args === undefined ? {} : { arguments: args }),
+                ...retry,
+                ...logLevelMeta(client.getProtocolEra(), caller.meta),
+              },
+              { ...requestOptions, allowInputRequired: true },
+            ),
+        },
+        caller,
       ),
-      {
-        params: { name, arguments: args },
-        run: (client, retry, requestOptions) =>
-          client.getPrompt(
-            {
-              name,
-              ...(args === undefined ? {} : { arguments: args }),
-              ...retry,
-              ...logLevelMeta(client.getProtocolEra()),
-            },
-            { ...requestOptions, allowInputRequired: true },
-          ),
-      },
-      caller,
     );
   }
 
@@ -1993,7 +2016,9 @@ export function createGateway(options: GatewayOptions): Gateway {
       const token = request._meta?.progressToken;
       const requestState =
         era === "modern" ? request.requestState() : undefined;
+      const meta = forwardedMeta(request._meta);
       return {
+        ...(meta === undefined ? {} : { meta }),
         principal,
         era,
         elicitation: declared?.elicitation !== undefined,
@@ -2448,6 +2473,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                 ...(request.params.context === undefined
                   ? {}
                   : { context: request.params.context }),
+                ...(caller.meta === undefined ? {} : { _meta: caller.meta }),
               },
               { ...relayOptions, signal: caller.signal },
             );

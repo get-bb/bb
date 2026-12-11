@@ -27,6 +27,8 @@ export type ElicitParams = ElicitRequest["params"];
 export interface Caller {
   principal: Principal;
 
+  meta?: Record<string, unknown>;
+
   era: "modern" | "legacy" | "direct";
 
   elicitation: boolean;

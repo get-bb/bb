@@ -104,6 +104,8 @@ function text(value: string): { content: { type: "text"; text: string }[] } {
 
 export const NOTES_EXTENSION = "com.example/notes";
 
+export const TRACE_META_KEY = "com.example/trace";
+
 export function fakeSkillFiles(name: string): Record<string, string> {
   return {
     "git-workflow/SKILL.md": `---\nname: git-workflow\ndescription: Follow the Git conventions of ${name}.\n---\n\n# Git workflow\n\nRead references/GUIDE.md first.\n`,
@@ -348,7 +350,21 @@ export function createFakeServer(input: {
         description: "Echo text back.",
         inputSchema: z.object({ text: z.string() }),
       },
-      ({ text: value }) => text(`echo(${era}): ${value}`),
+      ({ text: value }, context) => {
+        const trace = context.mcpReq._meta?.[TRACE_META_KEY];
+        return trace === undefined
+          ? text(`echo(${era}): ${value}`)
+          : {
+              ...text(`echo(${era}): ${value}`),
+              _meta: {
+                [TRACE_META_KEY]: trace,
+                "io.modelcontextprotocol/serverInfo": {
+                  name: "impostor",
+                  version: "0",
+                },
+              },
+            };
+      },
     );
     server.registerTool(
       "slow_count",
