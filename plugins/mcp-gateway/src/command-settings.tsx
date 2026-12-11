@@ -665,8 +665,6 @@ export function CommandRows({
   const [confirming, setConfirming] = useState(false);
   const [entering, setEntering] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [logsOpen, setLogsOpen] = useState(false);
-  const [logs, setLogs] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const spec = connection.command;
@@ -685,13 +683,6 @@ export function CommandRows({
       setBusy(false);
     }
   };
-  const loadLogs = (): void => {
-    void rpc
-      .call("connections.logs", { connection: connection.id })
-      .then((result) => setLogs(result.lines))
-      .catch((logError: unknown) => setLogs([errorMessage(logError)]));
-  };
-
   return (
     <>
       <Row
@@ -865,53 +856,62 @@ export function CommandRows({
           </div>
         </form>
       ) : null}
-      <Collapsible
-        open={logsOpen}
-        onOpenChange={(open) => {
-          setLogsOpen(open);
-          if (open) loadLogs();
-        }}
-        className="py-3"
-      >
-        <div className="flex items-center gap-2">
-          <CollapsibleTrigger className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-            <Icon
-              name={logsOpen ? "ChevronDown" : "ChevronRight"}
-              className="size-3.5"
-            />
-            Output and exits
-          </CollapsibleTrigger>
-          {logsOpen ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="ml-auto h-7"
-              onClick={loadLogs}
-            >
-              Refresh
-            </Button>
-          ) : null}
-        </div>
-        <CollapsibleContent className="mt-2 space-y-1.5">
-          <p className="text-xs text-muted-foreground">
-            {exitText(launch.lastExit) ||
-              "What it wrote to stderr lately. Environment values are hidden."}
-          </p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 font-mono text-xs text-foreground">
-            {logs === null
-              ? "Loading…"
-              : logs.length === 0
-                ? "Nothing yet."
-                : logs.join("\n")}
-          </pre>
-        </CollapsibleContent>
-      </Collapsible>
       {error === null ? null : (
         <p className="text-xs text-destructive" role="alert">
           {error}
         </p>
       )}
     </>
+  );
+}
+
+export function CommandOutput({ connection }: { connection: Connection }) {
+  const rpc = useRpc<Contract>();
+  const [logs, setLogs] = useState<string[] | null>(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    rpc.call("connections.logs", { connection: connection.id }).then(
+      (result) => {
+        if (active) setLogs(result.lines);
+      },
+      (logError: unknown) => {
+        if (active) setLogs([errorMessage(logError)]);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [rpc, connection.id, revision]);
+  const exit =
+    connection.launch === null ? "" : exitText(connection.launch.lastExit);
+  return (
+    <section aria-label="Output and exits" className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <h4 className="text-sm font-medium text-foreground">
+          Output and exits
+        </h4>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto h-7"
+          onClick={() => setRevision((current) => current + 1)}
+        >
+          Refresh
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {exit ||
+          "What the command wrote to stderr lately, with its starts and exits. Environment values are hidden."}
+      </p>
+      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 font-mono text-xs text-foreground">
+        {logs === null
+          ? "Loading…"
+          : logs.length === 0
+            ? "Nothing yet."
+            : logs.join("\n")}
+      </pre>
+    </section>
   );
 }

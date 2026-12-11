@@ -322,6 +322,7 @@ describe("Settings: connections", () => {
               },
             };
           },
+          "activity.logs": () => ({ messages: [] }),
           "connections.logs": () => ({
             lines: [
               "[bb] started",
@@ -364,8 +365,12 @@ describe("Settings: connections", () => {
         input: { connection: "mcpc_files", digest: "e".repeat(64) },
       }),
     );
-    fireEvent.click(slot.getByText("Output and exits"));
+    const logsTab = slot.getByRole("tab", { name: "Logs" });
+    fireEvent.mouseDown(logsTab);
+    fireEvent.click(logsTab);
     await slot.findByText(/listening on stdio/u);
+    slot.getByRole("region", { name: "Output and exits" });
+    await slot.findByText(/No log messages yet/u);
     expect(slot.container.textContent).not.toContain("k-s3cret");
     expect(calls.some((call) => call.method === "test")).toBe(false);
     expect(calls.some((call) => call.method === "tools")).toBe(false);
@@ -1803,7 +1808,6 @@ describe.each([
 });
 
 describe("Settings: a connection's activity and logs", () => {
-  const now = Date.now();
   const thread = {
     id: "thr_1",
     title: "Triage the checkout crash",
@@ -1846,7 +1850,7 @@ describe("Settings: a connection's activity and logs", () => {
               threadId: "thr_1",
               outcome: "ok",
               durationMs: 8400,
-              at: now - 120_000,
+              at: Date.now() - 120_000,
             },
             {
               id: 2,
@@ -1854,7 +1858,7 @@ describe("Settings: a connection's activity and logs", () => {
               threadId: null,
               outcome: "timed_out",
               durationMs: 60_000,
-              at: now - 3_600_000,
+              at: Date.now() - 3_600_000,
             },
             {
               id: 1,
@@ -1862,7 +1866,7 @@ describe("Settings: a connection's activity and logs", () => {
               threadId: "thr_gone",
               outcome: "error",
               durationMs: 300,
-              at: now - 30_000,
+              at: Date.now() - 30_000,
             },
           ],
         };
@@ -1896,7 +1900,7 @@ describe("Settings: a connection's activity and logs", () => {
         threadId: "thr_1",
         outcome: "ok",
         durationMs: 400,
-        at: now,
+        at: Date.now(),
       },
     ];
     await slot.emitRealtime("activity", { connectionId: "mcpc_sentry" });
@@ -1929,9 +1933,15 @@ describe("Settings: a connection's activity and logs", () => {
         level: "error",
         logger: "issues",
         text: '{"error":"rate limited","token":"[hidden]"}',
-        at: now,
+        at: Date.now(),
       },
-      { id: 1, level: "info", logger: null, text: "ready", at: now - 60_000 },
+      {
+        id: 1,
+        level: "info",
+        logger: null,
+        text: "ready",
+        at: Date.now() - 60_000,
+      },
     ];
     await slot.emitRealtime("activity", { connectionId: "mcpc_linear" });
     await slot.findByText('{"error":"rate limited","token":"[hidden]"}');
