@@ -6,5 +6,6 @@ http_headers = { "X-Static" = "fixture-private" }
 X-Env = "FIXTURE_VAR"
 [mcp_servers.bin]
 command = "node"
-args = ["fixture-private"]
+args = ["server.js"]
+cwd = "/srv/bin"
 env = { A = "fixture-private" }

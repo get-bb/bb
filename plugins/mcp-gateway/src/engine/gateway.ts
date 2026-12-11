@@ -38,6 +38,8 @@ import { NeedsSignInError } from "../oauth/errors.js";
 import type { SignInNeed, SignInSubject } from "../oauth/errors.js";
 import type { Resolve } from "../oauth/guard.js";
 import type { SecretBox } from "../secrets.js";
+import { NeedsLaunchApprovalError } from "../stdio/launch.js";
+import type { LaunchSubject } from "../stdio/launch.js";
 import type { Principal } from "../tokens.js";
 import {
   BUILT_IN_EXTENSIONS,
@@ -120,6 +122,13 @@ export type AskSignIn = (input: {
   tool: string;
 }) => Promise<boolean>;
 
+export type AskLaunch = (input: {
+  threadId: string;
+  connection: LaunchSubject;
+  tool: string;
+  signal: AbortSignal;
+}) => Promise<boolean | "asking">;
+
 export interface GatewayOptions {
   connections(scope: Scope | null): UpstreamTarget[];
 
@@ -129,6 +138,8 @@ export interface GatewayOptions {
   askUser?: AskUser;
 
   askSignIn?: AskSignIn;
+
+  askLaunch?: AskLaunch;
   log(event: string, detail?: Record<string, unknown>): void;
 
   onCatalogChanged?(kind: CatalogKind): void;
@@ -189,14 +200,18 @@ export type ProbeResult =
       server: Implementation;
       toolCount: number;
     }
-  | { ok: false; error: string; needsSignIn: boolean };
+  | { ok: false; error: string; needsSignIn: boolean; needsApproval: boolean };
 
 export interface Gateway {
   handle(request: Request, view: View, principal: Principal): Promise<Response>;
 
   listTools(
     scope: Scope | null,
-    options?: { includeDisabled?: boolean },
+    options?: {
+      includeDisabled?: boolean;
+      only?: string;
+      startNothing?: boolean;
+    },
   ): Promise<{
     tools: CatalogTool[];
     failed: CatalogFailure[];
@@ -643,6 +658,10 @@ function protocolFailure(message: string): never {
   throw new ProtocolError(ProtocolErrorCode.InternalError, message);
 }
 
+function launchRefusal(message: string): never {
+  throw new ProtocolError(ProtocolErrorCode.InvalidRequest, message);
+}
+
 function directFailure(message: string): never {
   throw new Error(message);
 }
@@ -781,6 +800,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       target.url,
       target.era,
       Object.entries(target.headers).sort(),
+      target.process?.key ?? null,
     ]);
 
   const transportOptions = {
@@ -856,7 +876,10 @@ export function createGateway(options: GatewayOptions): Gateway {
       .map(Number)
       .join("");
     const declared = hasKeys(extensions) ? canonicalExtensions(extensions) : "";
-    if (era === "modern" && flags === "0000" && declared === "") return shared;
+    if (flags === "0000" && declared === "") {
+      if (era === "modern" || shared.target.process !== undefined)
+        return shared;
+    }
     const { target } = shared;
     let sessionsOfConnection = callerSessions.get(target.id);
     if (sessionsOfConnection === undefined) {
@@ -988,8 +1011,18 @@ export function createGateway(options: GatewayOptions): Gateway {
   async function collect<T>(
     scope: Scope | null,
     fetchOne: (upstream: Upstream, target: UpstreamTarget) => Promise<T[]>,
+    only?: string,
+    startNothing = false,
   ): Promise<{ items: T[]; failed: CatalogFailure[] }> {
-    const targets = options.connections(scope);
+    const targets = options
+      .connections(scope)
+      .filter((target) => only === undefined || target.id === only)
+      .filter(
+        (target) =>
+          !startNothing ||
+          target.process === undefined ||
+          target.process.running(),
+      );
     const settled = await Promise.allSettled(
       targets.map((target) => fetchOne(upstreamFor(target), target)),
     );
@@ -1012,25 +1045,34 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function listTools(
     scope: Scope | null,
-    listOptions: { includeDisabled?: boolean } = {},
+    listOptions: {
+      includeDisabled?: boolean;
+      only?: string;
+      startNothing?: boolean;
+    } = {},
   ): ReturnType<Gateway["listTools"]> {
     const off = disabledTools(
       options.connections(scope).map((target) => target.id),
     );
-    const { items, failed } = await collect(scope, async (upstream, target) => {
-      const tools = await upstreamTools(upstream);
-      const disabled = off.get(target.id);
-      return tools
-        .map((tool): CatalogTool => ({
-          name: exposedName(target.slug, tool.name),
-          connection: connectionOf(target),
-          tool,
-          enabled: disabled?.has(tool.name) !== true,
-        }))
-        .filter(
-          (entry) => listOptions.includeDisabled === true || entry.enabled,
-        );
-    });
+    const { items, failed } = await collect(
+      scope,
+      async (upstream, target) => {
+        const tools = await upstreamTools(upstream);
+        const disabled = off.get(target.id);
+        return tools
+          .map((tool): CatalogTool => ({
+            name: exposedName(target.slug, tool.name),
+            connection: connectionOf(target),
+            tool,
+            enabled: disabled?.has(tool.name) !== true,
+          }))
+          .filter(
+            (entry) => listOptions.includeDisabled === true || entry.enabled,
+          );
+      },
+      listOptions.only,
+      listOptions.startNothing,
+    );
     return { tools: items, failed };
   }
 
@@ -1552,10 +1594,21 @@ export function createGateway(options: GatewayOptions): Gateway {
     subject: string,
     attempt: () => Promise<R>,
     failed: (message: string) => R,
+    refused: (message: string) => R = failed,
   ): Promise<R> {
     try {
       return await attempt();
     } catch (error) {
+      if (error instanceof NeedsLaunchApprovalError) {
+        return withLaunchApproval(
+          principal,
+          signal,
+          subject,
+          error,
+          attempt,
+          refused,
+        );
+      }
       if (!(error instanceof NeedsSignInError)) throw error;
       const { threadId } = principal;
       if (options.askSignIn === undefined || threadId === null) {
@@ -1583,6 +1636,48 @@ export function createGateway(options: GatewayOptions): Gateway {
           return failed(stillNeedsSignIn(again));
         throw again;
       }
+    }
+  }
+
+  async function withLaunchApproval<R>(
+    principal: Principal,
+    signal: AbortSignal,
+    subject: string,
+    error: NeedsLaunchApprovalError,
+    attempt: () => Promise<R>,
+    failed: (message: string) => R,
+  ): Promise<R> {
+    const { threadId } = principal;
+    if (options.askLaunch === undefined || threadId === null) {
+      return failed(error.message);
+    }
+    log("launch-approval-asked", { slug: error.connection.slug });
+    const approved = await untilAborted(
+      options.askLaunch({
+        threadId,
+        connection: error.connection,
+        tool: subject,
+        signal,
+      }),
+      signal,
+    );
+    if (approved === "asking") {
+      return failed(
+        `${error.connection.name} did not start: the person is being asked in this thread whether to run its command. Make this request again once they have answered.`,
+      );
+    }
+    if (!approved) {
+      return failed(
+        `${error.connection.name} did not start: its command was not approved.`,
+      );
+    }
+    try {
+      return await attempt();
+    } catch (again) {
+      if (again instanceof NeedsLaunchApprovalError) {
+        return failed(again.message);
+      }
+      throw again;
     }
   }
 
@@ -2144,6 +2239,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                   : namespacedRead(answer, found.names);
               },
               protocolFailure,
+              launchRefusal,
             ),
           );
         });
@@ -2257,6 +2353,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                   : namespacedPrompt(answer, found.names);
               },
               protocolFailure,
+              launchRefusal,
             ),
           );
         });
@@ -2759,6 +2856,7 @@ export function createGateway(options: GatewayOptions): Gateway {
             ok: false,
             error: "the server did not introduce itself",
             needsSignIn: false,
+            needsApproval: false,
           };
         const toolCount =
           info.capabilities.tools === undefined
@@ -2777,6 +2875,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           ok: false,
           error: errorText(error),
           needsSignIn: error instanceof NeedsSignInError,
+          needsApproval: error instanceof NeedsLaunchApprovalError,
         };
       } finally {
         await upstream.close();

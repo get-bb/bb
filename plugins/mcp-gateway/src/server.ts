@@ -1,5 +1,6 @@
 import {
   defineRpcContract,
+  experimental_BbHttpError,
   experimental_PluginRpcRefusal,
 } from "@get-bb/plugin-sdk";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -18,7 +19,10 @@ import { createGateway } from "./engine/gateway.js";
 import { createToolSnapshots } from "./projected.js";
 import type { ImportService } from "./import/contract.js";
 import { createManage } from "./manage.js";
-import type { Gateway, View } from "./engine/gateway.js";
+import type { AskLaunch, Gateway, View } from "./engine/gateway.js";
+import type { UpstreamTarget } from "./engine/upstream.js";
+import type { ResolvedConnection } from "./connections.js";
+import { LaunchRefusedError } from "./stdio/launch.js";
 import {
   importRpcMethods,
   IMPORT_MIGRATIONS,
@@ -29,13 +33,21 @@ import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
+import { stdioHostContract } from "./stdio/contract.js";
+import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
+import type { MachineInfo } from "./stdio/launch.js";
 import { createSignInPrompt } from "./sign-in-card.js";
 import { connectionSkillsSchema, createSkillLoader } from "./skill-loader.js";
 import { registerSkillMentions } from "./skill-tools.js";
 import type { SignInPrompt } from "./sign-in-card.js";
 import {
   accessEntrySchema,
+  addCommandInputSchema,
   addConnectionInputSchema,
+  approveLaunchInputSchema,
+  commandReviewSchema,
+  reviewCommandInputSchema,
+  setEnvValuesInputSchema,
   connectionReferenceSchema,
   connectionSchema,
   createConnectionService,
@@ -78,6 +90,12 @@ const threadPlaceSchema = z.looseObject({
     .nullable()
     .optional(),
 });
+const machineSchema = z.looseObject({
+  id: z.string(),
+  name: z.string(),
+  status: z.string(),
+  maxPermissionMode: z.string().optional(),
+});
 const projectListSchema = z.array(
   z.looseObject({ id: z.string(), name: z.string() }),
 );
@@ -96,6 +114,36 @@ export const rpcContract = defineRpcContract({
       connection: connectionSchema,
       probe: probeResultSchema,
     }),
+  },
+  "connections.reviewCommand": {
+    input: reviewCommandInputSchema,
+    output: commandReviewSchema,
+  },
+  "connections.addCommand": {
+    input: addCommandInputSchema,
+    output: z.strictObject({
+      connection: connectionSchema,
+      probe: probeResultSchema.nullable(),
+    }),
+  },
+  "connections.approveLaunch": {
+    input: approveLaunchInputSchema,
+    output: z.strictObject({
+      connection: connectionSchema,
+      probe: probeResultSchema,
+    }),
+  },
+  "connections.revokeLaunch": {
+    input: connectionReferenceSchema,
+    output: z.strictObject({ connection: connectionSchema }),
+  },
+  "connections.setEnvValues": {
+    input: setEnvValuesInputSchema,
+    output: z.strictObject({ connection: connectionSchema }),
+  },
+  "connections.logs": {
+    input: connectionReferenceSchema,
+    output: z.strictObject({ lines: z.array(z.string()) }),
   },
   "connections.update": {
     input: updateConnectionInputSchema,
@@ -162,6 +210,12 @@ async function refusing<T>(run: () => T | Promise<T>): Promise<T> {
         message: error.message,
       });
     }
+    if (error instanceof LaunchRefusedError) {
+      throw new experimental_PluginRpcRefusal({
+        code: "forbidden",
+        message: error.message,
+      });
+    }
     throw error;
   }
 }
@@ -189,6 +243,7 @@ export function setUpGateway(
     ...ACCESS_MIGRATIONS,
     ...TOKEN_MIGRATIONS,
     ...IMPORT_MIGRATIONS,
+    ...STDIO_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -211,6 +266,34 @@ export function setUpGateway(
     toTarget,
     log,
   });
+  const machine = async (hostId: string): Promise<MachineInfo | null> => {
+    let host: z.infer<typeof machineSchema>;
+    try {
+      host = machineSchema.parse(await bb.sdk.hosts.get({ hostId }));
+    } catch (error) {
+      if (error instanceof experimental_BbHttpError && error.status === 404)
+        return null;
+      throw error;
+    }
+    return {
+      id: host.id,
+      name: host.name,
+      online: host.status === "connected",
+      permission: host.maxPermissionMode ?? "full",
+    };
+  };
+  const launch = createLaunchService({
+    db,
+    host: bb.hosts.experimental_client({ contract: stdioHostContract }),
+    machine,
+    log,
+  });
+  bb.onDispose(() => launch.close());
+  const targetOf = (connection: ResolvedConnection): UpstreamTarget =>
+    connection.command === null
+      ? access.target(connection)
+      : launch.target({ ...connection, command: connection.command });
+  let askLaunch: AskLaunch = async () => false;
   const signInPrompt = createSignInPrompt({
     ui: bb.ui,
     connection: (id) => store.find(id),
@@ -221,7 +304,8 @@ export function setUpGateway(
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   const snapshots = createToolSnapshots({
-    list: async (scope) => (await gateway.listTools(scope)).tools,
+    list: async (scope) =>
+      (await gateway.listTools(scope, { startNothing: true })).tools,
     log,
   });
   const gateway = createGateway({
@@ -232,11 +316,12 @@ export function setUpGateway(
             return resolved === null ? [] : [resolved];
           })
         : store.resolveMany(switches.visible(scope))
-      ).map(access.target),
+      ).map(targetOf),
     disabledTools: (ids) => switches.disabledTools(ids),
     box,
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
+    askLaunch: (input) => askLaunch(input),
     askSignIn: async ({ threadId, connection, need, tool }) =>
       (await signInPrompt.ask({
         threadId,
@@ -263,6 +348,8 @@ export function setUpGateway(
   }
   const service = createConnectionService(store, gateway, {
     ...access,
+    target: targetOf,
+    launch,
     switches,
     changed,
   });
@@ -334,6 +421,31 @@ export function setUpGateway(
       refusing(async () => ({
         connection: await service.setHeaderValues(connection, values),
       })),
+    "connections.reviewCommand": (input) =>
+      refusing(() => service.reviewCommand(input)),
+    "connections.addCommand": ({ connection, approveDigest }) =>
+      refusing(() =>
+        service.addCommand(
+          connection,
+          approveDigest === null
+            ? null
+            : { digest: approveDigest, approvedBy: "user:settings" },
+        ),
+      ),
+    "connections.approveLaunch": ({ connection, digest }) =>
+      refusing(() =>
+        service.approveLaunch(connection, digest, "user:settings"),
+      ),
+    "connections.revokeLaunch": ({ connection }) =>
+      refusing(async () => ({
+        connection: await service.revokeLaunch(connection),
+      })),
+    "connections.setEnvValues": ({ connection, values }) =>
+      refusing(async () => ({
+        connection: await service.setEnvValues(connection, values),
+      })),
+    "connections.logs": ({ connection }) =>
+      refusing(() => ({ lines: service.logs(connection) })),
     "connections.remove": ({ connection }) =>
       refusing(async () => ({
         removed: (await service.remove(connection)).id,
@@ -422,7 +534,11 @@ export function setUpGateway(
     imports: options.imports?.({ service }) ?? imports,
     importMachines: machines,
     signInPrompt: options.signInPrompt?.({ service }) ?? signInPrompt,
+    machineName: async (hostId) => (await machine(hostId))?.name ?? null,
   });
+
+  askLaunch = ({ threadId, connection, signal }) =>
+    manage.askLaunch({ threadId, connectionId: connection.id, signal });
 
   registerAgentTools(bb, { service, gateway, manage, snapshots, skills });
   registerSkillMentions(bb, skills);

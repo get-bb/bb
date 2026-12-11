@@ -52,6 +52,7 @@ describe("signing in to a server", () => {
       ok: false,
       error: NEEDS_SIGN_IN,
       needsSignIn: true,
+      needsApproval: false,
     });
     expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
     expect((await made.gateway.listTools(null)).failed).toEqual([

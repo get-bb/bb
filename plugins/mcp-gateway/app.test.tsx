@@ -21,7 +21,10 @@ const linear = {
   id: "mcpc_linear",
   slug: "linear",
   name: "Linear",
+  transport: "http" as const,
   url: "https://mcp.linear.app/mcp",
+  command: null,
+  launch: null,
   era: "auto" as const,
   enabled: true,
   homeProjectId: null as string | null,
@@ -112,6 +115,268 @@ describe("Settings: connections", () => {
     );
     expect(slot.getAllByText("All projects").length).toBeGreaterThan(0);
     expect(slot.getAllByText("Off until turned on").length).toBeGreaterThan(0);
+  });
+
+  it("adds a local command only after showing exactly what runs, then asks who can use it", async () => {
+    const calls: { method: string; input: unknown }[] = [];
+    const spec = {
+      hostId: "host_bee",
+      command: "/usr/bin/npx",
+      args: ["-y", "@playwright/mcp@0.0.41", "--headless", "my dir"],
+      cwd: "/srv/work",
+      env: ["PW_TOKEN"],
+    };
+    const files = {
+      ...linear,
+      id: "mcpc_files",
+      slug: "playwright",
+      name: "Playwright",
+      transport: "stdio" as const,
+      url: "",
+      command: spec,
+      headerNames: [],
+      enabled: false,
+      launch: {
+        digest: "d".repeat(64),
+        approved: true,
+        approvedBy: "user:settings",
+        approvedAt: 1,
+        missingValues: [],
+        running: 1,
+        startedAt: 1,
+        lastExit: null,
+        retryAt: null,
+      },
+    };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "imports.machines": () => ({
+            machines: [{ id: "host_bee", name: "bee", status: "connected" }],
+            defaultId: "host_bee",
+          }),
+          "connections.reviewCommand": (input) => {
+            calls.push({ method: "review", input });
+            return {
+              spec,
+              digest: "d".repeat(64),
+              machine: "bee",
+              commandLine:
+                "/usr/bin/npx -y @playwright/mcp@0.0.41 --headless 'my dir'",
+              warnings: [
+                "npx downloads @playwright/mcp@0.0.41 before it runs.",
+              ],
+            };
+          },
+          "connections.addCommand": (input) => {
+            calls.push({ method: "add", input });
+            return { connection: files, probe: { ...reached, toolCount: 21 } };
+          },
+          "connections.update": (input) => {
+            calls.push({ method: "update", input });
+            return { connection: { ...files, enabled: true } };
+          },
+          "connections.logs": () => ({ lines: ["[bb] started"] }),
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const tab = slot.getByRole("tab", { name: "Local command" });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    fireEvent.change(slot.getByLabelText("Command"), {
+      target: { value: "npx -y @playwright/mcp@0.0.41 --headless $HOME" },
+    });
+    await waitFor(() =>
+      expect((slot.getByLabelText("Runs on") as HTMLSelectElement).value).toBe(
+        "host_bee",
+      ),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Continue" }));
+    await slot.findByText(/without a shell, so \$ means nothing/u);
+    expect(calls).toEqual([]);
+    fireEvent.change(slot.getByLabelText("Command"), {
+      target: { value: "npx -y @playwright/mcp@0.0.41 --headless 'my dir'" },
+    });
+    fireEvent.click(slot.getByText("Working directory and environment"));
+    fireEvent.change(await slot.findByLabelText("Working directory"), {
+      target: { value: "/srv/work" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Add variable" }));
+    fireEvent.change(slot.getByLabelText("Variable 1 name"), {
+      target: { value: "PW_TOKEN" },
+    });
+    fireEvent.change(slot.getByLabelText("Variable 1 value"), {
+      target: { value: "pw-s3cret" },
+    });
+    expect(slot.getByLabelText("Variable 1 value").getAttribute("type")).toBe(
+      "password",
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Continue" }));
+    await slot.findByText("Run this command on bee?");
+    expect(calls).toEqual([
+      {
+        method: "review",
+        input: {
+          hostId: "host_bee",
+          command: "npx",
+          args: ["-y", "@playwright/mcp@0.0.41", "--headless", "my dir"],
+          cwd: "/srv/work",
+          env: ["PW_TOKEN"],
+        },
+      },
+    ]);
+    slot.getByText(/This approval covers exactly what is shown/u);
+    slot.getByText(/npx downloads/u);
+    fireEvent.click(slot.getByRole("button", { name: "Approve and run" }));
+    await slot.findByText("Started on bee · 21 tools");
+    expect(calls[1]).toEqual({
+      method: "add",
+      input: {
+        connection: {
+          name: "npx",
+          command: spec,
+          env: { PW_TOKEN: "pw-s3cret" },
+          enabled: false,
+        },
+        approveDigest: "d".repeat(64),
+      },
+    });
+    expect(slot.container.textContent).not.toContain("pw-s3cret");
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+    await slot.findByText("Running");
+    expect(calls[2]).toMatchObject({
+      method: "update",
+      input: { connection: "mcpc_files", update: { enabled: true } },
+    });
+    slot.getByText("Every value is set. Values are never shown.");
+  });
+
+  it("shows a local command's page, approves the digest it shows, and does not start it from the list", async () => {
+    const calls: { method: string; input: unknown }[] = [];
+    const spec = {
+      hostId: "host_bee",
+      command: "/usr/bin/node",
+      args: ["server.js"],
+      cwd: null,
+      env: ["API_KEY"],
+    };
+    const waiting = {
+      ...linear,
+      id: "mcpc_files",
+      slug: "files",
+      name: "Files",
+      transport: "stdio" as const,
+      url: "",
+      command: spec,
+      headerNames: [],
+      launch: {
+        digest: "e".repeat(64),
+        approved: false,
+        approvedBy: null,
+        approvedAt: null,
+        missingValues: ["API_KEY"],
+        running: 0,
+        startedAt: null,
+        lastExit: { code: 1, signal: null, error: null, at: 1 },
+        retryAt: null,
+      },
+    };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [waiting], projects: [] }),
+          "connections.test": (input) => {
+            calls.push({ method: "test", input });
+            return reached;
+          },
+          "imports.machines": () => ({
+            machines: [{ id: "host_bee", name: "bee", status: "connected" }],
+            defaultId: "host_bee",
+          }),
+          "connections.approveLaunch": (input) => {
+            calls.push({ method: "approve", input });
+            return {
+              connection: {
+                ...waiting,
+                launch: { ...waiting.launch, approved: true },
+              },
+              probe: reached,
+            };
+          },
+          "connections.setEnvValues": (input) => {
+            calls.push({ method: "values", input });
+            return {
+              connection: {
+                ...waiting,
+                launch: { ...waiting.launch, missingValues: [] },
+              },
+            };
+          },
+          "connections.logs": () => ({
+            lines: [
+              "[bb] started",
+              "listening on stdio",
+              "[bb] exited with code 1",
+            ],
+          }),
+          "tools.list": (input) => {
+            calls.push({ method: "tools", input });
+            return { tools: [], failed: [] };
+          },
+        },
+      },
+    );
+    await slot.findByText("Needs approval");
+    slot.getByText("/usr/bin/node server.js");
+    expect(calls).toEqual([]);
+    fireEvent.click(slot.getByRole("button", { name: /Open Files/u }));
+    await slot.findByText("Not approved: it runs only after you approve it.", {
+      exact: false,
+    });
+    slot.getByText("Missing: API_KEY.");
+    fireEvent.click(slot.getByRole("button", { name: "Enter values" }));
+    fireEvent.change(slot.getByLabelText("API_KEY"), {
+      target: { value: "k-s3cret" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "values",
+        input: { connection: "mcpc_files", values: { API_KEY: "k-s3cret" } },
+      }),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Approve and run…" }));
+    await slot.findByText("Run this command on bee?");
+    fireEvent.click(slot.getByRole("button", { name: "Approve and run" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "approve",
+        input: { connection: "mcpc_files", digest: "e".repeat(64) },
+      }),
+    );
+    fireEvent.click(slot.getByText("Output and exits"));
+    await slot.findByText(/listening on stdio/u);
+    expect(slot.container.textContent).not.toContain("k-s3cret");
+    expect(calls.some((call) => call.method === "test")).toBe(false);
+    expect(calls.some((call) => call.method === "tools")).toBe(false);
+    const toolsTab = slot.getByRole("tab", { name: "Tools" });
+    fireEvent.mouseDown(toolsTab);
+    fireEvent.click(toolsTab);
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "tools",
+        input: { connection: "mcpc_files" },
+      }),
+    );
   });
 
   it("adds a server with a sealed header and opens its page", async () => {
@@ -551,9 +816,21 @@ it("imports only checked definitions from the selected machine and shows missing
                     key: "local",
                     importable: false,
                     command: "node",
+                    args: [],
                     transport: "stdio",
                     agent: "OpenCode",
+                    reason: "It uses substitutions, which bb does not expand.",
                     needsValues: [],
+                  },
+                  {
+                    name: "Files",
+                    key: "files",
+                    importable: true,
+                    command: "node",
+                    args: ["server.js", "--root", "/srv/my data"],
+                    transport: "stdio",
+                    agent: "Claude Code",
+                    needsValues: ["FILES_TOKEN"],
                   },
                   {
                     name: "Known",
@@ -595,11 +872,17 @@ it("imports only checked definitions from the selected machine and shows missing
   });
   await slot.findByText("Key to re-enter");
   slot.getByText("Already connected");
-  slot.getByText("Later version");
+  slot.getByText("It uses substitutions, which bb does not expand.");
+  slot.getByText(/node server\.js --root '\/srv\/my data'/u);
+  slot.getByText("Values to enter, asks before it runs");
+  expect(
+    slot.getByRole("checkbox", { name: "Files" }).hasAttribute("disabled"),
+  ).toBe(false);
   expect(
     slot.getByRole("checkbox", { name: "Local" }).hasAttribute("disabled"),
   ).toBe(true);
   fireEvent.click(slot.getByRole("checkbox", { name: "Other" }));
+  fireEvent.click(slot.getByRole("checkbox", { name: "Files" }));
   fireEvent.click(slot.getByRole("button", { name: "Import 1" }));
   fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
   expect(calls).toEqual([
@@ -1230,6 +1513,7 @@ describe("Settings: a project's connections", () => {
       id: connection.id,
       name: connection.name,
       url: connection.url,
+      command: null,
       homeProjectId: connection.homeProjectId,
       enabled: connection.enabled,
       override: overrides.get(connection.id) ?? null,
@@ -1387,6 +1671,7 @@ describe.each([
       id: connection.id,
       name: connection.name,
       url: connection.url,
+      command: null,
       homeProjectId: connection.homeProjectId,
       enabled: connection.enabled,
       override: null,
