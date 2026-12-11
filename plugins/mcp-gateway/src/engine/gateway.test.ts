@@ -212,6 +212,77 @@ describe("the aggregate view", () => {
       ),
     ).toBe("extra tool ran");
   });
+
+  it("hears a legacy server that tells only the session whose call changed its tools", async () => {
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    let modernChanges = 0;
+    const modern = await rig.connect({
+      era: "modern",
+      view: { kind: "aggregate" },
+      onToolsChanged: () => {
+        modernChanges += 1;
+      },
+    });
+    const legacy = await rig.connect({
+      era: "legacy",
+      view: { kind: "aggregate" },
+    });
+    expect(
+      (await modern.listTools()).tools.map((entry) => entry.name),
+    ).not.toContain("fake__extra_tool");
+    await legacy.callTool({ name: "fake__echo", arguments: { text: "hi" } });
+    rig.servers.fake?.setExtraTool(true, "last-caller");
+    await expect.poll(() => modernChanges).toBe(1);
+    expect(
+      (await modern.listTools()).tools.map((entry) => entry.name),
+    ).toContain("fake__extra_tool");
+  });
+
+  it("announces a change that several upstream sessions report once, without listing again on its own", async () => {
+    let announced = 0;
+    rig = createTestRig({
+      servers: { fake: "legacy" },
+      gateway: {
+        onCatalogChanged: (kind) => {
+          if (kind === "tools") announced += 1;
+        },
+      },
+    });
+    let changes = 0;
+    const watcher = await rig.connect({
+      era: "legacy",
+      view: { kind: "aggregate" },
+      onToolsChanged: () => {
+        changes += 1;
+      },
+    });
+    await watcher.listTools();
+    for (const tokenId of ["alice", "bob"]) {
+      const caller = await rig.connect({
+        era: "legacy",
+        view: { kind: "aggregate" },
+        principal: { ...ANONYMOUS, tokenId },
+      });
+      await caller.callTool({ name: "fake__echo", arguments: { text: "hi" } });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const listsBefore = rig.servers.fake?.received.filter(
+      (request) => request.rpcMethod === "tools/list",
+    ).length;
+    rig.servers.fake?.setExtraTool(true);
+    await expect.poll(() => changes).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(changes).toBe(1);
+    expect(announced).toBe(1);
+    expect(
+      rig.servers.fake?.received.filter(
+        (request) => request.rpcMethod === "tools/list",
+      ).length,
+    ).toBe((listsBefore ?? 0) + 1);
+    expect(
+      (await watcher.listTools()).tools.map((entry) => entry.name),
+    ).toContain("fake__extra_tool");
+  });
 });
 
 describe("one connection as it is", () => {
