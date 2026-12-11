@@ -87,10 +87,6 @@ export interface MachineToolsArgs {
   attachments?: ConversationAttachments;
   threadOf?(conversationId: ConversationId): Promise<string | undefined>;
   projectOf?(threadId: string): Promise<string | undefined>;
-
-  storageOf?(
-    threadId: string,
-  ): Promise<{ hostId: string; storageRootPath: string } | undefined>;
   made?: ThreadEnvironmentSource;
 }
 
@@ -401,7 +397,6 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
 
   async function commandEnvironment(
     conversationId: ConversationId,
-    machineId: string,
   ): Promise<Record<string, string>> {
     const threadId = await args.threadOf?.(conversationId);
     if (threadId === undefined) {
@@ -416,20 +411,9 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
         error,
       );
     }
-    let storagePath: string | undefined;
-    try {
-      const storage = await args.storageOf?.(threadId);
-      if (storage?.hostId === machineId) storagePath = storage.storageRootPath;
-    } catch (error) {
-      args.log(
-        `the storage of thread ${threadId} could not be read, so its commands are not told BB_THREAD_STORAGE`,
-        error,
-      );
-    }
     return {
       BB_THREAD_ID: threadId,
       ...(projectId === undefined ? {} : { BB_PROJECT_ID: projectId }),
-      ...(storagePath === undefined ? {} : { BB_THREAD_STORAGE: storagePath }),
     };
   }
 
@@ -789,10 +773,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       executingCommands.add(memo.id);
       try {
         if (first) {
-          const env = await commandEnvironment(
-            api.conversationId,
-            memo.machineId,
-          );
+          const env = await commandEnvironment(api.conversationId);
           await reach(memo.machineName, signal, waitFor(true), () =>
             client.call(
               "commandStart",

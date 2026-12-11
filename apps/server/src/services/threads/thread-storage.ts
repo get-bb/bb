@@ -2,8 +2,6 @@ import { getLatestSessionForHost } from "@bb/db";
 import { ApiError } from "../../errors.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
 import type { WorkSessionDeps } from "../../types.js";
-import { requirePrimaryHostId } from "../hosts/primary-host.js";
-import { isServerPlacedProvider } from "./server-placed-thread.js";
 import {
   requireConnectedHostSession,
   requireEnvironment,
@@ -61,22 +59,11 @@ export function requireThreadEnvironmentHostId(
   return requireEnvironment(deps.db, thread.environmentId).hostId;
 }
 
-function requireThreadStorageHostId(
-  deps: Pick<WorkSessionDeps, "config" | "db" | "hub" | "providerRegistry">,
-  threadId: string,
-): string {
-  const thread = requirePublicThread(deps.db, threadId);
-  return thread.environmentId === null &&
-    isServerPlacedProvider(deps, thread.providerId)
-    ? requirePrimaryHostId(deps)
-    : requireThreadEnvironmentHostId(deps, threadId);
-}
-
 export async function requireThreadStorageTarget(
   deps: WorkSessionDeps,
   threadId: string,
 ): Promise<ThreadStorageTarget> {
-  const hostId = requireThreadStorageHostId(deps, threadId);
+  const hostId = requireThreadEnvironmentHostId(deps, threadId);
   return {
     hostId,
     storagePath: await requireThreadStoragePath(deps, { hostId, threadId }),

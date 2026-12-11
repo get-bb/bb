@@ -222,10 +222,9 @@ detailed view is needed.
 
 This redirection intentionally happens in the invoking agent's shell. The
 canonical state remains in the plugin's server-side SQLite database, while the
-JSONL file lands in `$BB_THREAD_STORAGE` on that thread's execution host (the
-server's machine for a thread without an environment). `$BB_THREAD_STORAGE` is
-unset when a bb harness command runs on another machine; write to a path on
-that machine instead. The
+JSONL file lands in `$BB_THREAD_STORAGE` on that thread's execution host. A
+thread without an environment (bb harness) has no `$BB_THREAD_STORAGE`; it
+writes to a path on the machine the command runs on instead. The
 same flow therefore works for local and remote environments without granting
 the server arbitrary filesystem-write access.
 

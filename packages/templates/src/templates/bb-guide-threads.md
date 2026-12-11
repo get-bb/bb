@@ -143,8 +143,7 @@ Spawning:
   so do the project and environment pickers of the app's New thread composer:
   there the no-project option reads "Agent chooses" for such a provider and
   sends no hint.
-  Such a thread still has thread storage, on the bb server's machine;
-  commands its agent runs on that machine see it as $BB_THREAD_STORAGE. Local files, ports and paths in bb commands always mean
+  Local files, ports and paths in bb commands always mean
   the machine the command runs on, not the thread's environment, so commands
   such as `bb file read`, `bb connect expose`, `bb modal image set --file`
   and `bb workflows run --file` work the same from such a thread; pass

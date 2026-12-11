@@ -206,15 +206,6 @@ export default function plugin(bb: BbPluginApi): void {
     threadOf: (conversationId) => threadOf(conversationId),
     projectOf: async (threadId) =>
       (await bb.sdk.threads.get({ threadId })).projectId,
-    storageOf: async (threadId) => {
-      const storage = await bb.sdk.threads.storageLocation({ threadId });
-      await bb.sdk.files.mkdir({
-        hostId: storage.hostId,
-        path: storage.storageRootPath,
-        recursive: true,
-      });
-      return storage;
-    },
     made: {
       machines: (threadId) =>
         bb.sdk.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
