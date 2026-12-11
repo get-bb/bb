@@ -1,8 +1,17 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { hostToolchain } from "@bb/process-utils";
+import { createRequire } from "node:module";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
-import { basename, join, sep } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { basename, dirname, join, sep } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPluginApp } from "./build-plugin-app.js";
 import {
   PLUGIN_TOOLCHAIN_PINS,
@@ -18,6 +27,8 @@ describe("plugin build toolchain", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     await rm(baseDir, { recursive: true, force: true });
   });
 
@@ -152,5 +163,105 @@ describe("plugin build toolchain", () => {
         );
       },
     );
+  });
+
+  describe("npm selection", () => {
+    const repoNpmCli = join(
+      dirname(createRequire(import.meta.url).resolve("npm/package.json")),
+      "bin",
+      "npm-cli.js",
+    );
+
+    function bundledNpmMissing(): void {
+      vi.spyOn(hostToolchain, "bundledNpmCli").mockImplementation(() => {
+        throw Object.assign(
+          new Error("Cannot find module 'npm/package.json'"),
+          {
+            code: "MODULE_NOT_FOUND",
+          },
+        );
+      });
+    }
+
+    async function recordNpmLaunch(): Promise<() => Promise<string | null>> {
+      const marker = join(baseDir, "npm-launch.txt");
+      const preload = join(baseDir, "record-npm-launch.mjs");
+      await writeFile(
+        preload,
+        [
+          'import { writeFileSync } from "node:fs";',
+          `writeFileSync(${JSON.stringify(marker)}, process.argv[1] ?? "");`,
+          "process.exit(0);",
+        ].join("\n"),
+      );
+      vi.stubEnv("PATH", baseDir);
+      vi.stubEnv("NODE_OPTIONS", `--import=${pathToFileURL(preload).href}`);
+      return () => readFile(marker, "utf8").catch(() => null);
+    }
+
+    it.skipIf(process.platform === "win32")(
+      "falls back to the npm the host finds when the bundled npm cannot be resolved",
+      async () => {
+        bundledNpmMissing();
+        const found = vi
+          .spyOn(hostToolchain, "npmCli")
+          .mockReturnValue({ node: process.execPath, cli: repoNpmCli });
+        const launched = await recordNpmLaunch();
+
+        await expect(
+          resolvePluginBuildToolchain(baseDir, { ignoreLocal: true }),
+        ).rejects.toThrow(/incomplete or misversioned/);
+
+        expect(found).toHaveBeenCalledOnce();
+        expect(await launched()).toBe(repoNpmCli);
+      },
+    );
+
+    it.skipIf(process.platform === "win32")(
+      "keeps using the bundled npm when it resolves",
+      async () => {
+        const found = vi.spyOn(hostToolchain, "npmCli");
+        const launched = await recordNpmLaunch();
+
+        await expect(
+          resolvePluginBuildToolchain(baseDir, { ignoreLocal: true }),
+        ).rejects.toThrow(/incomplete or misversioned/);
+
+        expect(found).not.toHaveBeenCalled();
+        expect(await launched()).toBe(hostToolchain.bundledNpmCli());
+      },
+    );
+
+    it("reports a missing npm before announcing a download", async () => {
+      bundledNpmMissing();
+      vi.spyOn(hostToolchain, "npmCli").mockReturnValue(null);
+      const events: string[] = [];
+
+      await expect(
+        resolvePluginBuildToolchain(baseDir, {
+          ignoreLocal: true,
+          onFetchStart: () => events.push("start"),
+        }),
+      ).rejects.toThrow(/could not find npm/);
+
+      expect(events).toEqual([]);
+      expect(await readdir(baseDir)).toEqual([]);
+    });
+
+    it("does not hide other failures of the bundled npm lookup", async () => {
+      const failure = Object.assign(new Error("permission denied"), {
+        code: "EACCES",
+      });
+      vi.spyOn(hostToolchain, "bundledNpmCli").mockImplementation(() => {
+        throw failure;
+      });
+      const found = vi.spyOn(hostToolchain, "npmCli");
+
+      await expect(
+        resolvePluginBuildToolchain(baseDir, { ignoreLocal: true }),
+      ).rejects.toBe(failure);
+
+      expect(found).not.toHaveBeenCalled();
+    });
   });
 });
