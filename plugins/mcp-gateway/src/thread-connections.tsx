@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   type ExperimentalThreadContextCardProps,
+  type ExperimentalThreadContextSegmentInput,
+  type ExperimentalThreadContextSegmentProps,
   type ExperimentalThreadInfoProps,
   experimental_Icon as Icon,
   experimental_InfoList as InfoList,
@@ -13,6 +15,10 @@ import {
   useRpc,
   type StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk/app";
+import {
+  AnimatedDisclosureBody,
+  SectionToggleButton,
+} from "@bb/shared-ui/prompt-stack-disclosure";
 import {
   Select,
   SelectContent,
@@ -60,6 +66,7 @@ function isManagement(value: string): value is Management {
 type Probe = StandardSchemaV1InferOutput<
   Contract["connections.test"]["output"]
 >;
+type Rpc = ReturnType<typeof useRpc<Contract>>;
 
 const EXPERIMENT = "mcpGateway";
 
@@ -90,7 +97,103 @@ function signInNote(waiting: readonly Entry[]) {
   );
 }
 
+export function chipLabel(count: number): string {
+  if (count === 0) return "Connections off";
+  return count === 1 ? "1 connection" : `${count} connections`;
+}
+
 type Place = "card" | "info";
+
+interface Snapshot {
+  access: ThreadAccess | null;
+  probes: Readonly<Record<string, Probe>>;
+  busy: string | null;
+  error: string | null;
+}
+
+interface Store {
+  snapshot: Snapshot;
+  listeners: Set<() => void>;
+  pending: Promise<void> | null;
+  stale: boolean;
+  probed: boolean;
+}
+
+const EMPTY: Snapshot = { access: null, probes: {}, busy: null, error: null };
+
+const stores = new Map<string, Store>();
+
+function storeFor(threadId: string): Store {
+  const known = stores.get(threadId);
+  if (known !== undefined) return known;
+  const created: Store = {
+    snapshot: EMPTY,
+    listeners: new Set(),
+    pending: null,
+    stale: false,
+    probed: false,
+  };
+  stores.set(threadId, created);
+  return created;
+}
+
+function update(store: Store, patch: Partial<Snapshot>): void {
+  store.snapshot = { ...store.snapshot, ...patch };
+  for (const listener of store.listeners) listener();
+}
+
+function subscribe(threadId: string, listener: () => void): () => void {
+  const store = storeFor(threadId);
+  store.listeners.add(listener);
+  return () => {
+    store.listeners.delete(listener);
+    if (store.listeners.size === 0 && stores.get(threadId) === store) {
+      stores.delete(threadId);
+    }
+  };
+}
+
+function load(rpc: Rpc, threadId: string): void {
+  const store = storeFor(threadId);
+  if (store.pending !== null) {
+    store.stale = true;
+    return;
+  }
+  store.pending = rpc
+    .call("access.thread", { threadId })
+    .then(
+      (access) => update(store, { access }),
+      () => update(store, { access: null }),
+    )
+    .finally(() => {
+      store.pending = null;
+      if (!store.stale) return;
+      store.stale = false;
+      load(rpc, threadId);
+    });
+}
+
+function ensureLoaded(rpc: Rpc, threadId: string): void {
+  const store = storeFor(threadId);
+  if (store.pending === null && store.snapshot.access === null) {
+    load(rpc, threadId);
+  }
+}
+
+function probe(rpc: Rpc, threadId: string, entries: readonly Entry[]): void {
+  const store = storeFor(threadId);
+  for (const entry of entries) {
+    if (!entry.on || entry.command !== null) continue;
+    rpc
+      .call("connections.test", { connection: entry.id })
+      .then((result) =>
+        update(store, {
+          probes: { ...store.snapshot.probes, [entry.id]: result },
+        }),
+      )
+      .catch(() => undefined);
+  }
+}
 
 interface ThreadConnectionsState {
   connections: readonly Entry[];
@@ -103,105 +206,107 @@ interface ThreadConnectionsState {
   setManagement(next: Management): Promise<void>;
 }
 
-function useThreadConnections(threadId: string): ThreadConnectionsState | null {
+function useThreadConnections(
+  threadId: string,
+  options: { enabled: boolean; probe: boolean },
+): ThreadConnectionsState | null {
   const rpc = useRpc<Contract>();
-  const [access, setAccess] = useState<ThreadAccess | null>(null);
-  const [probes, setProbes] = useState<Record<string, Probe>>({});
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const probed = useRef(false);
-
-  const probe = useCallback(
-    (entries: readonly Entry[]): void => {
-      for (const entry of entries) {
-        if (!entry.on || entry.command !== null) continue;
-        rpc
-          .call("connections.test", { connection: entry.id })
-          .then((result) =>
-            setProbes((known) => ({ ...known, [entry.id]: result })),
-          )
-          .catch(() => undefined);
-      }
-    },
-    [rpc],
+  const { enabled } = options;
+  const snapshot = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) =>
+        enabled ? subscribe(threadId, listener) : () => undefined,
+      [enabled, threadId],
+    ),
+    () => (enabled ? (stores.get(threadId)?.snapshot ?? EMPTY) : EMPTY),
   );
 
-  const load = useCallback((): void => {
-    rpc
-      .call("access.thread", { threadId })
-      .then((next) => {
-        setAccess(next);
-        if (probed.current) return;
-        probed.current = true;
-        probe(next.connections);
-      })
-      .catch(() => setAccess(null));
-  }, [probe, rpc, threadId]);
+  useEffect(() => {
+    if (enabled) ensureLoaded(rpc, threadId);
+  }, [enabled, rpc, threadId]);
 
-  useEffect(load, [load]);
+  const shouldProbe = enabled && options.probe;
+  const { access } = snapshot;
+  useEffect(() => {
+    if (!shouldProbe || access === null) return;
+    const store = storeFor(threadId);
+    if (store.probed) return;
+    store.probed = true;
+    probe(rpc, threadId, access.connections);
+  }, [access, rpc, shouldProbe, threadId]);
 
-  useRealtime("access", load);
+  useRealtime("access", () => {
+    if (enabled) load(rpc, threadId);
+  });
   useRealtime("sign-in", () => {
-    load();
-    if (access !== null) probe(access.connections);
+    if (!enabled) return;
+    load(rpc, threadId);
+    if (shouldProbe && access !== null) {
+      probe(rpc, threadId, access.connections);
+    }
   });
 
-  if (access === null || access.threadId !== threadId) return null;
-  const { connections } = access;
+  if (!enabled || access === null || access.threadId !== threadId) {
+    return null;
+  }
 
   const flip = async (entry: Entry, on: boolean): Promise<void> => {
-    setBusy(entry.id);
-    setError(null);
-    setAccess((known) =>
-      known === null
-        ? null
-        : {
-            ...known,
-            connections: known.connections.map((candidate) =>
-              candidate.id === entry.id
-                ? { ...candidate, on, override: on ? "on" : "off" }
-                : candidate,
-            ),
-          },
-    );
+    const store = storeFor(threadId);
+    const current = store.snapshot.access;
+    update(store, {
+      busy: entry.id,
+      error: null,
+      access:
+        current === null
+          ? null
+          : {
+              ...current,
+              connections: current.connections.map((candidate) =>
+                candidate.id === entry.id
+                  ? { ...candidate, on, override: on ? "on" : "off" }
+                  : candidate,
+              ),
+            },
+    });
     try {
       await rpc.call("access.setThread", {
         threadId,
         connection: entry.id,
         override: on ? "on" : "off",
       });
-      if (on) probe([{ ...entry, on }]);
+      if (on) probe(rpc, threadId, [{ ...entry, on }]);
     } catch (flipError) {
-      setError(errorMessage(flipError));
+      update(store, { error: errorMessage(flipError) });
     } finally {
-      setBusy(null);
-      load();
+      update(store, { busy: null });
+      load(rpc, threadId);
     }
   };
 
   const setManagement = async (next: Management): Promise<void> => {
-    setBusy("management");
-    setError(null);
-    setAccess((known) =>
-      known === null ? null : { ...known, management: next },
-    );
+    const store = storeFor(threadId);
+    const current = store.snapshot.access;
+    update(store, {
+      busy: "management",
+      error: null,
+      access: current === null ? null : { ...current, management: next },
+    });
     try {
       await rpc.call("access.setManagement", { threadId, management: next });
     } catch (failure) {
-      setError(errorMessage(failure));
+      update(store, { error: errorMessage(failure) });
     } finally {
-      setBusy(null);
-      load();
+      update(store, { busy: null });
+      load(rpc, threadId);
     }
   };
 
   return {
-    connections,
-    count: connections.filter((entry) => entry.on).length,
-    probes,
-    busy,
-    error,
+    connections: access.connections,
+    count: access.connections.filter((entry) => entry.on).length,
+    probes: snapshot.probes,
+    busy: snapshot.busy,
+    error: snapshot.error,
     management: access.management,
     flip,
     setManagement,
@@ -272,53 +377,20 @@ function ConnectionRow({
   );
 }
 
-function ThreadConnections({
-  threadId,
+function ConnectionList({
   place,
+  state,
 }: {
-  threadId: string;
   place: Place;
+  state: ThreadConnectionsState;
 }) {
-  const navigate = useBbNavigate();
-  const state = useThreadConnections(threadId);
-  if (
-    state === null ||
-    (state.connections.length === 0 && state.management === "ask")
-  ) {
-    return null;
-  }
-  const {
-    connections,
-    count,
-    probes,
-    busy,
-    error,
-    management,
-    flip,
-    setManagement,
-  } = state;
-  const chosen = MANAGEMENT_CHOICES.find(
-    (choice) => choice.value === management,
-  );
+  const { connections, probes, busy, error, flip } = state;
   const waiting = connections.filter(
     (entry) =>
       entry.on && statusWord(entry, probes[entry.id]) === "Needs sign-in",
   );
-
   return (
-    <InfoSection
-      label="MCP connections"
-      count={count}
-      trailing={
-        <button
-          type="button"
-          className="rounded-sm px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => navigate.experimental_toSettings()}
-        >
-          Manage
-        </button>
-      }
-    >
+    <>
       <InfoList
         items={connections}
         getKey={(entry) => entry.id}
@@ -334,50 +406,78 @@ function ThreadConnections({
         )}
       />
       {signInNote(waiting)}
-      <div className="flex flex-col gap-1 px-2 pt-2">
-        <div className="flex items-center justify-between gap-2">
-          <span
-            id={`mcp-management-${threadId}`}
-            className="text-xs text-muted-foreground"
-          >
-            Agent changes
-          </span>
-          <Select
-            value={management}
-            disabled={busy === "management"}
-            onValueChange={(next) => {
-              if (isManagement(next)) void setManagement(next);
-            }}
-          >
-            <SelectTrigger
-              aria-labelledby={`mcp-management-${threadId}`}
-              className="h-7 w-auto gap-1.5 text-xs"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {MANAGEMENT_CHOICES.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {chosen === undefined ? null : (
-          <p className="text-2xs text-subtle-foreground">{chosen.detail}</p>
-        )}
-      </div>
       {error === null ? null : (
         <p className="px-2 pt-1 text-xs text-destructive" role="alert">
           {error}
         </p>
       )}
-    </InfoSection>
+    </>
   );
 }
 
-function ExperimentGate({
+function ManagementChoice({
+  threadId,
+  state,
+}: {
+  threadId: string;
+  state: ThreadConnectionsState;
+}) {
+  const { management, busy, setManagement } = state;
+  const chosen = MANAGEMENT_CHOICES.find(
+    (choice) => choice.value === management,
+  );
+  return (
+    <div className="flex flex-col gap-1 px-2 pt-2">
+      <div className="flex items-center justify-between gap-2">
+        <span
+          id={`mcp-management-${threadId}`}
+          className="text-xs text-muted-foreground"
+        >
+          Agent changes
+        </span>
+        <Select
+          value={management}
+          disabled={busy === "management"}
+          onValueChange={(next) => {
+            if (isManagement(next)) void setManagement(next);
+          }}
+        >
+          <SelectTrigger
+            aria-labelledby={`mcp-management-${threadId}`}
+            className="h-7 w-auto gap-1.5 text-xs"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MANAGEMENT_CHOICES.map((choice) => (
+              <SelectItem key={choice.value} value={choice.value}>
+                {choice.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {chosen === undefined ? null : (
+        <p className="text-2xs text-subtle-foreground">{chosen.detail}</p>
+      )}
+    </div>
+  );
+}
+
+function ManageButton() {
+  const navigate = useBbNavigate();
+  return (
+    <button
+      type="button"
+      className="rounded-sm px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => navigate.experimental_toSettings()}
+    >
+      Manage
+    </button>
+  );
+}
+
+function ThreadConnections({
   threadId,
   place,
 }: {
@@ -385,18 +485,105 @@ function ExperimentGate({
   place: Place;
 }) {
   const enabled = experimental_useExperiment(EXPERIMENT);
-  if (!enabled) return null;
-  return <ThreadConnections key={threadId} threadId={threadId} place={place} />;
+  const state = useThreadConnections(threadId, { enabled, probe: true });
+  if (
+    state === null ||
+    (state.connections.length === 0 && state.management === "ask")
+  ) {
+    return null;
+  }
+  return (
+    <InfoSection
+      label="MCP connections"
+      count={state.count}
+      trailing={<ManageButton />}
+    >
+      <ConnectionList place={place} state={state} />
+      <ManagementChoice threadId={threadId} state={state} />
+    </InfoSection>
+  );
 }
 
 export function ThreadConnectionsSection({
   threadId,
 }: ExperimentalThreadContextCardProps) {
-  return <ExperimentGate threadId={threadId} place="card" />;
+  return <ThreadConnections threadId={threadId} place="card" />;
 }
 
 export function ThreadConnectionsInfoSection({
   threadId,
 }: ExperimentalThreadInfoProps) {
-  return <ExperimentGate threadId={threadId} place="info" />;
+  return <ThreadConnections threadId={threadId} place="info" />;
+}
+
+export function useThreadConnectionsVisible({
+  threadId,
+}: ExperimentalThreadContextSegmentInput): boolean {
+  const enabled = experimental_useExperiment(EXPERIMENT);
+  const state = useThreadConnections(threadId, { enabled, probe: false });
+  return state !== null && state.connections.length > 0;
+}
+
+const toggleId = (threadId: string): string =>
+  `mcp-connections-toggle-${threadId}`;
+const bodyId = (threadId: string): string => `mcp-connections-body-${threadId}`;
+
+export function ThreadConnectionsChip({
+  threadId,
+  segments,
+  isExpanded,
+  onToggle,
+  toggleRef,
+}: ExperimentalThreadContextSegmentProps) {
+  const enabled = experimental_useExperiment(EXPERIMENT);
+  const state = useThreadConnections(threadId, { enabled, probe: false });
+  if (state === null || state.connections.length === 0) return null;
+  const label = chipLabel(state.count);
+  return (
+    <SectionToggleButton
+      buttonRef={toggleRef}
+      fillRow
+      id={toggleId(threadId)}
+      controlsId={bodyId(threadId)}
+      icon={<Icon name="Plug02" className="size-3.5 shrink-0" aria-hidden />}
+      label={label}
+      compactLabel={String(state.count)}
+      hideLabelInCompact={segments.length > 2}
+      ariaLabel={`MCP connections: ${label}`}
+      isExpanded={isExpanded}
+      onToggle={onToggle}
+    />
+  );
+}
+
+export function ThreadConnectionsDetails({
+  threadId,
+  isExpanded,
+  onToggle,
+  collapseRef,
+}: ExperimentalThreadContextSegmentProps) {
+  const enabled = experimental_useExperiment(EXPERIMENT);
+  const state = useThreadConnections(threadId, {
+    enabled,
+    probe: isExpanded,
+  });
+  if (state === null || state.connections.length === 0) return null;
+  return (
+    <AnimatedDisclosureBody
+      collapsedBorder="reserve"
+      id={bodyId(threadId)}
+      labelledBy={toggleId(threadId)}
+      isExpanded={isExpanded}
+      collapseLabel="Collapse MCP connections"
+      collapseRef={collapseRef}
+      onCollapse={onToggle}
+    >
+      <div className="px-1 pt-1">
+        <ConnectionList place="info" state={state} />
+        <div className="flex justify-end px-1 pt-1">
+          <ManageButton />
+        </div>
+      </div>
+    </AnimatedDisclosureBody>
+  );
 }
