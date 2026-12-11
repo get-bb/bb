@@ -27,6 +27,7 @@ import { textInput } from "./prompt-input.js";
 import {
   seedEnvironment,
   seedPrimaryHost,
+  seedSession,
   seedThread,
   seedThreadFixture,
 } from "./seed.js";
@@ -78,6 +79,10 @@ export interface NativeAgent {
     params?: Record<string, unknown>,
   ): Promise<Record<string, unknown>>;
   notifications(): Promise<{ method: string; params?: unknown }[]>;
+  /** The address and headers bb's start command gives the thread for each MCP server, by name, as built now. */
+  mcpServers(): Promise<
+    Record<string, { url: string; headers: Record<string, string> }>
+  >;
   server(): Promise<{
     session: string | null;
     capabilities: Record<string, unknown> | null;
@@ -95,7 +100,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
   cleanup(async () => {
     await unregister();
   });
-  const gateway = await startGatewayServer(true);
+  let gateway = await startGatewayServer(true);
   cleanup(async () => {
     await gateway.server.close();
   });
@@ -165,22 +170,24 @@ export async function startGatewayRig(cleanup: Cleanup) {
       seeded = { ...primary, environment, thread };
     }
     const { project, environment, thread } = seeded;
-    const command = await buildThreadStartCommand(server.deps, {
-      environment,
-      thread,
-      projectId: project.id,
-      providerId: thread.providerId,
-      requestId: encodeClientTurnRequestIdNumber({ value: 1 }),
-      execution: await buildExecutionOptions(
-        server.deps,
-        { model: "default" },
-        { threadId: thread.id },
-      ),
-      fork: null,
-      input: textInput("test MCP"),
-      permissionEscalation: "ask",
-      syncGeneratedTitle: false,
-    });
+    const startCommand = async () =>
+      buildThreadStartCommand(gateway.server.deps, {
+        environment,
+        thread,
+        projectId: project.id,
+        providerId: thread.providerId,
+        requestId: encodeClientTurnRequestIdNumber({ value: 1 }),
+        execution: await buildExecutionOptions(
+          gateway.server.deps,
+          { model: "default" },
+          { threadId: thread.id },
+        ),
+        fork: null,
+        input: textInput("test MCP"),
+        permissionEscalation: "ask",
+        syncGeneratedTitle: false,
+      });
+    const command = await startCommand();
     const stderr: string[] = [];
     const runtime = createAgentRuntime({
       workspacePath: cwd,
@@ -260,6 +267,20 @@ export async function startGatewayRig(cleanup: Cleanup) {
           throw new Error(method + ": " + reply.error.message);
         return reply.result;
       },
+      async mcpServers() {
+        return Object.fromEntries(
+          (await startCommand()).mcpServers.map((server) => [
+            server.name,
+            {
+              url:
+                typeof server.url === "string"
+                  ? server.url
+                  : new URL(server.url.serverPath, gateway.server.baseUrl).href,
+              headers: server.headers,
+            },
+          ]),
+        );
+      },
       async notifications() {
         return z
           .array(
@@ -313,8 +334,25 @@ export async function startGatewayRig(cleanup: Cleanup) {
     return { threadId: id, answer: lastAnswer(server, id) };
   }
 
+  async function restart(): Promise<void> {
+    const { server } = gateway;
+    const port = Number(new URL(server.baseUrl).port);
+    await server.stop();
+    gateway = await startGatewayServer(true, {
+      dataDir: server.config.dataDir,
+      db: server.db,
+      port,
+    });
+    if (primary !== null) seedSession(gateway.server.deps, primary.host.id);
+  }
+
   return {
-    ...gateway,
+    get server() {
+      return gateway.server;
+    },
+    cli: (argv: string[]) => gateway.cli(argv),
+    rpc: (method: string, input: unknown) => gateway.rpc(method, input),
+    restart,
     startFakeUpstream,
     addFakeServer,
     startNativeAgent,
