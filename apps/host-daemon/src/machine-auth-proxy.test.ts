@@ -6,6 +6,7 @@ import tls from "node:tls";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import {
+  createPluginRouteAllowlist,
   signedMachineProxyTarget,
   startMachineAuthProxy,
   type MachineAuthProxy,
@@ -712,6 +713,183 @@ describe("startMachineAuthProxy", () => {
         port,
       }),
     ).rejects.toMatchObject({ code: "EADDRINUSE" });
+  });
+});
+
+function requestThroughProxy(
+  proxy: MachineAuthProxy,
+  path: string,
+  headers: Record<string, string> = {},
+): Promise<{ status: number | undefined; text: string }> {
+  return new Promise((resolve, reject) => {
+    const request = http.request(
+      `${proxy.serverUrl}${path}`,
+      { method: "POST", agent: false, headers },
+      (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () =>
+          resolve({ status: response.statusCode, text }),
+        );
+        response.on("error", reject);
+      },
+    );
+    request.on("error", reject);
+    request.end("{}");
+  });
+}
+
+describe("createPluginRouteAllowlist", () => {
+  it("admits plugin HTTP routes and allows exactly their paths", () => {
+    const allowlist = createPluginRouteAllowlist();
+    expect(
+      allowlist.admit("/api/v1/plugins/bb--mcp-gateway/http/mcp?view=all"),
+    ).toBe(true);
+    expect(allowlist.allows("/api/v1/plugins/bb--mcp-gateway/http/mcp")).toBe(
+      true,
+    );
+    expect(allowlist.allows("/api/v1/plugins/bb--mcp-gateway/http/mcp/x")).toBe(
+      false,
+    );
+    expect(allowlist.allows("/api/v1/plugins/bb--mcp-gateway/http/other")).toBe(
+      false,
+    );
+    expect(allowlist.allows("/api/v1/plugins/other/http/mcp")).toBe(false);
+  });
+
+  it.each([
+    "/rpc",
+    "/api/v1/threads",
+    "/internal/plugins/x",
+    "/api/v1/plugins/x/rpc/method",
+    "/api/v1/plugins/x/http/",
+    "/api/v1/plugins/x/http/../../threads",
+    "/api/v1/plugins/x/http/%2E%2e/rpc",
+    "/api/v1/plugins/x/http//mcp",
+    "/api/v1/plugins//http/mcp",
+  ])("refuses to admit %s", (serverPath) => {
+    const allowlist = createPluginRouteAllowlist();
+    expect(allowlist.admit(serverPath)).toBe(false);
+    expect(allowlist.allows(serverPath)).toBe(false);
+  });
+});
+
+describe("startMachineAuthProxy with a path allowlist", () => {
+  async function scopedProxy(): Promise<{
+    proxy: MachineAuthProxy;
+    seen: Array<{
+      path: string | undefined;
+      authorization: string | undefined;
+    }>;
+  }> {
+    const seen: Array<{
+      path: string | undefined;
+      authorization: string | undefined;
+    }> = [];
+    const upstream = http.createServer((request, response) => {
+      seen.push({
+        path: request.url,
+        authorization: request.headers.authorization,
+      });
+      response.end("upstream");
+    });
+    const port = await listen(upstream);
+    const allowlist = createPluginRouteAllowlist();
+    allowlist.admit("/api/v1/plugins/gateway/http/mcp");
+    const proxy = await startMachineAuthProxy({
+      target: () => ({
+        url: `http://127.0.0.1:${port}`,
+        headers: { authorization: "Bearer host-key" },
+      }),
+      allowPath: allowlist.allows,
+    });
+    proxies.push(proxy);
+    return { proxy, seen };
+  }
+
+  it("forwards an admitted route, query included, signed with the host key", async () => {
+    const { proxy, seen } = await scopedProxy();
+    await expect(
+      requestThroughProxy(
+        proxy,
+        "/api/v1/plugins/gateway/http/mcp?connection=a",
+      ),
+    ).resolves.toEqual({ status: 200, text: "upstream" });
+    expect(seen).toEqual([
+      {
+        path: "/api/v1/plugins/gateway/http/mcp?connection=a",
+        authorization: "Bearer host-key",
+      },
+    ]);
+  });
+
+  it.each([
+    "/rpc",
+    "/api/v1/threads",
+    "/internal/hosts",
+    "/api/v1/plugins/other/http/mcp",
+    "/api/v1/plugins/gateway/http/mcp/../../../threads",
+    "/api/v1/plugins/gateway/http/oauth/callback",
+  ])("answers 403 for %s without reaching upstream", async (path) => {
+    const { proxy, seen } = await scopedProxy();
+    await expect(requestThroughProxy(proxy, path)).resolves.toMatchObject({
+      status: 403,
+    });
+    expect(seen).toEqual([]);
+  });
+
+  it("passes an event stream's headers on before its first event", async () => {
+    const upstream = http.createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.flushHeaders();
+    });
+    const port = await listen(upstream);
+    const proxy = await startMachineAuthProxy({
+      target: () => ({
+        url: `http://127.0.0.1:${port}`,
+        headers: { authorization: "Bearer host-key" },
+      }),
+    });
+    proxies.push(proxy);
+    const controller = new AbortController();
+    try {
+      const response = await fetch(`${proxy.serverUrl}/events`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("text/event-stream");
+    } finally {
+      controller.abort();
+      upstream.closeAllConnections();
+    }
+  });
+
+  it("still rejects a browser request to an admitted route", async () => {
+    const { proxy, seen } = await scopedProxy();
+    await expect(
+      requestThroughProxy(proxy, "/api/v1/plugins/gateway/http/mcp", {
+        origin: "http://evil.test",
+      }),
+    ).resolves.toMatchObject({ status: 403 });
+    expect(seen).toEqual([]);
+  });
+
+  it("rejects a WebSocket upgrade to a path it does not allow", async () => {
+    const { proxy, seen } = await scopedProxy();
+    const proxyUrl = new URL(proxy.serverUrl);
+    const response = await new Promise<string>((resolve, reject) => {
+      const socket = net.connect(Number(proxyUrl.port), proxyUrl.hostname, () =>
+        socket.write(
+          `GET /ws HTTP/1.1\r\nHost: ${proxyUrl.host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+        ),
+      );
+      socket.setEncoding("utf8");
+      socket.once("data", (chunk) => resolve(String(chunk)));
+      socket.once("error", reject);
+    });
+    expect(response).toContain("403 Forbidden");
+    expect(seen).toEqual([]);
   });
 });
 

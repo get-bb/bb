@@ -2,6 +2,7 @@ import type { DynamicTool } from "@bb/domain";
 import type { BridgeMcpServer } from "@bb/provider-bridge-protocol";
 import type {
   AgentRuntimeMcpServer,
+  AgentRuntimePluginRouteProxy,
   AgentRuntimeShellEnvironment,
 } from "./types.js";
 
@@ -13,6 +14,7 @@ export interface DroppedThreadMcpServer {
 export function resolveThreadMcpServers(
   mcpServers: readonly AgentRuntimeMcpServer[],
   baseShellEnv: AgentRuntimeShellEnvironment | undefined,
+  pluginRouteProxy?: AgentRuntimePluginRouteProxy,
 ): {
   servers: BridgeMcpServer[];
   dropped: DroppedThreadMcpServer[];
@@ -23,17 +25,29 @@ export function resolveThreadMcpServers(
   const plugins = new Set<string>();
   const serverUrl = baseShellEnv?.BB_SERVER_URL;
   for (const server of mcpServers) {
-    if (typeof server.url !== "string" && serverUrl === undefined) {
+    if (typeof server.url === "string") {
+      servers.push({
+        type: "http",
+        name: server.name,
+        url: server.url,
+        headers: { ...server.headers },
+      });
+      plugins.add(server.source.plugin);
+      continue;
+    }
+    const { serverPath } = server.url;
+    const baseUrl =
+      pluginRouteProxy?.admit(serverPath) === true
+        ? pluginRouteProxy.url
+        : serverUrl;
+    if (baseUrl === undefined) {
       dropped.push({ name: server.name, plugin: server.source.plugin });
       continue;
     }
     servers.push({
       type: "http",
       name: server.name,
-      url:
-        typeof server.url === "string"
-          ? server.url
-          : `${serverUrl}${server.url.serverPath}`,
+      url: `${baseUrl}${serverPath}`,
       headers: { ...server.headers },
     });
     plugins.add(server.source.plugin);

@@ -29,11 +29,7 @@ import {
   resolveLocalBbExecutablePath,
 } from "./runtime-shell-env.js";
 import type { HostDaemonLogger } from "./logger.js";
-import {
-  signedMachineProxyTarget,
-  startMachineAuthProxy,
-  type MachineAuthProxy,
-} from "./machine-auth-proxy.js";
+import { startMachineProxies, type MachineProxies } from "./machine-proxies.js";
 import {
   ServerRouteResolver,
   persistServerRoutes,
@@ -79,7 +75,7 @@ export async function startHostDaemon(
   });
 
   let app: Awaited<ReturnType<typeof createHostDaemonApp>> | undefined;
-  let machineAuthProxy: MachineAuthProxy | undefined;
+  let machineProxies: MachineProxies | undefined;
   try {
     const persistedAuth = await readHostAuthState(dataDir);
     const identity = await loadHostIdentity({
@@ -147,22 +143,13 @@ export async function startHostDaemon(
       persist: persistServerRoutes(dataDir),
       logger,
     });
-    const sharesServerDataDir = readLocalAccessTokenSync(dataDir) !== null;
-    const proxyTarget = () =>
-      signedMachineProxyTarget({
-        hostKey,
-        target: routes.active(),
-        sharesServerDataDir,
-      });
-    if (
-      options.serverHeaders !== undefined ||
-      routes.candidates().length > 1 ||
-      Object.keys(proxyTarget().headers).length > 0
-    ) {
-      machineAuthProxy = await startMachineAuthProxy({
-        target: proxyTarget,
-      });
-    }
+    machineProxies = await startMachineProxies({
+      hostKey,
+      routes,
+      serverHeaders: options.serverHeaders,
+      sharesServerDataDir: readLocalAccessTokenSync(dataDir) !== null,
+    });
+    const proxies = machineProxies;
     setParcelWatcherBackend(
       createSubprocessParcelWatcherBackend({
         log: (level, message, fields) => {
@@ -187,7 +174,7 @@ export async function startHostDaemon(
         inheritedPath: hostToolchain.environment().PATH,
         powershellExecutionPolicy:
           await resolvePowerShellExecutionPolicyDefault(),
-        serverUrl: machineAuthProxy?.serverUrl ?? serverUrl,
+        serverUrl: proxies.serverUrl ?? serverUrl,
       });
     };
     const runtimeShellEnv = await resolveRuntimeShellEnv();
@@ -211,10 +198,13 @@ export async function startHostDaemon(
       releaseLock,
       localApiConfig,
       runtimeShellEnv,
+      ...(proxies.pluginRouteProxy === null
+        ? {}
+        : { pluginRouteProxy: proxies.pluginRouteProxy }),
       runtimeShellEnvResolvedAtMs,
       resolveRuntimeShellEnv,
       hostWatcher,
-      closeMachineAuthProxy: machineAuthProxy?.close,
+      closeMachineAuthProxy: proxies.close,
       exitProcess: (code) => process.exit(code),
     });
     const startedApp = app;
@@ -234,7 +224,7 @@ export async function startHostDaemon(
     return app.daemon;
   } catch (error) {
     if (!app) {
-      await machineAuthProxy?.close().catch(() => undefined);
+      await machineProxies?.close().catch(() => undefined);
       await releaseLock().catch(() => undefined);
     }
     throw error;
