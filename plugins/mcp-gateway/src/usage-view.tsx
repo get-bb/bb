@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import {
   useRealtime,
   useRealtimeConnectionState,
@@ -19,6 +20,7 @@ import {
   outcomeBreakdown,
   shareLabel,
   signInLabel,
+  suggestionText,
   threadsLabel,
 } from "./usage-text.js";
 import type { ExposureName } from "./usage-text.js";
@@ -35,6 +37,7 @@ function errorMessage(error: unknown): string {
 export function useUsage(connectionId: string): {
   reply: UsageReply | null;
   setExposure(exposure: ExposureName): Promise<void>;
+  dismiss(kind: ExposureName): Promise<void>;
   error: string | null;
 } {
   const rpc = useRpc<Contract>();
@@ -90,8 +93,23 @@ export function useUsage(connectionId: string): {
                 reply: { ...current.reply, exposure: answer.exposure },
               },
         );
+        setRevision((current) => current + 1);
       } catch (setFailure) {
         setError(errorMessage(setFailure));
+      }
+    },
+    async dismiss(kind) {
+      if (kind === "auto") return;
+      setError(null);
+      try {
+        await rpc.call("usage.dismiss", { connection: connectionId, kind });
+        setState((current) =>
+          current === null || current.reply === null
+            ? current
+            : { ...current, reply: { ...current.reply, suggestion: null } },
+        );
+      } catch (dismissFailure) {
+        setError(errorMessage(dismissFailure));
       }
     },
   };
@@ -121,7 +139,55 @@ function Row({
   );
 }
 
-export function UsageSection({ reply }: { reply: UsageReply | null }) {
+function SuggestionCallout({
+  reply,
+  onApply,
+  onDismiss,
+}: {
+  reply: UsageReply;
+  onApply(exposure: ExposureName): void;
+  onDismiss(exposure: ExposureName): void;
+}) {
+  const { suggestion } = reply;
+  if (suggestion === null) return null;
+  const words = suggestionText(suggestion);
+  return (
+    <div
+      role="note"
+      aria-label="Suggestion"
+      className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm @min-[34rem]/connections:flex-row @min-[34rem]/connections:items-center"
+    >
+      <p className="min-w-0 flex-1 text-foreground">{words.text}</p>
+      <div className="flex shrink-0 gap-2">
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => onApply(suggestion.kind)}
+        >
+          {words.apply}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => onDismiss(suggestion.kind)}
+        >
+          Not now
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function UsageSection({
+  reply,
+  onApply,
+  onDismiss,
+}: {
+  reply: UsageReply | null;
+  onApply(exposure: ExposureName): void;
+  onDismiss(exposure: ExposureName): void;
+}) {
   if (reply === null) return null;
   const { usage } = reply;
   const errors = errorsOf(usage.outcomes);
@@ -133,6 +199,11 @@ export function UsageSection({ reply }: { reply: UsageReply | null }) {
       <h4 className="text-xs font-medium text-muted-foreground">
         Usage · last {usage.days} days
       </h4>
+      <SuggestionCallout
+        reply={reply}
+        onApply={onApply}
+        onDismiss={onDismiss}
+      />
       {usage.calls === 0 && lists === null && signIn === null ? (
         <p className="py-3 text-sm text-muted-foreground">
           No calls in the last {usage.days} days.
