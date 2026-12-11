@@ -243,26 +243,118 @@ describe("a restart of bb", () => {
     expect(late.error?.message).toMatch(/requestState is not valid/u);
   });
 
-  it("ends a legacy client's session: the next request is answered 404 and a new session works", async () => {
+  it("re-creates a legacy client's session after a restart, with what the client declared, and tells it the lists changed", async () => {
     rig = createTestRig({ servers: { fake: "legacy" } });
-    const sessionId = await legacySession(rig);
-    rig.restart();
-    const stale = await legacyPost(
-      rig,
-      { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
-      sessionId,
-    );
-    expect(stale.status).toBe(404);
-    expect(await stale.json()).toMatchObject({ error: { code: -32001 } });
+    let changed = 0;
+    const asked: unknown[] = [];
     const client = await rig.connect({
       era: "legacy",
       view: { kind: "aggregate" },
+      principal: ALICE,
+      answer: (params) => {
+        asked.push(params);
+        return { action: "accept", content: { color: "teal" } };
+      },
+      onToolsChanged: () => {
+        changed += 1;
+      },
     });
-    const result = await client.callTool({
-      name: "fake__echo",
-      arguments: { text: "back" },
+    expect(
+      firstText(
+        await client.callTool({ name: "fake__echo", arguments: { text: "a" } }),
+      ),
+    ).toBe("echo(legacy): a");
+    expect(rig.legacySessions.size()).toBe(1);
+
+    rig.restart();
+    expect(
+      firstText(
+        await client.callTool({ name: "fake__echo", arguments: { text: "b" } }),
+      ),
+    ).toBe("echo(legacy): b");
+    expect(
+      firstText(
+        await client.callTool({ name: "fake__ask_color", arguments: {} }),
+      ),
+    ).toBe("colour(legacy): teal");
+    expect(asked).toHaveLength(1);
+    expect(
+      rig.events.filter((entry) => entry.event === "legacy-session-recreated"),
+    ).toHaveLength(1);
+    await expect.poll(() => changed, { timeout: 5_000 }).toBeGreaterThan(0);
+    expect(rig.legacySessions.hashes().join(" ")).not.toContain(
+      client.transport?.sessionId ?? "none",
+    );
+  });
+
+  it("never re-creates a session that was closed, belongs to another token or view, or was idle too long", async () => {
+    let at = 1_800_000_000_000;
+    rig = createTestRig({
+      servers: { fake: "legacy" },
+      gateway: { now: () => at },
     });
-    expect(firstText(result)).toBe("echo(legacy): back");
+    const current = rig;
+    const listWith = (
+      sessionId: string,
+      principal = ALICE,
+      view: View = { kind: "aggregate" },
+    ) =>
+      current.gateway.handle(
+        new Request("http://gateway.test/mcp", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "mcp-protocol-version": "2025-11-25",
+            "mcp-session-id": sessionId,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 9,
+            method: "tools/list",
+            params: {},
+          }),
+        }),
+        view,
+        principal,
+      );
+    const closed = await legacySession(current);
+    const deleted = await current.gateway.handle(
+      new Request("http://gateway.test/mcp", {
+        method: "DELETE",
+        headers: {
+          "mcp-protocol-version": "2025-11-25",
+          "mcp-session-id": closed,
+        },
+      }),
+      { kind: "aggregate" },
+      ALICE,
+    );
+    expect(deleted.status).toBe(200);
+    const kept = await legacySession(current);
+    const idle = await legacySession(current);
+    current.restart();
+
+    const gone = await listWith(closed);
+    expect(gone.status).toBe(404);
+    expect(await gone.json()).toMatchObject({ error: { code: -32001 } });
+    expect(
+      (await listWith(kept, { ...ALICE, tokenId: "mallory" })).status,
+    ).toBe(404);
+    expect(
+      (await listWith(kept, ALICE, { kind: "connection", slug: "fake" }))
+        .status,
+    ).toBe(404);
+    const back = await listWith(kept);
+    expect(back.status).toBe(200);
+    await back.text();
+
+    at += 31 * 60_000;
+    current.restart();
+    expect((await listWith(idle)).status).toBe(404);
+    expect(
+      rig.events.filter((entry) => entry.event === "legacy-session-recreated"),
+    ).toHaveLength(1);
   });
 
   it("answers a legacy client's call that waits for its answer in bb's words before its stream closes, and tells the server the call was cancelled", async () => {

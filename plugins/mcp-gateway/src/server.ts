@@ -35,6 +35,10 @@ import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
+import {
+  LEGACY_SESSION_MIGRATIONS,
+  createLegacySessionStore,
+} from "./engine/legacy-sessions.js";
 import type { MachineInfo } from "./stdio/launch.js";
 import { createSignInPrompt } from "./sign-in-card.js";
 import { connectionSkillsSchema, createSkillLoader } from "./skill-loader.js";
@@ -244,6 +248,7 @@ export function setUpGateway(
     ...TOKEN_MIGRATIONS,
     ...IMPORT_MIGRATIONS,
     ...STDIO_MIGRATIONS,
+    ...LEGACY_SESSION_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -309,6 +314,7 @@ export function setUpGateway(
     log,
   });
   const gateway = createGateway({
+    legacySessions: createLegacySessionStore(db),
     connections: (scope) =>
       (scope === null
         ? store.list().flatMap((connection) => {
