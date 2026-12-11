@@ -266,9 +266,22 @@ describe("MCP Apps in threads", () => {
         .getByRole("button", { name: "Send to thread" })
         .click();
       await expect
-        .poll(() => page.getByText("echo: From the Board app:").isVisible(), {
-          timeout: TURN_TIMEOUT_MS,
-        })
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const shown = document.body.innerText;
+              const reply = shown.lastIndexOf("echo:");
+              return (
+                reply >= 0 &&
+                shown
+                  .slice(reply)
+                  .includes(
+                    "From the Board app:\n\nWhich card should I work on next?",
+                  )
+              );
+            }),
+          { timeout: TURN_TIMEOUT_MS },
+        )
         .toBe(true);
     } finally {
       await context.close();
