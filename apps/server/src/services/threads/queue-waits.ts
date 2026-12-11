@@ -91,10 +91,12 @@ export interface RecordQueuedMessageWaitArgs {
   placement: "back" | "front";
   waitingOn: QueuedMessageWaitingOn;
   /**
-   * The sender's time, while it is still ahead. Passed every time the wait is
-   * written rather than left alone, because writing a wait is a fresh
-   * statement of when this row may run. Only the sender's time lives here, so
-   * whatever the row waits on, it never dispatches before it.
+   * The sender's time, while it is still ahead, for the row this call CREATES
+   * (`claimed` is null). Only the sender's time lives here, so whatever the
+   * row waits on, it never dispatches before it. Ignored on a re-queue: each
+   * claimed row keeps its own time (see `preserveSchedule`), because the rows
+   * of a group can carry different times and one shared value would overwrite
+   * them.
    */
   sendAt: number | null;
   recheckAt: number | null;
@@ -104,6 +106,11 @@ export interface RecordQueuedMessageWaitArgs {
    * send is queued for the first time.
    */
   claimed: readonly ClaimedQueuedThreadMessageRow[] | null;
+  /**
+   * On a re-queue (`claimed` present), whether each claimed row keeps its own
+   * time while that time is still ahead. False for an explicit Send now, which
+   * clears it. Ignored when the row is created.
+   */
   preserveSchedule: boolean;
 }
 
