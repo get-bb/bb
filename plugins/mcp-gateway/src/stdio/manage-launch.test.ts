@@ -13,6 +13,7 @@ import { EXPERIMENT_KEY, setUpGateway } from "../server.js";
 import { launchDigest } from "./contract.js";
 import { createStdioHostEntry } from "./host-entry.js";
 import { createHostRuntime } from "./host-runtime.js";
+import { commandLine } from "./spec.js";
 
 const SERVER = fileURLToPath(
   new URL("../testing/fake-stdio-server.mjs", import.meta.url),
@@ -162,6 +163,10 @@ const files = (args: string[] = [SERVER], env: string[] = []) => ({
   reason: "To read files on this machine.",
 });
 
+function line(...args: string[]): string {
+  return commandLine({ command: process.execPath, args });
+}
+
 describe("an agent proposes a local command", () => {
   it("shows one card bound to the exact command and runs nothing until the person approves", async () => {
     const rig = load();
@@ -171,7 +176,7 @@ describe("an agent proposes a local command", () => {
     expect(payload.approveLabel).toBe("Approve and run");
     expect(payload.rows.map((row) => [row.label, row.value])).toEqual([
       ["Machine", "bee"],
-      ["Command", process.execPath + " " + SERVER],
+      ["Command", line(SERVER)],
       ["Working directory", "The home directory"],
       ["Environment", "Nothing of yours"],
     ]);
@@ -248,9 +253,7 @@ describe("an agent proposes a local command", () => {
     expect(parsed(await first)).toMatchObject({ status: "refused" });
     const fresh = await rig.approval();
     expect(fresh.payload.digest).not.toBe(old.payload.digest);
-    expect(fresh.payload.rows[1]?.value).toBe(
-      process.execPath + " " + SERVER + " --root /",
-    );
+    expect(fresh.payload.rows[1]?.value).toBe(line(SERVER, "--root", "/"));
     rig.submit(fresh.entry.id, {
       decision: "approve",
       proposalId: fresh.payload.proposalId,
@@ -459,9 +462,7 @@ describe("the CLI for local commands", () => {
     ]);
     expect(added.exitCode, added.stderr).toBe(0);
     expect(added.stdout).toContain("It runs nothing until you approve it.");
-    expect(added.stdout).toContain(
-      "Command: " + process.execPath + " " + SERVER,
-    );
+    expect(added.stdout).toContain("Command: " + line(SERVER));
     const digest = /Digest: ([0-9a-f]{64})/u.exec(added.stdout ?? "")?.[1];
     expect(digest).toBeDefined();
     expect(rig.started()).toBe(0);
@@ -518,9 +519,7 @@ describe("the CLI for local commands", () => {
       "FILES_TOKEN",
     ]);
     expect(changed.exitCode, changed.stderr).toBe(0);
-    expect(changed.stdout).toContain(
-      "Command: " + process.execPath + " " + SERVER + " --verbose",
-    );
+    expect(changed.stdout).toContain("Command: " + line(SERVER, "--verbose"));
     expect(changed.stdout).toContain("Environment: FILES_TOKEN");
     expect(changed.stdout).toContain("It runs nothing until you approve it");
     const [after] = await rig.connections();

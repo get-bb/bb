@@ -185,7 +185,9 @@ describe("stdio host runtime", () => {
       name: "cwd",
       arguments: {},
     });
-    expect(JSON.stringify(answer.result)).toContain(elsewhere);
+    expect(answer.result).toMatchObject({
+      content: [{ type: "text", text: elsewhere }],
+    });
   });
 
   it("refuses a launch that does not match its digest, environment or file", async () => {
@@ -220,11 +222,13 @@ describe("stdio host runtime", () => {
     ).rejects.toThrow(/environment does not match/u);
     const missing = { ...spec, command: "/nonexistent/server" };
     await expect(start(host, missing)).rejects.toThrow(/not an executable/u);
-    const notExecutable = join(tempDir(), "server.sh");
-    writeFileSync(notExecutable, "#!/bin/sh\n", { mode: 0o644 });
-    await expect(
-      start(host, { ...spec, command: notExecutable }),
-    ).rejects.toThrow(/not an executable/u);
+    if (process.platform !== "win32") {
+      const notExecutable = join(tempDir(), "server.sh");
+      writeFileSync(notExecutable, "#!/bin/sh\n", { mode: 0o644 });
+      await expect(
+        start(host, { ...spec, command: notExecutable }),
+      ).rejects.toThrow(/not an executable/u);
+    }
     const noDirectory = { ...spec, cwd: "/nonexistent/directory" };
     await expect(start(host, noDirectory)).rejects.toThrow(/does not exist/u);
     expect(host.sessions()).toEqual([]);
