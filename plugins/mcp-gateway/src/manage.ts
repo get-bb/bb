@@ -273,6 +273,7 @@ interface Card {
   warnings: string[];
   approveLabel: string;
   destructive: boolean;
+  cardAddress?: string;
 }
 
 interface Reach {
@@ -645,6 +646,9 @@ export function createManage(deps: ManageDependencies): Manage {
       reason: reason === null ? null : clamp(reason, REASON_MAX),
       approveLabel: card.approveLabel,
       destructive: card.destructive,
+      ...(card.cardAddress === undefined
+        ? {}
+        : { cardAddress: card.cardAddress }),
     };
     const result = await ui.requestInput(
       {
@@ -1476,6 +1480,7 @@ export function createManage(deps: ManageDependencies): Manage {
         warnings: credentialWarnings(proposal.url),
         approveLabel: "Add",
         destructive: false,
+        cardAddress: proposal.url,
       };
       const opened = openProposal(
         context,

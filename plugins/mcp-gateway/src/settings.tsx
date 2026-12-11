@@ -43,6 +43,11 @@ import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
 import type { rpcContract } from "./server.js";
+import {
+  ServerCardPreview,
+  cardNameWarning,
+  useServerCardPreview,
+} from "./server-card-view.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
@@ -181,6 +186,7 @@ function AddConnection({
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const card = useServerCardPreview(url);
 
   const submit = async (): Promise<void> => {
     setBusy(true);
@@ -198,14 +204,18 @@ function AddConnection({
           : {}),
         ...(plan.update === null ? {} : plan.update),
       });
-      let warning: string | null = null;
+      let warning: string | null = added.probe.ok
+        ? cardNameWarning(added.probe.serverName, card.preview)
+        : null;
       let connection = added.connection;
       try {
         connection =
           (await applyOverrides(rpc, connection.id, plan.overrides)) ??
           connection;
       } catch (overrideError) {
-        warning = errorMessage(overrideError);
+        warning = [errorMessage(overrideError), warning]
+          .filter((part) => part !== null)
+          .join(" ");
       }
       onAdded(connection, added.probe, warning);
     } catch (addError) {
@@ -236,10 +246,14 @@ function AddConnection({
           value={url}
           disabled={busy}
           onChange={(event) => setUrl(event.target.value)}
+          onBlur={card.settle}
         />
         <p className="text-xs text-muted-foreground">
           bb checks the address when you add it.
         </p>
+        {card.preview === null ? null : (
+          <ServerCardPreview preview={card.preview} />
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="mcp-connection-name">Name</Label>
