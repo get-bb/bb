@@ -1503,6 +1503,81 @@ describe("agent tools", () => {
     ]);
   });
 
+  it("lists a tool source's tools per thread and routes a call of a listed name to it", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "gateway" });
+    await expect(
+      harness.behavior.experimental_resolveToolSource(configurationContext),
+    ).resolves.toEqual([]);
+    bb.agents.registerTool({
+      name: "taken",
+      description: "A registered tool.",
+      parameters: { type: "object", properties: {} },
+      execute: () => "registered",
+    });
+    bb.agents.experimental_registerToolSource({
+      list: (context) =>
+        context.provider.id === "pi"
+          ? null
+          : [
+              {
+                name: "docs__echo",
+                description: "Echo.",
+                inputSchema: { type: "object" },
+                namespace: { name: "docs", description: "Docs." },
+              },
+              {
+                name: "taken",
+                description: "Clash.",
+                inputSchema: { type: "object" },
+              },
+              {
+                name: "bad name",
+                description: "Bad.",
+                inputSchema: { type: "object" },
+              },
+            ],
+      execute: (name, params, ctx) =>
+        `${name} ${JSON.stringify(params)} ${ctx.threadId}`,
+    });
+    expect(() =>
+      bb.agents.experimental_registerToolSource({
+        list: () => null,
+        execute: () => "",
+      }),
+    ).toThrow("agent tool source is already registered");
+
+    await expect(
+      harness.behavior.experimental_resolveToolSource(configurationContext),
+    ).resolves.toEqual([
+      {
+        name: "docs__echo",
+        description: "Echo.",
+        inputSchema: { type: "object" },
+        namespace: { name: "docs", description: "Docs." },
+      },
+    ]);
+    expect(harness.logEntries.map((entry) => entry.message)).toEqual([
+      expect.stringContaining("output[2].name"),
+    ]);
+    await expect(
+      harness.behavior.callAgentTool(
+        "docs__echo",
+        { a: 1 },
+        { threadId: "t1" },
+      ),
+    ).resolves.toBe('docs__echo {"a":1} t1');
+    await expect(harness.behavior.callAgentTool("taken", {})).resolves.toBe(
+      "registered",
+    );
+
+    await harness.behavior.experimental_resolveToolSource(
+      makePluginAgentConfigurationContext({ provider: { id: "pi" } }),
+    );
+    await expect(
+      harness.behavior.callAgentTool("docs__echo", {}),
+    ).rejects.toThrow('no agent tool "docs__echo" is registered');
+  });
+
   it("resolves contributed MCP servers as the server hands them to a machine", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "gateway" });
     expect(harness.registrations.experimental_mcpServersProvider).toBe(null);

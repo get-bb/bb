@@ -69,7 +69,13 @@ function parametersOf(tool: OfferedPluginTool): object {
 
 export function pluginToolExtensionName(tool: OfferedPluginTool): string {
   const digest = createHash("sha256")
-    .update(JSON.stringify([tool.description, tool.inputSchema ?? null]))
+    .update(
+      JSON.stringify(
+        tool.namespace === undefined
+          ? [tool.description, tool.inputSchema ?? null]
+          : [tool.description, tool.inputSchema ?? null, tool.namespace],
+      ),
+    )
     .digest("hex")
     .slice(0, 16);
   return `${EXTENSION_PREFIX}/${tool.name}/${digest}`;
@@ -164,7 +170,7 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
     };
     const extension = defineExtension({
       name,
-      namespace: PLUGIN_TOOLS_NAMESPACE,
+      namespace: offered.namespace ?? PLUGIN_TOOLS_NAMESPACE,
       tools: [tool],
       hooks: [
         hook(ToolTask, {
