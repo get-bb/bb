@@ -57,6 +57,10 @@ import {
 } from "../../../apps/server/src/services/skills/builtin-skills-copy.js";
 import { SkillTreeRegistry } from "../../../apps/server/src/services/skills/injected-skills.js";
 import { PluginHostArtifactRegistry } from "../../../apps/server/src/services/plugins/plugin-host-artifact-registry.js";
+import {
+  PluginToolCallRegistry,
+  setPluginToolCallRegistry,
+} from "../../../apps/server/src/services/plugins/plugin-tool-calls.js";
 import { createAppUpdateService } from "../../../apps/server/src/services/system/app-update.js";
 import { createScheduledAppUpdateService } from "../../../apps/server/src/services/system/app-update-schedule.js";
 import { createAppUpdateSendHold } from "../../../apps/server/src/services/system/app-update-send-hold.js";
@@ -381,6 +385,7 @@ async function startIntegrationServer(
     walCheckpointer,
     watchInterests,
   };
+  setPluginToolCallRegistry(new PluginToolCallRegistry({ logger: testLogger }));
   const { app, closeWebSockets, injectWebSocket, pluginService } = createApp(
     serverDeps,
     options.staticDir === undefined
