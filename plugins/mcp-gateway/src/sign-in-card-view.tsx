@@ -140,6 +140,10 @@ export function SignInCard({
         setPhase("idle");
         return;
       }
+      if (started.status === "signed_in") {
+        await done();
+        return;
+      }
       setUrl(started.authorizationUrl);
       const fallback = origin === undefined;
       setNeedsPaste(fallback);
