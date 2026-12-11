@@ -301,6 +301,10 @@ export function setUpGateway(
       const summary = access.oauth.summaries().get(id);
       return summary !== undefined && !summary.needsMoreAccess;
     },
+    onSignedIn: (listener) =>
+      access.onChanged((event) => {
+        if (event.outcome === "signed_in") listener(event.connectionId);
+      }),
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   const snapshots = createToolSnapshots({

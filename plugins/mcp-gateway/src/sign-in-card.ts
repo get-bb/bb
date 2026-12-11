@@ -5,6 +5,7 @@ import { SIGN_IN_RENDERER_ID } from "./renderer-ids.js";
 import { addressLabel } from "./settings-text.js";
 
 const LABEL_MAX_LENGTH = 80;
+const CLOSE_AFTER_MS = 10_000;
 
 export const signInCardPayloadSchema = z.strictObject({
   connectionId: z.string(),
@@ -35,7 +36,9 @@ export interface SignInPromptDependencies {
   ui: Pick<PluginUi, "requestInput">;
   connection(id: string): { id: string; name: string; url: string } | null;
   isSignedIn(connectionId: string): boolean;
+  onSignedIn?(listener: (connectionId: string) => void): () => void;
   timeoutMs: number;
+  closeAfterMs?: number;
 }
 
 function clamp(text: string): string {
@@ -74,22 +77,45 @@ export function createSignInPrompt(
       reason,
       need,
     };
-    const result = await deps.ui.requestInput({
-      threadId,
-      rendererId: SIGN_IN_RENDERER_ID,
-      title: clamp(`Sign in to ${connection.name}`),
-      payload,
-      timeoutMs: deps.timeoutMs,
-      presentation: {
-        label: {
-          pending: clamp(`Waiting for a sign-in to ${connection.name}`),
-          completed: clamp(`Signed in to ${connection.name}`),
-        },
-      },
-      describeSubmission: () => ({
-        title: clamp(`Signed in to ${connection.name}`),
-      }),
+    const close = new AbortController();
+    let signedInElsewhere: () => void = () => undefined;
+    const elsewhere = new Promise<"signed_in">((resolve) => {
+      signedInElsewhere = () => resolve("signed_in");
     });
+    const stop =
+      deps.onSignedIn?.((signedIn) => {
+        if (signedIn !== connectionId || !deps.isSignedIn(connectionId)) return;
+        signedInElsewhere();
+        setTimeout(() => close.abort(), deps.closeAfterMs ?? CLOSE_AFTER_MS);
+      }) ?? (() => undefined);
+    if (deps.isSignedIn(connectionId)) {
+      stop();
+      return "signed_in";
+    }
+    const answered = deps.ui
+      .requestInput(
+        {
+          threadId,
+          rendererId: SIGN_IN_RENDERER_ID,
+          title: clamp(`Sign in to ${connection.name}`),
+          payload,
+          timeoutMs: deps.timeoutMs,
+          presentation: {
+            label: {
+              pending: clamp(`Waiting for a sign-in to ${connection.name}`),
+              completed: clamp(`Signed in to ${connection.name}`),
+            },
+          },
+          describeSubmission: () => ({
+            title: clamp(`Signed in to ${connection.name}`),
+          }),
+        },
+        { signal: close.signal },
+      )
+      .finally(stop);
+    answered.catch(() => undefined);
+    const result = await Promise.race([answered, elsewhere]);
+    if (result === "signed_in") return "signed_in";
     if (result.outcome === "cancelled") return "declined";
     if (!signInCardAnswerSchema.safeParse(result.value).success)
       return "declined";

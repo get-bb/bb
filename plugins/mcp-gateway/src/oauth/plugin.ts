@@ -14,12 +14,13 @@ import {
 } from "./origins.js";
 import { callbackPage } from "./pages.js";
 import { SIGN_IN_CHANNEL, createSignInService } from "./sign-in.js";
-import type { SignInService } from "./sign-in.js";
+import type { SignInEvent, SignInService } from "./sign-in.js";
 import { createOAuthStore } from "./store.js";
 
 export interface SignInWiring {
   oauth: OAuthManager;
   signIn: SignInService;
+  onChanged(listener: (event: SignInEvent) => void): () => void;
   target(connection: ResolvedConnection): UpstreamTarget;
 }
 
@@ -70,6 +71,7 @@ export function setUpSignIn(
     log: deps.log,
   });
   const origins = createOrigins(bb);
+  const listeners = new Set<(event: SignInEvent) => void>();
   const target = (connection: ResolvedConnection): UpstreamTarget =>
     withSignIn(deps.toTarget(connection), oauth);
   const signIn = createSignInService({
@@ -78,7 +80,10 @@ export function setUpSignIn(
     origins,
     gateway: deps.gateway,
     target,
-    changed: (event) => bb.realtime.publish(SIGN_IN_CHANNEL, event),
+    changed: (event) => {
+      bb.realtime.publish(SIGN_IN_CHANNEL, event);
+      for (const listener of [...listeners]) listener(event);
+    },
   });
 
   bb.http.route(
@@ -130,5 +135,15 @@ export function setUpSignIn(
     { auth: "none" },
   );
 
-  return { oauth, signIn, target };
+  return {
+    oauth,
+    signIn,
+    target,
+    onChanged: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
