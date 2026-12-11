@@ -191,12 +191,11 @@ export function buildTranscribeRequest(
   model: string,
   input: TranscribeInput,
 ): Record<string, unknown> {
-  const options =
-    input.hint === null ? {} : { options: { groq: { prompt: input.hint } } };
   return {
     model,
     input_audio: { data: input.audio, format: input.format },
-    provider: { zdr: true, data_collection: "deny", ...options },
+    ...(input.hint === null ? {} : { prompt: input.hint }),
+    provider: { zdr: true, data_collection: "deny" },
   };
 }
 

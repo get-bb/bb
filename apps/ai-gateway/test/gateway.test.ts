@@ -741,10 +741,10 @@ describe("POST /api/ai/v1/transcribe", () => {
     expect(calls[0].body).toEqual({
       model: TRANSCRIBE_MODELS[0],
       input_audio: { data: AUDIO, format: "webm" },
+      prompt: "useVoiceInput, bb-ai",
       provider: {
         zdr: true,
         data_collection: "deny",
-        options: { groq: { prompt: "useVoiceInput, bb-ai" } },
       },
     });
     await settled();
@@ -768,11 +768,12 @@ describe("POST /api/ai/v1/transcribe", () => {
     expect(JSON.stringify(logs)).not.toContain("useVoiceInput");
   });
 
-  it("omits provider options without a hint", async () => {
+  it("omits the prompt without a hint", async () => {
     const { deps, calls } = harness({ upstream: () => okTranscript(0.0001) });
     await transcribe(deps, { audio: AUDIO, format: "m4a", hint: "   " });
     await transcribe(deps, { audio: AUDIO, format: "wav" });
     for (const call of calls) {
+      expect(call.body).not.toHaveProperty("prompt");
       expect(call.body.provider).toEqual({
         zdr: true,
         data_collection: "deny",
