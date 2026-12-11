@@ -118,9 +118,6 @@ export function signInCommands(signIn: SignInService) {
               exitCode: 1,
               stdout: [
                 started.message,
-                ...(started.resourceName === null
-                  ? []
-                  : [`${started.resourceName} lists:`]),
                 ...started.options.map(
                   (option) =>
                     `  ${option.url}${option.url === started.current ? "  (now)" : ""}`,
