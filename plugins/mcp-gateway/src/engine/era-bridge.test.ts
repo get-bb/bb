@@ -698,3 +698,21 @@ describe("_meta on questions and answers across eras", () => {
     });
   }
 });
+
+describe("a legacy client's answer to a modern server's form", () => {
+  it("reaches the server as given, which judges it against its own schema", async () => {
+    rig = createTestRig({ servers: { fake: "modern" } });
+    const caller = await rig.connect({
+      era: "legacy",
+      view: AGGREGATE,
+      principal: nobody("alice"),
+      answer: () => ({ action: "accept", content: { shade: "red" } }),
+    });
+    const result = await caller.callTool({
+      name: "fake__ask_color",
+      arguments: {},
+    });
+    expect(result.isError).not.toBe(true);
+    expect(firstText(result)).toBe("no colour (accept)");
+  });
+});

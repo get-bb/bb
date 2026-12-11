@@ -2221,7 +2221,11 @@ export function createGateway(options: GatewayOptions): Gateway {
         signal: request.signal,
         ...(era === "legacy"
           ? {
-              push: (params, signal) => request.elicitInput(params, { signal }),
+              push: (params, signal) =>
+                request.send(
+                  { method: "elicitation/create", params },
+                  { signal },
+                ),
               completeElicitation: (elicitationId) =>
                 void request
                   .notify({

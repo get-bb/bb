@@ -38,6 +38,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import cors from 'cors';
 import { randomUUID, createHmac } from 'crypto';
 
+// bb patch (BB-63, part 2): createMcpServer, createEventStore, signMrtState
+// and verifyMrtState are exported, unchanged, for era-twin.ts (conformance
+// run C), which builds its twin face from them. Nothing else in this file uses
+// the exports, so the plain server answers exactly as before.
+
 // Server state
 const resourceSubscriptions = new Set<string>();
 const watchedResourceContent = 'Watched resource content';
@@ -45,7 +50,7 @@ const watchedResourceContent = 'Watched resource content';
 // HMAC-based requestState for SEP-2322 MRTR integrity tests
 const MRTR_STATE_SECRET = 'conformance-mrtr-secret-' + randomUUID();
 
-function signMrtState(payload: Record<string, unknown>): string {
+export function signMrtState(payload: Record<string, unknown>): string {
   const data = JSON.stringify(payload);
   const hmac = createHmac('sha256', MRTR_STATE_SECRET)
     .update(data)
@@ -53,7 +58,7 @@ function signMrtState(payload: Record<string, unknown>): string {
   return JSON.stringify({ data, hmac });
 }
 
-function verifyMrtState(raw: string): Record<string, unknown> | null {
+export function verifyMrtState(raw: string): Record<string, unknown> | null {
   try {
     const { data, hmac } = JSON.parse(raw) as { data: string; hmac: string };
     const expected = createHmac('sha256', MRTR_STATE_SECRET)
@@ -126,7 +131,7 @@ const eventStoreData = new Map<
   { eventId: string; message: any; streamId: string }
 >();
 
-function createEventStore(): EventStore {
+export function createEventStore(): EventStore {
   return {
     async storeEvent(streamId: StreamId, message: any): Promise<EventId> {
       const eventId = `${streamId}::${Date.now()}_${randomUUID()}`;
@@ -205,7 +210,7 @@ const JSON_SCHEMA_2020_12_INPUT_SCHEMA = {
 };
 
 // Function to create a new MCP server instance (one per session)
-function createMcpServer() {
+export function createMcpServer() {
   const mcpServer = new McpServer(
     {
       name: 'mcp-conformance-test-server',
