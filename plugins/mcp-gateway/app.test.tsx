@@ -3037,6 +3037,186 @@ describe("Settings: the organization sign-in", () => {
     });
   });
 
+  it("leaves the origin out over plain http on another host, opens the paste form at once, and keeps waiting after a refused address", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    const pasted: unknown[] = [];
+    let failOnce = true;
+    const { slot, state } = orgWorld(
+      notes,
+      {
+        "connections.finishSignIn": (input) => {
+          pasted.push(input);
+          if (failOnce) {
+            failOnce = false;
+            throw new Error("This sign-in link is not valid any more.");
+          }
+          return { connection: "@organization" };
+        },
+      },
+      setUp,
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in with acme.okta.com" }),
+    );
+    await slot.findByText(
+      "Finish signing in in the tab that opened, then paste the address it ends on below.",
+    );
+    const asked = slot.rpcCalls
+      .filter((call) => call.method.startsWith("organization."))
+      .map((call) => call.input);
+    expect(asked.length).toBeGreaterThan(1);
+    for (const input of asked) expect(input).toEqual({});
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "not-a-url" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "starting with http",
+    );
+    expect(pasted).toEqual([]);
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=wrong" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "not valid any more",
+    );
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=s" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await waitFor(() =>
+      expect(pasted).toEqual([
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=wrong" },
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=s" },
+      ]),
+    );
+    state.status = signedInThere;
+    await slot.emitRealtime("sign-in", {
+      connectionId: "@organization",
+      outcome: "signed_in",
+      message: null,
+    });
+    await slot.findByText(
+      "Signed in as ada@acme.example at acme.okta.com · renews by itself",
+    );
+  });
+
+  it("goes back to Sign in when the organization's sign-in fails while a pasted address is finishing", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    let rejectFinish!: (error: Error) => void;
+    const { slot } = orgWorld(
+      notes,
+      {
+        "connections.finishSignIn": () =>
+          new Promise((_resolve, reject) => {
+            rejectFinish = reject;
+          }),
+      },
+      setUp,
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in with acme.okta.com" }),
+    );
+    fireEvent.change(
+      await slot.findByLabelText("Paste the address the browser ended on"),
+      {
+        target: {
+          value: "http://127.0.0.1:38886/cb?error=access_denied&state=s",
+        },
+      },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await slot.emitRealtime("sign-in", {
+      connectionId: "@organization",
+      outcome: "failed",
+      message: "acme.okta.com refused the sign-in.",
+    });
+    rejectFinish(new Error("acme.okta.com refused the sign-in."));
+    await slot.findByRole("button", { name: "Sign in with acme.okta.com" });
+    expect(
+      slot.queryByLabelText("Paste the address the browser ended on"),
+    ).toBeNull();
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "refused the sign-in",
+    );
+  });
+
+  it("leaves the origin out of a connection's organization sign-in over plain http on another host, and a failed organization sign-in ends its finishing", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    let rejectFinish!: (error: Error) => void;
+    const { slot } = orgWorld(
+      {
+        ...notes,
+        signIn: { ...signedIn, organization: false },
+        organization: { use: false, label: "acme.okta.com" },
+      },
+      {
+        "connections.test": () => reached,
+        "connections.signIn": () => ({
+          status: "open",
+          authorizationUrl: IDP_AUTHORIZE,
+          expiresAt: 2_000_000_000_000,
+          organization: true,
+        }),
+        "connections.finishSignIn": () =>
+          new Promise((_resolve, reject) => {
+            rejectFinish = reject;
+          }),
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", {
+        name: "Sign in through your organization instead",
+      }),
+    );
+    await slot.findByText(
+      "Finish signing in to your organization (acme.okta.com) in the tab that opened, then paste the address it ends on below.",
+    );
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+    ).toEqual({ connection: "mcpc_notes", organization: true });
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      {
+        target: {
+          value: "http://127.0.0.1:38886/cb?error=access_denied&state=s",
+        },
+      },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await slot.emitRealtime("sign-in", {
+      connectionId: "@organization",
+      outcome: "failed",
+      message: "acme.okta.com refused the sign-in.",
+    });
+    rejectFinish(new Error("acme.okta.com refused the sign-in."));
+    await slot.findByRole("button", {
+      name: "Sign in through your organization instead",
+    });
+    expect(
+      slot.queryByLabelText("Paste the address the browser ended on"),
+    ).toBeNull();
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "refused the sign-in",
+    );
+  });
+
   it("names the organization next to the servers that take its sign-in", async () => {
     const { slot } = orgWorld(
       {
