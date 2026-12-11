@@ -13,7 +13,7 @@ import {
   inputResponse,
   isLegacyRequest,
 } from "@modelcontextprotocol/server";
-import type { InputRequest } from "@modelcontextprotocol/server";
+import type { EventStore, InputRequest } from "@modelcontextprotocol/server";
 import {
   SkillsExtension,
   memorySkillFiles,
@@ -71,6 +71,10 @@ export interface FakeServer {
   appToolCalls: string[];
 
   appReports: Record<string, string>[];
+
+  restart(): Promise<void>;
+
+  forgetSessions(always: boolean): void;
   close(): Promise<void>;
 }
 
@@ -181,6 +185,8 @@ export function createFakeServer(input: {
   subscriptions?: boolean;
 
   logging?: boolean;
+
+  resumable?: boolean;
 
   requireHeader?: { name: string; value: string };
 
@@ -1066,10 +1072,34 @@ export function createFakeServer(input: {
       };
     },
   };
-  const modern = createMcpHandler(() => build("modern"), {
-    legacy: "reject",
-    bus: countedBus,
-  });
+  const modernHandler = () =>
+    createMcpHandler(() => build("modern"), {
+      legacy: "reject",
+      bus: countedBus,
+    });
+  let modern = modernHandler();
+  let amnesia = false;
+  const severs = new Set<() => void>();
+  function severable(response: Response): Response {
+    if (response.body === null) return response;
+    let sever = (): void => undefined;
+    const body = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        start(controller) {
+          sever = () => controller.error(new Error("the server restarted"));
+          severs.add(sever);
+        },
+        flush() {
+          severs.delete(sever);
+        },
+      }),
+    );
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  }
   const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
   const serverOfSession = new Map<string, McpServer>();
   let lastCallSession: string | null = null;
@@ -1077,7 +1107,7 @@ export function createFakeServer(input: {
   async function legacy(request: Request): Promise<Response> {
     const sessionId = request.headers.get("mcp-session-id");
     if (sessionId !== null) {
-      const transport = sessions.get(sessionId);
+      const transport = amnesia ? undefined : sessions.get(sessionId);
       if (transport === undefined) {
         return Response.json(
           {
@@ -1088,11 +1118,12 @@ export function createFakeServer(input: {
           { status: 404 },
         );
       }
-      return transport.handleRequest(request);
+      return severable(await transport.handleRequest(request));
     }
     const server = build("legacy");
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
+      ...(input.resumable === true ? { eventStore: memoryEventStore() } : {}),
       onsessioninitialized: (id) => {
         sessions.set(id, transport);
         serverOfSession.set(id, server);
@@ -1106,7 +1137,7 @@ export function createFakeServer(input: {
       },
     });
     await server.connect(transport);
-    return transport.handleRequest(request);
+    return severable(await transport.handleRequest(request));
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -1252,11 +1283,52 @@ export function createFakeServer(input: {
       const changes = await skills?.reload();
       if (changes?.listChanged === true) modern.notify.resourcesChanged();
     },
+    async restart() {
+      const ended = [...sessions.values()];
+      sessions.clear();
+      serverOfSession.clear();
+      legacyServers.clear();
+      subscribedBy.clear();
+      lastCallSession = null;
+      for (const sever of severs) sever();
+      severs.clear();
+      for (const transport of ended)
+        await transport.close().catch(() => undefined);
+      const previous = modern;
+      modern = modernHandler();
+      await previous.close();
+    },
+    forgetSessions(always) {
+      amnesia = always;
+    },
     async close() {
       for (const transport of sessions.values())
         await transport.close().catch(() => undefined);
       sessions.clear();
       await modern.close();
+    },
+  };
+}
+
+function memoryEventStore(): EventStore {
+  const events: { id: string; stream: string; message: unknown }[] = [];
+  return {
+    storeEvent(stream, message) {
+      const id = `${stream}_${events.length + 1}`;
+      events.push({ id, stream, message });
+      return Promise.resolve(id);
+    },
+    getStreamIdForEventId(id) {
+      return Promise.resolve(events.find((event) => event.id === id)?.stream);
+    },
+    async replayEventsAfter(lastEventId, { send }) {
+      const at = events.findIndex((event) => event.id === lastEventId);
+      const stream = events[at]?.stream ?? "";
+      for (const event of events.slice(at + 1)) {
+        if (event.stream === stream && event.message !== null)
+          await send(event.id, event.message as Parameters<typeof send>[1]);
+      }
+      return stream;
     },
   };
 }

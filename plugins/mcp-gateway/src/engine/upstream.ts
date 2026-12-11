@@ -10,7 +10,9 @@ import type {
   ElicitRequest,
   ElicitResult,
   Implementation,
+  McpSubscription,
   ServerCapabilities,
+  SubscriptionFilter,
   Transport,
 } from "@modelcontextprotocol/client";
 import { z } from "zod";
@@ -103,6 +105,11 @@ const MODERN_VERSION = "2026-07-28";
 const STANDALONE_STREAM_WAIT_MS = 2_000;
 const SESSION_END_WAIT_MS = 2_000;
 const CAPTURED_TASK_TTL_MS = 10 * 60_000;
+const RELISTEN_WAITS_MS = [0, 250, 1_000, 4_000];
+const RELISTEN_STABLE_MS = 5_000;
+const RELISTEN_QUICK_LOSSES = 3;
+const SESSION_REPLY_MAX_BYTES = 1024 * 1024;
+const MAX_RESUMABLE_REPLIES = 256;
 
 function rpcMethodOf(body: unknown): string | null {
   if (typeof body !== "string") return null;
@@ -136,6 +143,12 @@ export class Upstream {
   #closed = false;
   #standaloneStreamOpened: () => void = () => undefined;
   #standaloneStream: Promise<void> = Promise.resolve();
+  #introduction: string | null = null;
+  #session: string | null = null;
+  readonly #retired = new Set<string>();
+  #renewal: Promise<string | null> | null = null;
+  readonly #subscribed = new Map<string, string>();
+  readonly #resumes = new Map<string, string | number>();
 
   constructor(
     readonly target: UpstreamTarget,
@@ -162,6 +175,68 @@ export class Upstream {
 
   async notificationsReady(): Promise<void> {
     if (this.#info?.era === "legacy") await this.#standaloneStream;
+  }
+
+  async listenKept(
+    filter: SubscriptionFilter,
+    renewed: () => void,
+    first?: Client,
+  ): Promise<() => Promise<void>> {
+    const client = first ?? (await this.client());
+    const options = { timeout: this.#options.requestTimeoutMs };
+    let current = await client.listen(filter, options);
+    let stopped = false;
+    let quickLosses = 0;
+    const relisten = async (): Promise<boolean> => {
+      for (const wait of RELISTEN_WAITS_MS) {
+        if (wait > 0) await sleep(wait);
+        if (stopped || this.#closed) return true;
+        let same: Client;
+        try {
+          same = await this.client();
+        } catch {
+          continue;
+        }
+        if (same !== client) return true;
+        try {
+          const next = await client.listen(filter, options);
+          if (stopped) {
+            await next.close().catch(() => undefined);
+            return true;
+          }
+          current = next;
+          watch(next, Date.now());
+          this.#options.log("upstream-listen-renewed", {
+            slug: this.target.slug,
+          });
+          renewed();
+          return true;
+        } catch (error) {
+          this.#options.log("upstream-relisten-failed", {
+            slug: this.target.slug,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      return false;
+    };
+    const watch = (subscription: McpSubscription, openedAt: number): void => {
+      void subscription.closed.then(async (how) => {
+        if (stopped || this.#closed || how === "local") return;
+        quickLosses =
+          Date.now() - openedAt < RELISTEN_STABLE_MS ? quickLosses + 1 : 0;
+        if (quickLosses > RELISTEN_QUICK_LOSSES || !(await relisten())) {
+          this.#options.log("upstream-listen-lost", {
+            slug: this.target.slug,
+          });
+        }
+      });
+    };
+    watch(current, Date.now());
+    return async () => {
+      stopped = true;
+      await current.close();
+    };
   }
 
   #scopeFor(key: string): CallScope {
@@ -210,6 +285,7 @@ export class Upstream {
 
   async close(): Promise<void> {
     this.#closed = true;
+    this.#subscribed.clear();
     const connecting = this.#connecting;
     this.#connecting = null;
     if (connecting === null) return;
@@ -233,6 +309,10 @@ export class Upstream {
 
   async #connect(): Promise<Client> {
     const { target } = this;
+    this.#introduction = null;
+    this.#session = null;
+    this.#retired.clear();
+    this.#subscribed.clear();
     const { declares, extensions } = this.#options;
     const client = new Client(this.#options.clientInfo, {
       capabilities: {
@@ -357,15 +437,24 @@ export class Upstream {
           ? { promptsListChanged: true }
           : {}),
       };
-      if (Object.keys(filter).length > 0) {
-        client
-          .listen(filter, { timeout: this.#options.requestTimeoutMs })
-          .catch((error: unknown) =>
-            this.#options.log("upstream-listen-failed", {
-              slug: target.slug,
-              error: error instanceof Error ? error.message : String(error),
-            }),
-          );
+      const kinds: CatalogKind[] = [
+        ...(filter.toolsListChanged === true ? ["tools" as const] : []),
+        ...(filter.resourcesListChanged === true ? ["resources" as const] : []),
+        ...(filter.promptsListChanged === true ? ["prompts" as const] : []),
+      ];
+      if (kinds.length > 0) {
+        this.listenKept(
+          filter,
+          () => {
+            for (const kind of kinds) this.#options.onCatalogChanged(kind);
+          },
+          client,
+        ).catch((error: unknown) =>
+          this.#options.log("upstream-listen-failed", {
+            slug: target.slug,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
       }
     }
     this.#options.log("upstream-connected", {
@@ -389,13 +478,16 @@ export class Upstream {
       const logs = currentLogRoute();
       if ((init?.method ?? "GET").toUpperCase() === "GET") {
         try {
-          return guardedEvents(await send(input, init), this.target.name);
+          return guardedEvents(
+            await this.#deliver(send, input, init),
+            this.target.name,
+          );
         } finally {
           this.#standaloneStreamOpened();
         }
       }
       const sent = await cappedJson(
-        guardedEvents(await send(input, init), this.target.name),
+        guardedEvents(await this.#deliver(send, input, init), this.target.name),
         requestOf(init?.body),
         this.target.name,
       );
@@ -425,8 +517,12 @@ export class Upstream {
       }
       let body: ReadableStream<Uint8Array> = response.body;
       if (asked !== null)
-        body = answeredOrFailed(body, asked, this.target.name, (stop) =>
-          this.#trackReply(String(asked.id), stop),
+        body = answeredOrFailed(
+          body,
+          asked,
+          this.target.name,
+          (stop) => this.#trackReply(String(asked.id), stop),
+          (eventId) => this.#resumable(eventId, asked.id),
         );
       if (scope !== undefined) body = body.pipeThrough(this.#tagStream(scope));
       if (logs !== undefined || kept !== undefined) {
@@ -445,6 +541,210 @@ export class Upstream {
         headers: response.headers,
       });
     };
+  }
+
+  async #deliver(
+    send: typeof fetch,
+    input: Parameters<typeof fetch>[0],
+    init: RequestInit | undefined,
+  ): Promise<Response> {
+    const body = typeof init?.body === "string" ? init.body : null;
+    const method = rpcMethodOf(body);
+    const verb = (init?.method ?? "GET").toUpperCase();
+    const headers = new Headers(init?.headers);
+    const asked = headers.get("mcp-session-id");
+    const resumed = verb === "GET" ? headers.get("last-event-id") : null;
+    if (asked !== null && this.#retired.has(asked)) {
+      if (resumed !== null) return this.#unresumable(resumed);
+      if (this.#session !== null) headers.set("mcp-session-id", this.#session);
+    }
+    const used = headers.get("mcp-session-id");
+    const response = await send(input, { ...init, headers });
+    if (method === "initialize" && body !== null && response.ok) {
+      this.#introduction = body;
+      this.#session = response.headers.get("mcp-session-id");
+      return response;
+    }
+    if (response.ok) this.#remember(method, body);
+    if (
+      response.status !== 404 ||
+      used === null ||
+      this.#closed ||
+      (verb !== "POST" && verb !== "GET") ||
+      (verb === "POST" && body === null)
+    ) {
+      return response;
+    }
+    await response.body?.cancel().catch(() => undefined);
+    if (resumed !== null) {
+      void this.#renew(used, headers, send);
+      return this.#unresumable(resumed);
+    }
+    const fresh = await this.#renew(used, headers, send);
+    if (fresh === null) return this.#forgotten(verb, body);
+    headers.set("mcp-session-id", fresh);
+    const retried = await send(input, { ...init, headers });
+    if (retried.status === 404) {
+      await retried.body?.cancel().catch(() => undefined);
+      return this.#forgotten(verb, body);
+    }
+    if (retried.ok) this.#remember(method, body);
+    return retried;
+  }
+
+  #unresumable(eventId: string): Response {
+    const waiting = this.#resumes.get(eventId);
+    this.#resumes.delete(eventId);
+    if (waiting === undefined)
+      return new Response(null, { status: 404, statusText: "Not Found" });
+    return new Response(
+      `event: message\ndata: ${JSON.stringify({
+        jsonrpc: "2.0",
+        id: waiting,
+        error: {
+          code: ProtocolErrorCode.InternalError,
+          message: `${this.target.name} forgot bb's session before it answered, probably because it restarted. bb did not send the request again.`,
+        },
+      })}\n\n`,
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  }
+
+  #resumable(eventId: string, id: string | number): void {
+    this.#resumes.set(eventId, id);
+    for (const oldest of this.#resumes.keys()) {
+      if (this.#resumes.size <= MAX_RESUMABLE_REPLIES) break;
+      this.#resumes.delete(oldest);
+    }
+  }
+
+  #remember(method: string | null, body: string | null): void {
+    if (body === null) return;
+    if (method !== "resources/subscribe" && method !== "resources/unsubscribe")
+      return;
+    const uri = uriOf(body);
+    if (uri === null) return;
+    if (method === "resources/subscribe") this.#subscribed.set(uri, body);
+    else this.#subscribed.delete(uri);
+  }
+
+  #forgotten(verb: string, body: string | null): Response {
+    if (verb === "GET")
+      return new Response(null, { status: 404, statusText: "Not Found" });
+    const asked = requestOf(body);
+    if (asked === null) return new Response(null, { status: 202 });
+    return Response.json({
+      jsonrpc: "2.0",
+      id: asked.id,
+      error: {
+        code: ProtocolErrorCode.InternalError,
+        message: `${this.target.name} forgot bb's session, probably because it restarted, and would not take a new one. bb did not send the request again; try again in a moment.`,
+      },
+    });
+  }
+
+  #renew(
+    stale: string,
+    headers: Headers,
+    send: typeof fetch,
+  ): Promise<string | null> {
+    if (this.#session !== null && stale !== this.#session)
+      return Promise.resolve(this.#session);
+    if (this.#renewal !== null) return this.#renewal;
+    const renewal = this.#openSession(headers, send)
+      .catch((error: unknown) => {
+        this.#options.log("upstream-session-renew-failed", {
+          slug: this.target.slug,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return null;
+      })
+      .finally(() => {
+        if (this.#renewal === renewal) this.#renewal = null;
+      });
+    this.#renewal = renewal;
+    return renewal;
+  }
+
+  async #openSession(headers: Headers, send: typeof fetch): Promise<string> {
+    const introduction = this.#introduction;
+    const version = this.#info?.protocolVersion;
+    if (introduction === null || version === undefined)
+      throw new Error("bb has no introduction to repeat");
+    const timeout = (): AbortSignal =>
+      AbortSignal.timeout(this.#options.requestTimeoutMs);
+    const base = new Headers(headers);
+    base.delete("mcp-session-id");
+    base.delete("last-event-id");
+    base.delete("mcp-protocol-version");
+    base.set("content-type", "application/json");
+    base.set("accept", "application/json, text/event-stream");
+    const id = `bb-session-${randomUUID()}`;
+    const hello: unknown = JSON.parse(introduction);
+    const opened = await send(this.target.url, {
+      method: "POST",
+      headers: base,
+      body: JSON.stringify({ ...(hello as object), id }),
+      signal: timeout(),
+    });
+    const fresh = opened.headers.get("mcp-session-id");
+    const reply = opened.ok ? await replyTo(opened, id) : null;
+    if (!opened.ok) await opened.body?.cancel().catch(() => undefined);
+    if (reply === null || fresh === null)
+      throw new Error(
+        `the server answered the new session with HTTP ${opened.status}`,
+      );
+    const agreed = versionOf(reply);
+    if (agreed !== version)
+      throw new Error(
+        `the server now speaks ${agreed ?? "no version"}, not ${version}`,
+      );
+    const session = new Headers(base);
+    session.set("mcp-session-id", fresh);
+    session.set("mcp-protocol-version", version);
+    const ready = await send(this.target.url, {
+      method: "POST",
+      headers: session,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "notifications/initialized",
+      }),
+      signal: timeout(),
+    });
+    await ready.body?.cancel().catch(() => undefined);
+    if (!ready.ok)
+      throw new Error(
+        `the server refused the new session with HTTP ${ready.status}`,
+      );
+    if (this.#session !== null) this.#retired.add(this.#session);
+    this.#session = fresh;
+    this.#options.log("upstream-session-renewed", { slug: this.target.slug });
+    for (const [uri, request] of this.#subscribed) {
+      const message: unknown = JSON.parse(request);
+      const again = await send(this.target.url, {
+        method: "POST",
+        headers: session,
+        body: JSON.stringify({
+          ...(message as object),
+          id: `bb-resubscribe-${randomUUID()}`,
+        }),
+        signal: timeout(),
+      }).catch(() => null);
+      await again?.body?.cancel().catch(() => undefined);
+      if (again?.ok === true) this.#options.onResourceUpdated?.(uri);
+      else
+        this.#options.log("upstream-resubscribe-failed", {
+          slug: this.target.slug,
+          status: again?.status ?? null,
+        });
+    }
+    const advertised = this.#info?.capabilities ?? {};
+    if (advertised.tools !== undefined) this.#options.onCatalogChanged("tools");
+    if (advertised.resources !== undefined)
+      this.#options.onCatalogChanged("resources");
+    if (advertised.prompts !== undefined)
+      this.#options.onCatalogChanged("prompts");
+    return fresh;
   }
 
   #trackReply(id: string, stop: () => void): () => void {
@@ -618,12 +918,14 @@ function answeredOrFailed(
   { id, modern }: AskedRequest,
   serverName: string,
   track: (stop: () => void) => () => void,
+  resumable: (eventId: string) => void,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const splitter = createEventSplitter(serverName);
   let answered = false;
   let finished = false;
+  let lastEventId: string | null = null;
   let untrack = (): void => undefined;
   const failure = (reason: unknown): Uint8Array =>
     new TextEncoder().encode(
@@ -635,7 +937,9 @@ function answeredOrFailed(
           message:
             reason instanceof EventTooLargeError
               ? reason.message
-              : `${serverName} ended its reply without answering the request`,
+              : reason === null
+                ? `${serverName} ended its reply without answering the request`
+                : `${serverName} broke off its reply before answering, perhaps because it restarted. bb did not send the request again.`,
         },
       })}\n\n`,
     );
@@ -663,9 +967,14 @@ function answeredOrFailed(
         next = await reader.read();
       } catch (error) {
         if (finished) return;
-        if (!modern && !(error instanceof EventTooLargeError)) {
+        if (
+          !modern &&
+          lastEventId !== null &&
+          !(error instanceof EventTooLargeError)
+        ) {
           finished = true;
           untrack();
+          resumable(lastEventId);
           controller.error(error);
           return;
         }
@@ -674,9 +983,12 @@ function answeredOrFailed(
       }
       if (finished) return;
       if (next.done) {
+        const resumes = !modern && lastEventId !== null;
+        if (resumes && !answered && lastEventId !== null)
+          resumable(lastEventId);
         finish(
           controller,
-          modern && !answered && !eventAnswers(splitter.rest(), id)
+          !resumes && !answered && !eventAnswers(splitter.rest(), id)
             ? failure(null)
             : null,
         );
@@ -684,9 +996,12 @@ function answeredOrFailed(
       }
       if (!answered) {
         try {
-          answered = splitter
-            .push(decoder.decode(next.value, { stream: true }))
-            .some((event) => eventAnswers(event.text, id));
+          for (const event of splitter.push(
+            decoder.decode(next.value, { stream: true }),
+          )) {
+            lastEventId = eventIdOf(event.text) ?? lastEventId;
+            if (eventAnswers(event.text, id)) answered = true;
+          }
         } catch (error) {
           finish(controller, failure(error));
           await reader.cancel(error).catch(() => undefined);
@@ -703,6 +1018,15 @@ function answeredOrFailed(
   });
 }
 
+function eventIdOf(event: string): string | null {
+  let found: string | null = null;
+  for (const line of event.split(/\r\n|\r|\n/u)) {
+    if (line === "id" || line.startsWith("id:"))
+      found = line.slice(3).replace(/^ /u, "");
+  }
+  return found === "" ? null : found;
+}
+
 function serverRequestId(event: string): string | null {
   const data = eventData(event);
   if (data === "") return null;
@@ -716,4 +1040,72 @@ function serverRequestId(event: string): string | null {
   if (!("method" in message) || !("id" in message)) return null;
   const { id } = message;
   return typeof id === "string" || typeof id === "number" ? String(id) : null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms).unref());
+}
+
+const uriParamsSchema = z.looseObject({
+  params: z.looseObject({ uri: z.string() }),
+});
+
+function uriOf(body: string): string | null {
+  try {
+    const parsed = uriParamsSchema.safeParse(JSON.parse(body));
+    return parsed.success ? parsed.data.params.uri : null;
+  } catch {
+    return null;
+  }
+}
+
+const initializeReplySchema = z.looseObject({
+  result: z.looseObject({ protocolVersion: z.string() }),
+});
+
+function versionOf(reply: unknown): string | null {
+  const parsed = initializeReplySchema.safeParse(reply);
+  return parsed.success ? parsed.data.result.protocolVersion : null;
+}
+
+async function replyTo(response: Response, id: string): Promise<unknown> {
+  if (response.body === null) return null;
+  const type = response.headers.get("content-type") ?? "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      text += decoder.decode(next.value, { stream: true });
+      if (text.length > SESSION_REPLY_MAX_BYTES) return null;
+      if (type.includes("text/event-stream")) {
+        const found = repliedIn(text, id);
+        if (found !== null) return found;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  if (type.includes("text/event-stream")) return repliedIn(text, id);
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function repliedIn(text: string, id: string): unknown {
+  for (const block of text.split(/\r?\n\r?\n/u)) {
+    const data = eventData(block);
+    if (data === "") continue;
+    try {
+      const message = answerSchema.safeParse(JSON.parse(data));
+      if (message.success && message.data.id === id) return message.data;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
