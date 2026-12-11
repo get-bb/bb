@@ -1,6 +1,7 @@
 import { isWindowsHostPath } from "@bb/domain";
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
+import { isVideoAttachment } from "@/lib/video-attachments";
 import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
 import {
   forgetMarkdownImageSize,
@@ -189,10 +190,13 @@ interface BuildMarkdownComponentsArgs {
   hasMessageDirectives: boolean;
 }
 
+type MarkdownMediaNode = Parameters<UrlTransform>[2];
+
 interface MarkdownRenderOptions {
   imagePolicy: MarkdownImagePolicy;
   linkRouting: MarkdownLinkRouting | undefined;
   localImageSources: ReadonlySet<string>;
+  localVideoNodes: WeakSet<MarkdownMediaNode>;
   preferredTheme: Theme;
   rewriteLocalhostLinks: boolean;
   setExpandedImage: ExpandedMarkdownImageSetter;
@@ -204,6 +208,7 @@ interface BuildLocalAwareUrlTransformArgs {
   localFileRouting: MarkdownLocalFileLinkRouting | undefined;
   localImageRouting: MarkdownLocalImageRouting | undefined;
   localImageSources: Set<string>;
+  localVideoNodes: WeakSet<MarkdownMediaNode>;
 }
 
 interface MarkdownImageRendererArgs {
@@ -540,6 +545,7 @@ function buildLocalAwareUrlTransform({
   localFileRouting,
   localImageRouting,
   localImageSources,
+  localVideoNodes,
 }: BuildLocalAwareUrlTransformArgs): UrlTransform {
   return (value, key, node) => {
     if (key === "href" && localFileRouting !== undefined) {
@@ -575,6 +581,13 @@ function buildLocalAwareUrlTransform({
           localImage.link,
           localImage.sourceKind,
         );
+        if (
+          node.tagName === "img" &&
+          !localImageRouting.imagesOnly &&
+          isVideoAttachment({ path: localImage.link.path })
+        ) {
+          localVideoNodes.add(node);
+        }
         localImageSources.add(src);
         return src;
       }
@@ -1471,7 +1484,7 @@ function MarkdownImage({
   "data-markdown-image-offset": pieceOffset,
   ...imageAttributes
 }: MarkdownImageProps) {
-  const { imagePolicy, localImageSources, setExpandedImage } =
+  const { imagePolicy, localImageSources, localVideoNodes, setExpandedImage } =
     useMarkdownRenderOptions();
   if (imagePolicy === "alt-text") {
     return (
@@ -1479,6 +1492,9 @@ function MarkdownImage({
         [Image: {typeof alt === "string" && alt.length > 0 ? alt : "image"}]
       </span>
     );
+  }
+  if (node !== undefined && localVideoNodes.has(node)) {
+    return <MarkdownVideo src={src} aria-label={alt} />;
   }
   const sourceOffset = pieceOffset ?? node?.position?.start.offset;
   return (
@@ -1733,23 +1749,28 @@ function MarkdownPreviewComponent({
       }),
     [hasThreadMentions, hasPromptMentions, hasMessageDirectives],
   );
-  const { localImageSources, resolvedUrlTransform } = useMemo(() => {
-    const sources = new Set<string>();
-    return {
-      localImageSources: sources,
-      resolvedUrlTransform: buildLocalAwareUrlTransform({
-        fallbackUrlTransform: urlTransform,
-        localFileRouting,
-        localImageRouting,
+  const { localImageSources, localVideoNodes, resolvedUrlTransform } =
+    useMemo(() => {
+      const sources = new Set<string>();
+      const videoNodes = new WeakSet<MarkdownMediaNode>();
+      return {
         localImageSources: sources,
-      }),
-    };
-  }, [localFileRouting, localImageRouting, urlTransform]);
+        localVideoNodes: videoNodes,
+        resolvedUrlTransform: buildLocalAwareUrlTransform({
+          fallbackUrlTransform: urlTransform,
+          localFileRouting,
+          localImageRouting,
+          localImageSources: sources,
+          localVideoNodes: videoNodes,
+        }),
+      };
+    }, [localFileRouting, localImageRouting, urlTransform]);
   const markdownRenderOptions = useMemo<MarkdownRenderOptions>(
     () => ({
       imagePolicy,
       linkRouting,
       localImageSources,
+      localVideoNodes,
       preferredTheme,
       rewriteLocalhostLinks,
       setExpandedImage,
@@ -1759,6 +1780,7 @@ function MarkdownPreviewComponent({
       imagePolicy,
       linkRouting,
       localImageSources,
+      localVideoNodes,
       preferredTheme,
       rewriteLocalhostLinks,
       threadMentions,

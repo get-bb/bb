@@ -150,7 +150,11 @@ describe("the result of reading a picture", () => {
       },
       { type: "image", data: "AAAA", mimeType: "image/jpeg" },
     ]);
-    expect(result.details).toEqual({ machine: "bee", path: PICTURE.path });
+    expect(result.details).toEqual({
+      machine: "bee",
+      path: PICTURE.path,
+      pictureNames: [PICTURE.path],
+    });
     expect(result.structuredOutput).toMatchObject({
       picture: {
         mimeType: "image/png",
@@ -288,6 +292,7 @@ describe("the pictures a script read", () => {
             label: `picture ${call.id}`,
             data: `DATA${call.id}`,
             mimeType: "image/png",
+            ...(call.id === 2 ? {} : { name: `/tmp/shot-${call.id}.png` }),
           },
         }),
       ]),
@@ -320,6 +325,11 @@ describe("the pictures a script read", () => {
     expect(result.output?.at(-1)).toEqual({
       type: "text",
       text: `\n2 more pictures read by the script are not shown: a script shows at most ${PICTURES_PER_MESSAGE}. Read them in another script.`,
+    });
+    expect(result.details).toMatchObject({
+      pictureNames: calls
+        .slice(0, PICTURES_PER_MESSAGE)
+        .map((call) => (call.id === 2 ? "" : `/tmp/shot-${call.id}.png`)),
     });
   });
 });

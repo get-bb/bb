@@ -285,6 +285,7 @@ function startServer(
       callTool: () => Promise.reject(new Error("not called here")),
       modelsChanged: () => {},
       readAttachment: () => Promise.reject(new Error("no attachments")),
+      writeAttachment: () => Promise.reject(new Error("no attachments")),
     },
     log,
     presenters: new Map(),

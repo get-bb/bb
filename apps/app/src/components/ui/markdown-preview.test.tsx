@@ -714,7 +714,7 @@ describe("MarkdownPreview", () => {
       <MarkdownPreview
         allowHtml
         content={
-          '<video controls poster="poster.png" title="Demo"><source src="clips/demo.mp4" type="video/mp4"></video>\n\n![image](still.mp4)\n\n[download](clips/demo.mp4)'
+          '<video controls poster="poster.png" title="Demo"><source src="clips/demo.mp4" type="video/mp4"></video>\n\n![image](still.png)\n\n[download](clips/demo.mp4)'
         }
         linkRouting={{
           localImage: {

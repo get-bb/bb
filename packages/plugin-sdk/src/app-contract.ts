@@ -4653,6 +4653,12 @@ export interface PluginTimelineRendererRow {
   kind: string;
   /** The tool name for a `"tool"` row; null for an extension row. */
   toolName: string | null;
+  /**
+   * The call id of a `"tool"` row; null for an extension or form row. For a
+   * call to one of this plugin's agent tools it equals the `callId` the
+   * tool's `execute` received.
+   */
+  callId: string | null;
   status: PluginTimelineRowStatus;
   startedAt: number;
   completedAt: number | null;
@@ -4686,7 +4692,8 @@ export interface PluginTimelineRendererProps {
  * Render the expanded body of the timeline rows this plugin owns: its own
  * extension item kinds (`"<pluginId>/<name>"`, where `<pluginId>` is this
  * plugin), and `"tool"` for the generic tool items of the providers this
- * plugin registered. Core kinds (message, command, fileChange, fileRead,
+ * plugin registered. A `"tool"` registration with `ownsTool` renders the
+ * rows of this plugin's own agent tools instead, in any provider's thread. Core kinds (message, command, fileChange, fileRead,
  * search, delegation, planSteps, …) always use the core renderers and are
  * customized through the bridge's presentation alone.
  *
@@ -4702,6 +4709,17 @@ export interface PluginTimelineRendererRegistration {
    * `"tool"` for the generic tool items of this plugin's providers.
    */
   kind: string;
+  /**
+   * Only with `kind: "tool"`. Makes this registration render the rows of
+   * the agent tools this plugin registered (`bb.agents.registerTool` or a
+   * tool source) in any provider's thread, rather than the tool rows of this
+   * plugin's providers. bb asks it with the tool's own name for each tool row
+   * that came from bb's tools, with the `"bb:"` server prefix some bridges
+   * add removed. Answer true only for this plugin's own tools: when two
+   * plugins claim a tool, the first by plugin id renders it. A claimed row
+   * takes precedence over the provider's `"tool"` renderer.
+   */
+  ownsTool?: (toolName: string) => boolean;
   component: ComponentType<PluginTimelineRendererProps>;
 }
 

@@ -7,7 +7,7 @@ import {
   resolveLoadedTimelineSurfaceKey,
   type LoadedTimelineState,
 } from "@bb/client-core";
-import { updateThread } from "@bb/db";
+import { getAppSettings, setAppSettings } from "@bb/db";
 import {
   defaultFeatureFlags,
   encodeClientTurnRequestIdNumber,
@@ -571,7 +571,7 @@ describe.each(["refetch", "push"] as const)(
       });
     });
 
-    it("recovers a scrolled-back view whose cursor went stale on rename", async () => {
+    it("recovers a scrolled-back view after diagnostic visibility changes", async () => {
       await withTestHarness(SMALL_WINDOW, async (harness) => {
         const script = createThreadScript(harness);
         for (let turn = 1; turn <= 6; turn += 1) script.finishedTurn(turn);
@@ -579,8 +579,10 @@ describe.each(["refetch", "push"] as const)(
         await scrollBack(harness, client, script.threadId, 1);
         expect(client.loaded.olderCursor).not.toBeNull();
 
-        updateThread(harness.db, harness.hub, script.threadId, {
-          title: "Renamed while scrolled back",
+        const settings = getAppSettings(harness.db);
+        setAppSettings(harness.db, {
+          ...settings,
+          showDiagnosticEvents: !settings.showDiagnosticEvents,
         });
         script.startTurn(7);
         await loadOlder(harness, client, script.threadId);

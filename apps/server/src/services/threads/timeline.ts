@@ -186,8 +186,6 @@ export function resolveThreadTimelineSurface(
     options.deferContent ?? false,
     options.maxInlineOutputChars,
     options.providerDisplayName ?? null,
-    threadName,
-    workspaceRoot,
     options.completedTurnDisplay,
     options.summarizeShellCommands,
   ]);
@@ -195,6 +193,8 @@ export function resolveThreadTimelineSurface(
     cursorKey,
     cacheKey: JSON.stringify([
       cursorKey,
+      threadName,
+      workspaceRoot,
       options.planCommand ?? null,
       options.compactionOfferEnabled,
       options.extensionStateKinds ?? [],
@@ -2514,8 +2514,6 @@ function buildTimelineTurnSummaryDetailsPage(
       options.sourceSeqEnd,
       options.includeDiagnosticOperations,
       options.providerDisplayName ?? null,
-      thread.title ?? thread.titleFallback ?? "",
-      resolveThreadWorkspaceRoot(db, thread),
       options.completedTurnDisplay,
       options.summarizeShellCommands,
     ]),
@@ -2534,6 +2532,8 @@ function buildTimelineTurnSummaryDetailsPage(
     revision: JSON.stringify([
       timelineSnapshotKey(snapshot),
       getThreadEventRewriteGeneration(thread.id),
+      thread.title ?? thread.titleFallback ?? "",
+      resolveThreadWorkspaceRoot(db, thread),
     ]),
     slot: JSON.stringify([thread.id, snapshot.surface]),
     threadId: thread.id,

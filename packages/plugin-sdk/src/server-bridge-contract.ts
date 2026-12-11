@@ -146,6 +146,24 @@ export interface PluginServerBridgeAttachment {
   bytes: Uint8Array;
 }
 
+/** A file the agent read or made, to keep with a thread so that the person
+ * can see it: a picture a tool showed the model, say. */
+export interface PluginServerBridgeAttachmentWriteRequest {
+  threadId: string;
+  /** The name to keep it under; only its last part is used, made safe for
+   * any file system. */
+  name: string;
+  mimeType: string | null;
+  bytes: Uint8Array;
+}
+
+export interface PluginServerBridgeWrittenAttachment {
+  /** Where core keeps it, among the attachments of the thread's project: the
+   * `path` an `imageView` item names to show it. The same bytes under the
+   * same name give the same path, so writing again is safe. */
+  path: string;
+}
+
 /**
  * What core hands a server-placed bridge. The directions a host bridge writes
  * to stdout arrive here as function calls.
@@ -174,6 +192,13 @@ export interface PluginServerBridgeHost {
   readAttachment(
     request: PluginServerBridgeAttachmentRequest,
   ): Promise<PluginServerBridgeAttachment>;
+  /** Keep a file with the thread, where core keeps the files attached to its
+   * messages, for as long as the thread is kept. A server bridge has no
+   * machine to put a picture on, so this is how an `imageView` item of
+   * its can show one. Rejects for a file over the attachment size limit. */
+  writeAttachment(
+    request: PluginServerBridgeAttachmentWriteRequest,
+  ): Promise<PluginServerBridgeWrittenAttachment>;
 }
 
 /**

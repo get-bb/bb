@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
-import { addressLabel, nameFromAddress } from "./src/settings-text.js";
+import {
+  addressLabel,
+  nameFromAddress,
+  signInCallbackOrigin,
+} from "./src/settings-text.js";
 
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 globalThis.ResizeObserver ??= class {
@@ -15,7 +19,10 @@ globalThis.ResizeObserver ??= class {
 
 const app = await loadPluginApp(() => import("./app"));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const linear = {
   id: "mcpc_linear",
@@ -379,6 +386,82 @@ describe("Settings: connections", () => {
     );
   });
 
+  it("says a local command's machine is offline, and shows the real state once it is back", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const local = {
+        ...linear,
+        id: "mcpc_local",
+        slug: "local",
+        name: "Local tools",
+        transport: "stdio" as const,
+        url: "",
+        command: {
+          hostId: "host_bee",
+          command: "node",
+          args: ["server.mjs"],
+          cwd: null,
+          env: [],
+        },
+        headerNames: [],
+        launch: {
+          digest: "d".repeat(64),
+          approved: true,
+          approvedBy: "user:settings",
+          approvedAt: 1,
+          missingValues: [],
+          running: 1,
+          startedAt: 1,
+          lastExit: null,
+          retryAt: null,
+        },
+      };
+      let status: "connected" | "disconnected" = "disconnected";
+      let lists = 0;
+      let asked = 0;
+      const slot = renderSlot(
+        section(),
+        {},
+        {
+          rpc: {
+            "connections.list": () => {
+              lists += 1;
+              return { connections: [local], projects: [] };
+            },
+            "imports.machines": () => {
+              asked += 1;
+              return {
+                machines: [{ id: "host_bee", name: "bee", status }],
+                defaultId: "host_bee",
+              };
+            },
+          },
+        },
+      );
+      await slot.findByText("Machine offline");
+      expect(slot.queryByText("Running")).toBeNull();
+      fireEvent.click(slot.getByRole("button", { name: "Open Local tools" }));
+      await slot.findByText(
+        "bee is offline. bb starts the command when the machine is back.",
+      );
+      const listedBefore = lists;
+      const askedBefore = asked;
+
+      status = "connected";
+      vi.advanceTimersByTime(15_000);
+      await slot.findByText("Running");
+      expect(slot.queryByText("Machine offline")).toBeNull();
+      expect(asked).toBeGreaterThan(askedBefore);
+      await waitFor(() => expect(lists).toBeGreaterThan(listedBefore));
+
+      const settled = asked;
+      vi.advanceTimersByTime(60_000);
+      expect(asked).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("adds a server with a sealed header and opens its page", async () => {
     const added: unknown[] = [];
     const slot = renderSlot(
@@ -727,6 +810,145 @@ describe("Settings: signing in", () => {
         { callbackUrl: "http://127.0.0.1:4000/cb?code=c&state=s" },
       ]),
     );
+  });
+
+  it("omits origin and opens the paste form when bb is opened over plain http on another host", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    const startedInputs: unknown[] = [];
+    const pasted: unknown[] = [];
+    let failOnce = true;
+    const { slot } = signInWorld({
+      "connections.signIn": (input) => {
+        startedInputs.push(input);
+        return {
+          status: "open",
+          authorizationUrl: AUTHORIZE,
+          expiresAt: 2_000_000_000_000,
+        };
+      },
+      "connections.finishSignIn": (input) => {
+        pasted.push(input);
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("This sign-in link is not valid any more.");
+        }
+        return { connection: notes.id };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText(
+      "Finish signing in in the tab that opened, then paste the address it ends on below.",
+    );
+    expect(startedInputs).toEqual([{ connection: "mcpc_notes" }]);
+
+    const input = slot.getByLabelText("Paste the address the browser ended on");
+    fireEvent.change(input, { target: { value: "not-a-url" } });
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "starting with http",
+    );
+    expect(pasted).toEqual([]);
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=wrong" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "not valid any more",
+    );
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=s" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await waitFor(() =>
+      expect(pasted).toEqual([
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=wrong" },
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=s" },
+      ]),
+    );
+  });
+
+  it("returns to idle when a pasted callback triggers a terminal realtime failure before the RPC rejects", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    let rejectFinish!: (error: Error) => void;
+    const { slot } = signInWorld({
+      "connections.signIn": () => ({
+        status: "open",
+        authorizationUrl: AUTHORIZE,
+        expiresAt: 2_000_000_000_000,
+      }),
+      "connections.finishSignIn": () =>
+        new Promise((_resolve, reject) => {
+          rejectFinish = reject;
+        }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    const input = await slot.findByLabelText(
+      "Paste the address the browser ended on",
+    );
+    fireEvent.change(input, {
+      target: {
+        value: "http://127.0.0.1:38886/cb?error=access_denied&state=s",
+      },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+
+    await slot.emitRealtime("sign-in", {
+      connectionId: notes.id,
+      outcome: "failed",
+      message: "Notes refused the sign-in. Start the sign-in again from bb.",
+    });
+    rejectFinish(
+      new Error("Notes refused the sign-in. Start the sign-in again from bb."),
+    );
+
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(slot.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "Notes refused the sign-in",
+    );
+  });
+
+  it("picks only https and loopback origins as browser callback origins", () => {
+    expect(signInCallbackOrigin("https://bb.example")).toBe(
+      "https://bb.example",
+    );
+    expect(signInCallbackOrigin("http://127.0.0.1:38886")).toBe(
+      "http://127.0.0.1:38886",
+    );
+    expect(signInCallbackOrigin("http://localhost:5173")).toBe(
+      "http://localhost:5173",
+    );
+    expect(signInCallbackOrigin("http://bb.localhost:38886")).toBe(
+      "http://bb.localhost:38886",
+    );
+    expect(signInCallbackOrigin("http://[::1]:38886")).toBe(
+      "http://[::1]:38886",
+    );
+    for (const origin of [
+      "http://10.0.0.11:38886",
+      "http://bb.lan:4000",
+      "capacitor://localhost",
+      "file://",
+      "null",
+    ]) {
+      expect(signInCallbackOrigin(origin)).toBeUndefined();
+    }
   });
 
   it("offers to sign in again when a tool needs more access", async () => {
@@ -1798,5 +2020,238 @@ describe.each([
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(off.queryByRole("region")).toBeNull();
     expect(off.rpcCalls).toEqual([]);
+  });
+});
+
+const cardPreview = {
+  name: "app.linear/mcp",
+  title: "Linear",
+  version: "2.0.0",
+  description: "Issues, projects and cycles.",
+  icon: null,
+  website: "https://linear.app/",
+  repository: null,
+  keyHeaders: ["Authorization"],
+  remotes: [],
+  cardUrl: "https://mcp.linear.app/mcp/server-card",
+  publishedBy: "cards.linear.app",
+  source: "address" as const,
+};
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function approvalSlot(payload: unknown, preview: (input: unknown) => unknown) {
+  const registration = app.pendingInteractions.find(
+    (candidate) => candidate.id === "approval",
+  );
+  if (registration === undefined) throw new Error("no approval renderer");
+  return renderSlot(
+    registration,
+    {
+      interaction: {
+        id: "pint_card",
+        threadId: "thr_test",
+        title: "card",
+        payload: payload as never,
+        createdAt: 0,
+        expiresAt: null,
+      },
+      submit: async () => undefined,
+      cancel: async () => undefined,
+    },
+    { rpc: { "connections.preview": preview as never } },
+  );
+}
+
+describe("Server Cards", () => {
+  it("Settings shows the server's own card under the address once the field is left", async () => {
+    const asked: unknown[] = [];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": (input) => {
+            asked.push(input);
+            return { preview: cardPreview, skipped: null };
+          },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.blur(field);
+    const card = await slot.findByRole("region", { name: "Server card" });
+    expect(card.textContent).toContain(
+      "From the server's own card — bb has not checked it.",
+    );
+    expect(card.textContent).toContain("Published by cards.linear.app.");
+    expect(card.textContent).toContain("Asks for a key in Authorization");
+    expect(card.textContent).toContain("Website: linear.app");
+    await pause(700);
+    expect(asked).toEqual([
+      { url: "https://mcp.linear.app/mcp", reach: "person" },
+    ]);
+  });
+
+  it("Settings reads after a pause in typing, never while the address is invalid, and shows nothing without a card", async () => {
+    const asked: unknown[] = [];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": (input) => {
+            asked.push(input);
+            return { preview: null, skipped: null };
+          },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, { target: { value: "mcp.example.com" } });
+    fireEvent.blur(field);
+    await pause(700);
+    expect(asked).toEqual([]);
+    fireEvent.change(field, {
+      target: { value: "https://mcp.example.com/mcp" },
+    });
+    await pause(300);
+    expect(asked).toEqual([]);
+    await waitFor(() =>
+      expect(asked).toEqual([
+        { url: "https://mcp.example.com/mcp", reach: "person" },
+      ]),
+    );
+    expect(slot.queryByRole("region", { name: "Server card" })).toBeNull();
+  });
+
+  it("Settings drops a card that arrives after the address changed", async () => {
+    let answerFirst: (value: unknown) => void = () => undefined;
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": (input) =>
+            JSON.stringify(input).includes("slow.example")
+              ? new Promise((resolve) => {
+                  answerFirst = resolve;
+                })
+              : {
+                  preview: { ...cardPreview, title: "Second" },
+                  skipped: null,
+                },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, { target: { value: "https://slow.example/mcp" } });
+    fireEvent.blur(field);
+    fireEvent.change(field, { target: { value: "https://fast.example/mcp" } });
+    fireEvent.blur(field);
+    await slot.findByText("Second");
+    answerFirst({ preview: { ...cardPreview, title: "First" }, skipped: null });
+    await pause(50);
+    expect(slot.queryByText("First")).toBeNull();
+    slot.getByText("Second");
+  });
+
+  it("Settings says when the server calls itself something else than its card", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": () => ({
+            preview: cardPreview,
+            skipped: null,
+          }),
+          "connections.add": () => ({ connection: linear, probe: reached }),
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.blur(field);
+    await slot.findByRole("region", { name: "Server card" });
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+    await slot.findByText(
+      "The server calls itself linear-mcp; its card said Linear.",
+    );
+  });
+
+  it("an agent's add card reads the server's card only when the person asks", async () => {
+    const asked: unknown[] = [];
+    const slot = approvalSlot(
+      { ...addCard, cardAddress: "https://mcp.stripe.com/mcp" },
+      (input) => {
+        asked.push(input);
+        return { preview: cardPreview, skipped: null };
+      },
+    );
+    slot.getByText(
+      "bb asks mcp.stripe.com for it. Nothing is sent until you press it.",
+    );
+    await pause(700);
+    expect(asked).toEqual([]);
+    fireEvent.click(
+      slot.getByRole("button", { name: "Show the server's card" }),
+    );
+    const card = await slot.findByRole("region", { name: "Server card" });
+    expect(card.textContent).toContain(
+      "From the server's own card — bb has not checked it.",
+    );
+    expect(asked).toEqual([
+      { url: "https://mcp.stripe.com/mcp", reach: "agent" },
+    ]);
+  });
+
+  it("an agent's add card says why it shows no card", async () => {
+    const slot = approvalSlot(
+      { ...addCard, cardAddress: "http://10.0.0.5/mcp" },
+      () => ({ preview: null, skipped: "not_public" }),
+    );
+    fireEvent.click(
+      slot.getByRole("button", { name: "Show the server's card" }),
+    );
+    await slot.findByText(
+      "bb reads the card for an agent's proposal only from a public address, and this one is not public.",
+    );
+    cleanup();
+    const none = approvalSlot(
+      { ...addCard, cardAddress: "https://mcp.stripe.com/mcp" },
+      () => ({ preview: null, skipped: null }),
+    );
+    fireEvent.click(
+      none.getByRole("button", { name: "Show the server's card" }),
+    );
+    await none.findByText("bb could not find a card for this server.");
+    cleanup();
+    const other = interactionSlot("approval", addCard);
+    expect(
+      other.queryByRole("button", { name: "Show the server's card" }),
+    ).toBeNull();
   });
 });

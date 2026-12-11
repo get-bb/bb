@@ -35,6 +35,7 @@ import { createDeltaAssembler } from "@bb/provider-bridge-protocol/assembler";
 import type {
   experimental_PluginServerBridge as PluginServerBridge,
   experimental_PluginServerBridgeAttachmentRequest as PluginServerBridgeAttachmentRequest,
+  experimental_PluginServerBridgeAttachmentWriteRequest as PluginServerBridgeAttachmentWriteRequest,
   experimental_PluginServerBridgeFactory as PluginServerBridgeFactory,
   experimental_PluginServerBridgeInteractionRequest as PluginServerBridgeInteractionRequest,
   experimental_PluginServerBridgeToolCallRequest as PluginServerBridgeToolCallRequest,
@@ -42,7 +43,10 @@ import type {
 import { z } from "zod";
 import { ingestThreadEvents } from "../../internal/events.js";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
-import { readAttachmentRange } from "../projects/attachments.js";
+import {
+  readAttachmentRange,
+  storeThreadAttachment,
+} from "../projects/attachments.js";
 import { listOpenThreadBackgroundTasks } from "../threads/background-task-reconciliation.js";
 import {
   runThreadPluginToolCall,
@@ -436,13 +440,31 @@ export function createServerBridgeRuntime(
     }
   }
 
-  async function readAttachment(request: PluginServerBridgeAttachmentRequest) {
-    const thread = getThread(deps.db, request.threadId);
+  function ownThread(threadId: string) {
+    const thread = getThread(deps.db, threadId);
     if (thread === null || thread.providerId !== providerId) {
       throw new Error(
-        `Thread ${request.threadId} is not a thread of provider "${providerId}"`,
+        `Thread ${threadId} is not a thread of provider "${providerId}"`,
       );
     }
+    return thread;
+  }
+
+  async function writeAttachment(
+    request: PluginServerBridgeAttachmentWriteRequest,
+  ) {
+    const thread = ownThread(request.threadId);
+    return storeThreadAttachment(deps.db, deps.config.dataDir, {
+      projectId: thread.projectId,
+      threadId: thread.id,
+      name: request.name,
+      mimeType: request.mimeType,
+      bytes: request.bytes,
+    });
+  }
+
+  async function readAttachment(request: PluginServerBridgeAttachmentRequest) {
+    const thread = ownThread(request.threadId);
     return readAttachmentRange(
       deps.db,
       deps.config.dataDir,
@@ -476,6 +498,7 @@ export function createServerBridgeRuntime(
     requestInteraction,
     callTool,
     readAttachment,
+    writeAttachment,
     modelsChanged(): void {
       if (!disposed) {
         deps.hub.notifySystem(["provider-registrations-changed"]);

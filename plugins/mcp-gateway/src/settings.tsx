@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   experimental_Icon as Icon,
@@ -31,12 +31,23 @@ import {
 } from "./access-text.js";
 import type { Audience, AudiencePlan, ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
-import { AddCommand, CommandRows, launchStatus } from "./command-settings.js";
+import {
+  AddCommand,
+  CommandRows,
+  MachinesContext,
+  launchStatus,
+  useMachineStatus,
+} from "./command-settings.js";
 import { commandLine } from "./stdio/spec.js";
 import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
 import type { rpcContract } from "./server.js";
+import {
+  ServerCardPreview,
+  cardNameWarning,
+  useServerCardPreview,
+} from "./server-card-view.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
@@ -97,8 +108,11 @@ function Status({
   id?: string;
   connection?: Connection;
 }) {
+  const machines = useContext(MachinesContext);
   const launch =
-    connection?.launch == null ? null : launchStatus(connection, probe);
+    connection?.launch == null
+      ? null
+      : launchStatus(connection, probe, machines);
   const [tone, text] =
     launch !== null
       ? ([launch.tone, launch.text] as const)
@@ -172,6 +186,7 @@ function AddConnection({
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const card = useServerCardPreview(url);
 
   const submit = async (): Promise<void> => {
     setBusy(true);
@@ -189,14 +204,18 @@ function AddConnection({
           : {}),
         ...(plan.update === null ? {} : plan.update),
       });
-      let warning: string | null = null;
+      let warning: string | null = added.probe.ok
+        ? cardNameWarning(added.probe.serverName, card.preview)
+        : null;
       let connection = added.connection;
       try {
         connection =
           (await applyOverrides(rpc, connection.id, plan.overrides)) ??
           connection;
       } catch (overrideError) {
-        warning = errorMessage(overrideError);
+        warning = [errorMessage(overrideError), warning]
+          .filter((part) => part !== null)
+          .join(" ");
       }
       onAdded(connection, added.probe, warning);
     } catch (addError) {
@@ -227,10 +246,14 @@ function AddConnection({
           value={url}
           disabled={busy}
           onChange={(event) => setUrl(event.target.value)}
+          onBlur={card.settle}
         />
         <p className="text-xs text-muted-foreground">
           bb checks the address when you add it.
         </p>
+        {card.preview === null ? null : (
+          <ServerCardPreview preview={card.preview} />
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="mcp-connection-name">Name</Label>
@@ -480,6 +503,7 @@ function ConnectionPage({
   onSignInChanged(): void;
 }) {
   const rpc = useRpc<Contract>();
+  const machines = useContext(MachinesContext);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(warning);
   const [confirming, setConfirming] = useState(false);
@@ -609,7 +633,7 @@ function ConnectionPage({
                 />
                 <p className="mt-0.5 break-words text-xs text-muted-foreground">
                   {connection.launch !== null
-                    ? launchStatus(connection, probe).detail
+                    ? launchStatus(connection, probe, machines).detail
                     : connection.importedFrom !== null && probe === undefined
                       ? "Use Test to check this server."
                       : probeDetail(probe)}
@@ -936,6 +960,12 @@ export function ConnectionsSettings() {
   }, [load]);
 
   useRealtime("access", () => void refresh());
+  const machines = useMachineStatus(
+    (connections ?? []).flatMap((connection) =>
+      connection.command === null ? [] : [connection.command.hostId],
+    ),
+    () => void refresh(),
+  );
 
   if (view.kind === "add") {
     const leave = (): void =>
@@ -1043,111 +1073,115 @@ export function ConnectionsSettings() {
       : undefined;
   if (open !== undefined) {
     return (
-      <ConnectionPage
-        key={open.id}
-        connection={open}
-        probe={probes[open.id]}
-        projects={projects}
-        warning={warning}
-        onBack={() => {
-          setWarning(null);
-          setView({ kind: "list" });
-        }}
-        onTest={() => test(open)}
-        onSignInChanged={load}
-        onChanged={(changed) => {
-          setConnections(
-            (current) =>
-              current?.map((connection) =>
-                connection.id === changed.id ? changed : connection,
-              ) ?? null,
-          );
-        }}
-        onRemoved={() => {
-          setConnections(
-            (current) =>
-              current?.filter((connection) => connection.id !== open.id) ??
-              null,
-          );
-          setView({ kind: "list" });
-        }}
-      />
+      <MachinesContext.Provider value={machines}>
+        <ConnectionPage
+          key={open.id}
+          connection={open}
+          probe={probes[open.id]}
+          projects={projects}
+          warning={warning}
+          onBack={() => {
+            setWarning(null);
+            setView({ kind: "list" });
+          }}
+          onTest={() => test(open)}
+          onSignInChanged={load}
+          onChanged={(changed) => {
+            setConnections(
+              (current) =>
+                current?.map((connection) =>
+                  connection.id === changed.id ? changed : connection,
+                ) ?? null,
+            );
+          }}
+          onRemoved={() => {
+            setConnections(
+              (current) =>
+                current?.filter((connection) => connection.id !== open.id) ??
+                null,
+            );
+            setView({ kind: "list" });
+          }}
+        />
+      </MachinesContext.Provider>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {notice && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {notice}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setNotice("");
-            setView({ kind: "projects", projectId: null });
-          }}
-        >
-          By project
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setNotice("");
-            setView({ kind: "add", tab: "import", homeProjectId: null });
-          }}
-        >
-          Import
-        </Button>
-        <Button
-          type="button"
-          onClick={() => {
-            setNotice("");
-            setView({ kind: "add", tab: "remote", homeProjectId: null });
-          }}
-        >
-          <Icon name="Plus" className="size-4" />
-          Add connection
-        </Button>
-      </div>
-      {connections === null || connections.length === 0 ? (
-        <SettingsList label="Connections">
-          <SettingsListMessage>
-            {connections === null
-              ? (error ?? "Loading the connections…")
-              : "No connections yet. Add an MCP server and every agent in bb can use its tools."}
-          </SettingsListMessage>
-        </SettingsList>
-      ) : (
-        <div className="@container/connections overflow-hidden rounded-lg border border-border bg-card">
-          <div
-            aria-hidden
-            className={`hidden ${ROW_COLUMNS} border-b border-border px-4 py-2 text-xs text-muted-foreground @min-[34rem]/connections:grid`}
+    <MachinesContext.Provider value={machines}>
+      <div className="flex flex-col gap-3">
+        {notice && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setNotice("");
+              setView({ kind: "projects", projectId: null });
+            }}
           >
-            <span className="col-span-2">Connection</span>
-            <span>Status</span>
-            <span>Available in</span>
-            <span />
-          </div>
-          <ul aria-label="Connections" className="divide-y divide-border">
-            {connections.map((connection) => (
-              <ConnectionRow
-                key={connection.id}
-                connection={connection}
-                probe={probes[connection.id]}
-                projects={projects}
-                onOpen={() =>
-                  setView({ kind: "connection", id: connection.id })
-                }
-              />
-            ))}
-          </ul>
+            By project
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setNotice("");
+              setView({ kind: "add", tab: "import", homeProjectId: null });
+            }}
+          >
+            Import
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setNotice("");
+              setView({ kind: "add", tab: "remote", homeProjectId: null });
+            }}
+          >
+            <Icon name="Plus" className="size-4" />
+            Add connection
+          </Button>
         </div>
-      )}
-    </div>
+        {connections === null || connections.length === 0 ? (
+          <SettingsList label="Connections">
+            <SettingsListMessage>
+              {connections === null
+                ? (error ?? "Loading the connections…")
+                : "No connections yet. Add an MCP server and every agent in bb can use its tools."}
+            </SettingsListMessage>
+          </SettingsList>
+        ) : (
+          <div className="@container/connections overflow-hidden rounded-lg border border-border bg-card">
+            <div
+              aria-hidden
+              className={`hidden ${ROW_COLUMNS} border-b border-border px-4 py-2 text-xs text-muted-foreground @min-[34rem]/connections:grid`}
+            >
+              <span className="col-span-2">Connection</span>
+              <span>Status</span>
+              <span>Available in</span>
+              <span />
+            </div>
+            <ul aria-label="Connections" className="divide-y divide-border">
+              {connections.map((connection) => (
+                <ConnectionRow
+                  key={connection.id}
+                  connection={connection}
+                  probe={probes[connection.id]}
+                  projects={projects}
+                  onOpen={() =>
+                    setView({ kind: "connection", id: connection.id })
+                  }
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </MachinesContext.Provider>
   );
 }

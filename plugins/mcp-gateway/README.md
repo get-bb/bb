@@ -48,6 +48,7 @@ The plugin registers nothing unless the `mcpGateway` experiment is on. The exper
 | `src/oauth/`                                       | Signing in to a server with OAuth. See "Signing in" below.                                                                                                                                                                          |
 | `host.ts`, `src/stdio/`                            | Local commands: the host entry that runs them on a machine, the launch approval and the transport over it. See "Local commands" below.                                                                                              |
 | `src/command-settings.tsx`                         | The Local command tab of the add form, and a local command's rows on its page: the command, approval, environment values and output.                                                                                                |
+| `src/server-card.ts`, `src/server-card-view.tsx`   | Server Cards: reading a server's card and a domain's AI Catalog, and the preview in the add form and an agent's add card. See "Server Cards" below.                                                                                 |
 | `src/testing/`                                     | An in-memory MCP server, a fake authorization server, rigs that put the gateway in front of them, and the driver for the conformance suite's client leg.                                                                            |
 | `scripts/secret-scan.ts`                           | Looks for known test secrets in a data directory, logs, transcripts and agents' config after an end-to-end run (see Tests).                                                                                                         |
 
@@ -321,7 +322,7 @@ While a launch card is open in a thread, another request there for the same conn
 
 The launch card has the same known limit as every card (see "Who answers a card: what bb cannot tell").
 
-A restricted machine (its most permissive mode is not "full") refuses to run commands, as an offline or unknown machine does. bb never installs anything: a package runner (`npx`, `bunx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`) gets a warning on the card, a stronger one when the version is not pinned, because the approval covers the command, not the code it downloads. The probe after an approval starts the process, initializes and lists tools, and calls none.
+A restricted machine (its most permissive mode is not "full") refuses to run commands, as an offline or unknown machine does. Settings shows a local command whose machine is offline as "Machine offline" ("<machine> is offline. bb starts the command when the machine is back."), not "Not running". While one is offline the page asks for the machine list every 15 seconds, and when the machine is back it reloads the connections and shows the real state; with every machine online it asks once. bb never installs anything: a package runner (`npx`, `bunx`, `uvx`, `pipx`, `pnpm dlx`, `yarn dlx`) gets a warning on the card, a stronger one when the version is not pinned, because the approval covers the command, not the code it downloads. The probe after an approval starts the process, initializes and lists tools, and calls none.
 
 ### Environment values
 
@@ -392,7 +393,7 @@ The client document is served by the plugin at `…/http/oauth/client.json` with
 
 The page it answers with is static HTML with no script, `Content-Security-Policy: default-src 'none'`, `no-store` and `no-referrer`. It shows the connection's name and bb's own sentences, never a value from the query. The Settings page learns the outcome from a realtime event on the `sign-in` channel.
 
-The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine.
+The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine. When the browser opens bb over plain http on another address (such as a LAN or VPN IP), Settings and the sign-in card omit `origin` so bb falls back to its https address or loopback (`loopbackBaseUrl`) and open the paste-callback field right away.
 
 ### What a sign-in or a connection may make bb fetch
 
@@ -418,6 +419,19 @@ When a tool call from a thread fails with `NeedsSignInError` (the connection has
 ### Not done
 
 Choosing among several authorization servers (the SDK takes the first), and client credentials and the other authorization extensions (DPoP, enterprise-managed, workload identity).
+
+## Server Cards
+
+A [Server Card](https://github.com/modelcontextprotocol/ext-server-card) is a JSON document a remote server publishes about itself, at `<address>/server-card` (`application/mcp-server-card+json`). The extension is in beta and its schema can still change, so all of it lives in `src/server-card.ts` and parsing is lenient about fields bb does not use. bb shows a card as a preview while a connection is added; nothing in it is applied.
+
+- **When bb reads one.** In Settings' add form, when the address field is left or after 600 ms without typing, and only for a valid http or https address. A newer address drops the answer for an older one. On an agent's add card, only when the person presses "Show the server's card", and then only from a public address: the address is the agent's, so bb does not let it choose a request before the person acts, nor reach this machine or the local network through it.
+- **How.** On the server, through `guard.ts` (pinned DNS, no link-local or metadata addresses, a public address cannot lead to a private one, https for public addresses), with `publicOnly` for an agent's card. No cookies, no `Authorization` and never the connection's headers. The card address is the typed address without its query or fragment. Up to 3 redirects in the same origin, 3 seconds in all, 64 KB for a card and 256 KB for a catalog, JSON only. An icon is read only from a public https address, PNG, JPEG or WebP by its bytes (never SVG), at most 100 KB, and handed to the page as a `data:` URL, so the browser never loads the server's address.
+- **What it shows.** Icon, title or name, version, description (cut at 200 characters), website and source links, and "Asks for a key in `<header>`" for a required secret header. It is labelled "From the server's own card — bb has not checked it", and "Published by <host>" when the card is on another host. If the server, once added, calls itself something else, the connection's page says so.
+- **What bb never takes from a card.** Sign-in still comes only from the server's own 401 and its metadata. bb ignores `extensionsInfo` and `_meta`, never fills in or sends a header value or default, never replaces the typed address with one from `remotes`, and leaves the protocol version to the era probe.
+- **Caching.** In memory, by reach and card address, so an agent's card never sees what was read under the person's rules. `max-age` is honoured up to an hour (5 minutes without one, nothing with `no-store`) and then revalidated with the ETag. "No card" is kept 10 minutes; a timeout or a cancelled read is not kept. 64 entries.
+- **AI Catalog.** `readCatalog` reads `/.well-known/ai-catalog.json` and up to 20 Server Card entries, by `url` (read under the same rules) or inline `data`. Nothing shows it yet; choosing a server from a domain is for registry browsing.
+
+No card is the usual case: a missing, slow, large or malformed card means no preview and one debug log line, and adding works as before.
 
 ## Not here yet
 
