@@ -8,11 +8,7 @@ import type {
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
-import {
-  getEnvironment,
-  getProject,
-  getProjectSourceOnPersistentHost,
-} from "@bb/db";
+import { getEnvironment, getProject } from "@bb/db";
 import { DEFAULT_ENVIRONMENT_PROVIDER_ID } from "../environments/environment-provider-ids.js";
 import { DEFAULT_SERVICE_TIER, PERSONAL_PROJECT_ID } from "@bb/domain";
 import type {

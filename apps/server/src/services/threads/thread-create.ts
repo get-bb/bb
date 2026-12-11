@@ -809,7 +809,7 @@ export async function createThreadFromRequest(
   if (isServerPlacedProvider(deps, providerId)) {
     return createServerPlacedThread(deps, {
       defaultModel: await resolveServerPlacedDefaultModel(deps, {
-        defaultModel: inheritedDefaultModel,
+        defaultModel: executionDefaults.defaultModel,
         providerId,
         requestedModel,
       }),
