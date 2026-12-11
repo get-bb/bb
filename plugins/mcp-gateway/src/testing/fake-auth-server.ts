@@ -48,6 +48,11 @@ export interface FakeAuthServerOptions {
   signingAlgorithms?: string[];
   approve?: "auto" | "page";
   fetchClientDocument?: typeof fetch;
+  idJag?: {
+    issuer: string;
+    publicKey: KeyObject;
+    advertise?: "profile" | "grant";
+  };
   now?: () => number;
 }
 
@@ -82,6 +87,7 @@ export interface FakeAuthServer {
   machineLogins: { clientId: string; method: MachineMethod; scope: string[] }[];
   refuseMachines(): void;
   acceptMachines(): void;
+  idJagLogins: { clientId: string; subject: string; scope: string[] }[];
 }
 
 interface Grant {
@@ -179,6 +185,8 @@ export function createFakeAuthServer(
     "private_key_jwt",
   ];
   const machineLogins: FakeAuthServer["machineLogins"] = [];
+  const idJagLogins: FakeAuthServer["idJagLogins"] = [];
+  const seenAssertions = new Set<string>();
   let machinesRefused = false;
   for (const machine of options.machines ?? []) {
     if (machine.clientSecret !== undefined) issued.add(machine.clientSecret);
@@ -277,6 +285,89 @@ export function createFakeAuthServer(
       clientId,
       scope,
       audience: params.resource,
+      expiresAt: now() + ttlMs,
+    });
+    return Response.json(
+      {
+        access_token: accessToken,
+        token_type: "Bearer",
+        expires_in: ttlMs / 1000,
+        scope: scope.join(" "),
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+
+  function idJagToken(
+    request: FakeAuthRequest,
+    client: FakeAuthClient,
+  ): Response {
+    const trust = options.idJag;
+    if (trust === undefined)
+      return oauthError(400, "unsupported_grant_type", "no ID-JAG here");
+    const assertion = request.params.assertion ?? "";
+    const [header, payload, signature] = assertion.split(".");
+    if (
+      header === undefined ||
+      payload === undefined ||
+      signature === undefined
+    )
+      return oauthError(400, "invalid_grant", "not a JWT");
+    const head = z
+      .object({ alg: z.literal("ES256"), typ: z.literal("oauth-id-jag+jwt") })
+      .safeParse(JSON.parse(Buffer.from(header, "base64url").toString("utf8")));
+    const claims = z
+      .object({
+        iss: z.string(),
+        sub: z.string(),
+        aud: z.union([z.string(), z.array(z.string())]),
+        resource: z.string().optional(),
+        client_id: z.string(),
+        exp: z.number(),
+        jti: z.string(),
+        scope: z.string().optional(),
+      })
+      .safeParse(
+        JSON.parse(Buffer.from(payload, "base64url").toString("utf8")),
+      );
+    if (!head.success || !claims.success)
+      return oauthError(400, "invalid_grant", "not an ID-JAG");
+    const valid = verify(
+      "sha256",
+      Buffer.from(`${header}.${payload}`),
+      { key: trust.publicKey, dsaEncoding: "ieee-p1363" },
+      Buffer.from(signature, "base64url"),
+    );
+    const found = claims.data;
+    if (
+      !valid ||
+      found.iss !== trust.issuer ||
+      ![found.aud].flat().includes(issuer) ||
+      found.exp * 1000 <= now() ||
+      seenAssertions.has(found.jti)
+    )
+      return oauthError(400, "invalid_grant", "the ID-JAG is not valid here");
+    if (found.client_id !== client.clientId)
+      return oauthError(
+        400,
+        "invalid_grant",
+        "the ID-JAG is for another client",
+      );
+    if (found.resource !== undefined && found.resource !== options.resource)
+      return oauthError(
+        400,
+        "invalid_target",
+        "the ID-JAG is for another resource",
+      );
+    seenAssertions.add(found.jti);
+    const scope = (found.scope ?? "").split(" ").filter(Boolean);
+    idJagLogins.push({ clientId: client.clientId, subject: found.sub, scope });
+    const accessToken = secret("at");
+    issued.add(accessToken);
+    accessTokens.set(accessToken, {
+      clientId: client.clientId,
+      scope,
+      audience: found.resource ?? options.resource,
       expiresAt: now() + ttlMs,
     });
     return Response.json(
@@ -464,6 +555,8 @@ export function createFakeAuthServer(
       );
     }
     const { params } = request;
+    if (params.grant_type === "urn:ietf:params:oauth:grant-type:jwt-bearer")
+      return idJagToken(request, client);
     if (params.grant_type === "authorization_code") {
       const grant = codes.get(params.code ?? "");
       codes.delete(params.code ?? "");
@@ -626,6 +719,7 @@ export function createFakeAuthServer(
       movedTokenEndpoint = url;
     },
     machineLogins,
+    idJagLogins,
     refuseMachines() {
       machinesRefused = true;
     },
@@ -667,7 +761,18 @@ export function createFakeAuthServer(
             "authorization_code",
             "refresh_token",
             ...(machines.size > 0 ? ["client_credentials"] : []),
+            ...(options.idJag !== undefined &&
+            options.idJag.advertise !== "profile"
+              ? ["urn:ietf:params:oauth:grant-type:jwt-bearer"]
+              : []),
           ],
+          ...(options.idJag !== undefined && options.idJag.advertise !== "grant"
+            ? {
+                authorization_grant_profiles_supported: [
+                  "urn:ietf:params:oauth:grant-profile:id-jag",
+                ],
+              }
+            : {}),
           token_endpoint_auth_methods_supported:
             machines.size > 0
               ? machineMethods
