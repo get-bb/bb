@@ -32,8 +32,8 @@ import { waitingLine } from "./tool-review.js";
 import { changeDiff, diffText, hasChanges } from "./line-diff.js";
 import { exposedUri } from "./engine/names.js";
 import type { SkillLoader } from "./skill-loader.js";
-import { TOKEN_HEADER } from "./tokens.js";
-import type { SessionTokens } from "./tokens.js";
+import { CLI_TOKEN_TTL_MAX_MS, TOKEN_HEADER } from "./tokens.js";
+import type { CliToken, SessionTokens } from "./tokens.js";
 import { onInThreads } from "./access-text.js";
 import type { ThreadOn } from "./thread-reach.js";
 
@@ -169,7 +169,29 @@ function homeOf(value: string): string | null {
 }
 
 const TOKEN_TTL_DEFAULT_MS = 60 * 60_000;
-const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
+
+const at = (time: number | null): string | null =>
+  time === null ? null : new Date(time).toISOString();
+
+function tokenScope(token: CliToken): string {
+  if (token.threadId !== null) return `thread ${token.threadId}`;
+  if (token.projectId !== null) return `project ${token.projectId}`;
+  return "global connections";
+}
+
+function describeToken(token: CliToken): string {
+  return [
+    token.id,
+    token.name ?? "CLI",
+    tokenScope(token),
+    `created ${at(token.createdAt)}`,
+    `expires ${at(token.expiresAt)}`,
+    token.lastUsedAt === null
+      ? "never used"
+      : `last used ${at(token.lastUsedAt)}`,
+    ...(token.revokedAt === null ? [] : [`revoked ${at(token.revokedAt)}`]),
+  ].join("  ");
+}
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
@@ -1946,31 +1968,47 @@ export function createCli(dependencies: CliDependencies) {
             type: "duration",
             defaultUnit: "m",
             min: 1_000,
-            max: TOKEN_TTL_MAX_MS,
+            max: CLI_TOKEN_TTL_MAX_MS,
             default: TOKEN_TTL_DEFAULT_MS,
             description:
               "How long the token lasts, from 1s to 24h. Defaults to 1h",
+          },
+          name: {
+            type: "string",
+            description:
+              "A name for the client, shown by `bb mcp-gateway tokens`. Defaults to CLI",
           },
           json: JSON_OPTION,
         },
         async run(input, context) {
           const ttlMs = input.options.ttl;
+          const name = input.options.name?.trim() || null;
           const threadId = input.options.thread ?? context.threadId ?? null;
           const projectId =
             input.options.thread === undefined
               ? (context.projectId ?? null)
               : await dependencies.projectOfThread(input.options.thread);
-          const token = tokens.mint({
+          const minted = tokens.mint({
             threadId,
             projectId,
             hostId: null,
             ttlMs,
+            name,
           });
           const url = dependencies.endpoint();
           if (input.options.json) {
             return ok(
               JSON.stringify(
-                { url, header: TOKEN_HEADER, token, threadId, ttlMs },
+                {
+                  url,
+                  header: TOKEN_HEADER,
+                  token: minted.token,
+                  id: minted.id,
+                  name,
+                  threadId,
+                  ttlMs,
+                  expiresAt: at(minted.expiresAt),
+                },
                 null,
                 2,
               ),
@@ -1979,9 +2017,85 @@ export function createCli(dependencies: CliDependencies) {
           return ok(
             [
               `Address: ${url}`,
-              `Header:  ${TOKEN_HEADER}: ${token}`,
+              `Header:  ${TOKEN_HEADER}: ${minted.token}`,
               "One connection only: add ?connection=<short name> to the address.",
+              `Token id ${minted.id}, expires ${at(minted.expiresAt)}. \`bb mcp-gateway revoke-token ${minted.id}\` ends it sooner.`,
             ].join("\n"),
+          );
+        },
+      }),
+      tokens: cliCommand({
+        summary:
+          "List the tokens `bb mcp-gateway token` printed that have not expired yet, without their secrets",
+        options: { json: JSON_OPTION },
+        run(input) {
+          const listed = tokens.listCli();
+          if (input.options.json) {
+            return ok(
+              JSON.stringify(
+                {
+                  tokens: listed.map((token) => ({
+                    id: token.id,
+                    name: token.name ?? "CLI",
+                    scope: {
+                      threadId: token.threadId,
+                      projectId: token.projectId,
+                    },
+                    createdAt: at(token.createdAt),
+                    expiresAt: at(token.expiresAt),
+                    lastUsedAt: at(token.lastUsedAt),
+                    revokedAt: at(token.revokedAt),
+                  })),
+                },
+                null,
+                2,
+              ),
+            );
+          }
+          return ok(
+            listed.length === 0
+              ? "No tokens."
+              : listed.map(describeToken).join("\n"),
+          );
+        },
+      }),
+      "revoke-token": cliCommand({
+        summary:
+          "Revoke a token `bb mcp-gateway token` printed, and end its calls and sessions in flight",
+        positionals: [
+          {
+            name: "id",
+            description: "The token's id, from `bb mcp-gateway tokens`",
+            required: true,
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          if (context.threadId !== undefined) {
+            throw new PluginCliError(
+              "Only the person can revoke a gateway token, not an agent in a thread",
+              {
+                code: "forbidden",
+                hint: "Run `bb mcp-gateway revoke-token <id>` in a terminal outside bb's threads.",
+              },
+            );
+          }
+          const { id } = input.positionals;
+          const outcome = tokens.revokeCli(id);
+          if (outcome === "not_found") {
+            throw new PluginCliError(`No token "${id}" that has not expired`, {
+              code: "token_not_found",
+              hint: "Run `bb mcp-gateway tokens` to see the tokens.",
+            });
+          }
+          const ended = outcome === "revoked" ? await gateway.endToken(id) : 0;
+          if (input.options.json) {
+            return ok(JSON.stringify({ id, outcome, ended }, null, 2));
+          }
+          return ok(
+            outcome === "already_revoked"
+              ? `Token ${id} was already revoked.`
+              : `Revoked token ${id}. Ended ${ended} ${ended === 1 ? "call or session" : "calls and sessions"} in flight.`,
           );
         },
       }),

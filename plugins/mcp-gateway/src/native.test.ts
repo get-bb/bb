@@ -28,6 +28,7 @@ import { firstText } from "./testing/harness.js";
 import {
   ROTATION_GRACE_MS,
   TOKEN_HEADER,
+  CLI_TOKEN_MIGRATIONS,
   TOKEN_MIGRATIONS,
   createSessionTokens,
 } from "./tokens.js";
@@ -553,7 +554,7 @@ describe("handing the gateway to agents", () => {
     cleanups.push(() => host.harness.lifecycle.dispose());
     let clock = 1_000_000;
     const db = host.bb.storage.database();
-    host.bb.storage.migrate(db, [...TOKEN_MIGRATIONS]);
+    host.bb.storage.migrate(db, [...TOKEN_MIGRATIONS, ...CLI_TOKEN_MIGRATIONS]);
     const tokens = createSessionTokens(
       loadSecretBox(host.bb.storage.experimental_directory()),
       { db, now: () => clock },

@@ -26,13 +26,12 @@ Running a command on the thread's own machine. You can also point any MCP client
 - `bb mcp-gateway add <url> [--name <name>] [--bearer-stdin] [--header "Name: value"]`: connect a server.
 - `bb mcp-gateway list [--project <id> | --thread <id>]`: show the connections, or which are on in one project or thread.
 - `bb mcp-gateway test <connection>`: check that the server answers.
-- `bb mcp-gateway tools [<connection>]`: list the tools.
-- `bb mcp-gateway call <tool> [--args <json>]`: call a tool.
+- `bb mcp-gateway tools [<connection>]` and `call <tool> [--args <json>]`: list and call tools.
 - `bb mcp-gateway update|enable|disable|remove <connection>`: change a connection.
 - `bb mcp-gateway access <connection> --project <id> --set on|off|default`: choose which projects (or, with `--thread`, which threads) can use it.
 - `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off for every agent.
 - `bb mcp-gateway review <connection> --approve`: approve tools a server added or changed (`tools <connection> --pending` shows them).
 - `bb mcp-gateway sign-in <connection>`: print the address to open in a browser to sign in. `sign-out <connection>` signs out.
-- `bb mcp-gateway token`: print the MCP address and a short-lived token for it.
+- `bb mcp-gateway token`: print the MCP address and a short-lived token. `tokens` lists them; `revoke-token <id>` ends one.
 
-Run from an agent's thread, the commands that add, remove or give more access show you the same approval card instead of applying the change.
+From an agent's thread, commands that add, remove or give more access show the approval card instead.

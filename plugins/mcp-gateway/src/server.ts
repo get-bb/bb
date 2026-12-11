@@ -94,6 +94,7 @@ import {
 } from "./service.js";
 import type { ConnectionService, ProjectSummary } from "./service.js";
 import {
+  CLI_TOKEN_MIGRATIONS,
   TOKEN_HEADER,
   MACHINE_ONLY_MIGRATIONS,
   TOKEN_MIGRATIONS,
@@ -393,6 +394,7 @@ export function setUpGateway(
     ...TOOL_REVIEW_MIGRATIONS,
     ...IDP_MIGRATIONS,
     ...MACHINE_ONLY_MIGRATIONS,
+    ...CLI_TOKEN_MIGRATIONS,
   ]);
   const activity = createActivity(db, {
     publish: (connectionId) =>

@@ -1,4 +1,9 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { SecretBox } from "./secrets.js";
@@ -10,6 +15,10 @@ export const SESSION_TOKEN_PREFIX = "bbgw_s_";
 export const TOKEN_HEADER = "x-bb-mcp-token";
 
 export const ROTATION_GRACE_MS = 60_000;
+
+export const CLI_TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
+
+const LAST_USED_EVERY_MS = 60_000;
 
 export const TOKEN_MIGRATIONS = [
   `CREATE TABLE session_tokens (
@@ -38,6 +47,22 @@ export function machineOnlySince(db: Database, at: number): number {
     .parse(db.prepare("SELECT since FROM machine_only").get()).since;
 }
 
+export const CLI_TOKEN_MIGRATIONS = [
+  `CREATE TABLE cli_tokens (
+    nonce TEXT PRIMARY KEY,
+    name TEXT,
+    thread_id TEXT,
+    project_id TEXT,
+    token_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  ) STRICT`,
+  "CREATE INDEX cli_tokens_thread ON cli_tokens (thread_id)",
+  "CREATE TABLE cli_tokens_since (since INTEGER NOT NULL) STRICT",
+];
+
 const claimsSchema = z.strictObject({
   v: z.literal(2),
   t: z.string().min(1).nullable(),
@@ -62,16 +87,79 @@ export interface TokenSubject {
   hostId: string | null;
 }
 
+export interface MintedToken {
+  token: string;
+  id: string;
+  expiresAt: number;
+}
+
+export interface CliToken {
+  id: string;
+  name: string | null;
+  threadId: string | null;
+  projectId: string | null;
+  createdAt: number;
+  expiresAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
+}
+
+export type RevokeOutcome = "revoked" | "already_revoked" | "not_found";
+
 export interface SessionTokens {
-  mint(input: TokenSubject & { ttlMs: number }): string;
+  mint(
+    input: TokenSubject & { ttlMs: number; name?: string | null },
+  ): MintedToken;
 
   verify(token: string | null | undefined): Principal | null;
+
+  listCli(): CliToken[];
+
+  revokeCli(id: string): RevokeOutcome;
 
   revokeThread(threadId: string): void;
 
   mintedAt(tokenId: string): number | null;
 
   forThread(input: TokenSubject & { threadId: string; ttlMs: number }): string;
+}
+
+const cliRowSchema = z.object({
+  nonce: z.string(),
+  name: z.string().nullable(),
+  thread_id: z.string().nullable(),
+  project_id: z.string().nullable(),
+  token_hash: z.string(),
+  created_at: z.number(),
+  expires_at: z.number(),
+  last_used_at: z.number().nullable(),
+  revoked_at: z.number().nullable(),
+});
+
+type CliRow = z.infer<typeof cliRowSchema>;
+
+const hashOf = (token: string): string =>
+  createHash("sha256").update(token).digest("hex");
+
+function sameHash(stored: string, token: string): boolean {
+  const presented = Buffer.from(hashOf(token), "hex");
+  const expected = Buffer.from(stored, "hex");
+  return (
+    presented.length === expected.length && timingSafeEqual(presented, expected)
+  );
+}
+
+function toCliToken(row: CliRow): CliToken {
+  return {
+    id: row.nonce,
+    name: row.name,
+    threadId: row.thread_id,
+    projectId: row.project_id,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    lastUsedAt: row.last_used_at,
+    revokedAt: row.revoked_at,
+  };
 }
 
 const storedSchema = z.object({
@@ -88,6 +176,29 @@ export function createSessionTokens(
 ): SessionTokens {
   const now = options.now ?? Date.now;
   const { db } = options;
+  db?.prepare(
+    "INSERT INTO cli_tokens_since (since) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM cli_tokens_since)",
+  ).run(now());
+  const cliSince = (): number => {
+    const row: unknown = db
+      ?.prepare("SELECT since FROM cli_tokens_since LIMIT 1")
+      .get();
+    return row === undefined
+      ? now()
+      : z.object({ since: z.number() }).parse(row).since;
+  };
+  const cliRow = (nonce: string): CliRow | null => {
+    const row: unknown = db
+      ?.prepare("SELECT * FROM cli_tokens WHERE nonce = ?")
+      .get(nonce);
+    return row === undefined ? null : cliRowSchema.parse(row);
+  };
+  const touch = (nonce: string): void => {
+    const at = now();
+    db?.prepare(
+      "UPDATE cli_tokens SET last_used_at = ? WHERE nonce = ? AND (last_used_at IS NULL OR last_used_at <= ?)",
+    ).run(at, nonce, at - LAST_USED_EVERY_MS);
+  };
   const key = box.deriveKey("bb-mcp-gateway/session-token");
   const sign = (payload: string): Buffer =>
     createHmac("sha256", key).update(payload).digest();
@@ -198,18 +309,53 @@ export function createSessionTokens(
     return opened;
   };
   return {
-    mint({ ttlMs, ...subject }) {
+    mint({ ttlMs, name = null, ...subject }) {
       const minted = create(subject, ttlMs);
-      if (subject.threadId !== null && db !== undefined) {
+      if (db !== undefined) {
         const at = now();
         db.transaction(() => {
-          db.prepare("DELETE FROM session_tokens WHERE expires_at <= ?").run(
+          db.prepare("DELETE FROM cli_tokens WHERE expires_at <= ?").run(at);
+          db.prepare(
+            `INSERT INTO cli_tokens (nonce, name, thread_id, project_id, token_hash, created_at, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            minted.nonce,
+            name,
+            subject.threadId,
+            subject.projectId,
+            hashOf(minted.token),
             at,
+            minted.expiresAt,
           );
-          store(minted, subject, at, minted.expiresAt);
         })();
       }
-      return minted.token;
+      return {
+        token: minted.token,
+        id: minted.nonce,
+        expiresAt: minted.expiresAt,
+      };
+    },
+    listCli() {
+      if (db === undefined) return [];
+      return z
+        .array(cliRowSchema)
+        .parse(
+          db
+            .prepare(
+              "SELECT * FROM cli_tokens WHERE expires_at > ? ORDER BY created_at, rowid",
+            )
+            .all(now()),
+        )
+        .map(toCliToken);
+    },
+    revokeCli(id) {
+      const row = cliRow(id);
+      if (row === null || row.expires_at <= now()) return "not_found";
+      if (row.revoked_at !== null) return "already_revoked";
+      db?.prepare(
+        "UPDATE cli_tokens SET revoked_at = ? WHERE nonce = ? AND revoked_at IS NULL",
+      ).run(now(), id);
+      return "revoked";
     },
     mintedAt(tokenId) {
       const row: unknown = db
@@ -223,6 +369,7 @@ export function createSessionTokens(
       db?.prepare("DELETE FROM session_tokens WHERE thread_id = ?").run(
         threadId,
       );
+      db?.prepare("DELETE FROM cli_tokens WHERE thread_id = ?").run(threadId);
     },
     forThread({ ttlMs, ...subject }) {
       if (db === undefined) return create(subject, ttlMs).token;
@@ -258,7 +405,20 @@ export function createSessionTokens(
       if (typeof token !== "string") return null;
       const claims = claimsOf(token);
       if (claims === null || claims.e <= now()) return null;
-      if (claims.t !== null && revoked(claims.n)) return null;
+      const manual = cliRow(claims.n);
+      if (manual !== null) {
+        if (manual.revoked_at !== null || !sameHash(manual.token_hash, token)) {
+          return null;
+        }
+        touch(claims.n);
+      } else if (claims.t !== null) {
+        if (revoked(claims.n)) return null;
+      } else if (
+        db !== undefined &&
+        claims.e > cliSince() + CLI_TOKEN_TTL_MAX_MS
+      ) {
+        return null;
+      }
       return {
         tokenId: claims.n,
         threadId: claims.t,
