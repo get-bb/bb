@@ -53,6 +53,8 @@ import {
   jsonObjectSchema,
 } from "./extensions.js";
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
+import { initializeClient } from "./legacy-sessions.js";
+import type { LegacySessionStore } from "./legacy-sessions.js";
 import type { Skill, SkillFile } from "@modelcontextprotocol/client/ext/skills";
 import { SKILLS_EXTENSION } from "./skills.js";
 import type {
@@ -158,6 +160,8 @@ export interface GatewayOptions {
   connectTimeoutMs?: number;
 
   sessionIdleMs?: number;
+
+  legacySessions?: LegacySessionStore;
 
   earlyHeadAfterMs?: number;
 
@@ -570,7 +574,18 @@ interface LegacySession {
   tokenId: string;
   viewKey: string;
   lastUsed: number;
+  savedAt: number;
+  announce: boolean;
 }
+
+const SESSION_TOUCH_MS = 60_000;
+const LOCAL_SESSION_URL = "http://gateway.local/mcp";
+const REVIVE_REQUEST_ID = "bb-session-recreated";
+
+const legacyInitializeSchema = z.object({
+  method: z.literal("initialize"),
+  params: z.looseObject({ protocolVersion: z.string().max(64) }),
+});
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -2775,9 +2790,144 @@ export function createGateway(options: GatewayOptions): Gateway {
     for (const [id, session] of sessions) {
       if (session.lastUsed < cutoff) {
         sessions.delete(id);
+        options.legacySessions?.drop(id);
         void session.transport.close().catch(() => undefined);
       }
     }
+    options.legacySessions?.sweep(cutoff);
+  }
+
+  function touchSession(id: string, session: LegacySession): void {
+    const at = now();
+    session.lastUsed = at;
+    if (at - session.savedAt < SESSION_TOUCH_MS) return;
+    session.savedAt = at;
+    options.legacySessions?.touch(id, at);
+  }
+
+  function announceTo(session: LegacySession): void {
+    void (async () => {
+      await session.server.sendToolListChanged();
+      await session.server.sendResourceListChanged();
+      await session.server.sendPromptListChanged();
+    })().catch(() => undefined);
+  }
+
+  async function openSession(
+    view: View,
+    principal: Principal,
+    fixedId: string | null,
+  ): Promise<{
+    server: Server;
+    transport: WebStandardStreamableHTTPServerTransport;
+  } | null> {
+    const resolved = await resolveView(view, principal);
+    if (resolved === null) return null;
+    const server = buildServer(
+      resolved,
+      "legacy",
+      principal,
+      await capabilitiesFor(resolved, principal, true),
+    );
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => fixedId ?? randomUUID(),
+      onsessioninitialized: (id) => {
+        const at = now();
+        sessions.set(id, {
+          transport,
+          server,
+          tokenId: principal.tokenId,
+          viewKey: JSON.stringify(view),
+          lastUsed: at,
+          savedAt: at,
+          announce: fixedId !== null,
+        });
+      },
+      onsessionclosed: (id) => {
+        sessions.delete(id);
+        options.legacySessions?.drop(id);
+      },
+    });
+    await server.connect(transport);
+    return { server, transport };
+  }
+
+  const reviving = new Map<string, Promise<LegacySession | null>>();
+
+  function reviveOnce(
+    sessionId: string,
+    view: View,
+    principal: Principal,
+  ): Promise<LegacySession | null> {
+    const key = JSON.stringify([sessionId, principal.tokenId, view]);
+    const pending = reviving.get(key);
+    if (pending !== undefined) return pending;
+    const revival = reviveSession(sessionId, view, principal).finally(() => {
+      reviving.delete(key);
+    });
+    reviving.set(key, revival);
+    return revival;
+  }
+
+  async function reviveSession(
+    sessionId: string,
+    view: View,
+    principal: Principal,
+  ): Promise<LegacySession | null> {
+    const store = options.legacySessions;
+    if (store === undefined) return null;
+    const record = store.find(sessionId);
+    if (
+      record === null ||
+      record.tokenId !== principal.tokenId ||
+      record.viewKey !== JSON.stringify(view) ||
+      record.lastUsed < now() - sessionIdleMs
+    )
+      return null;
+    sweepSessions();
+    if (sessions.size >= MAX_LEGACY_SESSIONS) return null;
+    const opened = await openSession(view, principal, sessionId);
+    if (opened === null) return null;
+    const headers = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": record.protocolVersion,
+    };
+    const initialized = await opened.transport.handleRequest(
+      new Request(LOCAL_SESSION_URL, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: REVIVE_REQUEST_ID,
+          method: "initialize",
+          params: {
+            protocolVersion: record.protocolVersion,
+            capabilities: record.capabilities,
+            clientInfo: record.clientInfo,
+          },
+        }),
+      }),
+    );
+    await initialized.text();
+    const session = sessions.get(sessionId);
+    if (session === undefined) return null;
+    await opened.transport.handleRequest(
+      new Request(LOCAL_SESSION_URL, {
+        method: "POST",
+        headers: { ...headers, "mcp-session-id": sessionId },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "notifications/initialized",
+        }),
+      }),
+    );
+    store.touch(sessionId, now());
+    log("legacy-session-recreated", {
+      protocolVersion: record.protocolVersion,
+      view: view.kind,
+    });
+    return session;
   }
 
   async function handleLegacy(
@@ -2788,21 +2938,29 @@ export function createGateway(options: GatewayOptions): Gateway {
     const viewKey = JSON.stringify(view);
     const sessionId = request.headers.get("mcp-session-id");
     if (sessionId !== null) {
-      const session = sessions.get(sessionId);
+      const session =
+        sessions.get(sessionId) ??
+        (await reviveOnce(sessionId, view, principal));
 
       if (
         session === undefined ||
+        session === null ||
         session.tokenId !== principal.tokenId ||
         session.viewKey !== viewKey
       ) {
         return jsonRpcError(404, -32001, "Session not found");
       }
-      session.lastUsed = now();
-      return endable(
+      touchSession(sessionId, session);
+      const answered = endable(
         principal.tokenId,
         await session.transport.handleRequest(request),
         { lasting: request.method === "GET", legacy: true },
       );
+      if (session.announce && request.method === "GET") {
+        session.announce = false;
+        announceTo(session);
+      }
+      return answered;
     }
     if (request.method !== "POST") {
       return jsonRpcError(
@@ -2819,35 +2977,39 @@ export function createGateway(options: GatewayOptions): Gateway {
         "Too many open sessions",
       );
     }
-    const resolved = await resolveView(view, principal);
-    if (resolved === null)
-      return jsonRpcError(404, -32001, "Connection not found");
-    const server = buildServer(
-      resolved,
-      "legacy",
-      principal,
-      await capabilitiesFor(resolved, principal, true),
+    const initialize = legacyInitializeSchema.safeParse(
+      await request
+        .clone()
+        .json()
+        .catch(() => null),
     );
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: () => randomUUID(),
-      onsessioninitialized: (id) => {
-        sessions.set(id, {
-          transport,
-          server,
-          tokenId: principal.tokenId,
-          viewKey,
-          lastUsed: now(),
-        });
-      },
-      onsessionclosed: (id) => {
-        sessions.delete(id);
-      },
-    });
-    await server.connect(transport);
-    return endable(principal.tokenId, await transport.handleRequest(request), {
-      lasting: false,
-      legacy: true,
-    });
+    const opened = await openSession(view, principal, null);
+    if (opened === null)
+      return jsonRpcError(404, -32001, "Connection not found");
+    const answered = endable(
+      principal.tokenId,
+      await opened.transport.handleRequest(request),
+      { lasting: false, legacy: true },
+    );
+    const id = opened.transport.sessionId;
+    const client = initialize.success
+      ? initializeClient(initialize.data.params)
+      : null;
+    if (
+      id !== undefined &&
+      sessions.has(id) &&
+      initialize.success &&
+      client !== null
+    ) {
+      options.legacySessions?.save(id, {
+        tokenId: principal.tokenId,
+        viewKey,
+        protocolVersion: initialize.data.params.protocolVersion,
+        ...client,
+        lastUsed: now(),
+      });
+    }
+    return answered;
   }
 
   return {
@@ -2964,6 +3126,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       for (const [id, session] of sessions) {
         if (session.tokenId !== tokenId) continue;
         sessions.delete(id);
+        options.legacySessions?.drop(id);
         closing.push(session.transport.close().catch(() => undefined));
         ended += 1;
       }
