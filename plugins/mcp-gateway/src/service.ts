@@ -69,6 +69,15 @@ export const connectionSchema = storedConnectionSchema.extend({
   signIn: signInSummarySchema.nullable(),
   needsSignIn: z.boolean(),
   signInEndedAt: z.number().nullable(),
+  machine: z
+    .strictObject({
+      clientId: z.string(),
+      kind: z.enum(["secret", "key"]),
+      issuer: z.string().nullable(),
+      setAt: z.number(),
+      refusedAt: z.number().nullable(),
+    })
+    .nullable(),
   projects: z.array(
     z.strictObject({ projectId: z.string(), enabled: z.boolean() }),
   ),
@@ -163,6 +172,7 @@ export const accessEntrySchema = z.strictObject({
   on: z.boolean(),
   signedIn: z.boolean(),
   needsSignIn: z.boolean(),
+  credentialsRefused: z.boolean(),
 });
 export type AccessEntry = z.infer<typeof accessEntrySchema>;
 
@@ -239,7 +249,10 @@ function toProbe(result: ProbeResult): ConnectionProbe {
 
 export interface ConnectionAccess {
   target(connection: ResolvedConnection): UpstreamTarget;
-  oauth: Pick<OAuthManager, "forget" | "summaries" | "needsSignIn">;
+  oauth: Pick<
+    OAuthManager,
+    "forget" | "summaries" | "needsSignIn" | "machines"
+  >;
   switches: AccessStore;
   launch?: LaunchService;
 
@@ -343,6 +356,7 @@ export function createConnectionService(
     launch: launchOf(connection),
     signIn: access.oauth.summaries().get(connection.id) ?? null,
     ...signInNeeds(access.oauth.needsSignIn(), connection.id),
+    machine: access.oauth.machines().get(connection.id) ?? null,
     projects: switches.overrides(connection.id).projects,
   });
   const launchService = (): LaunchService => {
@@ -376,11 +390,13 @@ export function createConnectionService(
   const list = (): Connection[] => {
     const signIns = access.oauth.summaries();
     const needs = access.oauth.needsSignIn();
+    const machines = access.oauth.machines();
     return store.list().map((connection) => ({
       ...connection,
       launch: launchOf(connection),
       signIn: signIns.get(connection.id) ?? null,
       ...signInNeeds(needs, connection.id),
+      machine: machines.get(connection.id) ?? null,
       projects: switches.overrides(connection.id).projects,
     }));
   };
@@ -396,6 +412,7 @@ export function createConnectionService(
       );
       const signIns = access.oauth.summaries();
       const needs = access.oauth.needsSignIn();
+      const machines = access.oauth.machines();
       const ordered = store
         .list()
         .sort(
@@ -423,6 +440,8 @@ export function createConnectionService(
             on: isOn(row, scope),
             signedIn: signIns.has(connection.id),
             needsSignIn: needs.has(connection.id),
+            credentialsRefused:
+              (machines.get(connection.id)?.refusedAt ?? null) !== null,
           },
         ];
       });

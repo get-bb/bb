@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
 import type { JsonValue } from "@get-bb/plugin-sdk";
+import { generateKeyPairSync } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -1167,5 +1168,145 @@ describe("the CLI from inside a thread", () => {
     expect((await cli(["remove", "docs"])).exitCode).toBe(0);
     expect(pending()).toEqual([]);
     expect(await list(host)).toEqual([]);
+  });
+});
+
+describe("client credentials from a thread", () => {
+  const pem = generateKeyPairSync("ec", { namedCurve: "P-256" })
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
+
+  it("adds a connection, then takes a client ID and private key in a masked card the agent never sees", async () => {
+    const url = await listen();
+    const { host, agentTool, approval, secret, submit } = load();
+    const call = agentTool("thr_a1", "bb_mcp_add_connection", {
+      name: "Ledger",
+      url,
+      clientCredentials: "private_key",
+      reason: "To read the ledger as a service.",
+    });
+    const card = await approval();
+    expect(card.payload.rows[1]).toMatchObject({
+      label: "Sign-in",
+      value:
+        "A client ID and private key (machine sign-in), which you enter next",
+      detail:
+        "bb signs in as itself, not as you: every agent allowed to use this connection acts with this sign-in.",
+    });
+    submit(card.entry.id, {
+      decision: "approve",
+      proposalId: card.payload.proposalId,
+      digest: card.payload.digest,
+    });
+    const keys = await secret();
+    expect(keys.payload).toMatchObject({
+      title: "Client credentials for Ledger",
+      fields: [
+        { name: "Client ID", display: "plain" },
+        {
+          name: "Private key",
+          display: "area",
+          placeholder: "-----BEGIN PRIVATE KEY-----",
+        },
+      ],
+    });
+    expect(keys.payload.description).toContain("not as you");
+    const value = {
+      proposalId: keys.payload.proposalId,
+      digest: keys.payload.digest,
+      values: { "Client ID": "ledger-bot", "Private key": pem },
+    };
+    const described = await keys.entry.describeSubmission?.(value);
+    expect(described?.title).toBe("Entered 2 keys for Ledger");
+    submit(keys.entry.id, value);
+    const result = text(await call);
+    expect(result).toContain("Added Ledger as ledger.");
+    expect(result).toContain(
+      "bb stored the client credentials, but Ledger did not accept them",
+    );
+    const body = pem.split("\n").find((line) => line.length > 40) ?? pem;
+    for (const shown of [
+      result,
+      JSON.stringify(described),
+      JSON.stringify(await list(host)),
+      JSON.stringify(host.harness.inspection.logEntries),
+    ]) {
+      expect(shown).not.toContain(body);
+    }
+    expect(
+      z
+        .object({
+          connections: z.array(
+            z.looseObject({
+              machine: z.object({ clientId: z.string(), kind: z.string() }),
+            }),
+          ),
+        })
+        .parse(await host.harness.behavior.callRpc("connections.list", null))
+        .connections[0]?.machine,
+    ).toMatchObject({ clientId: "ledger-bot", kind: "key" });
+  });
+
+  it("stores nothing when the secret is not one line or the key is not a key", async () => {
+    const url = await listen();
+    const { host, agentTool, approval, secret, submit } = load();
+    const added = agentTool("thr_a1", "bb_mcp_add_connection", {
+      name: "Ledger",
+      url,
+      reason: "To read the ledger.",
+    });
+    const first = await approval();
+    submit(first.entry.id, {
+      decision: "approve",
+      proposalId: first.payload.proposalId,
+      digest: first.payload.digest,
+    });
+    await added;
+    for (const [kind, proof, entered, problem] of [
+      ["secret", "Client secret", "two\nlines", "the value must be one line"],
+      ["private_key", "Private key", "not a key", "unencrypted PKCS#8 PEM"],
+    ] as const) {
+      const call = agentTool("thr_a1", "bb_mcp_update_connection", {
+        connection: "ledger",
+        clientCredentials: kind,
+      });
+      const card = await approval();
+      expect(card.payload.rows).toContainEqual(
+        expect.objectContaining({ label: "Sign-in" }),
+      );
+      submit(card.entry.id, {
+        decision: "approve",
+        proposalId: card.payload.proposalId,
+        digest: card.payload.digest,
+      });
+      const keys = await secret();
+      submit(keys.entry.id, {
+        proposalId: keys.payload.proposalId,
+        digest: keys.payload.digest,
+        values: { "Client ID": "ledger-bot", [proof]: entered },
+      });
+      const result = text(await call);
+      expect(result).toContain(problem);
+      expect(result).not.toContain(entered);
+    }
+    expect(
+      JSON.stringify(
+        await host.harness.behavior.callRpc("connections.list", null),
+      ),
+    ).toContain('"machine":null');
+  });
+
+  it("refuses client credentials for a connection that runs a command", async () => {
+    const { agentTool, pending } = load();
+    const result = text(
+      await agentTool("thr_a1", "bb_mcp_add_connection", {
+        name: "Local",
+        command: { program: "node", args: ["server.js"] },
+        clientCredentials: "secret",
+        reason: "To run it here.",
+      }),
+    );
+    expect(result).toContain("not headers or client credentials");
+    expect(pending()).toEqual([]);
   });
 });

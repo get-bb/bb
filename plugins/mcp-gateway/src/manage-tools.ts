@@ -15,6 +15,13 @@ const SECRETS_DESCRIPTION =
   "Headers whose values the person types into a masked form after approving, for example " +
   '[{ "kind": "header", "name": "Authorization", "description": "Linear API key" }]. ' +
   "Never put a key, token or password in any argument, and never ask the person for one in chat.";
+const clientCredentialsSchema = z
+  .enum(["secret", "private_key"])
+  .optional()
+  .describe(
+    "For a server that signs bb in as a machine (OAuth client credentials, no person signs in): after approving, the person types a client ID and a client secret (secret) or private key (private_key) into a masked form. " +
+      "A machine sign-in acts for bb, not a person, so every agent allowed to use the connection acts with it. Never put a value here.",
+  );
 const REASON_DESCRIPTION =
   "One sentence for the person on why, shown on the card.";
 const reasonSchema = z.string().trim().min(1).max(500);
@@ -163,6 +170,7 @@ export function registerManageTools(
         .max(8)
         .optional()
         .describe(SECRETS_DESCRIPTION),
+      clientCredentials: clientCredentialsSchema,
       home: homeSchema,
       thisThreadOnly: thisThreadOnlySchema,
       reason: reasonSchema.describe(REASON_DESCRIPTION),
@@ -183,6 +191,9 @@ export function registerManageTools(
             : { command: toCommandRequest(input.command) }),
           ...(input.slug === undefined ? {} : { slug: input.slug }),
           ...(input.secrets === undefined ? {} : { secrets: input.secrets }),
+          ...(input.clientCredentials === undefined
+            ? {}
+            : { clientCredentials: input.clientCredentials }),
           ...(input.home === undefined ? {} : { home: input.home }),
           ...(input.thisThreadOnly === true
             ? { threads: "thread" as const }
@@ -296,6 +307,7 @@ export function registerManageTools(
         .describe(
           `New header values for the person to enter. ${SECRETS_DESCRIPTION}`,
         ),
+      clientCredentials: clientCredentialsSchema,
       home: z
         .enum(["project", "global"])
         .optional()
@@ -343,6 +355,9 @@ export function registerManageTools(
             ? {}
             : { command: toCommandRequest(input.command) }),
           ...(input.secrets === undefined ? {} : { secrets: input.secrets }),
+          ...(input.clientCredentials === undefined
+            ? {}
+            : { clientCredentials: input.clientCredentials }),
           ...(input.home === undefined
             ? {}
             : {
