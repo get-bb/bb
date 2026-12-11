@@ -32,6 +32,6 @@ Running a command on the thread's own machine. You can also point any MCP client
 - `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off for every agent.
 - `bb mcp-gateway review <connection> --approve`: approve tools a server added or changed (`tools <connection> --pending` shows them).
 - `bb mcp-gateway sign-in <connection>`: print the address to open in a browser to sign in. `sign-out <connection>` signs out.
-- `bb mcp-gateway token`: print the MCP address and a short-lived token. `tokens` lists them; `revoke-token <id>` ends one.
+- `bb mcp-gateway token`: print the MCP address and a short-lived token for it.
 
 From an agent's thread, commands that add, remove or give more access show the approval card instead.
