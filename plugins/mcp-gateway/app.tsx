@@ -13,8 +13,11 @@ import {
 import { ConnectionsSettings } from "./src/settings.js";
 import { SignInCard } from "./src/sign-in-card-view.js";
 import {
+  ThreadConnectionsChip,
+  ThreadConnectionsDetails,
   ThreadConnectionsInfoSection,
   ThreadConnectionsSection,
+  useThreadConnectionsVisible,
 } from "./src/thread-connections.js";
 
 export default definePluginApp((app) => {
@@ -46,6 +49,11 @@ export default definePluginApp((app) => {
     title: "MCP connections",
     group: experimental_THREAD_INFO_SECTION_GROUPS.related,
     order: 30,
+    banner: {
+      summary: ThreadConnectionsChip,
+      details: ThreadConnectionsDetails,
+      useVisible: useThreadConnectionsVisible,
+    },
     card: { section: ThreadConnectionsSection },
   });
   app.slots.experimental_threadInfoSection({
