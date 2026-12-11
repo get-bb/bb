@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
 import { reasonSentence, signInEvent } from "./settings-text.js";
+import { ServerChoice, firstPick } from "./server-choice.js";
+import type { ServerChoiceView } from "./server-choice.js";
 import { signInCardPayloadSchema } from "./sign-in-card.js";
 
 type Contract = typeof rpcContract;
@@ -38,6 +40,8 @@ export function SignInCard({
   const [needsClient, setNeedsClient] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [choice, setChoice] = useState<ServerChoiceView | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const payload = parsed.success ? parsed.data : null;
   const connectionId = payload?.connectionId ?? null;
 
@@ -112,7 +116,16 @@ export function SignInCard({
       const started = await rpc.call("connections.signIn", {
         connection: payload.connectionId,
         origin: window.location.origin,
+        ...(choice !== null && picked !== null
+          ? { authorizationServer: picked }
+          : {}),
       });
+      if (started.status === "choose_server") {
+        setChoice(started);
+        setPicked(firstPick(started));
+        setPhase("idle");
+        return;
+      }
       if (started.status === "needs_client") {
         setNeedsClient(started.message);
         setPhase("idle");
@@ -221,6 +234,16 @@ export function SignInCard({
         </div>
       ) : null}
 
+      {choice === null || waiting ? null : (
+        <ServerChoice
+          id={`mcp-sign-in-card-server-${interaction.id}`}
+          choice={choice}
+          value={picked}
+          disabled={busy}
+          onChange={setPicked}
+        />
+      )}
+
       {needsClient === null ? null : (
         <div className="space-y-1 text-xs text-muted-foreground">
           <p className="break-words">{needsClient}</p>
@@ -253,7 +276,7 @@ export function SignInCard({
         <Button
           type="button"
           size="sm"
-          disabled={busy}
+          disabled={busy || (choice !== null && picked === null && !waiting)}
           onClick={() => void start()}
         >
           {phase === "starting"

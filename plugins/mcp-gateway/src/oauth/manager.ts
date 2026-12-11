@@ -6,6 +6,7 @@ import {
   auth,
   computeScopeUnion,
   createPrivateKeyJwtAuth,
+  discoverOAuthProtectedResourceMetadata,
   discoverOAuthServerInfo,
   exchangeAuthorization,
   extractWWWAuthenticateParams,
@@ -17,16 +18,21 @@ import {
 import type {
   OAuthClientMetadata,
   OAuthClientProvider,
+  OAuthDiscoveryState,
+  OAuthProtectedResourceMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/client";
 import { createPrivateKey, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { serverLabel } from "../settings-text.js";
 import {
+  ChooseServerError,
   CredentialsRefusedError,
   MachineTokenError,
   NeedsSignInError,
   SignInError,
 } from "./errors.js";
+import type { ServerOption } from "./errors.js";
 import { createAddressGuard, systemResolve } from "./guard.js";
 import type { AddressGuard, Resolve } from "./guard.js";
 import { clientSchema, serverMetadataSchema } from "./store.js";
@@ -49,10 +55,31 @@ export interface OAuthConnection {
   url: string;
 }
 
-export interface SignInRequest {
+export interface ServerRequest {
+  authorizationServer?: string;
+  chooseAgain?: boolean;
+}
+
+export interface SignInRequest extends ServerRequest {
   redirectUri: string;
   clientDocumentUrl: string | null;
   client?: { id: string; secret?: string };
+}
+
+export interface ServerChoice {
+  authorizationServer: string;
+  listed: number;
+}
+
+export interface ServerOptions {
+  options: ServerOption[];
+  current: string | null;
+  previous: ServerOption | null;
+  resourceName: string | null;
+}
+
+export interface ChosenServer extends ServerChoice {
+  label: string;
 }
 
 export interface OAuthManager {
@@ -75,7 +102,17 @@ export interface OAuthManager {
   forget(connectionId: string): void;
   summaries(): Map<string, SignInState>;
   needsSignIn(): Map<string, number | null>;
-  setMachine(connection: OAuthConnection, input: MachineInput): void;
+  setMachine(
+    connection: OAuthConnection,
+    input: MachineInput,
+    choice?: ServerChoice | null,
+  ): void;
+  chooseServer(
+    connection: OAuthConnection,
+    request: ServerRequest,
+  ): Promise<ServerChoice | null>;
+  serverOptions(connection: OAuthConnection): Promise<ServerOptions>;
+  choices(): Map<string, ChosenServer>;
   machines(): Map<string, MachineState>;
   renewDue(
     connections: readonly OAuthConnection[],
@@ -120,6 +157,21 @@ const UNKNOWN_CALLBACK =
 interface Challenge {
   resourceMetadataUrl?: string;
   scope?: string;
+}
+
+interface Listing {
+  servers: string[];
+  resourceName: string | null;
+  metadata?: OAuthProtectedResourceMetadata;
+  resourceMetadataUrl?: string;
+}
+
+function sameServer(a: string, b: string): boolean {
+  return a.replace(/\/+$/u, "") === b.replace(/\/+$/u, "");
+}
+
+function serverOption(url: string): ServerOption {
+  return { url, label: serverLabel(url) };
 }
 
 interface Draft {
@@ -329,6 +381,118 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     if (context.fresh) lapsed.delete(connection.id);
   }
 
+  async function listing(connection: OAuthConnection): Promise<Listing> {
+    const challenge = challenges.get(connection.id);
+    try {
+      const metadata = await discoverOAuthProtectedResourceMetadata(
+        connection.url,
+        challenge?.resourceMetadataUrl === undefined
+          ? {}
+          : { resourceMetadataUrl: challenge.resourceMetadataUrl },
+        guardFor(connection).fetch,
+      );
+      const servers: string[] = [];
+      for (const server of metadata.authorization_servers ?? []) {
+        if (!servers.some((known) => sameServer(known, server)))
+          servers.push(server);
+      }
+      return {
+        servers,
+        resourceName: metadata.resource_name ?? null,
+        metadata,
+        ...(challenge?.resourceMetadataUrl === undefined
+          ? {}
+          : { resourceMetadataUrl: challenge.resourceMetadataUrl }),
+      };
+    } catch {
+      return { servers: [], resourceName: null };
+    }
+  }
+
+  function remembered(
+    connectionId: string,
+    servers: readonly string[],
+  ): { url: string; listed: string | undefined } | null {
+    const saved =
+      store.choice(connectionId)?.authorizationServer ??
+      store.grant(connectionId)?.issuer ??
+      store.machine(connectionId)?.issuer ??
+      null;
+    if (saved === null) return null;
+    return {
+      url: saved,
+      listed: servers.find((server) => sameServer(server, saved)),
+    };
+  }
+
+  function optionsOf(connectionId: string, found: Listing): ServerOptions {
+    const before = remembered(connectionId, found.servers);
+    return {
+      options: found.servers.map(serverOption),
+      current: before?.listed ?? null,
+      previous:
+        before === null || before.listed !== undefined
+          ? null
+          : serverOption(before.url),
+      resourceName: found.resourceName,
+    };
+  }
+
+  function pick(
+    connection: OAuthConnection,
+    found: Listing,
+    request: ServerRequest,
+  ): string | undefined {
+    const { servers } = found;
+    const asked = request.authorizationServer;
+    if (asked !== undefined) {
+      const match = servers.find((server) => sameServer(server, asked));
+      if (match === undefined) {
+        throw new SignInError(
+          "bad_input",
+          servers.length === 0
+            ? `${connection.name} lists no authorization servers to choose from`
+            : `${serverLabel(asked)} is not one of the authorization servers ${connection.name} lists: ${servers.map(serverLabel).join(", ")}`,
+        );
+      }
+      return match;
+    }
+    if (servers.length === 0) return undefined;
+    const options = optionsOf(connection.id, found);
+    if (request.chooseAgain !== true) {
+      if (options.current !== null) return options.current;
+      if (options.previous === null && servers.length === 1) return servers[0];
+    }
+    const [only] = options.options;
+    throw new ChooseServerError(
+      options.previous === null
+        ? `${connection.name} lets you sign in at ${servers.length === 1 ? "one authorization server" : `${servers.length} authorization servers`}. Choose where to sign in.`
+        : servers.length === 1 && only !== undefined
+          ? `${connection.name} now signs in at ${only.label} instead of ${options.previous.label}.`
+          : `${connection.name} no longer signs in at ${options.previous.label}. Choose where to sign in.`,
+      options.options,
+      options.current,
+      options.previous,
+      options.resourceName,
+    );
+  }
+
+  function discoveryFor(
+    found: Listing,
+    chosen: string | undefined,
+  ): OAuthDiscoveryState | undefined {
+    if (chosen === undefined) return undefined;
+    return {
+      authorizationServerUrl: chosen,
+      ...(found.metadata === undefined
+        ? {}
+        : { resourceMetadata: found.metadata }),
+      ...(found.resourceMetadataUrl === undefined
+        ? {}
+        : { resourceMetadataUrl: found.resourceMetadataUrl }),
+    };
+  }
+
   async function offersSignIn(connection: OAuthConnection): Promise<boolean> {
     const known = offers.get(connection.id);
     if (known !== undefined && (known.offered || known.until > now()))
@@ -378,6 +542,21 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       throw new CredentialsRefusedError(connection);
     const guard = guardFor(connection);
     const challenge = challenges.get(connection.id);
+    const listed = await listing(connection);
+    let chosen: string | undefined;
+    try {
+      chosen = pick(connection, listed, {});
+    } catch (error) {
+      if (!(error instanceof ChooseServerError)) throw error;
+      const labels = error.options.map((option) => option.label).join(", ");
+      log("oauth-machine-needs-choice", { slug: connection.slug });
+      throw new MachineTokenError(
+        connection,
+        error.previous === null
+          ? `${connection.name} lists several authorization servers (${labels}). Choose one for the machine sign-in in Settings → MCP connections.`
+          : `${connection.name} now lists ${labels} instead of ${error.previous.label}, where bb's client credentials were set up. bb did not send them there: enter them again in Settings → MCP connections to choose where bb signs in.`,
+      );
+    }
     const found: {
       metadata?: ServerMetadata;
       resource?: string;
@@ -433,7 +612,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         }
         found.metadata = metadata.data;
       },
-      discoveryState: () => undefined,
+      discoveryState: () => discoveryFor(listed, chosen),
       saveResourceUrl(resource) {
         found.resource = resource;
       },
@@ -528,6 +707,11 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       fresh: current === null,
     });
     store.bindMachine(connection.id, metadata.issuer);
+    if (
+      chosen !== undefined &&
+      store.choice(connection.id)?.authorizationServer !== chosen
+    )
+      store.saveChoice(connection.id, chosen, listed.servers.length);
     log("oauth-machine-token", {
       slug: connection.slug,
       issuer: metadata.issuer,
@@ -802,6 +986,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
 
     async begin(connection, request) {
       const guard = guardFor(connection);
+      const listed = await listing(connection);
+      const chosen = pick(connection, listed, request);
       const draft: Draft = { state: randomBytes(32).toString("base64url") };
       const challenge = challenges.get(connection.id);
       const offered = request.client;
@@ -838,7 +1024,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           draft.metadata = metadata.data;
           draft.issuer = metadata.data.issuer;
         },
-        discoveryState: () => undefined,
+        discoveryState: () => discoveryFor(listed, chosen),
         saveResourceUrl(resource) {
           draft.resource = resource;
         },
@@ -1002,6 +1188,9 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
             metadata,
             client,
             clientSource,
+            ...(chosen === undefined
+              ? {}
+              : { authorizationServer: chosen, listed: listed.servers.length }),
           },
         },
         expiresAt,
@@ -1048,6 +1237,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       store.dropGrants(connection.id);
       store.dropPending(connection.id);
       store.dropMachine(connection.id);
+      store.dropChoice(connection.id);
       challenges.delete(connection.id);
       moreAccess.delete(connection.id);
       lapsed.delete(connection.id);
@@ -1068,7 +1258,31 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       refused.delete(connectionId);
     },
 
-    setMachine(connection, input) {
+    async chooseServer(connection, request) {
+      const listed = await listing(connection);
+      const chosen = pick(connection, listed, request);
+      return chosen === undefined
+        ? null
+        : { authorizationServer: chosen, listed: listed.servers.length };
+    },
+
+    async serverOptions(connection) {
+      return optionsOf(connection.id, await listing(connection));
+    },
+
+    choices: () =>
+      new Map(
+        [...store.choices()].map(([connectionId, row]) => [
+          connectionId,
+          {
+            authorizationServer: row.authorizationServer,
+            listed: row.listed,
+            label: serverLabel(row.authorizationServer),
+          },
+        ]),
+      ),
+
+    setMachine(connection, input, choice) {
       const clientId = input.clientId.trim();
       if (clientId === "")
         throw new SignInError("bad_input", "Enter the client ID");
@@ -1085,6 +1299,14 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       store.dropGrants(connection.id);
       store.dropPending(connection.id);
       store.saveMachine(connection.id, { clientId, kind, secret });
+      if (choice === undefined || choice === null)
+        store.dropChoice(connection.id);
+      else
+        store.saveChoice(
+          connection.id,
+          choice.authorizationServer,
+          choice.listed,
+        );
       challenges.delete(connection.id);
       moreAccess.delete(connection.id);
       lapsed.delete(connection.id);
@@ -1264,6 +1486,12 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       metadata: secrets.metadata,
       fresh: true,
     });
+    if (secrets.authorizationServer !== undefined)
+      store.saveChoice(
+        connection.id,
+        secrets.authorizationServer,
+        secrets.listed ?? 1,
+      );
     challenges.delete(connection.id);
     moreAccess.delete(connection.id);
     log("oauth-signed-in", {

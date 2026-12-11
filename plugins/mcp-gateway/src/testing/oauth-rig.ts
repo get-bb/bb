@@ -7,6 +7,7 @@ import { createOAuthManager } from "../oauth/manager.js";
 import type { OAuthConnection, OAuthManager } from "../oauth/manager.js";
 import { withSignIn } from "../oauth/plugin.js";
 import {
+  CHOICE_MIGRATIONS,
   MACHINE_MIGRATIONS,
   OAUTH_MIGRATIONS,
   createOAuthStore,
@@ -49,6 +50,8 @@ export interface OAuthRig {
   begin(request?: {
     client?: { id: string; secret?: string };
     document?: boolean;
+    authorizationServer?: string;
+    chooseAgain?: boolean;
   }): Promise<URL>;
 
   visit(authorizationUrl: URL): Promise<URLSearchParams>;
@@ -100,6 +103,7 @@ export function createOAuthRig(
   host.bb.storage.migrate(database, [
     ...OAUTH_MIGRATIONS,
     ...MACHINE_MIGRATIONS,
+    ...CHOICE_MIGRATIONS,
   ]);
   const box = createSecretBox(randomBytes(32));
   const store = createOAuthStore(database, box, now);
@@ -164,6 +168,10 @@ export function createOAuthRig(
         clientDocumentUrl:
           request.document === true ? CLIENT_DOCUMENT_URL : null,
         ...(request.client === undefined ? {} : { client: request.client }),
+        ...(request.authorizationServer === undefined
+          ? {}
+          : { authorizationServer: request.authorizationServer }),
+        ...(request.chooseAgain === true ? { chooseAgain: true } : {}),
       });
       return new URL(started.authorizationUrl);
     },
