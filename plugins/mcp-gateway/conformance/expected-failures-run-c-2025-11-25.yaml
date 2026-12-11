@@ -1,0 +1,7 @@
+# Run C, 2025-11-25 suite through bb against the era twin's 2026-07-28 face
+# (conformance/upstream/era-twin.ts). Reviewed: sampling is deprecated and
+# not bridged across eras yet (BB-59); bb answers the server's
+# sampling/createMessage input request with -32603.
+server:
+  - tools-call-sampling
+client: []
