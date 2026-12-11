@@ -328,21 +328,51 @@ function classifySelectedBranch({
   return { name: selectedBranch, kind: "missing" };
 }
 
+function remoteRefreshCancelledError(): WorkspaceError {
+  return new WorkspaceError(
+    "provision_cancelled",
+    "Waiting for the remote branch refresh was cancelled",
+  );
+}
+
+function waitForSharedRefresh(
+  refresh: Promise<void>,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  if (signal === undefined) return refresh;
+  if (signal.aborted) return Promise.reject(remoteRefreshCancelledError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(remoteRefreshCancelledError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    void refresh.then(
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 export async function refreshRemoteBranches(
   repo: GitRepo,
-  options: GitProcessOptions,
+  { signal, ...options }: GitProcessOptions,
   mode: RemoteRefreshMode,
 ): Promise<void> {
+  if (signal?.aborted) throw remoteRefreshCancelledError();
   const { commonDir, path: cwd } = repo;
   const interactive = mode === "blocking";
   const existingState = remoteBranchFetchStateByCommonDir.get(commonDir);
   if (existingState?.inFlight) {
-    await existingState.inFlight;
+    await waitForSharedRefresh(existingState.inFlight, signal);
   }
 
   const settledState = remoteBranchFetchStateByCommonDir.get(commonDir);
   if (settledState?.inFlight) {
-    await settledState.inFlight;
+    await waitForSharedRefresh(settledState.inFlight, signal);
     return;
   }
   const throttled =
@@ -383,7 +413,7 @@ export async function refreshRemoteBranches(
     needsInteractiveRetry: false,
   });
 
-  await inFlight;
+  await waitForSharedRefresh(inFlight, signal);
 }
 
 export async function readBranchOptions({

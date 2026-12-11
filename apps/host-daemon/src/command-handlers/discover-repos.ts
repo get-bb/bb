@@ -6,6 +6,7 @@ import type {
   DiscoverReposResult,
   DiscoveredRepo,
 } from "@bb/host-daemon-contract";
+import { ExpectedCommandDispatchError } from "../command-dispatch-support.js";
 
 const SKIP_DIRECTORIES = new Set([
   "node_modules",
@@ -51,6 +52,41 @@ interface DiscoverReposArgs {
   platform?: NodeJS.Platform;
   walkBudgetMs?: number;
   openDirectory?: (path: string) => Promise<Dir>;
+  signal?: AbortSignal;
+}
+
+function throwIfDiscoveryCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw new ExpectedCommandDispatchError(
+      "cancelled",
+      "Repository discovery was cancelled",
+    );
+  }
+}
+
+async function untilAborted<T>(
+  operation: Promise<T>,
+  signal: AbortSignal | undefined,
+  disposeLate: (value: T) => void,
+): Promise<T | null> {
+  if (signal === undefined) return operation;
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<null>((resolve) => {
+    onAbort = () => resolve(null);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([
+      operation.then((value) => {
+        if (signal.aborted) disposeLate(value);
+        return value;
+      }),
+      aborted,
+    ]);
+  } finally {
+    if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+  }
 }
 
 async function withDeadline<T>(
@@ -158,6 +194,7 @@ interface WalkOptions {
   walkBudgetMs: number;
   privacyPromptFolders: ReadonlySet<string>;
   openDirectory: (path: string) => Promise<Dir>;
+  signal: AbortSignal | undefined;
 }
 
 async function walkForRepos(
@@ -192,7 +229,9 @@ async function walkForRepos(
     ).catch(countUnreadable);
     const handle =
       deadline === null
-        ? await opening
+        ? await untilAborted(opening, options.signal, (lateHandle) => {
+            if (lateHandle !== null) closeLateDir(lateHandle);
+          })
         : await withDeadline(
             opening,
             deadline,
@@ -240,6 +279,7 @@ async function walkForRepos(
     waitForAccessAnswer: boolean,
   ): Promise<void> => {
     if (depth > options.maxDepth) return;
+    if (options.signal?.aborted) return;
     if (!waitForAccessAnswer && Date.now() > parentDeadline) {
       truncated = true;
       return;
@@ -300,6 +340,7 @@ async function readOriginUrl(repoPath: string): Promise<string | null> {
 export async function discoverRepos(
   args: DiscoverReposArgs,
 ): Promise<DiscoverReposResult> {
+  throwIfDiscoveryCancelled(args.signal);
   const home = args.home ?? homedir();
   const now = args.now ?? Date.now();
   const walkBudgetMs = args.walkBudgetMs ?? WALK_BUDGET_MS;
@@ -312,7 +353,9 @@ export async function discoverRepos(
         ? MACOS_PRIVACY_PROMPT_FOLDERS
         : new Set(),
     openDirectory: args.openDirectory ?? ((path) => opendir(path)),
+    signal: args.signal,
   });
+  throwIfDiscoveryCancelled(args.signal);
 
   const cutoff = now - args.sinceDays * MS_PER_DAY;
   const recent = repos

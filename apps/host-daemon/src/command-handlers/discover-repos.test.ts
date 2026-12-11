@@ -169,6 +169,26 @@ describe("discoverRepos", () => {
     ]);
   });
 
+  it("opens no folder for a scan that is already cancelled", async () => {
+    await makeRepo("projects/app");
+    const opened: string[] = [];
+
+    await expect(
+      discoverRepos({
+        maxDepth: 5,
+        sinceDays: 3650,
+        limit: 50,
+        home,
+        openDirectory: async (path) => {
+          opened.push(path);
+          return opendir(path);
+        },
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ code: "cancelled" });
+    expect(opened).toEqual([]);
+  });
+
   it("reports truncated when the walk budget is already spent", async () => {
     await makeRepo("projects/app");
 
@@ -245,6 +265,46 @@ describe("discoverRepos", () => {
       expect(result.truncated).toBe(false);
       expect(result.unreadableCount).toBe(1);
       expect(result.repos.map((repo) => repo.name)).toEqual(["app"]);
+    });
+
+    it("stops waiting for the answer when its scan is cancelled", async () => {
+      await makeRepo("Documents/code/site");
+      const documents = join(home, "Documents");
+      let documentOpens = 0;
+      let showPrompt = () => {};
+      const promptShown = new Promise<void>((resolve) => {
+        showPrompt = resolve;
+      });
+      const openDirectory = async (path: string) => {
+        if (path === documents && documentOpens++ === 0) {
+          showPrompt();
+          await new Promise((resolve) => setTimeout(resolve, PROMPT_ANSWER_MS));
+        }
+        return opendir(path);
+      };
+      const scanWith = (signal?: AbortSignal) =>
+        discoverRepos({
+          maxDepth: 5,
+          sinceDays: 3650,
+          limit: 50,
+          home,
+          platform: "darwin",
+          walkBudgetMs: WALK_BUDGET_MS,
+          openDirectory,
+          ...(signal === undefined ? {} : { signal }),
+        });
+      const controller = new AbortController();
+      const cancelled = scanWith(controller.signal);
+      const waiting = scanWith();
+
+      await promptShown;
+      const cancelledAt = Date.now();
+      controller.abort();
+
+      await expect(cancelled).rejects.toMatchObject({ code: "cancelled" });
+      expect(Date.now() - cancelledAt).toBeLessThan(PROMPT_ANSWER_MS / 2);
+      const { repos } = await waiting;
+      expect(repos.map((repo) => repo.name)).toEqual(["site"]);
     });
 
     it("opens the folder once while several scans wait for the answer", async () => {
