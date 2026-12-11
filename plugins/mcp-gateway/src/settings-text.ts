@@ -70,6 +70,7 @@ export interface SignInSummary {
   renews: boolean;
   expiresAt: number | null;
   needsMoreAccess: boolean;
+  organization?: boolean;
 }
 
 export function signInLabel(
@@ -99,6 +100,10 @@ function signInLabelWithout(
   }
   if (needsSignIn) return "The sign-in ended. Sign in again.";
   if (signIn.needsMoreAccess) return "Signed in · a tool needs more access";
+  if (signIn.organization === true)
+    return signIn.renews
+      ? "Signed in through your organization · renews by itself"
+      : "Signed in through your organization · sign in to it again";
   if (signIn.renews) return "Signed in · renews by itself";
   if (signIn.expiresAt === null) return "Signed in";
   if (signIn.expiresAt <= now) return "The sign-in ended. Sign in again.";

@@ -275,10 +275,12 @@ function describeConnection(connection: Connection): string {
         ? ""
         : connection.signIn.needsMoreAccess
           ? "  signed in, needs more access"
-          : connection.authorizationServer !== null &&
-              connection.authorizationServer.listed > 1
-            ? `  signed in at ${connection.authorizationServer.label}`
-            : "  signed in";
+          : connection.signIn.organization
+            ? `  signed in through ${connection.organization?.label ?? "your organization"}`
+            : connection.authorizationServer !== null &&
+                connection.authorizationServer.listed > 1
+              ? `  signed in at ${connection.authorizationServer.label}`
+              : "  signed in";
   const target =
     connection.command === null
       ? (connection.url ?? "")

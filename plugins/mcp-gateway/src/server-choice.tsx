@@ -4,6 +4,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 export interface ServerOptionView {
   url: string;
   label: string;
+  organization?: boolean;
 }
 
 export interface ServerChoiceView {
@@ -28,12 +29,14 @@ export function ServerChoice({
   value,
   disabled,
   onChange,
+  organization = null,
 }: {
   id: string;
   choice: ServerChoiceView;
   value: string | null;
   disabled: boolean;
   onChange(url: string): void;
+  organization?: string | null;
 }) {
   return (
     <div className="space-y-2">
@@ -59,6 +62,12 @@ export function ServerChoice({
               className="min-w-0 break-all font-mono text-xs font-normal"
             >
               {option.label}
+              {option.organization === true ? (
+                <span className="font-sans text-muted-foreground">
+                  {" "}
+                  · via {organization ?? "your organization"}
+                </span>
+              ) : null}
               {option.url === choice.current ? (
                 <span className="font-sans text-muted-foreground">
                   {" "}
