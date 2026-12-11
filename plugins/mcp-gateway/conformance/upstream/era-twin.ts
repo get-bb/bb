@@ -240,37 +240,54 @@ function addLegacyTwins(mcpServer: McpServer) {
     }
   );
 
-  // A session server cannot see a request's client capabilities; it asks for
-  // both and uses what comes back.
+  // A 2025-11-25 server asks only for what the session's client declared, as
+  // the 2026-07-28 fixture does for the request's capabilities (bb patch:
+  // BB-59; it used to ask for both and keep what came back).
   tool(
     'test_input_required_result_capabilities',
-    'Asks with elicitation and sampling, keeps the answers it gets (twin)',
+    'Asks with what the client declared: elicitation, sampling (twin)',
     async (ask) => {
-      const asked = await Promise.allSettled([
-        ask({
-          method: 'elicitation/create',
-          params: {
-            message: 'Elicitation input',
-            requestedSchema: {
-              type: 'object',
-              properties: { value: { type: 'string' } },
-              required: ['value']
-            }
-          }
-        }),
-        ask({
-          method: 'sampling/createMessage',
-          params: {
-            messages: [
-              { role: 'user', content: { type: 'text', text: 'Sample request' } }
-            ],
-            maxTokens: 50
-          }
-        })
-      ]);
-      const received = ['elicit_input', 'sample_input'].filter(
-        (_key, index) => asked[index]?.status === 'fulfilled'
-      );
+      const declared = mcpServer.server.getClientCapabilities() ?? {};
+      const asks: [string, () => Promise<any>][] = [];
+      if (declared.elicitation !== undefined) {
+        asks.push([
+          'elicit_input',
+          () =>
+            ask({
+              method: 'elicitation/create',
+              params: {
+                message: 'Elicitation input',
+                requestedSchema: {
+                  type: 'object',
+                  properties: { value: { type: 'string' } },
+                  required: ['value']
+                }
+              }
+            })
+        ]);
+      }
+      if (declared.sampling !== undefined) {
+        asks.push([
+          'sample_input',
+          () =>
+            ask({
+              method: 'sampling/createMessage',
+              params: {
+                messages: [
+                  {
+                    role: 'user',
+                    content: { type: 'text', text: 'Sample request' }
+                  }
+                ],
+                maxTokens: 50
+              }
+            })
+        ]);
+      }
+      const asked = await Promise.allSettled(asks.map(([, run]) => run()));
+      const received = asks
+        .map(([key]) => key)
+        .filter((_key, index) => asked[index]?.status === 'fulfilled');
       return received.length === 0
         ? text('No supported capabilities declared')
         : text('capabilities-ok: received ' + received.join(','));
