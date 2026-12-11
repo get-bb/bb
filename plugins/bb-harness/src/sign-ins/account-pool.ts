@@ -14,7 +14,12 @@ import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { withExtraModels } from "./extra-models.js";
+import {
+  fetchCodexModels,
+  isCodexModel,
+  type CodexModelsRequestFor,
+} from "./codex-catalog.js";
+import type { CodexClientVersion } from "./codex-client-version.js";
 
 export const ACCOUNT_POOL_ROUTE_METHOD = "account-pool.v1.route";
 export const ACCOUNT_POOL_ROUTE_TTL_MS = 10 * 60 * 1_000;
@@ -42,6 +47,7 @@ interface PooledProvider {
   requestOptions: (
     sessionId: string | undefined,
   ) => AccountPoolRequestOptions | undefined;
+  liveModels?: CodexModelsRequestFor;
 }
 
 const POOLED: readonly PooledProvider[] = [
@@ -65,6 +71,15 @@ const POOLED: readonly PooledProvider[] = [
     upstream: openaiCodexProvider,
     streams: openAICodexResponsesApi,
     requestOptions: () => ({ transport: "sse" }),
+    liveModels: (credential) => {
+      const baseUrl = accountPoolBaseUrl(credential);
+      return credential.type !== "oauth" || baseUrl === undefined
+        ? undefined
+        : {
+            url: `${baseUrl.replace(/\/+$/u, "")}/models`,
+            headers: { authorization: `Bearer ${credential.access}` },
+          };
+    },
   },
 ];
 
@@ -182,32 +197,49 @@ export function accountPoolRequestOptions(
   );
 }
 
+export interface AccountPoolProvidersArgs {
+  ask: AskAccountPool;
+  codexClientVersion: CodexClientVersion;
+  fetch: typeof fetch;
+  now: () => number;
+}
+
 function pooledProvider(
   pooled: PooledProvider,
-  ask: AskAccountPool,
-  now: () => number,
+  args: AccountPoolProvidersArgs,
 ): Provider {
-  const upstream = withExtraModels(pooled.upstream());
+  const upstream = pooled.upstream();
+  const models = upstream
+    .getModels()
+    .filter((model) => model.api === pooled.api)
+    .map((model): Model<Api> => ({
+      ...model,
+      provider: pooled.id,
+      compat: { ...model.compat, pooledSubscription: true },
+    }));
+  const live = pooled.liveModels;
   return createProvider({
     id: pooled.id,
     name: pooled.name,
     baseUrl: upstream.baseUrl,
-    auth: { oauth: accountPoolAuth(pooled, ask, now) },
-    models: upstream
-      .getModels()
-      .filter((model) => model.api === pooled.api)
-      .map((model) => ({
-        ...model,
-        provider: pooled.id,
-        compat: { ...model.compat, pooledSubscription: true },
-      })),
+    auth: { oauth: accountPoolAuth(pooled, args.ask, args.now) },
+    models,
+    ...(live === undefined
+      ? {}
+      : {
+          fetchModels: fetchCodexModels({
+            known: () => models.filter(isCodexModel),
+            request: live,
+            clientVersion: args.codexClientVersion,
+            fetch: args.fetch,
+          }),
+        }),
     api: pooled.streams(),
   });
 }
 
 export function accountPoolProviders(
-  ask: AskAccountPool,
-  now: () => number = Date.now,
+  args: AccountPoolProvidersArgs,
 ): Provider[] {
-  return POOLED.map((pooled) => pooledProvider(pooled, ask, now));
+  return POOLED.map((pooled) => pooledProvider(pooled, args));
 }

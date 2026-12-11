@@ -26,6 +26,7 @@ import {
   type AccountPool,
 } from "./account-pool.js";
 import { accountLabel, providerOfAccount } from "./accounts.js";
+import { codexClientVersion } from "./codex-client-version.js";
 import { STAND_IN_ENV, standInProviders } from "./stand-in.js";
 import { createSignInStore, type SignInStore } from "./store.js";
 
@@ -44,6 +45,7 @@ export interface SignInsArgs {
   log: (message: string, detail?: unknown) => void;
   standInUrl?: string | undefined;
   accountPool?: AccountPool | undefined;
+  fetch?: typeof fetch | undefined;
 }
 
 export function createSignIns(args: SignInsArgs): SignIns {
@@ -52,14 +54,22 @@ export function createSignIns(args: SignInsArgs): SignIns {
     log: args.log,
   });
   const standInUrl = args.standInUrl ?? process.env[STAND_IN_ENV];
+  const fetch = args.fetch ?? globalThis.fetch;
+  const now = Date.now;
+  const codexVersion = codexClientVersion({ fetch, now });
   const offered: Provider[] = [
     ...(standInUrl === undefined || standInUrl === ""
       ? []
       : standInProviders(standInUrl)),
     ...(args.accountPool === undefined
       ? []
-      : accountPoolProviders(args.accountPool.ask)),
-    ...modelProviders(),
+      : accountPoolProviders({
+          ask: args.accountPool.ask,
+          codexClientVersion: codexVersion,
+          fetch,
+          now,
+        })),
+    ...modelProviders({ codexClientVersion: codexVersion, fetch }),
   ];
   const providers = (): readonly Provider[] => offered;
   const pooled = new Set<string>(ACCOUNT_POOL_PROVIDERS);

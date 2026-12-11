@@ -15,13 +15,6 @@ const EXTRA_MODELS: Readonly<Record<string, readonly ClonedModel[]>> = {
       name: "GPT-6.3 Astra",
     },
   ],
-  "openai-codex": [
-    {
-      fromId: "gpt-6.2-astra",
-      id: "gpt-6.3-astra",
-      name: "GPT-6.3 Astra",
-    },
-  ],
   openrouter: [
     {
       fromId: "openai/gpt-6.2-astra",

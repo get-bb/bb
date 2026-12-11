@@ -20,6 +20,8 @@ import {
   type Rest,
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
+import { createCatalogRefresh } from "./src/catalog-refresh.js";
+import { createModelCatalogStore } from "./src/model-catalog-store.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
@@ -55,6 +57,7 @@ import { waitTool, type AgentTool } from "./src/tools.js";
 import { createWebSearchTool } from "./src/web-search.js";
 
 const SCRIPT_JOBS_DIRECTORY = "script-jobs";
+const MODEL_CATALOG_REFRESH_MS = 15 * 60 * 1_000;
 const SCRIPT_OUTPUTS_DIRECTORY = "script-outputs";
 
 export default function plugin(bb: BbPluginApi): void {
@@ -87,6 +90,7 @@ export default function plugin(bb: BbPluginApi): void {
     offerEcho: () => process.env.BB_HARNESS_ECHO === "1",
     providers: signIns.providers,
     store: signIns.store,
+    catalogs: createModelCatalogStore(bb.storage.experimental_directory()),
   });
   bb.experimental_aiServices.register(aiServiceDeclaration(agentModels));
   const stops = createStopLedger();
@@ -289,10 +293,20 @@ export default function plugin(bb: BbPluginApi): void {
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
-  signIns.store.onChange(() => {
+  const refreshPickers = (): void => {
     for (const refresh of pickers) {
       refresh();
     }
+  };
+  const catalogRefresh = createCatalogRefresh({
+    refresh: () => agentModels.refreshCatalog(),
+    changed: refreshPickers,
+    log,
+    everyMs: MODEL_CATALOG_REFRESH_MS,
+  });
+  signIns.store.onChange(() => {
+    refreshPickers();
+    catalogRefresh.request();
   });
   bb.events.on("thread.deleted", async ({ thread }) => {
     if (thread.providerId !== providerDeclaration.id) {
@@ -429,13 +443,13 @@ export default function plugin(bb: BbPluginApi): void {
         },
       });
       bridges.add(bridge);
-      const refreshPickers = (): void => host.modelsChanged();
-      pickers.add(refreshPickers);
+      const modelsChanged = (): void => host.modelsChanged();
+      pickers.add(modelsChanged);
       return {
         ...bridge,
         listModels: async () => agentModels.listCatalog(),
         dispose: async () => {
-          pickers.delete(refreshPickers);
+          pickers.delete(modelsChanged);
           bridges.delete(bridge);
           harnesses.delete(server);
           await bridge.dispose?.();
@@ -444,6 +458,7 @@ export default function plugin(bb: BbPluginApi): void {
     },
   });
   bb.onDispose(() => {
+    catalogRefresh.dispose();
     machineTools.dispose();
     signIns.dispose();
     registered.dispose();
