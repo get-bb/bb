@@ -94,6 +94,7 @@ describe("resolveThreadMcpServers", () => {
         },
       ],
       dropped: [],
+      plugins: new Set(["gateway"]),
     });
   });
 
