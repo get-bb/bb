@@ -39,6 +39,12 @@ import {
 
 export type Cleanup = (task: () => void | Promise<void>) => void;
 
+/** What a test may ask of a fake upstream: every option of createFakeServer but its name. */
+export type FakeServerOptions = Omit<
+  Parameters<typeof createFakeServer>[0],
+  "mode" | "name"
+> & { mode?: FakeServerMode };
+
 const FAKE_AGENT = fileURLToPath(
   new URL(
     "../../../../plugins/mcp-gateway/src/testing/fake-agent.mjs",
@@ -98,25 +104,16 @@ export async function startGatewayRig(cleanup: Cleanup) {
 
   async function startFakeUpstream(
     name: string,
-    options: {
-      mode?: FakeServerMode;
-      notes?: boolean;
-      skills?: boolean;
-      tasks?: boolean;
-      toolsOnly?: boolean;
-    } = {},
+    options: FakeServerOptions = {},
   ) {
     const socket = await listen();
     cleanup(async () => {
       await socket.close();
     });
     const upstream = createFakeServer({
+      ...options,
       mode: options.mode ?? "modern",
       name: name.toLowerCase(),
-      notes: options.notes,
-      skills: options.skills,
-      tasks: options.tasks,
-      toolsOnly: options.toolsOnly,
     });
     cleanup(async () => {
       await upstream.close();
@@ -125,16 +122,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
     return { upstream, url: socket.origin + "/mcp" };
   }
 
-  async function addFakeServer(
-    name: string,
-    options: {
-      mode?: FakeServerMode;
-      notes?: boolean;
-      skills?: boolean;
-      tasks?: boolean;
-      toolsOnly?: boolean;
-    } = {},
-  ) {
+  async function addFakeServer(name: string, options: FakeServerOptions = {}) {
     const { upstream, url } = await startFakeUpstream(name, options);
     const added = await gateway.rpc("connections.add", { name, url });
     return { upstream, url, added };
