@@ -1,3 +1,4 @@
+import { defineRemote } from "@get-bb/plugin-sdk/next";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
@@ -129,4 +130,9 @@ export const usageSourceRpcContract = defineRpcContract({
     experimental_description:
       "Returns actual usage for exactly one listed resource, even when refresh is false. False permits cached observations; true requests a fresh attempt. Never collects other resources as a side effect. A removed resource fails the RPC; consumers relist. Per-account authentication and collection failures are usage states. observedAt is the last successful measurement time.",
   },
+});
+
+export const usageSource = defineRemote(usageSourceRpcContract, {
+  listResources: usageListMethod,
+  getResource: usageFetchMethod,
 });

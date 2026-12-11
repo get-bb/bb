@@ -12,7 +12,7 @@ import {
   createGitWorkspacesHook,
   type GitStatusKeyedQuery,
 } from "../status-state.js";
-import { gitRpcContract } from "../rpc-contract.js";
+import { gitRemote, gitRpcContract } from "../rpc-contract.js";
 import {
   GIT_SHOW_CHANGES_SETTING,
   GIT_SHOW_COMMIT_BUTTON_SETTING,
@@ -20,7 +20,7 @@ import {
 } from "../contract.js";
 
 const useGitStatusQuery: GitStatusKeyedQuery = (args) =>
-  useRpcKeyedQuery({ contract: gitRpcContract, method: "status", ...args });
+  useRpcKeyedQuery({ ...gitRemote.status, ...args });
 
 export const useGitStatus = createGitStatusHook(useGitStatusQuery);
 

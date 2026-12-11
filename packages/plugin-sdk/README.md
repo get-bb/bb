@@ -17,6 +17,9 @@ The `/next` path marks the preview; its APIs use plain names without an
 app bundles and host entries do not need to change. See the
 [authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-foundation.md#server-context-preview)
 for required and optional dependencies, cleanup, and test doubles.
+From SDK 0.6.264, `defineRemote` names existing RPC methods for
+`ctx.remote.connect`, `ctx.remote.discover` and app query hooks. Remote calls
+do not expose or depend on the local service registry.
 
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries

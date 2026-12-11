@@ -32,6 +32,19 @@ cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
 This does not promise compatibility across preview revisions.
 
+## Typed remote services (@get-bb/plugin-sdk/next)
+
+`defineRemote` maps aliases to existing contract methods. `Context.remote`
+implements `Remote.connect` and `Remote.discover` over the entry's scoped
+SDK. Provider Usage consumes v1 sources without requiring their migration.
+Git and the thread checkout display reuse one descriptor with the existing
+keyed query owner. No new RPC routes or automatic service publication.
+
+Docs: backend-foundation.md → Typed remote calls; Plugin Guide → Server
+Context preview. Before stabilization audit reserved aliases, compatibility
+of independently shipped schemas, error normalization, and cancellation
+of shared reads.
+
 ## Navigation panel query (`experimental_search`)
 
 `BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`

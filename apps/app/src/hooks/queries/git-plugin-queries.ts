@@ -3,7 +3,7 @@ import {
   formatWorkspaceCheckoutDisplay,
   type WorkspaceCheckoutDisplay,
 } from "@bb/shared-ui/lib/workspace-checkout-display";
-import { gitRpcContract } from "bb-plugin-bb--git/rpc-contract";
+import { gitRemote } from "bb-plugin-bb--git/rpc-contract";
 import {
   createGitStatusHook,
   type GitStatusKeyedQuery,
@@ -20,8 +20,7 @@ const useGitStatusQuery: GitStatusKeyedQuery = (args) => {
   const gitPluginOff = gitPluginSettled && !gitPluginRegistered;
   return useRpcKeyedQuery({
     pluginId: GIT_PLUGIN_ID,
-    contract: gitRpcContract,
-    method: "status",
+    ...gitRemote.status,
     keys: gitPluginOff ? [] : args.keys,
     enabled: args.enabled && !gitPluginOff,
   });

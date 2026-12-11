@@ -79,6 +79,52 @@ For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
 
+### Typed remote calls
+
+With SDK `>=0.6.264`, use `defineRemote` from `@get-bb/plugin-sdk/next` on
+an ordinary `defineRpcContract`. Keep the schemas in an independent module
+with no plugin entry or host imports. Map convenient names to **existing**
+wire names. The same contract still works with legacy `bb.rpc.register`.
+
+```ts
+import { defineRemote, type Context } from "@get-bb/plugin-sdk/next";
+import { usageSourceRpcContract } from "./usage-source-contract.js";
+
+const usage = defineRemote(usageSourceRpcContract, {
+  listResources: "provider-usage.v1.listResources",
+  getResource: "provider-usage.v1.getResource",
+});
+
+async function list(ctx: Context, signal: AbortSignal) {
+  const sources = await ctx.remote.discover(usage, "listResources", { signal });
+  return Promise.allSettled(
+    sources.map(async (source) => ({
+      id: source.pluginId,
+      name: source.displayName,
+      inventory: await source.listResources({}, { signal }),
+    })),
+  );
+}
+```
+
+For a known id, `ctx.remote.connect(pluginId, usage).getResource(input, { signal })`
+doesn't need discovery. Discovery lists only plugins publishing the requested
+method. It doesn't pin a provider or guarantee its other methods. Handle
+individual failures and rediscover on refresh. Neither operation exposes a
+local service. Only explicit RPC registration publishes a handler. The names
+`pluginId`, `displayName` and `then` are reserved on clients.
+
+Calls use the entry's existing SDK and caller identity. Pass JSON input (null
+when omitted). The client checks it but sends the original wire shape, not
+the schema's transformed value. It validates the response against its own
+schema. A caller signal cancels one operation; disposal cancels all of them.
+There are no implicit retries or provider selection.
+
+For reactive app reads, spread the descriptor into the existing query hook,
+e.g. `experimental_useRpcKeyedQuery({ ...gitRemote.status, pluginId, keys })`.
+This preserves the original contract, tags, watches and shared keyed cache.
+The descriptor does not require a server Context on either side.
+
 ## The backend factory
 
 ```ts
