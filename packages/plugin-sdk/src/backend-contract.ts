@@ -1263,6 +1263,12 @@ export interface PluginAgentToolContext {
   threadId: string;
   projectId: string;
   /**
+   * The id of this call's timeline row: the `callId` an
+   * `experimental_timelineRenderer` component receives for that row. Use it
+   * to tie what the plugin keeps about the call to the row that shows it.
+   */
+  callId: string;
+  /**
    * Aborts when the tool-call request is cancelled, the thread is stopped or
    * deleted, or this plugin is disposed. Opening a form with `bb.ui.requestInput`
    * detaches the call from its request: the agent receives a waiting notice,
