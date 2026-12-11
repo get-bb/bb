@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { startGatewayRig } from "../helpers/mcp-gateway-agents.js";
 
-it("a native Claude thread gets the same MCP server entry and token after bb restarts on the same data directory; its old MCP session is gone and a new one opens with the same headers", async ({
+it("a native Claude thread gets the same MCP server entry and token after bb restarts on the same data directory; its MCP session is opened again and a new one opens with the same headers", async ({
   onTestFinished,
 }) => {
   const rig = await startGatewayRig(onTestFinished);
@@ -29,11 +29,11 @@ it("a native Claude thread gets the same MCP server entry and token after bb res
 
   expect(await agent.mcpServers()).toEqual(before);
 
-  const stale = await agent.request("tools/call", {
+  const resumed = await agent.request("tools/call", {
     name: "notes__echo",
     arguments: { text: "after" },
   });
-  expect(JSON.stringify(stale)).toContain("Session not found");
+  expect(JSON.stringify(resumed)).toContain("echo(modern): after");
 
   const opened = await fetch(bb.url, {
     method: "POST",

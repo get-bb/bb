@@ -1,3 +1,4 @@
+import { createMemoryLegacySessionStore } from "../engine/legacy-sessions.js";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -56,6 +57,7 @@ export interface TestRig {
     roots?: Root[];
   }): Promise<Client>;
   restart(): void;
+  legacySessions: ReturnType<typeof createMemoryLegacySessionStore>;
   add(slug: string, mode: FakeServerMode): void;
   close(): Promise<void>;
 }
@@ -172,8 +174,10 @@ export function createTestRig(input: {
         })()
       : null;
   const box = createSecretBox(randomBytes(32));
+  const legacySessions = createMemoryLegacySessionStore();
   const start = (): Gateway =>
     createGateway({
+      legacySessions,
       connections: () => targets,
       box,
       version: "0.0.0-test",
@@ -203,6 +207,7 @@ export function createTestRig(input: {
     events,
     review,
     heldCalls,
+    legacySessions,
     async connect({
       era,
       view,

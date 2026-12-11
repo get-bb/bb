@@ -57,6 +57,10 @@ import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
 import { createToolChangeNotices } from "./tool-change-card.js";
 import { TOOL_REVIEW_MIGRATIONS, createToolReview } from "./tool-review.js";
+import {
+  LEGACY_SESSION_MIGRATIONS,
+  createLegacySessionStore,
+} from "./engine/legacy-sessions.js";
 import type { MachineInfo } from "./stdio/launch.js";
 import { createSignInPrompt } from "./sign-in-card.js";
 import { createSignInWatch } from "./oauth/watch.js";
@@ -395,6 +399,7 @@ export function setUpGateway(
     ...IDP_MIGRATIONS,
     ...MACHINE_ONLY_MIGRATIONS,
     ...CLI_TOKEN_MIGRATIONS,
+    ...LEGACY_SESSION_MIGRATIONS,
   ]);
   const activity = createActivity(db, {
     publish: (connectionId) =>
@@ -551,6 +556,7 @@ export function setUpGateway(
     log,
   });
   const gateway = createGateway({
+    legacySessions: createLegacySessionStore(db),
     connections: (scope) =>
       (scope === null
         ? store.list().flatMap((connection) => {
