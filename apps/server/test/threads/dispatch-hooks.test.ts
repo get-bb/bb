@@ -7,9 +7,12 @@ import {
   setQueuedThreadMessageGroupBoundary,
   getOwnerUserId,
 } from "@bb/db";
-import type { ThreadQueuedMessage } from "@bb/domain";
+import {
+  turnRequestEventDataSchema,
+  type StartedOnBehalfOf,
+  type ThreadQueuedMessage,
+} from "@bb/domain";
 import { createDeferredPromise } from "@bb/test-helpers";
-import type { StartedOnBehalfOf } from "@bb/domain";
 import type {
   MessageDispatchHookContext,
   PluginHookName,
@@ -1598,6 +1601,263 @@ describe("a scheduled send held by a plugin wait", () => {
       });
     });
   }
+
+  it.each([
+    { timing: "before", offset: -1, how: "plugin-unregistered" },
+    { timing: "after", offset: 1, how: "recheck" },
+  ] as const)(
+    "honors a plugin-held deadline on release $timing the scheduled time",
+    async ({ offset, how }) => {
+      await withTestHarness(async (harness) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { thread } = seedRunnableThread(harness, {
+          hostId: "host-plugin-deadline",
+          status: "idle",
+        });
+        const notBefore = Date.now() + SCHEDULED_IN_MS;
+        const recheckAt = notBefore + 60_000;
+        let atCapacity = true;
+        installHooks({
+          "thread.delete_finalize": [],
+          "message.dispatch": [
+            {
+              pluginId: "limiter",
+              handler: () =>
+                atCapacity
+                  ? { action: "wait", reason: "At capacity", recheckAt }
+                  : { action: "proceed" },
+            },
+          ],
+        });
+        const input = textInput("scheduled prompt");
+        await acceptThreadSendRequest(harness.deps, {
+          senderUserId: null,
+          payload: { input, mode: "auto", sendAt: notBefore },
+          thread,
+        });
+        expect(listQueuedThreadMessages(harness.db, thread.id)).toMatchObject([
+          { sendAt: notBefore, recheckAt, waitHolder: "plugin:limiter" },
+        ]);
+        atCapacity = false;
+        const turnsBefore = turnRequests(harness, thread.id).length;
+        vi.setSystemTime(notBefore + offset);
+        await release(harness, how, null);
+        if (offset < 0) {
+          expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore);
+          expect(onlyQueuedRow(harness, thread.id)).toMatchObject({
+            sendAt: notBefore,
+            waitingOn: { kind: "time" },
+          });
+
+          vi.setSystemTime(notBefore);
+          await runQueuedMessageDispatch(harness.deps, {
+            kind: "time-reached",
+            now: notBefore,
+          });
+        }
+
+        const requests = turnRequests(harness, thread.id);
+        expect(requests).toHaveLength(turnsBefore + 1);
+        expect(
+          turnRequestEventDataSchema.parse(JSON.parse(requests.at(-1)!.data))
+            .input,
+        ).toMatchObject(input);
+        expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
+      });
+    },
+  );
+
+  it.each(["during a timed hold", "after capacity opens"] as const)(
+    "preserves each group member's schedule when the plugin rechecks %s before ungrouping",
+    async (timing) => {
+      await withTestHarness(async (harness) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        const { thread } = seedRunnableThread(harness, {
+          hostId: "host-plugin-mixed-schedule",
+          status: "idle",
+        });
+        const sendAt = Date.now() + SCHEDULED_IN_MS;
+        const timedHold = timing === "during a timed hold";
+        const recheckAt = timedHold ? Date.now() + 60_000 : null;
+        let atCapacity = true;
+        installHooks({
+          "thread.delete_finalize": [],
+          "message.dispatch": [
+            {
+              pluginId: "limiter",
+              handler: () =>
+                atCapacity
+                  ? { action: "wait", reason: "At capacity", recheckAt }
+                  : { action: "proceed" },
+            },
+          ],
+        });
+        const unscheduledInput = textInput("not scheduled");
+        await acceptThreadSendRequest(harness.deps, {
+          senderUserId: null,
+          payload: { input: unscheduledInput, mode: "auto" },
+          thread,
+        });
+        await acceptThreadSendRequest(harness.deps, {
+          senderUserId: null,
+          payload: { input: textInput("scheduled"), mode: "auto", sendAt },
+          thread,
+        });
+        const [unscheduled, scheduled] = queuedRows(harness, thread.id);
+        if (unscheduled === undefined || scheduled === undefined)
+          throw new Error("Expected two held prompts");
+
+        const setBoundary = async (ids: string[], boundary: string) => {
+          const response = await harness.app.request(
+            `/api/v1/threads/${thread.id}/queued-messages/group-boundary`,
+            {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                expectedGroupedPrefixQueuedMessageIds: ids,
+                groupBoundaryQueuedMessageId: boundary,
+              }),
+            },
+          );
+          expect(response.status).toBe(200);
+        };
+        await setBoundary([unscheduled.id, scheduled.id], scheduled.id);
+        const turnsBefore = turnRequests(harness, thread.id).length;
+
+        atCapacity = timedHold;
+        await release(
+          harness,
+          timedHold ? "recheck-due" : "recheck",
+          recheckAt,
+        );
+        expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore);
+
+        await setBoundary([unscheduled.id], unscheduled.id);
+        if (timedHold) {
+          await release(harness, "plugin-unregistered", null);
+        } else {
+          await runQueuedMessageDispatch(harness.deps, {
+            kind: "idle-recovery",
+            now: Date.now(),
+          });
+        }
+        const requests = turnRequests(harness, thread.id);
+        expect(requests).toHaveLength(turnsBefore + 1);
+        expect(
+          turnRequestEventDataSchema.parse(JSON.parse(requests.at(-1)!.data))
+            .input,
+        ).toMatchObject(unscheduledInput);
+        expect(onlyQueuedRow(harness, thread.id)).toMatchObject({
+          id: scheduled.id,
+          sendAt,
+          waitingOn: { kind: "time" },
+        });
+      });
+    },
+  );
+
+  it("lets explicit Send now override a plugin-held scheduled wait", async () => {
+    await withTestHarness(async (harness) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { thread } = seedRunnableThread(harness, {
+        hostId: "host-plugin-send-now",
+        status: "idle",
+      });
+      const sendAt = Date.now() + SCHEDULED_IN_MS;
+      installHooks({
+        "thread.delete_finalize": [],
+        "message.dispatch": [
+          {
+            pluginId: "limiter",
+            handler: () => ({ action: "wait", reason: "At capacity" }),
+          },
+        ],
+      });
+      const scheduledInput = textInput("send me now");
+      await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        payload: { input: scheduledInput, mode: "auto", sendAt },
+        thread,
+      });
+      const row = onlyQueuedRow(harness, thread.id);
+      expect(row).toMatchObject({
+        sendAt,
+        waitingOn: { kind: "plugin", pluginId: "limiter" },
+      });
+
+      const turnsBefore = turnRequests(harness, thread.id).length;
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/queued-messages/${row.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode: "auto" }),
+        },
+      );
+      expect(response.status).toBe(200);
+      const requests = turnRequests(harness, thread.id);
+      expect(requests).toHaveLength(turnsBefore + 1);
+      expect(
+        turnRequestEventDataSchema.parse(JSON.parse(requests.at(-1)!.data))
+          .input,
+      ).toMatchObject(scheduledInput);
+      expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
+    });
+  });
+
+  it("clears the scheduled deadline when explicit Send now is requeued behind a starting turn", async () => {
+    await withTestHarness(async (harness) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { thread } = seedRunnableThread(harness, {
+        hostId: "host-plugin-send-now-starting",
+        status: "idle",
+      });
+      const sendAt = Date.now() + SCHEDULED_IN_MS;
+      installHooks({
+        "thread.delete_finalize": [],
+        "message.dispatch": [
+          {
+            pluginId: "limiter",
+            handler: () => ({ action: "wait", reason: "At capacity" }),
+          },
+        ],
+      });
+      await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        payload: {
+          input: textInput("override starting"),
+          mode: "auto",
+          sendAt,
+        },
+        thread,
+      });
+      const row = onlyQueuedRow(harness, thread.id);
+      expect(row).toMatchObject({
+        sendAt,
+        waitingOn: { kind: "plugin", pluginId: "limiter" },
+      });
+
+      const moved = moveThreadStatus(harness.deps, {
+        move: "run.started",
+        threadId: thread.id,
+      });
+      expect(moved.applied).toBe(true);
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/queued-messages/${row.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mode: "steer" }),
+        },
+      );
+      expect(response.status).toBe(200);
+      expect(onlyQueuedRow(harness, thread.id)).toMatchObject({
+        id: row.id,
+        sendAt: null,
+        waitingOn: { kind: "turn-starting" },
+      });
+    });
+  });
 
   it("keeps the scheduled time across a re-attempt the plugin still holds", async () => {
     await withTestHarness(async (harness) => {

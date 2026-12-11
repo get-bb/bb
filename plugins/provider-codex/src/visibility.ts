@@ -26,6 +26,10 @@ interface CodexThreadSettingsUpdatedRawEvent {
   kind: "thread-settings-updated";
 }
 
+interface CodexThreadReadStateChangedRawEvent {
+  kind: "thread-read-state-changed";
+}
+
 interface CodexUnknownRawEvent {
   kind: "unknown";
   method: string;
@@ -35,6 +39,7 @@ type CodexRawEvent =
   | CodexNotificationRawEvent
   | CodexRemoteControlStatusRawEvent
   | CodexThreadSettingsUpdatedRawEvent
+  | CodexThreadReadStateChangedRawEvent
   | CodexUnknownRawEvent;
 
 const CODEX_SERVER_NOTIFICATION_METHODS = {
@@ -220,6 +225,12 @@ function parseCodexRawEvent(event: JsonRpcMessage): CodexRawEvent {
     };
   }
 
+  if (event.method === "thread/readState/changed") {
+    return {
+      kind: "thread-read-state-changed",
+    };
+  }
+
   if (isCodexServerNotificationMethod(event.method)) {
     return {
       kind: "notification",
@@ -243,6 +254,9 @@ function describeParsedCodexRawEvent(
 
     case "thread-settings-updated":
       return { kind: "thread/settings/updated", coverage: "noise" };
+
+    case "thread-read-state-changed":
+      return { kind: "thread/readState/changed", coverage: "noise" };
 
     case "notification":
       if (

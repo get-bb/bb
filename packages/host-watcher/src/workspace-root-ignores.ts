@@ -5,6 +5,7 @@ import {
 } from "@bb/process-utils";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pathExists } from "./path-exists.js";
 import { toWatchErrorMessage } from "./watch-error.js";
 
 const WORKSPACE_ROOT_ALWAYS_IGNORED_GLOBS = [
@@ -25,6 +26,7 @@ const REPOSITORY_STATUS_TIMEOUT_MS = 5_000;
 const REPOSITORY_STATUS_MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 
 interface RepositoryStatusDirectories {
+  folderOutsideIndex: boolean;
   ignored: string[];
   untracked: string[];
 }
@@ -44,7 +46,7 @@ interface WorkspaceRootIgnores {
   ignoredPathFilter: IgnoredPathFilter;
 }
 
-function runGit(args: {
+export function runGit(args: {
   cwd: string;
   gitArgs: string[];
   input?: string;
@@ -90,6 +92,8 @@ function runGitIgnoredMatchingStatus(cwd: string): Promise<string> {
       "-z",
       "--ignored=matching",
       "--untracked-files=normal",
+      "--",
+      ".",
     ],
     priority: "background",
   });
@@ -116,7 +120,7 @@ async function runGitCheckIgnore(
   return stdout.split("\0").filter((record) => record.length > 0);
 }
 
-function isExecExitCode(error: unknown, code: number): boolean {
+export function isExecExitCode(error: unknown, code: number): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -127,14 +131,26 @@ function isExecExitCode(error: unknown, code: number): boolean {
 
 function collectStatusDirectories(
   statusOutput: string,
+  prefix: string,
 ): RepositoryStatusDirectories {
   const ignored = new Set<string>();
   const untracked = new Set<string>();
+  const directoryPrefix = prefix.length === 0 ? "" : `${prefix}/`;
   for (const record of statusOutput.split("\0")) {
     if (!record.endsWith("/")) {
       continue;
     }
-    const directory = record.slice(3).replace(/\/+$/u, "");
+    const repositoryDirectory = record.slice(3).replace(/\/+$/u, "");
+    if (
+      directoryPrefix.length > 0 &&
+      directoryPrefix.startsWith(`${repositoryDirectory}/`)
+    ) {
+      return { folderOutsideIndex: true, ignored: [], untracked: [] };
+    }
+    if (!repositoryDirectory.startsWith(directoryPrefix)) {
+      continue;
+    }
+    const directory = repositoryDirectory.slice(directoryPrefix.length);
     if (record.startsWith("!! ")) {
       ignored.add(directory);
     } else if (record.startsWith("?? ")) {
@@ -142,6 +158,7 @@ function collectStatusDirectories(
     }
   }
   return {
+    folderOutsideIndex: false,
     ignored: Array.from(ignored).sort(),
     untracked: Array.from(untracked).sort(),
   };
@@ -341,31 +358,36 @@ function createIgnoredPathFilter(args: {
   return { dropIgnoredPaths, forgetLateClassifications };
 }
 
-function createWorkspaceRootBaseIgnores(gitRoot: boolean): string[] {
-  return gitRoot
+function createWorkspaceRootBaseIgnores(dotGitInFolder: boolean): string[] {
+  return dotGitInFolder
     ? [".git", ...WORKSPACE_ROOT_ALWAYS_IGNORED_GLOBS]
     : [...WORKSPACE_ROOT_ALWAYS_IGNORED_GLOBS];
 }
 
 export async function resolveWorkspaceRootIgnores(args: {
   cwd: string;
-  gitRoot: boolean;
+  gitWorkTreePrefix: string | null;
   rootPath: string;
 }): Promise<WorkspaceRootIgnores> {
-  const ignore = new Set(createWorkspaceRootBaseIgnores(args.gitRoot));
+  const ignore = new Set(
+    createWorkspaceRootBaseIgnores(
+      await pathExists(path.join(args.cwd, ".git")),
+    ),
+  );
   const startIgnoredDirectories = new Set<string>();
   const statusRepositories: string[] = [];
   const failures: string[] = [];
   const budget: DirectorySearchBudget = {
     remaining: NESTED_REPOSITORY_SEARCH_MAX_DIRECTORIES,
   };
-  let repositories = args.gitRoot
-    ? [""]
-    : await findRepositories({
-        budget,
-        rootPath: args.cwd,
-        startDirectories: [""],
-      });
+  let repositories =
+    args.gitWorkTreePrefix !== null
+      ? [""]
+      : await findRepositories({
+          budget,
+          rootPath: args.cwd,
+          startDirectories: [""],
+        });
   while (repositories.length > 0) {
     const discovered = await mapWithConcurrency(
       repositories,
@@ -375,6 +397,7 @@ export async function resolveWorkspaceRootIgnores(args: {
         try {
           directories = collectStatusDirectories(
             await runGitIgnoredMatchingStatus(path.join(args.cwd, repository)),
+            repository.length === 0 ? (args.gitWorkTreePrefix ?? "") : "",
           );
         } catch (error) {
           failures.push(
@@ -383,6 +406,13 @@ export async function resolveWorkspaceRootIgnores(args: {
               : `${repository}: ${toWatchErrorMessage(error)}`,
           );
           return [];
+        }
+        if (directories.folderOutsideIndex) {
+          return findRepositories({
+            budget,
+            rootPath: args.cwd,
+            startDirectories: [""],
+          });
         }
         statusRepositories.push(repository);
         for (const ignoredDirectory of directories.ignored) {
