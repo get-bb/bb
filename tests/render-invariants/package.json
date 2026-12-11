@@ -18,6 +18,7 @@
     "@bb/app": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@types/node": "^22.20.5",
+    "bb-plugin-bb--mcp-gateway": "workspace:*",
     "cross-env": "^10.1.0",
     "playwright-core": "1.65.2",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
