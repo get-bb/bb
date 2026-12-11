@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_THREAD_INFO_SECTION_GROUPS,
+  type ExperimentalThreadContextSegmentInput,
+} from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
 import { addressLabel, nameFromAddress } from "./src/settings-text.js";
+import { chipLabel } from "./src/thread-connections.js";
 
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 globalThis.ResizeObserver ??= class {
@@ -1797,6 +1802,197 @@ describe.each([
     const off = threadWorld(() => [threadEntry(linear, true)], {}, []);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(off.queryByRole("region")).toBeNull();
+    expect(off.rpcCalls).toEqual([]);
+  });
+});
+
+function threadBanner() {
+  const banner = app.threadContextItems.find(
+    (candidate) => candidate.id === "thread-connections",
+  )?.banner;
+  if (banner === null || banner === undefined) {
+    throw new Error("no thread context banner");
+  }
+  const { details, useVisible } = banner;
+  if (details === undefined || useVisible === undefined) {
+    throw new Error("the banner needs details and useVisible");
+  }
+  return { summary: banner.summary, details, useVisible };
+}
+
+function ContextRow(input: ExperimentalThreadContextSegmentInput) {
+  const { summary: Summary, details: Details, useVisible } = threadBanner();
+  const [isExpanded, setExpanded] = useState(false);
+  const visible = useVisible(input);
+  const props = {
+    ...input,
+    segments: [
+      {
+        key: "bb--mcp-gateway/thread-connections",
+        pluginId: "bb--mcp-gateway",
+      },
+    ],
+    isExpanded,
+    onToggle: () => setExpanded((expanded) => !expanded),
+    toggleRef: () => undefined,
+    collapseRef: () => undefined,
+  };
+  return (
+    <div data-visible={String(visible)}>
+      <Summary {...props} />
+      <Details {...props} />
+    </div>
+  );
+}
+
+describe("Thread: the connections chip above the composer", () => {
+  function entry(connection: typeof linear, on: boolean) {
+    return {
+      connection: connection.slug,
+      id: connection.id,
+      name: connection.name,
+      url: connection.url,
+      command: null,
+      homeProjectId: connection.homeProjectId,
+      enabled: connection.enabled,
+      override: null,
+      on,
+      signedIn: false,
+    };
+  }
+
+  function row(
+    entries: () => ReturnType<typeof entry>[],
+    extra: Record<string, (input: unknown) => unknown> = {},
+    experiments: string[] = ["mcpGateway"],
+  ) {
+    const input = {
+      threadId: "thr_chip",
+      projectId: "proj_bb",
+      environment: null,
+    };
+    return renderSlot({ component: ContextRow }, input, {
+      context: { threadId: "thr_chip", projectId: "proj_bb" },
+      experiments,
+      rpc: {
+        "access.thread": (request: unknown) => ({
+          threadId: (request as { threadId: string }).threadId,
+          projectId: "proj_bb",
+          connections: entries(),
+        }),
+        "connections.test": (request: unknown) =>
+          (request as { connection: string }).connection === notes.id
+            ? needsSignIn
+            : reached,
+        ...extra,
+      },
+    });
+  }
+
+  it("is a banner part beside the card section, so narrow panes and side chats show it", () => {
+    expect(
+      app.threadContextItems.find(
+        (candidate) => candidate.id === "thread-connections",
+      ),
+    ).toMatchObject({
+      banner: { title: "MCP connections" },
+      card: { kind: "section" },
+    });
+  });
+
+  it("names how many connections are on", () => {
+    expect(chipLabel(0)).toBe("Connections off");
+    expect(chipLabel(1)).toBe("1 connection");
+    expect(chipLabel(3)).toBe("3 connections");
+  });
+
+  it("counts the connections on, opens to the same switches, and follows a switch", async () => {
+    const set: unknown[] = [];
+    let linearOn = true;
+    const slot = row(
+      () => [entry(linear, linearOn), entry(notes, true), entry(figma, false)],
+      {
+        "access.setThread": (input) => {
+          set.push(input);
+          linearOn = (input as { override: string }).override === "on";
+          return { connection: linear };
+        },
+      },
+    );
+    const chip = await slot.findByRole("button", {
+      name: "MCP connections: 2 connections",
+    });
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      slot.container
+        .querySelector("[data-visible]")
+        ?.getAttribute("data-visible"),
+    ).toBe("true");
+    expect(
+      slot.rpcCalls.filter((call) => call.method === "access.thread"),
+    ).toHaveLength(1);
+    expect(
+      slot.rpcCalls.filter((call) => call.method === "connections.test"),
+    ).toEqual([]);
+
+    fireEvent.click(chip);
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+    const linearSwitch = await slot.findByRole("switch", {
+      name: "Linear in this thread",
+    });
+    expect(
+      slot
+        .getByRole("switch", { name: "Figma in this thread" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    await slot.findByText("Needs sign-in");
+
+    fireEvent.click(linearSwitch);
+    await waitFor(() =>
+      expect(set).toEqual([
+        { threadId: "thr_chip", connection: "mcpc_linear", override: "off" },
+      ]),
+    );
+    await slot.findByRole("button", { name: "MCP connections: 1 connection" });
+
+    fireEvent.click(slot.getByRole("button", { name: "Manage" }));
+    expect(slot.navigateCalls).toContainEqual({
+      method: "experimental_toSettings",
+    });
+  });
+
+  it("stays while every connection is switched off, so one can be turned back on", async () => {
+    const slot = row(() => [entry(linear, false)]);
+    await slot.findByRole("button", {
+      name: "MCP connections: Connections off",
+    });
+  });
+
+  it("is hidden when nothing is on or switchable, or the experiment is off", async () => {
+    const empty = row(() => []);
+    await waitFor(() =>
+      expect(
+        empty.rpcCalls.some((call) => call.method === "access.thread"),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        empty.container
+          .querySelector("[data-visible]")
+          ?.getAttribute("data-visible"),
+      ).toBe("false"),
+    );
+    expect(empty.queryByRole("button")).toBeNull();
+    cleanup();
+
+    const off = row(() => [entry(linear, true)], {}, []);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(
+      off.container
+        .querySelector("[data-visible]")
+        ?.getAttribute("data-visible"),
+    ).toBe("false");
+    expect(off.queryByRole("button")).toBeNull();
     expect(off.rpcCalls).toEqual([]);
   });
 });
