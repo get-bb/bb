@@ -11,15 +11,21 @@ import {
   approvalResponseSchema,
   keyPlaceholder,
   secretResponseSchema,
+  secretValueSchemaFor,
 } from "./cards.js";
 import type {
   ApprovalPayload,
   AudiencePicker,
   CardRow,
   ProjectsChoice,
+  SecretDisplay,
   SecretPayload,
   ThreadsChoice,
 } from "./cards.js";
+import type {
+  ClientCredentialsInput,
+  ClientCredentialsResult,
+} from "./oauth/sign-in.js";
 import {
   ConnectionError,
   connectionUpdateSchema,
@@ -51,6 +57,8 @@ export const secretSpecSchema = z.strictObject({
   description: z.string().trim().min(1).max(200),
 });
 export type SecretSpec = z.infer<typeof secretSpecSchema>;
+
+export type ClientCredentialsKind = "secret" | "private_key";
 
 export interface ManageContext {
   threadId: string;
@@ -86,6 +94,7 @@ export interface AddRequest {
   command?: CommandRequest;
   slug?: string;
   secrets?: SecretSpec[];
+  clientCredentials?: ClientCredentialsKind;
   home?: "project" | "global";
   threads?: "every" | "thread";
   enabled?: boolean;
@@ -116,6 +125,7 @@ export interface UpdateRequest {
   enabled?: boolean;
   homeProjectId?: string | null;
   secrets?: SecretSpec[];
+  clientCredentials?: ClientCredentialsKind;
   clearHeaders?: boolean;
   thread?: { threadId: string; override: Override };
   project?: { projectId: string; override: Override };
@@ -135,6 +145,9 @@ export interface ManageDependencies {
   imports: ImportService | null;
   importMachines?: () => Promise<{ machines: { id: string; name: string }[] }>;
   signInPrompt: SignInPrompt | null;
+  clientCredentials?: (
+    input: ClientCredentialsInput,
+  ) => Promise<ClientCredentialsResult>;
   machineName?: (hostId: string) => Promise<string | null>;
   approvalTimeoutMs?: number;
   secretTimeoutMs?: number;
@@ -203,6 +216,7 @@ interface UpdateChanges {
   enabled?: true;
   homeProjectId?: string | null;
   secrets?: SecretSpec[];
+  clientCredentials?: ClientCredentialsKind;
   clearHeaders?: true;
   thread?: { threadId: string; override: Override };
   project?: { projectId: string; override: Override };
@@ -218,6 +232,7 @@ type Proposal =
       url: string;
       era: EraPreference;
       secrets: SecretSpec[];
+      clientCredentials: ClientCredentialsKind | null;
       homeProjectId: string | null;
       enabled: boolean;
       threadId: string | null;
@@ -722,8 +737,12 @@ export function createManage(deps: ManageDependencies): Manage {
     input: {
       connectionName: string;
       description: string;
-      specs: Pick<SecretSpec, "name" | "description">[];
+      specs: (Pick<SecretSpec, "name" | "description"> & {
+        display?: SecretDisplay;
+        placeholder?: string;
+      })[];
       digest: string;
+      title?: string;
     },
   ): Promise<
     | { ok: true; values: Record<string, string>; hidden: string[] }
@@ -736,14 +755,16 @@ export function createManage(deps: ManageDependencies): Manage {
       proposalId: proposal.id,
       digest: input.digest,
       title:
-        specs.length === 1 && first !== undefined
+        input.title ??
+        (specs.length === 1 && first !== undefined
           ? first.description
-          : `Keys for ${input.connectionName}`,
+          : `Keys for ${input.connectionName}`),
       description: input.description,
       fields: specs.map((spec) => ({
         name: spec.name,
         description: specs.length === 1 ? null : spec.description,
-        placeholder: keyPlaceholder(spec.name),
+        placeholder: spec.placeholder ?? keyPlaceholder(spec.name),
+        ...(spec.display === undefined ? {} : { display: spec.display }),
       })),
       saveLabel: "Save",
     };
@@ -804,18 +825,133 @@ export function createManage(deps: ManageDependencies): Manage {
     }
     const values: Record<string, string> = {};
     for (const spec of specs) {
-      const value = entered[spec.name];
-      if (value !== undefined) values[spec.name] = value;
+      const value = secretValueSchemaFor(spec.display).safeParse(
+        entered[spec.name],
+      );
+      if (!value.success) {
+        return {
+          ok: false,
+          outcome: refused(
+            `${spec.name} for ${input.connectionName}: ${value.error.issues[0]?.message ?? "enter a value"}. Nothing was stored.`,
+          ),
+        };
+      }
+      values[spec.name] = value.data;
     }
     return {
       ok: true,
       values,
-      hidden: Object.entries(values).flatMap(([name, value]) => [
-        value,
-        keyHeaderValue(name, value),
-      ]),
+      hidden: specs
+        .filter((spec) => spec.display !== "plain")
+        .flatMap((spec) => {
+          const value = values[spec.name] ?? "";
+          return spec.display === "area"
+            ? [value, ...value.split(/\r?\n/u).map((line) => line.trim())]
+            : [value, keyHeaderValue(spec.name, value)];
+        }),
     };
   };
+
+  const signInAsMachine = async (
+    context: ManageContext,
+    proposal: OpenProposal,
+    input: {
+      connectionId: string;
+      connectionName: string;
+      url: string;
+      kind: ClientCredentialsKind;
+      digest: string;
+    },
+  ): Promise<
+    | { ok: true; signedIn: boolean; error: string | null; hidden: string[] }
+    | { ok: false; outcome: ManageOutcome }
+  > => {
+    const setCredentials = deps.clientCredentials;
+    if (setCredentials === undefined) {
+      return {
+        ok: false,
+        outcome: refused(
+          "Machine sign-in is not available in this version of bb.",
+        ),
+      };
+    }
+    const proof = input.kind === "secret" ? "Client secret" : "Private key";
+    const entered = await askSecrets(context, proposal, {
+      connectionName: input.connectionName,
+      title: `Client credentials for ${input.connectionName}`,
+      description: `bb signs in to ${hostOf(input.url)} as itself with these, not as you: every agent allowed to use ${input.connectionName} acts with this sign-in. The agent never sees them.`,
+      specs: [
+        {
+          name: "Client ID",
+          description:
+            "The client ID the server's authorization service gave you for bb.",
+          display: "plain",
+        },
+        input.kind === "secret"
+          ? {
+              name: proof,
+              description: "The client's secret.",
+              display: "masked",
+            }
+          : {
+              name: proof,
+              description:
+                "An unencrypted PKCS#8 PEM for an EC (P-256, P-384, P-521) or RSA key.",
+              display: "area",
+              placeholder: "-----BEGIN PRIVATE KEY-----",
+            },
+      ],
+      digest: input.digest,
+    });
+    if (!entered.ok) return entered;
+    const clientId = entered.values["Client ID"] ?? "";
+    const value = entered.values[proof] ?? "";
+    try {
+      const result = await setCredentials({
+        connection: input.connectionId,
+        clientId,
+        ...(input.kind === "secret"
+          ? { secret: value }
+          : { privateKey: value }),
+      });
+      return {
+        ok: true,
+        signedIn: result.ok,
+        error: result.error,
+        hidden: entered.hidden,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        outcome: scrubbed(
+          refused(
+            `bb did not store the client credentials for ${input.connectionName}: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+          entered.hidden,
+        ),
+      };
+    }
+  };
+
+  const machineNote = (
+    name: string,
+    result: { signedIn: boolean; error: string | null },
+  ): string =>
+    result.signedIn
+      ? ` bb signed in to ${name} as a machine.`
+      : ` bb stored the client credentials, but ${name} did not accept them${result.error === null ? "" : `: ${result.error}`}. The person can enter new ones in Settings → MCP connections.`;
+
+  const machineRow = (kind: ClientCredentialsKind): CardRow =>
+    row(
+      "Sign-in",
+      kind === "secret"
+        ? "A client ID and secret (machine sign-in), which you enter next"
+        : "A client ID and private key (machine sign-in), which you enter next",
+      {
+        detail:
+          "bb signs in as itself, not as you: every agent allowed to use this connection acts with this sign-in.",
+      },
+    );
 
   const inScope = (
     context: ManageContext,
@@ -1393,9 +1529,13 @@ export function createManage(deps: ManageDependencies): Manage {
     },
     async add(context, request) {
       if (request.command !== undefined) {
-        if (request.url !== undefined || (request.secrets ?? []).length > 0) {
+        if (
+          request.url !== undefined ||
+          (request.secrets ?? []).length > 0 ||
+          request.clientCredentials !== undefined
+        ) {
           return refused(
-            "A connection either runs a command or connects to an address; give one of them. A command takes environment variables, not headers.",
+            "A connection either runs a command or connects to an address; give one of them. A command takes environment variables, not headers or client credentials.",
           );
         }
         return addCommand(context, { ...request, command: request.command });
@@ -1435,24 +1575,27 @@ export function createManage(deps: ManageDependencies): Manage {
           url: parsed.data.url,
           era: parsed.data.era,
           secrets,
+          clientCredentials: request.clientCredentials ?? null,
           ...reach,
         }),
       );
       const proposal = audience.initial;
       const signIn =
-        secrets.length === 0
-          ? row("Sign-in", "None, or a sign-in if the server asks for one", {
-              detail: "If it asks, you sign in next.",
-            })
-          : row(
-              "Sign-in",
-              secrets.length === 1
-                ? "An API key, which you enter next"
-                : `${secrets.length} keys, which you enter next`,
-              {
-                detail: `Sent as the ${secrets.map((spec) => spec.name).join(", ")} ${secrets.length === 1 ? "header" : "headers"}.`,
-              },
-            );
+        proposal.clientCredentials !== null
+          ? machineRow(proposal.clientCredentials)
+          : secrets.length === 0
+            ? row("Sign-in", "None, or a sign-in if the server asks for one", {
+                detail: "If it asks, you sign in next.",
+              })
+            : row(
+                "Sign-in",
+                secrets.length === 1
+                  ? "An API key, which you enter next"
+                  : `${secrets.length} keys, which you enter next`,
+                {
+                  detail: `Sent as the ${secrets.map((spec) => spec.name).join(", ")} ${secrets.length === 1 ? "header" : "headers"}.`,
+                },
+              );
       const card: Card = {
         title: `Add ${proposal.name}?`,
         summary: `add ${proposal.name}`,
@@ -1535,11 +1678,34 @@ export function createManage(deps: ManageDependencies): Manage {
             "on",
           );
         }
+        let note = "";
+        let reported = { connection, probe };
+        if (approved.clientCredentials !== null) {
+          const machine = await signInAsMachine(context, opened, {
+            connectionId: connection.id,
+            connectionName: connection.name,
+            url: connection.url,
+            kind: approved.clientCredentials,
+            digest: approval.digest,
+          });
+          if (!machine.ok) {
+            return {
+              ...machine.outcome,
+              message: `Added ${connection.name} as ${connection.slug}, without a sign-in. ${machine.outcome.message}`,
+            };
+          }
+          hidden = [...hidden, ...machine.hidden];
+          note = machineNote(connection.name, machine);
+          reported = {
+            connection: service.get(connection.id),
+            probe: await service.test(connection.id),
+          };
+        }
         const outcome = await report(
           context,
-          connection,
-          probe,
-          `Added ${connection.name} as ${connection.slug}. For: ${chosen.label}.`,
+          reported.connection,
+          reported.probe,
+          `Added ${connection.name} as ${connection.slug}. For: ${chosen.label}.${note}`,
         );
         return scrubbed(
           {
@@ -1920,6 +2086,14 @@ export function createManage(deps: ManageDependencies): Manage {
       }
       const secrets = sortedSpecs(request.secrets ?? []);
       if (secrets.length > 0) changes.secrets = secrets;
+      if (request.clientCredentials !== undefined) {
+        if (connection.command !== null) {
+          return refused(
+            `${connection.name} runs a command; client credentials are for remote servers.`,
+          );
+        }
+        changes.clientCredentials = request.clientCredentials;
+      }
       if (
         request.clearHeaders === true &&
         secrets.length === 0 &&
@@ -2022,6 +2196,11 @@ export function createManage(deps: ManageDependencies): Manage {
         transcript.push(
           `Key: ${changes.secrets.map((spec) => spec.name).join(", ")}`,
         );
+      }
+      if (changes.clientCredentials !== undefined) {
+        const machine = machineRow(changes.clientCredentials);
+        rows.push(machine);
+        transcript.push(`Sign-in: ${machine.value}`);
       }
       if (changes.clearHeaders === true) {
         rows.push(
@@ -2163,11 +2342,26 @@ export function createManage(deps: ManageDependencies): Manage {
         for (const tool of changes.toolsOn ?? []) {
           updated = service.setTool(id, tool, true);
         }
-        const lead = `Changed ${updated.name}${narrowed.length === 0 ? "" : ` and ${narrowed.join(", ")}`}.`;
+        let note = "";
+        if (changes.clientCredentials !== undefined) {
+          const machine = await signInAsMachine(context, opened, {
+            connectionId: id,
+            connectionName: updated.name,
+            url: updated.url,
+            kind: changes.clientCredentials,
+            digest: opened.digest,
+          });
+          if (!machine.ok) return machine.outcome;
+          hidden = [...hidden, ...machine.hidden];
+          note = machineNote(updated.name, machine);
+          updated = service.get(id);
+        }
+        const lead = `Changed ${updated.name}${narrowed.length === 0 ? "" : ` and ${narrowed.join(", ")}`}.${note}`;
         if (
           changes.url !== undefined ||
           headers !== undefined ||
-          keys !== undefined
+          keys !== undefined ||
+          changes.clientCredentials !== undefined
         ) {
           return scrubbed(
             await report(context, updated, await service.test(id), lead),

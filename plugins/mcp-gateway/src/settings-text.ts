@@ -79,6 +79,27 @@ export function signInEndedText(endedAt: number): string {
   return `The sign-in ended on ${time}. Sign in again.`;
 }
 
+export interface MachineSummary {
+  clientId: string;
+  kind: "secret" | "key";
+  setAt: number;
+}
+
+function when(at: number): string {
+  return new Date(at).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+export function machineLabel(machine: MachineSummary): string {
+  return `As bb (client ${machine.clientId}) · ${machine.kind === "key" ? "private key" : "client secret"} stored ${when(machine.setAt)}`;
+}
+
+export function credentialsRefusedText(refusedAt: number): string {
+  return `The server refused bb's client credentials on ${when(refusedAt)}. Enter new ones.`;
+}
+
 export interface SignInEvent {
   connectionId: string;
   outcome: "signed_in" | "signed_out" | "failed" | "ended";

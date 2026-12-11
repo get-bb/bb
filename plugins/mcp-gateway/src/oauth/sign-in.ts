@@ -31,6 +31,31 @@ export const signInStartSchema = z.discriminatedUnion("status", [
 ]);
 export type SignInStart = z.infer<typeof signInStartSchema>;
 
+export const clientCredentialsInputSchema = z
+  .strictObject({
+    connection: z.string(),
+    clientId: z.string().trim().min(1).max(2048),
+    secret: z.string().min(1).max(8192).optional(),
+    privateKey: z.string().min(1).max(16384).optional(),
+  })
+  .refine(
+    (input) =>
+      (input.secret === undefined) !== (input.privateKey === undefined),
+    "give either a client secret or a private key",
+  );
+export type ClientCredentialsInput = z.infer<
+  typeof clientCredentialsInputSchema
+>;
+
+export const clientCredentialsResultSchema = z.strictObject({
+  connection: z.string(),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+});
+export type ClientCredentialsResult = z.infer<
+  typeof clientCredentialsResultSchema
+>;
+
 export const finishSignInInputSchema = z.strictObject({
   callbackUrl: z.url().max(8192),
 });
@@ -49,6 +74,9 @@ export interface SignInService {
   signOut(
     reference: string,
   ): Promise<{ id: string; wasSignedIn: boolean; revoked: boolean }>;
+  setClientCredentials(
+    input: ClientCredentialsInput,
+  ): Promise<ClientCredentialsResult>;
 }
 
 const ASKS_FOR_CLIENT = new Set([
@@ -134,6 +162,30 @@ export function createSignInService(deps: {
         }
         throw error;
       }
+    },
+    async setClientCredentials(input) {
+      const connection = resolve(input.connection);
+      if (connection.command !== null) {
+        throw new SignInError(
+          "bad_input",
+          `${connection.name} is a local command; client credentials are for remote servers`,
+        );
+      }
+      oauth.setMachine(
+        connection,
+        input.privateKey === undefined
+          ? { clientId: input.clientId, secret: input.secret ?? "" }
+          : { clientId: input.clientId, privateKey: input.privateKey },
+      );
+      await deps.gateway().forget(connection.id);
+      const probe = await deps.gateway().probe(deps.target(connection));
+      const error = probe.ok ? null : probe.error;
+      deps.changed({
+        connectionId: connection.id,
+        outcome: probe.ok ? "signed_in" : "failed",
+        message: error,
+      });
+      return { connection: connection.id, ok: probe.ok, error };
     },
     async signOut(reference) {
       const connection = resolve(reference);
