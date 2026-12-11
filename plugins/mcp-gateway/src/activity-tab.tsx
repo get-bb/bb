@@ -32,7 +32,6 @@ type ServerLog = StandardSchemaV1InferOutput<
 >["messages"][number];
 
 const CLOCK_MS = 30_000;
-const WIDE = "@min-[34rem]/activity:";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -40,13 +39,6 @@ function errorMessage(error: unknown): string {
 
 function classes(...names: (string | false)[]): string {
   return names.filter((name) => name !== false).join(" ");
-}
-
-function wide(names: string): string {
-  return names
-    .split(" ")
-    .map((name) => WIDE + name)
-    .join(" ");
 }
 
 function useNow(): number {
@@ -157,48 +149,32 @@ function CallRow({ call, now }: { call: ToolCall; now: number }) {
   return (
     <div
       role="listitem"
-      className={classes(
-        "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2.5 first:pt-0 last:pb-0",
-        wide(
-          "grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,12rem)_7rem] items-center",
-        ),
-      )}
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2.5 first:pt-0 last:pb-0 @min-[34rem]/activity:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,12rem)_6.5rem]"
     >
       <span
-        className={classes(
-          "truncate font-mono text-sm text-foreground",
-          wide("order-3"),
-        )}
+        className="truncate font-mono text-sm text-foreground @min-[34rem]/activity:order-3"
         title={call.tool}
       >
         {call.tool}
       </span>
       <span
         className={classes(
-          "justify-self-end whitespace-nowrap text-xs tabular-nums",
+          "justify-self-end whitespace-nowrap text-xs tabular-nums @min-[34rem]/activity:order-4",
           word === null ? "text-foreground" : "text-destructive",
-          wide("order-4"),
         )}
         title={word === null ? undefined : word + " after " + duration}
       >
         {word ?? duration}
       </span>
-      <span
-        className={classes(
-          "col-span-2 flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground",
-          wide("contents"),
-        )}
-      >
-        <span
-          className={classes("flex min-w-0 text-sm", wide("order-2 text-sm"))}
-        >
+      <span className="col-span-2 flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground @min-[34rem]/activity:contents">
+        <span className="flex min-w-0 text-sm @min-[34rem]/activity:order-2">
           <Caller threadId={call.threadId} />
         </span>
-        <span aria-hidden className={wide("hidden")}>
+        <span aria-hidden className="@min-[34rem]/activity:hidden">
           ·
         </span>
         <span
-          className={classes("shrink-0 whitespace-nowrap", wide("order-1"))}
+          className="shrink-0 whitespace-nowrap @min-[34rem]/activity:order-1"
           title={new Date(call.at).toLocaleString()}
         >
           {agoLabel(call.at, now)}
