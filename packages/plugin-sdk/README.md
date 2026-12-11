@@ -20,6 +20,9 @@ for required and optional dependencies, cleanup, and test doubles.
 From SDK 0.6.264, `defineRemote` names existing RPC methods for
 `ctx.remote.connect`, `ctx.remote.discover` and app query hooks. Remote calls
 do not expose or depend on the local service registry.
+From SDK 0.6.265, `defineHostPlugin` provides worker-scoped effects on
+`bb.host`. The server can use `ctx.remote.host(contract)` with either a
+legacy or a Context host entry. The worker still receives a v1 artifact.
 
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries

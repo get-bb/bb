@@ -7,7 +7,8 @@ const root = resolve(import.meta.dirname, "..");
 const runtimes = ["server", "app", "host"];
 const entries = [];
 
-function inspectEntry(path) {
+function inspectEntry(path, runtime) {
+  const helper = runtime === "host" ? "defineHostPlugin" : "definePlugin";
   const source = ts.createSourceFile(
     path,
     readFileSync(path, "utf8"),
@@ -23,7 +24,7 @@ function inspectEntry(path) {
     const bindings = item.importClause?.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const spec of bindings.elements) {
-      if ((spec.propertyName ?? spec.name).text === "definePlugin")
+      if ((spec.propertyName ?? spec.name).text === helper)
         aliases.add(spec.name.text);
     }
   }
@@ -64,7 +65,7 @@ for (const dir of readdirSync(join(root, "plugins"), {
       package: pkg.name,
       runtime,
       path: path.replaceAll("\\", "/"),
-      ...inspectEntry(join(root, path)),
+      ...inspectEntry(join(root, path), runtime),
       sdk: pkg.engines?.bbPluginSdk ?? null,
     });
   }

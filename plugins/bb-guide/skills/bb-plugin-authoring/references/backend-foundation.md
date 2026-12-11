@@ -125,6 +125,64 @@ e.g. `experimental_useRpcKeyedQuery({ ...gitRemote.status, pluginId, keys })`.
 This preserves the original contract, tags, watches and shared keyed cache.
 The descriptor does not require a server Context on either side.
 
+### Host Context preview
+
+With SDK `>=0.6.265`, opt in separately on the server and the machine.
+Share the ordinary host RPC contract (see **bb.hosts** below). This uses
+the existing worker artifact and daemon transport. It is not a registry of
+other plugins' workers. Bundle the SDK subpath as a runtime dependency for
+independently installed plugins.
+
+```ts
+// host.ts
+import { defineHostPlugin } from "@get-bb/plugin-sdk/next";
+import { hostContract, hostSignals } from "./contract.js";
+
+export default defineHostPlugin({
+  contract: hostContract,
+  signals: hostSignals,
+  apply(ctx) {
+    ctx.effect(() => () => closeChildren());
+    return {
+      async setEnabled({ enabled }, call) {
+        await setEnabled(enabled, call.signal);
+        await call.emitSignal("changed", { reason: "setting-applied" });
+        return { enabled };
+      },
+    };
+  },
+});
+```
+
+The worker calls `apply` synchronously on its first validated request.
+Return a handler for each method. `ctx.paths` contains the plugin data
+directory and worker temp directory. `ctx.signal` lasts for the worker
+generation, not the request. `ctx.effect` registers cleanup in reverse
+order. If setup throws, cleanup runs and that worker cannot be used again;
+a new worker generation starts fresh. Put retryable work in handlers.
+
+Use `call.signal` for cancellable work. Only acquire a `call.retainWorker()`
+lease during an active call. Keep the lease while background work needs
+the worker, then call `lease.dispose()` both on early stop and in cleanup.
+Active calls and `call.watch` already retain the worker. `call.legacy`
+exposes the original host call context.
+
+```ts
+// In the server entry's apply(ctx)
+const host = ctx.remote.host(hostContract, hostSignals);
+ctx.effect(() => host.onWorkerExit(({ hostId }) => scheduleRetry(hostId)));
+ctx.effect(() => host.onSignal("changed", ({ payload }) => refresh(payload)));
+
+// In a registered handler or background service, after activation:
+await host.setEnabled({ enabled: true }, { hostId, signal, timeoutMs: 5000 });
+```
+
+Binding starts no process and does not indicate that a machine is online.
+Each method requires a host id. The caller's signal and entry lifetime
+both cancel calls. `then`, `onSignal` and `onWorkerExit` are reserved on
+this client. Existing host clients, handlers and the host test harness
+continue to work; neither entry requires the other to migrate.
+
 ## The backend factory
 
 ```ts

@@ -45,6 +45,18 @@ Context preview. Before stabilization audit reserved aliases, compatibility
 of independently shipped schemas, error normalization, and cancellation
 of shared reads.
 
+## Host Context preview (@get-bb/plugin-sdk/next)
+
+`defineHostPlugin` exposes `HostContext`, `HostHandlers`, `HostCall` and
+`HostWorkerLease` on top of the existing v1 entry. `Remote.host` binds the
+server to its own host contract. Keep Awake adopts these independently.
+No changes to daemon protocols, artifact format or registration defaults.
+
+Docs: backend-foundation.md → Host Context preview; Plugin Guide → Host
+workers. Before stabilization audit synchronous first-call setup, recovery
+after setup failure, lease ownership, reserved client method names, and
+the support window for older worker runtimes.
+
 ## Navigation panel query (`experimental_search`)
 
 `BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`
