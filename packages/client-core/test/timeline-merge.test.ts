@@ -11,6 +11,7 @@ import type {
 } from "@bb/server-contract";
 import {
   mergeLoadedTimelineWithLatest,
+  prependLoadedTimelinePage,
   prependOlderTimelineRows,
   MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW,
   recoverLoadedTimelineAfterStaleCursor,
@@ -166,6 +167,7 @@ function makeLoadedTimelineState(
     latestWindowEndSequence,
     rows,
     olderCursor,
+    scrollbackRowIds: new Set(),
     surfaceKey: "thread-1:default",
   };
 }
@@ -1295,6 +1297,39 @@ describe("releasing rows above the latest window", () => {
       latestTimeline.timelinePage.olderCursor,
     );
     expect(released.latestWindowEndSequence).toBe(latestTimeline.maxSeq);
+  });
+
+  it("releases only when the live backlog exceeds the limit after prepending history", () => {
+    const cursor = timelineCursor({ id: "older-content", sequence: 1 });
+    const history = Array.from(
+      { length: MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + 1 },
+      (_, index) => commandRow({ id: `history-${index}`, sequence: 1 }),
+    );
+    const releaseAfterPaging = (liveBacklog: number) => {
+      const { current, latestTimeline } = streamedView(liveBacklog);
+      const paged = prependLoadedTimelinePage({
+        current,
+        olderCursor: cursor,
+        olderRows: [...history, current.rows[0]!],
+      });
+      const released = releaseLoadedRowsAboveLatestWindow({
+        current: paged,
+        latestTimeline,
+        surfaceKey: current.surfaceKey,
+      });
+      return { paged, released, latestTimeline };
+    };
+
+    const atLimit = releaseAfterPaging(MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW);
+    expect(atLimit.released).toBe(atLimit.paged);
+    const overLimit = releaseAfterPaging(
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + 1,
+    );
+    expect(overLimit.released.rows).toBe(overLimit.latestTimeline.rows);
+    expect(overLimit.released.olderCursor).toBe(
+      overLimit.latestTimeline.timelinePage.olderCursor,
+    );
+    expect(overLimit.released.scrollbackRowIds.size).toBe(0);
   });
 
   it("keeps a short backlog, and a view that is behind the latest window", () => {

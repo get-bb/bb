@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
-  prependOlderTimelineRows,
+  prependLoadedTimelinePage,
   resolveLoadedTimelineSurfaceKey,
 } from "@bb/client-core";
 import {
@@ -150,16 +151,17 @@ describe("live timeline scrollback", () => {
       );
       if (!delegation) throw new Error("Expected the delegation in scrollback");
       expect(latest.rows.some((row) => row.id === delegation.id)).toBe(false);
-      const current = {
-        historySnapshot: latest.timelinePage.historySnapshot,
-        latestWindowEndSequence: latest.maxSeq,
-        olderCursor: older.timelinePage.olderCursor,
-        rows: prependOlderTimelineRows({
-          loadedRows: latest.rows,
-          olderRows: older.rows,
+      const current = prependLoadedTimelinePage({
+        current: buildLoadedTimelineState({
+          historySnapshot: latest.timelinePage.historySnapshot,
+          latestWindowEndSequence: latest.maxSeq,
+          latestRows: latest.rows,
+          olderCursor: beforeCursor,
+          surfaceKey: resolveLoadedTimelineSurfaceKey(thread.id, latest),
         }),
-        surfaceKey: resolveLoadedTimelineSurfaceKey(thread.id, latest),
-      };
+        olderCursor: older.timelinePage.olderCursor,
+        olderRows: older.rows,
+      });
 
       appendOutput(8, "\nreview still running\n");
       const updated = read(latestPage);

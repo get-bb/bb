@@ -402,6 +402,61 @@ function markTimelineHasNewEvents(queryClient: QueryClient): void {
 }
 
 describe("useThreadTimelineController", () => {
+  it("prefetches the next cursor after pinned-row cleanup", async () => {
+    const { anchor, sentinel } = installAutoLoadEnvironment();
+    onTestFinished(() => sentinel.remove());
+    const frames = holdAnimationFrames();
+    const tail = makeUserRow("tail", 500);
+    const page = Array.from({ length: 240 }, (_, index) =>
+      systemRow({ id: `history-${index}`, seq: 260 + index }),
+    );
+    const head = makeUserRow("head", 250);
+    const timeline = vi
+      .mocked(sdk.threads.timeline)
+      .mockResolvedValueOnce(
+        makeTimelineResponse({
+          rows: [tail],
+          maxSeq: 500,
+          timelinePage: {
+            olderCursor: { anchorId: "timeline-window:500", anchorSeq: 500 },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeTimelineResponse({
+          rows: page,
+          maxSeq: 500,
+          timelinePage: {
+            olderCursor: { anchorId: "timeline-window:260", anchorSeq: 260 },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeTimelineResponse({ rows: [head], maxSeq: 500 }),
+      );
+
+    const { result } = renderControllerWithAutoLoad(anchor);
+    result.current.autoLoad.sentinelRef(sentinel);
+    await waitFor(() =>
+      expect(result.current.timeline.hasOlderTimelineRows).toBe(true),
+    );
+    await act(() => result.current.timeline.loadOlderTimelineRows());
+    expect(result.current.timeline.timelineRows).toHaveLength(241);
+
+    act(() => result.current.timeline.releaseRowsAboveLatestWindow());
+    act(() => frames.release());
+    await waitFor(() => expect(timeline).toHaveBeenCalledTimes(3));
+
+    expect(
+      timeline.mock.calls.slice(1).map(([request]) => request.beforeAnchorSeq),
+    ).toEqual(["500", "260"]);
+    expect(rowIds(result.current.timeline)).toEqual([
+      head.id,
+      ...page.map(({ id }) => id),
+      tail.id,
+    ]);
+  });
+
   it("keeps the thread's loaded older pages when its timeline mounts again", async () => {
     const olderRow = makeUserRow("thread-1:user-seed:1", 1);
     const latestRow = makeUserRow("thread-1:user-seed:10", 10);
