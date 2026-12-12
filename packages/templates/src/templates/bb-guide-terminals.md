@@ -9,7 +9,9 @@ Terminal commands
 
 Use terminals for long-running commands that should stay alive for the user,
 such as dev servers, watch tasks, REPLs, and database consoles. A terminal is a
-real persistent PTY and appears in the bb UI.
+real persistent PTY. A thread terminal appears in that thread's side panel. An
+environment or machine terminal appears in a side panel only when that panel
+opens it, so the New thread screen does not show one that you create here.
 
 List and create require exactly one explicit scope:
 
