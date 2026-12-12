@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { LazyMarkdownHtml } from "@/components/ui/lazy-markdown-html";
+import { highlightMarkdownCode } from "@/components/ui/markdown-code-highlight";
 import { TestQueryClientProvider } from "@/test/queryClientTestHarness";
 import {
   cleanup,
@@ -234,6 +236,49 @@ describe("assistant streaming Markdown rendering", () => {
     expect(
       screen.getByRole("link", { name: "Related thread" }).getAttribute("href"),
     ).toBe(`/projects/${mentionedThread.projectId}/threads/thr_mentioned`);
+  });
+
+  it("keeps unchanged highlighted tokens as an open fence grows and settles", async () => {
+    await LazyMarkdownHtml.preload();
+    const prefix = "Intro.\n\n```ts\n";
+    const first = "const a = 1;";
+    const view = render(assistant(prefix + first + "\n/* open"), {
+      wrapper: TestQueryClientProvider,
+    });
+    const code = view.container.querySelector("pre code");
+    const token = code?.querySelector(".sh__line > span");
+    if (!code || !token) throw new Error("Expected highlighted code");
+
+    const complete = first + '\n/* open\n\nclosed */\nconst b = "<script>";';
+    for (const source of [first + "\n/* open\n\nclosed */", complete]) {
+      view.rerender(assistant(prefix + source));
+      const expected = document.createElement("code");
+      expected.innerHTML = highlightMarkdownCode({
+        code: source,
+        language: "ts",
+      });
+      expect(code.innerHTML).toBe(expected.innerHTML);
+      expect(code.querySelector(".sh__line > span")).toBe(token);
+    }
+
+    view.rerender(assistant(prefix + complete + "\n```", false));
+    expect(token.isConnected).toBe(true);
+    expect(code.textContent).toBe(complete);
+  });
+
+  it("updates changed earlier lines, diff annotations and removed lines", () => {
+    const view = render(assistant("```diff\n-old\n+new\n context"), {
+      wrapper: TestQueryClientProvider,
+    });
+    view.rerender(assistant("```diff\n+edited\n-gone"));
+    const expected = document.createElement("code");
+    expected.innerHTML = highlightMarkdownCode({
+      code: "+edited\n-gone",
+      language: "diff",
+    });
+    expect(view.container.querySelector("pre code")?.innerHTML).toBe(
+      expected.innerHTML,
+    );
   });
 
   it("settled code block DOM survives boundary advances", () => {

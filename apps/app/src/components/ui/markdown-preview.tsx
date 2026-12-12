@@ -803,6 +803,35 @@ function renderMarkdownLocalFileContextMenuItem(
   );
 }
 
+export const StreamingMarkdownContext = createContext(false);
+
+const HighlightedLine = memo(function HighlightedLine({
+  className,
+  html,
+}: {
+  className: string;
+  html: string;
+}) {
+  return (
+    <span className={className} dangerouslySetInnerHTML={{ __html: html }} />
+  );
+});
+
+function streamingCodeProps(html: string) {
+  const children: ReactNode[] = [];
+  for (const [index, line] of html.split("\n").entries()) {
+    const match = /^<span class="(sh__line[^"]*)">(.*)<\/span>$/u.exec(line);
+    if (match === null) {
+      return { dangerouslySetInnerHTML: { __html: html } };
+    }
+    if (children.length > 0) children.push("\n");
+    children.push(
+      <HighlightedLine key={index} className={match[1]!} html={match[2]!} />,
+    );
+  }
+  return { children };
+}
+
 function MarkdownCodeBlock({
   codeProps,
   codeText,
@@ -824,10 +853,14 @@ function MarkdownCodeBlock({
         : null,
     [language, codeText],
   );
-  const highlightedMarkup = useMemo(
-    () => (highlightedHtml === null ? null : { __html: highlightedHtml }),
-    [highlightedHtml],
-  );
+  const streaming = useContext(StreamingMarkdownContext);
+  const [mountedWhileStreaming] = useState(streaming);
+  const highlightedMarkup = useMemo(() => {
+    if (highlightedHtml === null) return null;
+    return mountedWhileStreaming
+      ? streamingCodeProps(highlightedHtml)
+      : { dangerouslySetInnerHTML: { __html: highlightedHtml } };
+  }, [highlightedHtml, mountedWhileStreaming]);
   if (language === "mermaid" && imagePolicy === "render") {
     return (
       <MarkdownMermaidDiagram
@@ -893,7 +926,7 @@ function MarkdownCodeBlock({
               "font-mono text-xs",
               language ? `language-${language}` : "",
             )}
-            dangerouslySetInnerHTML={highlightedMarkup}
+            {...highlightedMarkup}
             {...codeProps}
           />
         )}
