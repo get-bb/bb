@@ -1,3 +1,4 @@
+import { defineInteraction } from "@get-bb/plugin-sdk/next/app";
 import { z } from "zod";
 import { TOO_FEW_OPTIONS_MESSAGE } from "./tool-definition.js";
 
@@ -112,21 +113,27 @@ export const toolInputSchema = z.strictObject({
 });
 export type ToolInput = z.infer<typeof toolInputSchema>;
 
-interface ToolResultQuestion {
+type ToolResultQuestion = {
   question: string;
   header: string;
   options: Array<{ label: string; description: string; preview?: string }>;
   multiSelect: boolean;
-}
+};
 
-export interface ToolResultAnnotation {
+export type ToolResultAnnotation = {
   preview?: string;
   notes?: string;
-}
+};
 
-export interface ToolResult {
+export type ToolResult = {
   questions: ToolResultQuestion[];
   answers: Record<string, string>;
   response?: string;
   annotations?: Record<string, ToolResultAnnotation>;
-}
+};
+
+export const question = defineInteraction({
+  id: ASK_USER_QUESTION_RENDERER_ID,
+  input: interactionPayloadSchema,
+  output: interactionResponseSchema,
+});

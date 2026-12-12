@@ -1790,7 +1790,7 @@ function createFakePluginHostInternal(
     value: createProducts(
       () => sdk,
       threadEventHandlers["experimental_thread.events"],
-      { agents, providers },
+      { agents, providers, ui },
     ).bind(hostLifetime.signal),
   });
 

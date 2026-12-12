@@ -84,3 +84,9 @@ Check `modelLoadError` and preserve `selectedOnlyModels` for existing selections
 ## Provider authoring (SDK 0.6.286)
 
 Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Use provider.contributeEnv and provider.contributeEnvHealth on ctx.providers.byId(id) for per-provider integration.
+
+## Typed interaction requests (SDK 0.6.292)
+
+Share defineInteraction({ id, input, output }) from /next/app. Inject interactions from the same React-free entry on the server; request(contract, payload, { threadId, title, signal }) validates Standard Schema v1 wire data and returns a submitted value or a cancellation reason. An invalid submission rejects rather than reporting dismissal.
+
+Use timeoutMs, presentation and describeSubmission for the existing request lifecycle. Keep schemas deterministic: both endpoints validate wire values independently. Only the receiving end consumes transformed output.

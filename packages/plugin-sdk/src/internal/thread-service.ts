@@ -1,5 +1,6 @@
 import type { Sidebar, Dialogs } from "../sidebar.js";
 import { scopedRequest } from "./resources.js";
+import { interactionService } from "./interactions.js";
 import { workspaceService } from "./workspace.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
@@ -114,7 +115,7 @@ function follow(
 export function createProducts(
   sdk: () => PluginBbSdk,
   handlers: Handlers,
-  registrars: Pick<BbPluginApi, "agents" | "providers">,
+  registrars: Pick<BbPluginApi, "agents" | "providers" | "ui">,
 ) {
   const resolve = () => sdk().threads;
   function scope(lifetime: AbortSignal): Threads {
@@ -469,6 +470,7 @@ export function createProducts(
             return sdk().hosts.pickFolder(request);
           },
         } satisfies Dialogs,
+        "@bb/interactions": interactionService(registrars.ui, signal),
         [workspace]: workspaceService(sdk, signal),
         [providers]: providerService(registrars.providers, sdk, signal),
         [agents]: agentService(registrars.agents, signal),

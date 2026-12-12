@@ -6,6 +6,14 @@ import type {
 
 export const sidebar = "@bb/sidebar";
 export const dialogs = "@bb/dialogs";
+export {
+  defineInteraction,
+  type Interaction,
+  type Interactions,
+  type InteractionOptions,
+  type InteractionResult,
+} from "./interactions.js";
+export const interactions = "@bb/interactions";
 export const composer = "@bb/composer";
 export const navigate = "@bb/navigate";
 export const navigation = "@bb/navigation";
