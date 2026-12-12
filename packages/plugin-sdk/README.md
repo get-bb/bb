@@ -61,11 +61,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                          |
-| ------ | ------------------------------------------------------------------------- |
-| Server | `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
-| App    | `slots`, `threads`, `legacy`                                              |
-| Host   | `paths` on the worker; `legacy` on the individual call                    |
+| Entry  | Available tokens                                                                   |
+| ------ | ---------------------------------------------------------------------------------- |
+| Server | `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `threads`, `legacy` |
+| App    | `slots`, `hosts`, `threads`, `legacy`                                              |
+| Host   | `paths` on the worker; `legacy` on the individual call                             |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -88,6 +88,9 @@ SDK 0.6.276 adds synchronous `ctx.threads.byId(id)` handles. Use
 for commands, and `thread.events.follow({ afterSeq, signal })` for ordered
 event history. `spawn` and `fork` return handles with an `initial` snapshot.
 See [thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#thread-handles).
+
+SDK 0.6.279+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect.
+In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

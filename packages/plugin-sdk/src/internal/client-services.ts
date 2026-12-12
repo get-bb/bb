@@ -1,6 +1,7 @@
 import type {
   ClientBinding,
   AppThreads,
+  AppProducts,
   ClientService,
   Observable,
   StreamRead,
@@ -77,9 +78,11 @@ export function createClientRegistry() {
       signal: AbortSignal,
       watch: Watch,
       threads?: AppThreads,
+      products: Partial<AppProducts> = {},
     ) {
       const staged = new Map<string, object>();
       const binding: ClientBinding = {
+        products,
         get threads() {
           if (!threads) throw new Error("Missing app threads service");
           return threads;

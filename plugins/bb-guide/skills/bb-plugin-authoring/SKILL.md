@@ -50,6 +50,7 @@ the API inventory in the same change.
 - Read references/backend-context.md for the opt-in `/next` server and host
   Context APIs, thread handles, event streams and queue actions, background workers, cron schedules, service declarations,
   effects and typed remote namespaces.
+- Read references/resources.md for injected machine and workspace resources.
 - Read references/client-context.md for React Context hooks, app services, live remote snapshots,
   subscriptions and server invalidation.
 - Read references/backend-sdk.md for the `bb.sdk` area map, threads, plugin

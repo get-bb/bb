@@ -6,6 +6,10 @@ call it once or observe changes. It is not an event log or a sequence of
 chunks. Use the existing realtime API for individual events. For keyed
 batch reads keep the keyed RPC hooks.
 
+## hosts (SDK 0.6.279+)
+
+In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
+
 ## Observable thread handles (SDK 0.6.277+)
 
 Inject `threads` on the app entry. The read-only app service is not the

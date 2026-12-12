@@ -1,4 +1,13 @@
 import { setupEffect } from "./effects.js";
+import type { Hosts } from "./resources.js";
+export type {
+  Hosts,
+  Host,
+  HostChange,
+  AppHosts,
+  AppResource,
+  ResourceSnapshot,
+} from "./resources.js";
 import type { Threads } from "./threads.js";
 export type {
   Threads,
@@ -16,6 +25,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  hosts,
   threads,
   testProducts,
   background,
@@ -33,6 +43,7 @@ export {
   cli,
   background,
   threads,
+  hosts,
   slots,
   paths,
 } from "./injection.js";
@@ -158,6 +169,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [hosts]: Hosts;
   readonly [threads]: Threads;
 }
 type ServerServices = Products & Capabilities;
@@ -283,9 +295,7 @@ export function definePlugin<
           signal.throwIfAborted();
           if (typeof key === "string") return binding.provide(key, methods);
           if (!binding.publish)
-            throw new Error(
-              "Declared services require bb Plugin SDK 0.6.269 or newer",
-            );
+            throw new Error("Requires bb Plugin SDK >=0.6.269");
           const { methods: local, publication } = projectService(key, methods);
           binding.publish(key.key, local, publication);
           published.set(key.key, key);
@@ -301,12 +311,8 @@ export function definePlugin<
         get [background]() {
           return bindBackground(bb.background, signal, () => registering);
         },
-        get [logger]() {
-          return bb.log;
-        },
-        get [cli]() {
-          return bb.cli;
-        },
+        [logger]: bb.log,
+        [cli]: bb.cli,
         get [storage](): ServerServices[typeof storage] {
           return {
             kv: bb.storage.kv,

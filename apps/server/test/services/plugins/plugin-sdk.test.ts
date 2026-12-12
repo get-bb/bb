@@ -273,6 +273,51 @@ describe("plugin bb.sdk bind gate", () => {
       vi.unstubAllGlobals();
     });
 
+    it("binds caller resources before startup without loading an ambient SDK", async () => {
+      type Resources = Pick<
+        import("@get-bb/plugin-sdk/next").Context<{
+          hosts: "@bb/hosts";
+        }>,
+        "hosts"
+      >;
+      let bound: Resources | undefined;
+      vi.stubGlobal("__captureResources", (ctx: Resources) => {
+        bound = ctx;
+      });
+      expect(
+        await install(
+          "resources",
+          `
+        import {definePlugin,hosts} from "@get-bb/plugin-sdk/next";
+        export default definePlugin({
+          inject:{hosts},
+          apply(ctx){globalThis.__captureResources(ctx)}
+        });
+      `,
+        ),
+      ).toMatchObject({ status: "running" });
+      if (!bound) throw new Error("Resources not available");
+      expect(bound).not.toHaveProperty("legacy");
+      const host = bound.hosts.byId("host_test");
+      await expect(host.get()).rejects.toThrow(
+        /not available until the server is listening/,
+      );
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      const stable = requireApi(service, "resources").sdk;
+      const requests: unknown[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        requests.push([String(input), init?.method, init?.body]);
+        return Response.json([]);
+      });
+      await stable.hosts.list({ includeCreating: true });
+      await bound.hosts.list({ includeCreating: true });
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toEqual(requests[0]);
+      await service.setEnabled("resources", false);
+      await expect(host.get()).rejects.toThrow();
+      expect(requests).toHaveLength(2);
+    });
+
     it("injects lazy thread access and sends the same requests as the stable SDK", async () => {
       let work: import("@get-bb/plugin-sdk/next").Threads | undefined;
       vi.stubGlobal(

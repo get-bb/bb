@@ -88,6 +88,24 @@ A new nested method, handle method, or public export has no implicit default.
    stale keys, missing targets for credited mappings, invalid evidence paths
    and unclassified APIs fail the test.
 
+## Workspace resource plan
+
+Review all 66 SDK operations as three families. Bind only the named ID;
+an app observes cached data and a server sends caller-scoped commands.
+Keep runtime-to-daemon RPC (`ctx.remote.host`) separate from managing
+machine records (`ctx.hosts`). Inventory criteria apply independently of
+how many plugins already call a method.
+
+| Area         | Methods | Decision                                                                                                                                                                                                                        |
+| ------------ | ------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosts        |      26 | List/create, provider discovery, bound reads and lifecycle, paths, and CLI installation jobs. Retire deprecated join codes, omit the one-off old-server-copy cleanup from Next, and reserve the folder picker for workspace UI. |
+| Environments |      11 | Preserve explicit holds, filters and required pagination. Bind lifecycle, repository, path and commit operations.                                                                                                               |
+| Projects     |      29 | Bind execution, files, attachments, sources and machine configuration. Reserve sidebar bootstrap for the navigation service.                                                                                                    |
+
+`byId` is the only returned resource the probe traverses. The baseline
+SDK has references to just the six list/get methods across 26 first-party
+plugins. Don't infer usage from a matching method name.
+
 ## Thread handles
 
 Use `--prefix bb.sdk.threads` to review all 77 methods (15 experimental).

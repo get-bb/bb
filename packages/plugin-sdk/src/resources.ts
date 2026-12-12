@@ -1,0 +1,70 @@
+import type { PluginBbSdk } from "@get-bb/plugin-sdk";
+import type { Observable } from "./client.js";
+
+type WithoutId<T, K extends string> = T extends unknown ? Omit<T, K> : never;
+type BoundCall<F, K extends string> = F extends (
+  args: infer Input,
+) => infer Result
+  ? keyof Input extends K
+    ? () => Result
+    : {} extends WithoutId<Input, K>
+      ? (options?: WithoutId<Input, K>) => Result
+      : (options: WithoutId<Input, K>) => Result
+  : never;
+
+type Machines = PluginBbSdk["hosts"];
+type HostCall<F> = BoundCall<F, "hostId">;
+type Jobs = Machines["experimental_providerCliInstallJobs"];
+type Subscription = Parameters<PluginBbSdk["subscribe"]>[0];
+type Changed = Parameters<
+  Extract<Subscription, { event: "host:changed" }>["callback"]
+>[0];
+export type HostChange = Changed | { readonly type: "reconnected" };
+
+export interface Hosts {
+  list: Machines["list"];
+  listProviders: Machines["experimental_listProviders"];
+  create: Machines["experimental_create"];
+  byId(id: string): Host;
+  /** Reread after reconnect: changes during a disconnect may have been missed. */
+  onChange(listener: (event: HostChange) => void): () => void;
+}
+export interface Host {
+  readonly id: string;
+  get: HostCall<Machines["get"]>;
+  update: HostCall<Machines["update"]>;
+  delete: HostCall<Machines["delete"]>;
+  suspend: HostCall<Machines["experimental_suspend"]>;
+  resume: HostCall<Machines["experimental_resume"]>;
+  reconnect: HostCall<Machines["experimental_reconnect"]>;
+  reconcile: HostCall<Machines["experimental_reconcile"]>;
+  retryCleanup: HostCall<Machines["experimental_retryCleanup"]>;
+  retryUpdate: HostCall<Machines["retryUpdate"]>;
+  enrollmentCommand: HostCall<Machines["experimental_getEnrollmentCommand"]>;
+  directory: HostCall<Machines["directory"]>;
+  discoverRepos: HostCall<Machines["experimental_discoverRepos"]>;
+  pathsExist: HostCall<Machines["pathsExist"]>;
+  cloneDefaultPath: HostCall<Machines["cloneDefaultPath"]>;
+  readonly providerCli: {
+    status: HostCall<Machines["providerCliStatus"]>;
+    install: HostCall<Machines["installProviderCli"]>;
+    start: HostCall<Machines["experimental_startProviderCliInstall"]>;
+    readonly jobs: {
+      list: HostCall<Jobs["list"]>;
+      get: HostCall<Jobs["get"]>;
+      wait: HostCall<Jobs["wait"]>;
+    };
+  };
+}
+
+/** Current app data, not a server handle. Empty or failed reads have no data. */
+export type ResourceSnapshot<T> =
+  | { readonly status: "ready"; readonly data: T }
+  | { readonly status: "loading" | "notFound" | "error"; readonly data: null };
+export interface AppResource<T> {
+  readonly id: string;
+  observe(): Observable<ResourceSnapshot<T>>;
+}
+export interface AppHosts {
+  byId(id: string): AppResource<Awaited<ReturnType<Machines["list"]>>[number]>;
+}

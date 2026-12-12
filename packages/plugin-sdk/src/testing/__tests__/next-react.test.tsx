@@ -6,6 +6,7 @@ import * as v from "valibot";
 import {
   defineAppPlugin,
   threads,
+  hosts,
   type ThreadSnapshot,
   defineService,
   slots,
@@ -27,6 +28,32 @@ import {
 import { loadPluginApp, renderSlot } from "../app.js";
 
 afterEach(cleanup);
+
+it("injects read-only app products only under declared names", async () => {
+  const entry = defineAppPlugin({
+    inject: { machines: hosts },
+    apply(ctx) {
+      expect(ctx).not.toHaveProperty("hosts");
+      expect(ctx).not.toHaveProperty("legacy");
+      const host = ctx.machines.byId("h");
+      expectTypeOf(host).not.toHaveProperty("suspend");
+      expect(host.observe().getSnapshot().status).toBe("notFound");
+    },
+  });
+  await loadPluginApp(entry, {
+    hosts: {
+      byId(id) {
+        return {
+          id,
+          observe: () => ({
+            getSnapshot: () => ({ status: "notFound", data: null }),
+            subscribe: () => () => {},
+          }),
+        };
+      },
+    },
+  });
+});
 
 const tasks = defineService("tasks:data", {
   count: stream({ input: v.object({ list: v.string() }), output: v.number() }),

@@ -2,6 +2,7 @@ export const legacy = "@bb/legacy";
 export const logger = "@bb/logger";
 export const storage = "@bb/storage";
 export const settings = "@bb/settings";
+export const hosts = "@bb/hosts";
 export const threads = "@bb/threads";
 export const testProducts = Symbol.for("@get-bb/plugin-sdk/test-products");
 export const background = "@bb/background";
@@ -23,7 +24,7 @@ export function bind<
 >(
   ctx: T,
   inject: I,
-  services: S,
+  services: Partial<S>,
   lookup?: (key: string) => unknown,
   skip?: string,
 ): T & Bound<I, S> {

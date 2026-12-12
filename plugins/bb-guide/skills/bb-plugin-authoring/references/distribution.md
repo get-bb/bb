@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   Server and app entries importing `hosts` require 0.6.279 or later.
    When upgrading sources,
    declare every needed token in `inject` before rebuilding. This is a
    lower bound. Review namespace imports, path aliases, computed imports,

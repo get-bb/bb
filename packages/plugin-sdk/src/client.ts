@@ -1,3 +1,5 @@
+import type { AppHosts } from "./resources.js";
+import type { hosts } from "./injection.js";
 import type { ExperimentalThreadState } from "@get-bb/plugin-sdk";
 import type {
   PluginRpcCallArgs,
@@ -67,7 +69,11 @@ export interface AppThreads {
   byId(id: string): AppThread;
 }
 
+export interface AppProducts {
+  readonly [hosts]: AppHosts;
+}
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
+  readonly products?: Partial<AppProducts>;
   readonly threads: AppThreads;
   observe(read: StreamRead): Observable<StreamSnapshot<unknown>>;
 };
