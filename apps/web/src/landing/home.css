@@ -101,13 +101,12 @@
   translate: 3px;
 }
 
-.home-intro h1,
-.home-close h2 {
+.home-intro h1 {
   margin: 26px 0 20px -0.055em;
-  font-size: clamp(62px, 7.15vw, 88px);
-  line-height: 1.01;
-  font-weight: 550;
-  letter-spacing: -0.061em;
+  font-size: clamp(62px, 7vw, 84px);
+  line-height: 1.05;
+  font-weight: 535;
+  letter-spacing: -0.049em;
   color: var(--heading);
 }
 
@@ -390,6 +389,10 @@
 .home-close h2 {
   margin: 0 0 12px;
   font-size: clamp(50px, 6.5vw, 72px);
+  line-height: 1.01;
+  font-weight: 550;
+  letter-spacing: -0.061em;
+  color: var(--heading);
 }
 .home-close > p {
   margin: auto;

@@ -129,7 +129,7 @@ function LandingPage() {
             </h1>
             <p>
               Run all your coding agents in one workspace. Customize it with a
-              plugin or a prompt.
+              prompt.
             </p>
             <InstallOptions placement="hero" />
           </div>
