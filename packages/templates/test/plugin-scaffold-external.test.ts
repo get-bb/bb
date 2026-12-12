@@ -116,17 +116,17 @@ describe("scaffold backend", () => {
 }
 
 const DECLARED_SERVICE_TEST = `
-import { it, expect, expectTypeOf } from "vitest";
+import { it, expect, expectTypeOf, vi } from "vitest";
 import * as v from "valibot";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import {
-  defineService, stream, local, definePlugin, defineAppPlugin, testFactory, defineClientService, type Observable, type StreamSnapshot,
-  type ServiceClient, type ServiceInstance,
+  defineService, state, observable, local, definePlugin, defineAppPlugin, testFactory, type Observable, type StreamSnapshot,
+  type ServiceInstance,
 } from "@get-bb/plugin-sdk/next";
 
 const counter = defineService("counter:items", {
-  current: stream({ input: v.null(), output: v.number() }),
+  current: state({ input: v.null(), output: v.number() }),
   increment: local<() => Promise<number>>(),
 }, { discoverable: true });
 
@@ -135,10 +135,13 @@ it("uses the public declaration on both sides without publishing local methods",
   try {
     await testFactory(definePlugin({
       apply(ctx) {
-        let n = 3;
+        const current = observable(3);
         ctx.provide(counter, {
-          async current() { return n; },
-          async increment() { n++; ctx.invalidate(counter, "current"); return n; },
+          current,
+          async increment() {
+            current.set(current.getSnapshot() + 1);
+            return current.getSnapshot();
+          },
         });
       },
     }))(host.bb);
@@ -146,15 +149,15 @@ it("uses the public declaration on both sides without publishing local methods",
     expect(host.harness.registrations.experimental_publishedRpcMethods).toMatchObject([
       { method: "items.current", inputSchema: { type: "null" }, outputSchema: { type: "number" } },
     ]);
-    let client: ServiceClient<typeof counter> | undefined;
+    let client: Observable<StreamSnapshot<number>> | undefined;
     await loadPluginApp(defineAppPlugin({
       remotes: { counter },
       apply(ctx) {
         expectTypeOf(ctx.remote.counter).not.toHaveProperty("increment");
-        client = ctx.remote.counter;
-        const current = ctx.observe(ctx.remote.counter.current);
+        const current = ctx.remote.counter.current();
+        client = current;
         expectTypeOf(current).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
-        const model = defineClientService<{current: typeof current}>("test-plugin:counter");
+        const model = defineService<{current: typeof current}>("test-plugin:counter");
         ctx.provide(model,{current});
         expectTypeOf(ctx.service(model).getSnapshot()).toEqualTypeOf<{current:typeof current}|undefined>();
       },
@@ -165,7 +168,9 @@ it("uses the public declaration on both sides without publishing local methods",
         return host.harness.behavior.callRpc(method, input);
       },
     }});
-    expect(await client?.current()).toBe(3);
+    const stop = client?.subscribe(() => {});
+    await vi.waitFor(() => expect(client?.getSnapshot()).toEqual({status: "ready", data: 3}));
+    stop?.();
     const consumer = definePlugin({
       inject: { counter },
       remotes: { other: counter },

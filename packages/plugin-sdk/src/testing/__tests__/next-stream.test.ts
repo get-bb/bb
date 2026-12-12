@@ -7,7 +7,7 @@ import {
   definePlugin,
   testFactory,
   remote,
-  stream,
+  state,
   defineAppPlugin,
   type Observable,
   type StreamSnapshot,
@@ -24,7 +24,7 @@ import { createFakePluginHost } from "../index.js";
 import { loadPluginApp } from "../app.js";
 
 const tasks = defineService("tasks:data", {
-  count: stream({
+  count: state({
     input: v.object({ list: v.pipe(v.string(), v.minLength(1)) }),
     output: v.number(),
   }),
@@ -58,14 +58,12 @@ function fixture(call: RpcQueryHost["call"]) {
       remotes: { tasks },
       apply(ctx) {
         const input = { list };
-        const value = ctx.observe(ctx.remote.tasks.count, input);
+        const value = ctx.remote.tasks.count(input);
         expectTypeOf(value).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
         expectTypeOf(ctx.remote.tasks.clear).not.toMatchTypeOf<
           typeof ctx.remote.tasks.count
         >();
-        expect(() =>
-          Reflect.apply(ctx.observe, ctx, [ctx.remote.tasks.clear]),
-        ).toThrow(/stream/);
+        expect(ctx).not.toHaveProperty("observe");
         count = value;
         input.list = "changed";
       },
@@ -231,19 +229,14 @@ it("invalidates only published streams for the lifetime of their server owner", 
   await testFactory(
     definePlugin({
       apply(ctx) {
-        refresh = () => ctx.invalidate(tasks, "count");
-        expect(refresh).toThrow(/owned stream/);
-        ctx.provide(tasks, {
-          async count() {
-            return 1;
-          },
-          async clear() {
-            return true;
-          },
+        const owned = ctx.provide(tasks, {
+          count: { read: async () => 1 },
+          clear: async () => true,
         });
-        expect(() =>
-          Reflect.apply(ctx.invalidate, ctx, [tasks, "clear"]),
-        ).toThrow(/owned stream/);
+        refresh = () => owned.refresh("count");
+        expect(() => Reflect.apply(owned.refresh, owned, ["clear"])).toThrow(
+          /owned stream/,
+        );
         refresh();
       },
     }),
@@ -283,8 +276,12 @@ it("invalidates only the chosen input across independent clients while retaining
   await testFactory(
     definePlugin({
       apply(ctx) {
-        ctx.provide(tasks, { count: async () => 1, clear: async () => true });
-        ctx.invalidate(tasks, "count", { list: "beta" });
+        ctx
+          .provide(tasks, {
+            count: { read: async () => 1 },
+            clear: async () => true,
+          })
+          .refresh("count", { list: "beta" });
       },
     }),
   )(host.bb);
@@ -350,7 +347,7 @@ it("shares canonical read identity, watches distinct keys and unwinds a partiall
 
 it("shares per-key demand and refreshes overlapping batches across stable and Next viewers", async () => {
   const metrics = defineService("tasks:stats", {
-    rows: stream({
+    rows: state({
       method: "totals",
       keyed: true,
       tagsForKey: (key) => ["total:" + key],
@@ -366,19 +363,21 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
   await testFactory(
     definePlugin({
       apply(ctx) {
-        ctx.provide(metrics, {
-          async rows({ keys }) {
-            calls.push(keys);
-            return Object.fromEntries(keys.map((key) => [key, calls.length]));
+        const publication = ctx.provide(metrics, {
+          rows: {
+            async read({ keys }) {
+              calls.push(keys);
+              return Object.fromEntries(keys.map((key) => [key, calls.length]));
+            },
+            watch({ key }) {
+              started.push(key);
+              return () => {
+                stopped.push(key);
+              };
+            },
           },
         });
-        ctx.whileObserved(metrics, "rows", ({ key }) => {
-          started.push(key);
-          return () => {
-            stopped.push(key);
-          };
-        });
-        refresh = (key) => ctx.invalidate(metrics, "rows", { keys: [key] });
+        refresh = (key) => publication.refresh("rows", { keys: [key] });
       },
     }),
   )(bb);
@@ -407,7 +406,7 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
       remotes: { metrics },
       apply(ctx) {
         for (const keys of batches)
-          stores.push(ctx.observe(ctx.remote.metrics.rows, { keys }));
+          stores.push(ctx.remote.metrics.rows({ keys }));
       },
     }),
     undefined,

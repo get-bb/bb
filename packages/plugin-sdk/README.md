@@ -30,7 +30,7 @@ From SDK 0.6.273, inject `slots` and register core targets such as
 `navigation` and `settingsSection` from `@get-bb/plugin-sdk/next/app`.
 Use `defineSlot<Props>("owner:name")` for shared child outlets. Components
 can use `usePluginContext<typeof app>()` or `createContextHook<typeof app>()`
-from `@get-bb/plugin-sdk/next/react`. Use `useObserve` for a stream or
+from `@get-bb/plugin-sdk/next/react`. Use `useObserve` for a state snapshot or
 observable and `useService` for an optional client model. See the
 [React example](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
 
@@ -38,7 +38,7 @@ From SDK 0.6.269, share one `defineService("owner:name", ...)` declaration
 between entries. A provider calls `ctx.provide(service, implementation)`;
 use `inject: { service }` for required local access or `remotes: { service }`
 for `ctx.remote.service` on a server or app. Methods marked `remote` or
-`stream` become RPC endpoints. `local` methods stay private to the server runtime.
+`state` become RPC endpoints. `local` methods stay private to the server runtime.
 See [declared services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#declared-services-and-remote-namespaces).
 
 From SDK 0.6.270 the Next starter uses Valibot for RPC schemas. The
@@ -46,13 +46,12 @@ From SDK 0.6.270 the Next starter uses Valibot for RPC schemas. The
 contract, including Zod 4. For discoverable methods bb converts supported
 synchronous Valibot schemas on the server, not in the app bundle.
 
-From SDK 0.6.271, mark a remote snapshot read with `stream({ input, output })`.
-After a successful change, including a CLI write, the server calls
-`ctx.invalidate(service, "list")`. In the app, use
-`const items = ctx.observe(ctx.remote.service.list)`. Read with
+Mark a snapshot read with `state({ input, output })`. Publish an observable
+cell or an external read source. In the app, use
+`const items = ctx.remote.service.list()`. Read with
 `items.getSnapshot()` and subscribe with `items.subscribe(listener)`.
 Only subscribed reads stay live. Use ordinary methods for commands.
-Share a model with `defineClientService<Model>("owner:model")`,
+Share a model with `defineService<Model>("owner:model")`,
 `ctx.provide(token, model)` and `ctx.service(token)` in app entries.
 See [client services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
 
@@ -65,11 +64,11 @@ per entry. Most tokens come from `@get-bb/plugin-sdk/next`. Import
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                                                                                                                                                                                                                                                                                          |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `realtime` (from `/next/realtime`), `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `realtime` (from `/next/realtime`), `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                                                                       |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                                                    |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                                                                       |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -93,7 +92,7 @@ for commands, and `thread.events.follow({ afterSeq, signal })` for ordered
 event history. `spawn` and `fork` return handles with an `initial` snapshot.
 See [thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#thread-handles).
 
-SDK 0.6.279+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect.
+SDK 0.6.312+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host.changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
 In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
 
 SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
@@ -148,17 +147,7 @@ SDK 0.6.303+: Inject platform from /next/system on the server for explicit admin
 
 SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
 
-SDK 0.6.305+: Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
-
-SDK 0.6.306+: Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
-
-SDK 0.6.307+: After ctx.provide(service, methods), register ctx.whileObserved(service, method, ({ input, signal }) => cleanup). The first watcher starts the producer and the last one aborts its signal. For a keyed stream, use { key, signal } instead. Registration does not start work.
-
-SDK 0.6.308+: ctx.invalidate(service, method, input) refreshes a single wire input, or intersecting keys for a keyed stream. Omit input to refresh the whole method. Use stream({ keyed: true, input, output }) for keys-array reads returning a record.
-
-SDK 0.6.309+: Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
-
-SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
 
 SDK 0.6.311+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
 

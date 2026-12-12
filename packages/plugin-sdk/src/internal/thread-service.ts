@@ -486,7 +486,7 @@ export function createProducts(
               sdk().subscribe({ event: "realtime:connection", callback }),
             );
           },
-        } satisfies import("../next-realtime.js").Realtime,
+        } satisfies import("./legacy-realtime.js").Realtime,
         "@bb/sidebar": {
           async bootstrap(options) {
             const request = scopedRequest(signal)(options);

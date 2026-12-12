@@ -19,7 +19,7 @@ export function eventChannel(
 
 import type { StandardSchemaV1, BbPluginApi } from "@get-bb/plugin-sdk";
 import { scoped, wireInput } from "../service.js";
-import type { AppRealtime, Realtime } from "../next-realtime.js";
+import type { AppRealtime, Realtime } from "./legacy-realtime.js";
 export function publisher(
   api: BbPluginApi["realtime"],
   signal: AbortSignal,

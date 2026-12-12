@@ -35,21 +35,33 @@ it("scopes resource filters and suppresses late changes after manual, signal and
     definePlugin({
       inject: { system, threads, hosts, projects, environments },
       apply(ctx) {
-        const off = ctx.threads.onChange(listener, { threadId: "t" });
-        ctx.environments.onChange(listener, { environmentId: "e" });
-        ctx.projects.onChange(listener, { projectId: "p" });
-        ctx.system.onChange(listener);
-        ctx.system.onConfigChange(listener);
-        ctx.hosts.onChange(listener, {
+        expect(ctx).not.toHaveProperty("invalidate");
+        expect(ctx).not.toHaveProperty("whileObserved");
+        for (const product of [
+          ctx.hosts,
+          ctx.projects,
+          ctx.threads,
+          ctx.environments,
+          ctx.system,
+        ]) {
+          expect(product).not.toHaveProperty("onChange");
+          expect(product).not.toHaveProperty("onConfigChange");
+        }
+        const off = ctx.on("thread.changed", listener, { threadId: "t" });
+        ctx.on("environment.changed", listener, { environmentId: "e" });
+        ctx.on("project.changed", listener, { projectId: "p" });
+        ctx.on("system.changed", listener);
+        ctx.on("system.configChanged", listener);
+        ctx.on("host.changed", listener, {
           hostId: "one",
           signal: controller.signal,
         });
-        ctx.hosts.onChange(listener);
+        ctx.on("host.changed", listener);
         off();
         off();
         expect(release).toHaveBeenCalledTimes(1);
         expect(() =>
-          ctx.projects.onChange(listener, { projectId: " " }),
+          ctx.on("project.changed", listener, { projectId: " " }),
         ).toThrow();
       },
     }),
@@ -77,7 +89,6 @@ it("scopes resource filters and suppresses late changes after manual, signal and
 });
 
 it("preserves initial connection, disconnect and reconnect events until the shorter scope ends", async () => {
-  const { realtime } = await import("../../next-realtime.js");
   const stop = vi.fn(),
     listen = vi.fn(),
     owner = new AbortController();
@@ -110,9 +121,8 @@ it("preserves initial connection, disconnect and reconnect events until the shor
   });
   await testFactory(
     definePlugin({
-      inject: { link: realtime },
       apply(ctx) {
-        ctx.link.onConnection(listen, { signal: owner.signal });
+        ctx.on("connection.changed", listen, { signal: owner.signal });
       },
     }),
   )(bb);

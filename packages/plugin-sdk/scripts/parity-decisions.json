@@ -104,7 +104,9 @@
       "src/testing/__tests__/next-stream.test.ts"
     ],
     "note": "Owned stream method, canonical input or intersecting keys; arbitrary cross-method tags and legacy untagged reads are outside this API.",
-    "entries": [["method bb.rpc.experimental_invalidate", "ctx.invalidate"]]
+    "entries": [
+      ["method bb.rpc.experimental_invalidate", "./next#Published.refresh"]
+    ]
   },
   {
     "area": "Host generation",
@@ -660,9 +662,9 @@
     "disposition": "redesign",
     "availability": "available",
     "implementation": "adapter",
-    "tests": ["src/testing/__tests__/next-channels.test.ts"],
-    "note": "Typed plugin-owned transient events; appCtx.realtime.on receives validated output. No state, private delivery or replay.",
-    "entries": [["method bb.realtime.publish", "ctx.realtime.publish"]]
+    "tests": ["src/testing/__tests__/next-events.test.ts"],
+    "note": "Typed plugin-owned transient events; the declared app service’s $on receives validated output. No state, private delivery or replay.",
+    "entries": [["method bb.realtime.publish", "ctx.emit"]]
   },
   {
     "area": "Observed producers",
@@ -671,9 +673,7 @@
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-producers.test.ts"],
     "note": "First and last demand for declared streams, validated input or individual key. Reuses the installed RPC watch registrar.",
-    "entries": [
-      ["method bb.rpc.experimental_whileWatched", "ctx.whileObserved"]
-    ]
+    "entries": [["method bb.rpc.experimental_whileWatched", "ctx.provide"]]
   },
   {
     "area": "Whole-plugin cache flush",
@@ -1020,8 +1020,8 @@
     "availability": "available",
     "implementation": "shared",
     "tests": ["src/testing/__tests__/next-changes.test.ts"],
-    "note": "Connection events plus threads, projects, environments, hosts and system onChange, and system.onConfigChange. Each listener leases the existing SDK subscription until stopped or aborted.",
-    "entries": [["method bb.sdk.subscribe", "ctx.realtime.onConnection"]]
+    "note": "Connection events plus threads, projects, environments, hosts and system changes, including system configuration. Each listener leases the existing SDK subscription until stopped or aborted.",
+    "entries": [["method bb.sdk.subscribe", "ctx.on"]]
   },
   {
     "area": "bb.sdk.theme",

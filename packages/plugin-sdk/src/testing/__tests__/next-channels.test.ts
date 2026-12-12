@@ -1,8 +1,12 @@
 import { it, expect, vi } from "vitest";
 import * as v from "valibot";
-import { definePlugin, testFactory } from "../../next.js";
-import { realtime, defineChannel, type Realtime } from "../../next-realtime.js";
-import { appRealtime, type ReceiveSignal } from "../../internal/channels.js";
+
+import { defineChannel } from "../../internal/legacy-realtime.js";
+import {
+  publisher,
+  appRealtime,
+  type ReceiveSignal,
+} from "../../internal/channels.js";
 import { createFakePluginHost } from "../index.js";
 const channel = defineChannel(
   "ping",
@@ -13,16 +17,8 @@ const channel = defineChannel(
 );
 it("validates before publishing and preserves wire input across schema transforms", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "owner" });
-  let events: Realtime | undefined;
-  await testFactory(
-    definePlugin({
-      inject: { events: realtime },
-      apply(ctx) {
-        events = ctx.events;
-      },
-    }),
-  )(bb);
-  if (!events) throw Error("missing events");
+  const controller = new AbortController();
+  const events = { publish: publisher(bb.realtime, controller.signal) };
   await events.publish(channel, "hello");
   await expect(
     Reflect.apply(events.publish, events, [channel, 42]),
@@ -30,6 +26,7 @@ it("validates before publishing and preserves wire input across schema transform
   expect(harness.realtimeSignals).toEqual([
     expect.objectContaining({ channel: "ping", payload: "hello" }),
   ]);
+  controller.abort();
   await harness.dispose();
   await expect(events.publish(channel, "late")).rejects.toMatchObject({
     name: "AbortError",

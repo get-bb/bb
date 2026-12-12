@@ -24,6 +24,7 @@ agree, withdrawal cleans up exactly once, and a retained reference fails.
 | -------------------------------- | -------------: | ---------: |
 | Cordis entry alone               |         30,254 |     10,661 |
 | bb /next in 0.6.309              |         13,767 |      5,047 |
+| bb /next in 0.6.312              |         13,031 |      4,844 |
 
 This is a **size comparison of whole entries**, not an incremental runtime
 cost or speed benchmark. A shared, server-only or tree-shaken Cordis would
