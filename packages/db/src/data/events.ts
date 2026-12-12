@@ -1,5 +1,9 @@
 import { markThreadPruningWork } from "./thread-pruning-work.js";
-import { isBeforeLatestThreadEvent } from "./event-pruning-guards.js";
+import {
+  isBeforeLatestThreadEvent,
+  isNonDiagnosticProviderUnhandled,
+  isProviderModelFallbackMessage,
+} from "./event-pruning-guards.js";
 import { rewindResolvedItemPruning } from "./resolved-item-pruning.js";
 import { acquireProjectAttachmentOwnership } from "./project-attachments.js";
 import {
@@ -4687,16 +4691,6 @@ export function getLatestThreadErrorEventRow(
   );
 }
 
-const isProviderModelFallbackMessage = sql`COALESCE((
-  json_extract(${events.data}, '$.rawEvent.method') = 'sdk/message'
-  AND json_extract(${events.data}, '$.rawEvent.params.message.subtype')
-    IN ('model_fallback', 'model_refusal_fallback')
-  AND json_type(${events.data}, '$.rawEvent.params.message.original_model') = 'text'
-  AND length(json_extract(${events.data}, '$.rawEvent.params.message.original_model')) > 0
-  AND json_type(${events.data}, '$.rawEvent.params.message.fallback_model') = 'text'
-  AND length(json_extract(${events.data}, '$.rawEvent.params.message.fallback_model')) > 0
-), 0)`;
-
 export interface GetLatestModelFallbackRowSinceTurnRequestArgs {
   threadId: string;
 }
@@ -4743,25 +4737,7 @@ const isNotDiagnosticEvent = sql`(
   ${events.type} <> 'provider.env-resolved'
   AND (
     ${events.type} <> 'provider/unhandled'
-    OR ${isProviderModelFallbackMessage}
-    OR CASE
-      WHEN instr(${events.data}, '"imageGeneration"') = 0 THEN 0
-      WHEN json_valid(${events.data}) THEN
-        json_extract(${events.data}, '$.rawType') = 'item/completed'
-        AND json_extract(${events.data}, '$.rawEvent.method') = 'item/completed'
-        AND json_extract(${events.data}, '$.rawEvent.params.item.type') = 'imageGeneration'
-        AND (
-          json_type(${events.data}, '$.rawEvent.params.item.truncation.result') = 'object'
-          OR json_type(${events.data}, '$.rawEvent.params.item.result') IS NULL
-          OR json_type(${events.data}, '$.rawEvent.params.item.result') = 'null'
-          OR (
-            json_type(${events.data}, '$.rawEvent.params.item.result') = 'text'
-            AND length(json_extract(${events.data}, '$.rawEvent.params.item.result'))
-              <= ${COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS}
-          )
-        )
-      ELSE 0
-    END
+    OR ${isNonDiagnosticProviderUnhandled}
   )
 )`;
 

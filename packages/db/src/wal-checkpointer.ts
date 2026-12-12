@@ -8,6 +8,8 @@ const WAL_CHECKPOINT_INTERVAL_MS = 100;
 const WAL_CHECKPOINT_PENDING_FRAMES = 1_000;
 const WAL_CHECKPOINT_FRAME_THRESHOLD = 4_096;
 const WAL_CHECKPOINT_STARVED_FRAMES = 16_384;
+const WAL_CHECKPOINT_TRUNCATE_BYTES = 32 * 1024 * 1024;
+const WAL_CHECKPOINT_TRUNCATE_RETRY_MS = 5_000;
 const SLOW_WAL_CHECKPOINT_MS = 100;
 const WAL_CHECKPOINT_WORKER_RESTART_DELAY_MS = 10_000;
 const WAL_CHECKPOINT_WORKER_STOP_TIMEOUT_MS = 5_000;
@@ -15,6 +17,7 @@ const WAL_CHECKPOINT_WORKER_STOP_TIMEOUT_MS = 5_000;
 const walCheckpointWorkerSource = String.raw`
 "use strict";
 const { parentPort, workerData } = require("node:worker_threads");
+const { statSync } = require("node:fs");
 const { performance } = require("node:perf_hooks");
 const Database = require(workerData.driverPath);
 const targets = new Map();
@@ -36,9 +39,39 @@ function pendingFrames(target) {
     return null;
   }
 }
+function walSizeBytes(walPath) {
+  try {
+    return statSync(walPath).size;
+  } catch {
+    return 0;
+  }
+}
+function tryTruncate(target) {
+  const row = target.database.pragma("wal_checkpoint(TRUNCATE)")[0];
+  if (row.busy === 0 && row.log === 0) {
+    target.needsTruncate = false;
+  } else {
+    target.lastTruncateAt = performance.now();
+  }
+}
 function poll(id, target) {
   const pending = pendingFrames(target);
   if (pending !== null && pending < workerData.pendingFrames) {
+    if (
+      target.needsTruncate &&
+      pending === 0 &&
+      performance.now() - target.lastTruncateAt >= workerData.truncateRetryMs
+    ) {
+      try {
+        tryTruncate(target);
+      } catch (error) {
+        try {
+          close(id);
+        } catch {}
+        parentPort.postMessage({ type: "failed", id, message: errorMessage(error) });
+        return;
+      }
+    }
     clearTimeout(target.timer);
     target.timer = setTimeout(() => poll(id, target), workerData.intervalMs);
     return;
@@ -48,6 +81,12 @@ function poll(id, target) {
 function checkpoint(id, target) {
   const startedAt = performance.now();
   const row = target.database.pragma("wal_checkpoint(PASSIVE)")[0];
+  if (!target.needsTruncate && walSizeBytes(target.walPath) >= workerData.truncateBytes) {
+    target.needsTruncate = true;
+  }
+  if (target.needsTruncate && row.checkpointed === row.log) {
+    tryTruncate(target);
+  }
   const result = {
     walFrames: row.log,
     checkpointedFrames: row.checkpointed,
@@ -103,10 +142,14 @@ parentPort.on("message", (message) => {
         parentPort.postMessage({ type: "failed", id: message.id, message: errorMessage(error) });
         return;
       }
+      const walPath = message.path + "-wal";
       const target = {
         database,
+        walPath,
         timer: null,
         paused: false,
+        needsTruncate: walSizeBytes(walPath) >= workerData.truncateBytes,
+        lastTruncateAt: 0,
         previousWalFrames: 0,
         previousCheckpointedFrames: 0,
       };
@@ -355,6 +398,8 @@ export function startWalCheckpointer(args: {
         pendingFrames: WAL_CHECKPOINT_PENDING_FRAMES,
         slowCheckpointMs: SLOW_WAL_CHECKPOINT_MS,
         starvedFrames: WAL_CHECKPOINT_STARVED_FRAMES,
+        truncateBytes: WAL_CHECKPOINT_TRUNCATE_BYTES,
+        truncateRetryMs: WAL_CHECKPOINT_TRUNCATE_RETRY_MS,
       },
     });
     current.unref();

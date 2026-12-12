@@ -8,6 +8,8 @@ import {
 } from "./resolved-item-pruning.js";
 import { pruneRateLimitSnapshotWindow } from "./rate-limit-pruning.js";
 import { pruneProviderEnvValueWindow } from "./provider-env-value-pruning.js";
+import { pruneExtensionStateWindow } from "./extension-state-pruning.js";
+import { pruneDiagnosticEventWindow } from "./diagnostics-pruning.js";
 import { and, eq, gt, gte, inArray, lt, notInArray, sql, type SQLWrapper } from "drizzle-orm";
 import type { ThreadEventType } from "@bb/domain";
 import type { DbConnection, DbQueryConnection, DbTransaction } from "../connection.js";
@@ -36,6 +38,8 @@ export const THREAD_PRUNING_POLICIES = [
   "turn-diffs",
   "resolved-items",
   "provider-env-values",
+  "extension-states",
+  "diagnostics",
 ] as const;
 export type ThreadPruningPolicy = (typeof THREAD_PRUNING_POLICIES)[number];
 const VERSION_BY_POLICY: Record<ThreadPruningPolicy, number> = {
@@ -44,6 +48,8 @@ const VERSION_BY_POLICY: Record<ThreadPruningPolicy, number> = {
   "turn-diffs": 1,
   "resolved-items": 2,
   "provider-env-values": 1,
+  "extension-states": 1,
+  diagnostics: 1,
 };
 export const PRUNABLE_THREAD_EVENT_TYPES = [
   "provider/rateLimits/updated",
@@ -55,6 +61,8 @@ export const PRUNABLE_THREAD_EVENT_TYPES = [
   "item/reasoning/summaryTextDelta",
   "item/reasoning/textDelta",
   "item/backgroundTask/progress",
+  "thread/extensionState/updated",
+  "provider/unhandled",
 ] as const satisfies readonly ThreadEventType[];
 const TIMELINE_PRESERVING_POLICIES: ReadonlySet<ThreadPruningPolicy> = new Set([
   "usage",
@@ -361,6 +369,56 @@ export function pickThreadPruningThread(
   ));
 }
 
+function advanceWindowedPolicy(
+  tx: DbTransaction,
+  args: {
+    cursor: ThreadPruningCursorRow;
+    threadId: string;
+    limit: number;
+    withinDeadline: () => boolean;
+    pruneWindow: (
+      db: DbQueryConnection,
+      window: {
+        threadId: string;
+        afterSequence: number;
+        throughSequence: number;
+        limit: number;
+      },
+    ) => {
+      removed: number;
+      scanned: number;
+      complete: boolean;
+      nextSequence: number;
+    };
+  },
+) {
+  let scanned = 0;
+  let removed = 0;
+  let complete = false;
+  while (
+    !complete &&
+    scanned < args.limit &&
+    args.cursor.sequence < args.cursor.upperSequence &&
+    (scanned === 0 || args.withinDeadline())
+  ) {
+    const batch = args.pruneWindow(tx, {
+      threadId: args.threadId,
+      afterSequence: args.cursor.sequence,
+      throughSequence: args.cursor.upperSequence,
+      limit: Math.min(CHUNK_SIZE, args.limit - scanned),
+    });
+    scanned += batch.scanned;
+    removed += batch.removed;
+    args.cursor.sequence = batch.nextSequence;
+    complete = batch.complete;
+  }
+  return {
+    scanned,
+    removed,
+    complete: complete || args.cursor.sequence >= args.cursor.upperSequence,
+  };
+}
+
 function advanceThreadPruningTransaction(
   db: DbConnection,
   policy: ThreadPruningPolicy,
@@ -403,49 +461,34 @@ function advanceThreadPruningTransaction(
           action = "missing-thread";
         } else if (!thread.settled) {
           action = "thread-busy";
-        } else if (policy === "rate-limits") {
-          const limit = threadScope === undefined ? 64 : LIVE_BATCH_SIZE;
-          let complete = false;
-          while (
-            !complete &&
-            scanned < limit &&
-            cursor.sequence < cursor.upperSequence &&
-            (scanned === 0 || withinDeadline())
-          ) {
-            const batch = pruneRateLimitSnapshotWindow(tx, {
-              threadId,
-              afterSequence: cursor.sequence,
-              throughSequence: cursor.upperSequence,
-              limit: Math.min(CHUNK_SIZE, limit - scanned),
-            });
-            scanned += batch.scanned;
-            removed += batch.removed;
-            cursor.sequence = batch.nextSequence;
-            complete = batch.complete;
-          }
-          if (complete || cursor.sequence >= cursor.upperSequence)
-            action = "thread-complete";
-        } else if (policy === "provider-env-values") {
-          let complete = false;
-          while (
-            !complete &&
-            scanned < batchSize &&
-            cursor.sequence < cursor.upperSequence &&
-            (scanned === 0 || withinDeadline())
-          ) {
-            const batch = pruneProviderEnvValueWindow(tx, {
-              threadId,
-              afterSequence: cursor.sequence,
-              throughSequence: cursor.upperSequence,
-              limit: Math.min(CHUNK_SIZE, batchSize - scanned),
-            });
-            scanned += batch.scanned;
-            removed += batch.removed;
-            cursor.sequence = batch.nextSequence;
-            complete = batch.complete;
-          }
-          if (complete || cursor.sequence >= cursor.upperSequence)
-            action = "thread-complete";
+        } else if (
+          policy === "rate-limits" ||
+          policy === "provider-env-values" ||
+          policy === "extension-states" ||
+          policy === "diagnostics"
+        ) {
+          const limit =
+            policy === "rate-limits" && threadScope === undefined
+              ? 64
+              : batchSize;
+          const pruneWindow =
+            policy === "rate-limits"
+              ? pruneRateLimitSnapshotWindow
+              : policy === "provider-env-values"
+                ? pruneProviderEnvValueWindow
+                : policy === "extension-states"
+                  ? pruneExtensionStateWindow
+                  : pruneDiagnosticEventWindow;
+          const batch = advanceWindowedPolicy(tx, {
+            cursor,
+            threadId,
+            limit,
+            withinDeadline,
+            pruneWindow,
+          });
+          scanned = batch.scanned;
+          removed = batch.removed;
+          if (batch.complete) action = "thread-complete";
         } else if (policy === "resolved-items") {
           const kind = RESOLVED_ITEM_PRUNING_KINDS[cursor.step];
           if (kind === undefined)

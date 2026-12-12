@@ -381,6 +381,8 @@ describe("thread pruning", () => {
             "usage",
             "turn-diffs",
             "provider-env-values",
+            "extension-states",
+            "diagnostics",
           ]),
         ),
       ).toBe("resolved-items");
@@ -425,15 +427,19 @@ describe("thread pruning", () => {
           f = { ...f, db: createConnection(saved) };
         }
       }
-      expect(policies.slice(0, 8)).toEqual([
+      expect(policies.slice(0, 12)).toEqual([
         "rate-limits",
         "usage",
         "turn-diffs",
         "resolved-items",
+        "extension-states",
+        "diagnostics",
         "rate-limits",
         "usage",
         "turn-diffs",
         "resolved-items",
+        "extension-states",
+        "diagnostics",
       ]);
       expect(sequences(f)).toEqual([1, 200, 201]);
       expect(
@@ -788,6 +794,22 @@ describe("thread pruning", () => {
         }
         for (let i = 0; i < 2; i++)
           add({ type: "item/backgroundTask/progress", itemId: "task" });
+        for (let i = 0; i < 2; i++)
+          add({
+            type: "thread/extensionState/updated",
+            data: JSON.stringify({
+              kind: "bb/provider-commands",
+              payload: { commands: [{ name: `cmd-${i}` }] },
+            }),
+          });
+        add({
+          type: "provider/unhandled",
+          data: JSON.stringify({
+            providerId: "codex",
+            rawType: "sdk/noise",
+            rawEvent: { method: "sdk/noise" },
+          }),
+        });
         add({ type: "turn/completed", data: "{}" });
       });
       for (const policy of THREAD_PRUNING_POLICIES) cycle(f, policy);
@@ -1493,6 +1515,8 @@ describe("thread pruning", () => {
         "usage",
         "resolved-items",
         "provider-env-values",
+        "extension-states",
+        "diagnostics",
       ]);
       insertUnqueuedDiffs(1, 3);
       expect(f.db.select().from(threadPruningWork).all()).toEqual([]);
@@ -1535,6 +1559,120 @@ describe("thread pruning", () => {
       expect(f.db.select().from(threadPruningCursors).all()).toHaveLength(1);
       cycle(f, "turn-diffs");
       expect(f.db.select().from(threadPruningCursors).all()).toHaveLength(2);
+    } finally {
+      f.db.$client.close();
+    }
+  });
+
+  it("prunes superseded extension state snapshots per kind while keeping the latest", () => {
+    const f = setup();
+    try {
+      seed(f, 1, {
+        type: "thread/extensionState/updated",
+        data: JSON.stringify({
+          kind: "bb/provider-commands",
+          payload: { commands: [{ name: "old" }] },
+        }),
+      });
+      seed(f, 2, {
+        type: "thread/extensionState/updated",
+        data: JSON.stringify({
+          kind: "bb/session-options",
+          payload: { options: [] },
+        }),
+      });
+      seed(f, 3, {
+        type: "thread/extensionState/updated",
+        data: JSON.stringify({
+          kind: "bb/provider-commands",
+          payload: { commands: [{ name: "latest" }] },
+        }),
+      });
+      seed(f, 4, {
+        type: "thread/extensionState/updated",
+        data: JSON.stringify({
+          kind: "bb/session-options",
+          payload: { options: [{ id: "mode" }] },
+        }),
+      });
+
+      cycle(f, "extension-states");
+      expect(sequences(f)).toEqual([3, 4]);
+
+      seed(f, 5, {
+        type: "thread/extensionState/updated",
+        data: JSON.stringify({
+          kind: "bb/provider-commands",
+          payload: { commands: [{ name: "newest" }] },
+        }),
+      });
+      cycle(f, "extension-states");
+      expect(sequences(f)).toEqual([4, 5]);
+    } finally {
+      f.db.$client.close();
+    }
+  });
+
+  it("prunes diagnostic provider/unhandled rows while preserving model fallbacks and imageGeneration items", () => {
+    const f = setup();
+    try {
+      seed(f, 1, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "codex",
+          rawType: "sdk/noise",
+          rawEvent: { method: "sdk/noise" },
+        }),
+      });
+      seed(f, 2, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "claude-code",
+          rawType: "sdk/message",
+          rawEvent: {
+            jsonrpc: "2.0",
+            method: "sdk/message",
+            params: {
+              message: {
+                subtype: "model_fallback",
+                original_model: "claude-opus",
+                fallback_model: "claude-sonnet",
+              },
+            },
+          },
+        }),
+      });
+      seed(f, 3, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "codex",
+          rawType: "item/completed",
+          rawEvent: {
+            method: "item/completed",
+            params: {
+              item: {
+                type: "imageGeneration",
+                result: "small",
+              },
+            },
+          },
+        }),
+      });
+      seed(f, 4, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "codex",
+          rawType: "sdk/noise-2",
+          rawEvent: { method: "sdk/noise-2" },
+        }),
+      });
+
+      cycle(f, "diagnostics");
+      expect(sequences(f)).toEqual([2, 3, 4]);
+
+      seed(f, 5, { type: "turn/completed", data: "{}" });
+      cycle(f, "diagnostics");
+      expect(sequences(f)).toEqual([2, 3, 5]);
     } finally {
       f.db.$client.close();
     }
