@@ -291,6 +291,14 @@ export type ForkThreadRequest = z.infer<typeof forkThreadRequestSchema>;
 
 const sendMessageRequestFieldsSchema = z.object({
   input: z.array(promptInputSchema).min(1),
+  /**
+   * Switch the thread to this provider before sending. The current provider
+   * session ends, and the new provider's first turn gets the conversation so
+   * far as context. Needs an idle or failed thread; `model` then names a
+   * model of the new provider (absent ⇒ its default). Absent or equal to the
+   * thread's provider ⇒ no switch.
+   */
+  providerId: z.string().min(1).optional(),
   model: z.string().optional(),
   serviceTier: serviceTierSchema.optional(),
   reasoningLevel: reasoningLevelSchema.optional(),
@@ -359,10 +367,13 @@ export const sendMessageResponseSchema = z.discriminatedUnion("delivery", [
 export type SendMessageResponse = z.infer<typeof sendMessageResponseSchema>;
 
 // `sendAt` is deliberately dropped: an edit rewrites a message that has
-// already been dispatched, so there is nothing left to schedule.
+// already been dispatched, so there is nothing left to schedule. An edit
+// replays the message on the thread's current provider, so it takes no
+// `providerId`.
 export const editMessageRequestSchema = sendMessageRequestFieldsSchema
   .omit({
     mode: true,
+    providerId: true,
     sendAt: true,
     pluginSubmission: true,
     compactFirst: true,

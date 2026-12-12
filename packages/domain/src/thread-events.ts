@@ -150,6 +150,23 @@ export type OwnershipChangeOperationMetadata = z.infer<
 >;
 
 export const THREAD_CONTEXT_CLEAR_OPERATION = "context_clear";
+/**
+ * A thread moved to another provider in place. Like a context clear it ends
+ * the current provider session (the next turn starts a fresh one), but the
+ * history stays visible and the new provider's first turn gets it as
+ * agent-only context.
+ */
+export const THREAD_PROVIDER_SWITCH_OPERATION = "provider_switch";
+export const providerSwitchOperationMetadataSchema = z.object({
+  fromProviderId: z.string(),
+  fromProviderName: z.string(),
+  toProviderId: z.string(),
+  toProviderName: z.string(),
+  model: z.string(),
+});
+export type ProviderSwitchOperationMetadata = z.infer<
+  typeof providerSwitchOperationMetadataSchema
+>;
 export const WORKSPACE_FOLDERS_MISSING_OPERATION = "workspace_folders_missing";
 export const THREAD_CONTEXT_CLEARED_DETAIL =
   "New prompts won’t include messages above. Thread history and files are unchanged.";

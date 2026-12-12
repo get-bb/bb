@@ -157,6 +157,7 @@ import {
   type FollowUpComposerProps,
   type FollowUpPromptBoxProps,
   type FollowUpSubmitMode,
+  type StagedProviderSwitch,
 } from "@/components/promptbox/FollowUpPromptBox";
 import type { SendMessageMutationLike } from "./threadDetailMutationTypes";
 import { useTimeHasPassed } from "@/hooks/useTimeHasPassed";
@@ -806,7 +807,7 @@ export function ThreadDetailPromptArea({
     environmentId: thread.environmentId ?? undefined,
     environmentHostId,
     scope: "component-local",
-    resetKey: thread.id,
+    resetKey: `${thread.id}:${thread.providerId}`,
     sessionOptionSelections: liveSessionOptionSelections,
     initialProviderId: thread.providerId,
     initialModel:
@@ -947,11 +948,36 @@ export function ThreadDetailPromptArea({
       if (fallbackIdentity !== null) {
         setOverriddenFallbackIdentity(fallbackIdentity);
       }
-      beginHandoff();
       setSelectedProviderId(providerId);
     },
-    [fallbackIdentity, selectedProviderId, setSelectedProviderId, beginHandoff],
+    [fallbackIdentity, selectedProviderId, setSelectedProviderId],
   );
+  const isProviderSwitchStaged =
+    !isHandoffSelection && selectedProviderId !== thread.providerId;
+  const stagedProviderOption = isProviderSwitchStaged
+    ? providerOptions.find((option) => option.value === selectedProviderId)
+    : undefined;
+  const stagedProviderSwitch = useMemo<StagedProviderSwitch | null>(
+    () =>
+      isProviderSwitchStaged
+        ? {
+            providerLabel: stagedProviderOption?.label ?? selectedProviderId,
+            providerIcon: stagedProviderOption?.icon,
+            onCancel: () => handleProviderChange(thread.providerId),
+          }
+        : null,
+    [
+      handleProviderChange,
+      isProviderSwitchStaged,
+      selectedProviderId,
+      stagedProviderOption,
+      thread.providerId,
+    ],
+  );
+  const providerSwitchBlockedReason =
+    thread.status === "idle" || thread.status === "error"
+      ? null
+      : "Switch providers once the current turn finishes";
   const handleHandoffSelect = useCallback(
     (selection: ModelReasoningPickerHandoffSelection) => {
       if (fallbackIdentity !== null) {
@@ -1304,6 +1330,7 @@ export function ThreadDetailPromptArea({
       return null;
     }
     return {
+      providerId: selectedProviderId,
       model: effectiveSelectedModel,
       supportsServiceTier,
       serviceTier,
@@ -1317,6 +1344,7 @@ export function ThreadDetailPromptArea({
     hasConcreteDefaultExecutionOptions,
     permissionMode,
     reasoningLevel,
+    selectedProviderId,
     serviceTier,
     supportsServiceTier,
   ]);
@@ -1708,6 +1736,7 @@ export function ThreadDetailPromptArea({
         selectedId: selectedProviderId,
         onChange: handleProviderChange,
         hasMultiple: hasMultipleProviders,
+        switchBlockedReason: providerSwitchBlockedReason,
       },
       model: {
         active: effectiveSelectedModel
@@ -1741,7 +1770,9 @@ export function ThreadDetailPromptArea({
         onExit: exitHandoff,
         onSelect: handleHandoffSelect,
       },
-      ...(isHandoffSelection || pickerSessionOptionSections.length === 0
+      ...(isHandoffSelection ||
+      isProviderSwitchStaged ||
+      pickerSessionOptionSections.length === 0
         ? {}
         : {
             agentOptions: {
@@ -1759,6 +1790,7 @@ export function ThreadDetailPromptArea({
       handleHandoffSelect,
       beginHandoff,
       isHandoffSelection,
+      isProviderSwitchStaged,
       exitHandoff,
       handleModelChange,
       handleProviderChange,
@@ -1768,6 +1800,7 @@ export function ThreadDetailPromptArea({
       modelOptions,
       moreModelOptions,
       providerOptions,
+      providerSwitchBlockedReason,
       reasoningLevel,
       reasoningOptions,
       isLoadingReasoning,
@@ -2459,7 +2492,9 @@ export function ThreadDetailPromptArea({
   );
 
   const sessionOptionsControl =
-    isHandoffSelection || placedSessionOptions.footer.length === 0 ? null : (
+    isHandoffSelection ||
+    isProviderSwitchStaged ||
+    placedSessionOptions.footer.length === 0 ? null : (
       <SessionOptionsMenu
         options={placedSessionOptions.footer}
         choices={sessionOptionChoices.choices}
@@ -2496,6 +2531,7 @@ export function ThreadDetailPromptArea({
             }
       }
       execution={bottomExecutionConfig}
+      stagedProviderSwitch={stagedProviderSwitch}
       permission={bottomPermissionConfig}
       permissionReadOnly={isPermissionSnapshot}
       sessionOptionsControl={sessionOptionsControl}

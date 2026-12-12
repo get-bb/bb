@@ -17,6 +17,7 @@ Messaging:
                                            multi-line or Markdown messages: inside double quotes the
                                            shell runs `backticks` and $(...) before bb sees them
     --mode <mode>                          Message mode: steer, steer-if-supported, queue, or auto
+    --provider <providerId>                Switch the idle thread to this provider first
     --model <model>                        Model override for this turn
     --reasoning-level <level>              Reasoning level override
     --plan                                 Send the message as the provider's /plan action
@@ -56,6 +57,18 @@ Messaging:
   `createBuiltinPlanCommandTextInput(text)` from `@bb/sdk` and pass it as
   `input` to `threads.spawn` or `threads.send`.
 
+  --provider switches an idle or failed thread to another provider in place
+  (`bb provider list` names them; `--model` picks one of its models, else its
+  default). The current provider session ends, the timeline marks the switch,
+  and the new agent's first turn gets the conversation so far (user messages
+  and agent replies, size-capped) as context it can expand with
+  `bb thread log <id> --message <seq>`. Switching back later starts another
+  fresh session the same way. A busy thread or one awaiting an answer refuses
+  the switch, and so do providers that run inside the bb server. Messages
+  sent before the last switch cannot be edited or retried, and forks of the
+  thread start after it. SDK:
+  `threads.send({ threadId, providerId, model, input, mode })`.
+
 Ownership:
 
   bb thread update [id]                    Update thread metadata
@@ -74,9 +87,10 @@ Ownership:
   --clear-section is also supplied. Children released by environment archiving
   also inherit their former parent's section.
 
-  Model and reasoning updates stay within the thread's current provider. BB
-  validates them against that provider's current model catalog, applies them on
-  the next turn, and keeps using them on later turns until changed.
+  Model and reasoning updates stay within the thread's current provider (switch
+  providers with `bb thread tell --provider`). BB validates them against that
+  provider's current model catalog, applies them on the next turn, and keeps
+  using them on later turns until changed.
 
   bb thread regenerate-title [id]          Replace the title with a generated one
     --self                                 Target current thread

@@ -8,6 +8,7 @@ import {
   FORK_HISTORY_COPY_MARK,
   getEnvironment,
   getThread,
+  getLatestCompletedThreadProviderSwitchSequence,
   listThreadIdsCopyingForkHistory,
   markThreadDeleted,
 } from "@bb/db";
@@ -171,6 +172,24 @@ function resolveForkPoint(
   }
   if (args.sourceThread.providerId !== args.providerId) {
     return null;
+  }
+  const lastSwitchSequence = getLatestCompletedThreadProviderSwitchSequence(
+    deps.db,
+    { threadId: args.sourceThread.id },
+  );
+  if (
+    lastSwitchSequence !== null &&
+    args.sourceSeqEnd !== undefined &&
+    args.sourceSeqEnd < lastSwitchSequence
+  ) {
+    const providerName =
+      deps.providerRegistry.get(args.sourceThread.providerId)?.info
+        .displayName ?? args.sourceThread.providerId;
+    throw new ApiError(
+      400,
+      "fork_source_session_unavailable",
+      `Cannot fork at sequence ${args.sourceSeqEnd}: it is before this thread switched to ${providerName}, and that earlier session ran on another provider. Fork from a message after the switch.`,
+    );
   }
   const sourceEnvironmentId = args.sourceThread.environmentId;
   if (sourceEnvironmentId === null) {

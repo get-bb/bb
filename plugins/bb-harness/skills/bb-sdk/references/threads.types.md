@@ -655,6 +655,7 @@
     data: unknown;
     pluginId: string;
   };
+  providerId?: string;
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;

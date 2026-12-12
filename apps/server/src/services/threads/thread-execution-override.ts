@@ -62,7 +62,7 @@ export function resolveThreadExecutionOverrideUpdate(
         throw new ApiError(
           400,
           "invalid_request",
-          `Model "${patch.model}" is not available in this thread's ${providerId} model catalog. Choose a model offered by ${providerId}; changing providers requires starting a new thread.`,
+          `Model "${patch.model}" is not available in this thread's ${providerId} model catalog. Choose a model offered by ${providerId}, or send with providerId to switch the thread to another provider.`,
         );
       }
       nextModel = patch.model;
@@ -124,6 +124,7 @@ export async function applyThreadExecutionOverride(
   const models = await loadThreadProviderModels(
     deps,
     thread,
+    thread.providerId,
     typeof patch.model === "string" ? patch.model : null,
   );
   const existing = getThreadExecutionOverride(deps.db, thread.id) ?? {
@@ -176,15 +177,17 @@ export async function recoverThreadModelOverride(
   });
 }
 
-async function loadThreadProviderModels(
+/** The models `providerId` offers in this thread's environment. */
+export async function loadThreadProviderModels(
   deps: LoggedWorkSessionDeps,
-  thread: Thread,
+  thread: Pick<Thread, "environmentId">,
+  providerId: string,
   requiredModel: string | null,
 ): Promise<readonly AvailableModel[]> {
   const result = await resolveSystemExecutionOptionsForValidation(
     deps,
     {
-      providerId: thread.providerId,
+      providerId,
       ...(thread.environmentId !== null
         ? { environmentId: thread.environmentId }
         : {}),
@@ -195,7 +198,7 @@ async function loadThreadProviderModels(
     throw new ApiError(
       503,
       "model_catalog_unavailable",
-      `Unable to load ${thread.providerId} models to validate the change. Try again once the host is connected.`,
+      `Unable to load ${providerId} models to validate the change. Try again once the host is connected.`,
     );
   }
   return [...result.models, ...result.selectedOnlyModels];

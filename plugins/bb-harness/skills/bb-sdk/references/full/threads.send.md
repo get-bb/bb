@@ -87,6 +87,7 @@ The whole shape of its arguments.
     data: unknown;
     pluginId: string;
   };
+  providerId?: string;
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;
@@ -182,6 +183,7 @@ The whole shape of its arguments.
     data: unknown;
     pluginId: string;
   };
+  providerId?: string;
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;

@@ -24,6 +24,8 @@ export interface SendQueuedMessageByIdRequest {
 }
 
 interface ThreadExecutionSelection {
+  /** The provider picked in the composer; differs from the thread's to switch it. */
+  providerId: string;
   model: string;
   permissionMode: PermissionMode;
   reasoningLevel: ReasoningLevel;
@@ -35,6 +37,7 @@ interface ThreadExecutionSelection {
 export type FollowUpExecutionSelection = ThreadExecutionSelection | null;
 
 interface SharedThreadExecutionRequestFields {
+  providerId?: string;
   model?: string;
   permissionMode?: PermissionMode;
   reasoningLevel?: ReasoningLevel;
@@ -274,6 +277,7 @@ function buildSharedThreadExecutionRequestFields(
   }
 
   return {
+    providerId: execution.providerId,
     model: execution.model,
     ...(execution.supportsServiceTier && execution.serviceTier
       ? { serviceTier: execution.serviceTier }

@@ -92,6 +92,7 @@ interface ThreadDeleteCommandOptions {
 interface ThreadTellCommandOptions extends PromptAttachmentOptions {
   json?: boolean;
   messageFile?: string;
+  provider?: string;
   model?: string;
   permissionMode?: string;
   reasoningLevel?: string;
@@ -130,6 +131,7 @@ interface PostThreadMessageArgs {
   threadId: string;
   message: string;
   mode: ThreadTellDeliveryMode;
+  providerId?: string;
   model?: string;
   permissionMode?: PermissionMode;
   reasoningLevel?: ReasoningLevel;
@@ -546,6 +548,10 @@ export function registerActionsCommands(
       `Read the message from a file instead of [message]; ${TEXT_FILE_HELP_SUFFIX}`,
     )
     .option("--json", "Print machine-readable JSON output")
+    .option(
+      "--provider <providerId>",
+      "Switch the idle thread to this provider first; the new agent gets the conversation so far (pair with --model, else the provider's default)",
+    )
     .option("--model <model>", "Model ID for this message")
     .option("--service-tier <tier>", SERVICE_TIER_HELP)
     .option(
@@ -582,6 +588,7 @@ export function registerActionsCommands(
           threadId: id,
           message,
           mode: resolveThreadMessageMode(opts.mode, senderThreadId),
+          providerId: opts.provider,
           model: opts.model,
           permissionMode: parsePermissionMode(opts.permissionMode),
           reasoningLevel: parseReasoningLevel(opts.reasoningLevel),
@@ -735,6 +742,7 @@ async function postThreadMessage(
           : args.mode === "queue"
             ? "queue-if-active"
             : args.mode,
+      ...(args.providerId ? { providerId: args.providerId } : {}),
       ...(args.model ? { model: args.model } : {}),
       ...(args.permissionMode ? { permissionMode: args.permissionMode } : {}),
       ...(args.reasoningLevel ? { reasoningLevel: args.reasoningLevel } : {}),

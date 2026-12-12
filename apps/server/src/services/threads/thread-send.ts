@@ -87,6 +87,7 @@ import {
   resolveTelemetryInitiator,
 } from "./telemetry-initiator.js";
 import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
+import { resolveProviderSwitchSeed } from "./thread-provider-switch.js";
 
 type SendThreadMessageMode = SendMessageRequest["mode"];
 type TextPromptInput = Extract<PromptInput, { type: "text" }>;
@@ -572,6 +573,15 @@ async function sendThreadMessageWithoutContextClear(
     { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
     deferredFirstTurnContext,
   ));
+  // A retry replays its request's input, which already carries the seed.
+  const providerSwitchSeed =
+    args.retryOf === undefined ? resolveProviderSwitchSeed(deps, thread) : null;
+  if (providerSwitchSeed !== null) {
+    ({ input, inputGroups } = prependDeferredFirstTurnContext(
+      { input, ...(inputGroups !== undefined ? { inputGroups } : {}) },
+      { input: providerSwitchSeed, requestSequence: 0 },
+    ));
+  }
   const beforeAppendInTransaction: SendThreadMessageTransactionPreflight = ({
     tx,
   }) => {

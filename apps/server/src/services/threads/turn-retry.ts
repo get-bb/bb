@@ -1,11 +1,15 @@
 import {
+  getLatestCompletedThreadSessionBoundary,
   getFirstUnclaimedQueuedRetry,
   getThreadFailureKind,
   hasQueuedRetryOfTurnRequest,
   updateQueuedThreadMessage,
   type QueuedThreadMessageRow,
 } from "@bb/db";
-import { permissionModeSchema } from "@bb/domain";
+import {
+  permissionModeSchema,
+  THREAD_PROVIDER_SWITCH_OPERATION,
+} from "@bb/domain";
 import type {
   ClientTurnRequestId,
   PermissionMode,
@@ -94,6 +98,20 @@ function findFailedTurn(
     return {
       kind: "none",
       message: `Thread ${thread.id} failed before it dispatched a turn, so there is nothing to retry.`,
+    };
+  }
+  // A retry replays the failed attempt's model in its provider session; after
+  // a provider switch neither exists any more. Send the message again instead.
+  const boundary = getLatestCompletedThreadSessionBoundary(deps.db, {
+    threadId: thread.id,
+  });
+  if (
+    boundary?.operation === THREAD_PROVIDER_SWITCH_OPERATION &&
+    boundary.sequence > failed.requestSequence
+  ) {
+    return {
+      kind: "none",
+      message: `Thread ${thread.id} switched provider after its failed turn, so that turn cannot be retried. Send the message again.`,
     };
   }
   return { kind: "found", failed };
