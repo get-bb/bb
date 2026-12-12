@@ -128,4 +128,35 @@ describe("resolveThreadTitleDisplayText", () => {
       ).toBe(expected);
     },
   );
+
+  it.each([
+    ["the short @thr_ form", `See @${rawId} next`, "See Raw title target next"],
+    [
+      "a message link as its thread",
+      `See @thread:${rawId}#msg=4 and @${rawId}#msg=0 next`,
+      "See Raw title target and Raw title target next",
+    ],
+    [
+      "a project mention with a real project id",
+      "In @project:proj_khiw2za95v and @proj_khiw2za95v",
+      "In App and App",
+    ],
+    [
+      "a project mention without a real project id as plain text",
+      "In @project:app",
+      "In @project:app",
+    ],
+    [
+      "a raw thread id inside a path as plain text",
+      `docs/${rawId}`,
+      `docs/${rawId}`,
+    ],
+  ])("shows %s", (_label, title, expected) => {
+    expect(
+      resolveThreadTitleDisplayText(title, {
+        ...resourcesWithThread("Raw title target"),
+        projectNamesById: new Map([["proj_khiw2za95v", "App"]]),
+      }),
+    ).toBe(expected);
+  });
 });
