@@ -88,11 +88,11 @@ describe("child thread needs-attention notice", () => {
         "   Select one option. Free text not allowed.",
         "2. Anything else?",
         "   Question id: notes",
-        "   Free text allowed (--text notes=<text>). Optional.",
+        "   Free text allowed (`--text notes=<text>`). Optional.",
         "",
         "Its turn is paused until this question is answered. A message sent to the thread will not reach it: bb holds the message and delivers it as a new turn only after the question is answered. If existing context answers the question, answer it yourself, selecting options by value, not label:",
-        "bb thread interactions answer pint_abc thr_child --choice toolu_1:question-1=<option value> --text notes=<text>",
-        'SDK: threads.interactions.resolve({ threadId: "thr_child", interactionId: "pint_abc", resolution: { kind: "user_answer", answers: { "toolu_1:question-1": { selected: ["<option value>"] }, "notes": { selected: [], freeText: "<text>" } } } })',
+        "`bb thread interactions answer pint_abc thr_child --choice toolu_1:question-1=<option value> --text notes=<text>`",
+        'SDK: `threads.interactions.resolve({ threadId: "thr_child", interactionId: "pint_abc", resolution: { kind: "user_answer", answers: { "toolu_1:question-1": { selected: ["<option value>"] }, "notes": { selected: [], freeText: "<text>" } } } })`',
         "Otherwise, ask the user for the missing decision; they can also answer it in bb.",
       ].join("\n"),
     );
@@ -118,7 +118,7 @@ describe("child thread needs-attention notice", () => {
     expect(text).toContain("   Question id: 'pick one'");
     expect(text).toContain(`   - 'it'\\''s fine' (Fine)`);
     expect(text).toContain(
-      "   Select one or more options (repeat --choice). Free text allowed (--text 'pick one'=<text>).",
+      "   Select one or more options (repeat --choice). Free text allowed (`--text 'pick one'=<text>`).",
     );
     expect(text).toContain(
       "bb thread interactions answer pint_abc thr_child --choice 'pick one'=<option value>",
@@ -143,9 +143,9 @@ describe("child thread needs-attention notice", () => {
         "Cwd: /tmp/project",
         "",
         "Its turn is paused until this request is approved or denied. A message sent to the thread will not reach it: bb holds the message until the request is decided. Ask the user to decide; they can approve or deny it in bb. Decide it yourself only if the user has delegated this decision to you:",
-        "bb thread interactions approve pint_abc thr_child",
-        "bb thread interactions deny pint_abc thr_child",
-        'SDK: threads.interactions.resolve({ threadId: "thr_child", interactionId: "pint_abc", resolution: {"decision":"allow_once","grantedPermissions":null} }), or to deny: threads.interactions.resolve({ threadId: "thr_child", interactionId: "pint_abc", resolution: {"decision":"deny"} })',
+        "`bb thread interactions approve pint_abc thr_child`",
+        "`bb thread interactions deny pint_abc thr_child`",
+        'SDK: `threads.interactions.resolve({ threadId: "thr_child", interactionId: "pint_abc", resolution: {"decision":"allow_once","grantedPermissions":null} })`, or to deny: `threads.interactions.resolve({ threadId: "thr_child", interactionId: "pint_abc", resolution: {"decision":"deny"} })`',
       ].join("\n"),
     );
   });
@@ -179,13 +179,13 @@ describe("child thread needs-attention notice", () => {
     );
     expect(text).toContain("A message sent to the thread will not reach it");
     expect(text).toContain(
-      "Read the request with bb thread interactions show pint_abc thr_child.",
+      "Read the request with `bb thread interactions show pint_abc thr_child`.",
     );
     expect(text).toContain(
       "bb thread interactions respond pint_abc thr_child --value '<json>'",
     );
     expect(text).toContain(
-      'SDK: threads.interactions.respond({ threadId: "thr_child", interactionId: "pint_abc", value: <json> })',
+      'SDK: `threads.interactions.respond({ threadId: "thr_child", interactionId: "pint_abc", value: <json> })`',
     );
   });
 
