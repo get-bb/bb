@@ -27,12 +27,12 @@ export {
 export {
   isMentionBoundary,
   isMentionEndBoundary,
-  isProjectId,
   isRawThreadIdBoundary,
   isRawThreadIdEndBoundary,
-  splitRawThreadIdsInText,
 } from "./mentions.js";
-export type { RawThreadIdTextSegment } from "./mentions.js";
+export { isProjectId } from "./inline-mentions.js";
+export { splitRawThreadIdsInText } from "./raw-thread-ids.js";
+export type { RawThreadIdTextSegment } from "./raw-thread-ids.js";
 export { findReferences, markdownParagraphs } from "./parse.js";
 export type { MarkdownParseOptions } from "./parse.js";
 export { prepareMarkdown } from "./prepare.js";
@@ -54,15 +54,19 @@ export {
   substitutePromptMentions,
 } from "./prompt-mentions.js";
 export type { IndexedPromptMention } from "./prompt-mentions.js";
+export { referencesInText } from "./mention-references.js";
 export {
+  classifyMarkdownLink,
   referenceForInlineCode,
   referenceForLink,
-  referencesInText,
 } from "./references.js";
 export type {
   MarkdownReference,
   MarkdownReferenceLabel,
   MarkdownReferenceSyntax,
+} from "./reference-types.js";
+export type {
+  MarkdownLinkClassification,
   RemarkReferencesOptions,
 } from "./references.js";
 export { markdownRemarkPlugins } from "./remark-plugins.js";

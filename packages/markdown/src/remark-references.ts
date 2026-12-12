@@ -6,11 +6,8 @@ import {
   resolveMarkdownParseOptions,
   type MarkdownParseOptions,
 } from "./parse.js";
-import {
-  labelReferences,
-  type MarkdownReferenceLabel,
-  type RemarkReferencesOptions,
-} from "./references.js";
+import { labelReferences, type RemarkReferencesOptions } from "./references.js";
+import type { MarkdownReferenceLabel } from "./reference-types.js";
 
 declare module "mdast" {
   interface Data {

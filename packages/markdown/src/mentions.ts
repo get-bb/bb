@@ -8,15 +8,9 @@ import {
 
 export const THREAD_MENTION_PREFIX = "@thread";
 export const PROJECT_MENTION_PREFIX = "@project";
-export const THREAD_MENTION_ID_PATTERN = /^[A-Za-z0-9_-]+$/u;
-const PROJECT_ID_SOURCE = `(?:${PERSONAL_PROJECT_ID}|proj_[${GENERATED_ID_ALPHABET}]{${GENERATED_ID_SUFFIX_LENGTH}})`;
-const PROJECT_ID_PATTERN = new RegExp(`^${PROJECT_ID_SOURCE}$`, "u");
-const MESSAGE_SEQUENCE_SOURCE = "0|[1-9]\\d*";
-export const MESSAGE_SUFFIX_PATTERN = new RegExp(
-  `^#msg=(${MESSAGE_SEQUENCE_SOURCE})`,
-  "u",
-);
-const MENTION_SOURCE = [
+export const PROJECT_ID_SOURCE = `(?:${PERSONAL_PROJECT_ID}|proj_[${GENERATED_ID_ALPHABET}]{${GENERATED_ID_SUFFIX_LENGTH}})`;
+export const MESSAGE_SEQUENCE_SOURCE = "0|[1-9]\\d*";
+export const MENTION_SOURCE = [
   `${THREAD_MENTION_PREFIX}:(?<thread>[A-Za-z0-9_-]+)(?:#msg=(?<message>${MESSAGE_SEQUENCE_SOURCE}))?`,
   `@(?<shortThread>${RAW_THREAD_ID_PATTERN_SOURCE})(?:#msg=(?<shortMessage>${MESSAGE_SEQUENCE_SOURCE}))?`,
   `(?<rawThread>${RAW_THREAD_ID_PATTERN_SOURCE})`,
@@ -24,19 +18,6 @@ const MENTION_SOURCE = [
   `@(?<shortProject>${PROJECT_ID_SOURCE})`,
 ].join("|");
 export const PROSE_MENTION_PATTERN = new RegExp(MENTION_SOURCE, "gu");
-export const INLINE_MENTION_PATTERN = new RegExp(
-  `^(?:${MENTION_SOURCE})$`,
-  "u",
-);
-export const RAW_THREAD_ID_PATTERN = new RegExp(
-  RAW_THREAD_ID_PATTERN_SOURCE,
-  "gu",
-);
-
-export function isProjectId(value: string): boolean {
-  return PROJECT_ID_PATTERN.test(value);
-}
-
 export function isMentionBoundary(text: string, index: number): boolean {
   const previous = text[index - 1];
   return previous === undefined || !/[\p{L}\p{N}_.+-]/u.test(previous);
@@ -142,42 +123,4 @@ export function parseProseMentionMatch(
     (boundaries?.offset ?? 0) + match.index,
     false,
   );
-}
-
-export interface RawThreadIdTextSegment {
-  rawThreadId: string | null;
-  text: string;
-}
-
-export function splitRawThreadIdsInText(
-  text: string,
-): RawThreadIdTextSegment[] {
-  RAW_THREAD_ID_PATTERN.lastIndex = 0;
-  const segments: RawThreadIdTextSegment[] = [];
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-  while ((match = RAW_THREAD_ID_PATTERN.exec(text)) !== null) {
-    const matchEnd = match.index + match[0].length;
-    if (
-      !isRawThreadIdBoundary(text, match.index) ||
-      !isRawThreadIdEndBoundary(text, matchEnd)
-    ) {
-      continue;
-    }
-    if (match.index > cursor) {
-      segments.push({
-        rawThreadId: null,
-        text: text.slice(cursor, match.index),
-      });
-    }
-    segments.push({ rawThreadId: match[0], text: match[0] });
-    cursor = matchEnd;
-  }
-  if (segments.length === 0) {
-    return [{ rawThreadId: null, text }];
-  }
-  if (cursor < text.length) {
-    segments.push({ rawThreadId: null, text: text.slice(cursor) });
-  }
-  return segments;
 }

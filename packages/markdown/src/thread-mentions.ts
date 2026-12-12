@@ -1,17 +1,19 @@
 import type { InlineCode, Nodes, Parent, PhrasingContent, Text } from "mdast";
 import type {} from "mdast-util-to-hast";
-import { visit } from "unist-util-visit";
 import {
   INLINE_MENTION_PATTERN,
   MESSAGE_SUFFIX_PATTERN,
+  THREAD_MENTION_ID_PATTERN,
+  isProjectId,
+} from "./inline-mentions.js";
+import { RAW_THREAD_ID_PATTERN } from "./raw-thread-ids.js";
+import { visit } from "unist-util-visit";
+import {
   PROJECT_MENTION_PREFIX,
   PROSE_MENTION_PATTERN,
-  RAW_THREAD_ID_PATTERN,
-  THREAD_MENTION_ID_PATTERN,
   THREAD_MENTION_PREFIX,
   isMentionBoundary,
   isMentionEndBoundary,
-  isProjectId,
   parseMentionMatch,
   parseProseMentionMatch,
   type MentionBoundaryContext,
