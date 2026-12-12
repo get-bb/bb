@@ -188,16 +188,16 @@ export function MarketplacesSettingsSection() {
         {marketplaces.map((marketplace) => (
           <li
             key={marketplace.name}
-            className="flex items-start gap-3 rounded-md border border-border p-3"
+            className="grid grid-cols-1 items-start gap-3 rounded-md border border-border p-3 @min-[36rem]/settings:grid-cols-[minmax(0,1fr)_auto]"
           >
             <div
               className={
                 marketplace.enabled
-                  ? "min-w-0 flex-1 space-y-1"
-                  : "min-w-0 flex-1 space-y-1 opacity-60"
+                  ? "min-w-0 space-y-1 wrap-anywhere"
+                  : "min-w-0 space-y-1 wrap-anywhere opacity-60"
               }
             >
-              <div className="flex items-center gap-2 text-sm text-foreground">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-foreground">
                 {marketplace.displayName}
                 <span className="font-mono text-2xs text-subtle-foreground">
                   {marketplace.name}
@@ -219,7 +219,7 @@ export function MarketplacesSettingsSection() {
                 {formatRefreshedAt(marketplace)}
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
               {marketplace.canDisable ? (
                 <Switch
                   checked={marketplace.enabled}
