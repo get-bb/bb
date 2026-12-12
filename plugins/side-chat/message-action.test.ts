@@ -1,14 +1,18 @@
+// @vitest-environment jsdom
+import { cleanup } from "@testing-library/react";
 import {
   experimental_makeActionContext,
   experimental_makePanelController,
+  makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 const app = await loadPluginApp(() => import("./app"));
 const { parsePanelParams } = await import("./app");
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -50,7 +54,7 @@ function itemInput(panel: ReturnType<typeof panelStub>) {
     composer: null,
     message,
     requestEdit: null,
-    data: undefined,
+    data: true,
   };
 }
 
@@ -88,6 +92,40 @@ describe("parsePanelParams", () => {
 });
 
 describe("reply-in-side-chat message action", () => {
+  it.each([
+    { archivedAt: null, expected: "message selection" },
+    { archivedAt: 123, expected: "" },
+  ])(
+    "only offers replies for live threads (archivedAt=$archivedAt)",
+    ({ archivedAt, expected }) => {
+      const action = app.messageActions[0]!;
+      const thread = makeThreadResponse({ id: message.threadId, archivedAt });
+      function ReplyActions() {
+        const input = {
+          ...itemInput(panelStub()),
+          data: action.experimental_useData?.({ threadId: message.threadId }),
+        };
+        const whole = action.experimental_item!(input);
+        const selection = action.experimental_selectionItem!({
+          ...input,
+          selection: { text: "part", markdown: "part" },
+        });
+        return [whole && "message", selection && "selection"]
+          .filter(Boolean)
+          .join(" ");
+      }
+
+      const slot = renderSlot(
+        { component: ReplyActions },
+        {},
+        {
+          threads: { [thread.id]: { status: "ready", thread } },
+        },
+      );
+      expect(slot.container.textContent).toBe(expected);
+    },
+  );
+
   it("creates the fork then opens the panel tab pointing at it", async () => {
     const inputs: unknown[] = [];
     const fetchMock = stubRpcFetch((method, input) => {
