@@ -459,8 +459,9 @@ export function AppSidebar({
                 hidden={isBodyHidden}
                 className={cn(
                   "col-start-2 row-start-2",
-                  isFramed &&
-                    "rounded-tl-none border-t-0 [clip-path:inset(0_-6px_0_0_round_0_0_0_var(--bb-frame-card-radius))]",
+                  isFramed
+                    ? "rounded-tl-none border-t-0 [clip-path:inset(-100vh_-6px_0_0_round_0_0_0_var(--bb-frame-card-radius))]"
+                    : "[clip-path:inset(-100vh_-6px_0_0)]",
                 )}
               >
                 {footer}

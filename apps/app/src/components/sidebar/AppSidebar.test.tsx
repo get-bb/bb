@@ -124,7 +124,10 @@ function SidebarProviders({
   );
 }
 
-function renderSidebarAtThread(threadIds: readonly string[]) {
+function renderSidebarAtThread(
+  threadIds: readonly string[],
+  options?: { framed?: boolean },
+) {
   commands.rowIds = [...threadIds];
   window.history.replaceState(
     null,
@@ -143,7 +146,7 @@ function renderSidebarAtThread(threadIds: readonly string[]) {
       <Provider store={createStore()}>
         <BrowserRouter>
           <RouteNavigationProvider>
-            <SidebarProviders>
+            <SidebarProviders framed={options?.framed}>
               <Harness />
             </SidebarProviders>
           </RouteNavigationProvider>
@@ -212,4 +215,21 @@ describe("AppSidebar", () => {
     expect(window.location.pathname).toBe("/projects/proj_1/threads/thr_c");
     expect(rowClicks).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    "does not clip upward popovers at the top edge of the rail footer body (framed=%s)",
+    (framed) => {
+      renderSidebarAtThread(["thr_a"], { framed });
+
+      const footerBody = document.querySelector<HTMLElement>(
+        '[data-testid="sidebar-footer-body"]',
+      );
+      expect(footerBody).not.toBeNull();
+      const expectedClipPath = framed
+        ? "[clip-path:inset(-100vh_-6px_0_0_round_0_0_0_var(--bb-frame-card-radius))]"
+        : "[clip-path:inset(-100vh_-6px_0_0)]";
+      expect(footerBody?.className).toContain(expectedClipPath);
+      expect(footerBody?.className).not.toMatch(/\[clip-path:inset\(0_/);
+    },
+  );
 });
