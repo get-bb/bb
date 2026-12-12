@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import piPlugin from "./server.js";
 
-function registeredDeclaration() {
+async function registeredDeclaration() {
   const host = createFakePluginHost({ pluginId: "provider-pi" });
-  piPlugin(host.bb);
+  await testFactory(piPlugin)(host.bb);
   const declaration = host.harness.registrations.providerRegistrations.find(
     (entry) => entry.id === "pi",
   );
@@ -14,8 +15,8 @@ function registeredDeclaration() {
 }
 
 describe("the pi plugin's skill roots", () => {
-  it("declares pi's directories as recursive, walks ancestors for .agents/skills only, and resolves the rest per host", () => {
-    const declaration = registeredDeclaration();
+  it("declares pi's directories as recursive, walks ancestors for .agents/skills only, and resolves the rest per host", async () => {
+    const declaration = await registeredDeclaration();
     expect(declaration.experimental_nativeSkillRoots).toMatchObject({
       user: [
         { path: ".pi/agent/skills", recursive: true },

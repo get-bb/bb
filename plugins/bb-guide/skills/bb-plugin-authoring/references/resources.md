@@ -80,3 +80,7 @@ does not include machine settings or the sidebar bootstrap.
 Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. The synchronous ctx.providers.byId(id) binds models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
 
 Check `modelLoadError` and preserve `selectedOnlyModels` for existing selections. Use `provider.usage({ hostId })` for machine usage. An absent health record yields null. Only call `setEnabled(boolean)` to change the global setting.
+
+## Provider authoring (SDK 0.6.286)
+
+Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Use provider.contributeEnv and provider.contributeEnvHealth on ctx.providers.byId(id) for per-provider integration.

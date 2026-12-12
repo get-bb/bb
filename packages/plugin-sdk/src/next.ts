@@ -16,6 +16,7 @@ export type {
   ProviderState,
   ProviderRoute,
   ProviderModelsOptions,
+  ProviderDeclaration,
 } from "./providers.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";

@@ -1,6 +1,8 @@
+import type { PluginProviders } from "@get-bb/plugin-sdk";
 import type { Providers } from "../providers.js";
 import { resourceId, scopedRequest, type ResolveSdk } from "./resources.js";
 export function providerService(
+  registrar: PluginProviders,
   resolve: ResolveSdk,
   signal: AbortSignal,
 ): Providers {
@@ -10,6 +12,47 @@ export function providerService(
     return resolve();
   }
   return {
+    register(declaration) {
+      signal.throwIfAborted();
+      const {
+        bridgeOptions,
+        visibility,
+        placement,
+        serverBridge,
+        activeTurnDisplay,
+        nativeSkillRoots,
+        nativeCommandRoots,
+        resolvesNativeRoots,
+        ...rest
+      } = declaration;
+      return registrar.register({
+        ...rest,
+        ...(bridgeOptions === undefined
+          ? {}
+          : { experimental_bridgeOptions: bridgeOptions }),
+        ...(visibility === undefined
+          ? {}
+          : { experimental_visibility: visibility }),
+        ...(placement === undefined
+          ? {}
+          : { experimental_placement: placement }),
+        ...(serverBridge === undefined
+          ? {}
+          : { experimental_serverBridge: serverBridge }),
+        ...(activeTurnDisplay === undefined
+          ? {}
+          : { experimental_activeTurnDisplay: activeTurnDisplay }),
+        ...(nativeSkillRoots === undefined
+          ? {}
+          : { experimental_nativeSkillRoots: nativeSkillRoots }),
+        ...(nativeCommandRoots === undefined
+          ? {}
+          : { experimental_nativeCommandRoots: nativeCommandRoots }),
+        ...(resolvesNativeRoots === undefined
+          ? {}
+          : { experimental_resolvesNativeRoots: resolvesNativeRoots }),
+      });
+    },
     async catalog() {
       return sdk().providers.catalog();
     },
@@ -29,6 +72,14 @@ export function providerService(
       const providerId = resourceId(id);
       return {
         id,
+        contributeEnv(resolve) {
+          signal.throwIfAborted();
+          registrar.experimental_contributeEnv(providerId, resolve);
+        },
+        contributeEnvHealth(resolve) {
+          signal.throwIfAborted();
+          registrar.experimental_contributeEnvHealth(providerId, resolve);
+        },
         async models(options) {
           return sdk().providers.models({ ...read(options), providerId });
         },

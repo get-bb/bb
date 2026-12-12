@@ -1,4 +1,10 @@
 import {
+  definePlugin,
+  legacy,
+  providers,
+  type Providers,
+} from "@get-bb/plugin-sdk/next";
+import {
   retryAvailabilityContract,
   retryAvailabilityMethod,
   type RetryAvailability,
@@ -107,7 +113,14 @@ export function helloResponse(): Response {
 export function createAccountPoolPlugin(
   options: AccountPoolPluginOptions = {},
 ) {
-  return async function accountPoolPlugin(bb: BbPluginApi): Promise<void> {
+  return definePlugin({
+    inject: { providers, legacy },
+    apply: (ctx) => accountPoolPlugin(ctx.legacy, ctx.providers),
+  });
+  async function accountPoolPlugin(
+    bb: BbPluginApi,
+    directory: Providers,
+  ): Promise<void> {
     const storedConfig = z
       .record(z.string(), z.unknown())
       .parse((await bb.storage.kv.get("config")) ?? {});
@@ -399,8 +412,7 @@ export function createAccountPoolPlugin(
                 : "Credentials are proxied to the parent bb server's Account Pooler.",
           }
         : null;
-    bb.providers.experimental_contributeEnv(
-      "claude-code",
+    directory.byId("claude-code").contributeEnv(
       contributeFor("claude", async (token) => [
         {
           name: "ANTHROPIC_BASE_URL",
@@ -450,11 +462,10 @@ export function createAccountPoolPlugin(
         ...(await subscriptionCacheEntries()),
       ]),
     );
-    bb.providers.experimental_contributeEnvHealth("claude-code", () =>
-      proxiedHealth("claude"),
-    );
-    bb.providers.experimental_contributeEnv(
-      "codex",
+    directory
+      .byId("claude-code")
+      .contributeEnvHealth(() => proxiedHealth("claude"));
+    directory.byId("codex").contributeEnv(
       contributeFor("codex", async (token) => [
         {
           name: "CODEX_OPENAI_BASE_URL",
@@ -469,9 +480,7 @@ export function createAccountPoolPlugin(
         },
       ]),
     );
-    bb.providers.experimental_contributeEnvHealth("codex", () =>
-      proxiedHealth("codex"),
-    );
+    directory.byId("codex").contributeEnvHealth(() => proxiedHealth("codex"));
     bb.onDispose(async () => {
       codexLogin.dispose();
       let timer: ReturnType<typeof setTimeout> | null = null;
@@ -573,7 +582,7 @@ export function createAccountPoolPlugin(
     bb.background.service("hub", {
       start: (signal) => hub.start(signal),
     });
-  };
+  }
 }
 
 async function inspectDisableState(

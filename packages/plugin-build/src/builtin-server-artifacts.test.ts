@@ -64,7 +64,16 @@ describe("builtin server artifacts", () => {
       const imported: unknown = await import(
         `${pathToFileURL(built.jsPath).href}?test=${Date.now()}`
       );
-      expect(typeof Reflect.get(Object(imported), "default")).toBe("function");
+      const entry = Reflect.get(Object(imported), "default");
+      if (pluginDir === "provider-pi") {
+        expect(entry).toMatchObject({
+          apiVersion: "context-preview.1",
+          inject: { providers: "@bb/providers" },
+          apply: expect.any(Function),
+        });
+      } else {
+        expect(typeof entry).toBe("function");
+      }
     },
     90_000,
   );
@@ -84,7 +93,9 @@ describe("builtin server artifacts", () => {
       await cp(source, root, {
         recursive: true,
         filter: (path) =>
-          !["node_modules", "dist", ".bundled-runtime"].includes(basename(path)),
+          !["node_modules", "dist", ".bundled-runtime"].includes(
+            basename(path),
+          ),
       });
       await symlink(
         join(source, "node_modules"),
