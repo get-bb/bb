@@ -883,6 +883,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     }
     if (!idleProviderSessionSinceMsByThreadId.has(threadId)) {
       idleProviderSessionSinceMsByThreadId.set(threadId, Date.now());
+      options.onProviderSessionIdle();
     }
   }
 
@@ -2931,7 +2932,17 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
         }
       }
 
-      return { reapedSessions };
+      let nextReapAtMs: number | null = null;
+      for (const idleSinceMs of idleProviderSessionSinceMsByThreadId.values()) {
+        const reapAtMs = idleSinceMs + idleForMs;
+        if (
+          reapAtMs > nowMs &&
+          (nextReapAtMs === null || reapAtMs < nextReapAtMs)
+        ) {
+          nextReapAtMs = reapAtMs;
+        }
+      }
+      return { nextReapAtMs, reapedSessions };
     },
 
     hasThread(threadId) {

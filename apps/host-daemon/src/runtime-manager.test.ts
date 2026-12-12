@@ -217,7 +217,7 @@ function createFakeRuntime() {
       activeTurnsByThreadId.get(threadId) ?? null,
     getProviderSession: () => null,
     reapIdleProviderSessions: vi.fn<AgentRuntime["reapIdleProviderSessions"]>(
-      async () => ({ reapedSessions: [] }),
+      async () => ({ nextReapAtMs: null, reapedSessions: [] }),
     ),
     hasThread: (threadId) => activeTurnsByThreadId.has(threadId),
     getLiveThreadIds: () => [
@@ -266,6 +266,7 @@ describe("RuntimeManager", () => {
       .mockResolvedValueOnce(plainWorkspace)
       .mockResolvedValueOnce(gitWorkspace);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime: () => createFakeRuntime(),
     });
@@ -288,10 +289,11 @@ describe("RuntimeManager", () => {
     expect(provisionWorkspace).toHaveBeenCalledTimes(2);
   });
 
-  it("reaps idle provider sessions from loaded runtimes", async () => {
+  it("reaps idle provider sessions from loaded runtimes and returns the earliest next deadline", async () => {
     const firstRuntime = createFakeRuntime();
     const secondRuntime = createFakeRuntime();
     firstRuntime.reapIdleProviderSessions.mockResolvedValue({
+      nextReapAtMs: 9_000,
       reapedSessions: [
         {
           idleForMs: 1_500,
@@ -302,6 +304,7 @@ describe("RuntimeManager", () => {
       ],
     });
     secondRuntime.reapIdleProviderSessions.mockResolvedValue({
+      nextReapAtMs: 7_000,
       reapedSessions: [
         {
           idleForMs: 2_500,
@@ -320,6 +323,7 @@ describe("RuntimeManager", () => {
       return runtime;
     });
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-1"),
       createRuntime,
     });
@@ -339,6 +343,7 @@ describe("RuntimeManager", () => {
         nowMs: 5_000,
       }),
     ).resolves.toEqual({
+      nextReapAtMs: 7_000,
       reapedSessions: [
         {
           environmentId: "env-1",
@@ -381,9 +386,13 @@ describe("RuntimeManager", () => {
         throw new Error("Expected thread control callback");
       }
       const released = await args.runThreadExclusive("thread-1", releaseWork);
-      return { reapedSessions: released ? [released] : [] };
+      return {
+        nextReapAtMs: null,
+        reapedSessions: released ? [released] : [],
+      };
     });
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-1"),
       createRuntime: () => runtime,
     });
@@ -416,6 +425,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const runtimeOptions: RuntimeOptionsRef = { current: null };
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime: (options) => {
@@ -500,6 +510,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(firstRuntime)
       .mockReturnValueOnce(secondRuntime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -547,6 +558,7 @@ describe("RuntimeManager", () => {
       return runtime;
     });
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -598,6 +610,7 @@ describe("RuntimeManager", () => {
         return runtime;
       });
       const manager = new RuntimeManager({
+        onProviderSessionIdle: () => {},
         dataDir,
         createRuntime,
         provisionWorkspace: createProvisionWorkspaceMock("/tmp/race-workspace"),
@@ -665,6 +678,7 @@ describe("RuntimeManager", () => {
       return runtime;
     });
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -721,6 +735,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const createRuntime = vi.fn(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -775,6 +790,7 @@ describe("RuntimeManager", () => {
     });
     const createRuntime = vi.fn(() => runtime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -851,6 +867,7 @@ describe("RuntimeManager", () => {
       },
     );
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime: vi.fn(() => createFakeRuntime()),
@@ -913,6 +930,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(runtime)
       .mockImplementation(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -975,6 +993,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const createRuntime = vi.fn(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -1011,6 +1030,7 @@ describe("RuntimeManager", () => {
     const runtime = createFakeRuntime();
     const createRuntime = vi.fn(() => runtime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       dataDir,
       provisionWorkspace,
       createRuntime,
@@ -1060,6 +1080,7 @@ describe("RuntimeManager", () => {
       "bb-runtime-manager-thread-storage-",
     );
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       threadStorageRootPath,
       createRuntime: () => createFakeRuntime(),
@@ -1145,6 +1166,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const createRuntime = vi.fn(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime,
       shellEnv: {
@@ -1172,6 +1194,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const createRuntime = vi.fn(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime,
       shellEnv: {
@@ -1209,6 +1232,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(firstRuntime)
       .mockReturnValueOnce(secondRuntime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime,
       shellEnv: {
         PATH: "/old/bin:/usr/bin",
@@ -1251,6 +1275,7 @@ describe("RuntimeManager", () => {
       const request = createDeferredPromise<void>();
       const requestStarted = createDeferredPromise<void>();
       const manager = new RuntimeManager({
+        onProviderSessionIdle: () => {},
         createRuntime: () => runtime,
         providerMaintenanceIdleTimeoutMs: 100,
       });
@@ -1294,6 +1319,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(firstRuntime)
       .mockReturnValueOnce(secondRuntime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime,
       shellEnv: { PATH: "/old/bin:/usr/bin" },
     });
@@ -1332,6 +1358,7 @@ describe("RuntimeManager", () => {
     const dataDir = await makeTempDir("bb-provider-maintenance-shutdown-");
     const runtime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => runtime,
       shellEnv: { PATH: "/old/bin:/usr/bin" },
     });
@@ -1360,6 +1387,7 @@ describe("RuntimeManager", () => {
     const runtime = createFakeRuntime();
     const createRuntime = vi.fn(() => runtime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime,
       shellEnv: {
         PATH: "/Users/me/Library/Caches/fnm_multishells/123_1/bin:/usr/bin",
@@ -1389,6 +1417,7 @@ describe("RuntimeManager", () => {
     const currentRuntime = createFakeRuntime();
     const staleCreation = createDeferredPromise<AgentRuntime>();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       shellEnv: {
         PATH: "/old/bin:/usr/bin",
       },
@@ -1431,6 +1460,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(firstRuntime)
       .mockReturnValueOnce(secondRuntime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime,
       shellEnv: {
@@ -1476,6 +1506,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(firstRuntime)
       .mockReturnValueOnce(secondRuntime);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-1"),
       createRuntime,
       shellEnv: { PATH: "/old/bin" },
@@ -1542,6 +1573,7 @@ describe("RuntimeManager", () => {
         .mockReturnValueOnce(firstRuntime)
         .mockReturnValueOnce(secondRuntime);
       const manager = new RuntimeManager({
+        onProviderSessionIdle: () => {},
         provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-1"),
         createRuntime,
         shellEnv: { PATH: "/old/bin" },
@@ -1584,6 +1616,7 @@ describe("RuntimeManager", () => {
     const workspace = createDeferredPromise<HostWorkspace>();
     const createRuntime = vi.fn(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: async () => {
         provisionStarted.resolve();
         return workspace.promise;
@@ -1612,6 +1645,7 @@ describe("RuntimeManager", () => {
   it("waits for an old-environment thread command before releasing a moved thread", async () => {
     const oldRuntime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-old"),
       createRuntime: () => oldRuntime,
     });
@@ -1645,6 +1679,7 @@ describe("RuntimeManager", () => {
   it("releases a moved thread while another environment control waits", async () => {
     const oldRuntime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-old"),
       createRuntime: () => oldRuntime,
     });
@@ -1687,6 +1722,7 @@ describe("RuntimeManager", () => {
   it("keeps an old-environment turn when a control declines to interrupt it", async () => {
     const oldRuntime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-old"),
       createRuntime: () => oldRuntime,
     });
@@ -1712,6 +1748,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const runtime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime: () => runtime,
       shellEnv: {
@@ -1745,6 +1782,7 @@ describe("RuntimeManager", () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const createRuntime = vi.fn(() => createFakeRuntime());
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime,
     });
@@ -1782,6 +1820,7 @@ describe("RuntimeManager", () => {
       },
     );
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime,
       provisionWorkspace,
     });
@@ -1808,6 +1847,7 @@ describe("RuntimeManager", () => {
     const workspace = createFakeWorkspace("/tmp/env-retired");
     const runtime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace:
         createProvisionWorkspaceMock("/tmp/env-retired").mockResolvedValue(
           workspace,
@@ -1830,6 +1870,7 @@ describe("RuntimeManager", () => {
       await fs.mkdtemp(path.join(os.tmpdir(), "bb-forget-env-")),
     );
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock(directory),
       createRuntime: vi.fn(() => createFakeRuntime()),
     });
@@ -1879,6 +1920,7 @@ describe("RuntimeManager", () => {
       watchThreadStorage: vi.fn(() => () => undefined),
     } satisfies HostWatcher;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       hostWatcher,
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-read"),
       createRuntime: vi.fn(() => createFakeRuntime()),
@@ -1896,6 +1938,7 @@ describe("RuntimeManager", () => {
   it("lists live threads for session reconciliation before the first turn event", async () => {
     const runtime = createFakeRuntime();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-1"),
       createRuntime: vi.fn(() => runtime),
     });
@@ -1928,6 +1971,7 @@ describe("RuntimeManager", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace:
         createProvisionWorkspaceMock("/tmp/env-exit").mockResolvedValue(
           workspace,
@@ -1972,6 +2016,7 @@ describe("RuntimeManager", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace:
         createProvisionWorkspaceMock("/tmp/env-shared").mockResolvedValue(
           workspace,
@@ -2021,6 +2066,7 @@ describe("RuntimeManager", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock(
         "/tmp/env-provider-exit",
       ).mockResolvedValue(createFakeWorkspace("/tmp/env-provider-exit")),
@@ -2120,6 +2166,7 @@ describe("RuntimeManager", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock(
         "/tmp/env-idle-exit",
       ).mockResolvedValue(createFakeWorkspace("/tmp/env-idle-exit")),
@@ -2169,6 +2216,7 @@ describe("RuntimeManager", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock(
         "/tmp/env-pending-turn-exit",
       ).mockResolvedValue(createFakeWorkspace("/tmp/env-pending-turn-exit")),
@@ -2231,6 +2279,7 @@ describe("RuntimeManager", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: createProvisionWorkspaceMock(
         "/tmp/env-expected-exit",
       ).mockResolvedValue(createFakeWorkspace("/tmp/env-expected-exit")),
@@ -2292,6 +2341,7 @@ describe("RuntimeManager", () => {
       .mockReturnValueOnce(runtimeA)
       .mockReturnValueOnce(runtimeB);
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace,
       createRuntime,
     });

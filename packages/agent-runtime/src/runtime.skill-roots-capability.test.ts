@@ -47,6 +47,7 @@ describe("skills/configure handshake capability", () => {
     const events: ThreadEvent[] = [];
     const runtime = withBridgeLaunch(
       createAgentRuntime({
+        onProviderSessionIdle: () => {},
         workspacePath,
         skillRoots: [
           {
@@ -98,6 +99,7 @@ describe("skills/configure handshake capability", () => {
   it("rejects a relative skill root path", () => {
     expect(() =>
       createAgentRuntime({
+        onProviderSessionIdle: () => {},
         workspacePath,
         skillRoots: [{ id: "rel", path: "staged/skills", skills: [] }],
         onEvent: () => {},
@@ -122,6 +124,7 @@ describe("skills/configure handshake capability", () => {
     mkdirSync(currentRoots[0]!.path);
     const runtime = withBridgeLaunch(
       createAgentRuntime({
+        onProviderSessionIdle: () => {},
         workspacePath,
         env: record.env,
         skillRoots: originalRoots,
@@ -198,6 +201,7 @@ describe("skills/configure handshake capability", () => {
     mkdirSync(currentRoots[0]!.path);
     const runtime = withBridgeLaunch(
       createAgentRuntime({
+        onProviderSessionIdle: () => {},
         workspacePath,
         env: {
           ...record.env,

@@ -105,6 +105,8 @@ export interface AgentRuntimeOptions {
   onProcessExit?: (info: AgentRuntimeProcessExitInfo) => void;
 
   onProviderRecovery?: (hint: AgentRuntimeProviderRecoveryHint) => void;
+
+  onProviderSessionIdle: () => void;
 }
 
 export interface AgentRuntimeProviderRecoveryHint {
@@ -293,6 +295,7 @@ export interface ReapedIdleProviderSession {
 }
 
 export interface ReapIdleProviderSessionsResult {
+  nextReapAtMs: number | null;
   reapedSessions: ReapedIdleProviderSession[];
 }
 

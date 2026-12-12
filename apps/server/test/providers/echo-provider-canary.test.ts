@@ -278,6 +278,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
     };
     const toolCalls: ToolCallRequest[] = [];
     const runtimeInstance = createAgentRuntime({
+      onProviderSessionIdle: () => {},
       workspacePath: workspaceDir,
       onEvent: (event) => {
         runtimeEvents.push(event);
@@ -636,6 +637,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
     const runtimeEvents: ThreadEvent[] = [];
     const toolCalls: ToolCallRequest[] = [];
     const runtimeInstance = createAgentRuntime({
+      onProviderSessionIdle: () => {},
       workspacePath: workspaceDir,
       env: { BB_PROVIDER_BRIDGE_RECORD_DIR: recordDir },
       skillRoots,

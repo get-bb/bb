@@ -73,6 +73,7 @@ function createCtx(providerId: string, cell: string): Ctx {
     env.BB_PI_BRIDGE_SESSION_DIR = sessionDir;
   }
   const runtime = createAgentRuntime({
+    onProviderSessionIdle: () => {},
     env,
     workspacePath: workspace,
     onEvent: (event) => {

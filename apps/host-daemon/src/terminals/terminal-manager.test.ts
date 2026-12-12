@@ -243,7 +243,10 @@ function createFakeRuntime(): AgentRuntime {
     getActiveTurnRequestIds: vi.fn(() => []),
     waitForActiveTurn: vi.fn(async () => null),
     getProviderSession: vi.fn(() => null),
-    reapIdleProviderSessions: vi.fn(async () => ({ reapedSessions: [] })),
+    reapIdleProviderSessions: vi.fn(async () => ({
+      nextReapAtMs: null,
+      reapedSessions: [],
+    })),
     hasThread: vi.fn(() => false),
     getLiveThreadIds: vi.fn(() => []),
     hasOpenBackgroundWork: vi.fn(() => false),
@@ -304,6 +307,7 @@ function createHarnessWithOptions(
   const runtime = createFakeRuntime();
   const workspace = createFakeWorkspace("/tmp/terminal-workspace");
   const runtimeManager = new RuntimeManager({
+    onProviderSessionIdle: () => {},
     createRuntime: () => runtime,
     provisionWorkspace: async () => workspace,
     shellEnv: {
@@ -1649,6 +1653,7 @@ describe("TerminalManager", () => {
     const expectedTargetPath = await fs.realpath(targetPath);
     const messages: HostDaemonDaemonWsMessage[] = [];
     const runtimeManager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => createFakeRuntime(),
       provisionWorkspace: async () => createFakeWorkspace(workspacePath),
     });

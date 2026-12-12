@@ -118,12 +118,13 @@ interface IdleProviderSessionReaperTimer {
   unref(): void;
 }
 
-type IdleProviderSessionReaperIntervalFn = (
+type IdleProviderSessionReaperTimeoutFn = (
   callback: () => void,
-  intervalMs: number,
+  delayMs: number,
 ) => IdleProviderSessionReaperTimer;
 
 interface IdleProviderSessionReaper {
+  noteSessionIdle(): void;
   setTimeoutMinutes(value: number): void;
   stop(): void;
 }
@@ -138,7 +139,7 @@ interface StartIdleProviderSessionReaperArgs {
   logger: HostDaemonLogger;
   nowMs: () => number;
   runtimeManager: IdleProviderSessionReaperRuntimeManager;
-  setIntervalFn: IdleProviderSessionReaperIntervalFn;
+  setTimeoutFn: IdleProviderSessionReaperTimeoutFn;
 }
 
 interface CreateHostDaemonAppOptions {
@@ -205,17 +206,42 @@ export function startIdleProviderSessionReaper(
 ): IdleProviderSessionReaper {
   let timeoutMinutes: number | null = null;
   let running = false;
-  const timer = args.setIntervalFn(() => {
-    if (running || timeoutMinutes === null) {
+  let sweepAgain = false;
+  let stopped = false;
+  let nextSweep: {
+    dueMs: number;
+    timer: IdleProviderSessionReaperTimer;
+  } | null = null;
+
+  const scheduleSweep = (dueMs: number): void => {
+    if (stopped || (nextSweep !== null && nextSweep.dueMs <= dueMs)) {
+      return;
+    }
+    nextSweep?.timer.clear();
+    const timer = args.setTimeoutFn(sweep, Math.max(0, dueMs - args.nowMs()));
+    timer.unref();
+    nextSweep = { dueMs, timer };
+  };
+
+  const sweep = (): void => {
+    nextSweep?.timer.clear();
+    nextSweep = null;
+    if (stopped || timeoutMinutes === null) {
+      return;
+    }
+    if (running) {
+      sweepAgain = true;
       return;
     }
     running = true;
+    let nextReapAtMs: number | null = null;
     void args.runtimeManager
       .reapIdleProviderSessions({
         idleForMs: timeoutMinutes * 60_000,
         nowMs: args.nowMs(),
       })
       .then((result) => {
+        nextReapAtMs = result.nextReapAtMs;
         if (result.reapedSessions.length === 0) {
           return;
         }
@@ -242,15 +268,38 @@ export function startIdleProviderSessionReaper(
       })
       .finally(() => {
         running = false;
+        if (sweepAgain) {
+          sweepAgain = false;
+          sweep();
+          return;
+        }
+        const backupSweepMs =
+          args.nowMs() + IDLE_PROVIDER_SESSION_REAP_INTERVAL_MS;
+        scheduleSweep(
+          nextReapAtMs === null
+            ? backupSweepMs
+            : Math.min(nextReapAtMs, backupSweepMs),
+        );
       });
-  }, IDLE_PROVIDER_SESSION_REAP_INTERVAL_MS);
-  timer.unref();
+  };
+
   return {
+    noteSessionIdle() {
+      if (timeoutMinutes !== null) {
+        scheduleSweep(args.nowMs() + timeoutMinutes * 60_000);
+      }
+    },
     setTimeoutMinutes(value) {
+      if (value === timeoutMinutes) {
+        return;
+      }
       timeoutMinutes = value;
+      sweep();
     },
     stop() {
-      timer.clear();
+      stopped = true;
+      nextSweep?.timer.clear();
+      nextSweep = null;
     },
   };
 }
@@ -693,6 +742,7 @@ export async function createHostDaemonApp(
         throw error;
       }
     },
+    onProviderSessionIdle: () => idleProviderSessionReaper.noteSessionIdle(),
     onInteractiveRequest: async (request, signal) => {
       try {
         return await interactiveRequestRegistry.registerAndWait(
@@ -815,11 +865,11 @@ export async function createHostDaemonApp(
     logger: options.logger,
     nowMs: Date.now,
     runtimeManager,
-    setIntervalFn: (callback, intervalMs) => {
-      const timer = setInterval(callback, intervalMs);
+    setTimeoutFn: (callback, delayMs) => {
+      const timer = setTimeout(callback, delayMs);
       return {
         clear() {
-          clearInterval(timer);
+          clearTimeout(timer);
         },
         unref() {
           timer.unref();

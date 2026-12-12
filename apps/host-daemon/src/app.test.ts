@@ -76,10 +76,6 @@ interface HostDaemonAppFixture {
   runtimeOptions: RuntimeOptionsRef;
 }
 
-type StartIdleProviderSessionReaperArgsForTest = Parameters<
-  typeof startIdleProviderSessionReaper
->[0];
-
 function testRoutes(): ServerRouteResolver {
   return new ServerRouteResolver({
     anchorUrl: "http://127.0.0.1:3334",
@@ -335,7 +331,7 @@ function createFakeRuntime(): AgentRuntime {
       return null;
     },
     async reapIdleProviderSessions() {
-      return { reapedSessions: [] };
+      return { nextReapAtMs: null, reapedSessions: [] };
     },
     hasThread() {
       return false;
@@ -967,84 +963,127 @@ describe("createHostDaemonApp", () => {
     }
   });
 
-  it("uses the latest idle timeout without overlapping sweeps", async () => {
+  function createReaperHarness(
+    reap: (
+      args: RuntimeManagerReapIdleProviderSessionsArgs,
+    ) => Promise<RuntimeManagerReapIdleProviderSessionsResult>,
+  ) {
     const logger = createLogger();
-    const firstReap =
-      createDeferredPromise<RuntimeManagerReapIdleProviderSessionsResult>();
-    const failure = new Error("reaper failed");
-    const queuedReaps: Array<
-      () => Promise<RuntimeManagerReapIdleProviderSessionsResult>
-    > = [
-      () => firstReap.promise,
-      async () => {
-        throw failure;
-      },
-    ];
-    const reapIdleProviderSessions = vi.fn(
-      (
-        _args: RuntimeManagerReapIdleProviderSessionsArgs,
-      ): Promise<RuntimeManagerReapIdleProviderSessionsResult> => {
-        const next = queuedReaps.shift();
-        return next
-          ? next()
-          : Promise.resolve({
-              reapedSessions: [],
-            });
-      },
-    );
     let nowMs = 1_000;
-    let intervalCallback: (() => void) | null = null;
-    let cleared = false;
-    const timer: ReturnType<
-      StartIdleProviderSessionReaperArgsForTest["setIntervalFn"]
-    > = {
-      clear: vi.fn(() => {
-        cleared = true;
-      }),
-      unref: vi.fn(),
-    };
-    const setIntervalFn = vi.fn<
-      StartIdleProviderSessionReaperArgsForTest["setIntervalFn"]
-    >((callback, _intervalMs) => {
-      intervalCallback = callback;
-      return timer;
-    });
-    const triggerTick = (): void => {
-      if (!intervalCallback || cleared) {
-        return;
-      }
-      intervalCallback();
-    };
-
+    const timers: Array<{ callback: () => void; dueMs: number }> = [];
+    const reapIdleProviderSessions = vi.fn(reap);
     const reaper = startIdleProviderSessionReaper({
       logger,
       nowMs: () => nowMs,
-      runtimeManager: {
-        reapIdleProviderSessions,
+      runtimeManager: { reapIdleProviderSessions },
+      setTimeoutFn: (callback, delayMs) => {
+        const timer = { callback, dueMs: nowMs + delayMs };
+        timers.push(timer);
+        return {
+          clear: () => {
+            timers.splice(timers.indexOf(timer), 1);
+          },
+          unref: () => {},
+        };
       },
-      setIntervalFn,
     });
+    const advanceTo = async (targetMs: number): Promise<void> => {
+      nowMs = targetMs;
+      for (;;) {
+        const due = timers.find((timer) => timer.dueMs <= nowMs);
+        if (!due) {
+          return;
+        }
+        timers.splice(timers.indexOf(due), 1);
+        due.callback();
+        await settleReaperPromiseChain();
+      }
+    };
+    return {
+      advanceTo,
+      logger,
+      reapIdleProviderSessions,
+      reaper,
+      sweepTimes: () =>
+        reapIdleProviderSessions.mock.calls.map(([args]) => args.nowMs),
+      timerDueTimes: () => timers.map((timer) => timer.dueMs),
+    };
+  }
 
-    expect(setIntervalFn).toHaveBeenCalledWith(expect.any(Function), 300_000);
-    expect(timer.unref).toHaveBeenCalledTimes(1);
+  it("releases an idle session at its deadline instead of the next five-minute sweep", async () => {
+    const harness = createReaperHarness(async () => ({
+      nextReapAtMs: null,
+      reapedSessions: [],
+    }));
 
-    triggerTick();
-    expect(reapIdleProviderSessions).not.toHaveBeenCalled();
-    reaper.setTimeoutMinutes(5);
-    triggerTick();
+    await harness.advanceTo(1_000);
+    harness.reaper.setTimeoutMinutes(1);
     await settleReaperPromiseChain();
-    expect(reapIdleProviderSessions).toHaveBeenCalledTimes(1);
-    expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(1, {
-      idleForMs: 300_000,
-      nowMs: 1_000,
+    expect(harness.sweepTimes()).toEqual([1_000]);
+    expect(harness.timerDueTimes()).toEqual([301_000]);
+
+    await harness.advanceTo(2_000);
+    harness.reaper.noteSessionIdle();
+    expect(harness.timerDueTimes()).toEqual([62_000]);
+    await harness.advanceTo(61_999);
+    expect(harness.sweepTimes()).toEqual([1_000]);
+    await harness.advanceTo(62_000);
+    expect(harness.sweepTimes()).toEqual([1_000, 62_000]);
+    expect(harness.reapIdleProviderSessions).toHaveBeenLastCalledWith({
+      idleForMs: 60_000,
+      nowMs: 62_000,
     });
 
-    nowMs = 2_000;
-    reaper.setTimeoutMinutes(60);
-    triggerTick();
-    expect(reapIdleProviderSessions).toHaveBeenCalledTimes(1);
+    harness.reaper.setTimeoutMinutes(0);
+    await settleReaperPromiseChain();
+    await harness.advanceTo(70_000);
+    harness.reaper.noteSessionIdle();
+    await harness.advanceTo(70_000);
+    expect(harness.sweepTimes()).toEqual([1_000, 62_000, 62_000, 70_000]);
+    expect(harness.reapIdleProviderSessions).toHaveBeenLastCalledWith({
+      idleForMs: 0,
+      nowMs: 70_000,
+    });
+  });
 
-    firstReap.resolve({
+  it("sweeps at the next deadline the runtime reports, and every five minutes at most", async () => {
+    const results: RuntimeManagerReapIdleProviderSessionsResult[] = [
+      { nextReapAtMs: 120_000, reapedSessions: [] },
+      { nextReapAtMs: 900_000, reapedSessions: [] },
+    ];
+    const harness = createReaperHarness(async () => ({
+      nextReapAtMs: null,
+      reapedSessions: [],
+      ...results.shift(),
+    }));
+
+    harness.reaper.setTimeoutMinutes(30);
+    await settleReaperPromiseChain();
+    expect(harness.timerDueTimes()).toEqual([120_000]);
+    await harness.advanceTo(120_000);
+    expect(harness.timerDueTimes()).toEqual([420_000]);
+    await harness.advanceTo(420_000);
+    expect(harness.sweepTimes()).toEqual([1_000, 120_000, 420_000]);
+    expect(harness.timerDueTimes()).toEqual([720_000]);
+  });
+
+  it("moves the deadline when the timeout changes and never overlaps sweeps", async () => {
+    const pending: Array<
+      (result: RuntimeManagerReapIdleProviderSessionsResult) => void
+    > = [];
+    const harness = createReaperHarness(
+      () =>
+        new Promise((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+
+    harness.reaper.setTimeoutMinutes(5);
+    harness.reaper.setTimeoutMinutes(60);
+    harness.reaper.setTimeoutMinutes(60);
+    expect(harness.reapIdleProviderSessions).toHaveBeenCalledTimes(1);
+    pending.shift()?.({
+      nextReapAtMs: null,
       reapedSessions: [
         {
           environmentId: "env-reaped",
@@ -1056,7 +1095,7 @@ describe("createHostDaemonApp", () => {
       ],
     });
     await settleReaperPromiseChain();
-    expect(logger.info).toHaveBeenCalledWith(
+    expect(harness.logger.info).toHaveBeenCalledWith(
       {
         count: 1,
         sessions: [
@@ -1070,33 +1109,38 @@ describe("createHostDaemonApp", () => {
       },
       "Reaped idle provider sessions",
     );
-
-    triggerTick();
-    await settleReaperPromiseChain();
-    expect(reapIdleProviderSessions).toHaveBeenCalledTimes(2);
-    expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(2, {
+    expect(harness.reapIdleProviderSessions).toHaveBeenCalledTimes(2);
+    expect(harness.reapIdleProviderSessions).toHaveBeenLastCalledWith({
       idleForMs: 3_600_000,
-      nowMs: 2_000,
+      nowMs: 1_000,
     });
-    expect(logger.warn).toHaveBeenCalledWith(
-      {
-        err: failure,
-      },
+    pending.shift()?.({ nextReapAtMs: 3_000_000, reapedSessions: [] });
+    await settleReaperPromiseChain();
+    expect(harness.timerDueTimes()).toEqual([301_000]);
+
+    harness.reaper.noteSessionIdle();
+    expect(harness.timerDueTimes()).toEqual([301_000]);
+
+    harness.reaper.stop();
+    expect(harness.timerDueTimes()).toEqual([]);
+    harness.reaper.noteSessionIdle();
+    await harness.advanceTo(10_000_000);
+    expect(harness.reapIdleProviderSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a failed sweep and keeps the five-minute backup sweep", async () => {
+    const failure = new Error("reaper failed");
+    const harness = createReaperHarness(async () => {
+      throw failure;
+    });
+
+    harness.reaper.setTimeoutMinutes(30);
+    await settleReaperPromiseChain();
+    expect(harness.logger.warn).toHaveBeenCalledWith(
+      { err: failure },
       "Idle provider session reaper failed",
     );
-
-    reaper.setTimeoutMinutes(0);
-    triggerTick();
-    await settleReaperPromiseChain();
-    expect(reapIdleProviderSessions).toHaveBeenNthCalledWith(3, {
-      idleForMs: 0,
-      nowMs: 2_000,
-    });
-
-    reaper.stop();
-    expect(timer.clear).toHaveBeenCalledTimes(1);
-    triggerTick();
-    expect(reapIdleProviderSessions).toHaveBeenCalledTimes(3);
+    expect(harness.timerDueTimes()).toEqual([301_000]);
   });
 
   it("reconnects through the server connection when event posting sees an inactive session", async () => {

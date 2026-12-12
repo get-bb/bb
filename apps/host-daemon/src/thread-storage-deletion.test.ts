@@ -59,7 +59,7 @@ it.for(["thread deletion", "orphan removal"] as const)(
     try {
       await Promise.all([childReady, siblingReady]);
       const options = makeDispatchOptions({
-        runtimeManager: new RuntimeManager(),
+        runtimeManager: new RuntimeManager({ onProviderSessionIdle: () => {} }),
         threadStorageRootPath: storageRoot,
       });
       if (cleanup === "thread deletion") {

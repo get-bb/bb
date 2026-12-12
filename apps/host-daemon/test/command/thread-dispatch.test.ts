@@ -2564,6 +2564,7 @@ describe("thread command dispatch", () => {
       | NonNullable<AgentRuntimeOptions["onProcessExit"]>
       | undefined;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: async () => workspace,
       createRuntime: (options) => {
         const fake = fakes[createRuntimeCalls];
