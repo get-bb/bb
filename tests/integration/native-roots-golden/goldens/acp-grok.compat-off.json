@@ -108,6 +108,7 @@
         "description": "claude-dir-grok-plugin-skill skill",
         "filePath": "<root>/ws/.claude/plugins/claude-dir-grok-plugin/skills/claude-dir-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "claude-dir-grok-plugin",
         "linked": false
       },
       {
@@ -115,6 +116,7 @@
         "description": "cwd-agents-skill skill",
         "filePath": "<root>/ws/packages/app/.agents/skills/cwd-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -122,6 +124,7 @@
         "description": "cwd-grok-skill skill",
         "filePath": "<root>/ws/packages/app/.grok/skills/cwd-grok-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -129,6 +132,7 @@
         "description": "enabled-grok-plugin-skill skill",
         "filePath": "<home>/.grok/plugins/enabled-grok-plugin/skills/enabled-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "enabled-grok-plugin",
         "linked": false
       },
       {
@@ -136,6 +140,7 @@
         "description": "grok-home-skill skill",
         "filePath": "<home>/.grok/skills/grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -143,6 +148,7 @@
         "description": "grok-project-paths-skill skill",
         "filePath": "<root>/ws/grok-project-paths/grok-project-paths-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -150,6 +156,7 @@
         "description": "grok-user-paths-skill skill",
         "filePath": "<home>/grok-user-paths/team/grok-user-paths-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -157,6 +164,7 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -164,6 +172,7 @@
         "description": "nested-grok-home-skill skill",
         "filePath": "<home>/.grok/skills/team/nested-grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -171,6 +180,7 @@
         "description": "nested-grok-skill skill",
         "filePath": "<root>/ws/packages/app/.grok/skills/team/nested-grok-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -178,6 +188,7 @@
         "description": "path-grok-plugin-skill skill",
         "filePath": "<root>/grok-path-plugin/skills/path-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "path-grok-plugin",
         "linked": false
       },
       {
@@ -185,6 +196,7 @@
         "description": "project-grok-plugin-skill skill",
         "filePath": "<root>/ws/packages/app/.grok/plugins/project-grok-plugin/custom-skills/project-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "project-grok-plugin",
         "linked": false
       },
       {
@@ -192,6 +204,7 @@
         "description": "registry-grok-plugin-skill skill",
         "filePath": "<root>/grok-registry-repo/plugins/registry-grok-plugin/skills/registry-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "registry-grok-plugin",
         "linked": false
       },
       {
@@ -199,6 +212,7 @@
         "description": "ws-grok-skill skill",
         "filePath": "<root>/ws/.grok/skills/ws-grok-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -268,6 +282,7 @@
         "description": "enabled-grok-plugin-skill skill",
         "filePath": "<home>/.grok/plugins/enabled-grok-plugin/skills/enabled-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "enabled-grok-plugin",
         "linked": false
       },
       {
@@ -275,6 +290,7 @@
         "description": "grok-home-skill skill",
         "filePath": "<home>/.grok/skills/grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -282,6 +298,7 @@
         "description": "grok-project-paths-skill skill",
         "filePath": "<root>/ws/grok-project-paths/grok-project-paths-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -289,6 +306,7 @@
         "description": "grok-user-paths-skill skill",
         "filePath": "<home>/grok-user-paths/team/grok-user-paths-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -296,6 +314,7 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -303,6 +322,7 @@
         "description": "nested-grok-home-skill skill",
         "filePath": "<home>/.grok/skills/team/nested-grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -310,6 +330,7 @@
         "description": "path-grok-plugin-skill skill",
         "filePath": "<root>/grok-path-plugin/skills/path-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "path-grok-plugin",
         "linked": false
       },
       {
@@ -317,6 +338,7 @@
         "description": "registry-grok-plugin-skill skill",
         "filePath": "<root>/grok-registry-repo/plugins/registry-grok-plugin/skills/registry-grok-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "registry-grok-plugin",
         "linked": false
       }
     ]

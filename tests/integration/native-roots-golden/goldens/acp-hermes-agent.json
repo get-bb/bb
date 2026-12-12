@@ -38,6 +38,7 @@
         "description": "hermes-external-skill skill",
         "filePath": "<root>/hermes-external/team/hermes-external-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -45,6 +46,7 @@
         "description": "hermes-relative-skill skill",
         "filePath": "<home>/.hermes/relative-external/hermes-relative-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -52,6 +54,7 @@
         "description": "nested-hermes-skill skill",
         "filePath": "<home>/.hermes/skills/software/nested-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -59,6 +62,7 @@
         "description": "top-hermes-skill skill",
         "filePath": "<home>/.hermes/skills/top-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -100,6 +104,7 @@
         "description": "hermes-external-skill skill",
         "filePath": "<root>/hermes-external/team/hermes-external-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -107,6 +112,7 @@
         "description": "hermes-relative-skill skill",
         "filePath": "<home>/.hermes/relative-external/hermes-relative-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -114,6 +120,7 @@
         "description": "nested-hermes-skill skill",
         "filePath": "<home>/.hermes/skills/software/nested-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -121,6 +128,7 @@
         "description": "top-hermes-skill skill",
         "filePath": "<home>/.hermes/skills/top-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]

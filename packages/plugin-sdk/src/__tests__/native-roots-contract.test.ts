@@ -166,6 +166,59 @@ describe("experimental_filterResolvedNativeRoots", () => {
     expect(parsed.success).toBe(true);
   });
 
+  it("keeps a plugin owner on skill roots and refuses it on commands and command-file roots", () => {
+    const warn = vi.fn();
+
+    const result = experimental_filterResolvedNativeRoots(
+      {
+        skills: [
+          { path: "/p/skills", origin: "user", plugin: "vendor" },
+          { path: "/p/one", origin: "user", shape: "skill", plugin: "vendor" },
+          {
+            path: "/p/root/SKILL.md",
+            origin: "user",
+            shape: "skill-file",
+            plugin: "vendor",
+          },
+        ],
+        commands: [
+          { path: "/p/commands", origin: "user", plugin: "vendor" },
+          {
+            path: "/p/deploy.md",
+            origin: "user",
+            shape: "command-file",
+            plugin: "vendor",
+          },
+        ],
+      },
+      { warn, warned: new Set() },
+    );
+
+    expect(result.answer.skills.map((root) => root.plugin)).toEqual([
+      "vendor",
+      "vendor",
+      "vendor",
+    ]);
+    expect(result.answer.commands).toEqual([]);
+    expect(result.dropped).toEqual([
+      {
+        side: "commands",
+        path: "/p/commands",
+        reason: "Only a skill root names its plugin",
+      },
+      {
+        side: "commands",
+        path: "/p/deploy.md",
+        reason: "Only a skill root names its plugin",
+      },
+    ]);
+    expect(
+      experimental_nativeRootsResolveOutputSchema.safeParse({
+        commands: [{ path: "/p/commands", origin: "user", plugin: "vendor" }],
+      }).success,
+    ).toBe(false);
+  });
+
   it("names the reason classes a root with more than one defect reports", () => {
     const PATH_REASON =
       "path: Absolute roots must be absolute paths without dot segments";

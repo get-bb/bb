@@ -1318,6 +1318,13 @@ async function buildAntigravity(paths: FixturePaths): Promise<void> {
     path.join(userPlugins, "stale-entries", "skills"),
     "stale-entries-skill",
   );
+  await writeJson(path.join(userPlugins, "dot-root", "plugin.json"), {
+    skills: ["."],
+  });
+  await writeText(
+    path.join(userPlugins, "dot-root", "SKILL.md"),
+    skillFileContent({ name: "dot-root", description: "Plugin root skill" }),
+  );
   await writeJson(path.join(userPlugins, "declared-string", "plugin.json"), {
     skills: "./more/",
   });
@@ -1381,6 +1388,7 @@ const ANTIGRAVITY_USER_NAMES = [
   "declared-nested-skill",
   "group-child-skill",
   "string-listed-skill",
+  "dot-root",
   "stale-entries-skill",
 ];
 const ANTIGRAVITY_ABSENT = [

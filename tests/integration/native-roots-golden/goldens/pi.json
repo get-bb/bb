@@ -59,6 +59,7 @@
         "description": "cwd-agents-skill skill",
         "filePath": "<root>/ws/packages/app/.agents/skills/cwd-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -66,6 +67,7 @@
         "description": "cwd-pi-skill skill",
         "filePath": "<root>/ws/packages/app/.pi/skills/cwd-pi-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -73,6 +75,7 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -80,6 +83,7 @@
         "description": "home-pi-agent-skill skill",
         "filePath": "<home>/.pi/agent/skills/home-pi-agent-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -87,6 +91,7 @@
         "description": "settings-abs-skill skill",
         "filePath": "<root>/pi-settings-abs/settings-abs-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -94,6 +99,7 @@
         "description": "settings-relative-skill skill",
         "filePath": "<home>/.pi/agent/relative-skills/settings-relative-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -101,6 +107,7 @@
         "description": "settings-user-skill skill",
         "filePath": "<home>/pi-settings-user/settings-user-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -149,6 +156,7 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -156,6 +164,7 @@
         "description": "home-pi-agent-skill skill",
         "filePath": "<home>/.pi/agent/skills/home-pi-agent-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -163,6 +172,7 @@
         "description": "settings-abs-skill skill",
         "filePath": "<root>/pi-settings-abs/settings-abs-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -170,6 +180,7 @@
         "description": "settings-relative-skill skill",
         "filePath": "<home>/.pi/agent/relative-skills/settings-relative-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -177,6 +188,7 @@
         "description": "settings-user-skill skill",
         "filePath": "<home>/pi-settings-user/settings-user-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]

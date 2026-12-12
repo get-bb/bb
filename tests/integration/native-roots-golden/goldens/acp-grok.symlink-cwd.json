@@ -52,6 +52,7 @@
         "description": "grok-home-skill skill",
         "filePath": "<home>/.grok/skills/grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -59,6 +60,7 @@
         "description": "linked-cwd-agents-skill skill",
         "filePath": "<root>/ws/packages/app/.agents/skills/linked-cwd-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": true
       },
       {
@@ -66,6 +68,7 @@
         "description": "linked-cwd-claude-skill skill",
         "filePath": "<root>/ws/packages/app/.claude/skills/linked-cwd-claude-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": true
       },
       {
@@ -73,6 +76,7 @@
         "description": "linked-cwd-cursor-skill skill",
         "filePath": "<root>/ws/packages/app/.cursor/skills/linked-cwd-cursor-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": true
       },
       {
@@ -80,6 +84,7 @@
         "description": "linked-cwd-grok-skill skill",
         "filePath": "<root>/ws/packages/app/.grok/skills/linked-cwd-grok-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": true
       },
       {
@@ -87,6 +92,7 @@
         "description": "ws-grok-skill skill",
         "filePath": "<root>/ws/.grok/skills/ws-grok-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -107,6 +113,7 @@
         "description": "grok-home-skill skill",
         "filePath": "<home>/.grok/skills/grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]

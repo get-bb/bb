@@ -171,6 +171,7 @@
         "description": "cache-plugin-skill skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/cache-plugin/0123456789ab/skills/cache-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "cache-plugin",
         "linked": false
       },
       {
@@ -178,6 +179,7 @@
         "description": "cwd-claude-skill skill",
         "filePath": "<root>/ws/packages/app/.claude/skills/cwd-claude-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -185,6 +187,7 @@
         "description": "cwd-skills-dir-plugin-child skill",
         "filePath": "<root>/ws/packages/app/.claude/skills/cwd-skills-dir-plugin/skills/cwd-skills-dir-plugin-child/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "cwd-skills-dir-plugin",
         "linked": false
       },
       {
@@ -192,6 +195,7 @@
         "description": "cwd-skills-dir-plugin root skill",
         "filePath": "<root>/ws/packages/app/.claude/skills/cwd-skills-dir-plugin/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "cwd-skills-dir-plugin",
         "linked": false
       },
       {
@@ -199,6 +203,7 @@
         "description": "home-claude-skill skill",
         "filePath": "<home>/.claude/skills/home-claude-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -206,6 +211,7 @@
         "description": "home-skills-dir-plugin-child skill",
         "filePath": "<home>/.claude/skills/home-skills-dir-plugin/skills/home-skills-dir-plugin-child/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "home-skills-dir-plugin",
         "linked": false
       },
       {
@@ -213,6 +219,7 @@
         "description": "home-skills-dir-plugin root skill",
         "filePath": "<home>/.claude/skills/home-skills-dir-plugin/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "home-skills-dir-plugin",
         "linked": false
       },
       {
@@ -220,6 +227,7 @@
         "description": "linked-home-skill skill",
         "filePath": "<home>/.claude/skills/linked-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": true
       },
       {
@@ -227,6 +235,7 @@
         "description": "local-plugin-skill skill",
         "filePath": "<root>/ws/packages/app/.claude/plugins/local-plugin/skills/local-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "local-plugin",
         "linked": false
       },
       {
@@ -234,6 +243,7 @@
         "description": "managed-plugin-skill skill",
         "filePath": "<root>/managed-plugins/managed-plugin/skills/managed-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "managed-plugin",
         "linked": false
       },
       {
@@ -241,6 +251,7 @@
         "description": "pkg-claude-skill skill",
         "filePath": "<root>/ws/packages/.claude/skills/pkg-claude-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -248,6 +259,7 @@
         "description": "project-plugin-skill skill",
         "filePath": "<root>/ws/packages/app/.claude/plugins/cache/golden-market/project-plugin/1.0.0/skills/project-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "project-plugin",
         "linked": false
       },
       {
@@ -255,6 +267,7 @@
         "description": "tilde-plugin-skill skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/tilde-plugin/1.0.0/skills/tilde-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "tilde-plugin",
         "linked": false
       },
       {
@@ -262,6 +275,7 @@
         "description": "User plugin root skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/user-plugin/1.0.0/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "user-plugin",
         "linked": false
       },
       {
@@ -269,6 +283,7 @@
         "description": "User plugin single-file skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/user-plugin/1.0.0/extra-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "user-plugin",
         "linked": false
       },
       {
@@ -276,6 +291,7 @@
         "description": "user-plugin-skill skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/user-plugin/1.0.0/skills/user-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "user-plugin",
         "linked": false
       },
       {
@@ -283,6 +299,7 @@
         "description": "ws-claude-skill skill",
         "filePath": "<root>/ws/.claude/skills/ws-claude-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -387,6 +404,7 @@
         "description": "cache-plugin-skill skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/cache-plugin/0123456789ab/skills/cache-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "cache-plugin",
         "linked": false
       },
       {
@@ -394,6 +412,7 @@
         "description": "home-claude-skill skill",
         "filePath": "<home>/.claude/skills/home-claude-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -401,6 +420,7 @@
         "description": "home-skills-dir-plugin-child skill",
         "filePath": "<home>/.claude/skills/home-skills-dir-plugin/skills/home-skills-dir-plugin-child/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "home-skills-dir-plugin",
         "linked": false
       },
       {
@@ -408,6 +428,7 @@
         "description": "home-skills-dir-plugin root skill",
         "filePath": "<home>/.claude/skills/home-skills-dir-plugin/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "home-skills-dir-plugin",
         "linked": false
       },
       {
@@ -415,6 +436,7 @@
         "description": "linked-home-skill skill",
         "filePath": "<home>/.claude/skills/linked-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": true
       },
       {
@@ -422,6 +444,7 @@
         "description": "managed-plugin-skill skill",
         "filePath": "<root>/managed-plugins/managed-plugin/skills/managed-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "managed-plugin",
         "linked": false
       },
       {
@@ -429,6 +452,7 @@
         "description": "tilde-plugin-skill skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/tilde-plugin/1.0.0/skills/tilde-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "tilde-plugin",
         "linked": false
       },
       {
@@ -436,6 +460,7 @@
         "description": "User plugin root skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/user-plugin/1.0.0/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "user-plugin",
         "linked": false
       },
       {
@@ -443,6 +468,7 @@
         "description": "User plugin single-file skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/user-plugin/1.0.0/extra-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "user-plugin",
         "linked": false
       },
       {
@@ -450,6 +476,7 @@
         "description": "user-plugin-skill skill",
         "filePath": "<home>/.claude/plugins/cache/golden-market/user-plugin/1.0.0/skills/user-plugin-skill/SKILL.md",
         "rootKind": "plugin",
+        "pluginId": "user-plugin",
         "linked": false
       }
     ]

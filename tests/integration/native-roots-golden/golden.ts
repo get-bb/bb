@@ -22,7 +22,7 @@ export type GoldenCommand = Pick<
 >;
 export type GoldenSkill = Pick<
   DiscoveredSkill,
-  "name" | "description" | "filePath" | "rootKind" | "linked"
+  "name" | "description" | "filePath" | "rootKind" | "pluginId" | "linked"
 >;
 export interface GoldenSection {
   commands: GoldenCommand[];
@@ -102,6 +102,7 @@ function projectSection(
       description: skill.description,
       filePath: placeholderPath(skill.filePath, paths),
       rootKind: skill.rootKind,
+      pluginId: skill.pluginId,
       linked: skill.linked,
     }))
     .sort(

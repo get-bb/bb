@@ -207,10 +207,11 @@ function discovered(
     id: skillId(filePath),
     name,
     description: `${name} skill`,
-    rootKind,
     filePath,
     realPath: filePath,
     contentSha256: createHash("sha256").update(filePath).digest("hex"),
+    rootKind,
+    pluginId: rootKind === "plugin" ? (name.split(":", 1)[0] ?? name) : null,
     linked: false,
   };
 }
@@ -1985,6 +1986,104 @@ describe("public project skills route", () => {
         cwd: "/tmp/provider-skill-delete-env",
         rootPath: "/home/.claude/skills",
       });
+    });
+  });
+
+  it("keeps a bare-named vendor plugin skill read-only under its plugin, including a plugin root listed as a skill", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-bare-plugin-skill",
+      });
+      seedPrimaryHost(harness.deps, host.id);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/bare-plugin-skill-project",
+      });
+      const pluginSkill = (
+        name: string,
+        pluginId: string,
+        filePath: string,
+      ): DiscoveredSkill => ({
+        ...discovered(name, "plugin", filePath),
+        pluginId,
+      });
+      const declared = pluginSkill(
+        "code-review",
+        "mattpocock-skills",
+        "/home/.vendor/plugins/mattpocock-skills/skills/engineering/code-review/SKILL.md",
+      );
+      const conventional = pluginSkill(
+        "impeccable",
+        "impeccable",
+        "/home/.vendor/plugins/impeccable/skills/impeccable/SKILL.md",
+      );
+      const pluginRoot = pluginSkill(
+        "dot-root",
+        "dot-root",
+        "/home/.vendor/plugins/dot-root/SKILL.md",
+      );
+      const stub = registerSkillRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        skillsByProvider: {
+          "acp-grok": [declared, conventional, pluginRoot],
+        },
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills?environmentId=`,
+      );
+
+      expect(response.status).toBe(200);
+      const body = skillListResponseSchema.parse(await readJson(response));
+      expect(
+        body.skills.map((skill) => ({
+          name: skill.name,
+          scope: skill.scope,
+          providers: skill.providers,
+          pluginId: skill.pluginId,
+          manageable: skill.manageable,
+        })),
+      ).toEqual([
+        {
+          name: "code-review",
+          scope: "plugin",
+          providers: ["acp-grok"],
+          pluginId: "mattpocock-skills",
+          manageable: false,
+        },
+        {
+          name: "dot-root",
+          scope: "plugin",
+          providers: ["acp-grok"],
+          pluginId: "dot-root",
+          manageable: false,
+        },
+        {
+          name: "impeccable",
+          scope: "plugin",
+          providers: ["acp-grok"],
+          pluginId: "impeccable",
+          manageable: false,
+        },
+      ]);
+
+      for (const skill of [declared, conventional, pluginRoot]) {
+        const remove = await harness.app.request(
+          `/api/v1/projects/${project.id}/skills`,
+          {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ skillId: skill.id, environmentId: null }),
+          },
+        );
+        expect(remove.status).toBe(403);
+      }
+      expect(
+        stub.requests.filter(
+          (request) => request.command.type === "host.delete_skill",
+        ),
+      ).toEqual([]);
     });
   });
 

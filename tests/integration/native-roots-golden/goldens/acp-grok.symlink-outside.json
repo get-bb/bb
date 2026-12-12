@@ -24,6 +24,7 @@
         "description": "grok-home-skill skill",
         "filePath": "<home>/.grok/skills/grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -31,6 +32,7 @@
         "description": "ws-grok-skill skill",
         "filePath": "<root>/ws/.grok/skills/ws-grok-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -51,6 +53,7 @@
         "description": "grok-home-skill skill",
         "filePath": "<home>/.grok/skills/grok-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]

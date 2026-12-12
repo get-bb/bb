@@ -39,6 +39,13 @@
         "argumentHint": null
       },
       {
+        "name": "dot-root",
+        "source": "skill",
+        "origin": "user",
+        "description": "Plugin root skill",
+        "argumentHint": null
+      },
+      {
         "name": "dotted-plugin-skill",
         "source": "skill",
         "origin": "user",
@@ -129,6 +136,7 @@
         "description": "cwd-agent-skill skill",
         "filePath": "<root>/ws/packages/app/.agent/skills/cwd-agent-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -136,34 +144,47 @@
         "description": "cwd-agents-skill skill",
         "filePath": "<root>/ws/packages/app/.agents/skills/cwd-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "cwd-plugin-skill",
         "description": "cwd-plugin-skill skill",
         "filePath": "<root>/ws/packages/app/.agent/plugins/local/skills/cwd-plugin-skill/SKILL.md",
-        "rootKind": "provider-project",
+        "rootKind": "plugin",
+        "pluginId": "local",
         "linked": false
       },
       {
         "name": "declared-nested-skill",
         "description": "declared-nested-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared/skills/engineering/declared-nested-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared",
         "linked": false
       },
       {
         "name": "declared-top-skill",
         "description": "declared-top-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared/skills/declared-top-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared",
+        "linked": false
+      },
+      {
+        "name": "dot-root",
+        "description": "Plugin root skill",
+        "filePath": "<home>/.gemini/config/plugins/dot-root/SKILL.md",
+        "rootKind": "plugin",
+        "pluginId": "dot-root",
         "linked": false
       },
       {
         "name": "dotted-plugin-skill",
         "description": "dotted-plugin-skill skill",
         "filePath": "<home>/.gemini/config/plugins/dotted/skills/dotted-plugin-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "dotted",
         "linked": false
       },
       {
@@ -171,6 +192,7 @@
         "description": "gemini-config-skill skill",
         "filePath": "<home>/.gemini/config/skills/gemini-config-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -178,13 +200,15 @@
         "description": "gemini-home-skill skill",
         "filePath": "<home>/.gemini/skills/gemini-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "group-child-skill",
         "description": "group-child-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared/group/group-child-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared",
         "linked": false
       },
       {
@@ -192,13 +216,15 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "legacy-plugin-skill",
         "description": "legacy-plugin-skill skill",
         "filePath": "<home>/.gemini/plugins/legacy/skills/legacy-plugin-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "legacy",
         "linked": false
       },
       {
@@ -206,27 +232,31 @@
         "description": "pkg-agent-skill skill",
         "filePath": "<root>/ws/packages/.agent/skills/pkg-agent-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "plugin-skill",
         "description": "plugin-skill skill",
         "filePath": "<home>/.gemini/config/plugins/team/skills/plugin-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "team",
         "linked": false
       },
       {
         "name": "stale-entries-skill",
         "description": "stale-entries-skill skill",
         "filePath": "<home>/.gemini/config/plugins/stale-entries/skills/stale-entries-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "stale-entries",
         "linked": false
       },
       {
         "name": "string-listed-skill",
         "description": "string-listed-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared-string/more/string-listed-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared-string",
         "linked": false
       },
       {
@@ -234,13 +264,15 @@
         "description": "ws-agents-skill skill",
         "filePath": "<root>/ws/.agents/skills/ws-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "ws-plugin-skill",
         "description": "ws-plugin-skill skill",
         "filePath": "<root>/ws/.agents/plugins/repo/skills/ws-plugin-skill/SKILL.md",
-        "rootKind": "provider-project",
+        "rootKind": "plugin",
+        "pluginId": "repo",
         "linked": false
       }
     ]
@@ -259,6 +291,13 @@
         "source": "skill",
         "origin": "user",
         "description": "declared-top-skill skill",
+        "argumentHint": null
+      },
+      {
+        "name": "dot-root",
+        "source": "skill",
+        "origin": "user",
+        "description": "Plugin root skill",
         "argumentHint": null
       },
       {
@@ -330,21 +369,32 @@
         "name": "declared-nested-skill",
         "description": "declared-nested-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared/skills/engineering/declared-nested-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared",
         "linked": false
       },
       {
         "name": "declared-top-skill",
         "description": "declared-top-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared/skills/declared-top-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared",
+        "linked": false
+      },
+      {
+        "name": "dot-root",
+        "description": "Plugin root skill",
+        "filePath": "<home>/.gemini/config/plugins/dot-root/SKILL.md",
+        "rootKind": "plugin",
+        "pluginId": "dot-root",
         "linked": false
       },
       {
         "name": "dotted-plugin-skill",
         "description": "dotted-plugin-skill skill",
         "filePath": "<home>/.gemini/config/plugins/dotted/skills/dotted-plugin-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "dotted",
         "linked": false
       },
       {
@@ -352,6 +402,7 @@
         "description": "gemini-config-skill skill",
         "filePath": "<home>/.gemini/config/skills/gemini-config-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -359,13 +410,15 @@
         "description": "gemini-home-skill skill",
         "filePath": "<home>/.gemini/skills/gemini-home-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "group-child-skill",
         "description": "group-child-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared/group/group-child-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared",
         "linked": false
       },
       {
@@ -373,34 +426,39 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
         "name": "legacy-plugin-skill",
         "description": "legacy-plugin-skill skill",
         "filePath": "<home>/.gemini/plugins/legacy/skills/legacy-plugin-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "legacy",
         "linked": false
       },
       {
         "name": "plugin-skill",
         "description": "plugin-skill skill",
         "filePath": "<home>/.gemini/config/plugins/team/skills/plugin-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "team",
         "linked": false
       },
       {
         "name": "stale-entries-skill",
         "description": "stale-entries-skill skill",
         "filePath": "<home>/.gemini/config/plugins/stale-entries/skills/stale-entries-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "stale-entries",
         "linked": false
       },
       {
         "name": "string-listed-skill",
         "description": "string-listed-skill skill",
         "filePath": "<home>/.gemini/config/plugins/declared-string/more/string-listed-skill/SKILL.md",
-        "rootKind": "provider-user",
+        "rootKind": "plugin",
+        "pluginId": "declared-string",
         "linked": false
       }
     ]

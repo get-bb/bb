@@ -31,6 +31,7 @@
         "description": "hermes-external-skill skill",
         "filePath": "<root>/hermes-external/team/hermes-external-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -38,6 +39,7 @@
         "description": "nested-hermes-skill skill",
         "filePath": "<root>/hermes-home/skills/software/nested-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -45,6 +47,7 @@
         "description": "top-hermes-skill skill",
         "filePath": "<root>/hermes-home/skills/top-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -79,6 +82,7 @@
         "description": "hermes-external-skill skill",
         "filePath": "<root>/hermes-external/team/hermes-external-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -86,6 +90,7 @@
         "description": "nested-hermes-skill skill",
         "filePath": "<root>/hermes-home/skills/software/nested-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -93,6 +98,7 @@
         "description": "top-hermes-skill skill",
         "filePath": "<root>/hermes-home/skills/top-hermes-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]

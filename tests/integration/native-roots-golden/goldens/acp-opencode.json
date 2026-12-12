@@ -73,6 +73,7 @@
         "description": "cwd-agents-skill skill",
         "filePath": "<root>/ws/packages/app/.agents/skills/cwd-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -80,6 +81,7 @@
         "description": "cwd-claude-skill skill",
         "filePath": "<root>/ws/packages/app/.claude/skills/cwd-claude-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -87,6 +89,7 @@
         "description": "cwd-opencode-skill skill",
         "filePath": "<root>/ws/packages/app/.opencode/skills/cwd-opencode-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -94,6 +97,7 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -101,6 +105,7 @@
         "description": "home-claude-skill skill",
         "filePath": "<home>/.claude/skills/home-claude-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -108,6 +113,7 @@
         "description": "opencode-config-skill skill",
         "filePath": "<home>/.config/opencode/skills/opencode-config-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -115,6 +121,7 @@
         "description": "pkg-claude-skill skill",
         "filePath": "<root>/ws/packages/.claude/skills/pkg-claude-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -122,6 +129,7 @@
         "description": "ws-agents-skill skill",
         "filePath": "<root>/ws/.agents/skills/ws-agents-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -129,6 +137,7 @@
         "description": "ws-opencode-skill skill",
         "filePath": "<root>/ws/.opencode/skills/ws-opencode-skill/SKILL.md",
         "rootKind": "provider-project",
+        "pluginId": null,
         "linked": false
       }
     ]
@@ -163,6 +172,7 @@
         "description": "home-agents-skill skill",
         "filePath": "<home>/.agents/skills/home-agents-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -170,6 +180,7 @@
         "description": "home-claude-skill skill",
         "filePath": "<home>/.claude/skills/home-claude-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       },
       {
@@ -177,6 +188,7 @@
         "description": "opencode-config-skill skill",
         "filePath": "<home>/.config/opencode/skills/opencode-config-skill/SKILL.md",
         "rootKind": "provider-user",
+        "pluginId": null,
         "linked": false
       }
     ]
