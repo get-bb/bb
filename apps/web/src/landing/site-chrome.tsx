@@ -230,7 +230,26 @@ export function SiteNav({
         >
           Changelog
         </a>
-        <a href={DASHBOARD_PATH}>Sign in</a>
+        <a href={DASHBOARD_PATH} className="nav-sign-in">
+          Sign in
+        </a>
+        {path === "/" && (
+          <div className="home-menu">
+            <NavMenu label="Menu" inSection={false}>
+              <a href={DASHBOARD_PATH}>Sign in</a>
+              <a href="/marketplace">Plugins</a>
+              <a href="/plugin-guide">Building plugins</a>
+              <a href="/blog">Blog</a>
+              <a href="/changelog">Changelog</a>
+              <hr />
+              {guideFooterLinks().map(({ href, label }) => (
+                <a key={href} href={href}>
+                  {label}
+                </a>
+              ))}
+            </NavMenu>
+          </div>
+        )}
       </div>
       <div className="nav-actions">
         <GitHubStarsLink stars={GITHUB_STARS} />
