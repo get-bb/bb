@@ -10,10 +10,12 @@ import {
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import {
   browserNavigationEdgeGuardPx,
+  ensureActiveTouchTracker,
   findTouchById,
   hasTextSelectionWithin,
   isHorizontallyScrollableElement,
   listenToGesture,
+  resolveSingleStartTouch,
 } from "./gesture-dom";
 import {
   claimPageGesture,
@@ -148,6 +150,13 @@ export function useHorizontalDismissDrag(options: Options) {
     removeListenersRef.current = null;
     sessionRef.current = null;
   }, []);
+
+  const abandonSession = React.useCallback(() => {
+    const session = sessionRef.current;
+    if (session === null) return;
+    clearSession();
+    if (session.dragging) optionsRef.current.onClear(session.token);
+  }, [clearSession, optionsRef]);
 
   const clearSettle = React.useCallback(() => {
     if (settleTimeoutRef.current === null) return;
@@ -310,6 +319,13 @@ export function useHorizontalDismissDrag(options: Options) {
   const listen = React.useCallback(
     (session: DragSession) => {
       const origin = session.target;
+      const ownerDocument = session.boundary.ownerDocument;
+      const ownerWindow = ownerDocument.defaultView ?? window;
+      const abandonWhenHidden = () => {
+        if (ownerDocument.visibilityState === "hidden") abandonSession();
+      };
+      ownerWindow.addEventListener("blur", abandonSession);
+      ownerDocument.addEventListener("visibilitychange", abandonWhenHidden);
       const removers =
         session.input === "pointer"
           ? [
@@ -323,10 +339,15 @@ export function useHorizontalDismissDrag(options: Options) {
               listenToGesture(origin, "touchcancel", cancel),
             ];
       removeListenersRef.current = () => {
+        ownerWindow.removeEventListener("blur", abandonSession);
+        ownerDocument.removeEventListener(
+          "visibilitychange",
+          abandonWhenHidden,
+        );
         for (const remove of removers) remove();
       };
     },
-    [cancel, finish, move],
+    [abandonSession, cancel, finish, move],
   );
 
   const start = React.useCallback(
@@ -373,11 +394,17 @@ export function useHorizontalDismissDrag(options: Options) {
   const beginNativePointerDrag = React.useCallback(
     (event: PointerEvent, boundary: Element) => {
       if (
+        event.pointerType !== "touch" ||
+        !event.isPrimary ||
+        event.button !== 0 ||
+        sessionRef.current?.input === "touch"
+      ) {
+        return;
+      }
+      abandonSession();
+      if (
         !optionsRef.current.enabled ||
         event.defaultPrevented ||
-        event.pointerType !== "touch" ||
-        event.button !== 0 ||
-        sessionRef.current !== null ||
         (event.target instanceof Element &&
           event.target.closest(IGNORED_TARGET_SELECTOR) !== null)
       ) {
@@ -393,26 +420,22 @@ export function useHorizontalDismissDrag(options: Options) {
         boundary,
       );
     },
-    [optionsRef, start],
+    [abandonSession, optionsRef, start],
   );
 
   const beginNativeTouchDrag = React.useCallback(
     (event: TouchEvent, boundary: Element) => {
+      const touch = resolveSingleStartTouch(event);
+      if (touch === null) return;
+      abandonSession();
       if (
         !optionsRef.current.enabled ||
         event.defaultPrevented ||
-        event.touches.length !== 1 ||
         (event.target instanceof Element &&
           event.target.closest(IGNORED_TARGET_SELECTOR) !== null)
       ) {
         return;
       }
-      if (sessionRef.current !== null) {
-        if (sessionRef.current.input !== "pointer") return;
-        clearSession();
-      }
-      const touch = event.touches.item(0);
-      if (touch === null) return;
       start(
         "touch",
         touch.identifier,
@@ -423,7 +446,7 @@ export function useHorizontalDismissDrag(options: Options) {
         boundary,
       );
     },
-    [clearSession, optionsRef, start],
+    [abandonSession, optionsRef, start],
   );
 
   const beginPointerDrag = React.useCallback<
@@ -454,6 +477,10 @@ export function useHorizontalDismissDrag(options: Options) {
     options.resetKey,
     optionsRef,
   ]);
+
+  React.useEffect(() => {
+    ensureActiveTouchTracker(document);
+  }, []);
 
   React.useEffect(
     () => () => {

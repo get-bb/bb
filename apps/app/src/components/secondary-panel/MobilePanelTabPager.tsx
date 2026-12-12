@@ -18,6 +18,10 @@ import {
   type VelocityTracker,
 } from "@bb/shared-ui/lib/gesture-physics";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import {
+  ensureActiveTouchTracker,
+  resolveSingleStartTouch,
+} from "@/components/ui/gesture-dom";
 import { TabPill } from "@/components/ui/tab-pill";
 import { MACOS_APP_REGION_NO_DRAG_CLASS } from "@/lib/bb-desktop";
 import { PANEL_TAB_CONTROL_CLASS } from "./panelChromeClasses";
@@ -163,7 +167,7 @@ export function MobilePanelTabPager({
     trackPage(drag);
   };
 
-  const beginDrag = (touch: React.Touch, timeStamp: number) => {
+  const beginDrag = (touch: Touch | React.Touch, timeStamp: number) => {
     const content = contentRef.current;
     let baseOffset = 0;
     const interruptsSettle = settleTimer.current !== null;
@@ -253,6 +257,7 @@ export function MobilePanelTabPager({
     const viewport = viewportRef.current;
     const content = contentRef.current;
     if (!navigation || !viewport || !content) return;
+    ensureActiveTouchTracker(viewport.ownerDocument);
     const measure = () => {
       if (navigation.clientWidth === 0) {
         setVisible((previous) =>
@@ -364,8 +369,8 @@ export function MobilePanelTabPager({
           }}
           onTouchStartCapture={(event) => {
             suppressClickUntil.current = 0;
-            const touch = event.touches[0];
-            if (event.touches.length !== 1 || touch === undefined) {
+            const touch = resolveSingleStartTouch(event.nativeEvent);
+            if (touch === null) {
               abandonDrag();
               return;
             }
@@ -386,10 +391,7 @@ export function MobilePanelTabPager({
               drag === null
                 ? null
                 : trackedTouch(event.changedTouches, drag.id);
-            if (touch === null) {
-              abandonDrag();
-              return;
-            }
+            if (touch === null) return;
             finishDrag(touch.clientX, touch.clientY, event.timeStamp);
           }}
           onClickCapture={(event) => {

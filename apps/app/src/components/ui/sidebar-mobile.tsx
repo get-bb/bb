@@ -6,10 +6,12 @@ import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 import { isCompactSecondaryPanelSwipeOpening } from "./secondary-panel-shelf-visibility.js";
 import {
   browserNavigationEdgeGuardPx,
+  ensureActiveTouchTracker,
   findTouchById,
   hasTextSelectionWithin,
   isHorizontallyScrollableElement,
   listenToGesture,
+  resolveSingleStartTouch,
 } from "./gesture-dom.js";
 import {
   claimPageGesture,
@@ -767,17 +769,17 @@ export function SidebarInsetSwipe({
 
   const startTouchSwipe = React.useCallback(
     (event: TouchEvent) => {
+      const touch = resolveSingleStartTouch(event);
       if (
+        touch === null ||
         event.defaultPrevented ||
-        event.touches.length !== 1 ||
         !isSidebarInsetSwipeTarget(event.target) ||
         shouldIgnoreSidebarSwipeTarget(event.target)
       ) {
         return;
       }
 
-      const touch = event.touches.item(0);
-      if (touch == null || touch.clientX < browserNavigationEdgeGuardPx()) {
+      if (touch.clientX < browserNavigationEdgeGuardPx()) {
         return;
       }
 
@@ -893,6 +895,7 @@ export function SidebarInsetSwipe({
       }
     };
 
+    ensureActiveTouchTracker(document);
     document.addEventListener("pointerdown", startPointerSwipe, {
       capture: true,
       passive: true,
