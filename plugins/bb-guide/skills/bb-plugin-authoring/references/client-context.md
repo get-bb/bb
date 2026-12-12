@@ -251,3 +251,9 @@ An empty pane list means there is no split layout. Focus uses split placement: f
 ## Sidebar and native folders (SDK 0.6.291)
 
 Use sidebar and dialogs from /next/app in either entry. Server: sidebar.bootstrap(options?), sidebar.page({ cursor }), dialogs.pickFolder({ hostId, clientHostId }). App: useObserve(ctx.sidebar.observe()) for the full navigation snapshot; dialogs.pickFolder({ hostId }) resolves the local client identity and rejects unsupported or remote targets. A null path means dismissal.
+
+## Question renderers and mentions (SDK 0.6.293)
+
+Register the shared contract with ctx.slots.register(question, { component: Card, invalid: Fallback }). InteractionProps<typeof question> exposes validated interaction.payload, submit(value) and cancel(). On the server, inject mentions from /next/app and call mentions.register({ id, label, search, resolve }); use call.signal and return { context, images }.
+
+The fallback can cancel an invalid card. A submission validates against the output schema before forwarding the original JSON. Continue using the same id for existing cards.

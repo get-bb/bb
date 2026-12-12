@@ -61,11 +61,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                                                                                                                         |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `workspace`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                   |
+| Entry  | Available tokens                                                                                                                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                            |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                               |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -119,6 +119,8 @@ SDK 0.6.290+: Inject workspace from /next. On the server, workspace.thread(id) b
 SDK 0.6.291+: Use sidebar and dialogs from /next/app in either entry. Server: sidebar.bootstrap(options?), sidebar.page({ cursor }), dialogs.pickFolder({ hostId, clientHostId }). App: useObserve(ctx.sidebar.observe()) for the full navigation snapshot; dialogs.pickFolder({ hostId }) resolves the local client identity and rejects unsupported or remote targets. A null path means dismissal.
 
 SDK 0.6.292+: Share defineInteraction({ id, input, output }) from /next/app. Inject interactions from the same React-free entry on the server; request(contract, payload, { threadId, title, signal }) validates Standard Schema v1 wire data and returns a submitted value or a cancellation reason. An invalid submission rejects rather than reporting dismissal.
+
+SDK 0.6.293+: Register the shared contract with ctx.slots.register(question, { component: Card, invalid: Fallback }). InteractionProps<typeof question> exposes validated interaction.payload, submit(value) and cancel(). On the server, inject mentions from /next/app and call mentions.register({ id, label, search, resolve }); use call.signal and return { context, images }.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

@@ -1,4 +1,5 @@
 import type { PluginAppBuilder } from "../app-contract.js";
+import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
 import type { ComponentType } from "react";
 import type { AppSlots, AppOutlet } from "../next-app.js";
@@ -95,8 +96,13 @@ export function collectAppSlots(
       return createOutlet(declaration);
     },
     register(
-      target: string | targets.Slot<object>,
-      registration: { id?: string; order?: number; component?: unknown },
+      target: string | targets.Slot<object> | targets.Interaction,
+      registration: {
+        id?: string;
+        order?: number;
+        component?: unknown;
+        invalid?: unknown;
+      },
     ) {
       const kind = "slots.register";
       if (typeof target === "string" && Object.hasOwn(builtins, target)) {
@@ -106,6 +112,24 @@ export function collectAppSlots(
         Reflect.apply(core[builtins[key]], core, [
           coreRegistration(key, registration),
         ]);
+        return;
+      }
+      if (
+        typeof target === "object" &&
+        target &&
+        "input" in target &&
+        "output" in target
+      ) {
+        core.pendingInteraction({
+          id: target.id,
+          component: interactionRenderer(
+            target,
+            requireComponent(kind, registration?.component),
+            registration.invalid === undefined
+              ? undefined
+              : requireComponent(kind, registration.invalid),
+          ),
+        });
         return;
       }
       if (typeof target === "object" && target) target = target.key;

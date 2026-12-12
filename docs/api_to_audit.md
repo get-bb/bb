@@ -92,6 +92,10 @@ Use sidebar and dialogs from /next/app in either entry. Server: sidebar.bootstra
 
 Share defineInteraction({ id, input, output }) from /next/app. Inject interactions from the same React-free entry on the server; request(contract, payload, { threadId, title, signal }) validates Standard Schema v1 wire data and returns a submitted value or a cancellation reason. An invalid submission rejects rather than reporting dismissal.
 
+## Question renderers and mentions (SDK 0.6.293)
+
+Register the shared contract with ctx.slots.register(question, { component: Card, invalid: Fallback }). InteractionProps<typeof question> exposes validated interaction.payload, submit(value) and cancel(). On the server, inject mentions from /next/app and call mentions.register({ id, label, search, resolve }); use call.signal and return { context, images }.
+
 ## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
 
 The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`

@@ -1,54 +1,41 @@
 import { useMemo, useState } from "react";
-import {
-  definePluginApp,
-  type PluginPendingInteractionProps,
-} from "@get-bb/plugin-sdk/app";
+import { defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
+import type { InteractionProps } from "@get-bb/plugin-sdk/next/app";
 import { Button } from "@/components/ui/button";
 import { QuestionForm } from "@/components/ui/question-form";
-import {
-  ASK_USER_QUESTION_RENDERER_ID,
-  interactionPayloadSchema,
-} from "./src/contracts.js";
+import { question } from "./src/contracts.js";
 
-function AskUserQuestionInteraction({
-  interaction,
-  submit,
-  cancel,
-}: PluginPendingInteractionProps) {
-  const parsed = useMemo(
-    () => interactionPayloadSchema.safeParse(interaction.payload),
-    [interaction.payload],
+type Props = InteractionProps<typeof question>;
+function InvalidQuestion({ cancel }: Pick<Props, "cancel">) {
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        This question could not be displayed.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => void cancel().catch(() => {})}
+      >
+        Cancel
+      </Button>
+    </div>
   );
+}
+function AskUserQuestionInteraction({ interaction, submit, cancel }: Props) {
   const questions = useMemo(
     () =>
-      parsed.success
-        ? parsed.data.questions.map((question) => ({
-            ...question,
-            required: true,
-          }))
-        : [],
-    [parsed],
+      interaction.payload.questions.map((item) => ({
+        ...item,
+        required: true,
+      })),
+    [interaction.payload],
   );
   const [busy, setBusy] = useState(false);
-  const handleCancel = () => {
-    void cancel().catch(() => {});
-  };
-  if (!parsed.success) {
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          This question could not be displayed.
-        </p>
-        <Button type="button" variant="outline" onClick={handleCancel}>
-          Cancel
-        </Button>
-      </div>
-    );
-  }
   return (
     <QuestionForm
       key={interaction.id}
-      draftKey={`${interaction.threadId}:${interaction.id}`}
+      draftKey={interaction.threadId + ":" + interaction.id}
       questions={questions}
       disabled={busy}
       cancelDisabled={busy}
@@ -60,10 +47,12 @@ function AskUserQuestionInteraction({
     />
   );
 }
-
-export default definePluginApp((app) => {
-  app.slots.pendingInteraction({
-    id: ASK_USER_QUESTION_RENDERER_ID,
-    component: AskUserQuestionInteraction,
-  });
+export default defineAppPlugin({
+  inject: { slots },
+  apply(ctx) {
+    ctx.slots.register(question, {
+      component: AskUserQuestionInteraction,
+      invalid: InvalidQuestion,
+    });
+  },
 });

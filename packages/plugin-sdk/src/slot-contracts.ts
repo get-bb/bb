@@ -14,6 +14,13 @@ export {
   type InteractionResult,
 } from "./interactions.js";
 export const interactions = "@bb/interactions";
+export type {
+  Mentions,
+  MentionProvider,
+  MentionSearch,
+  MentionContext,
+} from "./mentions.js";
+export const mentions = "@bb/mentions";
 export const composer = "@bb/composer";
 export const navigate = "@bb/navigate";
 export const navigation = "@bb/navigation";
@@ -74,7 +81,29 @@ type Contribution<Props extends object> = {
   component: ComponentType<Props>;
 };
 
+import type { Interaction } from "./interactions.js";
+import type {
+  PluginPendingInteractionProps,
+  StandardSchemaV1InferInput,
+  StandardSchemaV1InferOutput,
+} from "@get-bb/plugin-sdk";
+export type InteractionProps<D extends Interaction> = Pick<
+  PluginPendingInteractionProps,
+  "cancel"
+> & {
+  interaction: Omit<PluginPendingInteractionProps["interaction"], "payload"> & {
+    payload: StandardSchemaV1InferOutput<D["input"]>;
+  };
+  submit(value: StandardSchemaV1InferInput<D["output"]>): Promise<void>;
+};
 export interface AppSlots {
+  register<D extends Interaction>(
+    target: D,
+    registration: {
+      component: ComponentType<InteractionProps<NoInfer<D>>>;
+      invalid?: ComponentType<Pick<PluginPendingInteractionProps, "cancel">>;
+    },
+  ): void;
   declare<Props extends object>(
     name: string | Slot<Props>,
     options?: { mode: "single" | "list" },
