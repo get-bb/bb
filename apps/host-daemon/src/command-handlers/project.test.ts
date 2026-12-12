@@ -104,4 +104,49 @@ describe("project.clone", () => {
         : `fatal: repository '${missingRemote}' does not exist`,
     );
   });
+
+  it("rejects a leading-dash remoteUrl before invoking git", async () => {
+    const root = await tempDir();
+    const traceFile = path.join(root, "git-trace.log");
+    const targetPath = path.join(root, "checkout");
+
+    for (const remoteUrl of ["--upload-pack=evil", "-c", "-u"]) {
+      const error = await cloneProject({
+        dataDir: path.join(root, "data"),
+        projectSlug: "project",
+        remoteUrl,
+        targetPath,
+        env: {
+          ...process.env,
+          GIT_TRACE: traceFile,
+        },
+      }).catch((caught) => caught);
+
+      expect(isExpectedCommandDispatchError(error)).toBe(true);
+      expect(error).toMatchObject({ code: "invalid_remote_url" });
+      await expect(fs.stat(traceFile)).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    }
+  });
+
+  it("passes -- before remoteUrl when cloning", async () => {
+    const root = await tempDir();
+    const remoteUrl = await createRemoteRepo(root);
+    const cloneUrl = pathToFileURL(remoteUrl).href;
+    const traceFile = path.join(root, "git-trace.log");
+
+    await cloneProject({
+      dataDir: path.join(root, "data"),
+      projectSlug: "My Project",
+      remoteUrl: cloneUrl,
+      env: {
+        ...process.env,
+        GIT_TRACE: traceFile,
+      },
+    });
+
+    const trace = await fs.readFile(traceFile, "utf8");
+    expect(trace).toContain(`git clone --progress -- ${cloneUrl}`);
+  });
 });
