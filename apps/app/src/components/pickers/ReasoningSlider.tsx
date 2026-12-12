@@ -5,14 +5,15 @@ import {
   type ProviderOptionDescriptor,
   type ReasoningLevel,
 } from "@bb/domain";
-import { ReasoningRow } from "./ReasoningSelector";
+import { Icon } from "@bb/shared-ui/icon";
 import type { PickerOption } from "@bb/shared-ui/option-picker";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { ReasoningRow } from "./ReasoningSelector";
 
 type Choice = PickerOption<ReasoningLevel>;
 interface SliderChoices {
   steps: Choice[];
-  mode: (Choice & { symbol: string }) | undefined;
+  mode: (Choice & { iconName: string }) | undefined;
 }
 
 export function reasoningSliderChoices(
@@ -24,12 +25,10 @@ export function reasoningSliderChoices(
   const steps: Choice[] = [];
   let mode: SliderChoices["mode"];
   for (const option of options) {
-    const symbol = declared?.find(
-      (level) => level.id === option.value,
-    )?.modeSymbol;
-    if (symbol) {
+    const iconName = declared?.find((level) => level.id === option.value)?.icon;
+    if (iconName) {
       if (mode) return null;
-      mode = { ...option, symbol };
+      mode = { ...option, iconName };
     } else if (isStandardReasoningLevel(option.value)) {
       steps.push(option);
     } else {
@@ -73,7 +72,7 @@ export function ReasoningSlider({
   const index = dragIndex ?? current;
   const selectedMode = activeMode && dragIndex === null;
   const label = selectedMode ? mode.label : steps[index].label;
-  const position = (index / (steps.length - 1)) * 100 + "%";
+  const position = (step: number) => (step / (steps.length - 1)) * 100 + "%";
   const selectStep = (step: number) => {
     const choice = steps[step];
     if (!disabled && choice && choice.value !== value) onSelect(choice.value);
@@ -131,34 +130,33 @@ export function ReasoningSlider({
           <div
             aria-hidden
             className={cn(
-              "relative w-full rounded-full bg-foreground/10 px-2.5 py-2 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2",
+              "relative w-full rounded-full bg-foreground/10 px-2.5 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2",
               selectedMode && "opacity-50",
             )}
           >
-            <div className="relative flex h-1 items-center justify-between">
+            <div className="relative h-5">
               {!selectedMode ? (
                 <div
-                  className="absolute inset-y-0 -left-2.5 -my-2 rounded-full bg-primary"
-                  style={{ width: `calc(${position} + 1.25rem)` }}
-                />
+                  className="absolute inset-y-0 -left-2.5 rounded-full bg-primary"
+                  style={{ width: `calc(${position(index)} + 1.25rem)` }}
+                >
+                  <span className="absolute inset-y-0.5 right-0.5 aspect-square rounded-full bg-primary-foreground" />
+                </div>
               ) : null}
-              {steps.map((step, i) => (
-                <span
-                  key={step.value}
-                  className={cn(
-                    "z-0 size-1 rounded-full",
-                    !selectedMode && i <= index
-                      ? "bg-primary-foreground/60"
-                      : "bg-foreground/35",
-                  )}
-                />
-              ))}
-              {!selectedMode ? (
-                <span
-                  className="absolute size-5 -translate-x-1/2 rounded-full border border-foreground/20 bg-background shadow-sm"
-                  style={{ left: position }}
-                />
-              ) : null}
+              {steps.map((step, i) =>
+                !selectedMode && i === index ? null : (
+                  <span
+                    key={step.value}
+                    className={cn(
+                      "absolute top-1/2 size-1 -translate-1/2 rounded-full",
+                      !selectedMode && i < index
+                        ? "bg-primary-foreground/60"
+                        : "bg-foreground/35",
+                    )}
+                    style={{ left: position(i) }}
+                  />
+                ),
+              )}
             </div>
           </div>
         </div>
@@ -172,9 +170,13 @@ export function ReasoningSlider({
             onClick={() =>
               activeMode ? selectStep(current) : onSelect(mode.value)
             }
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xl hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground max-md:pointer-coarse:size-9"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/10 hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground max-md:pointer-coarse:size-9"
           >
-            <span aria-hidden>{mode.symbol}</span>
+            <Icon
+              name={mode.iconName}
+              className="size-4 max-md:pointer-coarse:size-5"
+              aria-hidden
+            />
             <span className="sr-only">{mode.label}</span>
           </button>
         ) : null}

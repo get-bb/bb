@@ -354,7 +354,7 @@ describe("PluginProviderModelPicker", () => {
           ? {
               ...entry,
               reasoningLevels: [
-                { id: "focus", label: "Focus", modeSymbol: "✦" },
+                { id: "focus", label: "Focus", icon: "Sparkles" },
               ],
             }
           : entry,
@@ -377,7 +377,9 @@ describe("PluginProviderModelPicker", () => {
     expect(slider.getAttribute("max")).toBe("2");
     fireEvent.change(slider, { target: { value: "2" } });
     expect(slider.getAttribute("aria-valuetext")).toBe("High");
-    fireEvent.click(screen.getByRole("button", { name: "Focus" }));
+    const focus = screen.getByRole("button", { name: "Focus" });
+    expect(focus.querySelector('[data-icon="Sparkles"]')).not.toBeNull();
+    fireEvent.click(focus);
     expect(
       screen.getByRole("button", { name: "Reasoning Focus" }),
     ).toBeDefined();

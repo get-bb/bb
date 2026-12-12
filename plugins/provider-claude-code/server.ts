@@ -102,7 +102,7 @@ export default function plugin(bb: BbPluginApi) {
       {
         id: "ultracode",
         label: "Ultracode",
-        experimental_modeSymbol: "✦",
+        experimental_icon: "Sparkles",
         description: "Extra-high effort plus standing workflow orchestration.",
       },
       { id: "max", label: "Max" },

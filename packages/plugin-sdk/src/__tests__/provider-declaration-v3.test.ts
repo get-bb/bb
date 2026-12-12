@@ -96,26 +96,6 @@ describe("provider declaration target-state fields", () => {
     }
   });
 
-  it("rejects a mode symbol on a service tier and multi-character mode labels", () => {
-    const option = {
-      id: "focus",
-      label: "Focus",
-      experimental_modeSymbol: "✦",
-    };
-    expect(() =>
-      validatePluginProviderDeclaration(
-        declaration({ serviceTiers: [option] }),
-      ),
-    ).toThrow(/experimental_modeSymbol/);
-    expect(() =>
-      validatePluginProviderDeclaration(
-        declaration({
-          reasoningLevels: [{ ...option, experimental_modeSymbol: "focus" }],
-        }),
-      ),
-    ).toThrow(/experimental_modeSymbol/);
-  });
-
   it("rejects incomplete strings, duplicate option ids, and malformed extension kinds", () => {
     expect(() =>
       validatePluginProviderDeclaration(

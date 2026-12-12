@@ -723,7 +723,7 @@ export function ModelReasoningPicker({
       if (
         activeReasoningValue &&
         activeProvider?.reasoningLevels?.some(
-          (entry) => entry.id === level && entry.modeSymbol,
+          (entry) => entry.id === level && entry.icon,
         )
       ) {
         setPreviousEffort({
