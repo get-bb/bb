@@ -88,6 +88,46 @@ A new nested method, handle method, or public export has no implicit default.
    stale keys, missing targets for credited mappings, invalid evidence paths
    and unclassified APIs fail the test.
 
+## Workspace and interactions
+
+At SDK 0.6.293 the inventory accounts for all 391 runtime paths: 194 available,
+4 partial, 42 planned, 149 unmapped and 2 not applicable. The ten new mappings
+below are seven shared calls and three adapters. They do not change the denominator.
+
+| Existing paths                                                         | Next destination                                                       | Implementation                                                                                                |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `threads.open`, `paneAction`, `tabs.get`, `tabs.update`                | `ctx.workspace.thread(id)` → `open`, `pane`, `tabs.get`, `tabs.update` | Shared caller SDK. The server sends presentation commands; it does not inspect a particular browser's layout. |
+| `threads.sidebarPage`, `projects.sidebarBootstrap`, `hosts.pickFolder` | `ctx.sidebar.page`, `ctx.sidebar.bootstrap`, `ctx.dialogs.pickFolder`  | Shared caller SDK. Server picker requests need both host IDs.                                                 |
+| `bb.ui.requestInput`, `registerMentionProvider`                        | `ctx.interactions.request`, `ctx.mentions.register`                    | Adapters to the existing UI registrar. Ask User Question and Plugin Guide exercise them.                      |
+| `app.slots.pendingInteraction`                                         | `ctx.slots.register(question, { component: Card })`                    | Adapter to the native renderer. Ask User Question shares one contract across the two entries.                 |
+
+Inject `workspace` and `slots` from `/next`. UI-specific tokens and
+`defineInteraction` live in the React-free `/next/app` entry, including
+those used on the server. The app observes local state, not a server mirror:
+
+```ts
+const layout = useObserve(ctx.workspace.observe());
+const thread = ctx.workspace.thread(threadId);
+const tabs = useObserve(thread.tabs.observe());
+const navigation = useObserve(ctx.sidebar.observe());
+```
+
+`thread.focus()` uses split placement: focus an existing pane or open
+the thread. The server's split option takes a direction, not a boolean.
+The app supplies the picker client identity from the local daemon.
+The tab observer shares the core revision check and detail subscription.
+See `apps/app/src/lib/app-resources.test.ts` for stale fetches and teardown.
+
+The entry scan finds 12/54 server, 7/49 app and 1/15 host entries using
+Context. GitHub opens linked threads with a local workspace handle. GitHub,
+Skills and Automations navigate panels. Skills and Automations open drafts
+without sending them. Automations still needs legacy for composer customization.
+There are no bundled callers yet for the seven server workspace and sidebar
+methods, local tab or sidebar observations, or active composer insertion.
+The hook mappings are **partial**: file and terminal navigation and richer
+composer editing still require the existing API. Slot registration references
+alone do not identify the target; inspect the actual renderer registration.
+
 ## Agents and providers
 
 All 15 server paths in this group are available without `legacy`. They map
@@ -129,20 +169,19 @@ definition; more complex wrappers still need manual review.
 
 ## Hosts, environments and projects
 
-Of 66 existing SDK methods, 62 are available without `legacy` on the server.
-All 62 use the same caller-scoped SDK as the existing API. A synchronous
+Of 66 existing SDK methods, 64 are available without `legacy` on the server.
+All 64 use the same caller-scoped SDK as the existing API. A synchronous
 `byId(id)` binds that ID without reading the resource. Related IDs remain
 explicit. Machine management (`ctx.hosts`) is separate from invoking a
 plugin on a daemon (`ctx.remote.host`).
 
 | Resource                                               | Available | Coverage                                                                                            |
 | ------------------------------------------------------ | --------: | --------------------------------------------------------------------------------------------------- |
-| [Hosts](https://github.com/get-bb/bb/pull/9549)        |   23 / 26 | Listing, creation, providers, machine lifecycle, repositories, paths and provider CLI jobs          |
+| [Hosts](https://github.com/get-bb/bb/pull/9549)        |   24 / 26 | Listing, creation, providers, machine lifecycle, repositories, paths and provider CLI jobs          |
 | [Environments](https://github.com/get-bb/bb/pull/9550) |   11 / 11 | Discovery, explicit holds, pagination, lifecycle, repositories, paths and commits                   |
-| [Projects](https://github.com/get-bb/bb/pull/9552)     |   28 / 29 | Execution, branches, files, prompt history, attachments, sources, folders and machine configuration |
+| [Projects](https://github.com/get-bb/bb/pull/9552)     |   29 / 29 | Execution, branches, files, prompt history, attachments, sources, folders and machine configuration |
 
-Two methods belong to the future workspace UI: `hosts.pickFolder` and
-`projects.sidebarBootstrap`. The existing SDK already deprecates
+The workspace group covers `hosts.pickFolder` and `projects.sidebarBootstrap`. The existing SDK already deprecates
 `hosts.createJoinCode`; use machine creation and `enrollmentCommand()` instead.
 The one-off migration cleanup `hosts.experimental_deleteOldServerCopy` is
 intentionally omitted. All four remain on the existing SDK.
@@ -176,12 +215,12 @@ services the scanner also visits the actual return type of `byId`. It doesn't
 infer a usable path from an exported interface alone. The parentheses in
 `ctx.threads.byId().send` stand for a call with the thread ID.
 
-| Review                                          | Source paths                     | Destination                                                                                                 |
-| ----------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [#9516](https://github.com/get-bb/bb/pull/9516) | 4 retry and queue operations     | `ctx.threads.retry` and workspace `ctx.threads.queue`                                                       |
-| [#9527](https://github.com/get-bb/bb/pull/9527) | 68 additional thread operations  | Collections and `ctx.threads.byId(id)`                                                                      |
-| Workspace/navigation design                     | 5 presentation operations        | `open`, `paneAction`, `sidebarPage`, `tabs.get`, `tabs.update` stay on the existing API pending that design |
-| [#9534](https://github.com/get-bb/bb/pull/9534) | App hook, separate from those 77 | `appCtx.threads.byId(id).observe()` with `useObserve` in React                                              |
+| Review                                          | Source paths                     | Destination                                                    |
+| ----------------------------------------------- | -------------------------------- | -------------------------------------------------------------- |
+| [#9516](https://github.com/get-bb/bb/pull/9516) | 4 retry and queue operations     | `ctx.threads.retry` and workspace `ctx.threads.queue`          |
+| [#9527](https://github.com/get-bb/bb/pull/9527) | 68 additional thread operations  | Collections and `ctx.threads.byId(id)`                         |
+| Workspace and sidebar                           | 5 presentation operations        | `ctx.workspace.thread(id)` and `ctx.sidebar.page`              |
+| [#9534](https://github.com/get-bb/bb/pull/9534) | App hook, separate from those 77 | `appCtx.threads.byId(id).observe()` with `useObserve` in React |
 
 `archiveAll` and `archive` share a target: both archive one thread with
 cascade semantics. The two queue list contracts do **not** share a target.
@@ -194,7 +233,7 @@ Each source has one canonical destination. For alternate spellings, inspect
 Use `--prefix ctx.threads` or `--prefix appCtx.threads` with `--json` to see
 those references.
 
-The 72 thread methods and the separate app snapshot mappings are now
+All 77 thread methods and the separate app snapshot mappings are now
 available without legacy. The SDK tests linked by the inventory cover
 contract families, not every individual option. The server's
 `apps/server/test/services/plugins/plugin-sdk.test.ts` compares requests

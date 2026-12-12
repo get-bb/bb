@@ -25,6 +25,37 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(preview.some((row) => /^(ctx|appCtx)\.legacy\./u.test(row.name))).toBe(
     false,
   );
+  for (const path of [
+    "ctx.workspace.thread().open",
+    "ctx.workspace.thread().pane",
+    "ctx.workspace.thread().tabs.get",
+    "ctx.workspace.thread().tabs.update",
+    "appCtx.workspace.thread().tabs.observe",
+    "appCtx.workspace.thread().focus",
+    "appCtx.sidebar.observe",
+    "appCtx.dialogs.pickFolder",
+    "appCtx.composer.open",
+    "appCtx.navigate.toThread",
+    "ctx.interactions.request",
+    "ctx.mentions.register",
+  ])
+    expect(declared.has(path), path).toBe(true);
+  expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
+  const ui = rows.filter(
+    (row) =>
+      row.kind === "method" &&
+      /^(bb\.ui\.|app\.slots\.pendingInteraction$|bb\.sdk\.(threads\.(open|paneAction|sidebarPage|tabs\.(get|update))|projects\.sidebarBootstrap|hosts\.pickFolder)$)/u.test(
+        row.name,
+      ),
+  );
+  expect(ui).toHaveLength(10);
+  for (const row of ui) {
+    expect(row.availability, row.key).toBe("available");
+    expect(row.targetDeclared, row.key).toBe(true);
+    expect(row.implementation, row.key).toBe(
+      row.name.startsWith("bb.sdk.") ? "shared" : "adapter",
+    );
+  }
   if (declared.has("./next#Thread")) {
     expect(declared.has("ctx.threads.byId().events.follow")).toBe(true);
     for (const row of rows) {
@@ -36,9 +67,9 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     }
   }
   for (const [area, count] of Object.entries({
-    hosts: 23,
+    hosts: 24,
     environments: 11,
-    projects: 28,
+    projects: 29,
   })) {
     const prefix = "ctx." + area + ".";
     expect(declared.has("appCtx." + area + ".byId().observe"), area).toBe(true);
@@ -51,7 +82,14 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(available, area).toHaveLength(count);
     expect(new Set(available.map((row) => row.target)).size, area).toBe(count);
     for (const row of available) {
-      expect(row.target?.startsWith(prefix), row.key).toBe(true);
+      const uiTarget =
+        row.name === "bb.sdk.projects.sidebarBootstrap"
+          ? "ctx.sidebar.bootstrap"
+          : row.name === "bb.sdk.hosts.pickFolder"
+            ? "ctx.dialogs.pickFolder"
+            : undefined;
+      if (uiTarget) expect(row.target, row.key).toBe(uiTarget);
+      else expect(row.target?.startsWith(prefix), row.key).toBe(true);
       expect(row.targetDeclared, row.key).toBe(true);
       expect(row.implementation, row.key).toBe("shared");
     }

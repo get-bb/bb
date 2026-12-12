@@ -125,7 +125,11 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       ambiguousConsumers: new Set(),
     };
     surface.set(key, row);
-    if (adoption && receiver && name.includes(".byId().")) {
+    if (
+      adoption &&
+      receiver &&
+      (name.includes(".byId().") || name.includes(".workspace.thread()."))
+    ) {
       const types = handleTypes.get(row) ?? new Set();
       types.add(receiver);
       handleTypes.set(row, types);
@@ -187,7 +191,7 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       if (callable) record("method", name, child, preview, type);
       if (
         preview &&
-        /^(ctx|appCtx)\.(threads|hosts|environments|projects|providers)\.byId$/u.test(
+        /^(ctx|appCtx)\.((threads|hosts|environments|projects|providers)\.byId|workspace\.thread)$/u.test(
           name,
         )
       ) {
