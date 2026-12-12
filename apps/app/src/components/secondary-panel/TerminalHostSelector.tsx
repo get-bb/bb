@@ -1,5 +1,11 @@
 import { useMemo } from "react";
 import type { Host } from "@bb/domain";
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+} from "@bb/shared-ui/dropdown-menu";
+import { Icon } from "@bb/shared-ui/icon";
 import { OptionDisplay } from "@bb/shared-ui/option-display";
 import { OptionPicker, type PickerOption } from "@bb/shared-ui/option-picker";
 
@@ -10,6 +16,7 @@ interface ResolveTerminalHostArgs {
 }
 
 interface TerminalHostSelectorProps {
+  inMenu?: boolean;
   hosts: readonly Host[];
   isLoading: boolean;
   onChange: (hostId: string) => void;
@@ -44,6 +51,7 @@ export function resolveTerminalHost({
 }
 
 export function TerminalHostSelector({
+  inMenu = false,
   hosts,
   isLoading,
   onChange,
@@ -60,6 +68,42 @@ export function TerminalHostSelector({
       })),
     [hosts],
   );
+
+  const selectedHost =
+    hosts.find((host) => host.id === selectedHostId) ?? hosts[0];
+
+  if (inMenu) {
+    return (
+      <DropdownMenuGroup aria-label="Machine">
+        <DropdownMenuLabel>Machine</DropdownMenuLabel>
+        {isLoading || options.length === 0 ? (
+          <DropdownMenuItem disabled>
+            {isLoading ? "Loading…" : "No machines"}
+          </DropdownMenuItem>
+        ) : (
+          options.map((option) => (
+            <DropdownMenuItem
+              key={option.value}
+              role="menuitemradio"
+              aria-checked={option.value === selectedHost?.id}
+              disabled={option.disabled}
+              onSelect={() => onChange(option.value)}
+            >
+              <span className="min-w-0 max-w-64 break-all">{option.label}</span>
+              {option.disabledReason ? (
+                <span className="text-muted-foreground">
+                  {option.disabledReason}
+                </span>
+              ) : null}
+              {option.value === selectedHost?.id ? (
+                <Icon name="Check" aria-hidden className="ml-auto" />
+              ) : null}
+            </DropdownMenuItem>
+          ))
+        )}
+      </DropdownMenuGroup>
+    );
+  }
 
   if (isLoading) {
     return (
@@ -81,8 +125,6 @@ export function TerminalHostSelector({
     );
   }
 
-  const selectedHost =
-    hosts.find((host) => host.id === selectedHostId) ?? hosts[0];
   if (selectedHost === undefined) {
     return null;
   }

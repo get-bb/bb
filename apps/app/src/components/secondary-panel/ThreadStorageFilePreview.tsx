@@ -1,10 +1,11 @@
 import {
   FilePreview as FilePreviewSurface,
   type FilePreviewFile,
+  type FilePreviewHeaderAccessory,
   type FilePreviewState,
   type TextFilePreviewKind,
 } from "./FilePreview";
-import { useEffect, type ReactNode } from "react";
+import { useEffect } from "react";
 import { MarkdownLocalImageRecheckContext } from "@/components/ui/markdown-local-image-recheck";
 import { BbSourceCodeSplit } from "@/components/code/BbSourceCodeSplit";
 import { hashSourceContents } from "@/components/code/source-code-budget";
@@ -41,7 +42,7 @@ interface SecondaryPanelFilePreviewProps {
   onOpenInEditor?: (path: string) => void;
   onRefresh?: () => void;
   statusLabel?: string | null;
-  headerAccessory?: ReactNode;
+  headerAccessory?: FilePreviewHeaderAccessory | null;
   notFoundMessage?: string;
 }
 
