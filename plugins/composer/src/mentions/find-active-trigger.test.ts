@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  commandPillDismissedRangeEnd,
+  pillDismissedRangeEnd,
   findActiveTrigger,
 } from "./find-active-trigger";
 
@@ -149,10 +149,10 @@ describe("findActiveTrigger", () => {
   });
 });
 
-describe("commandPillDismissedRangeEnd", () => {
+describe("pillDismissedRangeEnd", () => {
   it("does not include serialized command name length", () => {
     expect(
-      commandPillDismissedRangeEnd({
+      pillDismissedRangeEnd({
         triggerPosition: 5,
         trailingText: "",
       }),

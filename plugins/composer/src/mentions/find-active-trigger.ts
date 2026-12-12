@@ -13,7 +13,7 @@ export type ActiveTrigger = TypeaheadTrigger & {
   to: number;
 };
 
-export function commandPillDismissedRangeEnd({
+export function pillDismissedRangeEnd({
   triggerPosition,
   trailingText,
 }: {

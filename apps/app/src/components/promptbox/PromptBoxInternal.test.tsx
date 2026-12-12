@@ -4380,6 +4380,42 @@ describe("ComposerBox mention triggers", () => {
     ).toBeNull();
   });
 
+  it("offers a second file mention after picking one before existing whitespace", async () => {
+    const { changes } = renderPromptBox("Compare before merging", {
+      mentionSuggestions: ["App.tsx", "Login.tsx"].map((name) => ({
+        kind: "path",
+        source: "workspace",
+        entryKind: "file",
+        name,
+        path: `src/${name}`,
+        replacement: `src/${name}`,
+      })),
+    });
+    await waitForPromptFocus();
+    const editor = (getPromptEditorElement() as TiptapEditorHTMLElement).editor;
+    if (!editor) throw new Error("Composer editor is missing");
+
+    act(() => {
+      editor.commands.setTextSelection("Compare".length + 1);
+      editor.commands.insertContent(" @app");
+    });
+    fireEvent.mouseDown(await screen.findByTitle("Folder: src/App.tsx"));
+    await act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    expect(typeaheadMenu()).toBeNull();
+
+    act(() => {
+      editor.commands.insertContent(" and @log");
+    });
+    fireEvent.mouseDown(await screen.findByTitle("Folder: src/Login.tsx"));
+    expect(latestValue(changes)).toBe(
+      "Compare @src/App.tsx and @src/Login.tsx before merging",
+    );
+    expect(latestChange(changes)?.mentions).toHaveLength(2);
+  });
+
   it("keeps path-first mention results in keyboard navigation order", async () => {
     const pathSuggestion: PromptMentionSuggestion = {
       kind: "path",
