@@ -46,7 +46,7 @@ import { openThread } from "@/lib/split-layout/openThread";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
 import { countPanes, findPaneByContent, MAX_PANES } from "@/lib/split-layout";
 import {
-  buildPaletteThreadSearchRows,
+  preparePaletteThreadSearch,
   type PaletteThreadSearchRow,
 } from "@/lib/command-palette/palette-thread-search";
 import { windowPaletteThreadSearchText } from "@/lib/command-palette/palette-thread-search-window";
@@ -171,16 +171,14 @@ export function ThreadSearchPaletteMode({
     ],
     [archived.data, lifecycles, navigation.data],
   );
-  const result = useMemo(
+  const buildRows = useMemo(
     () =>
-      buildPaletteThreadSearchRows({
+      preparePaletteThreadSearch({
         lifecycles,
         now,
         projectNamesById,
         query,
         recentThreads,
-        searchResponse: threadSearch.data,
-        searchResultsAreCurrent,
         sort,
         sortDirection,
       }),
@@ -190,11 +188,13 @@ export function ThreadSearchPaletteMode({
       projectNamesById,
       query,
       recentThreads,
-      searchResultsAreCurrent,
       sort,
       sortDirection,
-      threadSearch.data,
     ],
+  );
+  const result = useMemo(
+    () => buildRows(threadSearch.data, searchResultsAreCurrent),
+    [buildRows, threadSearch.data, searchResultsAreCurrent],
   );
   const options = useMemo(() => {
     return lifecycles.flatMap((lifecycle) => {
