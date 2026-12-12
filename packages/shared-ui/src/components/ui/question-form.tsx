@@ -129,7 +129,7 @@ function QuestionOptionRow({
           ) : null}
         </span>
       ) : (
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 break-words">
           <span className="block text-xs text-foreground">{label}</span>
           {description ? (
             <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
