@@ -465,6 +465,7 @@ function BbSourceCode({
       }
     };
   }, [
+    highlightedLines,
     renderedFile.contents,
     renderedFile.name,
     renderedFileMountKey,

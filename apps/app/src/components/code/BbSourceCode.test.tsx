@@ -8,6 +8,13 @@ import {
 import type { WorkerPoolManager, WorkerStats } from "@pierre/diffs/worker";
 import { type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createEmptyFixedPanelTabsState,
+  createWorkspaceFilePreviewFixedPanelTab,
+  type FixedPanelTabsState,
+  getActiveSecondaryPanelTab,
+  openSecondaryPanelTabInState,
+} from "@bb/client-core";
 import { PluginSourceCode } from "@/components/plugin/PluginSourceCode";
 import { SOURCE_CODE_MAX_LINES } from "./source-code-budget";
 import { FilePreview } from "@/components/secondary-panel/FilePreview";
@@ -280,26 +287,84 @@ describe("BbSourceCode line count", () => {
   });
 });
 
+it("reveals the same workspace line again on reopen, not on rerender", async () => {
+  const file = { name: "cart.ts", contents: makeLines("cart", 80) };
+  const openLine = (state = createEmptyFixedPanelTabsState()) =>
+    openSecondaryPanelTabInState({
+      state,
+      tab: createWorkspaceFilePreviewFixedPanelTab({
+        environmentId: "env",
+        projectId: null,
+        tab: {
+          path: "src/cart.ts",
+          source: { kind: "working-tree" },
+          statusLabel: null,
+          lineRange: { startLineNumber: 41, endLineNumber: 41 },
+        },
+      }),
+    });
+  const preview = (state: FixedPanelTabsState) => {
+    const tab = getActiveSecondaryPanelTab(state);
+    if (tab?.kind !== "workspace-file-preview")
+      throw new Error("Expected workspace preview");
+    return (
+      <FilePreview
+        headerMode="none"
+        path={tab.path}
+        state={{
+          kind: "ready",
+          file,
+          lineRange: tab.lineRange,
+          textPreviewKind: null,
+        }}
+      />
+    );
+  };
+
+  const first = openLine();
+  const view = renderWithWorkerPool(preview(first));
+  await settleLazyModules();
+  const viewport = (
+    await screen.findByTestId("pierre-file")
+  ).closest<HTMLElement>("[data-bb-source-code-viewport]");
+  if (!viewport) throw new Error("Expected source viewport");
+  expect(viewport.scrollTop).toBeGreaterThan(0);
+
+  viewport.scrollTop = 0;
+  view.rerender(preview(first));
+  expect(viewport.scrollTop).toBe(0);
+
+  const reopened = openLine(first);
+  expect(reopened.secondary.tabs).toHaveLength(1);
+  view.rerender(preview(reopened));
+  expect(viewport.scrollTop).toBeGreaterThan(0);
+});
+
 describe("PluginSourceCode highlight scrolling", () => {
   it.each([
     { name: "within the preview", line: 40 },
     { name: "beyond the preview", line: SOURCE_CODE_MAX_LINES + 1 },
   ])("scrolls to a highlighted line $name", async ({ line }) => {
     const content = makeLines("highlight", line + 1);
-    renderWithWorkerPool(
+    const snippet = () => (
       <PluginSourceCode
         path="src/highlight.ts"
         content={content}
         highlightedLines={{ start: line, end: line }}
-      />,
+      />
     );
+    const view = renderWithWorkerPool(snippet());
 
     await settleLazyModules();
     const file = await screen.findByTestId("pierre-file");
     const viewport = file.closest<HTMLElement>(
       "[data-bb-source-code-viewport]",
     );
-    expect(viewport?.scrollTop).toBeGreaterThan(0);
+    if (!viewport) throw new Error("Expected source viewport");
+    expect(viewport.scrollTop).toBeGreaterThan(0);
+    viewport.scrollTop = 0;
+    view.rerender(snippet());
+    expect(viewport.scrollTop).toBe(0);
     expect(file.textContent?.split("\n").at(-1)).toBe(
       `const highlight_${line + 1} = ${line + 1};`,
     );
