@@ -129,3 +129,38 @@ it("cancels a command with its descendants and retains prior output", async () =
   ]);
   await Promise.all(lifeline.holders.map((holder) => holder.exited));
 });
+
+it.skipIf(process.platform === "win32")(
+  "finishes cancellation while a detached helper still holds both output pipes",
+  async () => {
+    const controller = new AbortController();
+    const lifeline = await createProcessLifeline();
+    onTestFinished(() => lifeline.close());
+    const helper = `
+      ${lifeline.holdSource("detached")}
+      setTimeout(() => process.exit(0), 30_000);
+    `;
+    const command = execPortableFile(
+      process.execPath,
+      [
+        "-e",
+        `
+          process.stdout.write("started");
+          process.stderr.write("progress");
+          require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(helper)}], {
+            detached: true, stdio: ["ignore", 1, 2]
+          }).unref();
+        `,
+      ],
+      { ...options, signal: controller.signal },
+    );
+    const [holder] = await lifeline.waitForHolders(1);
+    controller.abort();
+    await expect(command).rejects.toMatchObject({
+      code: "ABORT_ERR",
+      stdout: "started",
+      stderr: "progress",
+    });
+    expect(holder?.alive()).toBe(true);
+  },
+);

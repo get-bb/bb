@@ -11,6 +11,8 @@ import {
   type ProcessStopResult,
 } from "./process-group.js";
 
+const POST_STOP_OUTPUT_DRAIN_MS = 100;
+
 interface ExecPortableFileOptions {
   priority?: VcsProcessPriority;
   cwd: string;
@@ -86,10 +88,18 @@ async function execPortableFileUnbounded(
   const child = subprocess.nodeChildProcess;
   const stopProcess = createProcessStop(child);
   let stopPromise: Promise<ProcessStopResult> | undefined;
+  let outputDrainTimer: NodeJS.Timeout | undefined;
   let canceled = false;
   let timedOut = false;
   function stop(): void {
-    stopPromise ??= stopProcess({ gracePeriodMs: 1_000 });
+    if (stopPromise) return;
+    stopPromise = stopProcess({ gracePeriodMs: 1_000 }).finally(() => {
+      if (subprocess.stdout?.destroyed && subprocess.stderr?.destroyed) return;
+      outputDrainTimer = setTimeout(() => {
+        subprocess.stdout?.destroy();
+        subprocess.stderr?.destroy();
+      }, POST_STOP_OUTPUT_DRAIN_MS);
+    });
     void stopPromise.catch(() => undefined);
   }
   const onAbort = (): void => {
@@ -128,6 +138,7 @@ async function execPortableFileUnbounded(
   }
   const result = await subprocess.finally(() => {
     clearTimeout(timer);
+    clearTimeout(outputDrainTimer);
     options.signal?.removeEventListener("abort", onAbort);
   });
   await stopPromise;
