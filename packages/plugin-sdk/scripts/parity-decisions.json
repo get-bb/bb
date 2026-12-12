@@ -175,8 +175,7 @@
   {
     "area": "Threads: retry and queue actions",
     "disposition": "redesign",
-    "availability": "in-review",
-    "note": "PR #9516. Workspace queue and retry; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
+    "availability": "available",
     "entries": [
       ["method bb.sdk.threads.queue.list", "ctx.threads.queue.list"],
       [
@@ -186,14 +185,14 @@
       ["method bb.sdk.threads.queuedMessages.send", "ctx.threads.queue.send"],
       ["method bb.sdk.threads.retry", "ctx.threads.retry"]
     ],
-    "implementation": "shared"
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: lifecycle and messaging",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       ["method bb.sdk.threads.count", "ctx.threads.count"],
       [
@@ -214,14 +213,14 @@
       ["method bb.sdk.threads.stop", "ctx.threads.byId().stop"],
       ["method bb.sdk.threads.update", "ctx.threads.byId().update"],
       ["method bb.sdk.threads.wait", "ctx.threads.byId().wait"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: queue",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.queuedMessages.create",
@@ -239,27 +238,27 @@
         "method bb.sdk.threads.queuedMessages.update",
         "ctx.threads.byId().queue.update"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: queue list",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.queuedMessages.list",
         "ctx.threads.byId().queue.list"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: queue edit holds",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.queuedMessages.experimental_holdForEdit",
@@ -269,14 +268,14 @@
         "method bb.sdk.threads.queuedMessages.experimental_releaseEditHold",
         "ctx.threads.byId().queue.releaseEditHold"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: interactions",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.interactions.cancel",
@@ -298,14 +297,14 @@
         "method bb.sdk.threads.interactions.respond",
         "ctx.threads.byId().interactions.respond"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: events and timeline",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.conversationOutline",
@@ -318,14 +317,14 @@
         "method bb.sdk.threads.timelineTurnSummaryDetails",
         "ctx.threads.byId().timeline.turnSummary"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: metadata",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.experimental_listPluginMetadata",
@@ -339,24 +338,25 @@
         "method bb.sdk.threads.updatePluginMetadata",
         "ctx.threads.byId().metadata.update"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: cascade alias",
     "disposition": "consolidate",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. archiveAll is the existing per-thread archive alias. Both cascade; neither archives the whole workspace.",
+    "note": "archiveAll and archive both cascade from one thread, not the whole workspace.",
     "entries": [
       ["method bb.sdk.threads.archiveAll", "ctx.threads.byId().archive"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: organization",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       ["method bb.sdk.threads.archive", "ctx.threads.byId().archive"],
       ["method bb.sdk.threads.markRead", "ctx.threads.byId().markRead"],
@@ -368,14 +368,14 @@
       ],
       ["method bb.sdk.threads.unarchive", "ctx.threads.byId().unarchive"],
       ["method bb.sdk.threads.unpin", "ctx.threads.byId().unpin"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: context",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       ["method bb.sdk.threads.cancelPlan", "ctx.threads.byId().cancelPlan"],
       ["method bb.sdk.threads.clearContext", "ctx.threads.byId().clearContext"],
@@ -387,14 +387,14 @@
         "ctx.threads.byId().promptHistory"
       ],
       ["method bb.sdk.threads.resolveMentions", "ctx.threads.resolveMentions"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: storage",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.storageFiles",
@@ -405,14 +405,14 @@
         "ctx.threads.byId().storage.location"
       ],
       ["method bb.sdk.threads.storagePaths", "ctx.threads.byId().storage.paths"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: relationships",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.childSummary",
@@ -430,14 +430,14 @@
         "method bb.sdk.threads.experimental_listDescendants",
         "ctx.threads.relationships.descendants"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: environment ownership",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.experimental_environments.attach",
@@ -455,20 +455,21 @@
         "method bb.sdk.threads.restoreEnvironment",
         "ctx.threads.byId().environments.restore"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: title generation",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.experimental_regenerateTitle",
         "ctx.threads.byId().regenerateTitle"
       ]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: workspace and navigation",
@@ -486,9 +487,8 @@
   {
     "area": "Threads: other experimental",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9527. Shared caller-scoped thread operations; check next-threads.test.ts and plugin-sdk.test.ts on landing.",
     "entries": [
       [
         "method bb.sdk.threads.experimental_backgroundTasks.list",
@@ -507,14 +507,15 @@
         "ctx.threads.byId().headState"
       ],
       ["method bb.sdk.threads.experimental_import", "ctx.threads.import"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: app snapshots",
     "disposition": "redesign",
-    "availability": "in-review",
+    "availability": "available",
     "implementation": "shared",
-    "note": "PR #9534. Same snapshot projection and sidebar/detail state. Consume with useObserve in React. Check next-react.test.tsx and thread-state.test.tsx on landing.",
+    "note": "The app shares sidebar/detail state and projection. Use useObserve for React.",
     "entries": [
       [
         "member .#PluginSdkApp.experimental_useThread",
@@ -525,7 +526,8 @@
         "appCtx.threads.byId().observe"
       ],
       ["value ./app#experimental_useThread", "appCtx.threads.byId().observe"]
-    ]
+    ],
+    "tests": ["src/testing/__tests__/next-react.test.tsx"]
   },
   {
     "area": "app.commands",
