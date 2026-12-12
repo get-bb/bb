@@ -94,6 +94,44 @@ describe("bb thread fork command output", () => {
     );
   });
 
+  it("forks with attachment tokens alone without adding text or looking up the source project", async () => {
+    const post = vi.fn(async () =>
+      fixtures.makeThread({
+        id: "thread-fork",
+        projectId: "proj-1",
+        providerId: "codex",
+        sourceThreadId: "thread-source",
+      }),
+    );
+    stubServerApi({ "v1.threads.fork.$post": post });
+
+    await runCommand(
+      [
+        "thread",
+        "fork",
+        "thread-source",
+        "--image",
+        "before.png",
+        "--file",
+        "notes.txt",
+        "--image",
+        "after.png",
+      ],
+      register,
+    );
+
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledExactlyOnceWith({
+      json: expect.objectContaining({
+        input: [
+          { type: "localFile", path: "notes.txt" },
+          { type: "localImage", path: "before.png" },
+          { type: "localImage", path: "after.png" },
+        ],
+      }),
+    });
+  });
+
   it("creates a worktree on the source host when no host is explicit", async () => {
     const source = fixtures.makeThread({
       id: "thread-source",

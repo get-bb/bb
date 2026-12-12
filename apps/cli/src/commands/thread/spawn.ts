@@ -24,15 +24,12 @@ import {
   resolveMachineHostId,
   resolveMachineTargetOption,
 } from "../machine.js";
-import {
-  collectOption,
-  parseReasoningLevel,
-  prependErrorContext,
-} from "../helpers.js";
+import { parseReasoningLevel, prependErrorContext } from "../helpers.js";
 import {
   parsePermissionMode,
-  buildPromptInputs,
-  uploadClientAttachmentInputs,
+  addPromptAttachmentOptions,
+  preparePromptInputs,
+  type PromptAttachmentOptions,
   PARENT_NOTIFICATIONS_HELP,
   PERMISSION_MODE_HELP,
   PLAN_HELP,
@@ -46,7 +43,7 @@ import { SEND_AT_HELP, parseSendAt } from "./send-time.js";
 const PROVIDER_HELP =
   "Provider ID for the thread. Omit to use the project's remembered provider choice";
 
-interface ThreadSpawnCommandOptions {
+interface ThreadSpawnCommandOptions extends PromptAttachmentOptions {
   prompt?: string;
   promptFile?: string;
   json?: boolean;
@@ -71,8 +68,6 @@ interface ThreadSpawnCommandOptions {
   host?: string;
   newMachine?: string;
   machineInputs?: string;
-  file?: string[];
-  image?: string[];
   section?: string;
   pinned?: boolean;
   originKind?: string;
@@ -320,7 +315,7 @@ export function registerSpawnCommand(
   parent: Command,
   getUrl: () => string,
 ): void {
-  parent
+  const spawn = parent
     .command("spawn")
     .aliases(["create", "new"])
     .description(
@@ -384,19 +379,8 @@ export function registerSpawnCommand(
       (value: string, previous: string[] = []) => [...previous, value],
     )
     .option("--permission-mode <mode>", PERMISSION_MODE_HELP)
-    .option("--plan", PLAN_HELP)
-    .option(
-      "--file <path>",
-      "Upload an absolute path or file: URL from this CLI machine or pass an uploaded attachment path (repeatable)",
-      collectOption,
-      [],
-    )
-    .option(
-      "--image <path>",
-      "Upload an absolute path or file: URL from this CLI machine or pass an uploaded attachment path (repeatable)",
-      collectOption,
-      [],
-    )
+    .option("--plan", PLAN_HELP);
+  addPromptAttachmentOptions(spawn)
     .option("--section <id>", "Create the thread in a section")
     .option("--pinned", "Create the thread in Pinned")
     .option(
@@ -589,15 +573,12 @@ export function registerSpawnCommand(
         let thread: Thread;
         try {
           const sdk = createCliBbSdk(getUrl());
-          const input = await uploadClientAttachmentInputs({
-            input: buildPromptInputs({
-              message: prompt,
-              plan: opts.plan,
-              files: opts.file,
-              images: opts.image,
-            }),
-            resolveProjectId: async () => projectId,
+          const input = await preparePromptInputs({
             sdk,
+            target: { projectId },
+            message: prompt,
+            plan: opts.plan,
+            attachments: opts,
           });
           thread = await sdk.threads.spawn({
             origin: "cli",
@@ -641,8 +622,7 @@ export function registerSpawnCommand(
             `First message scheduled for ${new Date(sendAt).toLocaleString()}; the thread stays pending until then.`,
           );
         }
-        // A hidden child reports to its parent too, so the promise follows the
-        // parent link alone.
+
         if (
           thread.parentThreadId &&
           thread.parentThreadId === resolveContextThreadId()
