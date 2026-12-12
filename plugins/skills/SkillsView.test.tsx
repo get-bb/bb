@@ -35,7 +35,7 @@ const navigate = { toCompose: vi.fn(), toPluginPanel: vi.fn() };
 vi.mock("@get-bb/plugin-sdk/app", () => ({
   useSdk: () => sdk,
   useBbNavigate: () => navigate,
-  experimental_useProviders: () => ({ providers: [] }),
+
   experimental_ProviderIcon: ({ provider }: { provider: { id: string } }) => (
     <svg data-provider-logo={provider.id} />
   ),
@@ -58,6 +58,11 @@ function queryWrapper() {
   };
 }
 function renderLibrary(subPath: string) {
+  const empty = { status: "ready", data: [] };
+  const store = { subscribe: () => () => {}, getSnapshot: () => empty };
+  vi.stubGlobal("__bbPluginRuntime", {
+    useAppContext: () => ({ providers: { observe: () => store } }),
+  });
   return renderDom(<SkillsLibrary page={parseSkillsPage(subPath)} />, {
     wrapper: queryWrapper(),
   });

@@ -5,7 +5,15 @@ import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { SkillSummary } from "@bb/server-contract";
 import { afterEach, expect, it, vi } from "vitest";
 
-const app = await loadPluginApp(() => import("./app"));
+const roster = { status: "ready", data: [] } as const;
+const app = await loadPluginApp(() => import("./app"), {
+  providers: {
+    observe: () => ({ subscribe: () => () => {}, getSnapshot: () => roster }),
+    byId() {
+      throw new Error("Unexpected provider lookup");
+    },
+  },
+});
 const panel = app.navPanels.find((entry) => entry.id === "library");
 if (!panel || !panel.experimental_sidebar)
   throw new Error("Missing Skills page or sidebar");

@@ -1,9 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  useSdk,
-  useBbNavigate,
-  experimental_useProviders,
-} from "@get-bb/plugin-sdk/app";
+import { useSdk, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { MY_SKILLS, PANEL_PATH, type SkillsPage } from "./routes";
 import { SkillFile } from "./skill-file";
 import {
@@ -54,10 +50,15 @@ import {
 import { CreateSkillButton } from "./create-skill";
 import { registryEntryOptions } from "./detail-queries";
 
+import type app from "./app";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+const useSkillsContext = createContextHook<typeof app>();
+const EMPTY_PROVIDERS: readonly never[] = [];
 const EMPTY_SKILLS: readonly SkillSummary[] = [];
 
 function useProviderRoster(): ProviderRoster {
-  const providers = experimental_useProviders().providers;
+  const ctx = useSkillsContext();
+  const providers = useObserve(ctx.providers.observe()).data ?? EMPTY_PROVIDERS;
   return useMemo(
     () => new Map(providers.map((provider) => [provider.id, provider])),
     [providers],

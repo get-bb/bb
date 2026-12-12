@@ -1,6 +1,7 @@
 import { it, expect, expectTypeOf, vi } from "vitest";
 import {
   defineAppPlugin,
+  providers,
   slots,
   legacy,
   type AppContext,
@@ -118,4 +119,26 @@ it("rejects duplicate slots, invalid targets, invalid orders and async registrat
     ),
   ).toThrow(/component/);
   expect(run(async () => {})).toThrow(/synchronous/);
+});
+
+it("injects a read-only provider roster without leaking server controls", async () => {
+  const snapshot = { status: "ready", data: [] } as const;
+  const roster = { getSnapshot: () => snapshot, subscribe: () => () => {} };
+  const entry = defineAppPlugin({
+    inject: { directory: providers },
+    apply(ctx) {
+      expectTypeOf(ctx.directory).not.toHaveProperty("register");
+      expectTypeOf(ctx.directory.byId).returns.not.toHaveProperty("setEnabled");
+      expect(ctx).not.toHaveProperty("providers");
+      expect(ctx.directory.observe().getSnapshot()).toBe(snapshot);
+    },
+  });
+  await loadPluginApp(entry, {
+    providers: {
+      observe: () => roster,
+      byId() {
+        throw new Error("Unexpected provider lookup");
+      },
+    },
+  });
 });

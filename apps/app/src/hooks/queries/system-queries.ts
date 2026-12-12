@@ -636,7 +636,7 @@ export function systemProviderCatalogQueryOptions() {
   });
 }
 
-function selectProviderDirectory(
+export function selectProviderDirectory(
   catalog: SystemProviderCatalogEntry[],
 ): ProviderInfo[] {
   return catalog.flatMap((entry) => (entry.info === null ? [] : [entry.info]));
