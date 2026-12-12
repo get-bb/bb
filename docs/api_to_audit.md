@@ -4015,44 +4015,64 @@ Docs: `frontend-renderer-slots.md`, `backend-cli-agents.md` (form rows),
 
 ## `app.slots.experimental_timelineTransform` (`@get-bb/plugin-sdk/app`)
 
-Registers `{ id, transform }`: a pure, synchronous function from the rows a
-thread's timeline list is about to draw (`context.rows`, frozen
-`PluginTimelineTransformRow` descriptors, beside `thread`, `scope` and
-`running`) to the rows it should draw instead. A transform hides a row by
-leaving it out and folds a run by returning `{ kind: "group", id, label,
-rows }`, which bb draws as one collapsed row with bb's header and opens to
-bb's own rows. It runs on a thread's top-level list and inside finished
-turns. Transforms are additive like the other stacking slots: every one runs,
-in plugin-id order, each on the previous one's output. A transform that
-throws or breaks the contract (a foreign row, a row twice, an empty group, a
-message in a group) is marked crashed in the shared crashed-slot registry,
-like a component slot that throws, so bb draws the list without it until
-core clears that plugin's crashed slots on reload.
+Registers `{ id, transform }`: a pure, synchronous function from the list a
+thread's timeline is about to draw (`context.rows`: frozen
+`PluginTimelineTransformRow` descriptors and `PluginTimelineTransformGroup`s,
+beside `thread`, `scope`, `running` and `activeTurnDisplay`) to the list it
+should draw instead. A transform hides an entry by leaving it out and folds
+entries by returning `{ kind: "group", id, label?, style?, rows }`, which bb
+draws as one collapsed row with bb's header and opens to bb's own rows. It
+runs on a thread's top-level list, inside finished turns and inside
+subagents. A transform that throws or breaks the contract (a foreign row, a
+row twice, an empty group, a message in a group) is marked crashed in the
+shared crashed-slot registry, like a component slot that throws, so bb draws
+the list without it until core clears that plugin's crashed slots on reload.
 
-Core callers: the timeline runs every list through
-`applyTimelineTransforms` (`apps/app/src/components/thread/timeline/
-timeline-transforms.ts`); bb registers no transform yet. bb's own bundling
-of consecutive work into "Ran 3 commands" summaries happens before
-transforms run. Example: `examples/plugins/fold-work`.
+Core callers: bb's own folding of work into step, bundle and rollup rows is
+`foldTimelineWork` (`packages/thread-view/src/timeline-fold-work.ts`), written
+against the public descriptors and registered through this slot by
+`apps/app/src/core-contributions/timeline-folding.ts`. It runs first; plugin
+transforms follow in plugin-id order and receive its folds as groups they can
+keep, take apart or refold. The engine (`applyTimelineTransforms`,
+`packages/thread-view/src/timeline-transforms.ts`) runs inside
+`buildTimelineViewRows`, which the app and `bb thread log` share; the CLI runs
+bb's transform only. Example: `examples/plugins/fold-work`, which replaces
+bb's folding.
+
+What bb's folding needed from the API, and got: `intents` (exploration vs.
+other commands), `queued` (a queued message doesn't end a step),
+`thread-message` and tool-call delegations described as their own work kinds,
+groups with a `style` and an optional `label` (omitted: bb's summary label),
+input groups with their rows, `activeTurnDisplay`, and `turn` and
+`delegation` scopes.
 
 **Audit before stabilizing.**
 
-1. **Core bundling as a transform.** Move bb's step and bundle summaries
-   (`buildTimelineViewRows`) into a core-registered transform that emits
-   groups, so a plugin can replace bb's folding instead of only refolding
-   its output.
-2. **Messages in groups.** Groups may not contain messages, because the
-   latest-message actions, the streaming message and search walk only
-   turns. Decide whether to teach those walkers about groups instead.
-3. **Cost on the send path.** The transform reruns on every streamed token
-   (the list array changes). On the largest real threads (563–1063 rows) a
-   fold-everything transform cost p50 0.03–0.08 ms and p95 ≤ 0.18 ms per
-   token, below bb's own row build. Decide whether to run it per settled
-   list plus the live tail only.
-4. **Descriptor fields.** Decide which row facts are public (today id,
-   turnId, kind, workKind, toolName, status, text, startedAt) and whether a
-   transform may also relabel or reorder rows.
-5. **Mobile.** Mobile loads no plugin JS, so it draws the untransformed list.
+1. **One-row step rule.** A `step` group of a single work row draws that row
+   with a quiet header instead of folding (bb's rule for a step of one call).
+   Decide whether that belongs to the style or to bb's transform alone, which
+   would need a way to restyle a row.
+2. **Tidying inside groups.** bb drops a read or search that repeats the one
+   right before it inside every group, the transform's choice or not. Decide
+   whether a transform should be able to opt out or do it itself (it would
+   need to edit a command's intents).
+3. **Messages in groups.** Groups may not contain messages, because the
+   latest-message actions, the streaming message and search walk only turns.
+   Decide whether to teach those walkers about groups instead.
+4. **Turn rows.** "Worked for …" turn rows are built by the event projection
+   before any transform runs; a transform sees them as rows and their inside
+   as a `turn` list. Decide whether completed-turn grouping should become a
+   transform too.
+5. **Working line.** `endsInRollUpStep` mirrors bb's rollup rule on raw rows
+   to hide the separate working line. A plugin that replaces bb's folding
+   doesn't move it. Derive it from the transformed list instead.
+6. **Cost on the send path.** Every transform reruns on every streamed token
+   (the list array changes). Decide whether to run per settled list plus the
+   live tail only.
+7. **Descriptor fields.** Decide which row facts are public (today id,
+   turnId, kind, workKind, toolName, status, queued, text, intents,
+   startedAt), whether status lines need a subtype, and whether a transform
+   may relabel or reorder rows.
 
 ## `experimental_NewThreadComposer` (`@get-bb/plugin-sdk/app`)
 
