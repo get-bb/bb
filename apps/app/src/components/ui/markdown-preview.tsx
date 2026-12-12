@@ -1,5 +1,4 @@
 import { isWindowsHostPath } from "@bb/domain";
-import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
 import { isVideoAttachment } from "@/lib/video-attachments";
 import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
@@ -67,6 +66,7 @@ import { highlightMarkdownCode } from "./markdown-code-highlight.js";
 import "./markdown-code-highlight.css";
 import {
   buildLocalFileAnchorHref,
+  classifyMarkdownLink,
   markdownRemarkPlugins,
   prepareMarkdown,
   referenceForInlineCode,
@@ -532,7 +532,7 @@ function buildLocalAwareUrlTransform({
     if (
       key === "href" &&
       node.tagName === "a" &&
-      parseApplicationUrl(value) !== null
+      classifyMarkdownLink(value).applicationUrl
     )
       return value;
     return (fallbackUrlTransform ?? defaultUrlTransform)(value, key, node);

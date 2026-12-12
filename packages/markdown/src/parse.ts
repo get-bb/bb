@@ -7,12 +7,12 @@ import {
   PROMPT_MENTION_HAST_NAME,
   PROMPT_MENTION_INDEX_PROPERTY,
 } from "./prompt-mentions.js";
+import { labelReferences, type RemarkReferencesOptions } from "./references.js";
+import type { MarkdownReferenceLabel } from "./reference-types.js";
 import {
-  labelReferences,
-  type MarkdownReferenceLabel,
-  type RemarkReferencesOptions,
-} from "./references.js";
-import { markdownRemarkPlugins } from "./remark-plugins.js";
+  markdownRemarkPlugins,
+  type MarkdownRemarkPluginOptions,
+} from "./remark-plugins.js";
 
 export interface MarkdownParseOptions {
   breaks?: boolean;
@@ -48,21 +48,41 @@ export function prepareMarkdownForParse(
   });
 }
 
+function createMarkdownProcessor(options: MarkdownRemarkPluginOptions) {
+  return unified()
+    .use(remarkParse)
+    .use(markdownRemarkPlugins(options))
+    .freeze();
+}
+
+const markdownProcessors = new Map<
+  string,
+  ReturnType<typeof createMarkdownProcessor>
+>();
+
+function markdownProcessor(options: ResolvedMarkdownParseOptions) {
+  const pluginOptions: MarkdownRemarkPluginOptions = {
+    breaks: options.breaks,
+    directives: options.directives,
+    headingIds: options.headingIds,
+    promptMentions: options.promptMentions !== null,
+    threadMentions: options.threadMentions,
+  };
+  const key = Object.values(pluginOptions).join();
+  const cached = markdownProcessors.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const processor = createMarkdownProcessor(pluginOptions);
+  markdownProcessors.set(key, processor);
+  return processor;
+}
+
 export function parsePreparedMarkdown(
   prepared: PreparedMarkdown,
   options: ResolvedMarkdownParseOptions,
 ): Root {
-  const processor = unified()
-    .use(remarkParse)
-    .use(
-      markdownRemarkPlugins({
-        breaks: options.breaks,
-        directives: options.directives,
-        headingIds: options.headingIds,
-        promptMentions: options.promptMentions !== null,
-        threadMentions: options.threadMentions,
-      }),
-    );
+  const processor = markdownProcessor(options);
   const tree = processor.parse(prepared.body);
   processor.runSync(tree, prepared.body);
   return tree;

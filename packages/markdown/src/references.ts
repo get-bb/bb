@@ -1,18 +1,19 @@
+import { splitRawThreadIdsInText } from "./raw-thread-ids.js";
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import type { Nodes, Parent, PhrasingContent, Root, Text } from "mdast";
 import type {} from "mdast-util-to-hast";
 import {
   parseWrittenLocalFilePath,
-  type MarkdownLineRange,
+  type MarkdownLocalFilePath,
 } from "./local-file-link.js";
-import {
-  INLINE_MENTION_PATTERN,
-  PROSE_MENTION_PATTERN,
-  parseMentionMatch,
-  parseProseMentionMatch,
-  splitRawThreadIdsInText,
-  type ParsedMention,
-} from "./mentions.js";
+import { referenceForMention } from "./mention-references.js";
+import { INLINE_MENTION_PATTERN } from "./inline-mentions.js";
+import { parseMentionMatch } from "./mentions.js";
+import type {
+  MarkdownReference,
+  MarkdownReferenceLabel,
+  MarkdownReferenceSyntax,
+} from "./reference-types.js";
 import {
   PROMPT_MENTION_HAST_NAME,
   PROMPT_MENTION_INDEX_PROPERTY,
@@ -25,63 +26,11 @@ import {
   THREAD_MENTION_HAST_NAME,
 } from "./thread-mentions.js";
 
-export type MarkdownReference =
-  | { kind: "url"; url: string }
-  | { kind: "file"; path: string; lineRange: MarkdownLineRange | null }
-  | { kind: "thread"; threadId: string; messageSeq: number | null }
-  | { kind: "project"; projectId: string };
-
-export type MarkdownReferenceSyntax =
-  | "code"
-  | "image"
-  | "link"
-  | "text"
-  | "url";
-
-export interface MarkdownReferenceLabel {
-  end: number;
-  inQuote: boolean;
-  label: string;
-  reference: MarkdownReference;
-  start: number;
-  syntax: MarkdownReferenceSyntax;
-}
-
 const SAFE_URL_PROTOCOL_PATTERN = /^(?:https?|ircs?|mailto|xmpp):/iu;
 const URI_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 const INLINE_CODE_PATH_PREFIX_PATTERN =
   /^(?:[/\\]|\.{1,2}[/\\]|[a-zA-Z]:[/\\]|file:\/\/)/u;
 const FILE_EXTENSION_PATTERN = /\.[\p{L}\p{N}_-]+$/u;
-
-function referenceForMention(mention: ParsedMention): MarkdownReference {
-  return mention.kind === "project"
-    ? { kind: "project", projectId: mention.projectId }
-    : {
-        kind: "thread",
-        threadId: mention.threadId,
-        messageSeq:
-          mention.messageSeq === null ? null : Number(mention.messageSeq),
-      };
-}
-
-export function referencesInText(text: string): MarkdownReferenceLabel[] {
-  const labels: MarkdownReferenceLabel[] = [];
-  for (const match of text.matchAll(PROSE_MENTION_PATTERN)) {
-    const mention = parseProseMentionMatch(match, text, undefined);
-    if (mention === null) {
-      continue;
-    }
-    labels.push({
-      reference: referenceForMention(mention),
-      syntax: "text",
-      label: match[0],
-      start: match.index,
-      end: match.index + match[0].length,
-      inQuote: false,
-    });
-  }
-  return labels;
-}
 
 export function referenceForInlineCode(code: string): MarkdownReference | null {
   const mentionMatch = INLINE_MENTION_PATTERN.exec(code);
@@ -104,18 +53,31 @@ export function referenceForInlineCode(code: string): MarkdownReference | null {
     : null;
 }
 
+export interface MarkdownLinkClassification {
+  applicationUrl: boolean;
+  file: MarkdownLocalFilePath | null;
+}
+
+export function classifyMarkdownLink(href: string): MarkdownLinkClassification {
+  return {
+    applicationUrl: parseApplicationUrl(href) !== null,
+    file: parseWrittenLocalFilePath(href),
+  };
+}
+
 export function referenceForLink(href: string): MarkdownReference | null {
   if (href.length === 0 || href.startsWith("#")) {
     return null;
   }
-  if (SAFE_URL_PROTOCOL_PATTERN.test(href) || parseApplicationUrl(href)) {
-    return { kind: "url", url: href };
-  }
-  const file = parseWrittenLocalFilePath(href);
+  const { applicationUrl, file } = classifyMarkdownLink(href);
   if (file !== null) {
     return { kind: "file", path: file.path, lineRange: file.lineRange };
   }
-  return URI_SCHEME_PATTERN.test(href) ? null : { kind: "url", url: href };
+  return applicationUrl ||
+    SAFE_URL_PROTOCOL_PATTERN.test(href) ||
+    !URI_SCHEME_PATTERN.test(href)
+    ? { kind: "url", url: href }
+    : null;
 }
 
 function referenceForPromptMention(

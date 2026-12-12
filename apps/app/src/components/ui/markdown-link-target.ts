@@ -1,5 +1,5 @@
-import { parseApplicationUrl } from "@bb/domain/application-url";
 import {
+  classifyMarkdownLink,
   parseLocalFileHref,
   resolveRelativeLocalFileHref,
   type MarkdownAbsoluteLocalFileLinkRouting,
@@ -49,6 +49,9 @@ export function resolveMarkdownLocalFileTarget(
   absolute: MarkdownAbsoluteLocalFileLinkRouting,
   relative: MarkdownRelativeLocalFileLinkRouting | undefined,
 ): ResolvedMarkdownLocalFileTarget | null {
+  if (classifyMarkdownLink(value).file === null) {
+    return null;
+  }
   const absoluteLink =
     parseLocalFileHref({ absoluteLinks: absolute, href: value }) ??
     (absolute.kind === "trusted-host" && relative !== undefined
@@ -113,8 +116,9 @@ export function resolveMarkdownLinkTarget({
   ) {
     return { kind: "app-route" };
   }
+  const link = classifyMarkdownLink(href);
   const localFile =
-    localFileRouting === undefined
+    link.file === null || localFileRouting === undefined
       ? null
       : resolveMarkdownLocalFileTarget(
           href,
@@ -124,7 +128,7 @@ export function resolveMarkdownLinkTarget({
   if (localFile !== null) {
     return { kind: "local-file", link: localFile.link };
   }
-  if (parseApplicationUrl(href) !== null) {
+  if (link.applicationUrl) {
     return { kind: "application-url", href };
   }
   return { kind: "url", href };

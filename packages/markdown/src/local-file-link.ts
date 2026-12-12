@@ -491,12 +491,13 @@ export function parseWrittenLocalFilePath(
   if (isAbsoluteLocalFilePathStart(href)) {
     return parseAbsoluteLocalFileHref(href, false);
   }
-  const parsed = parseLineSuffix(safeDecodeURIComponent(href));
+  const decoded = safeDecodeURIComponent(href);
+  const parsed = parseLineSuffix(decoded);
   if (
+    decoded.trim() !== decoded ||
     parsed === null ||
     parsed.path.length === 0 ||
     parsed.path.startsWith("/") ||
-    parsed.path.endsWith("/") ||
     HOME_RELATIVE_PATH_PATTERN.test(parsed.path) ||
     URI_SCHEME_PATTERN.test(parsed.path) ||
     /[\n\r?#]/u.test(parsed.path) ||

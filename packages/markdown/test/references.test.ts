@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PromptTextMention } from "@bb/domain";
 import {
+  classifyMarkdownLink,
   findReferences,
   markdownParagraphs,
   parseMarkdown,
@@ -382,6 +383,31 @@ describe("referenceForInlineCode", () => {
   });
 });
 
+describe("classifyMarkdownLink", () => {
+  it.each([
+    ["https://example.com", { applicationUrl: false, file: null }],
+    ["zoommtg://zoom.us/join", { applicationUrl: true, file: null }],
+    [
+      "cursor://file/tmp/a.ts:3",
+      {
+        applicationUrl: false,
+        file: {
+          path: "/tmp/a.ts",
+          lineRange: { startLineNumber: 3, endLineNumber: 3 },
+        },
+      },
+    ],
+    [
+      "src/",
+      { applicationUrl: false, file: { path: "src/", lineRange: null } },
+    ],
+    ["~/a.ts", { applicationUrl: false, file: null }],
+    ["/a.ts?x=1", { applicationUrl: false, file: null }],
+  ])("classifies %s as a file and/or an application URL", (href, expected) => {
+    expect(classifyMarkdownLink(href)).toEqual(expected);
+  });
+});
+
 describe("referenceForLink", () => {
   it.each([
     ["https://example.com", { kind: "url", url: "https://example.com" }],
@@ -399,6 +425,12 @@ describe("referenceForLink", () => {
       { kind: "file", path: "/tmp/a.ts", lineRange: null },
     ],
     ["docs/guide.md", { kind: "file", path: "docs/guide.md", lineRange: null }],
+    ["./src/", { kind: "file", path: "./src/", lineRange: null }],
+    [
+      "cursor://file/tmp/a.ts",
+      { kind: "file", path: "/tmp/a.ts", lineRange: null },
+    ],
+    ["%20a.ts", { kind: "url", url: "%20a.ts" }],
     ["?tab=1", { kind: "url", url: "?tab=1" }],
     ["zoommtg://zoom.us/join", { kind: "url", url: "zoommtg://zoom.us/join" }],
   ])("classifies %s", (href, reference) => {
