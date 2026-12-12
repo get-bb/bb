@@ -187,6 +187,7 @@ export function GitDiffTabContent({
         </div>
       ) : null}
       <DiffFilesPanel
+        key={diffIdentity}
         environmentId={environmentId}
         target={target}
         diffIdentity={diffIdentity}
