@@ -313,6 +313,41 @@ function installationVerificationPassed(
   return false;
 }
 
+function expectedInstallationResult(
+  verification: ProviderInstallationVerification,
+): string {
+  switch (verification.kind) {
+    case "installed":
+      return "an installed CLI";
+    case "version_at_least":
+      return `version ${verification.version} or newer`;
+    case "version_changed":
+      return `a version other than ${verification.previousVersion}`;
+  }
+}
+
+function installationVerificationFailureMessage(args: {
+  providerId: string;
+  action: "install" | "update";
+  verification: ProviderInstallationVerification;
+  status: ProviderInstallationStatus;
+}): string {
+  const { status } = args;
+  const executable = status.executablePath ?? status.executableName;
+  const found = !status.installed
+    ? `no ${status.executableName} executable was found`
+    : status.currentVersion === null
+      ? `${executable} did not report a version`
+      : `${executable} reports ${status.currentVersion}`;
+  const shadowed =
+    status.installSource === "external" &&
+    status.npmGlobalPackageVersion !== null &&
+    status.npmGlobalPackageVersion !== status.currentVersion
+      ? ` npm's global ${status.npmPackageName ?? args.providerId} is ${status.npmGlobalPackageVersion}, so a different installation earlier on PATH is still in use.`
+      : "";
+  return `${args.providerId} ${args.action} exited successfully, but the provider could not verify the installed result: expected ${expectedInstallationResult(args.verification)}, but ${found}.${shadowed}`;
+}
+
 async function runProviderInstallationOnHost(
   command: CommandOf<"provider.installation.run">,
   options: CommandDispatchOptions,
@@ -362,7 +397,12 @@ async function runProviderInstallationOnHost(
           events = failProviderInstallationVerification({
             providerId: command.providerId,
             events,
-            message: `${command.providerId} ${command.action} exited successfully, but the provider could not verify the installed result.`,
+            message: installationVerificationFailureMessage({
+              providerId: command.providerId,
+              action: command.action,
+              verification: run.verification,
+              status,
+            }),
           });
         }
       } catch {
