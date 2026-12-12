@@ -42,6 +42,7 @@ import {
 import {
   AGENT_MESSAGE_PRESENTATION,
   PLAN_PRESENTATION,
+  SLEEP_PRESENTATION,
   backgroundCommandDescription,
   backgroundCommandPresentation,
   collabAgentPresentation,
@@ -1231,6 +1232,18 @@ function translateCodexItemShape(
           }
         : { kind: "unhandled" };
     }
+    case "sleep":
+      return {
+        kind: "translated",
+        shape: {
+          type: "tool",
+          tool: "clock.sleep",
+          args: { duration_ms: parsedItem.durationMs },
+        },
+        presentation: SLEEP_PRESENTATION,
+        status: "completed",
+        approvalDenied: false,
+      };
     case "imageView":
       return {
         kind: "translated",

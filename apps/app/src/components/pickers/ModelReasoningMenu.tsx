@@ -270,13 +270,14 @@ export function ModelReasoningMenu({
                   if (option) onReasoningSelect(option.value);
                 }}
                 disabled={selectionBlocked}
-                className="flex gap-1"
+                className="flex flex-wrap gap-1"
               >
                 {reasoningOptions.map((option) => (
                   <ToggleGroupItem
                     key={option.value}
                     value={option.value}
                     aria-label={option.label}
+                    aria-description={option.description}
                     className={cn(
                       "h-6 min-w-0 flex-auto shrink-0 whitespace-nowrap rounded-sm px-1 text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground data-[state=on]:bg-state-active data-[state=on]:text-foreground data-[state=on]:hover:bg-state-active",
                       "max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm",

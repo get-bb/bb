@@ -466,6 +466,13 @@ export const codexHandledThreadItemSchema = z.discriminatedUnion("type", [
     .passthrough(),
   z
     .object({
+      type: z.literal("sleep"),
+      id: z.string(),
+      durationMs: z.number().int().nonnegative(),
+    })
+    .passthrough(),
+  z
+    .object({
       type: z.literal("imageView"),
       id: z.string(),
       path: z.string(),

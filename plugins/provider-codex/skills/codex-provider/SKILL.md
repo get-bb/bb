@@ -79,6 +79,13 @@ Unlisted model IDs are accepted by this provider; acceptance does not establish
 account access. Inspect models on the actual execution host with
 `bb provider models codex` using the machine or environment selector.
 
+Choose **Persistent** under Reasoning on models that list `persistent` in
+`bb provider models codex`. For long-running tasks, use `--reasoning-level persistent`
+with `bb thread spawn` or `bb thread update` (SDK: `reasoningLevel: "persistent"`).
+Codex can sleep during an active turn. Steer the turn to wake it early or
+stop it to end the turn. Choose another reasoning level for subsequent turns.
+Persistent is a reasoning setting, not a `/goal` command.
+
 Service tiers are `default`, `fast`, and `ultrafast`. Codex reports the tiers
 each model accepts for the signed-in account, so the model picker and
 `bb provider models codex` (Service tiers column, `supportedServiceTiers` in
