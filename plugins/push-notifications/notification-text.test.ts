@@ -6,6 +6,12 @@ const TITLES = new Map([
   ["thr_23456789ab", "Ship the release"],
 ]);
 
+function longBlock(prefix: string, lines: number): string[] {
+  return Array.from({ length: lines }, (_, index) =>
+    index % 5 === 4 ? "" : `${prefix}line ${index} of a long block`,
+  );
+}
+
 function preview(lines: readonly string[]): Promise<string> {
   return notificationPreviewText(lines.join("\n"), async (threadId) =>
     Promise.resolve(TITLES.get(threadId) ?? null),
@@ -66,5 +72,52 @@ describe("notificationPreviewText", () => {
     await expect(
       preview(["| Step | After |", "|---|---|", "| Template | Set |", "Done."]),
     ).resolves.toBe("");
+  });
+
+  it("resolves a reference link whose definition comes after a long message", async () => {
+    await expect(
+      preview([
+        "See [the fix][fix] and [docs].",
+        "",
+        ...longBlock("", 60),
+        "",
+        "[fix]: https://x.test",
+        "[docs]: https://d.test",
+      ]),
+    ).resolves.toBe("See the fix and docs.");
+  });
+
+  it("skips front matter longer than the first parse", async () => {
+    await expect(
+      preview(["---", ...longBlock("key: ", 60), "---", "", "Body."]),
+    ).resolves.toBe("Body.");
+  });
+
+  it("finds the paragraph after long code, math and tables", async () => {
+    await expect(
+      preview(["```ts", ...longBlock("const ", 60), "```", "", "After code."]),
+    ).resolves.toBe("After code.");
+    await expect(
+      preview(["$$", ...longBlock("x + ", 60), "$$", "", "After math."]),
+    ).resolves.toBe("After math.");
+    await expect(
+      preview([
+        "| A | B |",
+        "|---|---|",
+        ...Array.from({ length: 60 }, (_, index) => `| ${index} | row |`),
+        "",
+        "After the table.",
+      ]),
+    ).resolves.toBe("After the table.");
+  });
+
+  it("keeps looking past long JSON for a list item paragraph", async () => {
+    await expect(
+      preview([
+        ...Array.from({ length: 40 }, (_, index) => `{ "step": ${index} }\n`),
+        "- Real text",
+        "  continued",
+      ]),
+    ).resolves.toBe("Real text continued");
   });
 });
