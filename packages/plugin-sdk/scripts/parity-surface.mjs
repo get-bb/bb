@@ -6,10 +6,12 @@ import { readPublicEntries } from "./api-index.mjs";
 const hidden = /^(internal_DO_NOT_USE_|InternalDoNotUse|__@)/u;
 const packageName = "@get-bb/plugin-sdk";
 const probe = `
-import type {Context, AppContext, HostContext, HostCall, definePlugin, paths, slots} from "@get-bb/plugin-sdk/next";
+import type {Context, AppContext, HostContext, HostCall, definePlugin, defineAppPlugin, paths} from "@get-bb/plugin-sdk/next";
 type Injection = NonNullable<Parameters<typeof definePlugin>[0]["inject"]>[string];
-type Server = Context<{[K in Exclude<Extract<Injection, \`@bb/\${string}\`>, "@bb/legacy"> as K extends \`@bb/\${infer T}\` ? T : never]: K}>;
-type App = AppContext<{}, {slots:typeof slots}>;
+type AppInjection = NonNullable<Parameters<typeof defineAppPlugin>[0]["inject"]>[string];
+type Core<I> = {[K in Exclude<Extract<I, \`@bb/\${string}\`>, "@bb/legacy"> as K extends \`@bb/\${infer T}\` ? T : never]: K};
+type Server = Context<Core<Injection>>;
+type App = AppContext<{}, Core<AppInjection>>;
 type Worker = HostContext<{paths:typeof paths}>;
 type Call = HostCall;
 `;
@@ -165,7 +167,10 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
   function visit(type, prefix, preview, stack = new Set()) {
     if (stack.has(type)) return;
     stack.add(type);
-    const fields = prefix === "ctx" ? type.getProperties() : members(type);
+    const fields =
+      prefix === "ctx" || prefix === "appCtx"
+        ? type.getProperties()
+        : members(type);
     for (const child of fields) {
       if (adoption && stack.size === 1) {
         for (const d of declarations(child)) runtimeOrigins.set(d, preview);
@@ -174,6 +179,13 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       const name = prefix + "." + child.name;
       const callable = field.getCallSignatures().length > 0;
       if (callable) record("method", name, child, preview);
+      if (
+        preview &&
+        (name === "ctx.threads.byId" || name === "appCtx.threads.byId")
+      ) {
+        for (const signature of field.getCallSignatures())
+          visit(signature.getReturnType(), name + "()", true, stack);
+      }
       if (members(field).length && !stack.has(field))
         visit(field, name, preview, stack);
       else if (!callable) record("property", name, child, preview);
