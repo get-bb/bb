@@ -224,7 +224,7 @@ describe("buildTimelineViewRows", () => {
   });
 
   it("groups and counts delegations with tool arguments as tools", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       toolRow(),
       { ...delegationRow(), toolArgs: { query: "timeline" } },
       delegationRow({ id: "agent", callId: "agent-call" }),

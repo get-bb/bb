@@ -702,11 +702,18 @@ function isPendingUserRow(row: TimelineRow): boolean {
   );
 }
 
-export function endsInRollUpStep(rows: readonly TimelineRow[]): boolean {
-  let end = rows.length;
-  while (end > 0 && isPendingUserRow(rows[end - 1]!)) {
-    end -= 1;
+function countTrailingPendingUserRows(rows: readonly TimelineRow[]): number {
+  let count = 0;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (row === undefined || !isPendingUserRow(row)) break;
+    count += 1;
   }
+  return count;
+}
+
+export function endsInRollUpStep(rows: readonly TimelineRow[]): boolean {
+  const end = rows.length - countTrailingPendingUserRows(rows);
   for (let i = end - 1; i >= 0; i -= 1) {
     const row = rows[i];
     if (row === undefined || !isSummarizableActivity(row)) return false;
