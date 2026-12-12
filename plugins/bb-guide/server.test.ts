@@ -4,7 +4,9 @@ import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
 } from "@get-bb/plugin-sdk/testing";
-import plugin from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
+const plugin = testFactory(entry);
 
 const bundledSkills = readdirSync(new URL("./skills", import.meta.url), {
   withFileTypes: true,
@@ -13,7 +15,7 @@ const bundledSkills = readdirSync(new URL("./skills", import.meta.url), {
   .map((entry) => entry.name);
 
 it("keeps the introduction and skill switches independent across reloads", async () => {
-  const { bb, harness } = createFakePluginHost({
+  let { bb, harness } = createFakePluginHost({
     pluginId: "bb-guide",
     agentSkillIds: bundledSkills,
   });
@@ -44,7 +46,7 @@ it("keeps the introduction and skill switches independent across reloads", async
     ]);
     await harness.behavior.setSettings({ skills: false });
     expect(await skills()).toEqual([]);
-    await harness.lifecycle.reload(plugin);
+    ({ harness } = await harness.lifecycle.reload(plugin));
     expect(instructions()).toBeNull();
     expect(await skills()).toEqual([]);
     await harness.behavior.setSettings({ introduction: true, skills: true });

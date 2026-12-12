@@ -48,6 +48,10 @@ Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). 
 
 Use ctx.projects.list({ includePersonal: true }) and ctx.projects.byId(id) for project operations. Branches require a hostId; choose at most one hostId or environmentId for routed file reads. In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project. Verify caller scope, ownership, cancellation and app cache release.
 
+## Agent configuration (SDK 0.6.282)
+
+Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
+
 ## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
 
 The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`

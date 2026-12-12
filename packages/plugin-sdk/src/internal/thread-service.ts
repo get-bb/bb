@@ -1,4 +1,9 @@
-import type { PluginBbSdk, PluginThreadEventHandler } from "@get-bb/plugin-sdk";
+import { agentService } from "./agents.js";
+import type {
+  BbPluginApi,
+  PluginBbSdk,
+  PluginThreadEventHandler,
+} from "@get-bb/plugin-sdk";
 import type {
   CreatedThread,
   Thread,
@@ -10,7 +15,13 @@ import {
   environmentResources,
   hostResources,
 } from "./resources.js";
-import { threads, projects, environments, hosts } from "../injection.js";
+import {
+  agents,
+  threads,
+  projects,
+  environments,
+  hosts,
+} from "../injection.js";
 import { scoped } from "../service.js";
 
 type Api = PluginBbSdk["threads"];
@@ -94,7 +105,11 @@ function follow(
   };
 }
 
-export function createProducts(sdk: () => PluginBbSdk, handlers: Handlers) {
+export function createProducts(
+  sdk: () => PluginBbSdk,
+  handlers: Handlers,
+  registrars: Pick<BbPluginApi, "agents">,
+) {
   const resolve = () => sdk().threads;
   function scope(lifetime: AbortSignal): Threads {
     function api() {
@@ -432,6 +447,7 @@ export function createProducts(sdk: () => PluginBbSdk, handlers: Handlers) {
   return {
     bind(signal: AbortSignal) {
       return {
+        [agents]: agentService(registrars.agents, signal),
         [threads]: scope(signal),
         [environments]: environmentResources(sdk, signal),
         [projects]: projectResources(sdk, signal),

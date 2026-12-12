@@ -1,3 +1,5 @@
+import type { Agents } from "./agents.js";
+export type { Agents, AgentSession, AgentConfiguration } from "./agents.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -31,6 +33,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  agents,
   projects,
   environments,
   hosts,
@@ -54,6 +57,7 @@ export {
   hosts,
   environments,
   projects,
+  agents,
   slots,
   paths,
 } from "./injection.js";
@@ -179,6 +183,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [agents]: Agents;
   readonly [projects]: Projects;
   readonly [environments]: Environments;
   readonly [hosts]: Hosts;
@@ -372,7 +377,7 @@ export function testFactory(
       get: (key) => provided.get(key) ?? services[key as ServiceKey],
       publish(key, methods, { contract, handlers, options }) {
         if (key.split(":")[0] !== bb.pluginId)
-          throw new Error("Cannot provide another plugin's service: " + key);
+          throw new Error("Service of another plugin: " + key);
         check(key);
         const local = Object.fromEntries(
           Object.entries(methods).map(([name, fn]) => [
