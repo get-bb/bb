@@ -216,7 +216,7 @@ export function createEchoModels(): EchoModels {
   const contextWindow = seam?.contextWindow ?? ECHO_CONTEXT_WINDOW;
   const faux = fauxProvider({
     provider: ECHO_PROVIDER,
-    tokensPerSecond: ECHO_TOKENS_PER_SECOND,
+    tokensPerSecond: seam?.tokensPerSecond ?? ECHO_TOKENS_PER_SECOND,
     models: [
       {
         id: ECHO_MODEL_ID,

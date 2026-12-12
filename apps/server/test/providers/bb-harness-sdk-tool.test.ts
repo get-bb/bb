@@ -3,10 +3,12 @@ import { hosts } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import {
   completedItems,
+  FAST_ECHO,
   installBbHarness,
   scriptLine,
   BB_HARNESS_PLUGIN_ID,
   BB_HARNESS_PROVIDER_ID,
+  setSeam,
   setToolMode,
   toolItems,
   toolLine,
@@ -33,10 +35,12 @@ describe("the bb SDK from a script of bb harness", () => {
   beforeEach(async () => {
     harness = await startTestServer({ seedFirstPartyProviders: false });
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
+    setSeam(FAST_ECHO);
     await installBbHarness(harness);
   }, 60_000);
 
   afterEach(async () => {
+    setSeam({});
     expect(harness.db.select().from(hosts).all()).toEqual([]);
     await harness.close();
   });

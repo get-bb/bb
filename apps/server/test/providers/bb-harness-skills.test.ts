@@ -7,12 +7,14 @@ import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import {
   completedItems,
   connectMachine,
+  FAST_ECHO,
   installBbHarness,
   loadHostHandlers,
   scriptLine,
   BB_HARNESS_PLUGIN_ID,
   BB_HARNESS_PLUGIN_ROOT,
   BB_HARNESS_PROVIDER_ID,
+  setSeam,
   setToolMode,
   toolItems,
   toolLine,
@@ -59,6 +61,7 @@ describe("skills for bb harness", () => {
     directory = await mkdtemp(join(tmpdir(), "bb-agent-skills-"));
     harness = await startTestServer({ seedFirstPartyProviders: false });
     harness.pluginService.bindSdk({ baseUrl: harness.baseUrl });
+    setSeam(FAST_ECHO);
     await installBbHarness(harness);
     userSkill = join(harness.config.dataDir, "skills", "release-notes");
     await mkdir(join(userSkill, "references"), { recursive: true });
@@ -73,6 +76,7 @@ describe("skills for bb harness", () => {
   }, 60_000);
 
   afterEach(async () => {
+    setSeam({});
     for (const machine of machines) {
       machine.stop();
     }

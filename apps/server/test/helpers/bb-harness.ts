@@ -132,11 +132,14 @@ export interface TestSeam {
   idleAfterMs?: number;
   keepRecentTokens?: number;
   echo?: {
+    tokensPerSecond?: number;
     contextWindow?: number;
     longCacheSeconds?: number;
     answer?: (asked: EchoAsked) => EchoReply | undefined;
   };
 }
+
+export const FAST_ECHO = { echo: { tokensPerSecond: 4_000 } };
 
 export function setSeam(seam: TestSeam): void {
   (globalThis as Record<string, unknown>).__bbHarnessTestSeam = seam;
