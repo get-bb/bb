@@ -23,6 +23,13 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (
+    imports.some(
+      ({ entry, nextHelpers }) =>
+        entry === "app" && nextHelpers?.includes("system"),
+    )
+  )
+    return "0.6.300";
   if (next.includes("system")) return "0.6.299";
   if (next.includes("fileOpener")) return "0.6.298";
   if (

@@ -35,6 +35,7 @@ it("injects read-only app products only under declared names", async () => {
     apply(ctx) {
       expect(ctx).not.toHaveProperty("hosts");
       expect(ctx).not.toHaveProperty("legacy");
+      expect(ctx.machines.observe().getSnapshot().data).toEqual([]);
       const host = ctx.machines.byId("h");
       expectTypeOf(host).not.toHaveProperty("suspend");
       expect(host.observe().getSnapshot().status).toBe("notFound");
@@ -42,6 +43,10 @@ it("injects read-only app products only under declared names", async () => {
   });
   await loadPluginApp(entry, {
     hosts: {
+      observe: () => ({
+        getSnapshot: () => ({ status: "ready", data: [] }),
+        subscribe: () => () => {},
+      }),
       byId(id) {
         return {
           id,

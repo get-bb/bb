@@ -488,6 +488,8 @@ SDK 0.6.298+: Register fileOpener from /next/app with ctx.slots.register(fileOpe
 
 SDK 0.6.299+: Inject system from /next on the server. Read config(), version({ force: true }) or attention() with an optional signal. The primaryHostId in config may be null. Select the host explicitly before using files.onHost(id).
 
+SDK 0.6.300+: Inject system and hosts from /next in an app. useObserve(ctx.system.observe()) reads the current config; useObserve(ctx.hosts.observe()) reads the host directory. Both use the existing app cache and release subscriptions on teardown.
+
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
 Each attempt or cron invocation gets a fresh run.signal, run.effect and

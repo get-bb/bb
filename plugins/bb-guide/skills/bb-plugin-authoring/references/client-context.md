@@ -269,3 +269,9 @@ Active observers share core session updates. A foreground metadata refresh every
 Register fileOpener from /next/app with ctx.slots.register(fileOpener, { id, title, extensions, filenames, component }). The component receives path, source with optional hostId, lineRange and Original. Inject navigate to openFilePreview, openFileExternally or openTerminal({ terminalId }) in the owning surface.
 
 Use target.ref on workspace previews for a revision. Render Original to delegate to the built-in viewer. The identity of lineRange changes on repeated navigation. Opening a terminal reveals an existing compatible session; it never creates one. Require SDK 0.6.298 for these navigation methods even when using only the earlier navigate token.
+
+## Observable system configuration (SDK 0.6.300)
+
+Inject system and hosts from /next in an app. useObserve(ctx.system.observe()) reads the current config; useObserve(ctx.hosts.observe()) reads the host directory. Both use the existing app cache and release subscriptions on teardown.
+
+Read primaryHostId explicitly and handle a missing, offline or unknown host before opening a file. Import useObserve from /next/react. Require SDK 0.6.300 for the new hosts.observe method.

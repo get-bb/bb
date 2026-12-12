@@ -6,7 +6,7 @@
   "description": "Browse agent skills from skills.sh and manage the skills available to your agents in bb.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.298"
+    "bbPluginSdk": ">=0.6.300"
   },
   "bb": {
     "name": "Skills",

@@ -2,6 +2,7 @@
 
 import { type ReactNode } from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render as renderDom,
@@ -26,6 +27,7 @@ import {
   type RegistrySkill,
 } from "./skills-registry";
 import { SkillsOverview } from "./SkillsCollection";
+import { SkillFile } from "./skill-file";
 import { SkillsLibrary } from "./SkillsLibrary";
 const sdk = createBrowserBbSdk({
   baseUrl: "http://localhost",
@@ -70,6 +72,8 @@ function renderLibrary(subPath: string) {
           }),
       },
       navigation: navigate,
+      system: { observe: () => store },
+      hosts: { observe: () => store },
       providers: { observe: () => store },
     }),
   });
@@ -85,6 +89,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("reacts to primary host changes without opening a different host when the primary is offline", () => {
+  const hosts = {
+    status: "ready",
+    data: [
+      { id: "temp", status: "connected", type: "ephemeral" },
+      { id: "one", status: "connected" },
+      { id: "two", status: "offline" },
+    ],
+  };
+  let config = {
+    status: "ready",
+    data: { primaryHostId: null as string | null },
+  };
+  const listeners = new Set<() => void>();
+  const ctx = {
+    hosts: {
+      observe: () => ({ getSnapshot: () => hosts, subscribe: () => () => {} }),
+    },
+    system: {
+      observe: () => ({
+        getSnapshot: () => config,
+        subscribe(fn: () => void) {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      }),
+    },
+  };
+  vi.stubGlobal("__bbPluginRuntime", { useAppContext: () => ctx });
+  const view = renderDom(
+    <SkillFile path="/SKILL.md">
+      {(file) => <span>{file.hostId ?? "unavailable"}</span>}
+    </SkillFile>,
+  );
+  expect(view.container.textContent).toBe("one");
+  act(() => {
+    config = { status: "ready", data: { primaryHostId: "two" } };
+    for (const notify of listeners) notify();
+  });
+  expect(view.container.textContent).toBe("unavailable");
+  view.unmount();
+  expect(listeners.size).toBe(0);
+});
 function makeSkill(overrides: Partial<SkillSummary> = {}): SkillSummary {
   return {
     id: `skill_${"a".repeat(64)}`,

@@ -381,3 +381,40 @@ it("merges terminal metadata with core changes, ignores stale results and never 
   expect(view.getSnapshot().status).toBe("loading");
   queryClient.clear();
 });
+
+it("observes core system and host directory changes until disposal", async () => {
+  const { makeSystemConfig } = await import("@/test/fixtures/system-config");
+  const { systemConfigQueryKey } = await import("@/hooks/queries/query-keys");
+  const client = new QueryClient(),
+    scope = new AbortController();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const off = vi.spyOn(wsManager, "unsubscribe").mockImplementation(() => {});
+  const config = vi
+    .spyOn(sdk.system, "config")
+    .mockResolvedValue(makeSystemConfig({ primaryHostId: null }));
+  const resources = createAppResources(client, scope.signal),
+    state = resources["@bb/system"].observe();
+  const hosts = resources["@bb/hosts"].observe();
+  client.setQueryData(hostsQueryKey(false), [makeHost({ id: "h" })]);
+  expect(hosts.getSnapshot().data?.[0]?.id).toBe("h");
+  expect(config).not.toHaveBeenCalled();
+  const stop = state.subscribe(() => {}),
+    second = resources["@bb/system"].observe().subscribe(() => {});
+  await vi.waitFor(() =>
+    expect(state.getSnapshot().data?.primaryHostId).toBeNull(),
+  );
+  expect(config).toHaveBeenCalledOnce();
+  expect(watch).toHaveBeenCalledExactlyOnceWith({ kind: "system" });
+  stop();
+  expect(off).not.toHaveBeenCalled();
+  client.setQueryData(
+    systemConfigQueryKey(),
+    makeSystemConfig({ primaryHostId: "h" }),
+  );
+  expect(state.getSnapshot().data?.primaryHostId).toBe("h");
+  scope.abort();
+  second();
+  expect(state.getSnapshot().status).toBe("loading");
+  expect(off).toHaveBeenCalledExactlyOnceWith({ kind: "system" });
+  client.clear();
+});

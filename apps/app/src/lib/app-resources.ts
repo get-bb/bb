@@ -7,6 +7,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import type {
+  AppSystem,
   AppTerminals,
   AppSidebar,
   AppDialogs,
@@ -28,6 +29,7 @@ import {
   projectsQueryKey,
 } from "@/hooks/queries/query-keys";
 import {
+  systemConfigQueryOptions,
   systemProviderCatalogQueryOptions,
   selectProviderDirectory,
   liveSystemExecutionOptionsQueryOptions,
@@ -225,8 +227,21 @@ function providerResources(
   };
 }
 
+function directory<D extends object, K extends QueryKey>(
+  client: QueryClient,
+  signal: AbortSignal,
+  query: QueryObserverOptions<D, Error, D, D, K> & { queryKey: K },
+  target: RealtimeSubscriptionTarget,
+) {
+  const read = observations(client, signal, (data: D) => data);
+  return { observe: () => read("directory", query, target) };
+}
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
+  const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
   return {
+    "@bb/system": directory(client, signal, systemConfigQueryOptions(), {
+      kind: "system",
+    }) satisfies AppSystem,
     "@bb/terminals": terminalResources(client, signal),
     "@bb/sidebar": sidebarService(client, signal),
     "@bb/dialogs": dialogService(signal),
@@ -249,13 +264,16 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
       (environmentId) => ({ kind: "environment-detail", environmentId }),
       (env) => env,
     ) satisfies AppEnvironments,
-    "@bb/hosts": resources(
-      client,
-      signal,
-      () => ({ ...hostsQueryOptions(false), staleTime: 60_000 }),
-      () => ({ kind: "host-list" }),
-      (hosts, id) => hosts.find((host) => host.id === id),
-    ) satisfies AppHosts,
+    "@bb/hosts": {
+      ...directory(client, signal, hosts, { kind: "host-list" }),
+      ...resources(
+        client,
+        signal,
+        () => hosts,
+        () => ({ kind: "host-list" }),
+        (hosts, id) => hosts.find((host) => host.id === id),
+      ),
+    } satisfies AppHosts,
   };
 }
 

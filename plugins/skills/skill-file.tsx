@@ -1,11 +1,10 @@
 import type entry from "./app";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 const useEntry = createContextHook<typeof entry>();
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+
 import {
   experimental_useCanOpenFileExternally,
-  useSdk,
   type ExperimentalLiveFileTarget,
 } from "@get-bb/plugin-sdk/app";
 
@@ -45,16 +44,9 @@ export function SkillFile({
   path: string;
   children: (file: SkillFileAccess) => ReactNode;
 }) {
-  const sdk = useSdk();
-  const hosts = useQuery({
-    queryKey: ["hosts"],
-    queryFn: ({ signal }) => sdk.hosts.list({ signal, includeCreating: false }),
-    staleTime: 60_000,
-  });
-  const config = useQuery({
-    queryKey: ["systemConfig"],
-    queryFn: ({ signal }) => sdk.system.config({ signal }),
-  });
+  const ctx = useEntry();
+  const hosts = useObserve(ctx.hosts.observe());
+  const config = useObserve(ctx.system.observe());
   if (!config.data) return children(unavailable);
   const persistent = hosts.data?.filter((host) => host.type !== "ephemeral");
   const preferred = config.data.primaryHostId;
