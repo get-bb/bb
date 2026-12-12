@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import { WebSocketServer } from "ws";
 import { expect, it, vi } from "vitest";
 import { createDesktopBrowserBrokerClient } from "../src/desktop-browser-broker-client.js";
@@ -96,7 +97,7 @@ it.each([
       setHostId: vi.fn(),
       setServerOrigin: vi.fn(),
       listInstances: () => [],
-      subscribeInstances: () => () => undefined,
+      subscribeInstances: vi.fn(() => () => undefined),
       subscribe: () => () => undefined,
     } as unknown as DesktopBrowserBroker;
     const challenges: string[] = [];
@@ -116,6 +117,10 @@ it.each([
         });
       },
     );
+    const deadline = new AbortController();
+    const timeoutSpy = timeout
+      ? vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal)
+      : undefined;
     const client = createDesktopBrowserBrokerClient({
       broker,
       homeDir,
@@ -125,20 +130,23 @@ it.each([
     });
     try {
       if (!accepted) {
-        await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+        await vi.waitFor(() => {
+          expect(fetchImpl).toHaveBeenCalled();
+          if (timeout) expect(stalledSignals).toHaveLength(2);
+        });
         if (timeout) {
-          await vi.waitFor(
-            () => {
-              expect(stalledSignals.length).toBeGreaterThan(0);
-              expect(stalledSignals.every((signal) => signal.aborted)).toBe(
-                true,
-              );
-            },
-            { timeout: 7000 },
-          );
+          expect(timeoutSpy).toHaveBeenCalledExactlyOnceWith(6000);
+          expect(stalledSignals.every((signal) => !signal.aborted)).toBe(true);
+          deadline.abort(new DOMException("Proof timed out", "TimeoutError"));
+          for (const signal of stalledSignals) {
+            expect(signal.aborted).toBe(true);
+            expect(signal.reason).toBe(deadline.signal.reason);
+          }
+          await setImmediate();
         } else {
           await new Promise((resolve) => setTimeout(resolve, 50));
         }
+        expect(broker.subscribeInstances).not.toHaveBeenCalled();
         expect(messages).toEqual([]);
         expect(broker.setHostId).not.toHaveBeenCalledWith("host_m5");
         fetchImpl.mockImplementation(async (_input, init) => {
@@ -175,6 +183,7 @@ it.each([
         expect.objectContaining({ redirect: "error", credentials: "include" }),
       );
     } finally {
+      timeoutSpy?.mockRestore();
       client.stop();
       for (const socket of server.clients) socket.terminate();
       await new Promise<void>((resolve) => server.close(() => resolve()));
