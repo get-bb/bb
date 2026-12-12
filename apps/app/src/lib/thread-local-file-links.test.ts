@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { FilePreviewLineRange } from "@bb/client-core";
 import type { WorkspaceOpenTargetId } from "@bb/host-daemon-contract";
-import { resolveThreadLocalFileLink } from "./thread-local-file-links";
+import {
+  buildThreadFileReference,
+  resolveThreadLocalFileLink,
+  resolveThreadLocalFileReference,
+} from "./thread-local-file-links";
 
 const WORKSPACE = { environmentId: "env_one", rootPath: "/Users/me/project" };
 const STORAGE = {
@@ -175,5 +179,90 @@ describe("resolveThreadLocalFileLink", () => {
       kind: "preview",
       options: { target: { kind: "workspace", path: "review.diff" } },
     });
+  });
+});
+
+describe("resolveThreadLocalFileReference", () => {
+  const lineRange = { startLineNumber: 3, endLineNumber: 5 };
+  function reference(
+    path: string,
+    overrides: Partial<Parameters<typeof resolveThreadLocalFileLink>[0]> = {},
+  ) {
+    return resolveThreadLocalFileReference({
+      fileOpenTargetIds: ["cursor"],
+      hostId: "host_one",
+      threadStorage: STORAGE,
+      workspace: WORKSPACE,
+      ...overrides,
+      link: { lineRange, openTargetId: null, path },
+    });
+  }
+
+  it("names the machine a workspace, storage or host link opens on, with its absolute path", () => {
+    expect(reference("/Users/me/project/src/a.ts")).toEqual({
+      hostId: "host_one",
+      path: "/Users/me/project/src/a.ts",
+      lineRange,
+    });
+    expect(reference(`${STORAGE.rootPath}/notes.md`)).toEqual({
+      hostId: "host_one",
+      path: `${STORAGE.rootPath}/notes.md`,
+      lineRange,
+    });
+    expect(reference("/etc/hosts", { workspace: null })).toEqual({
+      hostId: "host_one",
+      path: "/etc/hosts",
+      lineRange,
+    });
+  });
+
+  it("names no machine for links that would not open a file", () => {
+    expect(
+      reference("/projects/proj_gyz9przugq/threads/thr_rq7r4uv8zg"),
+    ).toBeNull();
+    expect(reference("src/a.ts")).toBeNull();
+    expect(
+      reference("/etc/hosts", {
+        hostId: null,
+        threadStorage: null,
+        workspace: null,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("buildThreadFileReference", () => {
+  it("resolves a root-relative path to an absolute one on the machine", () => {
+    expect(
+      buildThreadFileReference({
+        hostId: "host_one",
+        path: "src/a.ts",
+        rootPath: "/Users/me/project",
+        lineRange: null,
+      }),
+    ).toEqual({
+      hostId: "host_one",
+      path: "/Users/me/project/src/a.ts",
+      lineRange: null,
+    });
+  });
+
+  it("names no file without a machine or an absolute path", () => {
+    expect(
+      buildThreadFileReference({
+        hostId: null,
+        path: "/etc/hosts",
+        rootPath: null,
+        lineRange: null,
+      }),
+    ).toBeNull();
+    expect(
+      buildThreadFileReference({
+        hostId: "host_one",
+        path: "src/a.ts",
+        rootPath: null,
+        lineRange: null,
+      }),
+    ).toBeNull();
   });
 });

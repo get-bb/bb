@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { Environment } from "@bb/domain";
 import { getFilePreviewLineRangeStart } from "@bb/client-core";
 import { appToast } from "@/components/ui/app-toast";
@@ -7,7 +7,10 @@ import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useThreadStorageLocation } from "@/hooks/queries/thread-panel-queries";
 import { useLiveFileOpenTargets } from "@/hooks/useLiveFileOpenTargets";
 import type { AppFilePreviewIntent } from "@/lib/app-navigation-host";
-import { resolveThreadLocalFileLink } from "@/lib/thread-local-file-links";
+import {
+  resolveThreadLocalFileLink,
+  resolveThreadLocalFileReference,
+} from "@/lib/thread-local-file-links";
 import type { ThreadSecondaryPanelFileOpenOptions } from "@/views/thread-detail/useThreadSecondaryPanelVisibility";
 
 type ResolveLocalFileLinkArgs = Parameters<
@@ -38,29 +41,43 @@ export function useLocalFileLinkOpener({
   const workspaceRootPath = workspace?.rootPath ?? null;
   const storageThreadId = threadStorage?.threadId ?? null;
   const storageRootPath = threadStorage?.rootPath ?? null;
+  const resolutionArgs = useMemo(
+    (): Omit<ResolveLocalFileLinkArgs, "link"> => ({
+      fileOpenTargetIds: fileOpenTargets.map((target) => target.id),
+      hostId,
+      threadStorage:
+        storageThreadId === null || storageRootPath === null
+          ? null
+          : { rootPath: storageRootPath, threadId: storageThreadId },
+      workspace:
+        workspaceEnvironmentId === null || workspaceRootPath === null
+          ? null
+          : {
+              environmentId: workspaceEnvironmentId,
+              rootPath: workspaceRootPath,
+              ...(workspaceRef === undefined
+                ? {}
+                : { experimental_ref: workspaceRef }),
+            },
+    }),
+    [
+      fileOpenTargets,
+      hostId,
+      storageRootPath,
+      storageThreadId,
+      workspaceEnvironmentId,
+      workspaceRef,
+      workspaceRootPath,
+    ],
+  );
   const openLink = useCallback(
     (
       link: ThreadTimelineLocalFileLink,
       options?: ThreadSecondaryPanelFileOpenOptions,
     ) => {
       const resolution = resolveThreadLocalFileLink({
-        fileOpenTargetIds: fileOpenTargets.map((target) => target.id),
-        hostId,
+        ...resolutionArgs,
         link,
-        threadStorage:
-          storageThreadId === null || storageRootPath === null
-            ? null
-            : { rootPath: storageRootPath, threadId: storageThreadId },
-        workspace:
-          workspaceEnvironmentId === null || workspaceRootPath === null
-            ? null
-            : {
-                environmentId: workspaceEnvironmentId,
-                rootPath: workspaceRootPath,
-                ...(workspaceRef === undefined
-                  ? {}
-                  : { experimental_ref: workspaceRef }),
-              },
       });
       switch (resolution.kind) {
         case "app-route":
@@ -85,19 +102,14 @@ export function useLocalFileLinkOpener({
           return true;
       }
     },
-    [
-      fileOpenTargets,
-      hostId,
-      openFilePreview,
-      openPathInFileTarget,
-      storageRootPath,
-      storageThreadId,
-      workspaceEnvironmentId,
-      workspaceRef,
-      workspaceRootPath,
-    ],
+    [openFilePreview, openPathInFileTarget, resolutionArgs],
   );
-  return { openLink, openTargets };
+  const resolveFileReference = useCallback(
+    (link: ThreadTimelineLocalFileLink) =>
+      resolveThreadLocalFileReference({ ...resolutionArgs, link }),
+    [resolutionArgs],
+  );
+  return { openLink, openTargets, resolveFileReference };
 }
 
 export function useThreadFileLinkOpener({

@@ -3,6 +3,7 @@ import {
   findWorktreeForPath,
   resolvePickedWorktree,
   resolveWorktreeFileLink,
+  resolveWorktreeFileReference,
   type ThreadWorktree,
 } from "./thread-worktrees";
 
@@ -107,5 +108,37 @@ describe("resolveWorktreeFileLink", () => {
   it("leaves relative paths and threads without worktrees to the thread's own opener", () => {
     expect(resolveWorktreeFileLink([one], link("src/a.ts"))).toBeNull();
     expect(resolveWorktreeFileLink([], link("/work/env_one/a.ts"))).toBeNull();
+  });
+});
+
+describe("resolveWorktreeFileReference", () => {
+  const one = worktree({ id: "env_one", hostId: "host_one" });
+  const two = worktree({ id: "env_two", hostId: "host_two" });
+  const lineRange = { startLineNumber: 4, endLineNumber: 6 };
+
+  it("puts a path inside a worktree on that worktree's machine", () => {
+    expect(
+      resolveWorktreeFileReference([one, two], link("/work/env_two/src/a.ts")),
+    ).toEqual({
+      hostId: "host_two",
+      path: "/work/env_two/src/a.ts",
+      lineRange,
+    });
+  });
+
+  it("puts a path outside every worktree on the one machine they share", () => {
+    expect(
+      resolveWorktreeFileReference(
+        [one, worktree({ id: "env_three" })],
+        link("/etc/hosts"),
+      ),
+    ).toEqual({ hostId: "host_one", path: "/etc/hosts", lineRange });
+  });
+
+  it("names no machine where opening the link would not pick one", () => {
+    expect(
+      resolveWorktreeFileReference([one, two], link("/etc/hosts")),
+    ).toBeNull();
+    expect(resolveWorktreeFileReference([one], link("src/a.ts"))).toBeNull();
   });
 });
