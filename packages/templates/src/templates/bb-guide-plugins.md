@@ -452,6 +452,8 @@ In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing li
 SDK 0.6.281+: inject projects. Use ctx.projects.list({ includePersonal: true }) and ctx.projects.byId(id) for project operations. Branches require a hostId; choose at most one hostId or environmentId for routed file reads.
 In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project.
 
+SDK 0.6.282+: Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
+
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
 Each attempt or cron invocation gets a fresh run.signal, run.effect and

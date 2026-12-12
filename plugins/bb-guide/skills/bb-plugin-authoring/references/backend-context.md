@@ -13,11 +13,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                          |
-| ------ | ------------------------------------------------------------------------- |
-| Server | `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
-| App    | `slots`, `legacy`                                                         |
-| Host   | `paths` on the worker; `legacy` on the individual call                    |
+| Entry  | Available tokens                                                                    |
+| ------ | ----------------------------------------------------------------------------------- |
+| Server | `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
+| App    | `slots`, `legacy`                                                                   |
+| Host   | `paths` on the worker; `legacy` on the individual call                              |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -473,3 +473,9 @@ Each method requires a host id. The caller's signal and entry lifetime
 both cancel calls. `then`, `onSignal` and `onWorkerExit` are reserved on
 this client. Existing host clients, handlers and the host test harness
 continue to work; neither entry requires the other to migrate.
+
+## Agent configuration (SDK 0.6.282)
+
+Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
+
+Both callbacks are synchronous. Read settings during activation and keep the local snapshot up to date with `onChange`. Only select skills bundled with your plugin. The session supplies this plugin's metadata, not another plugin's.

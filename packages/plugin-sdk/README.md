@@ -61,11 +61,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                                               |
-| ------ | -------------------------------------------------------------------------------------------------------------- |
-| Server | `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                              |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                         |
+| Entry  | Available tokens                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Server | `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                        |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                   |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -97,6 +97,8 @@ In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing li
 
 SDK 0.6.281+: inject projects. Use ctx.projects.list({ includePersonal: true }) and ctx.projects.byId(id) for project operations. Branches require a hostId; choose at most one hostId or environmentId for routed file reads.
 In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project.
+
+SDK 0.6.282+: Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

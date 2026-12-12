@@ -121,6 +121,7 @@ function inspectEntry(path, runtime) {
           "threads",
           "hosts",
           "projects",
+          "agents",
           "environments",
           "logger",
           "settings",

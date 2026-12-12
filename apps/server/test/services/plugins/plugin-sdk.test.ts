@@ -273,6 +273,34 @@ describe("plugin bb.sdk bind gate", () => {
       vi.unstubAllGlobals();
     });
 
+    it("keeps agent selection and instructions on the owning plugin generation", async () => {
+      expect(
+        await install(
+          "guide",
+          next(
+            `
+        ctx.agent.configure(({project})=>({instructions:project.name}));
+        ctx.agent.instructions(()=> "Guide");
+      `,
+            '{agent:"@bb/agents"}',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      const resolve = () =>
+        service.resolveAgentConfiguration({
+          context: agentConfigurationContext("example"),
+          skillIdsByPlugin: new Map(),
+        });
+      expect((await resolve()).dynamicInstructions).toContainEqual({
+        pluginId: "guide",
+        text: "Configure fixture",
+      });
+      expect(service.listInstructionContributions()).toHaveLength(1);
+      await service.setEnabled("guide", false);
+      expect((await resolve()).dynamicInstructions).toEqual([]);
+      expect(service.listInstructionContributions()).toHaveLength(0);
+    });
+
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
