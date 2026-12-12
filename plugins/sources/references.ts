@@ -23,8 +23,14 @@ export interface FoundRef {
   type: SourceType;
   target: string;
   hostId: string | null;
+  folder: boolean;
   title: string | null;
   kind: SourceKind;
+}
+
+export interface TextRange {
+  start: number;
+  end: number;
 }
 
 const MAX_URL_LENGTH = 2048;
@@ -43,6 +49,10 @@ export function normalizeUrl(candidate: string): string | null {
     return null;
   }
   return parsed.hostname.length === 0 ? null : parsed.href;
+}
+
+export function isFolderPath(written: string): boolean {
+  return /[\\/]$/.test(written.trim());
 }
 
 export function normalizeFilePath(candidate: string): string | null {
@@ -66,9 +76,17 @@ export function refsInText(
   text: string,
   kind: SourceKind,
   options: MarkdownParseOptions = {},
+  skip: readonly TextRange[] = [],
 ): FoundRef[] {
   const found = new Map<string, FoundRef>();
   for (const label of findReferences(text, options)) {
+    if (
+      skip.some(
+        (range) => range.start === label.start && range.end === label.end,
+      )
+    ) {
+      continue;
+    }
     const { reference } = label;
     let ref: FoundRef | null = null;
     if (reference.kind === "url") {
@@ -78,6 +96,7 @@ export function refsInText(
           type: "link",
           target: url,
           hostId: null,
+          folder: false,
           title: sourceTitle(label.label, "link", url),
           kind,
         };
@@ -89,6 +108,7 @@ export function refsInText(
           type: "file",
           target: path,
           hostId: null,
+          folder: isFolderPath(reference.path),
           title: sourceTitle(label.label, "file", path),
           kind,
         };
@@ -96,10 +116,12 @@ export function refsInText(
     }
     if (ref === null) continue;
     const existing = found.get(refKey(ref));
-    if (existing === undefined) found.set(refKey(ref), ref);
-    else if (existing.title === null && ref.title !== null) {
-      existing.title = ref.title;
+    if (existing === undefined) {
+      found.set(refKey(ref), ref);
+      continue;
     }
+    existing.folder ||= ref.folder;
+    existing.title ??= ref.title;
   }
   return [...found.values()];
 }
@@ -112,14 +134,32 @@ function fileRef(
   const normalized = normalizeFilePath(path);
   return normalized === null
     ? []
-    : [{ type: "file", target: normalized, hostId, title: null, kind }];
+    : [
+        {
+          type: "file",
+          target: normalized,
+          hostId,
+          folder: false,
+          title: null,
+          kind,
+        },
+      ];
 }
 
 function linkRef(url: string, kind: SourceKind): FoundRef[] {
   const normalized = normalizeUrl(url);
   return normalized === null
     ? []
-    : [{ type: "link", target: normalized, hostId: null, title: null, kind }];
+    : [
+        {
+          type: "link",
+          target: normalized,
+          hostId: null,
+          folder: false,
+          title: null,
+          kind,
+        },
+      ];
 }
 
 function refsInToolArguments(value: unknown, depth: number): FoundRef[] {
@@ -176,10 +216,16 @@ type TurnInput = Extract<
 function refsInInput(input: TurnInput): FoundRef[] {
   switch (input.type) {
     case "text":
-      return refsInText(input.text, "message", {
-        breaks: true,
-        promptMentions: input.mentions,
-      });
+      return refsInText(
+        input.text,
+        "message",
+        { breaks: true, promptMentions: input.mentions },
+        input.mentions.filter(
+          (mention) =>
+            mention.resource.kind === "path" &&
+            mention.resource.entryKind !== "file",
+        ),
+      );
     case "localFile":
     case "localImage":
       return fileRef(input.path, "message", input.hostId ?? null);

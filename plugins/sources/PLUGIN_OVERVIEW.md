@@ -7,7 +7,7 @@ Sources picks up the links and files mentioned in a conversation and keeps them 
 
 ## Adding sources
 
-- **Automatically:** the links, images and file paths in your messages and the agent's replies, read the same way chat reads them, and the files you attach. The settings below decide which. A file is checked once, when it is first mentioned; one that wasn't there is left out until it is mentioned again.
+- **Automatically:** the links, images and file paths in your messages and the agent's replies, read the same way chat reads them, and the files you attach. The settings below decide which. A file is checked once, when it is first mentioned; one that wasn't there is left out until it is mentioned again. Folder links show with a folder icon.
 - **By hand:** click **+**, paste a link or file path, and add a title if you like.
 - **From the thread:** right-click (or long-press) a link or file path in a message, or open the ⋯ menu of a previewed file, and choose **Add to Sources** or **Pin in Sources**.
 - **By the agent:** agents can save sources worth coming back to with the `save_sources` tool.
@@ -16,7 +16,7 @@ Sources you add, pin, or the agent saves always show, whatever the settings say.
 
 ## Keeping it tidy
 
-- Links show their link text as the title, otherwise their host and path. Files show their name and folder, and open in bb's file preview on the machine they were found on.
+- Links show their link text as the title, otherwise their host and path. Files show their name and folder, and open in bb's file preview on the machine they were first found on; the same path on another machine is listed separately.
 - Pin what matters to keep it on top. Drag pinned rows to reorder them, or use **Move up** and **Move down** in their ⋯ menu.
 - The ⋯ menu also opens, copies or removes a source. A removed source stays removed when the thread mentions it again.
 
@@ -38,6 +38,6 @@ Sources starts tracking threads when the plugin is turned on. For threads from b
 
 - `bb sources list [thread-id] [--json | --markdown]`
 - `bb sources add <url-or-path> [--title <title>] [--pin] [--host <host-id>] [--thread <thread-id>]`
-- `bb sources remove <url-or-path> [--thread <thread-id>]`
+- `bb sources remove <url-or-path> [--host <host-id>] [--thread <thread-id>]`
 - `bb sources pin <url-or-path>` and `bb sources unpin <url-or-path>`
 - `bb sources move <url-or-path> --before <other>` (or `--after`, `--first`, `--last`)

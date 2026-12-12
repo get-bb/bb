@@ -42,6 +42,7 @@ function file(overrides: Partial<FileSource>): FileSource {
     type: "file",
     path: "/work/repo/a.ts",
     hostId: "host_a",
+    folder: false,
     exists: true,
     fileTarget: { kind: "host", hostId: "host_a", path: "/work/repo/a.ts" },
     ...overrides,
@@ -196,7 +197,12 @@ describe("changing sources", () => {
     fireEvent.click(moveDown);
     await waitFor(() => expect(rowNames(slot)).toEqual(["B", "A", "C"]));
     expect(moved).toEqual([
-      { threadId: "thr_1", target: "https://a.dev/", before: null },
+      {
+        threadId: "thr_1",
+        target: "https://a.dev/",
+        hostId: null,
+        before: null,
+      },
     ]);
     fireEvent.keyDown(await slot.findByLabelText("Actions for C"), {
       key: "Enter",
@@ -241,8 +247,13 @@ describe("changing sources", () => {
     fireEvent.click(await slot.findByRole("menuitem", { name: "Remove" }));
     await waitFor(() => expect(rowNames(slot)).toEqual(["B"]));
     expect(calls).toEqual([
-      { threadId: "thr_1", target: "https://b.dev/", pinned: true },
-      { threadId: "thr_1", target: "https://a.dev/" },
+      {
+        threadId: "thr_1",
+        target: "https://b.dev/",
+        hostId: null,
+        pinned: true,
+      },
+      { threadId: "thr_1", target: "https://a.dev/", hostId: null },
     ]);
   });
 });

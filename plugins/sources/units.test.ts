@@ -36,6 +36,7 @@ describe("refsInText", () => {
         type: "link",
         target: "https://example.com/spec",
         hostId: null,
+        folder: false,
         title: "Spec",
         kind: "agent",
       },
@@ -43,6 +44,7 @@ describe("refsInText", () => {
         type: "file",
         target: "/r/a.png",
         hostId: null,
+        folder: false,
         title: "shot",
         kind: "agent",
       },
@@ -50,6 +52,7 @@ describe("refsInText", () => {
         type: "file",
         target: "src/app.ts",
         hostId: null,
+        folder: false,
         title: null,
         kind: "agent",
       },
@@ -57,6 +60,7 @@ describe("refsInText", () => {
         type: "link",
         target: "https://pr.dev/1",
         hostId: null,
+        folder: false,
         title: null,
         kind: "agent",
       },
@@ -71,6 +75,7 @@ describe("refsInText", () => {
         type: "link",
         target: "https://a.dev/",
         hostId: null,
+        folder: false,
         title: "A",
         kind: "message",
       },
@@ -116,6 +121,37 @@ describe("refsInEvent", () => {
       ["file", "/r/notes.md", null],
       ["link", "https://a.dev/", null],
       ["file", "/r/spec.pdf", "host_a"],
+    ]);
+  });
+
+  it("keeps folder links chat makes clickable and skips folder mentions it does not", () => {
+    const text = "@docs and [the docs](docs/) and [abs](/r/docs/)";
+    const refs = refsInEvent({
+      type: "client/turn/requested",
+      data: {
+        input: [
+          {
+            type: "text",
+            text,
+            mentions: [
+              {
+                start: 0,
+                end: 5,
+                resource: {
+                  kind: "path",
+                  source: "workspace",
+                  entryKind: "directory",
+                  path: "/r/docs",
+                  label: "docs",
+                },
+              },
+            ],
+          },
+        ],
+      },
+    } as never);
+    expect(refs.map((ref) => [ref.type, ref.target, ref.folder])).toEqual([
+      ["file", "docs", true],
     ]);
   });
 
@@ -246,13 +282,22 @@ describe("isVisible", () => {
     target,
     kinds,
     pinned: false,
+    folder: false,
     exists: null,
   });
   const file = (
     target: string,
     kinds: SourceKind[] = ["agent"],
     exists: boolean | null = true,
-  ) => ({ type: "file" as const, target, kinds, pinned: false, exists });
+    folder = false,
+  ) => ({
+    type: "file" as const,
+    target,
+    kinds,
+    pinned: false,
+    folder,
+    exists,
+  });
 
   it("auto adds files only with the listed extensions", () => {
     const settings = { ...defaults, autoAddFileExtensions: ["md", "png"] };
@@ -261,6 +306,9 @@ describe("isVisible", () => {
     expect(isVisible(file("/r/app.ts"), settings)).toBe(false);
     expect(isVisible(file("/r/Makefile"), settings)).toBe(false);
     expect(isVisible(file("/r/app.ts", ["saved"]), settings)).toBe(true);
+    expect(isVisible(file("/r/docs", ["agent"], true, true), settings)).toBe(
+      true,
+    );
   });
 
   it("hides auto-found files that were missing, not ones it could not check", () => {
@@ -324,6 +372,10 @@ function link(url: string, overrides: Partial<ThreadSource> = {}) {
   } as ThreadSource;
 }
 
+function ref(target: string, hostId: string | null = null) {
+  return { target, hostId };
+}
+
 function urls(sources: readonly ThreadSource[]): string[] {
   return sources.map((source) =>
     source.type === "link" ? source.url : source.path,
@@ -343,6 +395,7 @@ describe("optimistic predictions", () => {
         predictAdd(sources, {
           target: " https://e.dev ",
           title: "E",
+          hostId: null,
           pinned: false,
         }),
       ),
@@ -356,6 +409,7 @@ describe("optimistic predictions", () => {
     const moved = predictAdd(sources, {
       target: "https://d.dev",
       title: null,
+      hostId: null,
       pinned: false,
     });
     expect(urls(moved)).toEqual([
@@ -370,6 +424,7 @@ describe("optimistic predictions", () => {
         predictAdd(sources, {
           target: "https://e.dev",
           title: null,
+          hostId: null,
           pinned: true,
         }),
       )[0],
@@ -377,12 +432,14 @@ describe("optimistic predictions", () => {
   });
 
   it("removes, pins on top, and unpins back into time order", () => {
-    expect(urls(predictRemove(sources, "https://b.dev/"))).toEqual([
+    expect(urls(predictRemove(sources, ref("https://b.dev/")))).toEqual([
       "https://a.dev/",
       "https://c.dev/",
       "https://d.dev/",
     ]);
-    expect(urls(predictSetPinned(sources, "https://d.dev/", true))).toEqual([
+    expect(
+      urls(predictSetPinned(sources, ref("https://d.dev/"), true)),
+    ).toEqual([
       "https://d.dev/",
       "https://a.dev/",
       "https://b.dev/",
@@ -390,7 +447,7 @@ describe("optimistic predictions", () => {
     ]);
     const unpinned = predictSetPinned(
       [a, link("https://b.dev/", { pinned: true, firstSeenAt: 25 }), c, d],
-      "https://b.dev/",
+      ref("https://b.dev/"),
       false,
     );
     expect(urls(unpinned)).toEqual([
@@ -403,21 +460,23 @@ describe("optimistic predictions", () => {
 
   it("moves a pinned source before another or to the end of the pins", () => {
     const pins = [a, b, link("https://p.dev/", { pinned: true }), c];
-    expect(urls(predictMovePinned(pins, "https://a.dev/", null))).toEqual([
+    expect(urls(predictMovePinned(pins, ref("https://a.dev/"), null))).toEqual([
       "https://b.dev/",
       "https://p.dev/",
       "https://a.dev/",
       "https://c.dev/",
     ]);
     expect(
-      urls(predictMovePinned(pins, "https://p.dev/", "https://a.dev/")),
+      urls(
+        predictMovePinned(pins, ref("https://p.dev/"), ref("https://a.dev/")),
+      ),
     ).toEqual([
       "https://p.dev/",
       "https://a.dev/",
       "https://b.dev/",
       "https://c.dev/",
     ]);
-    expect(urls(predictMovePinned(pins, "https://c.dev/", null))).toEqual(
+    expect(urls(predictMovePinned(pins, ref("https://c.dev/"), null))).toEqual(
       urls(pins),
     );
   });
@@ -443,6 +502,7 @@ describe("site icons", () => {
         type: "file",
         path: "/a.ts",
         hostId: "host_a",
+        folder: false,
         exists: true,
         fileTarget: { kind: "host", hostId: "host_a", path: "/a.ts" },
       }),

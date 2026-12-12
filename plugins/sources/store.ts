@@ -1,9 +1,11 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
+  sameSourceRef,
   sourceKindSchema,
   sourceTypeSchema,
   type SourceKind,
+  type SourceRef,
   type SourceType,
 } from "./contract.js";
 import type { FileBinding } from "./file-binding.js";
@@ -19,6 +21,7 @@ export const SOURCES_MIGRATIONS = [
     " environment_id TEXT," +
     " environment_path TEXT," +
     " file_exists INTEGER," +
+    " folder INTEGER NOT NULL DEFAULT 0," +
     " title TEXT," +
     " kinds TEXT NOT NULL," +
     " mentions INTEGER NOT NULL," +
@@ -27,9 +30,12 @@ export const SOURCES_MIGRATIONS = [
     " hidden INTEGER NOT NULL DEFAULT 0," +
     " first_seen_at INTEGER NOT NULL," +
     " last_seen_at INTEGER NOT NULL," +
-    " chosen_at INTEGER," +
-    " PRIMARY KEY (thread_id, target)" +
+    " chosen_at INTEGER" +
     ");" +
+    " CREATE UNIQUE INDEX sources_links ON sources (thread_id, target)" +
+    " WHERE type = 'link';" +
+    " CREATE UNIQUE INDEX sources_files ON sources (thread_id, host_id, target)" +
+    " WHERE type = 'file';" +
     " CREATE TABLE source_cursors (" +
     " thread_id TEXT PRIMARY KEY," +
     " seq INTEGER NOT NULL" +
@@ -51,6 +57,7 @@ interface SourceRecord {
   environment_id: string | null;
   environment_path: string | null;
   file_exists: number | null;
+  folder: number;
   title: string | null;
   kinds: string;
   mentions: number;
@@ -77,11 +84,13 @@ export type StoredSource =
   | (StoredSourceFields & {
       type: "file";
       file: FileBinding;
+      folder: boolean;
       exists: boolean | null;
     });
 
 export interface FileSighting {
   binding: FileBinding;
+  folder: boolean;
   exists: boolean | null;
   checked: boolean;
 }
@@ -130,8 +139,15 @@ function toStored(record: SourceRecord): StoredSource {
               path: record.environment_path,
             },
     },
+    folder: record.folder === 1,
     exists: record.file_exists === null ? null : record.file_exists === 1,
   };
+}
+
+export function seenRefKey(ref: SeenRef): SourceRef {
+  return ref.file === null
+    ? { target: ref.target, hostId: null }
+    : { target: ref.target, hostId: ref.file.binding.hostId };
 }
 
 function existsValue(exists: boolean | null): number | null {
@@ -140,36 +156,38 @@ function existsValue(exists: boolean | null): number | null {
 
 export type MovePinnedResult =
   | { kind: "moved" }
-  | { kind: "not_pinned"; target: string };
+  | { kind: "not_pinned"; source: SourceRef };
 
 export interface SourcesStore {
   cursor(threadId: string): number | null;
   trackingSince(now: number): number;
   record(threadId: string, refs: readonly SeenRef[], seq: number): boolean;
   list(threadId: string): StoredSource[];
-  get(threadId: string, target: string): StoredSource | null;
+  get(threadId: string, source: SourceRef): StoredSource | null;
   add(threadId: string, ref: SeenRef, pinned: boolean): StoredSource;
   save(threadId: string, ref: SeenRef): StoredSource | null;
-  remove(threadId: string, target: string): boolean;
+  remove(threadId: string, source: SourceRef): boolean;
   setPinned(
     threadId: string,
-    target: string,
+    source: SourceRef,
     pinned: boolean,
   ): StoredSource | null;
   movePinned(
     threadId: string,
-    target: string,
-    before: string | null,
+    source: SourceRef,
+    before: SourceRef | null,
   ): MovePinnedResult;
   deleteThread(threadId: string): void;
 }
+
+const MATCH = " WHERE thread_id = ? AND target = ? AND host_id IS ?";
 
 const PINNED_ORDER =
   "pinned DESC, CASE WHEN pinned = 1 THEN pin_order END ASC NULLS LAST";
 
 const COLUMNS =
   "target, type, host_id, environment_id, environment_path, file_exists," +
-  " title, kinds, mentions, pinned, hidden, first_seen_at, last_seen_at, chosen_at";
+  " folder, title, kinds, mentions, pinned, hidden, first_seen_at, last_seen_at, chosen_at";
 
 export function createSourcesStore(db: PluginDatabase): SourcesStore {
   const selectCursor = db.prepare<[string], { seq: number }>(
@@ -179,8 +197,8 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
     "INSERT INTO source_cursors (thread_id, seq) VALUES (?, ?)" +
       " ON CONFLICT (thread_id) DO UPDATE SET seq = excluded.seq",
   );
-  const selectRow = db.prepare<[string, string], SourceRecord>(
-    "SELECT " + COLUMNS + " FROM sources WHERE thread_id = ? AND target = ?",
+  const selectRow = db.prepare<[string, string, string | null], SourceRecord>(
+    "SELECT " + COLUMNS + " FROM sources" + MATCH,
   );
   const selectVisible = db.prepare<[string], SourceRecord>(
     "SELECT " +
@@ -190,8 +208,11 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
       PINNED_ORDER +
       ", COALESCE(chosen_at, first_seen_at) DESC, rowid ASC",
   );
-  const selectPinnedTargets = db.prepare<[string], { target: string }>(
-    "SELECT target FROM sources" +
+  const selectPinned = db.prepare<
+    [string],
+    { target: string; host_id: string | null }
+  >(
+    "SELECT target, host_id FROM sources" +
       " WHERE thread_id = ? AND hidden = 0 AND pinned = 1" +
       " ORDER BY " +
       PINNED_ORDER +
@@ -210,6 +231,7 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
       string | null,
       string | null,
       number | null,
+      number,
       string | null,
       string,
       number,
@@ -218,36 +240,37 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
   >(
     "INSERT INTO sources" +
       " (thread_id, target, type, host_id, environment_id, environment_path," +
-      " file_exists, title, kinds, mentions, first_seen_at, last_seen_at)" +
-      " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+      " file_exists, folder, title, kinds, mentions, first_seen_at, last_seen_at)" +
+      " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
   );
+  type Match = [string, string, string | null];
   const updateSeen = db.prepare<
-    [string | null, string, number, number, number, string, string]
+    [string | null, string, number, number, number, number, ...Match]
   >(
     "UPDATE sources SET title = ?, kinds = ?, mentions = ?," +
-      " first_seen_at = ?, last_seen_at = ?" +
-      " WHERE thread_id = ? AND target = ?",
+      " first_seen_at = ?, last_seen_at = ?, folder = MAX(folder, ?)" +
+      MATCH,
   );
-  const updateFile = db.prepare<
-    [string, string | null, string | null, number | null, string, string]
-  >(
-    "UPDATE sources SET host_id = ?, environment_id = ?, environment_path = ?," +
-      " file_exists = ? WHERE thread_id = ? AND target = ?",
+  const updateExists = db.prepare<[number | null, ...Match]>(
+    "UPDATE sources SET file_exists = ?" + MATCH,
   );
-  const updateChosen = db.prepare<[number, string | null, string, string]>(
+  const updateChosen = db.prepare<[number, string | null, ...Match]>(
     "UPDATE sources SET hidden = 0, chosen_at = ?, title = COALESCE(?, title)" +
-      " WHERE thread_id = ? AND target = ?",
+      MATCH,
   );
-  const updateHidden = db.prepare<[number, string, string]>(
-    "UPDATE sources SET hidden = ? WHERE thread_id = ? AND target = ?",
+  const updateHidden = db.prepare<[number, ...Match]>(
+    "UPDATE sources SET hidden = ?" + MATCH,
   );
-  const updatePinned = db.prepare<[number, number | null, string, string]>(
-    "UPDATE sources SET pinned = ?, pin_order = ?" +
-      " WHERE thread_id = ? AND target = ? AND hidden = 0",
+  const updatePinned = db.prepare<[number, number | null, ...Match]>(
+    "UPDATE sources SET pinned = ?, pin_order = ?" + MATCH + " AND hidden = 0",
   );
-  const updatePinOrder = db.prepare<[number, string, string]>(
-    "UPDATE sources SET pin_order = ? WHERE thread_id = ? AND target = ?",
+  const updatePinOrder = db.prepare<[number, ...Match]>(
+    "UPDATE sources SET pin_order = ?" + MATCH,
   );
+
+  function match(threadId: string, source: SourceRef): Match {
+    return [threadId, source.target, source.hostId];
+  }
   const deleteRows = db.prepare<[string]>(
     "DELETE FROM sources WHERE thread_id = ?",
   );
@@ -262,7 +285,8 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
   );
 
   function see(threadId: string, ref: SeenRef): boolean {
-    const existing = selectRow.get(threadId, ref.target);
+    const key = match(threadId, seenRefKey(ref));
+    const existing = selectRow.get(...key);
     const file = ref.file;
     if (existing === undefined) {
       insertRow.run(
@@ -273,6 +297,7 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
         file?.binding.workspace?.environmentId ?? null,
         file?.binding.workspace?.path ?? null,
         file === null ? null : existsValue(file.exists),
+        file?.folder === true ? 1 : 0,
         ref.title,
         JSON.stringify([ref.kind]),
         ref.seenAt,
@@ -290,18 +315,11 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
       existing.mentions + 1,
       Math.min(existing.first_seen_at, ref.seenAt),
       Math.max(existing.last_seen_at, ref.seenAt),
-      threadId,
-      ref.target,
+      file?.folder === true ? 1 : 0,
+      ...key,
     );
     if (file !== null && file.checked) {
-      updateFile.run(
-        file.binding.hostId,
-        file.binding.workspace?.environmentId ?? null,
-        file.binding.workspace?.path ?? null,
-        existsValue(file.exists),
-        threadId,
-        ref.target,
-      );
+      updateExists.run(existsValue(file.exists), ...key);
     }
     return existing.hidden === 0;
   }
@@ -317,66 +335,81 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
     },
   );
 
-  function pinFirst(threadId: string, target: string): void {
+  function pinFirst(threadId: string, source: SourceRef): void {
     const first = selectFirstPinOrder.get(threadId)?.first ?? null;
-    updatePinned.run(1, first === null ? 0 : first - 1, threadId, target);
+    updatePinned.run(
+      1,
+      first === null ? 0 : first - 1,
+      ...match(threadId, source),
+    );
   }
 
   const addTransaction = db.transaction(
     (threadId: string, ref: SeenRef, pinned: boolean) => {
+      const key = seenRefKey(ref);
       see(threadId, ref);
-      updateChosen.run(ref.seenAt, ref.title, threadId, ref.target);
-      const row = selectRow.get(threadId, ref.target);
+      updateChosen.run(ref.seenAt, ref.title, ...match(threadId, key));
+      const row = selectRow.get(...match(threadId, key));
       if (pinned && row !== undefined && row.pinned === 0) {
-        pinFirst(threadId, ref.target);
+        pinFirst(threadId, key);
       }
     },
   );
 
   const saveTransaction = db.transaction(
     (threadId: string, ref: SeenRef): boolean => {
-      const existing = selectRow.get(threadId, ref.target);
+      const key = match(threadId, seenRefKey(ref));
+      const existing = selectRow.get(...key);
       if (existing !== undefined && existing.hidden === 1) return false;
       see(threadId, ref);
-      updateChosen.run(ref.seenAt, ref.title, threadId, ref.target);
+      updateChosen.run(ref.seenAt, ref.title, ...key);
       return true;
     },
   );
 
   const setPinnedTransaction = db.transaction(
-    (threadId: string, target: string, pinned: boolean) => {
-      const existing = selectRow.get(threadId, target);
+    (threadId: string, source: SourceRef, pinned: boolean) => {
+      const existing = selectRow.get(...match(threadId, source));
       if (existing === undefined || existing.hidden === 1) return;
       if (pinned === (existing.pinned === 1)) return;
-      if (pinned) pinFirst(threadId, target);
-      else updatePinned.run(0, null, threadId, target);
+      if (pinned) pinFirst(threadId, source);
+      else updatePinned.run(0, null, ...match(threadId, source));
     },
   );
 
   const movePinnedTransaction = db.transaction(
     (
       threadId: string,
-      target: string,
-      before: string | null,
+      source: SourceRef,
+      before: SourceRef | null,
     ): MovePinnedResult => {
-      const order = selectPinnedTargets.all(threadId).map((row) => row.target);
-      if (!order.includes(target)) return { kind: "not_pinned", target };
-      if (before === target) return { kind: "moved" };
-      if (before !== null && !order.includes(before)) {
-        return { kind: "not_pinned", target: before };
+      const order: SourceRef[] = selectPinned
+        .all(threadId)
+        .map((row) => ({ target: row.target, hostId: row.host_id }));
+      const has = (ref: SourceRef) =>
+        order.some((item) => sameSourceRef(item, ref));
+      if (!has(source)) return { kind: "not_pinned", source };
+      if (before !== null && sameSourceRef(before, source)) {
+        return { kind: "moved" };
       }
-      const rest = order.filter((item) => item !== target);
-      const index = before === null ? rest.length : rest.indexOf(before);
-      rest.splice(index, 0, target);
+      if (before !== null && !has(before)) {
+        return { kind: "not_pinned", source: before };
+      }
+      const rest = order.filter((item) => !sameSourceRef(item, source));
+      const index =
+        before === null
+          ? rest.length
+          : rest.findIndex((item) => sameSourceRef(item, before));
+      rest.splice(index, 0, source);
       rest.forEach((item, position) => {
-        updatePinOrder.run(position, threadId, item);
+        updatePinOrder.run(position, ...match(threadId, item));
       });
       return { kind: "moved" };
     },
   );
 
-  function get(threadId: string, target: string): StoredSource | null {
-    const record = selectRow.get(threadId, target);
+  function get(threadId: string, source: SourceRef): StoredSource | null {
+    const record = selectRow.get(...match(threadId, source));
     return record === undefined || record.hidden === 1
       ? null
       : toStored(record);
@@ -399,22 +432,24 @@ export function createSourcesStore(db: PluginDatabase): SourcesStore {
     get,
     add(threadId, ref, pinned) {
       addTransaction(threadId, ref, pinned);
-      const source = get(threadId, ref.target);
+      const source = get(threadId, seenRefKey(ref));
       if (source === null) throw new Error("added source is missing");
       return source;
     },
     save(threadId, ref) {
-      return saveTransaction(threadId, ref) ? get(threadId, ref.target) : null;
+      return saveTransaction(threadId, ref)
+        ? get(threadId, seenRefKey(ref))
+        : null;
     },
-    remove(threadId, target) {
-      return updateHidden.run(1, threadId, target).changes > 0;
+    remove(threadId, source) {
+      return updateHidden.run(1, ...match(threadId, source)).changes > 0;
     },
-    setPinned(threadId, target, pinned) {
-      setPinnedTransaction(threadId, target, pinned);
-      return get(threadId, target);
+    setPinned(threadId, source, pinned) {
+      setPinnedTransaction(threadId, source, pinned);
+      return get(threadId, source);
     },
-    movePinned(threadId, target, before) {
-      return movePinnedTransaction(threadId, target, before);
+    movePinned(threadId, source, before) {
+      return movePinnedTransaction(threadId, source, before);
     },
     deleteThread(threadId) {
       deleteRows.run(threadId);

@@ -15,10 +15,12 @@ import {
   DEFAULT_AUTO_ADD_FILE_EXTENSIONS,
   SAVE_SOURCES_TOOL,
   SHOW_SITE_ICONS_SETTING,
+  sameSourceRef,
   sourceTarget,
   sourcesRpcContract,
   threadSourcesTag,
   type SourceKind,
+  type SourceRef,
   type ThreadSource,
 } from "./contract.js";
 import {
@@ -28,6 +30,7 @@ import {
 } from "./file-binding.js";
 import {
   SOURCE_EVENT_TYPES,
+  isFolderPath,
   normalizeFilePath,
   normalizeUrl,
   refsInEvent,
@@ -56,6 +59,7 @@ const CHECKED_KINDS: ReadonlySet<SourceKind> = new Set([
 ]);
 const RELATIVE_FILE =
   /^(?:\.{1,2}\/)?[\w@.+-]+(?:\/[\w@.+ -]+)*\.[A-Za-z0-9]{1,10}$/;
+const RELATIVE_FOLDER = /^(?:\.{1,2}\/)?[\w@.+-]+(?:\/[\w@.+ -]+)*$/;
 
 const saveSourcesParameters = z.object({
   sources: z
@@ -90,6 +94,13 @@ const THREAD_OPTION = {
   placeholder: "thread-id",
 } as const;
 
+const HOST_OPTION = {
+  type: "string",
+  description:
+    "Machine the file is on; defaults to the machine the thread opens its file links on",
+  placeholder: "host-id",
+} as const;
+
 const TARGET_POSITIONAL = {
   name: "target",
   description: "An http(s) URL or a file path, as bb sources list shows it",
@@ -107,14 +118,16 @@ function parseRef(
     const url = normalizeUrl(trimmed);
     return url === null
       ? null
-      : { type: "link", target: url, hostId: null, title, kind };
+      : { type: "link", target: url, hostId: null, folder: false, title, kind };
   }
   const path = normalizeFilePath(trimmed);
   if (path === null) return null;
-  if (normalizeHostPath(path) === null && !RELATIVE_FILE.test(path)) {
+  const folder = isFolderPath(trimmed);
+  const relative = folder ? RELATIVE_FOLDER : RELATIVE_FILE;
+  if (normalizeHostPath(path) === null && !relative.test(path)) {
     return null;
   }
-  return { type: "file", target: path, hostId, title, kind };
+  return { type: "file", target: path, hostId, folder, title, kind };
 }
 
 function cleanTitle(title: string | null | undefined): string | null {
@@ -189,6 +202,7 @@ function present(source: StoredSource): ThreadSource {
     type: "file",
     path: source.target,
     hostId: source.file.hostId,
+    folder: source.folder,
     fileTarget: fileTargetOf(source.file),
     exists: source.exists,
     ...fields,
@@ -350,6 +364,7 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
         target: binding.path,
         file: {
           binding,
+          folder: ref.folder,
           exists: exists ?? null,
           checked: exists !== undefined,
         },
@@ -357,12 +372,22 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
     });
   }
 
-  async function resolveTarget(threadId: string, raw: string): Promise<string> {
-    const ref = parseRef(raw, null, "added");
-    if (ref === null) return raw.trim();
-    if (ref.type === "link") return ref.target;
-    const binding = bindFile(ref.target, null, await bindingContext(threadId));
-    return binding?.path ?? ref.target;
+  async function resolveRef(
+    threadId: string,
+    raw: string,
+    hostId: string | null,
+  ): Promise<SourceRef> {
+    const ref = parseRef(raw, null, "added", hostId);
+    if (ref === null) return { target: raw.trim(), hostId };
+    if (ref.type === "link") return { target: ref.target, hostId: null };
+    const binding = bindFile(
+      ref.target,
+      ref.hostId,
+      await bindingContext(threadId),
+    );
+    return binding === null
+      ? { target: ref.target, hostId }
+      : { target: binding.path, hostId: binding.hostId };
   }
 
   async function startingCursor(threadId: string): Promise<number> {
@@ -458,6 +483,7 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
             target: source.target,
             kinds: source.kinds,
             pinned: source.pinned,
+            folder: source.type === "file" && source.folder,
             exists: source.type === "file" ? source.exists : null,
           },
           visibility,
@@ -488,9 +514,16 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
     return source;
   }
 
-  async function remove(threadId: string, raw: string): Promise<boolean> {
+  async function remove(
+    threadId: string,
+    raw: string,
+    hostId: string | null,
+  ): Promise<boolean> {
     await index(threadId);
-    const removed = store.remove(threadId, await resolveTarget(threadId, raw));
+    const removed = store.remove(
+      threadId,
+      await resolveRef(threadId, raw, hostId),
+    );
     if (removed) changed(threadId);
     return removed;
   }
@@ -498,37 +531,37 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
   async function setPinned(
     threadId: string,
     raw: string,
+    hostId: string | null,
     pinned: boolean,
   ): Promise<ThreadSource | null> {
     await index(threadId);
     const source = store.setPinned(
       threadId,
-      await resolveTarget(threadId, raw),
+      await resolveRef(threadId, raw, hostId),
       pinned,
     );
     changed(threadId);
     return source === null ? null : present(source);
   }
 
-  async function pinnedOrder(threadId: string): Promise<string[]> {
+  async function pinnedOrder(threadId: string): Promise<SourceRef[]> {
     await index(threadId);
     return store
       .list(threadId)
       .filter((source) => source.pinned)
-      .map((source) => source.target);
+      .map((source) => ({
+        target: source.target,
+        hostId: source.type === "file" ? source.file.hostId : null,
+      }));
   }
 
   async function movePinned(
     threadId: string,
-    raw: string,
-    rawBefore: string | null,
+    moving: SourceRef,
+    before: SourceRef | null,
   ): Promise<MovePinnedResult> {
     await index(threadId);
-    const result = store.movePinned(
-      threadId,
-      await resolveTarget(threadId, raw),
-      rawBefore === null ? null : await resolveTarget(threadId, rawBefore),
-    );
+    const result = store.movePinned(threadId, moving, before);
     if (result.kind === "moved") changed(threadId);
     return result;
   }
@@ -624,17 +657,23 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
           source: await add(threadId, target, title, hostId, pinned),
         };
       },
-      async remove({ threadId, target }) {
-        return { removed: await remove(threadId, target) };
+      async remove({ threadId, target, hostId }) {
+        return { removed: await remove(threadId, target, hostId) };
       },
-      async setPinned({ threadId, target, pinned }) {
-        return { source: await setPinned(threadId, target, pinned) };
+      async setPinned({ threadId, target, hostId, pinned }) {
+        return { source: await setPinned(threadId, target, hostId, pinned) };
       },
-      async movePinned({ threadId, target, before }) {
-        const result = await movePinned(threadId, target, before);
+      async movePinned({ threadId, target, hostId, before }) {
+        const result = await movePinned(
+          threadId,
+          await resolveRef(threadId, target, hostId),
+          before === null
+            ? null
+            : await resolveRef(threadId, before.target, before.hostId),
+        );
         if (result.kind === "not_pinned") {
           throw new Error(
-            "Not a pinned source in the thread: " + result.target,
+            "Not a pinned source in the thread: " + result.source.target,
           );
         }
         return { moved: true };
@@ -721,12 +760,7 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
               description: "Title to show instead of the host or file name",
               placeholder: "title",
             },
-            host: {
-              type: "string",
-              description:
-                "Machine the file is on; defaults to the machine the thread opens its file links on",
-              placeholder: "host-id",
-            },
+            host: HOST_OPTION,
             pin: {
               type: "boolean",
               description: "Pin it to the top of the list",
@@ -761,22 +795,24 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
         remove: cliCommand({
           summary: "Remove a source; later mentions do not bring it back",
           positionals: [TARGET_POSITIONAL],
-          options: { thread: THREAD_OPTION },
+          options: { host: HOST_OPTION, thread: THREAD_OPTION },
           async run(input, context) {
             const threadId = requiredThreadId(input.options.thread, context);
             const target = input.positionals.target;
-            if (!(await remove(threadId, target))) throw notFound(target);
+            const host = input.options.host ?? null;
+            if (!(await remove(threadId, target, host))) throw notFound(target);
             return { exitCode: 0, stdout: "Removed " + target + "\n" };
           },
         }),
         pin: cliCommand({
           summary: "Pin a source to the top of the list",
           positionals: [TARGET_POSITIONAL],
-          options: { thread: THREAD_OPTION },
+          options: { host: HOST_OPTION, thread: THREAD_OPTION },
           async run(input, context) {
             const threadId = requiredThreadId(input.options.thread, context);
             const target = input.positionals.target;
-            if ((await setPinned(threadId, target, true)) === null) {
+            const host = input.options.host ?? null;
+            if ((await setPinned(threadId, target, host, true)) === null) {
               throw notFound(target);
             }
             return { exitCode: 0, stdout: "Pinned " + target + "\n" };
@@ -804,6 +840,7 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
               type: "boolean",
               description: "Move it to the bottom of the pinned sources",
             },
+            host: HOST_OPTION,
             thread: THREAD_OPTION,
           },
           async run(input, context) {
@@ -823,33 +860,41 @@ export default function sourcesPlugin(bb: BbPluginApi): void {
               );
             }
             const order = await pinnedOrder(threadId);
-            const moving = await resolveTarget(threadId, target);
-            const rest = order.filter((item) => item !== moving);
-            let anchor: string | null;
+            const moving = await resolveRef(
+              threadId,
+              target,
+              input.options.host ?? null,
+            );
+            const rest = order.filter((item) => !sameSourceRef(item, moving));
+            let anchor: SourceRef | null;
             if (before !== undefined) {
-              anchor = before;
+              anchor = await resolveRef(threadId, before, null);
             } else if (after !== undefined) {
-              const position = rest.indexOf(
-                await resolveTarget(threadId, after),
+              const below = await resolveRef(threadId, after, null);
+              const position = rest.findIndex((item) =>
+                sameSourceRef(item, below),
               );
               if (position === -1) throw notPinned(after);
               anchor = rest[position + 1] ?? null;
             } else {
               anchor = first === true ? (rest[0] ?? null) : null;
             }
-            const result = await movePinned(threadId, target, anchor);
-            if (result.kind === "not_pinned") throw notPinned(result.target);
+            const result = await movePinned(threadId, moving, anchor);
+            if (result.kind === "not_pinned") {
+              throw notPinned(result.source.target);
+            }
             return { exitCode: 0, stdout: "Moved " + target + "\n" };
           },
         }),
         unpin: cliCommand({
           summary: "Unpin a source",
           positionals: [TARGET_POSITIONAL],
-          options: { thread: THREAD_OPTION },
+          options: { host: HOST_OPTION, thread: THREAD_OPTION },
           async run(input, context) {
             const threadId = requiredThreadId(input.options.thread, context);
             const target = input.positionals.target;
-            if ((await setPinned(threadId, target, false)) === null) {
+            const host = input.options.host ?? null;
+            if ((await setPinned(threadId, target, host, false)) === null) {
               throw notFound(target);
             }
             return { exitCode: 0, stdout: "Unpinned " + target + "\n" };

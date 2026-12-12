@@ -68,10 +68,15 @@ export function sourceTooltip(source: ThreadSource): string {
   return sourceTarget(source) + "\n" + where + " (" + times + ")" + missing;
 }
 
-export type SourceIconName = "Globe" | "Search" | "Link" | "FileText";
+export type SourceIconName =
+  | "Globe"
+  | "Search"
+  | "Link"
+  | "FileText"
+  | "Folder";
 
 export function sourceIcon(source: ThreadSource): SourceIconName {
-  if (source.type === "file") return "FileText";
+  if (source.type === "file") return source.folder ? "Folder" : "FileText";
   if (source.kinds.includes("fetched")) return "Globe";
   if (source.kinds.length === 1 && source.kinds[0] === "search")
     return "Search";

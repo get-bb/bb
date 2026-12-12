@@ -72,6 +72,7 @@ export const threadSourceSchema = z.discriminatedUnion("type", [
       type: z.literal("file"),
       path: z.string(),
       hostId: z.string(),
+      folder: z.boolean(),
       fileTarget: sourceFileTargetSchema,
       exists: z.boolean().nullable(),
       ...sourceFields,
@@ -86,12 +87,35 @@ export function sourceTarget(source: ThreadSource): string {
   return source.type === "link" ? source.url : source.path;
 }
 
+export interface SourceRef {
+  target: string;
+  hostId: string | null;
+}
+
+export function sourceRef(source: ThreadSource): SourceRef {
+  return source.type === "link"
+    ? { target: source.url, hostId: null }
+    : { target: source.path, hostId: source.hostId };
+}
+
+export function sameSourceRef(left: SourceRef, right: SourceRef): boolean {
+  return left.target === right.target && left.hostId === right.hostId;
+}
+
+export function sourceId(source: ThreadSource): string {
+  return JSON.stringify([sourceTarget(source), sourceRef(source).hostId]);
+}
+
 export function threadSourcesTag(threadId: string): string {
   return "sources:" + threadId;
 }
 
 const threadIdSchema = z.string().min(1);
 const targetSchema = z.string().min(1).max(4096);
+const hostIdSchema = z.string().min(1).nullable();
+const sourceRefSchema = z
+  .object({ target: targetSchema, hostId: hostIdSchema })
+  .strict();
 
 export const sourcesRpcContract = defineRpcContract({
   list: {
@@ -103,13 +127,13 @@ export const sourcesRpcContract = defineRpcContract({
   },
   add: {
     experimental_description:
-      "Add an http(s) URL or a file path to a thread's sources by hand, or bring back one that was removed. A file opens on hostId, or on the machine the thread opens its file links on when hostId is null.",
+      "Add an http(s) URL or a file path to a thread's sources by hand, or bring back one that was removed. A file is on hostId, or on the machine the thread opens its file links on when hostId is null; the same path on another machine is a separate source.",
     input: z
       .object({
         threadId: threadIdSchema,
         target: targetSchema,
         title: z.string().max(300).nullable(),
-        hostId: z.string().min(1).nullable(),
+        hostId: hostIdSchema,
         pinned: z.boolean(),
       })
       .strict(),
@@ -117,19 +141,24 @@ export const sourcesRpcContract = defineRpcContract({
   },
   remove: {
     experimental_description:
-      "Remove a link or file from a thread's sources; it stays removed when the thread mentions it again.",
+      "Remove a link or file from a thread's sources; it stays removed when the thread mentions it again. hostId names a file's machine, as in add.",
     input: z
-      .object({ threadId: threadIdSchema, target: targetSchema })
+      .object({
+        threadId: threadIdSchema,
+        target: targetSchema,
+        hostId: hostIdSchema,
+      })
       .strict(),
     output: z.object({ removed: z.boolean() }).strict(),
   },
   setPinned: {
     experimental_description:
-      "Pin a link or file to the top of a thread's sources, or unpin it. A new pin goes above the other pins.",
+      "Pin a link or file to the top of a thread's sources, or unpin it. A new pin goes above the other pins. hostId names a file's machine, as in add.",
     input: z
       .object({
         threadId: threadIdSchema,
         target: targetSchema,
+        hostId: hostIdSchema,
         pinned: z.boolean(),
       })
       .strict(),
@@ -137,12 +166,13 @@ export const sourcesRpcContract = defineRpcContract({
   },
   movePinned: {
     experimental_description:
-      "Move a pinned link or file before another pinned one, or to the end of the pinned sources when before is null.",
+      "Move a pinned link or file before another pinned one, or to the end of the pinned sources when before is null. hostId names a file's machine, as in add.",
     input: z
       .object({
         threadId: threadIdSchema,
         target: targetSchema,
-        before: targetSchema.nullable(),
+        hostId: hostIdSchema,
+        before: sourceRefSchema.nullable(),
       })
       .strict(),
     output: z.object({ moved: z.boolean() }).strict(),

@@ -1,9 +1,30 @@
-import { sourceTarget, type ThreadSource } from "../contract";
+import {
+  sameSourceRef,
+  sourceRef,
+  type SourceRef,
+  type ThreadSource,
+} from "../contract";
 
 export interface AddPrediction {
   target: string;
   title: string | null;
+  hostId: string | null;
   pinned: boolean;
+}
+
+function isSource(source: ThreadSource, ref: SourceRef): boolean {
+  return sameSourceRef(sourceRef(source), ref);
+}
+
+function matchesAdd(
+  source: ThreadSource,
+  target: string,
+  hostId: string | null,
+): boolean {
+  if (source.type === "link") return source.url === target;
+  return (
+    source.path === target && (hostId === null || source.hostId === hostId)
+  );
 }
 
 function listedAt(source: ThreadSource): number {
@@ -49,11 +70,11 @@ function insertUnpinned(
 
 export function predictAdd(
   sources: readonly ThreadSource[],
-  { target, title, pinned }: AddPrediction,
+  { target, title, hostId, pinned }: AddPrediction,
 ): ThreadSource[] {
   const url = linkUrl(target);
   const key = url ?? target.trim();
-  const existing = sources.find((source) => sourceTarget(source) === key);
+  const existing = sources.find((source) => matchesAdd(source, key, hostId));
   const newest = Math.max(0, ...sources.map(listedAt)) + 1;
   let source: ThreadSource;
   if (existing !== undefined) {
@@ -93,17 +114,17 @@ export function predictAdd(
 
 export function predictRemove(
   sources: readonly ThreadSource[],
-  target: string,
+  ref: SourceRef,
 ): ThreadSource[] {
-  return sources.filter((source) => sourceTarget(source) !== target);
+  return sources.filter((source) => !isSource(source, ref));
 }
 
 export function predictSetPinned(
   sources: readonly ThreadSource[],
-  target: string,
+  ref: SourceRef,
   pinned: boolean,
 ): ThreadSource[] {
-  const existing = sources.find((source) => sourceTarget(source) === target);
+  const existing = sources.find((source) => isSource(source, ref));
   if (existing === undefined || existing.pinned === pinned) return [...sources];
   const rest = split(sources.filter((source) => source !== existing));
   const source = { ...existing, pinned };
@@ -114,17 +135,18 @@ export function predictSetPinned(
 
 export function predictMovePinned(
   sources: readonly ThreadSource[],
-  target: string,
-  before: string | null,
+  ref: SourceRef,
+  before: SourceRef | null,
 ): ThreadSource[] {
   const { pinned, unpinned } = split(sources);
-  const moving = pinned.find((source) => sourceTarget(source) === target);
-  if (moving === undefined || before === target) return [...sources];
+  const moving = pinned.find((source) => isSource(source, ref));
+  if (moving === undefined) return [...sources];
+  if (before !== null && sameSourceRef(before, ref)) return [...sources];
   const rest = pinned.filter((source) => source !== moving);
   const at =
     before === null
       ? rest.length
-      : rest.findIndex((source) => sourceTarget(source) === before);
+      : rest.findIndex((source) => isSource(source, before));
   if (at === -1) return [...sources];
   return arrange([...rest.slice(0, at), moving, ...rest.slice(at)], unpinned);
 }

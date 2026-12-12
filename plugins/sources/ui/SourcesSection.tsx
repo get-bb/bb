@@ -52,7 +52,10 @@ import {
 import { toast } from "sonner";
 import {
   SHOW_SITE_ICONS_SETTING,
+  sourceId,
+  sourceRef,
   sourcesRpcContract,
+  type SourceRef,
   type ThreadSource,
 } from "../contract";
 import {
@@ -60,7 +63,6 @@ import {
   sourceDetail,
   sourceIcon,
   sourceLabel,
-  sourceTarget,
   sourceTooltip,
 } from "./display";
 import {
@@ -145,7 +147,7 @@ function useSourcesMutations(threadId: string) {
     method: "remove",
     optimistic: (input, cache) => {
       cache.update("list", { threadId: input.threadId }, (current) => ({
-        sources: predictRemove(current.sources, input.target),
+        sources: predictRemove(current.sources, input),
       }));
     },
   });
@@ -154,7 +156,7 @@ function useSourcesMutations(threadId: string) {
     method: "setPinned",
     optimistic: (input, cache) => {
       cache.update("list", { threadId: input.threadId }, (current) => ({
-        sources: predictSetPinned(current.sources, input.target, input.pinned),
+        sources: predictSetPinned(current.sources, input, input.pinned),
       }));
     },
   });
@@ -163,7 +165,7 @@ function useSourcesMutations(threadId: string) {
     method: "movePinned",
     optimistic: (input, cache) => {
       cache.update("list", { threadId: input.threadId }, (current) => ({
-        sources: predictMovePinned(current.sources, input.target, input.before),
+        sources: predictMovePinned(current.sources, input, input.before),
       }));
     },
   });
@@ -173,17 +175,17 @@ function useSourcesMutations(threadId: string) {
         .mutate({ threadId, target, title, hostId: null, pinned: false })
         .catch(failed("Could not add it"));
     },
-    remove(target: string): void {
-      remove.mutate({ threadId, target }).catch(failed("Could not remove it"));
+    remove(ref: SourceRef): void {
+      remove.mutate({ threadId, ...ref }).catch(failed("Could not remove it"));
     },
-    setPinned(target: string, pinned: boolean): void {
+    setPinned(ref: SourceRef, pinned: boolean): void {
       setPinned
-        .mutate({ threadId, target, pinned })
+        .mutate({ threadId, ...ref, pinned })
         .catch(failed(pinned ? "Could not pin it" : "Could not unpin it"));
     },
-    movePinned(target: string, before: string | null): void {
+    movePinned(ref: SourceRef, before: SourceRef | null): void {
       movePinned
-        .mutate({ threadId, target, before })
+        .mutate({ threadId, ...ref, before })
         .catch(failed("Could not move it"));
     },
   };
@@ -203,12 +205,12 @@ function useSourceHandlers(
   source: ThreadSource,
 ): SourceHandlers {
   const open = useOpenSource();
-  const target = sourceTarget(source);
+  const ref = sourceRef(source);
   return {
     onOpen: () => open(source),
-    onCopy: () => copy(target, source.type === "link" ? "Link" : "Path"),
-    onTogglePin: () => mutations.setPinned(target, !source.pinned),
-    onRemove: () => mutations.remove(target),
+    onCopy: () => copy(ref.target, source.type === "link" ? "Link" : "Path"),
+    onTogglePin: () => mutations.setPinned(ref, !source.pinned),
+    onRemove: () => mutations.remove(ref),
   };
 }
 
@@ -369,13 +371,20 @@ function usePinnedOrder(
   mutations: SourcesMutations,
   sources: readonly ThreadSource[],
 ): PinnedOrder {
-  const pinnedIds = sources.filter((source) => source.pinned).map(sourceTarget);
-  const move = (target: string, toIndex: number) => {
-    const from = pinnedIds.indexOf(target);
+  const pinned = sources.filter((source) => source.pinned);
+  const pinnedIds = pinned.map(sourceId);
+  const move = (id: string, toIndex: number) => {
+    const from = pinnedIds.indexOf(id);
     if (from === -1 || from === toIndex) return;
     if (toIndex < 0 || toIndex >= pinnedIds.length) return;
-    const next = arrayMove(pinnedIds, from, toIndex);
-    mutations.movePinned(target, next[toIndex + 1] ?? null);
+    const next = arrayMove(pinned, from, toIndex);
+    const moving = next[toIndex];
+    if (moving === undefined) return;
+    const before = next[toIndex + 1];
+    mutations.movePinned(
+      sourceRef(moving),
+      before === undefined ? null : sourceRef(before),
+    );
   };
   const { dndContextProps, onClickCapture } = useReorderDnd({
     onDragEnd: (event) => {
@@ -392,13 +401,13 @@ function usePinnedOrder(
     dndContextProps,
     onClickCapture,
     pinMoveFor(source) {
-      const target = sourceTarget(source);
-      const index = pinnedIds.indexOf(target);
+      const id = sourceId(source);
+      const index = pinnedIds.indexOf(id);
       if (index === -1 || pinnedIds.length < 2) return null;
       return {
         index,
         count: pinnedIds.length,
-        move: (toIndex) => move(target, toIndex),
+        move: (toIndex) => move(id, toIndex),
       };
     },
   };
@@ -425,7 +434,7 @@ function PinnedSortable({
 
 function useSortableRow(source: ThreadSource, pinMove: PinMove | null) {
   const { dragBindings, setNodeRef, style } = useSidebarSortable({
-    id: sourceTarget(source),
+    id: sourceId(source),
     disabled: pinMove === null,
   });
   const { setActivatorNodeRef, listeners } = dragBindings;
@@ -574,7 +583,7 @@ export function SourcesContextCardSection({
       <PinnedSortable order={order}>
         <InfoList
           items={order.sources}
-          getKey={sourceTarget}
+          getKey={sourceId}
           limit={LIST_LIMIT}
           renderItem={(source) => (
             <CardLine
@@ -655,7 +664,7 @@ export function SourcesInfoSection({ threadId }: ExperimentalThreadInfoProps) {
         <PinnedSortable order={order}>
           <InfoList
             items={order.sources}
-            getKey={sourceTarget}
+            getKey={sourceId}
             limit={LIST_LIMIT}
             renderItem={(source) => (
               <InfoLine

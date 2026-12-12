@@ -12,6 +12,7 @@ export interface VisibilityCandidate {
   target: string;
   kinds: readonly SourceKind[];
   pinned: boolean;
+  folder: boolean;
   exists: boolean | null;
 }
 
@@ -98,7 +99,8 @@ export function isVisible(
       settings.autoAddFileLinks &&
       source.exists !== false &&
       linkedInConversation(source) &&
-      isAllowedExtension(source.target, settings.autoAddFileExtensions)
+      (source.folder ||
+        isAllowedExtension(source.target, settings.autoAddFileExtensions))
     );
   }
   if (!settings.autoAddWebLinks || !linkedInConversation(source)) return false;

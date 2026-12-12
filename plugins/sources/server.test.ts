@@ -204,6 +204,7 @@ describe("sources server", () => {
     await harness.callRpc("remove", {
       threadId: "thr_1",
       target: "https://a.dev",
+      hostId: null,
     });
     events.push(agentReply(2, "again https://a.dev"));
     expect(await targets(harness)).toEqual([]);
@@ -225,6 +226,7 @@ describe("sources server", () => {
       await harness.callRpc("setPinned", {
         threadId: "thr_1",
         target,
+        hostId: null,
         pinned: true,
       });
     }
@@ -237,6 +239,7 @@ describe("sources server", () => {
     await harness.callRpc("movePinned", {
       threadId: "thr_1",
       target: "https://c.dev",
+      hostId: null,
       before: null,
     });
     expect(await targets(harness)).toEqual([
@@ -248,16 +251,19 @@ describe("sources server", () => {
     await harness.callRpc("movePinned", {
       threadId: "thr_1",
       target: "https://a.dev",
-      before: "https://b.dev",
+      hostId: null,
+      before: { target: "https://b.dev", hostId: null },
     });
     await harness.callRpc("setPinned", {
       threadId: "thr_1",
       target: "https://b.dev",
+      hostId: null,
       pinned: false,
     });
     await harness.callRpc("setPinned", {
       threadId: "thr_1",
       target: "https://d.dev",
+      hostId: null,
       pinned: true,
     });
     expect(await targets(harness)).toEqual([
@@ -270,6 +276,7 @@ describe("sources server", () => {
       harness.callRpc("movePinned", {
         threadId: "thr_1",
         target: "https://b.dev",
+        hostId: null,
         before: null,
       }),
     ).rejects.toThrow("Not a pinned source");
@@ -312,6 +319,7 @@ describe("sources server", () => {
     await harness.callRpc("setPinned", {
       threadId: "thr_1",
       target: "https://a.dev",
+      hostId: null,
       pinned: true,
     });
     await harness.callRpc("add", {
@@ -410,6 +418,69 @@ describe("sources server", () => {
         },
       }),
     ]);
+  });
+
+  it("keeps a file on the machine it was first found on; the same path elsewhere is its own source", async () => {
+    const { harness, events } = setup([
+      agentReply(1, "Notes in [notes](/tmp/notes.md)."),
+    ]);
+    expect(await list(harness)).toEqual([
+      expect.objectContaining({ path: "/tmp/notes.md", hostId: "host_env" }),
+    ]);
+    events.push(
+      turnRequest(2, [
+        { type: "text", text: "mine", mentions: [] },
+        { type: "localFile", path: "/tmp/notes.md", hostId: "host_laptop" },
+      ]),
+      agentReply(3, "Again [notes](/tmp/notes.md)."),
+    );
+    expect(await list(harness)).toEqual([
+      expect.objectContaining({
+        hostId: "host_laptop",
+        kinds: ["message"],
+        mentions: 1,
+      }),
+      expect.objectContaining({
+        hostId: "host_env",
+        kinds: ["agent"],
+        mentions: 2,
+      }),
+    ]);
+    await harness.callRpc("setPinned", {
+      threadId: "thr_1",
+      target: "/tmp/notes.md",
+      hostId: "host_laptop",
+      pinned: true,
+    });
+    await harness.callRpc("remove", {
+      threadId: "thr_1",
+      target: "/tmp/notes.md",
+      hostId: null,
+    });
+    expect(await list(harness)).toEqual([
+      expect.objectContaining({ hostId: "host_laptop", pinned: true }),
+    ]);
+  });
+
+  it("lists folders chat links, past the file extension filter, with their kind", async () => {
+    const { harness } = setup([
+      agentReply(1, "See [the docs](docs/) and [plan](docs/plan.md)."),
+    ]);
+    expect(await list(harness)).toEqual([
+      expect.objectContaining({
+        path: "/work/repo/docs",
+        folder: true,
+        title: "the docs",
+      }),
+      expect.objectContaining({
+        path: "/work/repo/docs/plan.md",
+        folder: false,
+      }),
+    ]);
+    const output = await harness.runCli(["add", "notes/", "--json"], {
+      threadId: "thr_1",
+    });
+    expect(output.stdout).toContain('"folder": true');
   });
 
   it("checks a file once when found, again only when mentioned again, never when listing", async () => {
@@ -582,6 +653,7 @@ describe("sources server", () => {
     await harness.callRpc("setPinned", {
       threadId: "thr_1",
       target: "https://pinned.dev",
+      hostId: null,
       pinned: true,
     });
     await harness.setSettings({ [AUTO_ADD_DOMAINS_SETTING]: "github.com" });
@@ -606,6 +678,7 @@ describe("sources server", () => {
     await harness.callRpc("setPinned", {
       threadId: "thr_1",
       target: "/work/repo/src/app.ts",
+      hostId: null,
       pinned: true,
     });
     expect(await targets(harness)).toEqual([
@@ -639,6 +712,7 @@ describe("sources server", () => {
     await harness.callRpc("remove", {
       threadId: "thr_1",
       target: "https://removed.dev",
+      hostId: null,
     });
     await harness.setSettings({ [AUTO_ADD_DOMAINS_SETTING]: "github.com" });
     const result = await harness.callAgentTool(

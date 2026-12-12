@@ -14,11 +14,15 @@ Markdown reader chat uses:
 - Files: file links, images, inline-code paths (`src/app.ts:12`) and `@`
   file mentions in messages and replies, plus attached files. Relative paths
   resolve against the thread's workspace.
+- Folders: a folder link chat makes clickable, such as `[docs](docs/)`, is
+  kept with a folder icon and is not limited by `autoAddFileExtensions`.
+  `@` folder mentions are skipped, as chat does not link them.
 
 Each file is bound to a machine when it is first found: the thread's
 environment machine, the machine an attachment came from, or, for a thread
-without an environment, the server's primary machine. Relative paths in a
-thread without an environment are skipped. Sources checks that the file
+without an environment, the server's primary machine. That machine never
+changes: the same path found on another machine is a separate source. Relative
+paths in a thread without an environment are skipped. Sources checks that the file
 exists once, when it is found, and again only when the thread mentions it
 again; an auto-found file that was missing stays out of the list. Files open
 in bb's file preview on their machine.
@@ -66,21 +70,27 @@ Sources and Pin in Sources; the link's text becomes the title.
 Inside a thread, commands act on that thread; elsewhere pass a thread id.
 
 - `bb sources list [thread-id] [--json | --markdown]`: `--json` includes each
-  file's `hostId`, `fileTarget` and `exists`.
+  file's `hostId`, `folder`, `fileTarget` and `exists`.
 - `bb sources add <url-or-path> [--title <title>] [--pin] [--host <host-id>] [--thread <thread-id>]`:
   record a source you used, such as a page read with a tool Sources cannot see.
   `--host` puts the file on another machine. Relative file paths resolve
   against the thread's workspace, here and in `remove`, `pin`, `unpin` and
-  `move`.
-- `bb sources remove <url-or-path> [--thread <thread-id>]`
-- `bb sources pin <url-or-path> [--thread <thread-id>]` and
-  `bb sources unpin <url-or-path>`
-- `bb sources move <url-or-path> (--before <other> | --after <other> | --first | --last) [--thread <thread-id>]`:
+  `move`; a trailing `/` adds a folder.
+- `bb sources remove <url-or-path> [--host <host-id>] [--thread <thread-id>]`
+- `bb sources pin <url-or-path> [--host <host-id>] [--thread <thread-id>]` and
+  `bb sources unpin <url-or-path> [--host <host-id>]`
+- `bb sources move <url-or-path> (--before <other> | --after <other> | --first | --last) [--host <host-id>] [--thread <thread-id>]`:
   reorder a pinned source among the pinned ones.
+
+`--host` names the machine of a file that the thread has on more than one
+machine; without it, commands use the machine the thread opens its file links
+on.
 
 Other plugins can call the discoverable RPC methods `list`, `add`, `remove`,
 `setPinned` and `movePinned` of plugin `bb--sources` through
-`bb.sdk.plugins.callRpc`. All but `list` take `target`, a URL or a path. `add`
-also takes `title`, `hostId` (null for the thread's own machine) and `pinned`;
-`movePinned` takes `before`, the pinned source to move above, or null for the
-end of the pinned sources.
+`bb.sdk.plugins.callRpc`. All but `list` take `target`, a URL or a path, and
+`hostId`, the file's machine (null for links, or for the machine the thread
+opens its file links on). `add` also takes `title` and `pinned`;
+`movePinned` takes `before`, the `{ target, hostId }` of the pinned source to
+move above, or null for the end of the pinned sources. Each file in `list` has
+`hostId`, `folder`, `fileTarget` and `exists`.
