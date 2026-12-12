@@ -1,5 +1,5 @@
 import { VideoThumbnail } from "@/components/ui/video-thumbnail";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import {
   experimental_ImageLightbox as ImageLightbox,
   experimental_useComposerRenderer as useComposerRenderer,
@@ -114,10 +114,10 @@ function FileUploadPreview({ file }: { file: File }) {
 function previewRow(
   attachments: readonly ComposerAttachment[],
   uploads: readonly PendingAttachmentUpload[],
-  Upload: (props: { file: File }) => ReactNode,
+  Upload: (props: { file: File }) => ReactElement,
 ) {
   return (
-    render: (attachment: ComposerAttachment, index: number) => ReactNode,
+    render: (attachment: ComposerAttachment, index: number) => ReactElement,
   ) => {
     const items = attachments.map(render);
     for (const upload of [...uploads].reverse()) {
