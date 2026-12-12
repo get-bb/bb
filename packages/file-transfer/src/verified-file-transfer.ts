@@ -46,7 +46,7 @@ async function writeFully(
   handle: FileHandle,
   chunk: Uint8Array,
 ): Promise<void> {
-  for (let offset = 0; offset < chunk.byteLength; ) {
+  for (let offset = 0; offset < chunk.byteLength;) {
     const { bytesWritten } = await handle.write(
       chunk,
       offset,
@@ -162,7 +162,6 @@ export async function publishFileWithoutReplacing(
     return true;
   } catch (error) {
     if (isFsErrorWithCode(error, "EEXIST")) return false;
-    await fs.rm(destinationPath, { force: true }).catch(() => undefined);
     throw error;
   }
 }
