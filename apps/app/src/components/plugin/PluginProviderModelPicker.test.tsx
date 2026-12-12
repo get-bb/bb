@@ -328,6 +328,53 @@ describe("PluginProviderModelPicker", () => {
     );
   });
 
+  it("offers Persistent only on models that advertise it", async () => {
+    const { queryClient, wrapper } = createQueryClientTestHarness();
+    const levels = ["low", "medium", "high", "xhigh", "max", "ultra"];
+    const astra = model("gpt-6.3-astra", "OpenAI Astra", levels, true);
+    astra.supportedReasoningEfforts.push({
+      reasoningEffort: "persistent",
+      description: "Keep working on long-running tasks",
+    });
+    cacheCatalog(
+      queryClient,
+      "codex",
+      executionOptions([astra, model("gpt-6.2-sol", "OpenAI Sol", levels)]),
+    );
+    const onChange = vi.fn();
+    render(
+      <PluginProviderModelPicker
+        value={{
+          providerId: "codex",
+          model: astra.model,
+          reasoningLevel: "high",
+        }}
+        onChange={onChange}
+      />,
+      { wrapper },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
+    const persistent = screen.getByRole("radio", { name: "Persistent" });
+    expect(persistent.getAttribute("aria-description")).toBe(
+      "Keep working on long-running tasks",
+    );
+    fireEvent.click(persistent);
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: astra.model,
+        reasoningLevel: "persistent",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Sol" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("radio", { name: "Persistent" })).toBeNull(),
+    );
+    expect(screen.getByRole("radio", { name: "Ultra" })).toBeDefined();
+  });
+
   it("normalizes a stale controlled selection after the catalog is verified", async () => {
     const { queryClient, wrapper } = createQueryClientTestHarness();
     cacheCatalog(

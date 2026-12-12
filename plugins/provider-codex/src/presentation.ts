@@ -33,6 +33,11 @@ export const AGENT_MESSAGE_PRESENTATION: DeltaPresentation = {
   icon: { glyph: "MessageSquare" },
 };
 
+export const SLEEP_PRESENTATION: DeltaPresentation = {
+  label: { pending: "Sleeping", completed: "Woke up" },
+  icon: { glyph: "Clock" },
+};
+
 export const PLAN_PRESENTATION: DeltaPresentation = {
   label: { pending: "Writing plan", completed: "Wrote plan" },
   icon: { glyph: "ListTodo" },

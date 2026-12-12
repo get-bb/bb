@@ -767,6 +767,9 @@ describe("buildCodexConfig", () => {
     expect(
       configFor({ ...FULL_OPTIONS, reasoningLevel: "ultra" }),
     ).toMatchObject({ model_reasoning_effort: "ultra" });
+    expect(
+      configFor({ ...FULL_OPTIONS, reasoningLevel: "persistent" }),
+    ).toMatchObject({ model_reasoning_effort: "persistent" });
     expect(() =>
       configFor({ ...FULL_OPTIONS, reasoningLevel: "ultracode" }),
     ).toThrow("Codex does not support the ultracode reasoning level.");

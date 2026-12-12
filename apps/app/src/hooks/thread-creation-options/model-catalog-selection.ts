@@ -173,6 +173,7 @@ export function resolveModelCatalogSelection({
     (effort, index) => ({
       value: effort.reasoningEffort,
       label: reasoningLabels[index] ?? effort.reasoningEffort,
+      description: effort.description,
     }),
   );
 

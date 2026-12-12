@@ -446,6 +446,46 @@ describe("codex item translation", () => {
     expect(events).toMatchObject([]);
   });
 
+  it("shows a persistent sleep and wake as one interruptible tool call", () => {
+    const harness = createHarness();
+    const params = {
+      threadId: "t1",
+      turnId: "turn-1",
+      item: { type: "sleep", id: "sleep-1", durationMs: 60_000 },
+    } as const;
+    const started = harness.translate(
+      codexEvent("item/started", { ...params, startedAtMs: 0 }),
+    );
+    const id = harness.itemId("sleep-1");
+    expect(started).toMatchObject([
+      {
+        type: "item/started",
+        item: {
+          id,
+          type: "toolCall",
+          tool: "clock.sleep",
+          arguments: { duration_ms: 60_000 },
+          status: "pending",
+          presentation: { label: { pending: "Sleeping" } },
+        },
+      },
+    ]);
+
+    const completed = harness.translate(
+      codexEvent("item/completed", { ...params, completedAtMs: 500 }),
+    );
+    expect(completed).toMatchObject([
+      {
+        type: "item/completed",
+        item: {
+          id,
+          status: "completed",
+          presentation: { label: { completed: "Woke up" } },
+        },
+      },
+    ]);
+  });
+
   it("maps imageView items on start and completion", () => {
     const harness = createHarness();
     const started = harness.translate(
