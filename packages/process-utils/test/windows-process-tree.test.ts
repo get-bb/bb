@@ -19,6 +19,13 @@ vi.mock("node:child_process", async (importOriginal) => {
   };
 });
 
+function useDeadlineClock() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
 async function startChild() {
   const child = spawn(
     process.execPath,
@@ -55,19 +62,28 @@ it("falls back within a deadline when taskkill never completes", async () => {
     killer.kill("SIGKILL");
   });
   vi.mocked(execFile).mockReturnValueOnce(killer);
-  await expect(stopWindowsProcessTree(child)).resolves.toEqual({
-    treeTermination: "unverified",
-  });
+  useDeadlineClock();
+  const stopped = stopWindowsProcessTree(child);
+  await vi.advanceTimersByTimeAsync(1_999);
+  expect(killer.killed).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(killer.killed).toBe(true);
+  await expect(stopped).resolves.toEqual({ treeTermination: "unverified" });
   expect(child.signalCode).toBe("SIGKILL");
 });
 
 it("rejects within a deadline when taskkill and root termination both fail", async () => {
   const child = await startChild();
   vi.spyOn(child, "kill").mockReturnValue(false);
-  await expect(stopWindowsProcessTree(child)).rejects.toThrow(
+  useDeadlineClock();
+  const stopped = stopWindowsProcessTree(child);
+  const rejected = expect(stopped).rejects.toThrow(
     "Process did not exit after termination",
   );
-}, 8_000);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await rejected;
+  expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+});
 
 it("does not target a recycled PID after the root has exited", async () => {
   const child = await startChild();
