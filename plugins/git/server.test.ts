@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
@@ -11,7 +12,7 @@ import {
   gitStatusTag,
   gitViewedTag,
 } from "./contract.js";
-import plugin from "./server.js";
+import entry from "./server.js";
 import { VIEWED_MARKS_FROM_CORE_KEY } from "./server/viewed.js";
 
 type Environment = Awaited<
@@ -147,7 +148,7 @@ async function setup(environments: Record<string, Environment>) {
     },
     experimental_callHostRpc: hostResult,
   });
-  plugin(fake.bb);
+  await testFactory(entry)(fake.bb);
   return { fake, updates };
 }
 
@@ -182,7 +183,7 @@ describe("Git plugin server", () => {
     };
   }
 
-  function turnEndHarness() {
+  async function turnEndHarness() {
     const subscriptions = new Set<
       Parameters<BbPluginApi["sdk"]["subscribe"]>[0]
     >();
@@ -218,7 +219,7 @@ describe("Git plugin server", () => {
           ? { outcome: "available", value: statusOnBranch(state.branch) }
           : hostResult(call),
     });
-    plugin(fake.bb);
+    await testFactory(entry)(fake.bb);
     const readBranch = async () =>
       (
         (await fake.harness.callRpc("status", { keys: ["env-1"] })) as Record<
@@ -237,7 +238,7 @@ describe("Git plugin server", () => {
   }
 
   it("refreshes status when a turn ends even if the watcher missed the edit", async () => {
-    const { fake, state, readBranch, endTurn } = turnEndHarness();
+    const { fake, state, readBranch, endTurn } = await turnEndHarness();
     fake.harness.experimental_watchRpc("status", { key: "env-1" });
 
     expect(await readBranch()).toBe("before-edit");
@@ -249,7 +250,7 @@ describe("Git plugin server", () => {
   });
 
   it("refreshes the status of an environment a thread made when a turn of a thread that runs in none ends", async () => {
-    const { fake, state, readBranch, endTurn } = turnEndHarness();
+    const { fake, state, readBranch, endTurn } = await turnEndHarness();
     state.thread = {
       id: "thread-1",
       environmentId: null,
@@ -266,7 +267,7 @@ describe("Git plugin server", () => {
   });
 
   it("asks nothing about ended turns while no environment is watched, and stops listening on dispose", async () => {
-    const { fake, state, subscriptions, endTurn } = turnEndHarness();
+    const { fake, state, subscriptions, endTurn } = await turnEndHarness();
     expect(subscriptions.size).toBe(0);
     const stop = fake.harness.experimental_watchRpc("status", { key: "env-1" });
     await endTurn("thread-1");
@@ -284,7 +285,7 @@ describe("Git plugin server", () => {
   });
 
   it("reports no other repo changes for an environment with only its main repo, without reading its files", async () => {
-    const { fake } = turnEndHarness();
+    const { fake } = await turnEndHarness();
 
     await expect(
       fake.harness.callRpc("otherRepoChanges", { keys: ["env-1"] }),
@@ -297,7 +298,7 @@ describe("Git plugin server", () => {
   });
 
   it("reads fresh status when an environment is watched again after its last viewer left", async () => {
-    const { fake, state, readBranch } = turnEndHarness();
+    const { fake, state, readBranch } = await turnEndHarness();
     const stop = fake.harness.experimental_watchRpc("status", { key: "env-1" });
     expect(await readBranch()).toBe("before-edit");
     stop();
@@ -406,7 +407,7 @@ describe("Git plugin server", () => {
         };
       },
     });
-    plugin(fake.bb);
+    await testFactory(entry)(fake.bb);
     const keys = ["a.ts", "b.ts", "c.ts"].map((path) =>
       gitPatchKey({
         environmentId: "env-1",
@@ -535,7 +536,7 @@ describe("Git plugin workspace change refreshes", () => {
     truncated: false,
   };
 
-  function changeHarness() {
+  async function changeHarness() {
     const subscriptions = new Set<
       Parameters<BbPluginApi["sdk"]["subscribe"]>[0]
     >();
@@ -624,7 +625,7 @@ describe("Git plugin workspace change refreshes", () => {
         }
       },
     });
-    plugin(fake.bb);
+    await testFactory(entry)(fake.bb);
     fake.harness.experimental_watchRpc("status", { key: "env-1" });
     fake.harness.experimental_watchRpc("files", { input: filesInput });
     const workspaceChanged = () => {
@@ -651,7 +652,8 @@ describe("Git plugin workspace change refreshes", () => {
   }
 
   it("checks a burst of workspace writes with one host snapshot and refreshes nothing while the diff is unchanged", async () => {
-    const { fake, workspaceChanged, hostCalls, readBoth } = changeHarness();
+    const { fake, workspaceChanged, hostCalls, readBoth } =
+      await changeHarness();
     await readBoth();
     workspaceChanged();
     workspaceChanged();
@@ -665,7 +667,7 @@ describe("Git plugin workspace change refreshes", () => {
 
   it("refreshes only the reads whose result changed and answers their refetch from the snapshot", async () => {
     const { fake, state, workspaceChanged, hostCalls, readBoth } =
-      changeHarness();
+      await changeHarness();
     await readBoth();
     state.branch = "renamed";
     workspaceChanged();
@@ -687,7 +689,7 @@ describe("Git plugin workspace change refreshes", () => {
   });
 
   it("reads a fresh revision when opening a file list the snapshot did not cover", async () => {
-    const { fake, state, workspaceChanged, readBoth } = changeHarness();
+    const { fake, state, workspaceChanged, readBoth } = await changeHarness();
     const alternate = { ...filesInput, ignoreWhitespace: true };
     await readBoth();
     await fake.harness.callRpc("files", alternate);
@@ -707,7 +709,7 @@ describe("Git plugin workspace change refreshes", () => {
   });
 
   it("refreshes both reads after a snapshot transport failure", async () => {
-    const { fake, state, workspaceChanged, readBoth } = changeHarness();
+    const { fake, state, workspaceChanged, readBoth } = await changeHarness();
     await readBoth();
     state.snapshotError = new Error("Host disconnected");
     state.branch = "renamed";
@@ -726,7 +728,8 @@ describe("Git plugin workspace change refreshes", () => {
   });
 
   it("lets the host answer unchanged for reads the server already holds", async () => {
-    const { fake, workspaceChanged, hostCalls, readBoth } = changeHarness();
+    const { fake, workspaceChanged, hostCalls, readBoth } =
+      await changeHarness();
     await readBoth();
     workspaceChanged();
     await vi.waitFor(() => expect(hostCalls("snapshot")).toBe(1));
@@ -755,7 +758,7 @@ describe("Git plugin workspace change refreshes", () => {
   });
 
   it("does not let a read that started before a change stand in for the check after it", async () => {
-    const { fake, state, workspaceChanged } = changeHarness();
+    const { fake, state, workspaceChanged } = await changeHarness();
     let release = () => {};
     state.statusDelay = new Promise((resolve) => {
       release = resolve;
@@ -780,7 +783,7 @@ describe("Git plugin workspace change refreshes", () => {
   });
 
   it("asks the host only for patches the server does not already hold", async () => {
-    const { fake, state, workspaceChanged, hostCalls } = changeHarness();
+    const { fake, state, workspaceChanged, hostCalls } = await changeHarness();
     await expect(
       fake.harness.callRpc("files", filesInput),
     ).resolves.toMatchObject({ initialPatches: [patch] });
@@ -847,7 +850,7 @@ describe("Git plugin Viewed marks", () => {
         options.coreMarks,
       );
     }
-    plugin(fake.bb);
+    await testFactory(entry)(fake.bb);
     const call = (method: string, input: Record<string, unknown>) =>
       fake.harness.callRpc(method, { environmentId: "env-1", ...input });
     const list = (target: unknown, paths?: string[]) =>
@@ -1002,7 +1005,7 @@ describe("Git plugin server across several repos", () => {
     };
   }
 
-  function multiRepoSetup() {
+  async function multiRepoSetup() {
     const reads: unknown[] = [];
     const subscriptions = new Set<
       Parameters<BbPluginApi["sdk"]["subscribe"]>[0]
@@ -1092,7 +1095,7 @@ describe("Git plugin server across several repos", () => {
         }
       },
     });
-    plugin(fake.bb);
+    await testFactory(entry)(fake.bb);
     const workspaceChanged = () => {
       for (const subscription of subscriptions) {
         if (subscription.event !== "environment:changed") continue;
@@ -1108,7 +1111,7 @@ describe("Git plugin server across several repos", () => {
   }
 
   it("checks every repo in the workspace change snapshot and serves the grouped refetch from it", async () => {
-    const { fake, state, workspaceChanged } = multiRepoSetup();
+    const { fake, state, workspaceChanged } = await multiRepoSetup();
     const input = {
       environmentId: "env-1",
       target: { type: "all" as const, mergeBaseBranch: "main" },
@@ -1178,7 +1181,7 @@ describe("Git plugin server across several repos", () => {
   });
 
   it("counts the uncommitted changes of each repo but the main one, and refreshes them only when they change", async () => {
-    const { fake, state, workspaceChanged } = multiRepoSetup();
+    const { fake, state, workspaceChanged } = await multiRepoSetup();
     const hostCalls = (method: string) =>
       fake.harness.experimental_hostRpcCalls.filter(
         (call) => call.method === method,
@@ -1228,7 +1231,7 @@ describe("Git plugin server across several repos", () => {
   });
 
   it("lists every repo's changes under its label and compares extra repos with their own default branch", async () => {
-    const { fake } = multiRepoSetup();
+    const { fake } = await multiRepoSetup();
 
     const result = await fake.harness.callRpc("files", {
       environmentId: "env-1",
@@ -1274,7 +1277,7 @@ describe("Git plugin server across several repos", () => {
   });
 
   it("reads each patch from its own repo and keeps the labelled path", async () => {
-    const { fake } = multiRepoSetup();
+    const { fake } = await multiRepoSetup();
     const key = (path: string) =>
       gitPatchKey({
         environmentId: "env-1",
@@ -1320,7 +1323,7 @@ describe("Git plugin server across several repos", () => {
   });
 
   it("reads a file side from the repo root when the main folder is a subfolder of it", async () => {
-    const { fake, reads } = multiRepoSetup();
+    const { fake, reads } = await multiRepoSetup();
 
     await fake.harness.callRpc("fileSide", {
       environmentId: "env-1",

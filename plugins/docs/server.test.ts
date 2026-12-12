@@ -7,7 +7,9 @@ import {
   createFakePluginHost,
   makeHostResponse,
 } from "@get-bb/plugin-sdk/testing";
-import simpleNotes from "./server";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry, { createDocsPlugin } from "./server";
+const simpleNotes = testFactory(entry);
 
 const temporaryDirectories: string[] = [];
 const searchSignal = new AbortController().signal;
@@ -22,7 +24,7 @@ afterEach(async () => {
 
 async function loadNotebook(
   notes: Record<string, string>,
-  watchVault?: NonNullable<Parameters<typeof simpleNotes>[1]>,
+  watchVault?: NonNullable<Parameters<typeof createDocsPlugin>[0]>,
 ) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "bb-simple-notes-"));
   temporaryDirectories.push(directory);
@@ -82,7 +84,7 @@ async function loadNotebook(
     watchedReads.set(method, handler);
     whileWatched(method, handler);
   };
-  await simpleNotes(host.bb, watchVault);
+  await testFactory(createDocsPlugin(watchVault))(host.bb);
   host.bb.storage
     .database()
     .prepare("UPDATE vaults SET root_path = ? WHERE id = 'personal'")
@@ -646,7 +648,7 @@ describe("Docs mention provider", () => {
       context:
         "Docs document (personal/ideas.md):\nSHA-256: test-sha\n\n# Fresh Ideas\n\nBuild the mention flow.\n\nProposal version: none. Use bb docs propose to suggest changes for approval.",
     });
-    expect(harness.sdk.callsTo("files.read")).toEqual([
+    expect(harness.sdk.callsTo("files.read")).toMatchObject([
       [
         {
           path: path.join(temporaryDirectories[0]!, "ideas.md"),
@@ -787,7 +789,7 @@ describe("Docs vault operations", () => {
     });
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("pass --host <machine>");
-    expect(harness.sdk.callsTo("files.read")).toEqual([]);
+    expect(harness.sdk.callsTo("files.read")).toMatchObject([]);
   });
 
   it("round-trips a folder edit through pull and push without changing binary assets", async () => {
@@ -1403,10 +1405,10 @@ describe("Docs vault operations", () => {
         sizeBytes: 21,
       });
 
-      expect(host.harness.sdk.callsTo("files.read")).toEqual([
+      expect(host.harness.sdk.callsTo("files.read")).toMatchObject([
         [{ hostId: "host_remote", path: filePath, rootPath }],
       ]);
-      expect(host.harness.sdk.callsTo("files.createPreview")).toEqual([
+      expect(host.harness.sdk.callsTo("files.createPreview")).toMatchObject([
         [{ hostId: "host_remote", rootPath }],
       ]);
       expect(host.harness.sdk.callsTo("files.write")).toEqual([
@@ -1522,7 +1524,7 @@ describe("Docs vault operations", () => {
       [{ projectId: "project_1" }],
     ]);
     expect(host.harness.sdk.callsTo("system.config")).toEqual([[]]);
-    expect(host.harness.sdk.callsTo("files.read")).toEqual([
+    expect(host.harness.sdk.callsTo("files.read")).toMatchObject([
       [
         {
           hostId: "host_remote",
@@ -1538,7 +1540,7 @@ describe("Docs vault operations", () => {
         },
       ],
     ]);
-    expect(host.harness.sdk.callsTo("files.createPreview")).toEqual([
+    expect(host.harness.sdk.callsTo("files.createPreview")).toMatchObject([
       [{ hostId: "host_remote", rootPath: "/remote/project" }],
       [{ hostId: "host_primary", rootPath: "/primary/project" }],
     ]);
@@ -1636,7 +1638,7 @@ describe("Docs vault operations", () => {
         [{ threadId: "thread_1" }],
         [{ threadId: "thread_1" }],
       ]);
-      expect(host.harness.sdk.callsTo("files.read")).toEqual([
+      expect(host.harness.sdk.callsTo("files.read")).toMatchObject([
         [
           {
             hostId: "host_remote",
@@ -1645,7 +1647,7 @@ describe("Docs vault operations", () => {
           },
         ],
       ]);
-      expect(host.harness.sdk.callsTo("files.createPreview")).toEqual([
+      expect(host.harness.sdk.callsTo("files.createPreview")).toMatchObject([
         [{ hostId: "host_remote", rootPath: canonicalRoot }],
       ]);
       expect(host.harness.sdk.callsTo("files.write")).toEqual([
