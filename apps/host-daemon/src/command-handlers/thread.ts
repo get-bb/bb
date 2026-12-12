@@ -115,12 +115,15 @@ async function requireSupportedProviderCliForThreadStart({
       ? ("thread_rewind" as const)
       : undefined;
   await options.refreshShellEnv({ allowStale: true });
+  const installationEnv = command.contributedEnv.filter(
+    ({ source }) => !("core" in source && source.core === "thread-token"),
+  );
   const status = await options.runtimeManager.providerInstallationGate.run(
     providerInstallationGateKey({
       providerId: command.providerId,
       bridgeLaunch: command.bridgeLaunch,
       requirement,
-      contributedEnv: command.contributedEnv,
+      contributedEnv: installationEnv,
     }),
     async () => {
       const bridgeLaunch = await resolveRuntimeBridgeLaunch(
@@ -132,7 +135,7 @@ async function requireSupportedProviderCliForThreadStart({
         bridgeLaunch,
         checkUpdates: false,
         ...(requirement !== undefined ? { requirement } : {}),
-        contributedEnv: command.contributedEnv,
+        contributedEnv: installationEnv,
       });
     },
   );

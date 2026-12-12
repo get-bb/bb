@@ -1668,7 +1668,7 @@ describe("dispatchCommand", () => {
     });
   });
 
-  it("reuses a supported installation probe across thread starts", async () => {
+  it("reuses a supported installation probe across thread tokens but not executable overrides", async () => {
     const runtime = createRuntime();
     const manager = new RuntimeManager({
       createRuntime: () => runtime,
@@ -1682,17 +1682,57 @@ describe("dispatchCommand", () => {
       providerInstallationStatus,
     });
 
-    await expect(
-      dispatchCommand(createInstallationGatedThreadStart("thread-1"), options),
-    ).resolves.toEqual({ providerThreadId: "provider-thread-1" });
-    await expect(
-      dispatchCommand(createInstallationGatedThreadStart("thread-2"), options),
-    ).resolves.toEqual({ providerThreadId: "provider-thread-1" });
+    const start = (threadId: string, executable: string) => {
+      const command = createInstallationGatedThreadStart(threadId);
+      command.contributedEnv = [
+        {
+          name: "BB_CODEX_BRIDGE_APP_SERVER_COMMAND",
+          value: executable,
+          source: { plugin: "managed-codex" },
+          reason: "plugin ships Codex",
+          recordValue: false,
+        },
+        {
+          name: "BB_THREAD_TOKEN",
+          value: `token-${threadId}`,
+          source: { core: "thread-token" },
+          reason: "thread identity",
+          recordValue: false,
+        },
+      ];
+      return command;
+    };
+    const first = start("thread-1", "/bin/codex");
+    const second = start("thread-2", "/bin/codex");
+    for (const command of [first, second]) {
+      await expect(dispatchCommand(command, options)).resolves.toEqual({
+        providerThreadId: "provider-thread-1",
+      });
+      expect(runtime.startThread).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          threadId: command.threadId,
+          contributedEnv: [
+            command.contributedEnv[0],
+            expect.objectContaining({ value: `token-${command.threadId}` }),
+          ],
+        }),
+      );
+    }
 
-    expect(providerInstallationStatus).toHaveBeenCalledOnce();
     expect(runtime.startThread).toHaveBeenCalledTimes(2);
+    expect(providerInstallationStatus).toHaveBeenCalledOnce();
     expect(providerInstallationStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ checkUpdates: false }),
+      expect.objectContaining({
+        checkUpdates: false,
+        contributedEnv: [first.contributedEnv[0]],
+      }),
+    );
+
+    const third = start("thread-3", "/bin/codex-nightly");
+    await dispatchCommand(third, options);
+    expect(providerInstallationStatus).toHaveBeenCalledTimes(2);
+    expect(providerInstallationStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contributedEnv: [third.contributedEnv[0]] }),
     );
   });
 
