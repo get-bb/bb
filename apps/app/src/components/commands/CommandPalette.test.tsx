@@ -1976,6 +1976,65 @@ describe("CommandPalette", () => {
     expect(within(row).queryByRole("img")).toBeNull();
   });
 
+  it("reveals the whole matched phrase when only its first word fits", async () => {
+    const text =
+      "Can you review the article on exporting dashboard data to a spreadsheet?";
+    const start = text.indexOf("dashboard");
+    modeState.searchResponse = {
+      active: {
+        total: 1,
+        totalCapped: false,
+        results: [
+          {
+            thread: makeThread("help"),
+            matches: [
+              {
+                sourceKind: "user_message",
+                text,
+                sourceSeq: 12,
+                highlightRanges: [
+                  { start, end: start + 9 },
+                  { start: start + 10, end: start + 14 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      archived: { total: 0, totalCapped: false, results: [] },
+    };
+    renderPalette();
+    await openThreadSearch();
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.matches("[data-palette-thread-excerpt]"))
+          return new DOMRect(0, 0, 360, 16);
+        if (this.matches("mark"))
+          return this.textContent === "dashboard"
+            ? new DOMRect(270, 0, 70, 16)
+            : new DOMRect(344, 0, 30, 16);
+        return new DOMRect();
+      });
+    try {
+      fireEvent.change(screen.getByRole("combobox"), {
+        target: { value: "dashboard data" },
+      });
+      const excerpt = screen
+        .getByRole("option")
+        .querySelector("[data-palette-thread-excerpt]");
+      expect(excerpt?.textContent).toMatch(/^….*dashboard data/);
+      expect(
+        Array.from(
+          excerpt?.querySelectorAll("mark") ?? [],
+          (mark) => mark.textContent,
+        ),
+      ).toEqual(["dashboard", "data"]);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("opens an archived message match with its anchor", async () => {
     modeState.searchResponse = {
       active: { total: 0, totalCapped: false, results: [] },
