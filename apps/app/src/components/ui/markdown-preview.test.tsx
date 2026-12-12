@@ -18,6 +18,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sdk } from "@/lib/sdk";
 import { highlightMarkdownCode } from "./markdown-code-highlight";
 import { MarkdownPreview } from "./markdown-preview";
 import { WIDE_BLOCK_START_OFFSET_VARIABLE } from "./wide-block";
@@ -634,6 +635,135 @@ describe("MarkdownPreview", () => {
       "/workspace/src/app.ts",
       "/workspace/thread.idle",
     ]);
+  });
+
+  it("links bare prose paths that exist on the host, in the same batch as inline code", async () => {
+    const report = "/Users/me/.bb/thread-storage/thr_dcwivn5n8w/REPORT.md";
+    const { pathsExist, wrapper } = createMarkdownLocalFileHostTestWrapper(
+      (path) => path === report || path === "/workspace/src/app.ts",
+    );
+    const { container } = render(
+      <MarkdownPreview
+        content={`Report: ${report}. Also /tmp/missing.md and \`/workspace/src/app.ts:4\`, see (/workspace/src/app.ts:7).`}
+        linkRouting={inlineCodeLinkRouting}
+      />,
+      { wrapper },
+    );
+
+    const link = await screen.findByRole("link", { name: report });
+    expect(link.getAttribute("href")).toBe(`file://${report}`);
+    expect(
+      screen
+        .getByRole("link", { name: "/workspace/src/app.ts:7" })
+        .getAttribute("href"),
+    ).toBe("file:///workspace/src/app.ts#L7");
+    expect(screen.queryByRole("link", { name: "/tmp/missing.md" })).toBeNull();
+    expect(container.textContent).toBe(
+      `Report: ${report}. Also /tmp/missing.md and /workspace/src/app.ts:4, see (/workspace/src/app.ts:7).`,
+    );
+    fireEvent.click(link);
+    expect(inlineCodeLinkRouting.localFile.onOpenLink).toHaveBeenLastCalledWith(
+      { path: report, lineRange: null, openTargetId: null },
+    );
+    expect(pathsExist).toHaveBeenCalledOnce();
+    expect([...pathsExist.mock.calls[0]![0].paths].sort()).toEqual([
+      report,
+      "/tmp/missing.md",
+      "/workspace/src/app.ts",
+    ]);
+  });
+
+  it("resolves ~/ paths against the host home directory", async () => {
+    const directory = vi.spyOn(sdk.hosts, "directory").mockResolvedValue({
+      directory: "/home/me",
+      parent: "/home",
+      entries: [],
+      roots: ["/"],
+    });
+    const { pathsExist, wrapper } = createMarkdownLocalFileHostTestWrapper(
+      (path) => path.startsWith("/home/me/"),
+    );
+    render(
+      <MarkdownPreview
+        content="Notes in ~/notes/todo.md:3 and `~/.bb/bb.db`."
+        linkRouting={inlineCodeLinkRouting}
+      />,
+      { wrapper },
+    );
+
+    expect(
+      (
+        await screen.findByRole("link", { name: "~/notes/todo.md:3" })
+      ).getAttribute("href"),
+    ).toBe("file:///home/me/notes/todo.md#L3");
+    expect(
+      (await screen.findByRole("link", { name: "~/.bb/bb.db" })).getAttribute(
+        "href",
+      ),
+    ).toBe("file:///home/me/.bb/bb.db");
+    expect(directory).toHaveBeenCalledOnce();
+    expect(directory.mock.calls[0]![0]).toMatchObject({
+      hostId: LOCAL_FILE_TEST_HOST_ID,
+    });
+    expect(
+      [...pathsExist.mock.calls.flatMap(([{ paths }]) => paths)].sort(),
+    ).toEqual(["/home/me/.bb/bb.db", "/home/me/notes/todo.md"]);
+  });
+
+  it("keeps bare paths as plain text without a host or file routing", () => {
+    const { pathsExist, wrapper } = createMarkdownLocalFileHostTestWrapper(
+      () => true,
+    );
+    const content = "Report: /tmp/REPORT.md.";
+    const { container, rerender } = render(
+      <MarkdownPreview content={content} linkRouting={workspaceLinkRouting} />,
+      { wrapper },
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    rerender(<MarkdownPreview content={content} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(container.textContent).toBe(content);
+    expect(pathsExist).not.toHaveBeenCalled();
+  });
+
+  it("keeps bare paths outside a contained root as plain text", async () => {
+    const { pathsExist, wrapper } = createMarkdownLocalFileHostTestWrapper(
+      () => true,
+    );
+    render(
+      <MarkdownPreview
+        content="See /workspace/a.md and /etc/hosts.txt."
+        linkRouting={{
+          localFile: {
+            ...inlineCodeLinkRouting.localFile,
+            absoluteLinks: { kind: "contained", rootPath: "/workspace" },
+          },
+        }}
+      />,
+      { wrapper },
+    );
+    await screen.findByRole("link", { name: "/workspace/a.md" });
+    expect(screen.queryByRole("link", { name: "/etc/hosts.txt" })).toBeNull();
+    expect(pathsExist.mock.calls.flatMap(([{ paths }]) => paths)).toEqual([
+      "/workspace/a.md",
+    ]);
+  });
+
+  it("links bare paths in raw-HTML messages", async () => {
+    const { wrapper } = createMarkdownLocalFileHostTestWrapper(() => true);
+    render(
+      <MarkdownPreview
+        allowHtml
+        content={"<b>Done</b> see /tmp/REPORT.md"}
+        linkRouting={inlineCodeLinkRouting}
+      />,
+      { wrapper },
+    );
+    expect(
+      (
+        await screen.findByRole("link", { name: "/tmp/REPORT.md" })
+      ).getAttribute("href"),
+    ).toBe("file:///tmp/REPORT.md");
   });
 
   it("preserves inline commands ending in Markdown paths as code", () => {

@@ -123,14 +123,17 @@ import {
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces.js";
 import { MarkdownMermaidDiagram } from "./markdown-mermaid-diagram.js";
-import type { PromptTextMention } from "@bb/domain";
+import { joinHostPath, type PromptTextMention } from "@bb/domain";
 import { usePreferredTheme, type Theme } from "@/hooks/useTheme";
 import {
   rewriteLocalhostLinkHref,
   useRewriteLocalhostLinksPreference,
 } from "@/lib/localhost-link-rewrite-preference";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
-import { useHostPathExists } from "@/hooks/queries/host-path-queries";
+import {
+  useHostHomeDirectory,
+  useHostPathExists,
+} from "@/hooks/queries/host-path-queries";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { PromptMentionPill } from "@/components/thread/timeline/ConversationMessageMentions.js";
@@ -172,6 +175,7 @@ interface MarkdownAnchorProps
 }
 
 interface BuildMarkdownComponentsArgs {
+  hasFilePaths: boolean;
   hasThreadMentions: boolean;
   hasPromptMentions: boolean;
   hasMessageDirectives: boolean;
@@ -272,13 +276,32 @@ type MarkdownBlockquoteProps = ComponentPropsWithoutRef<"blockquote"> &
 type MarkdownCodeProps = ComponentPropsWithoutRef<"code"> &
   ExtraProps &
   CodeFenceElementProps;
-interface MarkdownInlineCodeFileLinkProps {
-  code: ReactNode;
-  codeText: string;
+interface MarkdownWrittenFileLinkProps {
+  fallback: ReactNode;
   hostId: string;
-  linkRouting: MarkdownLinkRouting | undefined;
+  inlineCode: boolean;
+  label: ReactNode;
+  linkRouting: MarkdownLinkRouting;
+  localFileRouting: MarkdownLocalFileLinkRouting;
   rewriteLocalhostLinks: boolean;
+  written: string;
+}
+
+interface MarkdownExistingFileLinkProps extends MarkdownWrittenFileLinkProps {
   target: ResolvedMarkdownLocalFileTarget;
+}
+
+interface MarkdownFilePathElementProps {
+  children?: ReactNode;
+  "data-file-path"?: string;
+}
+
+declare module "react" {
+  namespace JSX {
+    interface IntrinsicElements {
+      "bb-file-path": MarkdownFilePathElementProps;
+    }
+  }
 }
 
 interface MarkdownCodeRendererProps extends MarkdownCodeProps {
@@ -538,22 +561,6 @@ function buildLocalAwareUrlTransform({
       return value;
     return (fallbackUrlTransform ?? defaultUrlTransform)(value, key, node);
   };
-}
-
-function resolveInlineCodeFileTarget({
-  codeText,
-  localFileRouting,
-}: {
-  codeText: string;
-  localFileRouting: MarkdownLocalFileLinkRouting;
-}): ResolvedMarkdownLocalFileTarget | null {
-  return referenceForInlineCode(codeText)?.kind === "file"
-    ? resolveMarkdownLocalFileTarget(
-        codeText,
-        localFileRouting.absoluteLinks,
-        localFileRouting.relativeLinks,
-      )
-    : null;
 }
 
 const markdownLinkGraphemes = new Intl.Segmenter(undefined, {
@@ -915,49 +922,109 @@ function MarkdownCode({
     </code>
   );
   const localFileRouting = linkRouting?.localFile;
-  if (localFileRouting === undefined || localFileRouting.hostId === null) {
+  if (
+    linkRouting === undefined ||
+    localFileRouting === undefined ||
+    localFileRouting.hostId === null ||
+    referenceForInlineCode(codeText)?.kind !== "file"
+  ) {
     return code;
   }
-  const localFileTarget = resolveInlineCodeFileTarget({
-    codeText,
+  return renderWrittenFileLink({
+    fallback: code,
+    hostId: localFileRouting.hostId,
+    inlineCode: true,
+    label: codeText,
+    linkRouting,
     localFileRouting,
+    rewriteLocalhostLinks,
+    written: codeText,
   });
-  if (localFileTarget !== null) {
-    return (
-      <MarkdownInlineCodeFileLink
-        code={code}
-        codeText={codeText}
-        hostId={localFileRouting.hostId}
-        linkRouting={linkRouting}
-        rewriteLocalhostLinks={rewriteLocalhostLinks}
-        target={localFileTarget}
-      />
-    );
-  }
-
-  return code;
 }
 
-function MarkdownInlineCodeFileLink({
-  code,
-  codeText,
+function MarkdownFilePathElement({
+  children,
+  "data-file-path": written,
+}: MarkdownFilePathElementProps) {
+  const { linkRouting, rewriteLocalhostLinks } = useMarkdownRenderOptions();
+  const localFileRouting = linkRouting?.localFile;
+  if (
+    written === undefined ||
+    linkRouting === undefined ||
+    localFileRouting === undefined ||
+    localFileRouting.hostId === null
+  ) {
+    return children;
+  }
+  return renderWrittenFileLink({
+    fallback: children,
+    hostId: localFileRouting.hostId,
+    inlineCode: false,
+    label: children,
+    linkRouting,
+    localFileRouting,
+    rewriteLocalhostLinks,
+    written,
+  });
+}
+
+function resolveWrittenFileLink(
+  props: MarkdownWrittenFileLinkProps,
+  href: string,
+): ReactNode {
+  const target = resolveMarkdownLocalFileTarget(
+    href,
+    props.localFileRouting.absoluteLinks,
+    props.localFileRouting.relativeLinks,
+  );
+  return target === null ? (
+    props.fallback
+  ) : (
+    <MarkdownExistingFileLink {...props} target={target} />
+  );
+}
+
+function renderWrittenFileLink(props: MarkdownWrittenFileLinkProps): ReactNode {
+  return props.written.startsWith("~/") ? (
+    <MarkdownHomeFileLink {...props} />
+  ) : (
+    resolveWrittenFileLink(props, props.written)
+  );
+}
+
+function MarkdownHomeFileLink(props: MarkdownWrittenFileLinkProps) {
+  const homeDirectory = useHostHomeDirectory(props.hostId);
+  const href =
+    homeDirectory === null
+      ? null
+      : joinHostPath({
+          rootPath: homeDirectory,
+          relativePath: props.written.slice(2),
+        });
+  return href === null ? props.fallback : resolveWrittenFileLink(props, href);
+}
+
+function MarkdownExistingFileLink({
+  fallback,
   hostId,
+  inlineCode,
+  label,
   linkRouting,
   rewriteLocalhostLinks,
   target,
-}: MarkdownInlineCodeFileLinkProps) {
+}: MarkdownExistingFileLinkProps) {
   const exists = useHostPathExists(hostId, target.link.path);
   if (!exists) {
-    return code;
+    return fallback;
   }
   return (
     <MarkdownAnchor
-      data-clipboard-inline-code=""
+      {...(inlineCode ? { "data-clipboard-inline-code": "" } : {})}
       href={target.href}
       linkRouting={linkRouting}
       rewriteLocalhostLinks={rewriteLocalhostLinks}
     >
-      {codeText}
+      {label}
     </MarkdownAnchor>
   );
 }
@@ -1500,6 +1567,7 @@ function MarkdownSource({
 }
 
 function buildMarkdownComponents({
+  hasFilePaths,
   hasThreadMentions,
   hasPromptMentions,
   hasMessageDirectives,
@@ -1528,6 +1596,10 @@ function buildMarkdownComponents({
     thead: MarkdownTableHead,
     ul: MarkdownUnorderedList,
   };
+
+  if (hasFilePaths) {
+    components["bb-file-path"] = MarkdownFilePathElement;
+  }
 
   if (hasThreadMentions) {
     components["bb-thread-mention"] = ThreadMentionElement;
@@ -1644,16 +1716,18 @@ function MarkdownPreviewComponent({
   }, [messageDirectives]);
   const hasMessageDirectives = messageDirectiveMounts !== null;
   const headingAnchors = linkRouting?.headingAnchors === true;
+  const hasFilePaths = localFileRouting !== undefined;
   const hasThreadMentions = threadMentions !== undefined;
   const hasPromptMentions = resolvedPromptMentions !== undefined;
   const markdownComponents = useMemo(
     () =>
       buildMarkdownComponents({
+        hasFilePaths,
         hasThreadMentions,
         hasPromptMentions,
         hasMessageDirectives,
       }),
-    [hasThreadMentions, hasPromptMentions, hasMessageDirectives],
+    [hasFilePaths, hasThreadMentions, hasPromptMentions, hasMessageDirectives],
   );
   const { localImageSources, localVideoNodes, resolvedUrlTransform } =
     useMemo(() => {
@@ -1697,6 +1771,7 @@ function MarkdownPreviewComponent({
       threadMentions?.preserveSoftBreaks === true ||
       promptMentions !== undefined,
     directives: hasMessageDirectives,
+    filePaths: hasFilePaths,
     headingIds: headingAnchors,
     promptMentions: promptMentions !== undefined,
     threadMentions: threadMentions !== undefined,
