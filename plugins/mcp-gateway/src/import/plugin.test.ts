@@ -1,8 +1,10 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
-import plugin, { EXPERIMENT_KEY } from "../server.js";
+import entry, { EXPERIMENT_KEY } from "../server.js";
+const plugin = testFactory(entry);
 import { importScanSchema } from "./contract.js";
 import { importRpcMethods } from "./plugin.js";
 
@@ -49,7 +51,7 @@ it("lists on the chosen machine, re-reads approved keys and imports without a pr
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("No upstream requests during import"));
   try {
-    plugin(bb);
+    await plugin(bb);
     const scan = importScanSchema.parse(
       await harness.behavior.callRpc("imports.scan", scope),
     );

@@ -7,6 +7,36 @@ export function agentService(
   signal: AbortSignal,
 ): Agents {
   return {
+    mcpServers(resolve) {
+      signal.throwIfAborted();
+      if (typeof resolve !== "function")
+        throw new TypeError("Expected an MCP servers callback");
+      registrar.experimental_contributeMcpServers((session) => {
+        signal.throwIfAborted();
+        return resolve(session);
+      });
+    },
+    toolSource(source) {
+      signal.throwIfAborted();
+      if (
+        typeof source?.list !== "function" ||
+        typeof source.execute !== "function"
+      )
+        throw new TypeError("Expected tool source list and execute callbacks");
+      registrar.experimental_registerToolSource({
+        ...source,
+        list(session) {
+          signal.throwIfAborted();
+          return source.list(session);
+        },
+        execute(name, input, call) {
+          return source.execute(name, input, {
+            ...call,
+            signal: scoped(signal, call),
+          });
+        },
+      });
+    },
     tool(definition) {
       signal.throwIfAborted();
       const { input, execute, alwaysListed, ...fields } = definition;

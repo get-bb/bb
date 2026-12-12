@@ -154,3 +154,58 @@ it("stops between asynchronous validation and execution and rejects non-discover
   expect(executed).toBe(false);
   await harness.dispose();
 });
+
+it("owns dynamic tool listings and MCP servers and aborts retained calls", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "dynamic" });
+  let lifetime: AbortSignal | undefined;
+  await testFactory(
+    definePlugin({
+      inject: { agents },
+      apply(ctx) {
+        ctx.agents.mcpServers(({ project }) =>
+          project.id === "p"
+            ? [{ name: "news", url: "https://example.com/mcp" }]
+            : null,
+        );
+        ctx.agents.toolSource({
+          list({ project }) {
+            return project.id === "p"
+              ? {
+                  tools: [
+                    {
+                      name: "headlines",
+                      description: "Read headlines",
+                      inputSchema: { type: "object", properties: {} },
+                    },
+                  ],
+                }
+              : null;
+          },
+          execute(name, input, call) {
+            lifetime = call.signal;
+            return name + ":" + call.projectId;
+          },
+        });
+      },
+    }),
+  )(bb);
+  const session = makePluginAgentConfigurationContext({ project: { id: "p" } });
+  const other = makePluginAgentConfigurationContext({ project: { id: "q" } });
+  const { behavior } = harness;
+  expect(await behavior.experimental_resolveMcpServers(other)).toEqual([]);
+  expect(await behavior.experimental_resolveMcpServers(session)).toMatchObject([
+    { name: "news", url: "https://example.com/mcp" },
+  ]);
+  expect((await behavior.experimental_resolveToolSource(other)).tools).toEqual(
+    [],
+  );
+  expect(
+    (await behavior.experimental_resolveToolSource(session)).tools,
+  ).toMatchObject([{ name: "headlines" }]);
+  expect(
+    await behavior.callAgentTool("headlines", {}, { projectId: "p" }),
+  ).toBe("headlines:p");
+  expect(lifetime?.aborted).toBe(false);
+  await harness.dispose();
+  expect(lifetime?.aborted).toBe(true);
+});

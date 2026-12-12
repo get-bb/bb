@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
@@ -9,7 +10,7 @@ import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "./cards.js";
 import type { FoundServer, ImportService } from "./import/contract.js";
 import type { SignInPrompt } from "./manage.js";
-import { EXPERIMENT_KEY, setUpGateway } from "./server.js";
+import { EXPERIMENT_KEY, gatewayEntry } from "./server.js";
 import { connectionSchema } from "./service.js";
 import { createFakeServer } from "./testing/fake-server.js";
 
@@ -52,7 +53,7 @@ const THREADS: Record<string, string> = {
   thr_b1: "proj_b",
 };
 
-function load(
+async function load(
   options: {
     imports?: ImportService;
     signInPrompt?: SignInPrompt;
@@ -121,14 +122,16 @@ function load(
     work.then(settled, settled);
     return work;
   };
-  setUpGateway(host.bb, {
-    ...(options.imports === undefined
-      ? {}
-      : { imports: () => options.imports ?? null }),
-    ...(options.signInPrompt === undefined
-      ? {}
-      : { signInPrompt: () => options.signInPrompt ?? null }),
-  });
+  await testFactory(
+    gatewayEntry({
+      ...(options.imports === undefined
+        ? {}
+        : { imports: () => options.imports ?? null }),
+      ...(options.signInPrompt === undefined
+        ? {}
+        : { signInPrompt: () => options.signInPrompt ?? null }),
+    }),
+  )(host.bb);
   const agentTool = (threadId: string, name: string, input: unknown) =>
     track(
       host.harness.behavior.callAgentTool(name, input, {
@@ -180,7 +183,7 @@ function load(
   };
 }
 
-async function list(host: ReturnType<typeof load>["host"]) {
+async function list(host: Awaited<ReturnType<typeof load>>["host"]) {
   return z
     .object({
       connections: z.array(
@@ -200,7 +203,7 @@ async function list(host: ReturnType<typeof load>["host"]) {
 }
 
 async function onIn(
-  host: ReturnType<typeof load>["host"],
+  host: Awaited<ReturnType<typeof load>>["host"],
   threadId: string,
 ): Promise<string[]> {
   return z
@@ -232,7 +235,7 @@ function parsed(result: unknown): Record<string, unknown> {
 describe("an agent adds a connection", () => {
   it("shows a card bound to the exact config and adds it for every project and thread by default", async () => {
     const url = await listen();
-    const { host, agentTool, approval, submit } = load();
+    const { host, agentTool, approval, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url,
@@ -302,7 +305,7 @@ describe("an agent adds a connection", () => {
 
   it("adds exactly what the person narrows it to: this project, this thread only", async () => {
     const url = await listen();
-    const { host, agentTool, approval, submit } = load();
+    const { host, agentTool, approval, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url,
@@ -345,7 +348,7 @@ describe("an agent adds a connection", () => {
 
   it("starts the card on what the agent proposed, and keeps every project for this thread only", async () => {
     const url = await listen();
-    const { host, agentTool, approval, submit } = load();
+    const { host, agentTool, approval, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url,
@@ -377,7 +380,7 @@ describe("an agent adds a connection", () => {
 
   it("adds nothing when the person declines", async () => {
     const url = await listen();
-    const { host, agentTool, approval, submit } = load();
+    const { host, agentTool, approval, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url,
@@ -391,7 +394,7 @@ describe("an agent adds a connection", () => {
 
   it("refuses an approval whose digest is not the proposal's", async () => {
     const url = await listen();
-    const { host, agentTool, approval, submit } = load();
+    const { host, agentTool, approval, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url,
@@ -411,7 +414,7 @@ describe("an agent adds a connection", () => {
 
   it("asks again when the agent changes its proposal, and the old approval does not apply to the new one", async () => {
     const url = await listen();
-    const { host, agentTool, approval, submit, pending } = load();
+    const { host, agentTool, approval, submit, pending } = await load();
     const first = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url,
@@ -438,7 +441,7 @@ describe("an agent adds a connection", () => {
 
   it("flags a credential in the address", async () => {
     const url = await listen();
-    const { agentTool, approval, submit } = load();
+    const { agentTool, approval, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Docs",
       url: `${url}?api_key=${KEY}`,
@@ -459,7 +462,7 @@ describe("an agent adds a connection", () => {
 
   it("asks for a declared key in a masked card and never shows it to anyone", async () => {
     const url = await listen(KEY);
-    const { host, agentTool, approval, secret, submit, cli } = load();
+    const { host, agentTool, approval, secret, submit, cli } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Stripe",
       url,
@@ -525,7 +528,7 @@ describe("an agent adds a connection", () => {
 
   it("stores nothing when the person cancels the key", async () => {
     const url = await listen(KEY);
-    const { host, agentTool, approval, secret, submit } = load();
+    const { host, agentTool, approval, secret, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Stripe",
       url,
@@ -554,7 +557,7 @@ describe("an agent adds a connection", () => {
 describe("an agent changes or removes a connection", () => {
   async function added() {
     const url = await listen();
-    const loaded = load();
+    const loaded = await load();
     await loaded.cli(["add", url, "--name", "Docs", "--home", "proj_a"]);
     return { ...loaded, url };
   }
@@ -700,7 +703,7 @@ describe("an agent asks the person to sign in", () => {
     const url = await listen();
     const asked: unknown[] = [];
     let answer: "signed_in" | "declined" = "declined";
-    const { agentTool, cli } = load({
+    const { agentTool, cli } = await load({
       signInPrompt: {
         ask: (input) => {
           asked.push({
@@ -734,7 +737,7 @@ describe("an agent asks the person to sign in", () => {
 
   it("shows bb's own sign-in card in the thread", async () => {
     const url = await listen();
-    const { host, agentTool, cli, card: shown } = load();
+    const { host, agentTool, cli, card: shown } = await load();
     await cli(["add", url, "--name", "Docs"]);
     const call = agentTool("thr_a1", "bb_mcp_sign_in", {
       connection: "docs",
@@ -802,7 +805,7 @@ describe("an agent imports connections", () => {
       server("stripe", url, ["Authorization"]),
       server("other", "https://other.example/mcp"),
     ]);
-    const loaded = load({ imports: fake.imports });
+    const loaded = await load({ imports: fake.imports });
     const { host, agentTool, approval, secret, submit, pending } = loaded;
     fake.imports.apply = async (input, origin) => {
       fake.applied.push({ input, origin });
@@ -887,7 +890,9 @@ describe("an agent imports connections", () => {
 
   it("imports nothing when the config changed after the card was shown", async () => {
     const fake = fakeImports([server("docs", "https://docs.example/mcp")]);
-    const { agentTool, approval, submit } = load({ imports: fake.imports });
+    const { agentTool, approval, submit } = await load({
+      imports: fake.imports,
+    });
     fake.imports.apply = () => Promise.reject(new Error("must not apply"));
     const call = agentTool("thr_a1", "bb_mcp_import_connections", {
       names: ["docs"],
@@ -905,7 +910,7 @@ describe("an agent imports connections", () => {
 
 describe("hostless MCP import placement", () => {
   it("refuses an implicit host and scans the explicitly named machine and project", async () => {
-    const { host, agentTool } = load();
+    const { host, agentTool } = await load();
     host.harness.sdk.stub("threads.get", () => ({
       host: null,
       environment: null,
@@ -949,7 +954,7 @@ describe("importing with bb's own import service", () => {
         },
       }),
     };
-    const { host, agentTool, approval, secret, submit } = load({ files });
+    const { host, agentTool, approval, secret, submit } = await load({ files });
     const listing = parsed(
       await agentTool("thr_a1", "bb_mcp_import_connections", {}),
     );
@@ -1006,7 +1011,7 @@ describe("importing with bb's own import service", () => {
         },
       }),
     };
-    const { host, cli, approval, submit, pending } = load({ files });
+    const { host, cli, approval, submit, pending } = await load({ files });
     const scan = z
       .object({
         found: z.array(z.object({ key: z.string(), name: z.string() })),
@@ -1053,7 +1058,7 @@ describe("an import narrowed on the card", () => {
         mcpServers: { docs: { type: "http", url } },
       }),
     };
-    const { host, cli, approval, submit } = load({ files });
+    const { host, cli, approval, submit } = await load({ files });
     const scan = z
       .object({
         found: z.array(z.object({ key: z.string(), name: z.string() })),
@@ -1094,7 +1099,7 @@ describe("an import narrowed on the card", () => {
 describe("the CLI from inside a thread", () => {
   it("shows the same card instead of applying, and applies once approved", async () => {
     const url = await listen();
-    const { host, cli, approval, submit } = load();
+    const { host, cli, approval, submit } = await load();
     const run = cli(["add", url, "--name", "Docs"], "thr_a1");
     const { entry, payload } = await approval();
     expect(entry.threadId).toBe("thr_a1");
@@ -1150,7 +1155,7 @@ describe("the CLI from inside a thread", () => {
 
   it("refuses a header value passed by an agent and asks the person instead", async () => {
     const url = await listen(KEY);
-    const { host, cli, approval, secret, submit } = load();
+    const { host, cli, approval, secret, submit } = await load();
     const refused = await cli(
       ["add", url, "--name", "Stripe", "--bearer", KEY],
       "thr_a1",
@@ -1191,7 +1196,7 @@ describe("the CLI from inside a thread", () => {
 
   it("applies directly from a terminal without a thread", async () => {
     const url = await listen();
-    const { host, cli, pending } = load();
+    const { host, cli, pending } = await load();
     expect((await cli(["add", url, "--name", "Docs"])).exitCode).toBe(0);
     expect((await cli(["remove", "docs"])).exitCode).toBe(0);
     expect(pending()).toEqual([]);
@@ -1206,7 +1211,7 @@ describe("client credentials from a thread", () => {
 
   it("adds a connection, then takes a client ID and private key in a masked card the agent never sees", async () => {
     const url = await listen();
-    const { host, agentTool, approval, secret, submit } = load();
+    const { host, agentTool, approval, secret, submit } = await load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Ledger",
       url,
@@ -1277,7 +1282,7 @@ describe("client credentials from a thread", () => {
 
   it("stores nothing when the secret is not one line or the key is not a key", async () => {
     const url = await listen();
-    const { host, agentTool, approval, secret, submit } = load();
+    const { host, agentTool, approval, secret, submit } = await load();
     const added = agentTool("thr_a1", "bb_mcp_add_connection", {
       name: "Ledger",
       url,
@@ -1325,7 +1330,7 @@ describe("client credentials from a thread", () => {
   });
 
   it("refuses client credentials for a connection that runs a command", async () => {
-    const { agentTool, pending } = load();
+    const { agentTool, pending } = await load();
     const result = text(
       await agentTool("thr_a1", "bb_mcp_add_connection", {
         name: "Local",

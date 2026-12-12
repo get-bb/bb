@@ -2,6 +2,8 @@ import type { Agents } from "./agents.js";
 export type {
   Agents,
   AgentTool,
+  AgentToolSource,
+  AgentMcpServer,
   AgentCall,
   AgentToolResult,
   AgentSession,

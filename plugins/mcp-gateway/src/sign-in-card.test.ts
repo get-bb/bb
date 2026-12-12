@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
@@ -8,7 +9,8 @@ import {
 } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import plugin, { EXPERIMENT_KEY } from "./server.js";
+import entry, { EXPERIMENT_KEY } from "./server.js";
+const plugin = testFactory(entry);
 import { createSignInPrompt } from "./sign-in-card.js";
 import type { PluginInteractionResult } from "@get-bb/plugin-sdk";
 import {
@@ -56,7 +58,7 @@ async function world() {
     await authSocket.close();
   });
   host.harness.sdk.stub("projects.list", () => []);
-  plugin(host.bb);
+  await plugin(host.bb);
   await host.harness.behavior.runCli(["add", url, "--name", "Notes"]);
 
   const cards = () =>
