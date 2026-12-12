@@ -1,10 +1,11 @@
+import { WATCH_INTERVAL_MS } from "bb-plugin-bb--mcp-gateway/src/oauth/watch.js";
 import {
   createFakeAuthServer,
   protectServer,
 } from "bb-plugin-bb--mcp-gateway/src/testing/fake-auth-server.js";
 import { createFakeServer } from "bb-plugin-bb--mcp-gateway/src/testing/fake-server.js";
 import { listen } from "bb-plugin-bb--mcp-gateway/src/testing/listen.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import { startGatewayRig } from "../helpers/mcp-gateway-agents.js";
 import { waitFor } from "../helpers/server-placed.js";
@@ -145,6 +146,10 @@ it("a native client sees notes__sign_in before any sign-in; calling it shows the
 it("a refused refresh in the background marks the connection as needing a sign-in and asks only the thread that used it", async ({
   onTestFinished,
 }) => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const rig = await startGatewayRig(onTestFinished);
   const { auth } = await protectedUpstream(rig, onTestFinished, 90);
   await signIn(rig);
@@ -162,24 +167,25 @@ it("a refused refresh in the background marks the connection as needing a sign-i
     ),
   ).toContain("used");
 
+  const refreshes = auth.tokenRequests("refresh_token").length;
   auth.expireRefreshTokens();
-  const listed = async () =>
-    Listed.parse(await rig.rpc("connections.list", null)).connections.find(
-      (connection) => connection.slug === "notes",
-    );
-  await waitFor(
-    "the background check to give up on the sign-in",
-    async () => ((await listed())?.needsSignIn === true ? true : null),
-    150000,
-  );
-  expect((await listed())?.signInEndedAt).not.toBeNull();
+  await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
   await waitFor(
     "the card in the thread that used it",
     async () =>
       (await pendingCards(rig, user.threadId)).length > 0 ? true : null,
     20000,
   );
-  await new Promise((resolve) => setTimeout(resolve, 2000));
+  const { connections } = Listed.parse(await rig.rpc("connections.list", null));
+  expect(
+    connections.find((connection) => connection.slug === "notes"),
+  ).toMatchObject({
+    needsSignIn: true,
+    signInEndedAt: expect.any(Number),
+  });
+
+  await vi.advanceTimersByTimeAsync(WATCH_INTERVAL_MS);
+  expect(auth.tokenRequests("refresh_token")).toHaveLength(refreshes + 1);
   expect(await pendingCards(rig, user.threadId)).toHaveLength(1);
   expect(await pendingCards(rig, other.threadId)).toHaveLength(0);
 }, 240000);
