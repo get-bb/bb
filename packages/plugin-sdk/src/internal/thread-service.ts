@@ -5,8 +5,12 @@ import type {
   ThreadInput,
   Threads,
 } from "../threads.js";
-import { environmentResources, hostResources } from "./resources.js";
-import { threads, environments, hosts } from "../injection.js";
+import {
+  projectResources,
+  environmentResources,
+  hostResources,
+} from "./resources.js";
+import { threads, projects, environments, hosts } from "../injection.js";
 import { scoped } from "../service.js";
 
 type Api = PluginBbSdk["threads"];
@@ -430,6 +434,7 @@ export function createProducts(sdk: () => PluginBbSdk, handlers: Handlers) {
       return {
         [threads]: scope(signal),
         [environments]: environmentResources(sdk, signal),
+        [projects]: projectResources(sdk, signal),
         [hosts]: hostResources(sdk, signal),
       };
     },

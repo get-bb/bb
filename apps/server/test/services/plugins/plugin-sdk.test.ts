@@ -277,9 +277,10 @@ describe("plugin bb.sdk bind gate", () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
           hosts: "@bb/hosts";
+          projects: "@bb/projects";
           environments: "@bb/environments";
         }>,
-        "hosts" | "environments"
+        "hosts" | "environments" | "projects"
       >;
       let bound: Resources | undefined;
       vi.stubGlobal("__captureResources", (ctx: Resources) => {
@@ -289,9 +290,9 @@ describe("plugin bb.sdk bind gate", () => {
         await install(
           "resources",
           `
-        import {definePlugin,hosts,environments} from "@get-bb/plugin-sdk/next";
+        import {definePlugin,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
         export default definePlugin({
-          inject:{hosts,environments},
+          inject:{hosts,environments,projects},
           apply(ctx){globalThis.__captureResources(ctx)}
         });
       `,
@@ -324,11 +325,19 @@ describe("plugin bb.sdk bind gate", () => {
       await expect(bound.environments.create(create)).rejects.toThrow();
       expect(requests[2]).toEqual(requests[3]);
       expect(JSON.stringify(requests[2])).toContain("plugin:resources");
-      expect(requests).toHaveLength(4);
+      const project = bound.projects.byId(PERSONAL_PROJECT_ID);
+      await stable.projects.branches({
+        hostId: "host_test",
+        projectId: PERSONAL_PROJECT_ID,
+      });
+      await project.branches({ hostId: "host_test" });
+      expect(requests[4]).toEqual(requests[5]);
+      expect(requests).toHaveLength(6);
       expect(requests[1]).toEqual(requests[0]);
       await service.setEnabled("resources", false);
       await expect(host.get()).rejects.toThrow();
-      expect(requests).toHaveLength(4);
+      await expect(project.get()).rejects.toThrow();
+      expect(requests).toHaveLength(6);
     });
 
     it("injects lazy thread access and sends the same requests as the stable SDK", async () => {

@@ -1,7 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { makeHost, makeEnvironment } from "@bb/test-helpers/domain-fixtures";
-import { hostsQueryKey, environmentQueryKey } from "@/hooks/queries/query-keys";
+import { makeProjectResponse } from "@/test/fixtures/projects";
+import {
+  hostsQueryKey,
+  projectsQueryKey,
+  environmentQueryKey,
+} from "@/hooks/queries/query-keys";
 import { createAppResources } from "./app-resources";
 import { sdk } from "./sdk";
 import { wsManager } from "./ws";
@@ -75,5 +80,38 @@ it("observes the existing environment detail and cancels an outstanding request 
   expect(update).toHaveBeenCalledOnce();
   releaseAgain();
   expect(off).toHaveBeenCalledTimes(2);
+  client.clear();
+});
+
+it("observes project-list changes including the personal project without a private cache", async () => {
+  const client = new QueryClient();
+  const scope = new AbortController();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const off = vi.spyOn(wsManager, "unsubscribe").mockImplementation(() => {});
+  const project = makeProjectResponse({
+    id: "personal",
+    kind: "personal",
+    name: "Personal",
+  });
+  const list = vi.spyOn(sdk.projects, "list").mockResolvedValue([project]);
+  const ref = createAppResources(client, scope.signal)["@bb/projects"].byId(
+    project.id,
+  );
+  const store = ref.observe();
+  expect(list).not.toHaveBeenCalled();
+  const release = store.subscribe(vi.fn());
+  await vi.waitFor(() =>
+    expect(store.getSnapshot().data?.name).toBe("Personal"),
+  );
+  expect(list).toHaveBeenCalledWith(
+    expect.objectContaining({ includePersonal: true }),
+  );
+  expect(watch).toHaveBeenCalledExactlyOnceWith({ kind: "project-list" });
+  client.setQueryData(projectsQueryKey(), [{ ...project, name: "Edited" }]);
+  expect(store.getSnapshot().data?.name).toBe("Edited");
+  client.setQueryData(projectsQueryKey(), []);
+  expect(store.getSnapshot().status).toBe("notFound");
+  release();
+  expect(off).toHaveBeenCalledOnce();
   client.clear();
 });

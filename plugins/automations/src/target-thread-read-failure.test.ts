@@ -9,7 +9,7 @@ import {
   type Threads,
 } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
-import { createAutomationService } from "./service.js";
+import { createTestService as createAutomationService } from "./test-service.js";
 
 const plugin = testFactory(entry);
 

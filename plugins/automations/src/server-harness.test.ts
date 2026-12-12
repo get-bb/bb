@@ -12,7 +12,7 @@ import {
 import { createScriptRunScope } from "./script-runner.js";
 import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
-import { createAutomationService } from "./service.js";
+import { createTestService as createAutomationService } from "./test-service.js";
 import {
   automationListResponseSchema,
   automationsOverviewResponseSchema,

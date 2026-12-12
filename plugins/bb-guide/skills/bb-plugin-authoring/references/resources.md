@@ -57,3 +57,20 @@ plugin ID. List is paged; pass `offset` for subsequent pages. A thread's
 App snapshots expose raw records under `data` when ready. They use the app's
 detail cache. Keep using the existing presentation hook if you need computed
 workspace labels or machine icons.
+
+## Projects (SDK 0.6.281)
+
+```ts
+const project = ctx.projects.byId(projectId);
+const branches = await project.branches({ hostId });
+const execution = await project.newThreadExecution({ environmentId });
+const folders = await project.sources.folders.list({ sourceId });
+```
+
+A branch listing requires a machine. For reads that accept a workspace
+selector, choose either `hostId` or `environmentId`, never both.
+Use `defaultExecutionOptions()` for stored defaults and `newThreadExecution`
+to resolve a selection for a new thread. The project ID is bound for
+files, prompt history, attachments, sources, folders and machine settings.
+A raw upload needs a filename. The app projection is read-only and
+does not include machine settings or the sidebar bootstrap.

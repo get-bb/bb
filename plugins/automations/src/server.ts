@@ -4,6 +4,7 @@ import {
   logger,
   storage,
   threads,
+  projects,
   definePlugin,
 } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
@@ -21,7 +22,7 @@ import { createAutomationService } from "./service.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
-  inject: { background, legacy, logger, storage, threads },
+  inject: { background, legacy, logger, storage, threads, projects },
   async apply(ctx) {
     const bb = ctx.legacy;
     const db = ctx.storage.database();
@@ -32,6 +33,7 @@ export default definePlugin({
     ctx.effect(() => () => scriptRuns.stop());
 
     const service = createAutomationService({
+      projects: ctx.projects,
       bb,
       threads: ctx.threads,
       db,
