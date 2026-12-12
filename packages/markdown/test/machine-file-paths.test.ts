@@ -133,6 +133,14 @@ describe("machine-prefixed link targets", () => {
     expect(classifyMarkdownLink("11:21:49").file?.machine).toBeNull();
   });
 
+  it("never reads a machine path as an application URL", () => {
+    expect(classifyMarkdownLink(`M4:${REPORT}`)).toEqual({
+      applicationUrl: false,
+      file: { path: REPORT, lineRange: null, machine: "M4" },
+    });
+    expect(classifyMarkdownLink("slack://open").applicationUrl).toBe(true);
+  });
+
   it("only reads absolute paths after the machine in a link", () => {
     for (const href of ["M4:~/a.md", "M4:/C:/repo/a.ts", "M4:/tmp/"]) {
       expect(classifyMarkdownLink(href).file).toBeNull();
