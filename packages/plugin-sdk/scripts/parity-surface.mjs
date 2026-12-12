@@ -128,7 +128,9 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
     if (
       adoption &&
       receiver &&
-      (name.includes(".byId().") || name.includes(".workspace.thread()."))
+      (name.includes(".byId().") ||
+        name.includes(".workspace.thread().") ||
+        name.includes(".files.onHost()."))
     ) {
       const types = handleTypes.get(row) ?? new Set();
       types.add(receiver);
@@ -191,7 +193,7 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       if (callable) record("method", name, child, preview, type);
       if (
         preview &&
-        /^(ctx|appCtx)\.((threads|hosts|environments|projects|providers)\.byId|workspace\.thread)$/u.test(
+        /^(ctx|appCtx)\.((threads|hosts|environments|projects|providers|terminals)\.byId|workspace\.thread|files\.onHost)$/u.test(
           name,
         )
       ) {

@@ -570,7 +570,6 @@
       "method app.slots.experimental_threadRail",
       "method app.slots.experimental_threadRailOutline",
       "method app.slots.experimental_timelineRenderer",
-      "method app.slots.fileOpener",
       "method app.slots.messageAction",
       "method app.slots.messageDirective",
       "method app.slots.sidebarFooterAction"
@@ -759,21 +758,6 @@
       "method bb.sdk.experimental_server.retrySweepFailures",
       "method bb.sdk.experimental_server.startMove",
       "method bb.sdk.experimental_server.sweepFailures"
-    ]
-  },
-  {
-    "area": "bb.sdk.files",
-    "disposition": "expose",
-    "availability": "planned",
-    "entries": [
-      "method bb.sdk.files.createPreview",
-      "method bb.sdk.files.list",
-      "method bb.sdk.files.listPaths",
-      "method bb.sdk.files.mkdir",
-      "method bb.sdk.files.move",
-      "method bb.sdk.files.read",
-      "method bb.sdk.files.remove",
-      "method bb.sdk.files.write"
     ]
   },
   {
@@ -1065,22 +1049,6 @@
     ]
   },
   {
-    "area": "bb.sdk.terminals",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method bb.sdk.terminals.close",
-      "method bb.sdk.terminals.create",
-      "method bb.sdk.terminals.get",
-      "method bb.sdk.terminals.input",
-      "method bb.sdk.terminals.list",
-      "method bb.sdk.terminals.output",
-      "method bb.sdk.terminals.rename",
-      "method bb.sdk.terminals.resize",
-      "method bb.sdk.terminals.restart"
-    ]
-  },
-  {
     "area": "bb.sdk.theme",
     "disposition": "review",
     "availability": "unmapped",
@@ -1126,9 +1094,6 @@
     "availability": "unmapped",
     "note": "Declaration view. Check runtime paths separately before planning migration.",
     "entries": [
-      "member .#BbNavigate.experimental_openFileExternally",
-      "member .#BbNavigate.experimental_openFilePreview",
-      "member .#BbNavigate.experimental_openTerminal",
       "member .#BbPluginApi.experimental_experiment",
       "member .#BbPluginApi.onDispose",
       "member .#BbPluginApi.onInstall",
@@ -1325,7 +1290,6 @@
       "member .#PluginAppSlots.experimental_threadRailOutline",
       "member .#PluginAppSlots.experimental_threadRowMetadata",
       "member .#PluginAppSlots.experimental_timelineRenderer",
-      "member .#PluginAppSlots.fileOpener",
       "member .#PluginAppSlots.homepageSection",
       "member .#PluginAppSlots.messageAction",
       "member .#PluginAppSlots.messageDirective",
@@ -2190,9 +2154,6 @@
     "availability": "unmapped",
     "note": "Declaration view. Check runtime paths separately before planning migration.",
     "entries": [
-      "member ./app#BbNavigate.experimental_openFileExternally",
-      "member ./app#BbNavigate.experimental_openFilePreview",
-      "member ./app#BbNavigate.experimental_openTerminal",
       "member ./app#BranchPickerProps.onChange",
       "member ./app#BranchesState.refresh",
       "member ./app#ComposerPlusMenuItem.run",
@@ -2350,7 +2311,6 @@
       "member ./app#PluginAppSlots.experimental_threadRailOutline",
       "member ./app#PluginAppSlots.experimental_threadRowMetadata",
       "member ./app#PluginAppSlots.experimental_timelineRenderer",
-      "member ./app#PluginAppSlots.fileOpener",
       "member ./app#PluginAppSlots.homepageSection",
       "member ./app#PluginAppSlots.messageAction",
       "member ./app#PluginAppSlots.messageDirective",
@@ -4397,10 +4357,10 @@
   {
     "area": "Navigation hook",
     "disposition": "redesign",
-    "availability": "partial",
+    "availability": "available",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-app.test.ts"],
-    "note": "File, preview and terminal destinations remain outside this group.",
+    "note": "Inject navigate for destinations and links; use composer.open to compose.",
     "entries": [
       ["value ./app#useBbNavigate", "./next/app#navigate"],
       ["member .#PluginSdkApp.useBbNavigate", "./next/app#navigate"],
@@ -4418,6 +4378,90 @@
       ["value ./app#useComposer", "./next/app#composer"],
       ["member .#PluginSdkApp.useComposer", "./next/app#composer"],
       ["member ./app#PluginSdkApp.useComposer", "./next/app#composer"]
+    ]
+  },
+  {
+    "area": "Host files",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-files.test.ts"],
+    "note": "HostFiles is the same handle type for explicit and default host routing. onHost is the canonical inventory path. Revision reads require the root; preserve optimistic preconditions on edits.",
+    "entries": [
+      ["method bb.sdk.files.read", "ctx.files.onHost().read"],
+      ["method bb.sdk.files.list", "ctx.files.onHost().list"],
+      ["method bb.sdk.files.listPaths", "ctx.files.onHost().listPaths"],
+      ["method bb.sdk.files.write", "ctx.files.onHost().write"],
+      ["method bb.sdk.files.mkdir", "ctx.files.onHost().mkdir"],
+      ["method bb.sdk.files.move", "ctx.files.onHost().move"],
+      ["method bb.sdk.files.remove", "ctx.files.onHost().remove"],
+      ["method bb.sdk.files.createPreview", "ctx.files.onHost().createPreview"]
+    ]
+  },
+  {
+    "area": "Terminal sessions",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-terminals.test.ts"],
+    "note": "Bind a session by id or use the handle returned by create. Only metadata observation and bounded output are available on the app.",
+    "entries": [
+      ["method bb.sdk.terminals.list", "ctx.terminals.list"],
+      ["method bb.sdk.terminals.create", "ctx.terminals.create"],
+      ["method bb.sdk.terminals.get", "ctx.terminals.byId().get"],
+      ["method bb.sdk.terminals.input", "ctx.terminals.byId().input"],
+      ["method bb.sdk.terminals.rename", "ctx.terminals.byId().rename"],
+      ["method bb.sdk.terminals.output", "ctx.terminals.byId().output"],
+      ["method bb.sdk.terminals.resize", "ctx.terminals.byId().resize"],
+      ["method bb.sdk.terminals.restart", "ctx.terminals.byId().restart"],
+      ["method bb.sdk.terminals.close", "ctx.terminals.byId().close"]
+    ]
+  },
+  {
+    "area": "File openers",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-file-openers.test.tsx"],
+    "note": "Register the typed fileOpener target. The existing collector owns matching, duplicates and fallback.",
+    "entries": [
+      ["method app.slots.fileOpener", "appCtx.slots.register"],
+      ["member .#PluginAppSlots.fileOpener", "appCtx.slots.register"],
+      ["member ./app#PluginAppSlots.fileOpener", "appCtx.slots.register"]
+    ]
+  },
+  {
+    "area": "File and terminal intents",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-app.test.ts"],
+    "note": "Use the same live destinations, revision and location semantics as core navigation.",
+    "entries": [
+      [
+        "member .#BbNavigate.experimental_openFilePreview",
+        "appCtx.navigate.openFilePreview"
+      ],
+      [
+        "member .#BbNavigate.experimental_openFileExternally",
+        "appCtx.navigate.openFileExternally"
+      ],
+      [
+        "member .#BbNavigate.experimental_openTerminal",
+        "appCtx.navigate.openTerminal"
+      ],
+      [
+        "member ./app#BbNavigate.experimental_openFilePreview",
+        "appCtx.navigate.openFilePreview"
+      ],
+      [
+        "member ./app#BbNavigate.experimental_openFileExternally",
+        "appCtx.navigate.openFileExternally"
+      ],
+      [
+        "member ./app#BbNavigate.experimental_openTerminal",
+        "appCtx.navigate.openTerminal"
+      ]
     ]
   }
 ]

@@ -41,6 +41,31 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   ])
     expect(declared.has(path), path).toBe(true);
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
+
+  const execution = rows.filter(
+    (row) =>
+      row.kind === "method" &&
+      /^(bb\.sdk\.(files|terminals)\.|app\.slots\.fileOpener$)/u.test(row.name),
+  );
+  expect(execution).toHaveLength(18);
+  expect(new Set(execution.map((row) => row.target)).size).toBe(18);
+  for (const row of execution) {
+    expect(row.availability, row.key).toBe("available");
+    expect(row.targetDeclared, row.key).toBe(true);
+    expect(row.implementation, row.key).toBe(
+      row.name === "app.slots.fileOpener" ? "adapter" : "shared",
+    );
+  }
+  for (const method of ["observe", "output"])
+    expect(declared.has("appCtx.terminals.byId()." + method), method).toBe(
+      true,
+    );
+  for (const method of ["input", "rename", "resize", "restart", "close"])
+    expect(declared.has("appCtx.terminals.byId()." + method), method).toBe(
+      false,
+    );
+  expect(declared.has("appCtx.terminals.create")).toBe(false);
+  expect(declared.has("ctx.files.defaultHost")).toBe(true);
   const ui = rows.filter(
     (row) =>
       row.kind === "method" &&

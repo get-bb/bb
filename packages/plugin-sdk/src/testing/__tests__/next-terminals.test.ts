@@ -32,10 +32,13 @@ it("binds terminal operations to the returned session and leaves user sessions a
     "input",
     "resize",
     "rename",
-    "restart",
     "close",
   ])
     sdk.stub("terminals." + method, async () => initial);
+  sdk.stub("terminals.restart", async () => ({
+    ...initial,
+    id: "replacement",
+  }));
   const output = { nextSeq: 3, chunks: [], truncated: true };
   sdk.stub("terminals.output", async () => output);
   const scope = { kind: "thread" as const, threadId: "t" };
@@ -64,8 +67,10 @@ it("binds terminal operations to the returned session and leaves user sessions a
   await expect(ref.output({ signal: caller.signal })).rejects.toMatchObject({
     name: "AbortError",
   });
-  await ref.restart();
-  await ref.close({ mode: "if-clean" });
+  const replacement = await ref.restart();
+  expect(ref.id).toBe("new");
+  expect(replacement.id).toBe("replacement");
+  await sessions.byId(replacement.id).close({ mode: "if-clean" });
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { scope },
     options,
@@ -75,7 +80,7 @@ it("binds terminal operations to the returned session and leaves user sessions a
     { terminalId: "new", title: "demo" },
     { terminalId: "new", sinceSeq: 2, limitChunks: 3 },
     { terminalId: "new" },
-    { terminalId: "new", mode: "if-clean" },
+    { terminalId: "replacement", mode: "if-clean" },
   ]);
   await harness.dispose();
   await expect(previous.restart()).rejects.toMatchObject({
