@@ -574,9 +574,12 @@ async function listTaskPullRequests(
         const thread = await bb.sdk.threads.get({
           threadId: taskThread.threadId,
         });
-        const environmentIds = thread.environmentId
-          ? [thread.environmentId]
-          : thread.workEnvironmentIds;
+        const environmentIds = [
+          ...new Set([
+            ...(thread.environmentId ? [thread.environmentId] : []),
+            ...thread.workEnvironmentIds,
+          ]),
+        ];
         for (const environmentId of environmentIds) {
           const group = threadIdsByEnvironment.get(environmentId) ?? [];
           group.push(taskThread.threadId);

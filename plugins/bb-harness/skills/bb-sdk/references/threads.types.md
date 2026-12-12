@@ -768,7 +768,7 @@
   } | {
     id: string;
     kind: "terminal";
-    target?: { environmentId?, kind, threadId } | { environmentId, kind } | { cwd, hostId, kind };
+    target?: { environmentId?, hostId?, kind, threadId } | { environmentId, kind } | { cwd, hostId, kind };
     terminalId: string;
   })[];
   threadId: string;

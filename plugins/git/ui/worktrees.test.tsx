@@ -191,12 +191,13 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
 
 function threads(
   workEnvironmentIds: readonly string[],
+  environmentId: string | null,
 ): Record<string, ExperimentalThreadState> {
   return {
     [THREAD_ID]: {
       status: "ready",
       thread: {
-        ...makeThreadWithRuntime({ id: THREAD_ID, environmentId: null }),
+        ...makeThreadWithRuntime({ id: THREAD_ID, environmentId }),
         workEnvironmentIds,
       },
     },
@@ -215,7 +216,10 @@ function uncommittedFiles(environmentId: string) {
   };
 }
 
-function options(workEnvironmentIds: readonly string[]) {
+function options(
+  workEnvironmentIds: readonly string[],
+  environmentId: string | null = null,
+) {
   const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
     status: ({ keys }) =>
       Object.fromEntries(
@@ -271,7 +275,7 @@ function options(workEnvironmentIds: readonly string[]) {
       environments: { get: async () => ({ path: "/work/app" }) },
       hosts: { experimental_resume: resume },
     } as never,
-    threads: threads(workEnvironmentIds),
+    threads: threads(workEnvironmentIds, environmentId),
     environments: environments(),
   };
 }
@@ -346,7 +350,22 @@ describe("the Worktrees section of the thread context card", () => {
     ).toBe("flaky · chinamax");
   });
 
-  it("draws nothing and reads nothing for a thread that runs in an environment or made no worktree", async () => {
+  it("lists a thread's own environment with the worktrees it attached", async () => {
+    renderSlot(
+      { component: WorktreesContextCardSection },
+      {
+        threadId: THREAD_ID,
+        projectId: "proj-1",
+        environment: { id: "env-ui" },
+      },
+      options(["env-flaky"], "env-ui"),
+    );
+    await waitFor(() =>
+      expect(rows()).toEqual(["Auth UI · bee+48 -6", "flaky · chinamax+12 -4"]),
+    );
+  });
+
+  it("draws nothing and reads nothing for a thread that runs in an environment and works nowhere else, or made no worktree", async () => {
     const bound = renderSlot(
       { component: WorktreesContextCardSection },
       {
@@ -354,7 +373,7 @@ describe("the Worktrees section of the thread context card", () => {
         projectId: "proj-1",
         environment: { id: "env-ui" },
       },
-      options(["env-flaky"]),
+      options([], "env-ui"),
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(bound.container.textContent).toBe("");

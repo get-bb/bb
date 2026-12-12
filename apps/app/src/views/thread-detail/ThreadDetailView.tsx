@@ -77,6 +77,11 @@ import { usePanelFiles } from "@/components/secondary-panel/usePanelFiles";
 import { usePanelTerminals } from "@/components/secondary-panel/usePanelTerminals";
 import { WorktreePicker } from "@/components/secondary-panel/WorktreePicker";
 import {
+  resolveTerminalHost,
+  TerminalHostSelector,
+} from "@/components/secondary-panel/TerminalHostSelector";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import {
   resolvePickedWorktree,
   resolveWorktreeFileLink,
   useThreadWorktrees,
@@ -294,6 +299,11 @@ function ThreadDetailViewInternal(
   });
   const [pickedWorktreeId, setPickedWorktreeId] = useState<string | null>(null);
   const pickedWorktree = resolvePickedWorktree(worktrees, pickedWorktreeId);
+  const runEnvironmentId = thread?.environmentId ?? null;
+  const followedWorktree =
+    pickedWorktree !== null && pickedWorktree.id !== runEnvironmentId
+      ? pickedWorktree
+      : null;
   const workspaceTags = useMemo<ReadonlyMap<string, string>>(
     () =>
       new Map(
@@ -379,7 +389,7 @@ function ThreadDetailViewInternal(
     [],
   );
   const shouldLoadThreadStorageFiles = shouldLoadThreadStorageFileList({
-    hasThread: thread !== undefined,
+    hasThread: thread !== undefined && thread.environmentId !== null,
     isSecondaryPanelOpen,
     secondaryTabs: fixedPanelTabsState.secondary.tabs,
   });
@@ -413,8 +423,7 @@ function ThreadDetailViewInternal(
     panelStateId: threadId,
     syncThreadId: threadId,
     environmentId: thread?.environmentId,
-    workEnvironmentIds:
-      thread?.environmentId === null ? thread.workEnvironmentIds : undefined,
+    workEnvironmentIds: thread?.workEnvironmentIds,
     onCloseLastTab: secondaryPanelDrawerVisibility.closeDrawer,
     storageFiles: threadStorageFiles,
     terminalSessions: terminalsListQuery.data?.sessions,
@@ -593,9 +602,31 @@ function ThreadDetailViewInternal(
     id: thread?.id ?? "",
     projectId: thread?.projectId ?? projectId,
   });
+  const opensMachineTerminal =
+    thread?.environmentId === null && thread.workEnvironmentIds.length === 0;
+  const machineTerminalHostsQuery = useHosts({
+    enabled: hasThreadDetailBootstrapSettled && opensMachineTerminal,
+  });
+  const machineTerminalHosts = useMemo(
+    () => selectHosts(machineTerminalHostsQuery.data, "persistent"),
+    [machineTerminalHostsQuery.data],
+  );
+  const primaryHostId =
+    useSystemConfig({ enabled: opensMachineTerminal }).data?.primaryHostId ??
+    null;
+  const [preferredTerminalHostId, setPreferredTerminalHostId] = useState<
+    string | null
+  >(null);
+  const machineTerminalHost = opensMachineTerminal
+    ? resolveTerminalHost({
+        hosts: machineTerminalHosts,
+        preferredHostId: preferredTerminalHostId,
+        primaryHostId,
+      })
+    : null;
   const canCreateTerminal =
     thread?.environmentId === null
-      ? pickedWorktree !== null
+      ? pickedWorktree !== null || machineTerminalHost?.status === "connected"
       : !executionUnavailable &&
         thread?.environmentId !== undefined &&
         environment?.status === "ready" &&
@@ -880,19 +911,23 @@ function ThreadDetailViewInternal(
     (session: TerminalSession) => session.threadId === threadId,
     [threadId],
   );
-  const terminalWorktreeId = pickedWorktree?.id ?? null;
+  const terminalWorktreeId = followedWorktree?.id ?? null;
+  const terminalMachineHostId =
+    terminalWorktreeId === null ? (machineTerminalHost?.id ?? null) : null;
   const terminalCreateTarget = useMemo<TerminalCreateTarget | null>(
     () =>
       canCreateTerminal && threadId !== undefined
         ? {
             kind: "thread",
             threadId,
-            ...(terminalWorktreeId === null
-              ? {}
-              : { environmentId: terminalWorktreeId }),
+            ...(terminalWorktreeId !== null
+              ? { environmentId: terminalWorktreeId }
+              : terminalMachineHostId !== null
+                ? { hostId: terminalMachineHostId }
+                : {}),
           }
         : null,
-    [canCreateTerminal, terminalWorktreeId, threadId],
+    [canCreateTerminal, terminalMachineHostId, terminalWorktreeId, threadId],
   );
   const terminals = usePanelTerminals({
     panelStateId: threadId,
@@ -1002,13 +1037,13 @@ function ThreadDetailViewInternal(
   );
   const workspacePreviewRootPath = environment?.path ?? null;
   const fileSearchRootPath =
-    workspacePreviewRootPath ?? pickedWorktree?.path ?? null;
+    followedWorktree?.path ?? workspacePreviewRootPath ?? null;
   const fileSearchWorktree = useMemo(
     () =>
-      pickedWorktree === null
+      followedWorktree === null
         ? null
-        : { id: pickedWorktree.id, hostId: pickedWorktree.hostId },
-    [pickedWorktree],
+        : { id: followedWorktree.id, hostId: followedWorktree.hostId },
+    [followedWorktree],
   );
   const {
     openLink: openThreadLocalFileLink,
@@ -1033,11 +1068,16 @@ function ThreadDetailViewInternal(
   >(
     (link, options) => {
       const intent = resolveWorktreeFileLink(worktrees, link);
-      if (intent === null) return openThreadLocalFileLink(link, options);
+      if (
+        intent === null ||
+        (runEnvironmentId !== null && intent.target.kind === "host")
+      ) {
+        return openThreadLocalFileLink(link, options);
+      }
       openLiveFilePreview({ ...intent, ...options });
       return true;
     },
-    [openLiveFilePreview, openThreadLocalFileLink, worktrees],
+    [openLiveFilePreview, openThreadLocalFileLink, runEnvironmentId, worktrees],
   );
   const handleSelectFileSearchResult = useCallback(
     (selection: FileSearchSelection) => {
@@ -1518,7 +1558,12 @@ function ThreadDetailViewInternal(
               tab.id === activeFixedSecondaryTabId && shouldAutoFocusNewTab
             }
             projectId={projectId ?? undefined}
-            environmentId={thread.environmentId ?? pickedWorktree?.id ?? null}
+            environmentId={
+              followedWorktree?.id ??
+              thread.environmentId ??
+              pickedWorktree?.id ??
+              null
+            }
             header={
               worktrees.length > 1 ? (
                 <WorktreePicker
@@ -1529,7 +1574,10 @@ function ThreadDetailViewInternal(
               ) : undefined
             }
             hostPathHostId={
-              environment?.hostId ?? pickedWorktree?.hostId ?? null
+              followedWorktree?.hostId ??
+              environment?.hostId ??
+              pickedWorktree?.hostId ??
+              null
             }
             currentThreadId={thread.id}
             onAutoFocusHandled={handleNewTabAutoFocusHandled}
@@ -1547,7 +1595,14 @@ function ThreadDetailViewInternal(
                 : undefined
             }
             startTerminalTrailing={
-              worktrees.length > 1 && pickedWorktree !== null ? (
+              opensMachineTerminal ? (
+                <TerminalHostSelector
+                  hosts={machineTerminalHosts}
+                  isLoading={machineTerminalHostsQuery.isLoading}
+                  onChange={setPreferredTerminalHostId}
+                  selectedHostId={machineTerminalHost?.id ?? null}
+                />
+              ) : worktrees.length > 1 && pickedWorktree !== null ? (
                 <span
                   data-start-terminal-worktree=""
                   className="min-w-0 truncate text-xs text-muted-foreground"

@@ -83,6 +83,7 @@ export const terminalCreateTargetSchema = z.discriminatedUnion("kind", [
        * thread with several is refused until one is named.
        */
       environmentId: z.string().min(1).optional(),
+      hostId: z.string().min(1).optional(),
     })
     .strict(),
   z

@@ -104,15 +104,30 @@ export function useThreadPullRequests(
   const enabled = options.enabled ?? true;
   const ownId = enabled ? (thread.environment?.id ?? null) : null;
   const own = useEnvironmentPullRequest(ownId).pullRequest;
-  const made = useEnvironmentPullRequests(
-    useThread(enabled && thread.environment === null ? thread.threadId : "")
-      .thread?.workEnvironmentIds ?? NO_ENVIRONMENTS,
+  const workEnvironmentIds =
+    useThread(enabled ? thread.threadId : "").thread?.workEnvironmentIds ??
+    NO_ENVIRONMENTS;
+  const environmentId = thread.environment?.id ?? null;
+  const usesWorktrees =
+    thread.environment === null || workEnvironmentIds.length > 0;
+  const environmentIds = useMemo(
+    () =>
+      usesWorktrees
+        ? [
+            ...new Set([
+              ...(environmentId === null ? [] : [environmentId]),
+              ...workEnvironmentIds,
+            ]),
+          ]
+        : NO_ENVIRONMENTS,
+    [environmentId, usesWorktrees, workEnvironmentIds],
   );
+  const made = useEnvironmentPullRequests(environmentIds);
   return useMemo(() => {
-    if (thread.environment === null) return made;
+    if (usesWorktrees) return made;
     if (ownId === null || own === null) return NO_PULL_REQUESTS;
     return [{ environmentId: ownId, pullRequest: own }];
-  }, [made, own, ownId, thread.environment]);
+  }, [made, own, ownId, usesWorktrees]);
 }
 
 const MERGE_METHOD_STORAGE_KEY = "bb.pullRequest.mergeMethod";

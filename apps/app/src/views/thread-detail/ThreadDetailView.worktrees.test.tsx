@@ -39,6 +39,7 @@ const fixtures = vi.hoisted(() => ({
   hosts: [] as import("@bb/domain").Host[],
   environmentReads: [] as (string | null | undefined)[],
   hostsEnabled: [] as boolean[],
+  storageListEnabled: [] as boolean[],
   terminalCreateTarget: undefined as
     | import("@bb/server-contract").TerminalCreateTarget
     | null
@@ -192,6 +193,26 @@ vi.mock("@/hooks/queries/host-queries", async (importOriginal) => ({
   },
 }));
 vi.mock(
+  "@/components/secondary-panel/useThreadStorageViewer",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/components/secondary-panel/useThreadStorageViewer")
+    >()),
+    useThreadStorageViewer: ({
+      fileListEnabled,
+    }: {
+      fileListEnabled?: boolean;
+    }) => {
+      fixtures.storageListEnabled.push(fileListEnabled ?? true);
+      return {
+        isThreadStorageFilesLoading: false,
+        threadStorageFilesError: null,
+        threadStorageFiles: undefined,
+      };
+    },
+  }),
+);
+vi.mock(
   "@/components/secondary-panel/usePanelTerminals",
   async (importOriginal) => ({
     ...(await importOriginal<
@@ -334,6 +355,7 @@ beforeEach(() => {
   resetPluginSlotStoreForTest();
   fixtures.environmentReads.length = 0;
   fixtures.hostsEnabled.length = 0;
+  fixtures.storageListEnabled.length = 0;
   fixtures.terminalCreateTarget = undefined;
 });
 
@@ -494,10 +516,53 @@ describe("the worktree a new terminal and file search use", () => {
     });
   });
 
-  it("leaves a thread that runs in an environment as it was, whatever else it made", async () => {
+  it("starts a thread that runs in an environment in its own one, and lets the person pick a worktree it attached", async () => {
     mount({
       thread: { environmentId: "env_run", workEnvironmentIds: ["env_made"] },
       environments: [environment("env_run"), environment("env_made")],
+    });
+
+    await openNewTab();
+    await waitFor(() =>
+      expect(newTab()).toMatchObject({
+        searchEnvironment: "env_run",
+        searchHost: "host_one",
+        canStartTerminal: true,
+      }),
+    );
+    expect(newTab().terminal).toEqual({ kind: "thread", threadId: THREAD_ID });
+    expect(fixtures.storageListEnabled).toContain(true);
+
+    const picker = newTab().picker;
+    if (picker === null) throw new Error("the worktree picker was not drawn");
+    fireEvent.keyDown(picker, { key: "Enter" });
+    const options = await screen.findAllByRole("menuitem");
+    expect(options).toHaveLength(2);
+    const attached = options[1];
+    if (attached === undefined)
+      throw new Error("the attached worktree is missing");
+    fireEvent.click(attached);
+
+    await waitFor(() =>
+      expect(newTab()).toMatchObject({
+        searchEnvironment: "env_made",
+        terminal: {
+          kind: "thread",
+          threadId: THREAD_ID,
+          environmentId: "env_made",
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "open found file" }));
+    await waitFor(() =>
+      expect(tabTitles()).toEqual(["env_made:a.ts (env_made/bb/env_made)"]),
+    );
+  });
+
+  it("leaves a thread that runs in an environment and attached nothing as it was", async () => {
+    mount({
+      thread: { environmentId: "env_run", workEnvironmentIds: [] },
+      environments: [environment("env_run")],
     });
 
     await openNewTab();
@@ -508,23 +573,66 @@ describe("the worktree a new terminal and file search use", () => {
       picker: null,
     });
     expect(newTab().terminal).toEqual({ kind: "thread", threadId: THREAD_ID });
-    fireEvent.click(screen.getByRole("button", { name: "open found file" }));
-    await waitFor(() => expect(tabTitles()).toEqual(["env_run:a.ts"]));
     expect(worktreeReads()).toEqual(["env_run"]);
   });
 
-  it("offers no terminal and reads no machine for a thread with no environment of any kind", async () => {
-    mount({ thread: { environmentId: null, workEnvironmentIds: [] } });
+  it("opens a terminal on a machine the person picks for a thread with no environment of any kind", async () => {
+    mount({
+      thread: { environmentId: null, workEnvironmentIds: [] },
+      hosts: [
+        makeHost({ id: "host_off", name: "off", status: "disconnected" }),
+        ...TWO_MACHINES,
+      ],
+    });
+
+    await openNewTab();
+    await waitFor(() =>
+      expect(newTab()).toMatchObject({
+        searchEnvironment: "",
+        searchHost: "",
+        canStartTerminal: true,
+        terminal: { kind: "thread", threadId: THREAD_ID, hostId: "host_one" },
+        picker: null,
+      }),
+    );
+    expect(worktreeReads()).toEqual([]);
+    expect(fixtures.storageListEnabled).not.toContain(true);
+
+    const machinePicker = screen.getByRole("button", { name: "Machine" });
+    expect(machinePicker.textContent).toContain("one");
+    fireEvent.keyDown(machinePicker, { key: "Enter" });
+    const options = await screen.findAllByRole("menuitem");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "offOffline",
+      "one",
+      "two",
+    ]);
+    expect(options[0]?.getAttribute("aria-disabled")).toBe("true");
+    const other = options[2];
+    if (other === undefined) throw new Error("the second machine is missing");
+    fireEvent.click(other);
+
+    await waitFor(() =>
+      expect(newTab().terminal).toEqual({
+        kind: "thread",
+        threadId: THREAD_ID,
+        hostId: "host_two",
+      }),
+    );
+  });
+
+  it("offers no terminal for a thread with no environment while no machine is online", async () => {
+    mount({
+      thread: { environmentId: null, workEnvironmentIds: [] },
+      hosts: [
+        makeHost({ id: "host_one", name: "one", status: "disconnected" }),
+      ],
+    });
 
     await openNewTab();
     expect(newTab()).toMatchObject({
-      searchEnvironment: "",
-      searchHost: "",
       canStartTerminal: false,
       terminal: null,
-      picker: null,
     });
-    expect(worktreeReads()).toEqual([]);
-    expect(new Set(fixtures.hostsEnabled)).toEqual(new Set([false]));
   });
 });

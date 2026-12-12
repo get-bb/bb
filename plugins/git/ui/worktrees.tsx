@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { threadEnvironmentIds } from "@bb/domain";
 import {
   experimental_useAppPanel as useAppPanel,
   experimental_useEnvironment as useEnvironment,
@@ -72,9 +73,23 @@ export function useThreadWorktreeIds(
   threadId: string,
   enabled: boolean,
 ): readonly string[] {
-  return (
-    useThread(enabled ? threadId : "").thread?.workEnvironmentIds ?? NO_IDS
+  const thread = useThread(enabled ? threadId : "").thread;
+  const environmentId = thread?.environmentId ?? null;
+  const workEnvironmentIds = thread?.workEnvironmentIds ?? NO_IDS;
+  return useMemo(
+    () => threadEnvironmentIds({ environmentId, workEnvironmentIds }),
+    [environmentId, workEnvironmentIds],
   );
+}
+
+export function useThreadUsesWorktrees(
+  threadId: string,
+  environment: { id: string } | null,
+): boolean {
+  const workEnvironmentIds =
+    useThread(environment === null ? "" : threadId).thread
+      ?.workEnvironmentIds ?? NO_IDS;
+  return environment === null || workEnvironmentIds.length > 0;
 }
 
 const MANAGED_BRANCH_SUFFIX = /-(?:thr|env)_[a-z0-9]{10}$/;

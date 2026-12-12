@@ -24,6 +24,7 @@ import {
   ThreadWorktrees,
   type ChangeTally,
   type Worktree,
+  useThreadUsesWorktrees,
 } from "../worktrees.js";
 
 function ChangesRow({
@@ -131,7 +132,8 @@ export function GitChangesContextCardRow({
 }: ExperimentalThreadContextCardProps) {
   const environmentId = useShowGitChanges() ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
-  if (environment === null) return <WorktreesChangesRow threadId={threadId} />;
+  const usesWorktrees = useThreadUsesWorktrees(threadId, environment);
+  if (usesWorktrees) return <WorktreesChangesRow threadId={threadId} />;
   if (environmentId === null || !workspace) return null;
   if (workspace.allChanges.fileCount === 0) return null;
   const tally = toChangeTally(workspace.allChanges);

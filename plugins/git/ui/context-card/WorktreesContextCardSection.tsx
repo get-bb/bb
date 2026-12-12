@@ -14,6 +14,7 @@ import {
   useWorktreeTallies,
   worktreeTitle,
   type Worktree,
+  useThreadUsesWorktrees,
 } from "../worktrees.js";
 
 function Section({
@@ -60,7 +61,8 @@ export function WorktreesContextCardSection({
   threadId,
   environment,
 }: ExperimentalThreadContextCardProps) {
-  if (environment !== null) return null;
+  const usesWorktrees = useThreadUsesWorktrees(threadId, environment);
+  if (!usesWorktrees) return null;
   return (
     <ThreadWorktrees
       threadId={threadId}

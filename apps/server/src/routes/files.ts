@@ -37,10 +37,8 @@ import {
   requireReadyEnvironment,
 } from "../services/lib/entity-lookup.js";
 import { resolveProjectWorkspaceTarget } from "../services/projects/project-workspace.js";
-import {
-  requireThreadEnvironmentHostId,
-  requireThreadStorageTarget,
-} from "../services/threads/thread-storage.js";
+import { requireThreadStorageTarget } from "../services/threads/thread-storage.js";
+import { resolveThreadFileHostId } from "../services/threads/thread-file-host.js";
 import {
   DEFAULT_PATH_LIST_EXCLUDE_NAMES,
   WORKSPACE_PATH_LIST_INCLUDE_HIDDEN,
@@ -370,11 +368,11 @@ export function registerFileRoutes(app: Hono, deps: AppDeps): void {
   });
 
   get(threadRoutes.hostFile, async (context) => {
-    const hostId = requireThreadEnvironmentHostId(
-      deps,
-      context.req.param("id"),
-    );
     const file = parseAbsoluteHostFile(context.req.param("filePath"));
+    const hostId = resolveThreadFileHostId(deps, {
+      threadId: context.req.param("id"),
+      absolutePath: joinHostPathSegments(file.rootPath, ...file.segments),
+    });
     return serveRootedFile(
       deps,
       context.req.raw,

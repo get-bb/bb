@@ -280,7 +280,7 @@ function renderSegment(workEnvironmentIds: readonly string[], expanded = true) {
 }
 
 describe("the changed-files line of a thread that runs in an environment", () => {
-  it("reads that environment alone, as before, and draws the usual line and card row, whatever worktrees the thread also made", async () => {
+  it("reads that environment alone, as before, and draws the usual line and card row, when the thread works nowhere else", async () => {
     const props: ExperimentalThreadContextSegmentProps = {
       threadId: THREAD_ID,
       projectId: "proj-1",
@@ -305,11 +305,7 @@ describe("the changed-files line of a thread that runs in an environment", () =>
         </>
       );
     }
-    const rendered = renderSlot(
-      { component: Bound },
-      {},
-      options(["env-a", "env-multi"]),
-    );
+    const rendered = renderSlot({ component: Bound }, {}, options([]));
 
     expect(
       await screen.findByRole("button", {

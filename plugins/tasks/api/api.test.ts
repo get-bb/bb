@@ -1436,7 +1436,7 @@ describe("Tasks RPC domain API", () => {
     await harness.dispose();
   });
 
-  it("resolves pull requests of the environments a thread without its own works in", async () => {
+  it("resolves pull requests of every environment a thread works in, its own and the ones it made or attached", async () => {
     const pullRequestsByEnvironment: Record<string, PullRequestLookup> = {
       env_made: { outcome: "available", pullRequest: makePullRequest() },
       env_made_again: {
@@ -1505,11 +1505,14 @@ describe("Tasks RPC domain API", () => {
 
     expect(
       result.pullRequests
-        .map(({ number, threadIds }) => ({ number, threadIds }))
+        .map(({ number, threadIds }) => ({
+          number,
+          threadIds: [...threadIds].sort(),
+        }))
         .sort((left, right) => left.number - right.number),
     ).toEqual([
       { number: 12, threadIds: ["thr_harness00"] },
-      { number: 13, threadIds: ["thr_harness00"] },
+      { number: 13, threadIds: ["thr_harness00", "thr_own00000"] },
     ]);
     expect(result.unavailableThreadIds).toEqual([]);
     expect(pullRequestKeys(harness)).toEqual([

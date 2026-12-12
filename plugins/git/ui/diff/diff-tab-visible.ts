@@ -9,11 +9,10 @@ export function useDiffTabVisible({
   environment,
 }: ExperimentalThreadTabProps): boolean {
   const worktreeCount =
-    useThread(environment === null ? threadId : "").thread?.workEnvironmentIds
-      .length ?? 0;
+    useThread(threadId).thread?.workEnvironmentIds.length ?? 0;
   const status = useGitStatus(environment?.id ?? null);
   const notApplicable = status.result?.outcome === "not_applicable";
   const repoCount = useGitRepoCount(environment?.id ?? null, notApplicable);
   if (environment === null) return worktreeCount > 0;
-  return !notApplicable || (repoCount ?? 0) > 0;
+  return worktreeCount > 0 || !notApplicable || (repoCount ?? 0) > 0;
 }

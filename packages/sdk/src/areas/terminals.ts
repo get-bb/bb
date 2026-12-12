@@ -29,7 +29,7 @@ export interface TerminalThreadScope {
 export interface TerminalThreadCreateScope {
   cwd?: never;
   environmentId?: string;
-  hostId?: never;
+  hostId?: string;
   kind: "thread";
   threadId: string;
 }
@@ -145,14 +145,19 @@ function assertUnambiguousScope(
   switch (scope.kind) {
     case "thread":
       if (
-        "hostId" in scope ||
         "cwd" in scope ||
-        (threadEnvironment === "refused" && "environmentId" in scope)
+        (threadEnvironment === "refused" &&
+          ("environmentId" in scope || "hostId" in scope))
       ) {
         throw new Error(
           threadEnvironment === "refused"
             ? "Thread terminal scope cannot include environment or host selectors."
-            : "Thread terminal scope cannot include host selectors.",
+            : "Thread terminal scope cannot include a cwd.",
+        );
+      }
+      if ("environmentId" in scope && "hostId" in scope) {
+        throw new Error(
+          "Thread terminal scope names an environment or a machine, not both.",
         );
       }
       return;
@@ -199,6 +204,7 @@ function terminalCreateTarget(
         ...(scope.environmentId === undefined
           ? {}
           : { environmentId: scope.environmentId }),
+        ...(scope.hostId === undefined ? {} : { hostId: scope.hostId }),
       };
     case "environment":
       return { kind: "environment", environmentId: scope.environmentId };

@@ -44,6 +44,7 @@ import {
   worktreeTitle,
   type Worktree,
   type WorktreeTallies,
+  useThreadUsesWorktrees,
 } from "../worktrees.js";
 import {
   type WorkspaceFileStatus,
@@ -81,11 +82,12 @@ export function useChangedFilesSegmentVisible({
   const show = useShowGitChanges();
   const environmentId = show ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
+  const usesWorktrees = useThreadUsesWorktrees(threadId, environment);
   const worktreesHaveChanges = useWorktreesHaveChanges(
     threadId,
-    show && environment === null,
+    show && usesWorktrees,
   );
-  if (environment === null) return worktreesHaveChanges;
+  if (usesWorktrees) return worktreesHaveChanges;
   return (
     environmentId !== null &&
     selectWorkspaceChangedFilesSection(workspace) !== null
@@ -396,7 +398,11 @@ export function changedFilesSegmentPart(part: SegmentPart) {
   return function ChangedFilesSegmentPart(
     props: ExperimentalThreadContextSegmentProps,
   ) {
-    return props.environment === null ? (
+    const usesWorktrees = useThreadUsesWorktrees(
+      props.threadId,
+      props.environment,
+    );
+    return usesWorktrees || props.environment === null ? (
       <WorktreesSegmentContent {...props} part={part} />
     ) : (
       <SegmentContent
