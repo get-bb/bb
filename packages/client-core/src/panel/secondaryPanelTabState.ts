@@ -291,7 +291,8 @@ export function openSecondaryPanelTabInState({
   tab,
 }: OpenSecondaryPanelTabInStateArgs): FixedPanelTabsState {
   const refreshTarget =
-    tab.kind === "plugin-panel" && tab.fileOpenerOwner?.tab.lineRange != null;
+    (tab.kind === "workspace-file-preview" && tab.lineRange !== null) ||
+    (tab.kind === "plugin-panel" && tab.fileOpenerOwner?.tab.lineRange != null);
   const tabs = upsertSecondaryPanelTab(
     state.secondary.tabs,
     tab,
