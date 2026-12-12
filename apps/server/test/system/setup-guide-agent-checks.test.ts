@@ -19,6 +19,7 @@ const INSTALLED_ONLY_PROVIDER_IDS = new Set([
   "acp-hermes-agent",
   "acp-antigravity",
   "acp-fx",
+  "acp-kiro",
 ]);
 
 function health(providerId: string): ProviderHealth {

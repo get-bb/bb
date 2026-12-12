@@ -786,7 +786,7 @@ Each entry needs `id` (lowercase letters, digits, and dashes), `displayName`,
 and `command`. bb derives the provider id `acp-<id>`, which never changes once
 a thread has used it. `grok` is reserved; an entry with an id bb lists only
 where the agent is installed (`opencode`, `omp`, `hermes-agent`,
-`antigravity`, `fx`)
+`antigravity`, `fx`, `kiro`)
 replaces the shipped agent and keeps its `nativeSkillRoots` unless it sets its
 own. Optional fields: `args`, `env`, `cwd`, `modelCli` (CLI model listing and
 selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
@@ -796,6 +796,16 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
 `omp`, `fx`, or `antigravity`).
+
+The shipped Kiro agent runs `kiro-cli acp --agent-engine v3` (Kiro CLI 2.36 or
+later; sign in with `kiro-cli login`). Kiro's V3 engine reports models, effort
+levels and modes as ACP config options, so Kiro needs no `modelCli`,
+`reasoningCli` or `nativeReasoning`; without the flag Kiro can pick its V2
+engine, which reports no effort levels. Full Access needs no trust flag
+because bb answers Kiro's permission requests itself, and Kiro's V2-only flags
+(`--trust-all-tools`, `--trust-tools`, `--agent`, `--model`, `--effort`) are
+rejected on V3. A `kiro` entry that replaces it must keep `--agent-engine v3`
+in `args`.
 
 `permissionCli` sets the launch flags for each permission mode: `full` for the
 `full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
@@ -931,6 +941,7 @@ declare:
 | Hermes Agent | `$HERMES_HOME/skills` or `~/.hermes/skills`                                                                                                   | None                                                                                                                                                                                             |
 | Antigravity  | `~/.gemini/config/skills`, `~/.gemini/skills`, `~/.agents/skills`                                                                             | `.agents/skills` and `.agent/skills` from the repository root to the current directory                                                                                                           |
 | fx           | `$FX_HOME/skills` or `~/.fx/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.claw/skills`, `~/.codex/skills`, `~/.config/opencode/skills` | `.fx/skills`, `skills`, `.agents/skills`, `.claude/skills`, `.claw/skills`, `.codex/skills`, `.opencode/skills` in every folder from the current directory up to home, or up to `/` outside home |
+| Kiro         | `~/.kiro/skills`, `~/.agents/skills`                                                                                                          | `.kiro/skills` and `.agents/skills` in the thread's folder                                                                                                                                       |
 
 OpenCode also uses `$OPENCODE_CONFIG_DIR/skills`. Pi and omp use
 `$PI_CODING_AGENT_DIR`; omp selects its profile with `$OMP_PROFILE` or

@@ -152,6 +152,25 @@ describe("a configured entry that replaces a shipped agent", () => {
     expect(declaration.experimental_resolvesNativeRoots).toBe(true);
   });
 
+  it("replaces the shipped Kiro with an entry whose id is kiro", () => {
+    const resolved = replacing({
+      id: "kiro",
+      displayName: "Kiro (pinned)",
+      command: "/opt/kiro/bin/kiro-cli",
+      args: ["acp", "--agent-engine", "v3", "--workspace-trust", "untrusted"],
+    });
+    const agent = onlyAgent(resolved);
+
+    expect(resolved.warnings).toEqual([]);
+    expect(agent.id).toBe("acp-kiro");
+    expect(agent.icon).toBe("provider-acp/registry-kiro");
+    expect(agent.launch).toMatchObject({
+      command: "/opt/kiro/bin/kiro-cli",
+      args: ["acp", "--agent-engine", "v3", "--workspace-trust", "untrusted"],
+      nativeSkillRoots: shipped("acp-kiro").launch.nativeSkillRoots,
+    });
+  });
+
   it("gives a new id nothing to inherit", () => {
     const bare = onlyAgent(replacing(amp("Amp", "amp")));
     expect(bare.launch.nativeSkillRoots).toBeUndefined();

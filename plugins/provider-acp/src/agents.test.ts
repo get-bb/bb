@@ -346,4 +346,40 @@ describe("acpProviderDeclaration", () => {
       false,
     );
   });
+
+  it("starts Kiro on its V3 engine, which reports models and efforts as config options", () => {
+    const kiro = KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-kiro");
+    if (kiro === undefined) throw new Error("expected a shipped Kiro agent");
+    const declaration = acpProviderDeclaration(kiro);
+
+    expect(declaration).toMatchObject({
+      displayName: "Kiro",
+      icon: "provider-acp/registry-kiro",
+      experimental_visibility: "installed",
+      strings: {
+        signInHint: "Run `kiro-cli login` on the machine to sign in.",
+        installUrl: "https://kiro.dev/docs/cli/",
+      },
+      maintenance: { health: true, usage: false, installation: false },
+      models: { scope: "host" },
+      capabilities: {
+        fork: "none",
+        supportsManualCompaction: false,
+        reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+      },
+      experimental_nativeSkillRoots: {
+        user: [{ path: ".kiro/skills" }, { path: ".agents/skills" }],
+        project: [{ path: ".kiro/skills" }, { path: ".agents/skills" }],
+      },
+    });
+    expect(declaration.experimental_bridgeOptions).toEqual({
+      acpLaunchSpec: {
+        displayName: "Kiro",
+        command: "kiro-cli",
+        args: ["acp", "--agent-engine", "v3"],
+        env: {},
+        nativeSkillRoots: kiro.launch.nativeSkillRoots,
+      },
+    });
+  });
 });

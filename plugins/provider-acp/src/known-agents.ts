@@ -224,6 +224,26 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
     },
     nativeRootsResolver: resolveFxNativeRoots,
   },
+  {
+    id: "acp-kiro",
+    displayName: "Kiro",
+    icon: declaredIcon("registry-kiro"),
+    signInCommand: "kiro-cli login",
+    installUrl: "https://kiro.dev/docs/cli/",
+    visibility: "installed",
+    fork: "none",
+    reasoningLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+    launch: {
+      displayName: "Kiro",
+      command: "kiro-cli",
+      args: ["acp", "--agent-engine", "v3"],
+      env: {},
+      nativeSkillRoots: {
+        user: plainRoots([".kiro/skills", ".agents/skills"]),
+        project: plainRoots([".kiro/skills", ".agents/skills"]),
+      },
+    },
+  },
 ];
 
 export const RESERVED_ACP_PROVIDER_IDS: ReadonlySet<string> = new Set(

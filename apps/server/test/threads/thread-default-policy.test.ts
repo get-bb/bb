@@ -89,6 +89,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       "acp-hermes-agent",
       "acp-antigravity",
       "acp-fx",
+      "acp-kiro",
     ]);
     expect(
       resolveCreateThreadExecutionDefaults(userRegistry, {
@@ -133,6 +134,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
       "acp-hermes-agent",
       "acp-antigravity",
       "acp-fx",
+      "acp-kiro",
     ]);
   });
 
@@ -190,6 +192,7 @@ describe("resolveCreateThreadExecutionDefaults", () => {
         "acp-hermes-agent",
         "acp-antigravity",
         "acp-fx",
+        "acp-kiro",
       ],
     });
   });

@@ -12,6 +12,7 @@ export const PROVIDER_IDS = [
   "acp-hermes-agent",
   "acp-antigravity",
   "acp-fx",
+  "acp-kiro",
 ] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
@@ -1468,6 +1469,57 @@ function fxVariant(
   };
 }
 
+async function buildKiro(paths: FixturePaths): Promise<void> {
+  const { home, workspace, cwd } = paths;
+  await writeSkill(path.join(home, ".kiro", "skills"), "kiro-home-skill");
+  await writeSkill(path.join(home, ".agents", "skills"), "home-agents-skill");
+  await writeSkill(path.join(home, ".claude", "skills"), "home-claude-skill");
+  await writeSkill(
+    path.join(home, ".kiro", "skills", "group"),
+    "home-nested-skill",
+  );
+  await writeSkill(path.join(workspace, ".kiro", "skills"), "ws-kiro-skill");
+  await writeSkill(
+    path.join(workspace, ".agents", "skills"),
+    "ws-agents-skill",
+  );
+  await writeSkill(path.join(cwd, ".kiro", "skills"), "cwd-kiro-skill");
+  await writeSkill(path.join(cwd, ".agents", "skills"), "cwd-agents-skill");
+  await writeSkill(path.join(cwd, ".claude", "skills"), "cwd-claude-skill");
+  await writeSkill(
+    path.join(cwd, ".kiro", "skills", "group"),
+    "cwd-nested-skill",
+  );
+}
+
+const KIRO_PROJECT_NAMES = ["cwd-kiro-skill", "cwd-agents-skill"];
+const KIRO_USER_NAMES = ["kiro-home-skill", "home-agents-skill"];
+const KIRO_ABSENT = [
+  "home-claude-skill",
+  "home-nested-skill",
+  "ws-kiro-skill",
+  "ws-agents-skill",
+  "cwd-claude-skill",
+  "cwd-nested-skill",
+];
+
+const KIRO_VARIANT: FixtureVariant = {
+  providerId: "acp-kiro",
+  variant: "default",
+  env: () => ({}),
+  build: buildKiro,
+  expected: {
+    workspace: {
+      present: [...KIRO_PROJECT_NAMES, ...KIRO_USER_NAMES],
+      absent: KIRO_ABSENT,
+    },
+    userOnly: {
+      present: KIRO_USER_NAMES,
+      absent: [...KIRO_ABSENT, ...KIRO_PROJECT_NAMES],
+    },
+  },
+};
+
 const defaultClaudeDir = (paths: FixturePaths): string =>
   path.join(paths.home, ".claude");
 
@@ -1629,4 +1681,5 @@ export const FIXTURE_VARIANTS: readonly FixtureVariant[] = [
     "fx-env-home-skill",
     "fx-home-skill",
   ),
+  KIRO_VARIANT,
 ];

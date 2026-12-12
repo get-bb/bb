@@ -7,8 +7,8 @@ description: "Configure or troubleshoot ACP agent discovery, custom models, skil
 
 Grok Build (`acp-grok`, the `grok` CLI) is always listed. Other known agents
 are discovered automatically when their CLI is installed on the host: `opencode`,
-`omp`, `hermes`, `agy`, and `fx` appear as `acp-opencode`, `acp-omp`,
-`acp-hermes-agent`, `acp-antigravity`, and `acp-fx`. Inspect the target host's catalog with
+`omp`, `hermes`, `agy`, `fx`, and `kiro-cli` appear as `acp-opencode`, `acp-omp`,
+`acp-hermes-agent`, `acp-antigravity`, `acp-fx`, and `acp-kiro`. Inspect the target host's catalog with
 `bb provider list` and `bb provider models <provider-id>` using its environment
 or machine selector.
 
@@ -176,7 +176,7 @@ launches through npx, gets the `grok` dialect from its registry id; a custom
 agent can set `dialect` (`grok` or `fx`) itself.
 
 OpenCode, Grok Build, and Antigravity ACP support the core `bb thread compact`
-command; fx ACP does not expose compatible compaction (fx answers `/compact` with a summary but keeps the context). Check the actual agent's capabilities
+command; fx ACP does not expose compatible compaction (fx answers `/compact` with a summary but keeps the context), and Kiro ACP advertises no `/compact` command. Check the actual agent's capabilities
 before attempting provider-specific recovery.
 
 Some agents report compaction through a vendor extension instead: a
@@ -271,6 +271,24 @@ agent, needs `providerUsage: true`, and `dialect: "antigravity"` when its
 command is not named `agy`. Its command must accept `usage --json` as well as
 `acp`.
 
+## Kiro
+
+Install Kiro CLI (`kiro-cli`) 2.36 or later on the thread's host and sign in
+with `kiro-cli login`. bb starts it as `kiro-cli acp --agent-engine v3`.
+Without the engine flag Kiro keeps ACP clients it recognizes as needing V2 on
+its V2 engine, which reports models and modes but no effort levels. V3 reports
+`model`, `effortLevel` (`none` to `max`) and `mode` as ACP config options, so
+bb lists Kiro's models with their efforts and sets them per session. Kiro CLI
+2.36 added `--agent-engine` to `kiro-cli acp`; older releases do not have it,
+so update `kiro-cli` if the agent does not start.
+Full Access needs no trust flag: bb answers Kiro's permission requests itself.
+Kiro's V2-only launch flags (`--trust-all-tools`, `--trust-tools`, `--agent`,
+`--model`, `--effort`) are rejected on V3. A custom `kiro` entry that replaces
+the shipped agent must keep `--agent-engine v3` in `args` and should not set
+`modelCli` or `reasoningCli`: bb puts those flags before `acp`. Kiro reads
+skills from `~/.kiro/skills` and `~/.agents/skills`, and from `.kiro/skills`
+and `.agents/skills` in the thread's folder only.
+
 ## Custom ACP agents
 
 Register another ACP agent in the ACP providers plugin's `customAgents`
@@ -283,7 +301,7 @@ restart is needed.
 - Required: `id` (lowercase letters, digits, and dashes; permanent),
   `displayName`, and `command`. The provider id is `acp-<id>`. `grok` is
   reserved; an entry with id `opencode`, `omp`, `hermes-agent`,
-  `antigravity`, or `fx` replaces the shipped agent.
+  `antigravity`, `fx`, or `kiro` replaces the shipped agent.
 - Launch: `args`, `env`, and `cwd`.
 - `modelCli` for CLI model listing and selection, `reasoningCli` for
   launch-time reasoning flags, `nativeReasoning` for ACP

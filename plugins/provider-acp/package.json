@@ -100,6 +100,11 @@
         "kind": "agent",
         "id": "acp-fx",
         "displayName": "fx"
+      },
+      {
+        "kind": "agent",
+        "id": "acp-kiro",
+        "displayName": "Kiro"
       }
     ]
   },

@@ -161,6 +161,35 @@ describe("the ACP plugin's registration bookkeeping", () => {
     });
   });
 
+  it("registers one Kiro provider when a configured kiro entry replaces the shipped one", async () => {
+    const kiroRegistrations = (host: ReturnType<typeof createFakePluginHost>) =>
+      host.harness.registrations.providerRegistrations.filter(
+        (declaration) => declaration.id === "acp-kiro",
+      );
+    const shippedOnly = await loadPlugin({ customAgents: "[]" });
+    expect(kiroRegistrations(shippedOnly)).toHaveLength(1);
+    expect(kiroRegistrations(shippedOnly)[0]).toMatchObject({
+      displayName: "Kiro",
+      experimental_visibility: "installed",
+    });
+
+    const host = await loadPlugin({
+      customAgents: customAgents({
+        id: "kiro",
+        displayName: "My Kiro",
+        command: "/opt/kiro-cli",
+        args: ["acp", "--agent-engine", "v3"],
+      }),
+    });
+    const [override] = kiroRegistrations(host);
+    expect(kiroRegistrations(host)).toHaveLength(1);
+    expect(override?.displayName).toBe("My Kiro");
+    expect(override?.experimental_visibility).toBe("always");
+    expect(override?.experimental_bridgeOptions).toMatchObject({
+      acpLaunchSpec: { command: "/opt/kiro-cli" },
+    });
+  });
+
   it("keeps an untouched agent's registration identical across a save", async () => {
     const host = await loadPlugin({ customAgents: "[]" });
     const idsBefore = registeredIds(host);

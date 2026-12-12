@@ -297,6 +297,7 @@ describe("buildPluginProviderRegistration", () => {
       "acp-hermes-agent": "collapse",
       "acp-antigravity": "collapse",
       "acp-fx": "collapse",
+      "acp-kiro": "collapse",
     });
   });
 });
