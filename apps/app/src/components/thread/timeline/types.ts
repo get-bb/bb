@@ -3,14 +3,12 @@ import type {
   ExperimentalMessageActionPlacement,
 } from "@get-bb/plugin-sdk";
 import type { PromptInput } from "@bb/domain";
-import type {
-  MarkdownPreviewLocalFileLink,
-  MarkdownPreviewLocalFileLinkHandler,
-} from "../../ui/markdown-local-file-link.js";
+import type { MarkdownLocalFileLink } from "@bb/markdown";
+import type { MarkdownPreviewLocalFileLinkHandler } from "../../ui/markdown-link-routing.js";
 import type { MarkdownPreviewLinkHandler } from "../../ui/markdown-link.js";
 import type { PromptDraftAttachment } from "@bb/client-core";
 
-export type ThreadTimelineLocalFileLink = MarkdownPreviewLocalFileLink;
+export type ThreadTimelineLocalFileLink = MarkdownLocalFileLink;
 
 export type ThreadTimelineLocalFileLinkHandler =
   MarkdownPreviewLocalFileLinkHandler;

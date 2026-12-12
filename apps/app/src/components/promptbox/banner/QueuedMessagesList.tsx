@@ -118,10 +118,13 @@ import {
 import {
   PromptMentionElement,
   PromptMentionsContext,
+} from "@/components/ui/markdown-prompt-mentions";
+import {
+  normalizePromptBlockquoteBoundaries,
   remarkPromptMentions,
   substitutePromptMentions,
-} from "@/components/ui/markdown-prompt-mentions";
-import { normalizePromptBlockquoteBoundaries } from "@/components/ui/markdown-prompt-blockquote-boundaries";
+} from "@bb/markdown";
+
 import {
   QueuedEditorTypeaheadLayoutContext,
   type QueuedEditorTypeaheadLayout,

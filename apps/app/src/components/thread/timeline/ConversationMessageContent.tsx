@@ -20,10 +20,7 @@ import {
   type MarkdownThreadMentions,
 } from "../../ui/markdown-preview.js";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing.js";
-import {
-  parseLocalFileHref,
-  resolveRelativeLocalFileHref,
-} from "@/components/ui/markdown-local-file-link.js";
+import { parseLocalFileHref, resolveRelativeLocalFileHref } from "@bb/markdown";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
 import {
   computeMutedPrefixLength,

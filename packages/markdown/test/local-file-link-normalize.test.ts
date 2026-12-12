@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeLocalFileMarkdownLinks } from "./markdown-local-file-link-normalize.js";
+import { normalizeLocalFileMarkdownLinks } from "../src/local-file-link-normalize.js";
 
 describe("normalizeLocalFileMarkdownLinks", () => {
   it("wraps absolute local link destinations that contain literal spaces", () => {

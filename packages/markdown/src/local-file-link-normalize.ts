@@ -2,7 +2,8 @@ import {
   isWindowsDriveLocalFilePath,
   parseLocalFileHref,
   type MarkdownAbsoluteLocalFileLinkRouting,
-} from "./markdown-local-file-link.js";
+} from "./local-file-link.js";
+import type { EditedText, TextEdit } from "./source-offsets.js";
 
 interface MarkdownFence {
   character: MarkdownFenceCharacter;
@@ -447,7 +448,11 @@ function buildLocalFileMarkdownLinkRepair(
   };
 }
 
-function normalizeLocalFileMarkdownLinksInLine(line: string): string {
+function normalizeLocalFileMarkdownLinksInLine(
+  line: string,
+  lineStart: number,
+  edits: TextEdit[],
+): string {
   let output = "";
   let lastCopiedIndex = 0;
   let index = 0;
@@ -470,6 +475,11 @@ function normalizeLocalFileMarkdownLinksInLine(line: string): string {
       index + MARKDOWN_LINK_DESTINATION_OPEN.length,
     );
     output += repair.replacement;
+    edits.push({
+      start: lineStart + index + MARKDOWN_LINK_DESTINATION_OPEN.length,
+      end: lineStart + repair.endIndex,
+      replacement: repair.replacement,
+    });
     lastCopiedIndex = repair.endIndex;
     index = repair.endIndex;
   }
@@ -481,16 +491,22 @@ function normalizeLocalFileMarkdownLinksInLine(line: string): string {
   return output + line.slice(lastCopiedIndex);
 }
 
-export function normalizeLocalFileMarkdownLinks(content: string): string {
+export function normalizeLocalFileMarkdownLinksWithEdits(
+  content: string,
+): EditedText {
   if (!content.includes(MARKDOWN_LINK_DESTINATION_OPEN)) {
-    return content;
+    return { text: content, edits: [] };
   }
 
   const lines = splitMarkdownLines(content);
+  const edits: TextEdit[] = [];
   let fence: MarkdownFence | null = null;
   let normalizedContent = "";
+  let lineStart = 0;
 
   for (const line of lines) {
+    const currentLineStart = lineStart;
+    lineStart += line.length;
     if (fence) {
       normalizedContent += line;
       if (isMarkdownFenceClose(line, fence)) {
@@ -511,8 +527,16 @@ export function normalizeLocalFileMarkdownLinks(content: string): string {
       continue;
     }
 
-    normalizedContent += normalizeLocalFileMarkdownLinksInLine(line);
+    normalizedContent += normalizeLocalFileMarkdownLinksInLine(
+      line,
+      currentLineStart,
+      edits,
+    );
   }
 
-  return normalizedContent;
+  return { text: normalizedContent, edits };
+}
+
+export function normalizeLocalFileMarkdownLinks(content: string): string {
+  return normalizeLocalFileMarkdownLinksWithEdits(content).text;
 }
