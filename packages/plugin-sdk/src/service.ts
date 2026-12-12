@@ -40,7 +40,21 @@ export function remote<const T extends Endpoint>(
 }
 
 /** A remote snapshot read that apps can observe. Also callable as an ordinary method. */
-export function stream<const T extends Endpoint>(endpoint: T) {
+export function stream<const T extends Endpoint>(
+  endpoint: T &
+    (T extends { keyed: true }
+      ? { keys: string[] } extends StandardSchemaV1InferInput<T["input"]>
+        ? StandardSchemaV1InferOutput<T["input"]> extends { keys: string[] }
+          ? StandardSchemaV1InferOutput<T["output"]> extends Record<
+              string,
+              unknown
+            >
+            ? unknown
+            : never
+          : never
+        : never
+      : unknown),
+) {
   return Object.freeze({ ...remote(endpoint), live: true as const });
 }
 
@@ -249,6 +263,8 @@ export function mountServices<R extends Namespaces>(
             pluginId,
             method,
             input: wireInput(input, method),
+            keyed: member.keyed,
+            tagsForKey: member.tagsForKey,
             schema: {
               input: member.input,
               output: member.output,

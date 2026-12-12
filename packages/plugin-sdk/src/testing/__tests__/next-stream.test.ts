@@ -271,3 +271,80 @@ it("rejects foreign and duplicate client service publication", async () => {
     /Duplicate/,
   );
 });
+
+it("invalidates only the chosen input across independent clients while retaining method refresh", async () => {
+  const calls = vi.fn().mockResolvedValue(42);
+  const fx = fixture(calls);
+  const a = fx.mount("alpha"),
+    b = fx.mount("beta");
+  a.count.subscribe(() => {});
+  b.count.subscribe(() => {});
+  await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
+  const host = createFakePluginHost({ pluginId: "tasks" });
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        ctx.provide(tasks, { count: async () => 1, clear: async () => true });
+        ctx.invalidate(tasks, "count", { list: "beta" });
+      },
+    }),
+  )(host.bb);
+  const tag = host.harness.experimental_rpcInvalidations[0]?.[0];
+  if (!tag) throw Error("Missing read tag");
+  expect(tag).not.toContain("beta");
+  await fx.invalidate(tag);
+  expect(calls).toHaveBeenCalledTimes(3);
+  expect(calls.mock.calls[2]?.[2]).toEqual({ list: "beta" });
+  await fx.invalidate();
+  expect(calls).toHaveBeenCalledTimes(5);
+  a.controller.abort();
+  b.controller.abort();
+  await host.harness.dispose();
+});
+it("shares canonical read identity, watches distinct keys and unwinds a partially installed key list", async () => {
+  const { readTags } = await import("../../internal/read-tags.js");
+  expect(readTags("x", {}, { one: true, two: 2 })).toEqual(
+    readTags("x", {}, { two: 2, one: true }),
+  );
+  expect(() => readTags("x", { keyed: true }, { keys: [] })).toThrow();
+  const stop = vi.fn(),
+    release = vi.fn(),
+    watch = vi
+      .fn(() => stop)
+      .mockImplementationOnce(() => stop)
+      .mockImplementationOnce(() => {
+        throw new Error("bad watch");
+      });
+  const q = new QueryClient();
+  const control = new AbortController();
+  await expect(
+    watchRpcStream(
+      {
+        pluginId: "test",
+        queryClient: q,
+        watch,
+        subscribe: () => release,
+        call: vi.fn(),
+      },
+      {
+        pluginId: "test",
+        method: "batch",
+        input: { keys: ["one", "one", "two"] },
+        keyed: true,
+        schema: {
+          input: v.object({ keys: v.array(v.string()) }),
+          output: v.unknown(),
+        },
+      },
+      control.signal,
+      vi.fn(),
+    ),
+  ).rejects.toThrow("bad watch");
+  expect(watch.mock.calls).toEqual([
+    ["test", "batch", { key: "one" }],
+    ["test", "batch", { key: "two" }],
+  ]);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledOnce();
+  q.clear();
+});

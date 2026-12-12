@@ -1,4 +1,5 @@
 import {
+  readTags,
   createWatch,
   isServerCapability,
 } from "@get-bb/plugin-sdk/internal/host-policy";
@@ -180,6 +181,7 @@ export class ContextServices {
           await entry.apply(plugin.handle.api, {
             signal,
             products: plugin.handle.products(signal),
+            readTags,
             watch: createWatch(plugin.handle.api.rpc, signal),
             get,
             provide,

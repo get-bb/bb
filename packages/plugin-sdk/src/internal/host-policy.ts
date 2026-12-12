@@ -17,6 +17,7 @@ import {
   preferences,
   projects,
 } from "../injection.js";
+export { readTags } from "./read-tags.js";
 export { createWatch } from "./stream-owner.js";
 export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
