@@ -53,6 +53,7 @@ import {
   buildTimelineWorkSummaryLabelParts,
   currentRollUpChild,
   type ThreadTimelineViewRow,
+  type TimelineWorkSummaryChild,
   type TimelineWorkSummaryRow,
   type TimelineViewDelegationWorkRow,
   type TimelineQuestionViewWorkRow,
@@ -275,15 +276,26 @@ function statusDecoration(
   };
 }
 
+function countSummaryStatuses(
+  children: readonly TimelineWorkSummaryChild[],
+  counts: { errorCount: number; interruptedCount: number },
+): void {
+  for (const child of children) {
+    if (child.kind === "step-summary" || child.kind === "bundle-summary") {
+      countSummaryStatuses(child.children, counts);
+      continue;
+    }
+    if (child.status === "error") counts.errorCount += 1;
+    if (child.status === "interrupted") counts.interruptedCount += 1;
+  }
+}
+
 function summaryStatusDecoration(
   row: TimelineWorkSummaryRow,
 ): TimelineTitleDecoration | null {
-  let errorCount = 0;
-  let interruptedCount = 0;
-  for (const child of row.children) {
-    if (child.status === "error") errorCount += 1;
-    if (child.status === "interrupted") interruptedCount += 1;
-  }
+  const counts = { errorCount: 0, interruptedCount: 0 };
+  countSummaryStatuses(row.children, counts);
+  const { errorCount, interruptedCount } = counts;
   if (errorCount === 0 && interruptedCount === 0) {
     return null;
   }

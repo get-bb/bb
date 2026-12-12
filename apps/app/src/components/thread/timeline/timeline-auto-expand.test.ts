@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTimelineViewRows } from "@bb/thread-view";
+import { buildTestViewRows } from "@/test/timeline-view-rows";
 import {
   ECHO_RECEIPT_PRESENTATION,
   commandRow,
@@ -16,7 +16,7 @@ import {
 } from "@bb/client-core";
 
 interface CollectAutoExpandedIdsArgs {
-  rows: ReturnType<typeof buildTimelineViewRows>;
+  rows: ReturnType<typeof buildTestViewRows>;
   scopeActive: boolean;
 }
 
@@ -74,7 +74,7 @@ describe("isRowExpandable", () => {
 
 describe("collectTimelineAutoExpansionRowIds", () => {
   it("returns no auto-expanded ids when the scope is inactive", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       commandRow({
         id: "command-1",
         command: "pnpm test",
@@ -93,7 +93,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("auto-expands a trailing bundle in an active scope without expanding its children", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       commandRow({
         id: "command-pending-1",
         command: "pnpm test",
@@ -126,7 +126,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("leaves a rolled-up open step closed, so a running turn reads as one line", () => {
-    const rows = buildTimelineViewRows(
+    const rows = buildTestViewRows(
       [
         commandRow({
           id: "command-done",
@@ -139,14 +139,14 @@ describe("collectTimelineAutoExpansionRowIds", () => {
           status: "pending",
         }),
       ],
-      { rollUpOpenStep: true },
+      { running: true, activeTurnDisplay: "rollup" },
     );
     expect(rows.map((row) => row.kind)).toEqual(["bundle-summary"]);
     expect(collectAutoExpandedIds({ rows, scopeActive: true }).size).toBe(0);
   });
 
   it("auto-expands a trailing pending system row with detail in an active scope", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       systemRow({
         id: "system-with-detail",
         detail: "provider transcript",
@@ -163,7 +163,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("does not live-auto-expand a completed system row with detail in an active scope", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       systemRow({
         id: "completed-system-with-detail",
         detail: "completed transcript",
@@ -182,7 +182,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("does not auto-expand a terminal system error after a follow-up makes the scope active", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       systemRow({
         id: "provider-rate-limit",
         detail:
@@ -210,7 +210,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("auto-expands a terminal system error when it is the tail row after the turn ends", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       systemRow({
         id: "provider-rate-limit",
         detail:
@@ -230,7 +230,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("auto-expands a pending delegation child terminal system error as a terminal frontier", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       delegationRow({
         id: "pending-delegation-with-terminal-error",
         status: "pending",
@@ -266,7 +266,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("does not auto-expand a trailing command row in an active scope", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       commandRow({
         id: "command-1",
         command: "pnpm test",
@@ -285,7 +285,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("auto-expands a trailing image view row in an active scope", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       imageViewRow({
         id: "image-view-1",
         sourceSeqStart: 1,
@@ -302,7 +302,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("auto-expands a trailing completed image view row in an active scope", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       imageViewRow({
         durationMs: 500,
         id: "image-view-1",
@@ -320,7 +320,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("does not auto-expand a displaced completed bundle in an active scope", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       commandRow({
         id: "command-1",
         command: "pnpm test",
@@ -378,7 +378,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("does not auto-expand anything when an assistant message is the frontier", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       commandRow({
         id: "command-pending-1",
         command: "pnpm test",
@@ -407,7 +407,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("looks past trailing user conversation rows when finding the frontier", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       commandRow({
         id: "command-pending-1",
         command: "pnpm test",
@@ -442,7 +442,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("does not auto-expand a pending delegation's frontier on an idle thread", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       delegationRow({
         id: "idle-pending-delegation",
         status: "pending",
@@ -467,7 +467,7 @@ describe("collectTimelineAutoExpansionRowIds", () => {
   });
 
   it("auto-expands a pending delegation's frontier when the top-level scope is active", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       delegationRow({
         id: "active-pending-delegation",
         status: "pending",

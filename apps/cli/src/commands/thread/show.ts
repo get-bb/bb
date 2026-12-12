@@ -632,6 +632,7 @@ export function registerShowCommand(
         const text = formatThreadTimelineText(
           [...rows, ...timeline.pendingSteers],
           {
+            thread: { id: threadId, providerId: null },
             verbose: format === "verbose",
             color,
           },
@@ -805,6 +806,7 @@ async function printThreadLogMessage(
   const color = process.stdout.isTTY === true && !process.env.NO_COLOR;
   const formatRows = (rows: readonly TimelineConversationRow[]) =>
     formatThreadTimelineText([...rows], {
+      thread: { id: threadId, providerId: null },
       verbose: format === "verbose",
       color,
     });

@@ -7,7 +7,6 @@ import type {
   TimelineRowBase,
 } from "@bb/server-contract";
 import {
-  buildTimelineViewRows,
   findActiveLatestBundleId,
   findTimelineFrontierRow,
   type ThreadTimelineViewRow,
@@ -17,6 +16,7 @@ import {
   type TimelineBundleSummaryRow,
   type TimelineStepSummaryRow,
 } from "../src/timeline-view.js";
+import { viewRows } from "./timeline-view-rows.js";
 
 let nextSeq = 1;
 
@@ -165,7 +165,7 @@ function expectStep(row: ThreadTimelineViewRow): TimelineStepSummaryRow {
 describe("timeline progression frames", () => {
   it("frame 1: assistant + single read renders as a leaf, not a bundle", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Create the timeline ASCII layout artifact."),
       assistantRow("I am reading the relevant docs."),
       readRow("AGENTS.md"),
@@ -180,7 +180,7 @@ describe("timeline progression frames", () => {
 
   it("frame 2: two same-concept reads form an active-latest exploration bundle", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Create the timeline ASCII layout artifact."),
       assistantRow("I am reading the relevant docs."),
       readRow("AGENTS.md"),
@@ -198,7 +198,7 @@ describe("timeline progression frames", () => {
 
   it("frame 3: adding a list to the exploration keeps a single bundle", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Create the timeline ASCII layout artifact."),
       assistantRow("I am reading the relevant docs."),
       readRow("AGENTS.md"),
@@ -217,7 +217,7 @@ describe("timeline progression frames", () => {
 
   it("frame 4: a file edit displaces the exploration bundle to completed-not-latest", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Create the timeline ASCII layout artifact."),
       assistantRow("I am drafting the artifact."),
       readRow("AGENTS.md"),
@@ -239,7 +239,7 @@ describe("timeline progression frames", () => {
 
   it("frame 5: the next assistant message closes the step into one step-summary", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Create the timeline ASCII layout artifact."),
       assistantRow("I am drafting the artifact."),
       readRow("AGENTS.md"),
@@ -261,14 +261,14 @@ describe("timeline progression frames", () => {
 
   it("turn-completion lazy detail collapses trailing work into a step-summary", () => {
     nextSeq = 1;
-    const lazyTurnRows = buildTimelineViewRows(
+    const lazyTurnRows = viewRows(
       [
         assistantRow("I am drafting the artifact."),
         readRow("AGENTS.md"),
         readRow("docs/CODE_REVIEW.md"),
         editRow("plans/timeline-rows.md"),
       ],
-      { closedScope: true },
+      { scope: "turn" },
     );
 
     expect(lazyTurnRows).toHaveLength(2);
@@ -283,7 +283,7 @@ describe("timeline progression frames", () => {
 describe("findTimelineFrontierRow", () => {
   it("looks past a trailing user-role conversation row to the prior agent row", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Initial request."),
       assistantRow("Working on it."),
       readRow("AGENTS.md"),
@@ -309,7 +309,7 @@ describe("findTimelineFrontierRow", () => {
 
   it("treats a trailing assistant-role conversation row as the frontier", () => {
     nextSeq = 1;
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       userRow("Initial request."),
       readRow("AGENTS.md"),
       readRow("docs/CODE_REVIEW.md"),

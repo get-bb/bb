@@ -5,7 +5,6 @@ import type { ThreadEventItemPresentation } from "@bb/domain";
 import {
   buildTimelineActivityIntentTitles,
   buildTimelineRowTitle,
-  buildTimelineViewRows,
 } from "../src/index.js";
 import { timelineRowActivityIntents } from "../src/timeline-activity-intents.js";
 import {
@@ -13,6 +12,7 @@ import {
   flattenTimelineRows,
   renderTimelineFixture,
 } from "./timeline-test-harness.js";
+import { viewRows } from "./timeline-view-rows.js";
 
 function workRows(rows: readonly TimelineRow[]): TimelineWorkRow[] {
   return flattenTimelineRows(rows).filter(
@@ -156,7 +156,7 @@ describe("v3 item projection", () => {
         ],
         projectionOptions: { turnMessageDetail: "full" },
       });
-      const [viewRow] = buildTimelineViewRows([
+      const [viewRow] = viewRows([
         workRow(rendered.rows, "command", "command-1"),
       ]);
       expect(viewRow && plainTitle(viewRow)).toBe(expectedTitle);
@@ -245,7 +245,7 @@ describe("v3 item projection", () => {
           (row) => "callId" in row && row.callId === command.itemId,
         ),
       ).toHaveLength(1);
-      const [viewRow] = buildTimelineViewRows([
+      const [viewRow] = viewRows([
         workRow(completed.rows, "command", command.itemId),
       ]);
       expect(viewRow && plainTitle(viewRow)).toBe("Ran mkdir -p build");
@@ -537,8 +537,8 @@ describe("v3 item projection", () => {
       projectionOptions: { threadStatus: "idle", turnMessageDetail: "full" },
     });
     const turn = rendered.rows.find((row) => row.kind === "turn");
-    const viewRows = buildTimelineViewRows(turn?.children ?? []);
-    const bundle = viewRows.find((row) => row.kind === "bundle-summary");
+    const built = viewRows(turn?.children ?? []);
+    const bundle = built.find((row) => row.kind === "bundle-summary");
     expect(bundle).toBeDefined();
     expect(bundle && plainTitle(bundle)).toBe("Explored 2 files, 1 search");
   });

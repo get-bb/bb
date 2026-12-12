@@ -1670,6 +1670,7 @@ export function renderTimelineFixture(
 
   const messages = flattenEventProjectionMessagesDeep(projection);
   const text = formatThreadTimelineText([...rows, ...timeline.pendingSteers], {
+    thread: { id: "thread-1", providerId: "codex" },
     color: false,
     verbose: args.verbose ?? true,
   });

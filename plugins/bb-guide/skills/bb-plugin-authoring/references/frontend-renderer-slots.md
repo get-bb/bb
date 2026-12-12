@@ -374,6 +374,67 @@
   host-rendered. With no renderer registered,
   the declarative base renders, so a row never goes blank; a crash in the
   component is contained to that row.
+- `experimental_timelineTransform` → hide or fold a thread's timeline rows
+  before bb draws them, instead of hiding page elements from a content
+  script. bb's own folding of work into "Ran 3 commands" rows is a transform
+  registered through this slot, so a plugin can do anything bb's folding
+  does. Registration: `{ id, transform(context) }`. `context` is
+  `{ rows, thread: { id, providerId }, scope, running, activeTurnDisplay }`:
+  `scope` is `"top-level"`, `"turn"` (inside a finished turn's "Worked for …"
+  row) or `"delegation"` (inside a subagent's row); `running` says whether
+  the list can still grow; `activeTurnDisplay` (`"rows"` or `"rollup"`) is
+  how the thread's provider shows a running turn.
+
+  `rows` holds frozen row descriptors and groups. A row has `id`, `turnId`,
+  `kind` (`user-message`, `assistant-message`, `work`, `reasoning`, `system`
+  or `turn`), `workKind` (`command`, `tool`, `file-change`, `file-read`,
+  `search`, `delegation`, `thread-message`, …), `toolName`, `status`,
+  `queued` (a user message waiting for its turn), `text`, `intents` (what a
+  command, file read or search looked at: `{ type: "read" | "list", path }`,
+  `{ type: "search", query, path }` or `{ type: "other" }`) and `startedAt`.
+  A group is `{ kind: "group", id, label, style, rows }`.
+
+  Return `undefined` to leave the list alone, or an array of entries: an
+  input row or group (the same object), or a new
+  `{ kind: "group", id, label?, style?, rows }` that folds entries under one
+  collapsed row bb draws and opens to its own rows. Leave an entry out to
+  hide it. A group's `rows` may be input entries or entries inside an input
+  group, so you can keep bb's folds, take them apart, or refold everything.
+  Omit `label` for bb's own summary of the rows ("Ran 2 commands, explored 3
+  files"). `style` is `"step"` (default: a quiet, settled fold; a step of a
+  single work row draws that row instead of folding), `"bundle"` (a stressed
+  verb; the last bundle of a running list shimmers and opens) or `"rollup"`
+  (while last in a running list, its header shows the call running now).
+  Each row may appear once, and groups need at least one row and no messages.
+
+  bb's transform runs first, then every plugin's in plugin-id order, each on
+  the previous one's output, whenever the list changes, including on every
+  streamed token: keep it linear and deterministic, and give a group the
+  same `id` each run so its open state survives (its first row's id, or the
+  id of the message it follows). A transform that throws or breaks these
+  rules is treated as a crashed slot: bb draws the list without it, warns
+  once in the console, and skips it until the plugin reloads. The `bb` CLI
+  prints bb's own folding only.
+
+  ```tsx
+  // Hide one noisy tool, inside bb's folds too.
+  const keep = (entry: PluginTimelineTransformEntry): boolean =>
+    entry.kind === "group" || entry.toolName !== "TodoWrite";
+
+  app.slots.experimental_timelineTransform({
+    id: "hide-todos",
+    transform: ({ rows }) =>
+      rows.filter(keep).flatMap((entry): PluginTimelineTransformEntry[] => {
+        if (entry.kind !== "group") return [entry];
+        const kept = entry.rows.filter(keep);
+        if (kept.length === entry.rows.length) return [entry];
+        return kept.length === 0 ? [] : [{ ...entry, rows: kept }];
+      }),
+  });
+  ```
+
+  See `examples/plugins/fold-work` for a plugin that replaces bb's folding.
+
 - `experimental_providerIcon` → the React component bb draws as one agent, machine,
   or environment provider's icon. Registration:
   `{ providerKind, providerId, icon }`, with required `providerKind` (`"agent"`, `"machine"`, or `"environment"`); `providerId` is the provider's id (`"codex"`,
