@@ -92,6 +92,10 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  for (const button of [previousButton, nextButton]) {
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+  }
+
   previousButton.addEventListener("click", () => {
     sendStep(false);
   });

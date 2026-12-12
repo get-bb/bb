@@ -15,6 +15,7 @@ import { access, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { beforeAll, describe, expect, it } from "vitest";
+import { createFindBarViewUrl } from "../src/find-bar-view.js";
 import { createPackagedAppLaunchArguments } from "../scripts/packaged-app-launch.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -361,6 +362,35 @@ describe("desktop build", () => {
       ).resolves.toBeUndefined();
     }
   });
+
+  it.runIf(ELECTRON_DISPLAY_AVAILABLE)(
+    "keeps typing in the find field after clicking either match arrow",
+    async () => {
+      const userDataDir = await mkdtemp(join(tmpdir(), "bb-find-bar-"));
+      try {
+        const env = { ...process.env };
+        delete env.ELECTRON_RUN_AS_NODE;
+        await execFileAsync(
+          electronBinary,
+          [
+            ...createPackagedAppLaunchArguments({
+              platform: process.platform,
+              userDataDir,
+            }),
+            join(__dirname, "fixtures", "find-bar-smoke.cjs"),
+          ],
+          {
+            env: { ...env, BB_FIND_BAR_URL: createFindBarViewUrl() },
+            timeout: ELECTRON_STARTUP_TIMEOUT_MS,
+            windowsHide: true,
+          },
+        );
+      } finally {
+        await rm(userDataDir, { force: true, recursive: true });
+      }
+    },
+    20_000,
+  );
 
   it.runIf(ELECTRON_DISPLAY_AVAILABLE)(
     "starts Electron with a working preload bridge",
