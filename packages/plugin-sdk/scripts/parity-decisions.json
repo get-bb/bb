@@ -1670,6 +1670,7 @@
       "member .#experimental_PluginServerBridge.dispose",
       "member .#experimental_PluginServerBridge.experimental_backgroundScriptStop",
       "member .#experimental_PluginServerBridge.listModels",
+      "member .#experimental_PluginServerBridge.prepareMessageEdit",
       "member .#experimental_PluginServerBridge.recoverThreads",
       "member .#experimental_PluginServerBridge.threadResume",
       "member .#experimental_PluginServerBridge.threadStart",
