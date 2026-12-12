@@ -156,3 +156,9 @@ Use synchronous setup with an optional cleanup function. Pass signal to async wo
 ctx.invalidate(service, method, input) refreshes a single wire input, or intersecting keys for a keyed stream. Omit input to refresh the whole method. Use stream({ keyed: true, input, output }) for keys-array reads returning a record.
 
 Repeated keys share a watch; different filters remain distinct. Pass the original JSON input, not transformed values. tagsForKey bridges existing RPC cache tags during migration. Prefer scoped refresh over flushing unrelated reads.
+
+## Plugin-owned transient events (SDK 0.6.309)
+
+Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
+
+Same plugin only. Delivery is live, ordered per listener and not replayed after reconnect. Standard Schema validates the JSON input at publication and at receipt. The app listener receives parsed output. Stop on unmount or pass a shorter signal; generation unload releases all listeners.
