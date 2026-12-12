@@ -1,4 +1,24 @@
-import { createRemote, type Remote } from "./remote.js";
+import {
+  mountServices,
+  projectService,
+  type Clients,
+  type Namespaces,
+  type ServiceDefinition,
+  type ServiceImplementation,
+  type ServiceInstance,
+  type Publication,
+} from "./service.js";
+export {
+  defineService,
+  local,
+  remote,
+  type ServiceDefinition,
+  type ServiceImplementation,
+  type ServiceInstance,
+  type ServiceCall,
+  type ServiceClient,
+} from "./service.js";
+import { createRemote, serverTransport, type Remote } from "./remote.js";
 export {
   defineAppPlugin,
   type AppContext,
@@ -24,7 +44,7 @@ import type {
 export interface Services {}
 
 type ServiceKey = keyof Services & `${string}:${string}`;
-type Imports = Readonly<Record<string, ServiceKey>>;
+type Imports = Readonly<Record<string, ServiceKey | ServiceDefinition>>;
 type Cleanup = () => void | Promise<void>;
 
 /** Local services are records of asynchronous methods, never the provider's bound API. */
@@ -107,11 +127,16 @@ export interface Context {
   ): void;
   /** Synchronous setup; return cleanup for failed activation, replacement, disable or shutdown. */
   effect(setup: () => Cleanup): void;
+  provide<S extends ServiceDefinition>(
+    service: S,
+    implementation: ServiceImplementation<NoInfer<S>>,
+  ): void;
   provide<K extends ServiceKey>(
     key: K,
     methods: Services[K] & Methods<Services[K]>,
   ): void;
   /** Look up an optional service at point of use, not once at activation. */
+  get<S extends ServiceDefinition>(service: S): ServiceInstance<S> | undefined;
   get<K extends ServiceKey>(key: K): Services[K] | undefined;
 }
 
@@ -119,24 +144,42 @@ interface Binding {
   signal: AbortSignal;
   get(key: string): unknown;
   provide(key: string, methods: object): void;
+  publish?(key: string, methods: object, publication: Publication): void;
 }
 
 interface Definition {
   readonly apiVersion: "context-preview.1";
-  readonly inject: Imports;
+  readonly inject: Readonly<Record<string, string>>;
   apply(bb: BbPluginApi, binding: Binding): void | Promise<void>;
 }
 
 type Injected<I extends Imports> = {
-  readonly [K in keyof I]: Services[I[K]];
+  readonly [K in keyof I]: I[K] extends ServiceDefinition
+    ? ServiceInstance<I[K]>
+    : I[K] extends ServiceKey
+      ? Services[I[K]]
+      : never;
 };
 
 /** Opt a server entry into the context preview. Required services are bound by alias. */
-export function definePlugin<const I extends Imports = {}>(options: {
+export function definePlugin<
+  const I extends Imports = {},
+  const R extends Namespaces = {},
+>(options: {
   inject?: I;
-  apply(ctx: Context & Injected<I>): void | Promise<void>;
+  remotes?: R;
+  apply(
+    ctx: Context & Injected<I> & { readonly remote: Remote & Clients<R> },
+  ): void | Promise<void>;
 }): Definition {
-  const inject = Object.freeze({ ...options.inject });
+  const inject = Object.freeze(
+    Object.fromEntries(
+      Object.entries(options.inject ?? {}).map(([alias, key]) => [
+        alias,
+        typeof key === "string" ? key : key.key,
+      ]),
+    ),
+  );
   return Object.freeze({
     apiVersion: "context-preview.1",
     inject,
@@ -148,7 +191,10 @@ export function definePlugin<const I extends Imports = {}>(options: {
       const ctx: Context = {
         signal,
         logger: bb.log,
-        remote: createRemote(bb, signal),
+        remote: Object.freeze({
+          ...createRemote(bb, signal),
+          ...mountServices(options.remotes, serverTransport(bb, signal)),
+        }),
         storage: {
           kv: bb.storage.kv,
           database: () => bb.storage.database(),
@@ -168,14 +214,20 @@ export function definePlugin<const I extends Imports = {}>(options: {
             throw new TypeError("effect must return a cleanup function");
           bb.onDispose(cleanup);
         },
-        provide(key, methods) {
+        provide(key: ServiceKey | ServiceDefinition, methods: object) {
           assertLive();
-          binding.provide(key, methods);
+          if (typeof key === "string") return binding.provide(key, methods);
+          if (!binding.publish)
+            throw new Error(
+              "Declared services require bb Plugin SDK 0.6.268 or newer",
+            );
+          const { methods: local, publication } = projectService(key, methods);
+          binding.publish(key.key, local, publication);
         },
-        get<K extends ServiceKey>(key: K) {
+        get: ((key: ServiceKey | ServiceDefinition) => {
           assertLive();
-          return binding.get(key) as Services[K] | undefined;
-        },
+          return binding.get(typeof key === "string" ? key : key.key);
+        }) as Context["get"],
       };
       for (const [alias, key] of Object.entries(inject)) {
         if (alias in ctx) throw new Error("Reserved Context alias: " + alias);
@@ -183,7 +235,9 @@ export function definePlugin<const I extends Imports = {}>(options: {
         if (value === undefined) throw new Error("Missing service: " + key);
         Object.defineProperty(ctx, alias, { value, enumerable: true });
       }
-      return options.apply(ctx as Context & Injected<I>);
+      return options.apply(
+        ctx as Context & Injected<I> & { readonly remote: Remote & Clients<R> },
+      );
     },
   });
 }
@@ -191,7 +245,8 @@ export function definePlugin<const I extends Imports = {}>(options: {
 /** Run with createFakePluginHost; supply test doubles for required or optional services. */
 export function testFactory(
   entry: Definition,
-  services: Partial<Services> = {},
+  services: Partial<Services> &
+    Readonly<Record<string, object | undefined>> = {},
 ) {
   return async (bb: BbPluginApi) => {
     const controller = new AbortController();
@@ -200,6 +255,20 @@ export function testFactory(
     await entry.apply(bb, {
       signal: controller.signal,
       get: (key) => provided.get(key) ?? services[key as ServiceKey],
+      publish(key, methods, { contract, handlers, options }) {
+        if (key.split(":")[0] !== bb.pluginId)
+          throw new Error("Cannot provide another plugin's service: " + key);
+        if (provided.has(key)) throw new Error("Duplicate service: " + key);
+        const local = Object.fromEntries(
+          Object.entries(methods).map(([name, fn]) => [
+            name,
+            fn.bind(undefined, controller.signal),
+          ]),
+        );
+        if (Object.keys(contract).length)
+          bb.rpc.register(contract, handlers, options);
+        provided.set(key, Object.freeze(local));
+      },
       provide: (key, value) => {
         if (provided.has(key)) throw new Error("Duplicate service: " + key);
         provided.set(key, value);

@@ -1,63 +1,22 @@
 import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
+import type { z } from "zod";
 import {
-  defineRpcContract,
-  PluginCliError,
-  cliCommand,
-  defineCli,
-} from "@get-bb/plugin-sdk";
-import { z } from "zod";
+  keepAwake,
+  type hostSelectionSchema,
+  MAX_SELECTED_HOSTS,
+  keepAwakeConfigurationSchema,
+} from "./configuration.js";
 import { keepAwakeHostContract } from "./contract.js";
 
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
 const CONFIGURATION_KEY = "configuration";
-const MAX_SELECTED_HOSTS = 256;
 
 const JSON_OPTION = {
   type: "boolean",
   description: "Emit machine-readable JSON",
 } as const;
-
-const hostSelectionSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("all") }).strict(),
-  z
-    .object({
-      mode: z.literal("selected"),
-      hostIds: z.array(z.string().min(1)).min(1).max(256),
-    })
-    .strict(),
-]);
-const hostSummarySchema = z
-  .object({
-    id: z.string().min(1),
-    name: z.string(),
-    status: z.enum(["connected", "disconnected"]),
-  })
-  .strict();
-const keepAwakeConfigurationSchema = z
-  .object({
-    enabled: z.boolean(),
-    selection: hostSelectionSchema,
-  })
-  .strict();
-const hostConfigurationSchema = z
-  .object({
-    enabled: z.boolean(),
-    selection: hostSelectionSchema,
-    hosts: z.array(hostSummarySchema),
-  })
-  .strict();
-
-export const keepAwakeRpcContract = defineRpcContract({
-  getConfiguration: {
-    input: z.null(),
-    output: hostConfigurationSchema,
-  },
-  setConfiguration: {
-    input: keepAwakeConfigurationSchema,
-    output: hostConfigurationSchema,
-  },
-});
 
 type HostSelection = z.infer<typeof hostSelectionSchema>;
 type KeepAwakeConfiguration = z.infer<typeof keepAwakeConfigurationSchema>;
@@ -129,7 +88,7 @@ async function keepAwakePlugin(ctx: Context): Promise<void> {
     requestReconcile();
   }
 
-  bb.rpc.register(keepAwakeRpcContract, {
+  ctx.provide(keepAwake, {
     getConfiguration: readHostConfiguration,
     async setConfiguration(next) {
       await saveConfiguration(next);

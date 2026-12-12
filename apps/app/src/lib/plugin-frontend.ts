@@ -962,6 +962,7 @@ async function reconcileCandidate(
     return;
   }
 
+  const controller = new AbortController();
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     const definition = record.module.default;
@@ -976,8 +977,17 @@ async function reconcileCandidate(
         deps.warn(`[plugin:${pluginId}] ${message}`);
       },
       createAppOutlet,
+      {
+        signal: controller.signal,
+        async call(id, method, input, signal) {
+          const { callPluginRpc } = await import("./plugin-sdk-hooks");
+          signal.throwIfAborted();
+          return callPluginRpc(fetch, id, method, input, signal);
+        },
+      },
     );
   } catch (error) {
+    controller.abort();
     const message = errorMessage(error);
     deps.warn(`[plugin:${pluginId}] frontend registration failed: ${message}`);
     await deactivateCommittedGeneration(pluginId, state, deps);
@@ -1014,7 +1024,6 @@ async function reconcileCandidate(
     deps,
     false,
   );
-  const controller = new AbortController();
   const statusOwner = Symbol(
     `${pluginId}:content-script-generation:${generation}`,
   );

@@ -14,7 +14,7 @@ The `/next` path marks the entire preview. Use plain names throughout:
 Setting descriptors use `schema`, `multiline` and `optionLabels`. Only
 `ctx.legacy` uses the original API names.
 
-Declare the service in a type module exported by the provider. Use the actual
+For a local-only service, declare it in a type module exported by the provider. Use the actual
 plugin id before the colon. Consumers import that module with `import type {}`
 to load the declarations without running the provider.
 
@@ -73,11 +73,103 @@ synchronously. Return a disposer (which may be async); cleanup runs in reverse
 registration order on failed load, reload, disable or shutdown. Listen to
 `ctx.signal` for cancellation. Setup may overlap the old generation: defer
 irreversible work to a handler or background service. Use `ctx.legacy` for
-unmigrated APIs, including RPC, CLI and background registration.
+unmigrated APIs, including CLI and background registration.
 
 For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
+
+### Declared services and remote namespaces
+
+SDK 0.6.268 adds a shared declaration for a local service and the subset
+of methods callable over RPC. No decorators or code generation are required.
+Keep this file safe to import from any runtime: no server entry or Node code.
+
+```ts
+// contract.ts
+import { defineService, local, remote } from "@get-bb/plugin-sdk/next";
+import { z } from "zod";
+
+export const notes = defineService("notes:store", {
+  count: remote({ input: z.null(), output: z.number() }),
+  read: remote({
+    method: "v1.getNote",
+    input: z.object({ id: z.string() }),
+    output: z.string().nullable(),
+  }),
+  reset: local<() => Promise<void>>(),
+});
+```
+
+```ts
+// server.ts, plugin id notes
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { notes } from "./contract.js";
+
+export default definePlugin({
+  apply(ctx) {
+    const values = new Map<string, string>();
+    ctx.provide(notes, {
+      async count() {
+        return values.size;
+      },
+      async read({ id }, call) {
+        call.signal.throwIfAborted();
+        return values.get(id) ?? null;
+      },
+      async reset() {
+        values.clear();
+      },
+    });
+  },
+});
+```
+
+A server plugin that needs local access can declare `inject: { notes }`
+then call `ctx.notes.reset()`. Optional consumers use `ctx.get(notes)` at
+the point of use. These use the normal Context dependency graph. The
+service key is owner-qualified and the only binding identity across bundles.
+
+For an explicit RPC boundary, both `definePlugin` and `defineAppPlugin`
+accept `remotes: { notes }`. Use an alias to avoid collisions. The client
+gets only `count` and `read`; no transport setup or discovery is needed.
+
+```ts
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { notes } from "./contract.js";
+
+export default defineAppPlugin({
+  remotes: { notebook: notes },
+  apply(ctx) {
+    ctx.effect("log-count", async () => {
+      console.log(await ctx.remote.notebook.count());
+      return () => {};
+    });
+  },
+});
+```
+
+- The endpoint defaults to `store.count` on plugin `notes`. Use `method`
+  for stable existing RPC names. Only mark methods intended for RPC:
+  `discoverable` (a service option, false by default) controls listing,
+  not access. An unlisted endpoint is still callable. Local services never
+  implicitly become remote. Aliases cannot replace connect, host or discover.
+- Use JSON-safe Standard Schemas. Validators run on both sides; keep
+  output schemas stable on the wire, without non-idempotent transforms.
+  For null inputs call with no args or pass null before `{ signal }`.
+  Handlers receive validated input and a `ServiceCall`; narrow with
+  `call.kind === "remote"` to read the host's caller and user.
+- Remote aliases are scoped clients, not required local graph edges.
+  Unavailable providers fail at call time. Retained clients stop working
+  when the consumer unloads. In an app, call from a component or effect,
+  not during collection. Pass a narrower signal for component cleanup.
+- Use `ServiceClient<typeof notes>` for the remote interface and
+  `ServiceInstance<typeof notes>` for local access. Test transport through
+  `loadPluginApp(entry, { remote: { signal, call } })` and use the fake
+  host's RPC harness to exercise server validation and discovery.
+- See Keep Awake's configuration for a shared server/app declaration and
+  Provider Retry for a private reader alongside an existing wire endpoint.
+  Use the following explicit discovery API for dynamic provider sets.
 
 ### Typed remote calls
 

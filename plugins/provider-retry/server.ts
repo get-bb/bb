@@ -1,7 +1,4 @@
-import {
-  readRetryDiagnostic,
-  retryDiagnosticContract,
-} from "./src/diagnostics.js";
+import { readRetryDiagnostic, decisions } from "./src/diagnostics.js";
 import {
   retryAvailabilityMethod,
   retryAvailabilitySchema,
@@ -54,18 +51,10 @@ export default definePlugin({
     });
 
     const getDecision = (threadId: string) => readRetryDiagnostic(bb, threadId);
-    ctx.provide("provider-retry:decisions", { getDecision });
-    bb.rpc.register(
-      retryDiagnosticContract,
-      {
-        "decision.get": ({ threadId }) => getDecision(threadId),
-      },
-      {
-        experimental_discoverable: true,
-        experimental_description:
-          "The last automatic retry decision for a thread, recorded after a scheduled retry is queued. A plugin that re-runs failed work waits for the decision on its failed request before re-running it.",
-      },
-    );
+    ctx.provide(decisions, {
+      getDecision,
+      read: ({ threadId }) => getDecision(threadId),
+    });
     ctx.on("turn.failed", async (event) => {
       let availability: RetryAvailability = { kind: "not-routed" };
       if (isRateLimitFailure(event)) {

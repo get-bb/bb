@@ -431,6 +431,12 @@ uses. After install, read the same graph from (await sdk.plugins.list()).plugins
 each optional context has state, provides, requires and missing. Optional
 lookups, remote calls and app slots are not required service edges.
 
+From SDK 0.6.268, share a `defineService("owner:name", methods)` declaration
+and use `ctx.provide(service, implementation)` on the server. Use
+`inject: { service }` for required local access or `remotes: { service }`
+for `ctx.remote.service` on a server or app. Only methods marked `remote`
+become RPC endpoints; `local` methods never cross that boundary.
+
 Getting listed on bb-community is self-service; there is no pull request.
 Fill in `bbMarketplace` (a category, recommended; secondaryCategories and
 screenshots, optional) and PLUGIN_OVERVIEW.md, run `bb plugin publish --check`, then

@@ -70,6 +70,19 @@ Frontend Context preview. Audit prop contract distribution and version skew,
 exclusion and single-winner policy, recursive composition, and behavior of
 nested CSS roots before stabilization.
 
+## Declared services (@get-bb/plugin-sdk/next)
+
+`defineService` groups `local` and `remote` methods. `Context.provide`
+publishes projected methods via the same RPC registrar as legacy handlers.
+Server and app `remotes` declarations mount generation-scoped clients.
+Local injection still controls activation; remote namespaces do not.
+Keep Awake and Provider Retry preserve existing method names.
+
+Docs: backend-context.md → Declared services and remote namespaces;
+Plugin Guide → Server Context preview. Audit contract skew, wire-stable
+schemas, default endpoint naming, registration rollback, caller metadata
+and cancellation when either generation is retired.
+
 ## Context diagnostics and distribution
 
 `PluginBbSdk.plugins.list()` can return a `context` snapshot per installed

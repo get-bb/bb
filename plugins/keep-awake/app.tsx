@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  definePluginApp,
-  useRpc,
-  type StandardSchemaV1InferOutput,
-} from "@get-bb/plugin-sdk/app";
+import { defineAppPlugin, type ServiceClient } from "@get-bb/plugin-sdk/next";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -12,10 +8,10 @@ import {
   SettingsListMessage,
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
-import type { keepAwakeRpcContract } from "./server.js";
-
-type ConfigurationView = StandardSchemaV1InferOutput<
-  (typeof keepAwakeRpcContract)["getConfiguration"]["output"]
+import { keepAwake } from "./configuration.js";
+type ConfigurationService = ServiceClient<typeof keepAwake>;
+type ConfigurationView = Awaited<
+  ReturnType<ConfigurationService["getConfiguration"]>
 >;
 type PersistedConfiguration = Pick<ConfigurationView, "enabled" | "selection">;
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -30,8 +26,7 @@ function persistedConfiguration(
   return { enabled: view.enabled, selection: view.selection };
 }
 
-function KeepAwakeSettings() {
-  const rpc = useRpc<typeof keepAwakeRpcContract>();
+function KeepAwakeSettings({ service }: { service: ConfigurationService }) {
   const [view, setView] = useState<ConfigurationView | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -44,8 +39,8 @@ function KeepAwakeSettings() {
   useEffect(() => {
     let loading = true;
     activeRef.current = true;
-    void rpc
-      .call("getConfiguration")
+    void service
+      .getConfiguration()
       .then((configuration) => {
         if (!loading || !activeRef.current) return;
         viewRef.current = configuration;
@@ -62,7 +57,7 @@ function KeepAwakeSettings() {
       loading = false;
       activeRef.current = false;
     };
-  }, [rpc]);
+  }, [service]);
 
   function updateConfiguration(
     update: (current: ConfigurationView) => ConfigurationView,
@@ -78,8 +73,7 @@ function KeepAwakeSettings() {
     setSaveState("saving");
 
     const operation = saveQueueRef.current.then(async () => {
-      const saved = await rpc.call(
-        "setConfiguration",
+      const saved = await service.setConfiguration(
         persistedConfiguration(next),
       );
       confirmedRef.current = saved;
@@ -257,9 +251,12 @@ function KeepAwakeSettings() {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "configuration",
-    component: KeepAwakeSettings,
-  });
+export default defineAppPlugin({
+  remotes: { keepAwake },
+  apply(ctx) {
+    ctx.legacy.slots.settingsSection({
+      id: "configuration",
+      component: () => <KeepAwakeSettings service={ctx.remote.keepAwake} />,
+    });
+  },
 });

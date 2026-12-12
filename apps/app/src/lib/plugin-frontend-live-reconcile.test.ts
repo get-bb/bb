@@ -1,4 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  defineAppPlugin,
+  defineService,
+  remote,
+} from "@get-bb/plugin-sdk/next";
+import { z } from "zod";
+import { settleLazyModules } from "@/test/lazy-modules";
 import { definePluginApp } from "./plugin-app-definition";
 import {
   createPluginFrontendReconcileState,
@@ -55,6 +62,57 @@ function deps(
 }
 
 describe("live plugin frontend reconcile", () => {
+  it("routes a remote namespace to its declared owner and aborts retained calls on removal", async () => {
+    const state = createPluginFrontendReconcileState();
+    let current = [candidate("reader", "v1")];
+    const runtime = deps(() => current);
+    const data = defineService("other:records", {
+      list: remote({ input: z.null(), output: z.string() }),
+    });
+    let list: (() => Promise<string>) | undefined;
+    runtime.importModule = async () => ({
+      default: defineAppPlugin({
+        remotes: { data },
+        apply(ctx) {
+          list = ctx.remote.data.list;
+        },
+      }),
+    });
+    let pending: AbortSignal | undefined;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (url, init) => {
+        expect(url).toBe("/api/v1/plugins/other/rpc/records.list");
+        expect(init?.body).toBe("null");
+        if (!pending) {
+          pending = init?.signal ?? undefined;
+          return Response.json({ ok: true, result: "ok" });
+        }
+        return new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new Error("cancelled")),
+            { once: true },
+          ),
+        );
+      });
+    try {
+      await reconcilePluginFrontends(state, runtime);
+      if (!list) throw new Error("Service missing");
+      expect(await settleLazyModules(list())).toBe("ok");
+      const inFlight = expect(list()).rejects.toThrow();
+      await settleLazyModules();
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+      current = [];
+      await reconcilePluginFrontends(state, runtime);
+      await inFlight;
+      expect(pending?.aborted).toBe(true);
+      await expect(list?.()).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
   it("reports pending work only when a plugin frontend loads, changes or leaves", async () => {
     const state = createPluginFrontendReconcileState();
     let current = [candidate("first", "a"), candidate("second", "a")];
