@@ -1,5 +1,4 @@
 import type {
-  BbPluginApi,
   PluginAgentToolResult,
   PluginInteractionCancelReason,
 } from "@get-bb/plugin-sdk";
@@ -18,6 +17,12 @@ import {
   validateToolInput,
 } from "./translate.js";
 
+import {
+  agents,
+  settings,
+  definePlugin,
+  legacy,
+} from "@get-bb/plugin-sdk/next";
 export const TOOL_NAME = "AskUserQuestion";
 
 const QUESTION_TIMEOUT_OPTIONS = new Map([
@@ -60,100 +65,107 @@ function errorResult(message: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
-export default function plugin(bb: BbPluginApi) {
-  const settings = bb.settings.define({
-    questionTimeout: {
-      type: "select",
-      label: "Question timeout",
-      description:
-        "How long a question card stays open waiting for your answer.",
-      options: [...QUESTION_TIMEOUT_OPTIONS.keys()],
-      default: "30 minutes",
-    },
-  });
+export default definePlugin({
+  inject: { agents, settings, legacy },
+  apply(ctx) {
+    const settings = ctx.settings.define({
+      questionTimeout: {
+        type: "select",
+        label: "Question timeout",
+        description:
+          "How long a question card stays open waiting for your answer.",
+        options: [...QUESTION_TIMEOUT_OPTIONS.keys()],
+        default: "30 minutes",
+      },
+    });
 
-  bb.agents.registerTool({
-    name: TOOL_NAME,
-    description: TOOL_DESCRIPTION,
-    experimental_alwaysListed: true,
-    presentation: {
-      label: { pending: "Asking a question", completed: "Asked a question" },
-      icon: { glyph: "MessageQuestion" },
-      suppress: true,
-    },
-    parameters: toolInputSchema,
-    async execute(input, ctx) {
-      const invalid = validateToolInput(input);
-      if (invalid !== null) return errorResult(invalid);
+    ctx.agents.tool({
+      name: TOOL_NAME,
+      description: TOOL_DESCRIPTION,
+      alwaysListed: true,
+      presentation: {
+        label: { pending: "Asking a question", completed: "Asked a question" },
+        icon: { glyph: "MessageQuestion" },
+        suppress: true,
+      },
+      input: toolInputSchema,
+      async execute(input, call) {
+        const invalid = validateToolInput(input);
+        if (invalid !== null) return errorResult(invalid);
 
-      const payload = buildInteractionPayload(input);
-      try {
-        assertInteractionPayloadFits(payload);
-      } catch (error) {
-        return errorResult(
-          error instanceof Error ? error.message : String(error),
-        );
-      }
+        const payload = buildInteractionPayload(input);
+        try {
+          assertInteractionPayloadFits(payload);
+        } catch (error) {
+          return errorResult(
+            error instanceof Error ? error.message : String(error),
+          );
+        }
 
-      const { questionTimeout } = await settings.get();
-      const askedAt = Date.now();
-      let result;
-      try {
-        result = await bb.ui.requestInput(
-          {
-            threadId: ctx.threadId,
-            rendererId: ASK_USER_QUESTION_RENDERER_ID,
-            title: buildInteractionTitle(payload),
-            payload,
-            timeoutMs: questionTimeoutMs(questionTimeout),
-            presentation: {
-              label: { pending: "Asking a question", completed: "Asked" },
-              icon: { glyph: "MessageQuestion" },
+        const { questionTimeout } = await settings.get();
+        const askedAt = Date.now();
+        let result;
+        try {
+          result = await ctx.legacy.ui.requestInput(
+            {
+              threadId: call.threadId,
+              rendererId: ASK_USER_QUESTION_RENDERER_ID,
+              title: buildInteractionTitle(payload),
+              payload,
+              timeoutMs: questionTimeoutMs(questionTimeout),
+              presentation: {
+                label: { pending: "Asking a question", completed: "Asked" },
+                icon: { glyph: "MessageQuestion" },
+              },
+              describeSubmission: (value) => {
+                const parsed = interactionResponseSchema.safeParse(value);
+                if (!parsed.success) return {};
+                return describeAnswers(
+                  payload,
+                  buildToolResult(payload, parsed.data),
+                );
+              },
             },
-            describeSubmission: (value) => {
-              const parsed = interactionResponseSchema.safeParse(value);
-              if (!parsed.success) return {};
-              return describeAnswers(
-                payload,
-                buildToolResult(payload, parsed.data),
-              );
-            },
-          },
-          { signal: ctx.signal },
-        );
-      } catch (error) {
-        return errorResult(
-          `The question could not be shown (${error instanceof Error ? error.message : String(error)}). Continue with your best judgement.`,
-        );
-      }
+            { signal: call.signal },
+          );
+        } catch (error) {
+          return errorResult(
+            `The question could not be shown (${error instanceof Error ? error.message : String(error)}). Continue with your best judgement.`,
+          );
+        }
 
-      if (result.outcome === "cancelled") {
-        return errorResult(cancelledMessage(result.reason, askedAt));
-      }
+        if (result.outcome === "cancelled") {
+          const reason =
+            result.reason === "request-aborted" && ctx.signal.aborted
+              ? "plugin-disposed"
+              : result.reason;
+          return errorResult(cancelledMessage(reason, askedAt));
+        }
 
-      const parsed = interactionResponseSchema.safeParse(result.value);
-      if (!parsed.success) {
-        return errorResult(
-          "The answer could not be read. Ask the question again in your reply instead.",
-        );
-      }
-      const toolResult = buildToolResult(payload, parsed.data);
-      if (Object.keys(toolResult.answers).length === 0) {
-        return errorResult(
-          "The user submitted no answers. Proceed with your best judgement, or ask again in your reply.",
-        );
-      }
-      return JSON.stringify(toolResult);
-    },
-  });
+        const parsed = interactionResponseSchema.safeParse(result.value);
+        if (!parsed.success) {
+          return errorResult(
+            "The answer could not be read. Ask the question again in your reply instead.",
+          );
+        }
+        const toolResult = buildToolResult(payload, parsed.data);
+        if (Object.keys(toolResult.answers).length === 0) {
+          return errorResult(
+            "The user submitted no answers. Proceed with your best judgement, or ask again in your reply.",
+          );
+        }
+        return JSON.stringify(toolResult);
+      },
+    });
 
-  bb.agents.configure((context) => {
-    if (context.provider.capabilities.supportsNativeUserQuestion) {
-      return { tools: [], skills: [] };
-    }
-    return {
-      tools: [TOOL_NAME],
-      skills: [],
-    };
-  });
-}
+    ctx.agents.configure((context) => {
+      if (context.provider.capabilities.supportsNativeUserQuestion) {
+        return { tools: [], skills: [] };
+      }
+      return {
+        tools: [TOOL_NAME],
+        skills: [],
+      };
+    });
+  },
+});

@@ -454,6 +454,8 @@ In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from t
 
 SDK 0.6.282+: Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
 
+SDK 0.6.283+: Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
+
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
 Each attempt or cron invocation gets a fresh run.signal, run.effect and

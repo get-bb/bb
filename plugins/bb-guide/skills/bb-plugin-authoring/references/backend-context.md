@@ -479,3 +479,16 @@ continue to work; neither entry requires the other to migrate.
 Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
 
 Both callbacks are synchronous. Read settings during activation and keep the local snapshot up to date with `onChange`. Only select skills bundled with your plugin. The session supplies this plugin's metadata, not another plugin's.
+
+## Typed agent tools (SDK 0.6.283)
+
+Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
+
+```ts
+ctx.agents.tool({
+  name: "note",
+  description: "Read a project note",
+  input: v.object({ title: v.string() }),
+  execute: ({ title }, call) => readNote(call.projectId, title, call.signal),
+});
+```
