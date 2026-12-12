@@ -180,3 +180,9 @@ Same plugin only. Delivery is live, ordered per listener and not replayed after 
 Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
 
 Event handlers can be stopped early. Preserve exact wire names with channels only when migrating. Declare the service with ctx.provide before emitting. Service events use the existing plugin broadcast and must not contain secrets.
+
+## Observable service state (SDK 0.6.311)
+
+Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
+
+A cell publishes changes on set(value). For external sources, watch owns the producer until the last release. The result of ctx.provide has refresh(method, input?) for external changes. The new service projection needs SDK 0.6.311; older bundles keep their own projection.

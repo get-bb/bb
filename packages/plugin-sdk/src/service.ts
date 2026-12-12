@@ -24,7 +24,11 @@ type Endpoint = Pick<PluginRpcMethodContract, "input" | "output"> & {
   readonly keyed?: boolean;
   readonly tagsForKey?: (key: string) => readonly string[];
 };
-type Projected = Endpoint & { readonly kind: "remote"; readonly live?: true };
+type Projected = Endpoint & {
+  readonly kind: "remote";
+  readonly state?: true;
+  readonly live?: true;
+};
 type Members = Readonly<Record<string, Projected | Local>>;
 
 /** A typed private method. Its arguments and result never cross the wire. */
@@ -58,6 +62,49 @@ export function stream<const T extends Endpoint>(
   return Object.freeze({ ...remote(endpoint), live: true as const });
 }
 
+export function state<const T extends Endpoint>(
+  endpoint: T &
+    (T extends { keyed: true }
+      ? { keys: string[] } extends StandardSchemaV1InferInput<T["input"]>
+        ? StandardSchemaV1InferOutput<T["input"]> extends { keys: string[] }
+          ? StandardSchemaV1InferOutput<T["output"]> extends Record<
+              string,
+              unknown
+            >
+            ? unknown
+            : never
+          : never
+        : never
+      : unknown),
+) {
+  return Object.freeze({
+    ...remote(endpoint),
+    live: true as const,
+    state: true as const,
+  });
+}
+
+export function observable<T>(
+  initial: T,
+): import("./client.js").Observable<T> & { set(next: T): void } {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => value,
+    subscribe(listener) {
+      const notify = () => listener();
+      listeners.add(notify);
+      return () => {
+        listeners.delete(notify);
+      };
+    },
+    set(next) {
+      if (Object.is(value, next)) return;
+      value = next;
+      for (const notify of [...listeners]) notify();
+    },
+  };
+}
 export type StreamKey<S extends ServiceDefinition> = {
   [K in keyof S["methods"]]: S["methods"][K] extends { live: true } ? K : never;
 }[keyof S["methods"]] &
@@ -87,16 +134,28 @@ export interface ServiceDefinition<
 }
 
 /** Share this declaration, not the implementation, with other entries. */
+export function defineService<T extends object>(
+  key: ServiceDefinition["key"],
+): import("./client.js").ClientService<T>;
 export function defineService<
   const M extends Members,
   const E extends Schemas = {},
 >(
   key: ServiceDefinition["key"],
   methods: M,
+  options?: Options<E>,
+): ServiceDefinition<M, E>;
+export function defineService<
+  const M extends Members,
+  const E extends Schemas = {},
+>(
+  key: ServiceDefinition["key"],
+  methods?: M,
   options: Options<E> = {},
-): ServiceDefinition<M, E> {
+): ServiceDefinition<M, E> | import("./client.js").ClientService<object> {
   if (!/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key))
     throw new TypeError("Invalid service key: " + key);
+  if (methods === undefined) return Object.freeze({ key });
   const names = new Set<string>();
   if (!Object.keys(methods).length && !Object.keys(options.events ?? {}).length)
     throw new TypeError("Expected service methods: " + key);
@@ -136,11 +195,54 @@ type Handler<T extends Projected> = (
   call: ServiceCall,
 ) => Promise<StandardSchemaV1InferInput<T["output"]>>;
 
+type StateSource<
+  S extends ServiceDefinition,
+  K extends StreamKey<S>,
+  T extends Projected,
+> =
+  | {
+      read: Handler<T>;
+      watch?(read: import("./next.js").ObservedRead<S, K>): void | (() => void);
+    }
+  | (StandardSchemaV1InferInput<T["input"]> extends null
+      ? import("./client.js").Observable<
+          StandardSchemaV1InferInput<T["output"]>
+        >
+      : never);
+
+export interface Published<S extends ServiceDefinition> {
+  refresh<K extends StreamKey<S>>(
+    method: K,
+    input?: S["methods"][K] extends Projected
+      ? StandardSchemaV1InferInput<S["methods"][K]["input"]>
+      : never,
+  ): void;
+}
+
+export type AppClients<R extends Namespaces> = {
+  readonly [A in keyof R]: {
+    readonly [
+      K in keyof R[A]["methods"] as R[A]["methods"][K] extends Projected
+        ? K
+        : never
+    ]: R[A]["methods"][K] extends infer T extends Projected
+      ? T extends { state: true }
+        ? (
+            ...args: PluginRpcCallArgs<T>
+          ) => import("./client.js").Observable<
+            import("./client.js").StreamSnapshot<PluginRpcResult<T>>
+          >
+        : Method<T>
+      : never;
+  };
+};
 export type ServiceImplementation<S extends ServiceDefinition> = {
   [K in keyof S["methods"]]: S["methods"][K] extends Local<infer F>
     ? F
     : S["methods"][K] extends Projected
-      ? Handler<S["methods"][K]>
+      ? S["methods"][K] extends { state: true }
+        ? StateSource<S, K & StreamKey<S>, S["methods"][K]>
+        : Handler<S["methods"][K]>
       : never;
 };
 
@@ -254,7 +356,7 @@ export function mountServices<R extends Namespaces>(
   transport?: Transport,
   ready?: () => boolean,
   streams?: WeakMap<object, (input: unknown) => StreamRead>,
-  events?: import("./client.js").ClientBinding["events"],
+  client?: import("./client.js").ClientBinding,
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
     if (!transport) throw new Error("Requires bb Plugin SDK >=0.6.269");
@@ -283,11 +385,16 @@ export function mountServices<R extends Namespaces>(
               tags: () => [streamTag(service.key, name, member)],
             },
           }));
-        methods.push([name, call]);
+        methods.push([
+          name,
+          member.state && client
+            ? (input: unknown) => client.observe(streams!.get(call)!(input))
+            : call,
+        ]);
       }
     }
-    if (service.options.events && events)
-      methods.push(["$on", events(service)]);
+    if (service.options.events && client?.events)
+      methods.push(["$on", client.events(service)]);
     if (!methods.length)
       throw new Error("Service has no remote methods: " + service.key);
     return [alias, Object.freeze(Object.fromEntries(methods))];
@@ -310,11 +417,12 @@ export interface Publication {
 export function projectService(
   service: ServiceDefinition,
   implementation: object,
+  readers?: ReadonlyMap<string, (...args: never[]) => unknown>,
 ) {
   const contract: Record<string, PluginRpcMethodContract> = Object.create(null);
   const handlers: Publication["handlers"] = Object.create(null);
   const methods = Object.entries(service.methods).map(([name, member]) => {
-    const fn: unknown = Reflect.get(implementation, name);
+    const fn: unknown = readers?.get(name) ?? Reflect.get(implementation, name);
     if (typeof fn !== "function")
       throw new TypeError("Missing service method: " + name);
     if (member.kind === "local")

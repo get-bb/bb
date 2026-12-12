@@ -5,6 +5,7 @@ type Products = NonNullable<
 >;
 import {
   streamTag,
+  projectService,
   wireName,
   wireInput,
   type ServiceDefinition,
@@ -51,8 +52,56 @@ export function createContextRuntime(
     return eventChannel(bb.pluginId, service, name);
   }
   return {
-    register(service: ServiceDefinition) {
-      published.set(service.key, service);
+    prepare(service: ServiceDefinition, implementation: object) {
+      const readers = new Map<string, (...args: never[]) => unknown>();
+      const watches = new Map<string, Parameters<Watch>[2]>();
+      const sources = new Map<
+        string,
+        import("../client.js").Observable<unknown>
+      >();
+      for (const [name, member] of Object.entries(service.methods)) {
+        if (member.kind !== "remote" || !member.live || !member.state) continue;
+        const value: unknown = Reflect.get(implementation, name);
+        if (!value || typeof value !== "object")
+          throw new TypeError("Expected state source: " + name);
+        if ("read" in value && typeof value.read === "function") {
+          readers.set(name, value.read.bind(value));
+          if ("watch" in value) {
+            if (typeof value.watch !== "function")
+              throw new TypeError("Expected state watch: " + name);
+            watches.set(name, value.watch.bind(value));
+          }
+        } else if (
+          !member.keyed &&
+          "getSnapshot" in value &&
+          typeof value.getSnapshot === "function" &&
+          "subscribe" in value &&
+          typeof value.subscribe === "function"
+        ) {
+          const source = value as import("../client.js").Observable<unknown>;
+          readers.set(name, () => source.getSnapshot());
+          sources.set(name, source);
+        } else throw new TypeError("Expected state source: " + name);
+      }
+      return {
+        ...projectService(service, implementation, readers),
+        commit: () => {
+          published.set(service.key, service);
+          for (const [method, start] of watches)
+            this.whileObserved(service, method, start);
+          for (const [method, source] of sources) {
+            const stop = source.subscribe(() => {
+              if (!signal.aborted) this.invalidate(service, method);
+            });
+            if (signal.aborted) stop();
+            else signal.addEventListener("abort", stop, { once: true });
+          }
+          return {
+            refresh: (method: string, input?: unknown) =>
+              this.invalidate(service, method, input),
+          };
+        },
+      };
     },
     whileObserved(
       service: ServiceDefinition,

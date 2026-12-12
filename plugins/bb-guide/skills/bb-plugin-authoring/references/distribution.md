@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   Observable service state requires 0.6.311 or later.
    Service events and change listeners requires 0.6.310 or later.
    For reactive services, set the floor to the newest feature used:
    resource change listeners need 0.6.305, server connection listeners
