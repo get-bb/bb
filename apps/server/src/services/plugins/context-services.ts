@@ -79,6 +79,19 @@ export class ContextServices {
     );
   }
 
+  describe(id: string) {
+    const mount = this.active.get(id);
+    const dependencies = mount?.required ?? this.pending.get(id);
+    if (!dependencies) return undefined;
+    const requires = [...new Set(dependencies)].sort();
+    return {
+      state: mount ? ("active" as const) : ("waiting" as const),
+      provides: mount ? [...mount.services.keys()].sort() : [],
+      requires,
+      missing: requires.filter((key) => this.lookup(key) === undefined),
+    };
+  }
+
   waiting() {
     return [...this.pending.keys()];
   }

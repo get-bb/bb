@@ -279,6 +279,14 @@ describe("plugin bb.sdk bind gate", () => {
         statusDetail: expect.stringContaining("writer:text"),
       });
       expect(service.getApi("reader")).toBeUndefined();
+      const context = (id: string) =>
+        service.list().find((row) => row.id === id)?.context;
+      expect(context("reader")).toEqual({
+        state: "waiting",
+        requires: ["writer:text"],
+        missing: ["writer:text"],
+        provides: [],
+      });
       expect(
         await install(
           "child",
@@ -295,9 +303,23 @@ describe("plugin bb.sdk bind gate", () => {
         status: "running",
       });
       await vi.waitFor(() => expect(trace).toEqual(["read one", "child one"]));
+      expect(context("writer")).toEqual({
+        state: "active",
+        provides: ["writer:text"],
+        requires: [],
+        missing: [],
+      });
+      expect(context("reader")).toEqual({
+        state: "active",
+        provides: ["reader:copy"],
+        requires: ["writer:text"],
+        missing: [],
+      });
       await service.setEnabled("writer", false);
       expect(service.getApi("reader")).toBeUndefined();
       expect(trace.slice(2)).toEqual(["stop child", "stop reader", "stop one"]);
+      expect(context("writer")).toBeUndefined();
+      expect(context("child")?.missing).toEqual(["reader:copy"]);
       await service.setEnabled("writer", true);
       await vi.waitFor(() =>
         expect(trace.slice(5)).toEqual(["read one", "child one"]),

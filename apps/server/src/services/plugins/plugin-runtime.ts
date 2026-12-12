@@ -2677,6 +2677,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    describeContext: (id: string) => contexts.describe(id),
     handlerStats,
     handleUncaughtException,
     hungServices,

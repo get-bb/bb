@@ -267,6 +267,14 @@ export const installedPluginSchema = z.object({
   status: pluginRuntimeStatusSchema,
   statusDetail: z.string().nullable(),
   handlerStats: pluginHandlerStatsSchema,
+  context: z
+    .object({
+      state: z.enum(["active", "waiting"]),
+      provides: z.array(z.string()),
+      requires: z.array(z.string()),
+      missing: z.array(z.string()),
+    })
+    .optional(),
   services: z.array(pluginServiceEntrySchema),
   schedules: z.array(pluginScheduleEntrySchema),
   cliCommand: z.object({ name: z.string(), summary: z.string() }).nullable(),

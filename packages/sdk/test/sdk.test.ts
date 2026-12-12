@@ -1973,6 +1973,12 @@ describe("@bb/sdk", () => {
       id: "notes",
       source: "npm:@bb/notes@^1",
       rootDir: "/plugins/notes",
+      context: {
+        state: "active",
+        provides: ["notes:store"],
+        requires: [],
+        missing: [],
+      },
       version: "1.2.0",
       provenance: "catalog" as const,
       isOrphanedBuiltin: false,

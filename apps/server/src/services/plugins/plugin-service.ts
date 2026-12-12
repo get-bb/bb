@@ -773,6 +773,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    describeContext,
     handlerStats,
     handleUncaughtException,
     hungServices,
@@ -1274,6 +1275,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const stats = handlerStats.get(row.id);
       const loadedPlugin = loaded.get(row.id);
       const cliRegistration = loadedPlugin?.handle.cli.registration;
+      const context = describeContext(row.id);
       const manifest =
         loadedPlugin?.manifest ?? identities.get(row.id)?.manifest;
       const catalogMetadata = catalogData.metadataByPluginId.get(row.id) ?? {
@@ -1304,6 +1306,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         handlerStats: stats
           ? { ...stats }
           : { count: 0, totalMs: 0, maxMs: 0, errorCount: 0 },
+        ...(context ? { context } : {}),
         services: (loadedPlugin?.services ?? []).map((service) => ({
           name: service.record.name,
           state: service.state,
