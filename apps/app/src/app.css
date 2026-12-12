@@ -429,6 +429,26 @@
   }
 }
 
+/* On short landscape phones the fixed controls can crowd out every model. */
+@media (min-width: 24rem) and (max-height: 32rem) {
+  .model-picker-drawer-body {
+    flex-direction: row;
+  }
+
+  .model-picker-drawer-body > .model-picker-settings:not(:empty) {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .model-picker-drawer-body > .model-picker-settings > :first-child {
+    border-top-width: 0;
+  }
+}
+
 @container promptbox-shell (max-width: 30rem) {
   [data-follow-up-composer] {
     --follow-up-composer-container-compact: true;

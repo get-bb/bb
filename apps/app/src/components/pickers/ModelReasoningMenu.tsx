@@ -179,6 +179,7 @@ export function ModelReasoningMenu({
         hidden={reasoningOpen}
         className={cn(
           "min-h-0 flex-1 flex-col overflow-hidden",
+          isCompactViewport && "model-picker-drawer-body",
           reasoningOpen ? "hidden" : "flex",
         )}
       >
@@ -189,7 +190,7 @@ export function ModelReasoningMenu({
           id={listboxId}
           aria-label={listboxId ? "Models" : undefined}
           className={cn(
-            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 pt-0",
+            "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1 pt-0",
             !isCompactViewport && "max-h-64",
           )}
         >
@@ -292,6 +293,14 @@ export function ModelReasoningMenu({
           )}
         </div>
 
+        {renderSettings()}
+      </div>
+    </MenuHoverProvider>
+  );
+
+  function renderSettings() {
+    return (
+      <div className="model-picker-settings contents">
         {slider ? (
           <ReasoningSlider
             key={JSON.stringify([
@@ -491,8 +500,8 @@ export function ModelReasoningMenu({
           </>
         ) : null}
       </div>
-    </MenuHoverProvider>
-  );
+    );
+  }
 }
 
 function MenuSectionLabel({
