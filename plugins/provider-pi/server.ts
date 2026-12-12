@@ -1,9 +1,9 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { definePlugin, providers } from "@get-bb/plugin-sdk/next";
 import { piProviderDeclaration } from "./src/declaration.js";
 
-export default function plugin(bb: BbPluginApi): void {
-  const registered = bb.providers.register(piProviderDeclaration());
-  bb.onDispose(() => {
-    registered.dispose();
-  });
-}
+export default definePlugin({
+  inject: { providers },
+  apply(ctx) {
+    ctx.providers.register(piProviderDeclaration());
+  },
+});

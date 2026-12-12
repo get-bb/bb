@@ -75,3 +75,73 @@ it("distinguishes catalog, routed discovery, selected-only models, health and us
   });
   expect(sdk.calls).toHaveLength(10);
 });
+
+it("shares declaration validation, cleanup and contribution ownership with stable factories", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "author" });
+  const base = {
+    id: "local-agent",
+    displayName: "Local Agent",
+    icon: "./icons/local.svg",
+    maintenance: { health: true, usage: false, installation: false },
+    capabilities: {
+      supportsServiceTier: false,
+      supportsNativeUserQuestion: true,
+      fork: "tip",
+      supportsManualCompaction: true,
+      supportsThreadArchive: false,
+      supportsThreadRename: false,
+      permissionModes: ["full"],
+      reasoningLevels: ["low"],
+    },
+    composerActions: [],
+  } as const;
+  await testFactory(
+    definePlugin({
+      inject: { providers },
+      apply(ctx) {
+        expect(() =>
+          ctx.providers.register({ ...base, id: "Bad_Id!" }),
+        ).toThrow(/invalid provider id/);
+        const registration = ctx.providers.register({
+          ...base,
+          visibility: "installed",
+          bridgeOptions: { color: "blue" },
+        });
+        expect(harness.registrations.providerRegistrations[0]).toMatchObject({
+          id: "local-agent",
+          experimental_visibility: "installed",
+          experimental_bridgeOptions: { color: "blue" },
+        });
+        expect(() => bb.providers.register(base)).toThrow(/already registered/);
+        registration.dispose();
+        expect(harness.registrations.providerRegistrations).toHaveLength(0);
+        ctx.providers.register(base);
+        const provider = ctx.providers.byId(base.id);
+        provider.contributeEnv(({ hostId }) => [
+          { name: "THEME", value: hostId, reason: "Display preference" },
+        ]);
+        provider.contributeEnvHealth(({ hostId }) => ({
+          label: "Ready",
+          statusMessage: hostId,
+        }));
+        expect(() =>
+          bb.providers.experimental_contributeEnv(base.id, () => []),
+        ).toThrow(/already registered/);
+      },
+    }),
+  )(bb);
+  expect(
+    await harness.behavior.resolveProviderEnv(base.id, {
+      hostId: "desktop",
+      threadId: null,
+      projectId: null,
+    }),
+  ).toMatchObject([{ name: "THEME", value: "desktop" }]);
+  expect(
+    await harness.behavior.resolveProviderEnvHealth(base.id, {
+      hostId: "desktop",
+    }),
+  ).toMatchObject({ label: "Ready", statusMessage: "desktop" });
+  await harness.dispose();
+  expect(harness.registrations.providerRegistrations).toHaveLength(0);
+});

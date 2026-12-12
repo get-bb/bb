@@ -1535,7 +1535,7 @@ export function createPluginApi(options: {
     products: createProducts(
       callerProducts,
       threadEventHandlers["experimental_thread.events"],
-      { agents },
+      { agents, providers },
     ).bind,
     disposeHooks,
     installHandlers,

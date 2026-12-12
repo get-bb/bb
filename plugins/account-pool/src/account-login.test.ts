@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import fs from "node:fs/promises";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,6 +15,8 @@ import {
   type LoginTarget,
 } from "./contracts.js";
 import { createAccountPoolPlugin } from "./server.js";
+const testPool = (...options: Parameters<typeof createAccountPoolPlugin>) =>
+  testFactory(createAccountPoolPlugin(...options));
 import { AccountStore } from "./store.js";
 
 const UPSTREAM = "https://anthropic.test";
@@ -197,7 +200,7 @@ async function startPool(providers: FakeProviders) {
     anthropicUpstreamBaseUrl: UPSTREAM,
     codexUpstreamBaseUrl: UPSTREAM,
   });
-  await createAccountPoolPlugin({
+  await testPool({
     fetch: providers.fetch,
     refreshUrl: `${AUTH}/token`,
     usageUrl: `${AUTH}/usage`,

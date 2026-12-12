@@ -110,7 +110,7 @@ function follow(
 export function createProducts(
   sdk: () => PluginBbSdk,
   handlers: Handlers,
-  registrars: Pick<BbPluginApi, "agents">,
+  registrars: Pick<BbPluginApi, "agents" | "providers">,
 ) {
   const resolve = () => sdk().threads;
   function scope(lifetime: AbortSignal): Threads {
@@ -449,7 +449,7 @@ export function createProducts(
   return {
     bind(signal: AbortSignal) {
       return {
-        [providers]: providerService(sdk, signal),
+        [providers]: providerService(registrars.providers, sdk, signal),
         [agents]: agentService(registrars.agents, signal),
         [threads]: scope(signal),
         [environments]: environmentResources(sdk, signal),

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { pluginPackageJsonSchema } from "@bb/domain";
 import type { PluginSettingValue } from "@get-bb/plugin-sdk";
 import type { NormalizedPluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 
 export function firstPartyPluginRootDir(pluginId: string): string {
@@ -37,7 +38,16 @@ export async function captureFirstPartyProviderDeclarations(
     import.meta.url,
   ).href;
   const loaded: unknown = await import(/* @vite-ignore */ moduleUrl);
-  const entry = (loaded as { default?: unknown }).default;
+  const candidate = (loaded as { default?: unknown }).default;
+  const entry =
+    typeof candidate === "object" &&
+    candidate !== null &&
+    "apiVersion" in candidate &&
+    candidate.apiVersion === "context-preview.1" &&
+    "apply" in candidate &&
+    typeof candidate.apply === "function"
+      ? testFactory(candidate as Parameters<typeof testFactory>[0])
+      : candidate;
   if (typeof entry !== "function") {
     throw new Error(`${pluginId} has no default plugin export`);
   }
