@@ -4,6 +4,7 @@ import type {
   CompactionResult,
   Conversation,
   ConversationId,
+  ConversationCreateOptions,
   ConversationView,
   Extension,
   Harness,
@@ -29,7 +30,11 @@ import {
   ECHO_PROVIDER,
 } from "./echo-model.js";
 import type { MessageOf } from "./attachments.js";
-import { PI_CONTEXT, type ServerHarness } from "./harness.js";
+import {
+  ConversationThreadDoc,
+  PI_CONTEXT,
+  type ServerHarness,
+} from "./harness.js";
 import {
   estimateTokens,
   isIdleCompaction,
@@ -152,6 +157,14 @@ type ThreadDeltaPayload = Extract<
 
 export function providerThreadIdFor(conversationId: ConversationId): string {
   return `pi-conversation:${conversationId}`;
+}
+
+function conversationIdOf(
+  providerThreadId: string,
+): ConversationId | undefined {
+  const match = /^pi-conversation:(\d+)$/u.exec(providerThreadId);
+  const id = Number(match?.[1]);
+  return Number.isSafeInteger(id) ? (id as ConversationId) : undefined;
 }
 
 export function modelRefFor(model: string | null | undefined): ModelRef {
@@ -926,14 +939,63 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       return { providerThreadId: providerThreadIdFor(conversation.id) };
     },
 
-    async threadResume(params) {
-      const conversation = await server.conversationOf(params.threadId);
-      if (conversation === undefined) {
-        throw new Error(
-          `The conversation of thread ${params.threadId} is not in this server's storage`,
-        );
+    async prepareMessageEdit({ threadId, providerThreadId, clientRequestId }) {
+      const harness = await server.current();
+      const id = conversationIdOf(providerThreadId);
+      const source =
+        id === undefined
+          ? undefined
+          : await harness.conversation(id, PI_CONTEXT);
+      const record = await source?.commit(
+        (tx) => tx.submissionByRequest(source.id, clientRequestId),
+        PI_CONTEXT,
+      );
+      if (!source || record?.type !== "input" || record.entry === undefined) {
+        throw new Error("The original message is not in the harness history");
       }
-      return { providerThreadId: providerThreadIdFor(conversation.id) };
+      const {
+        items: [input, previous],
+      } = await source.entries(
+        { maxEntryId: record.entry, order: "descending" },
+        2,
+        undefined,
+        PI_CONTEXT,
+      );
+      if (input?.id !== record.entry) {
+        throw new Error("The original message has no history entry");
+      }
+      const options: ConversationCreateOptions = {
+        ownership: { kind: "ownerless" },
+        init: async (tx, conversationId) => {
+          (await tx.doc(ConversationThreadDoc, conversationId)).threadId =
+            threadId;
+        },
+      };
+      const prepared =
+        previous === undefined
+          ? await harness.createConversation(options, PI_CONTEXT)
+          : await source.fork(previous.id, options, PI_CONTEXT);
+      return { providerThreadId: providerThreadIdFor(prepared.id) };
+    },
+
+    async threadResume({ threadId, providerThreadId }) {
+      const conversation = await server.conversationOf(threadId);
+      const id = conversationIdOf(providerThreadId);
+      if (id === undefined || conversation?.id !== id) {
+        const harness = await server.current();
+        if (
+          id === undefined ||
+          (await harness.snapshot(ConversationThreadDoc, id, PI_CONTEXT))
+            ?.threadId !== threadId
+        ) {
+          throw new Error(
+            `The conversation of thread ${threadId} is not in this server's storage`,
+          );
+        }
+        await endConversation(threadId);
+        await server.activatePrepared(threadId, id);
+      }
+      return { providerThreadId };
     },
 
     async turnStart(params) {

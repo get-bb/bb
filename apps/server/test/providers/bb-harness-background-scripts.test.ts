@@ -16,8 +16,10 @@ import {
   sleeping,
   type Machine,
 } from "../helpers/bb-harness.js";
+import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
+  send,
   completedTurns,
   createServerPlacedThread,
   getThread,
@@ -269,6 +271,32 @@ describe.skipIf(process.platform === "win32")(
       });
       expect((await readFile(log, "utf8")).trim()).toBe("begun");
     }, 180_000);
+
+    it("settles a retained background script before editing a later message", async () => {
+      const { id } = await createServerPlacedThread(
+        harness,
+        BB_HARNESS_PROVIDER_ID,
+        scriptLine([AT_ONCE, "await tools.wait({seconds:60});"].join("\n")),
+      );
+      await waitForStatus(harness, id, "idle", SLOW);
+      const task = await waitFor(
+        "the background script",
+        async () => (await tasksOf(id))[0],
+        SLOW,
+      );
+      await send(harness, id, "replace this");
+      await waitForStatus(harness, id, "idle", SLOW);
+      await api(harness, "POST", `/threads/${id}/edit-message`, {
+        operationId: "edit-after-script",
+        input: textInput("replacement"),
+      });
+      await waitForStatus(harness, id, "idle", SLOW);
+      expect(await tasksOf(id)).toEqual([]);
+      expect(taskRows(id, "item/backgroundTask/completed")).toMatchObject([
+        { itemId: task.itemId, data: { item: { taskStatus: "stopped" } } },
+      ]);
+      expect(completedTurns(harness, id)).toEqual(["completed", "completed"]);
+    }, 60_000);
 
     it("goes on when the person stops the thread's turn, which is not the script's", async () => {
       const code = [

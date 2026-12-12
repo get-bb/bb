@@ -219,6 +219,59 @@ describe("one pi-durable harness for the whole server", () => {
     expect(text(second, "thr_a")).toBe("echo: again");
   });
 
+  it("keeps an edit inactive until its own thread resumes it, even after restart", async () => {
+    const first = boot();
+    const threadId = "thr_edit";
+    const providerThreadId = await startThread(first, threadId);
+    const clientRequestId = await say(first, threadId, "original");
+    await until(
+      "the original answer",
+      () => boundaries(first, threadId).length === 1,
+    );
+    const prepared = await first.bridge.prepareMessageEdit!({
+      threadId,
+      providerThreadId,
+      clientRequestId,
+    });
+    expect(prepared.providerThreadId).not.toBe(providerThreadId);
+    const original = await first.harness.conversationOf(threadId);
+    expect(
+      JSON.stringify((await original?.context(PI_CONTEXT))?.messages),
+    ).toContain("original");
+    await first.bridge.dispose?.();
+
+    const second = boot();
+    const resume = (id: string) =>
+      second.bridge.threadResume({
+        threadId: id,
+        providerThreadId: prepared.providerThreadId,
+        providerThreadPrompted: true,
+        dynamicTools: [],
+        instructionMode: "append",
+        options: {
+          permissionMode: "full",
+          permissionScope: "full",
+          permissionEscalation: null,
+          approvalReviewer: null,
+        },
+      });
+    await expect(resume("thr_other")).rejects.toThrow(
+      /not in this server's storage/u,
+    );
+    expect((await second.harness.conversationOf(threadId))?.id).toBe(
+      original?.id,
+    );
+    await expect(resume(threadId)).resolves.toEqual(prepared);
+    const fresh = await second.harness.conversationOf(threadId);
+    expect(
+      (await fresh?.context(PI_CONTEXT))?.messages.filter(
+        (message) => message.role === "user",
+      ),
+    ).toEqual([]);
+    expect(await second.harness.threadOf(original!.id)).toBeUndefined();
+    expect(await second.harness.threadOf(fresh!.id)).toBe(threadId);
+  });
+
   it("starts a thread over in a new conversation once its conversation has been spoken to, as after a cleared context", async () => {
     const server = boot();
     const first = await startThread(server, "thr_cleared");
