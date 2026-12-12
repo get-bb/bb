@@ -497,7 +497,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Appear when the person right-clicks or long-presses a web link, a file link or an inline-code file path in a message",
           "Appear in the File actions menu of a file previewed in the thread's side panel",
-          "Receive the URL, or the file's machine, absolute path and lines, with the thread and the message",
+          "Receive the URL, or the file's machine, absolute path and lines, with the link's text, the thread and the message",
           "Show, hide or disable itself per reference, in bb's groups beside Open link and Copy link",
         ],
         apiSymbols: [

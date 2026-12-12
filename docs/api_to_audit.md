@@ -754,12 +754,14 @@ Requires SDK 0.6.275.
 `app.slots.experimental_referenceAction({ id, title, icon?, group?, order?, item })`
 adds an item to the menu bb opens on a reference. `item(input)` is pure and
 synchronous; its input is the callback context plus `reference`, `surface`,
-`threadId` and `messageId`. `reference` is `{ kind: "url", url }` or
+`threadId`, `messageId` and `label`. `reference` is `{ kind: "url", url }` or
 `{ kind: "file", hostId, path, lineRange? }` (`ExperimentalReference`);
 `surface` is `"chat-link"` (right-click or long-press on a link or an
 inline-code file path in a thread's messages) or `"file-preview"` (the File
 actions menu of a file previewed in a thread's side panel);
-`messageId` is the assistant message holding the link, else null. It
+`messageId` is the timeline id of the user or assistant message holding the
+link (null for other timeline links and for file previews); `label` is the
+link's visible text (null for file previews and for links without text). It
 returns null or `ExperimentalReferenceAction` (`{ label, icon?, disabled?,
 run() }`). Items sort by group, order, then registration order with bb's own
 first, the rule message actions use; a separator divides groups.
@@ -785,7 +787,7 @@ malformed result hides the item and is logged once per registration, and a
 throwing or rejecting `run` is logged. `ReferenceActionsProvider` binds a
 thread (mounted by `ThreadDetailView` and `PluginThreadChat`);
 `ChatLinkReferenceActions` feeds `MarkdownLinkActionsContext` for the
-timeline and, with the message id, for each assistant message; the file
+timeline and, with the message id, for each user and assistant message; the file
 preview header calls `useFilePreviewReferenceActions`. Markdown outside a
 thread timeline, file previews outside a thread and Markdown files in the
 side panel have no reference menu.
@@ -800,9 +802,8 @@ Caller: the bundled Sources plugin's Add to Sources and Pin (next PR).
 Docs: `frontend-renderer-slots.md`. Before stabilizing, move bb's file-link
 and file-preview items onto this slot so core uses one path for these menus,
 decide whether items need a `useData` hook (an "Already in Sources" state
-needs one), whether the reference should carry the link's visible text,
-whether user messages should report their message id, and whether
-references in plugin documents, project file previews and thread chips join.
+needs one), and whether references in plugin documents, project file
+previews and thread chips join.
 
 ## `PluginMessageActionRegistration.experimental_surfaces` (`@get-bb/plugin-sdk/app`)
 

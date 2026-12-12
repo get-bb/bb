@@ -307,14 +307,15 @@
   builds a reference's menu: return null to stay out of it, or `{ label,
   icon?, disabled?, run }`. The input is the
   [callback context](frontend-hooks-and-ui.md#callback-context) plus
-  `{ reference, surface, threadId, messageId }`. `reference` is
+  `{ reference, surface, threadId, messageId, label }`. `reference` is
   `{ kind: "url", url }` or `{ kind: "file", hostId, path, lineRange? }`:
   `hostId` is the machine bb opens the file on (the thread's environment
   machine, a work environment's machine, or the server's primary machine for
   a thread without an environment), `path` is absolute there, and
   `lineRange` is `{ startLine, endLine }`, one-based, when the link or
-  preview points at lines. `messageId` is the assistant message holding the
-  link, else null. Items sort by `group` (unset after every group), then
+  preview points at lines. `messageId` is the user or assistant message
+  holding the link, else null. `label` is the link's visible text, null for
+  file previews and links without text. Items sort by `group` (unset after every group), then
   `order` (ascending; unset last), then registration order with bb's own
   first; a separator divides groups. Join one of bb's groups with
   `experimental_REFERENCE_ACTION_GROUPS` (`open`: Open link 10; `copy`: Copy
