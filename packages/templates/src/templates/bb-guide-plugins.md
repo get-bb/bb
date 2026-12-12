@@ -397,6 +397,11 @@ Authoring a plugin
   bb plugin new <name>           Scaffold ./bb-plugin-<name> (backend, sidebar
                                  page, `bb <name>` command, skill) and install
                                  its npm dependencies; no server required
+  bb plugin new <name> --next    Opt the todo server and app into SDK Next
+  bb plugin doctor [path] [--json]  Check local entries, SDK dependency
+                                 placement and detected Next minimum
+  bb plugin graph [--json]       Show active and waiting server Contexts,
+                                 services they provide, require and lack
   bb plugin install .            Register the directory in place
   bb plugin dev [path]           Watch sources, rebuild, and reload the
                                  installed plugin on every save
@@ -406,7 +411,8 @@ Authoring a plugin
                                  type pins to this bb; keep the SDK in
                                  dependencies when an entry needs its own
                                  SDK install; --check reports stale pins
-                                 and the wrong dependency field
+                                 and the wrong dependency field. Without
+                                 --check, raise low detected Next floors
   bb plugin migrate [path] [--yes]  Move a plugin that vendors types/ to the
                                  @get-bb/plugin-sdk npm package
   bb plugin publish --check [dir] [--source github|npm] [--offline] [--json]
@@ -416,6 +422,14 @@ Authoring a plugin
                                  tags, or publishes; exits 1 on errors.
                                  --offline skips the live catalog, GitHub,
                                  and npm lookups
+
+SDK Next is opt-in per entry. Value imports from @get-bb/plugin-sdk/next
+are bundled from dependencies; Git installs omit devDependencies. Doctor,
+build and publish --check compare the declared SDK and engines.bbPluginSdk
+against detected helpers, not every API call. Review the floor for indirect
+uses. After install, read the same graph from (await sdk.plugins.list()).plugins:
+each optional context has state, provides, requires and missing. Optional
+lookups, remote calls and app slots are not required service edges.
 
 Getting listed on bb-community is self-service; there is no pull request.
 Fill in `bbMarketplace` (a category, recommended; secondaryCategories and

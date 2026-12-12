@@ -1423,6 +1423,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Provide async methods under its own plugin id and publish their TypeScript contract",
           "Wait for required services or look up optional integrations at the point of use",
+          "Inspect active providers and missing requirements with bb plugin graph or the context field from bb.sdk.plugins.list()",
           "Discover typed RPC clients, or address a known plugin and reuse the same descriptors in app queries",
           "Register cleanup and keep using existing APIs through ctx.legacy",
         ],
@@ -1432,6 +1433,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Context.effect",
           "Context.get",
           "Context.provide",
+          "PluginBbSdk.plugins.list",
           "defineRemote",
           "Context.remote",
           "Remote",

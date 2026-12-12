@@ -9,6 +9,11 @@ bb plugin install .            # registers the directory in place (--yes to skip
 bb plugin dev                  # rebuild app/host bundles + reload on every save
 ```
 
+For the same starter with server and app Context, use `bb plugin new hello --next`.
+The page declares a `hello:extras` slot with props `{ count: number }`. Run
+`bb plugin doctor` in the directory, then `bb plugin graph` after install.
+See distribution.md for opting in just one entry.
+
 `bb plugin new` needs no running server. It installs the scaffold's npm
 dependencies, including `@get-bb/plugin-sdk` pinned to this bb's exact SDK
 version, and warns when that SDK version is not on npm yet. When npm leaves a

@@ -26,6 +26,13 @@ legacy or a Context host entry. The worker still receives a v1 artifact.
 From SDK 0.6.266, `defineAppPlugin` adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
+Start both entries with `bb plugin new hello --next`, or migrate one at a
+time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
+declared floors with `bb plugin doctor` and inspect required services after
+install with `bb plugin graph` or `(await bb.sdk.plugins.list()).plugins`
+(optional `context` field since SDK 0.6.267). See the
+[migration checklist](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/distribution.md#migrating-one-entry-to-next).
+
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries
 and the Plugin Guide catalog. It recognizes direct default exports of the named
