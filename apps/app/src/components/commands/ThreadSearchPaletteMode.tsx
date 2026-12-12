@@ -9,6 +9,7 @@ import {
   type ComponentPropsWithoutRef,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { isMacKeyboardPlatform } from "@bb/domain";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
@@ -32,6 +33,7 @@ import {
   type ThreadArchiveFilter,
 } from "@/lib/thread-lifecycle-filter";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
+import { startThreadOpenReads } from "@/hooks/queries/thread-queries";
 import { usePaletteRecentArchivedThreads } from "@/hooks/queries/palette-thread-queries";
 import {
   hasThreadSearchableQuery,
@@ -108,6 +110,7 @@ export function ThreadSearchPaletteMode({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const navigate = useRouteNavigate();
+  const queryClient = useQueryClient();
   const store = useStore();
   const splitLayout = useAtomValue(splitLayoutAtom);
   const isCompact = useIsCompactViewport();
@@ -307,6 +310,7 @@ export function ThreadSearchPaletteMode({
         inputRef.current?.focus();
         return;
       }
+      if (!isCompact) startThreadOpenReads(queryClient, row.threadId);
       runAfterClose(() => {
         const state =
           row.messageSeq === null
@@ -324,7 +328,7 @@ export function ThreadSearchPaletteMode({
         });
       });
     },
-    [isCompact, navigate, runAfterClose, store],
+    [isCompact, navigate, queryClient, runAfterClose, store],
   );
 
   const handleInputKeyDown = useCallback(

@@ -130,6 +130,13 @@ const modeState = vi.hoisted(() => ({
   searchLoading: false,
   searchError: false,
 }));
+const startThreadOpenReads = vi.hoisted(() => vi.fn());
+
+vi.mock("@/hooks/queries/thread-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/queries/thread-queries")>()),
+  startThreadOpenReads,
+}));
+
 const routeNavigateMock = vi.hoisted(() => vi.fn());
 const openThreadInSplitMock = vi.hoisted(() => vi.fn());
 
@@ -469,6 +476,7 @@ afterEach(() => {
   modeState.recentError = false;
   modeState.searchLoading = false;
   modeState.searchError = false;
+  startThreadOpenReads.mockReset();
   routeNavigateMock.mockReset();
   openThreadInSplitMock.mockReset();
   window.localStorage.clear();
@@ -483,6 +491,32 @@ describe("CommandPalette", () => {
     },
     focusedPaneId: "origin",
   };
+
+  it.each([false, true])(
+    "starts reads only on a committed desktop selection, before closing (compact: %s)",
+    async (compact) => {
+      modeState.activeRecents = [
+        makeThread("first"),
+        makeThread("second", { updatedAt: 1 }),
+      ];
+      renderPalette({ compact });
+      await openThreadSearch();
+      await screen.findByRole("option", { name: /Title first/ });
+      fireEvent.keyDown(searchField(), { key: "ArrowDown" });
+      expect(startThreadOpenReads).not.toHaveBeenCalled();
+      fireEvent.keyDown(searchField(), { key: "Enter" });
+      if (compact) {
+        expect(startThreadOpenReads).not.toHaveBeenCalled();
+      } else {
+        expect(routeNavigateMock).not.toHaveBeenCalled();
+        expect(startThreadOpenReads).toHaveBeenCalledExactlyOnceWith(
+          expect.any(QueryClient),
+          "second",
+        );
+      }
+      await waitFor(() => expect(routeNavigateMock).toHaveBeenCalledOnce());
+    },
+  );
 
   it.each(["click", "Control", "Meta"])(
     "opens only the selected result in a split with %s",
