@@ -430,15 +430,23 @@ export type ApprovalPendingInteractionResolution = z.infer<
   typeof approvalPendingInteractionResolutionSchema
 >;
 
-export const pendingInteractionUserAnswerSchema = z.object({
-  selected: z
-    .array(z.string().min(1))
-    .max(
-      USER_QUESTION_MAX_SELECTED,
-      `User question selected choices cannot exceed ${USER_QUESTION_MAX_SELECTED}`,
-    ),
-  freeText: pendingInteractionUserQuestionFreeTextSchema.optional(),
-});
+export const pendingInteractionUserAnswerSchema = z.object(
+  {
+    selected: z
+      .array(z.string().min(1))
+      .max(
+        USER_QUESTION_MAX_SELECTED,
+        `User question selected choices cannot exceed ${USER_QUESTION_MAX_SELECTED}`,
+      ),
+    freeText: pendingInteractionUserQuestionFreeTextSchema.optional(),
+  },
+  {
+    error: (issue) =>
+      issue.code === "invalid_type"
+        ? `expected an answer object { selected: string[]; freeText?: string }, where selected holds option values (not labels), received ${typeof issue.input}`
+        : undefined,
+  },
+);
 export type PendingInteractionUserAnswer = z.infer<
   typeof pendingInteractionUserAnswerSchema
 >;
@@ -503,7 +511,9 @@ function pendingInteractionResolutionError(issue: z.core.$ZodRawIssue): string {
       first !== undefined &&
       !resolutionDiscriminatorKeys.has(first.path[0] ?? "")
     ) {
-      return first.message;
+      return first.path.length === 0
+        ? first.message
+        : `${first.path.map(String).join(".")}: ${first.message}`;
     }
   }
   return approvalDecisionDiscriminatorError;

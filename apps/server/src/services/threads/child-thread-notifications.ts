@@ -7,7 +7,7 @@ import {
   type ChildThreadOutcome,
 } from "@bb/domain";
 import { getThread, listActiveBackgroundTaskCountsByThreadIds } from "@bb/db";
-import { renderTemplate } from "@bb/templates";
+import { renderTemplate, type TemplateVariables } from "@bb/templates";
 import { z } from "zod";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { requestQueuedMessageDispatchAt } from "./queued-message-dispatch.js";
@@ -34,6 +34,11 @@ import {
 import { sliceUtf16Head } from "@bb/text-utils";
 
 export type ChildThreadNotificationSource = ParentSystemThreadMentionSource;
+
+export type ChildThreadBlockerNotice = Omit<
+  TemplateVariables["systemMessageChildThreadNeedsAttention"],
+  "threadMention"
+>;
 
 const childThreadTurnNotificationBatchItemSchema = z.object({
   activeWorkflowCount: z.number().int().nonnegative(),
@@ -73,7 +78,7 @@ interface BuildChildThreadTurnStatusBatchInputArgs {
 }
 
 interface BuildChildThreadNeedsAttentionInputArgs {
-  blockerSummary: string | null;
+  blockerNotice: ChildThreadBlockerNotice;
   childThread: ChildThreadNotificationSource;
 }
 
@@ -87,7 +92,7 @@ interface QueueChildThreadTurnNotificationArgs {
 }
 
 interface QueueChildThreadNeedsAttentionNotificationArgs {
-  blockerSummary: string | null;
+  blockerNotice: ChildThreadBlockerNotice;
   childThread: ChildThreadNotificationSource;
   parentThreadId: string;
 }
@@ -101,8 +106,6 @@ const CHILD_THREAD_TERMINAL_OUTPUT_EXCERPT_CHAR_LIMIT = 12_000;
 const CHILD_THREAD_FAILURE_REASON_CHAR_LIMIT = 1_000;
 const CHILD_THREAD_INSPECTION_GUIDANCE =
   "Review the thread before deciding next steps.";
-const CHILD_THREAD_NEEDS_ATTENTION_FALLBACK_SUMMARY =
-  "It is blocked on a pending interaction.";
 const CHILD_THREAD_RUNNING_WORKFLOW_GUIDANCE =
   "A workflow it started is still running, so this output is not its final result. The thread will report again when the workflow finishes.";
 const CHILD_THREAD_BATCH_RUNNING_WORKFLOW_GUIDANCE =
@@ -194,16 +197,6 @@ function formatChildThreadCompletionOutputExcerpt(args: {
     text: trimmedOutput,
     threadId: args.threadId,
   });
-}
-
-function formatChildThreadNeedsAttentionSummary(
-  summary: string | null,
-): string {
-  const trimmedSummary = summary?.trim();
-  if (!trimmedSummary) {
-    return CHILD_THREAD_NEEDS_ATTENTION_FALLBACK_SUMMARY;
-  }
-  return trimmedSummary;
 }
 
 function formatChildThreadRunningWorkflowClause(count: number): string {
@@ -414,12 +407,7 @@ export function buildChildThreadNeedsAttentionInput(
   });
   const renderedText = renderTemplate(
     "systemMessageChildThreadNeedsAttention",
-    {
-      blockerSummary: formatChildThreadNeedsAttentionSummary(
-        args.blockerSummary,
-      ),
-      threadMention: CHILD_THREAD_MENTION_SLOT,
-    },
+    { ...args.blockerNotice, threadMention: CHILD_THREAD_MENTION_SLOT },
   );
   return buildParentSystemInputFromTemplateSlot({
     renderedText,
@@ -554,7 +542,7 @@ export async function queueChildThreadNeedsAttentionNotificationBestEffort(
   try {
     await queueParentSystemMessage(deps, {
       input: buildChildThreadNeedsAttentionInput({
-        blockerSummary: args.blockerSummary,
+        blockerNotice: args.blockerNotice,
         childThread: args.childThread,
       }),
       parentThreadId: args.parentThreadId,

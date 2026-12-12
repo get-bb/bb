@@ -14,6 +14,7 @@ import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
 import { runWithTurnTrace } from "../system/turn-trace.js";
 import { clearThreadContextOnRequest } from "./thread-context-clear.js";
 import { assertProviderAcceptsPromptActions } from "../providers/provider-plan-command.js";
+import { getThreadTurnBlockingInteractionRef } from "../interactions/pending-interaction-ref.js";
 
 interface AcceptThreadSendRequestArgs {
   payload: SendMessageRequest;
@@ -82,6 +83,10 @@ export async function acceptThreadSendRequest(
     ok: true,
     delivery: "queued",
     queuedMessage: outcome.entry,
+    experimental_blockedBy:
+      outcome.entry.waitingOn?.kind === "interaction"
+        ? getThreadTurnBlockingInteractionRef(deps.db, args.thread.id)
+        : null,
   };
 }
 

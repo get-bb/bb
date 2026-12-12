@@ -345,6 +345,19 @@ describe("checking a call against the catalog", () => {
     ).toContain("args.environment");
   });
 
+  it("checks each value of a keyed record, such as the answers to a question", () => {
+    const answer = (value: unknown) =>
+      problems("threads.interactions.resolve", {
+        threadId: "thr_1",
+        interactionId: "pint_1",
+        resolution: { kind: "user_answer", answers: { "toolu_1:q-1": value } },
+      });
+    expect(answer({ selected: ["toolu_1:q-1:option-1"] })).toEqual([]);
+    expect(answer("red").join("\n")).toContain(
+      "args.resolution.answers.toolu_1:q-1: expected an object, got a string",
+    );
+  });
+
   it("refuses a signal, which the tool supplies, and lets free-form values through", () => {
     expect(
       problems("threads.get", { threadId: "t", signal: null }).join(),

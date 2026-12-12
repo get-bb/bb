@@ -435,7 +435,7 @@ function validateUserQuestionResolution(
         throw new ApiError(
           400,
           "invalid_request",
-          `Answer for question '${question.id}' selected an unavailable option`,
+          `Answer for question '${question.id}' selected an unavailable option '${selectedValue}'; selected takes option values, not labels. Values: ${[...optionValues].map((value) => `'${value}'`).join(", ")}`,
         );
       }
     }

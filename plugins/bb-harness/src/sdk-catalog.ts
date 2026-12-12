@@ -9,6 +9,7 @@ export type SdkSchema =
       kind: "object";
       properties: Readonly<Record<string, SdkProperty>>;
       open?: boolean;
+      values?: SdkSchema;
     }
   | { kind: "union"; anyOf: readonly SdkSchema[] }
   | { kind: "ref"; name: string };
@@ -225,7 +226,19 @@ function check(
         );
       }
       for (const name of Object.keys(given)) {
-        if (name in schema.properties || schema.open === true) {
+        if (name in schema.properties) {
+          continue;
+        }
+        if (schema.open === true) {
+          if (schema.values !== undefined && given[name] !== undefined) {
+            check(
+              catalog,
+              schema.values,
+              given[name],
+              `${path}.${name}`,
+              problems,
+            );
+          }
           continue;
         }
         if (name === "signal") {
@@ -300,7 +313,9 @@ function brief(catalog: SdkCatalog, schema: SdkSchema, depth: number): string {
     case "object": {
       const names = Object.keys(schema.properties);
       if (names.length === 0) {
-        return schema.open === true ? "{ [key: string]: unknown }" : "{}";
+        return schema.open === true
+          ? `{ [key: string]: ${schema.values === undefined ? "unknown" : brief(catalog, schema.values, depth + 1)} }`
+          : "{}";
       }
       if (depth > 0) {
         return "{…}";
@@ -378,8 +393,12 @@ function whole(
     }
     case "object": {
       const properties = Object.entries(schema.properties);
+      const values =
+        schema.values === undefined
+          ? "unknown"
+          : whole(catalog, schema.values, indent + 1, false);
       if (properties.length === 0) {
-        return schema.open === true ? "{ [key: string]: unknown }" : "{}";
+        return schema.open === true ? `{ [key: string]: ${values} }` : "{}";
       }
       const pad = "  ".repeat(indent);
       const lines = properties.map(
@@ -387,7 +406,7 @@ function whole(
           `${pad}  ${name}${property.optional ? "?" : ""}: ${whole(catalog, property.schema, indent + 1, false)};`,
       );
       if (schema.open === true) {
-        lines.push(`${pad}  [key: string]: unknown;`);
+        lines.push(`${pad}  [key: string]: ${values};`);
       }
       return `{\n${lines.join("\n")}\n${pad}}`;
     }

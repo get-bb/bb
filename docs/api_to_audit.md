@@ -5794,6 +5794,33 @@ Before stabilization, audit command cancellation, inherited environment
 filtering, and portable output handling for host-local plugin commands on
 every supported OS.
 
+## `ThreadResponse.experimental_pendingInteraction` and `SendMessageResponse.experimental_blockedBy` (`@get-bb/plugin-sdk`)
+
+`bb.sdk.threads.get` (and every route returning `ThreadResponse`) carries
+`experimental_pendingInteraction: { id, kind } | null`, the oldest
+interaction on the thread with status `pending`. `kind` is `user_question`,
+`approval`, `plugin_request` (a request an agent raised through a provider,
+kind `<pluginId>/<name>`) or `plugin` (a plugin's own form). A queued
+`threads.send` carries `experimental_blockedBy` with the same shape: the
+oldest pending interaction that holds the thread's turn when the message
+waits with `waitingOn: { kind: "interaction" }`, null otherwise. Both are
+read on demand in `apps/server/src/services/interactions/pending-interaction-ref.ts`.
+`bb thread show` prints the first as "Waiting on", `bb thread tell` prints
+the second with the command that answers it, and the child-thread
+needs-attention notice to a parent names the same interaction.
+Docs: `bb-guide-thread-messaging.md` (tell, Interactions), the bb-sdk skill
+index.
+
+**Audit before stabilizing.**
+
+1. Whether `threads.get` should report every pending interaction (a list)
+   instead of the oldest one, and whether a `resolving` interaction should
+   count.
+2. Whether the app's thread query cache should refresh the field on
+   `interactions-changed` realtime (today it is only correct on a fresh read).
+3. Whether a send from an agent should be refused with 409 instead of queued
+   when `experimental_blockedBy` would be set.
+
 ## `TimelineOutputPreview.experimental_fullOutputAvailability` (`@get-bb/plugin-sdk`)
 
 Says why a timeline row holds a preview instead of the full output, as

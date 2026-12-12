@@ -506,6 +506,7 @@ describe("thread runtime cache owner", () => {
           sendAt,
           waitingOn: { kind: "time" },
         }),
+        experimental_blockedBy: null,
       },
       transaction,
     });
@@ -953,6 +954,7 @@ describe("thread runtime cache owner", () => {
           content: request.input,
           waitingOn: { kind: "plugin", pluginId: "limiter", reason: "busy" },
         }),
+        experimental_blockedBy: null,
       },
       transaction,
     });
@@ -1043,6 +1045,7 @@ describe("thread runtime cache owner", () => {
         ok: true,
         delivery: "queued",
         queuedMessage: authoritativeQueuedMessage,
+        experimental_blockedBy: null,
       },
       transaction,
     });

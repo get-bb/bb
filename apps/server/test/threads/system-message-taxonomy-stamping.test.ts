@@ -154,7 +154,7 @@ describe("Family B emit-site discriminator stamping", () => {
       await queueChildThreadNeedsAttentionNotificationBestEffort(harness.deps, {
         childThread: child,
         parentThreadId: fixture.parentThreadId,
-        blockerSummary: null,
+        blockerNotice: { blockerSummary: "Blocked on a user question." },
       });
 
       const stamped = await waitForStampedSystemMessage(
