@@ -45,6 +45,7 @@ export interface SidebarTabGroup {
   id: string;
   tabIds: string[];
   activeTabId: string;
+  previousTabId: string | null;
 }
 
 export interface SidebarSplitState {
@@ -75,6 +76,44 @@ function groupContent(groupId: string): PaneContent {
   };
 }
 
+function updateSidebarTabGroup(
+  group: SidebarTabGroup,
+  tabIds: string[],
+  activeTabId: string,
+): SidebarTabGroup {
+  const previousTabId =
+    activeTabId === group.activeTabId ? group.previousTabId : group.activeTabId;
+  return {
+    ...group,
+    tabIds,
+    activeTabId,
+    previousTabId:
+      previousTabId !== null &&
+      previousTabId !== activeTabId &&
+      tabIds.includes(previousTabId)
+        ? previousTabId
+        : null,
+  };
+}
+
+function sidebarTabAfterClosingActive(
+  group: SidebarTabGroup,
+  tabIds: readonly string[],
+): string | undefined {
+  if (group.previousTabId !== null && tabIds.includes(group.previousTabId)) {
+    return group.previousTabId;
+  }
+  const index = group.tabIds.indexOf(group.activeTabId);
+  return (
+    group.tabIds.slice(index + 1).find((id) => tabIds.includes(id)) ??
+    group.tabIds
+      .slice(0, index)
+      .reverse()
+      .find((id) => tabIds.includes(id)) ??
+    tabIds[0]
+  );
+}
+
 export function sidebarPaneNode(paneId: string, groupId: string): PaneNode {
   return { type: "pane", paneId, content: groupContent(groupId) };
 }
@@ -102,6 +141,7 @@ export function createSidebarSplitState(
         id: ids.groupId,
         tabIds: normalizedTabs,
         activeTabId: resolvedActive,
+        previousTabId: null,
       },
     },
     layout: {
@@ -167,6 +207,7 @@ function areSidebarSplitStatesEqual(
       secondGroup !== undefined &&
       firstGroup.id === secondGroup.id &&
       firstGroup.activeTabId === secondGroup.activeTabId &&
+      firstGroup.previousTabId === secondGroup.previousTabId &&
       areStringArraysEqual(firstGroup.tabIds, secondGroup.tabIds)
     );
   });
@@ -216,14 +257,13 @@ export function restoreSidebarTabPlacement(
       const tabIds = group.tabIds.filter((candidate) => candidate !== tabId);
       return [
         groupId,
-        {
-          ...group,
+        updateSidebarTabGroup(
+          group,
           tabIds,
-          activeTabId:
-            group.activeTabId === tabId
-              ? (tabIds[0] ?? targetGroup.activeTabId)
-              : group.activeTabId,
-        },
+          group.activeTabId === tabId
+            ? (tabIds[0] ?? targetGroup.activeTabId)
+            : group.activeTabId,
+        ),
       ];
     }),
   );
@@ -282,8 +322,14 @@ export function isCanonicalSidebarSplitState(
   availableTabIds: readonly string[],
   activeTabId: string,
 ): boolean {
+  const withoutHistory = Object.fromEntries(
+    Object.entries(state.groups).map(([groupId, group]) => [
+      groupId,
+      { ...group, previousTabId: null },
+    ]),
+  );
   return areSidebarSplitStatesEqual(
-    state,
+    { ...state, groups: withoutHistory },
     createSidebarSplitState(availableTabIds, activeTabId),
   );
 }
@@ -377,7 +423,7 @@ export function selectSidebarTab(
     ...state,
     groups: {
       ...state.groups,
-      [groupId]: { ...group, activeTabId: tabId },
+      [groupId]: updateSidebarTabGroup(group, group.tabIds, tabId),
     },
     layout: setFocus(state.layout, paneId),
     maximizedPaneId,
@@ -424,6 +470,10 @@ export function replaceSidebarTab(
         ),
         activeTabId:
           owner.activeTabId === previousTabId ? nextTabId : owner.activeTabId,
+        previousTabId:
+          owner.previousTabId === previousTabId
+            ? nextTabId
+            : owner.previousTabId,
       },
     },
   };
@@ -476,11 +526,11 @@ export function moveSidebarTab(
   if (target.zone === "center") {
     if (sourcePaneId === target.paneId) return state;
     const groups = { ...state.groups };
-    groups[targetGroupId] = {
-      ...targetGroup,
-      tabIds: [...targetGroup.tabIds.filter((id) => id !== tabId), tabId],
-      activeTabId: tabId,
-    };
+    groups[targetGroupId] = updateSidebarTabGroup(
+      targetGroup,
+      [...targetGroup.tabIds.filter((id) => id !== tabId), tabId],
+      tabId,
+    );
     if (sourceGroup.tabIds.length === 1) {
       delete groups[sourceGroupId];
       const layout = removePane(state.layout, sourcePaneId);
@@ -495,14 +545,13 @@ export function moveSidebarTab(
       };
     }
     const remainingTabs = sourceGroup.tabIds.filter((id) => id !== tabId);
-    groups[sourceGroupId] = {
-      ...sourceGroup,
-      tabIds: remainingTabs,
-      activeTabId:
-        sourceGroup.activeTabId === tabId
-          ? (remainingTabs[0] ?? targetGroup.activeTabId)
-          : sourceGroup.activeTabId,
-    };
+    groups[sourceGroupId] = updateSidebarTabGroup(
+      sourceGroup,
+      remainingTabs,
+      sourceGroup.activeTabId === tabId
+        ? (remainingTabs[0] ?? targetGroup.activeTabId)
+        : sourceGroup.activeTabId,
+    );
     return {
       ...state,
       groups,
@@ -534,18 +583,18 @@ export function moveSidebarTab(
     ...state,
     groups: {
       ...state.groups,
-      [sourceGroupId]: {
-        ...sourceGroup,
-        tabIds: remainingTabs,
-        activeTabId:
-          sourceGroup.activeTabId === tabId
-            ? (remainingTabs[0] ?? sourceGroup.activeTabId)
-            : sourceGroup.activeTabId,
-      },
+      [sourceGroupId]: updateSidebarTabGroup(
+        sourceGroup,
+        remainingTabs,
+        sourceGroup.activeTabId === tabId
+          ? (remainingTabs[0] ?? sourceGroup.activeTabId)
+          : sourceGroup.activeTabId,
+      ),
       [ids.groupId]: {
         id: ids.groupId,
         tabIds: [tabId],
         activeTabId: tabId,
+        previousTabId: null,
       },
     },
     layout,
@@ -601,18 +650,16 @@ export function removeSidebarSplit(
 
   const groups = { ...state.groups };
   delete groups[removedGroupId];
-  groups[survivorGroupId] = {
-    ...survivorGroup,
-    tabIds: [
+  groups[survivorGroupId] = updateSidebarTabGroup(
+    survivorGroup,
+    [
       ...survivorGroup.tabIds,
       ...removedGroup.tabIds.filter(
         (tabId) => !survivorGroup.tabIds.includes(tabId),
       ),
     ],
-    activeTabId: removedFocusedPane
-      ? removedGroup.activeTabId
-      : survivorGroup.activeTabId,
-  };
+    removedFocusedPane ? removedGroup.activeTabId : survivorGroup.activeTabId,
+  );
   return {
     ...state,
     groups,
@@ -709,13 +756,13 @@ export function reconcileSidebarSplitState(
       seen.add(id);
       return true;
     });
-    groups[groupId] = {
-      ...group,
+    groups[groupId] = updateSidebarTabGroup(
+      group,
       tabIds,
-      activeTabId: tabIds.includes(group.activeTabId)
+      tabIds.includes(group.activeTabId)
         ? group.activeTabId
-        : (tabIds[0] ?? activeTabId),
-    };
+        : (sidebarTabAfterClosingActive(group, tabIds) ?? activeTabId),
+    );
   }
 
   next = { ...state, groups };
@@ -740,18 +787,17 @@ export function reconcileSidebarSplitState(
       ...next,
       groups: {
         ...next.groups,
-        [focusedGroup.id]: {
-          ...focusedGroup,
-          tabIds: insertMissingTabsInAvailableOrder(
+        [focusedGroup.id]: updateSidebarTabGroup(
+          focusedGroup,
+          insertMissingTabsInAvailableOrder(
             focusedGroup.tabIds,
             missing,
             available,
           ),
-          activeTabId:
-            focusedGroup.tabIds.length === 0
-              ? activeTabId
-              : focusedGroup.activeTabId,
-        },
+          focusedGroup.tabIds.length === 0
+            ? activeTabId
+            : focusedGroup.activeTabId,
+        ),
       },
     };
   }
@@ -774,7 +820,11 @@ export function reconcileSidebarSplitState(
         ...next,
         groups: {
           ...next.groups,
-          [groupId]: { ...group, activeTabId: fallbackActiveTabId },
+          [groupId]: updateSidebarTabGroup(
+            group,
+            group.tabIds,
+            fallbackActiveTabId,
+          ),
         },
       };
     }
@@ -841,6 +891,7 @@ const sidebarSplitStateSchema = z
           id: z.string().min(1),
           tabIds: z.array(z.string().min(1)).min(1),
           activeTabId: z.string().min(1),
+          previousTabId: z.string().min(1).nullable().optional(),
         })
         .strict(),
     ),
@@ -930,7 +981,23 @@ const sidebarSplitStateSchema = z
   })
   .transform((storedState): SidebarSplitState => ({
     version: storedState.version,
-    groups: storedState.groups,
+    groups: Object.fromEntries(
+      Object.entries(storedState.groups).map(([groupId, group]) => [
+        groupId,
+        {
+          id: group.id,
+          tabIds: group.tabIds,
+          activeTabId: group.activeTabId,
+          previousTabId:
+            group.previousTabId !== undefined &&
+            group.previousTabId !== null &&
+            group.previousTabId !== group.activeTabId &&
+            group.tabIds.includes(group.previousTabId)
+              ? group.previousTabId
+              : null,
+        },
+      ]),
+    ),
     layout: storedState.layout,
     maximizedPaneId:
       storedState.maximizedPaneId !== undefined &&
@@ -1013,6 +1080,10 @@ export function parseSidebarSplitState(
                   ...group,
                   tabIds: group.tabIds.map(migrateLegacyFixedPanelTabId),
                   activeTabId: migrateLegacyFixedPanelTabId(group.activeTabId),
+                  previousTabId:
+                    group.previousTabId === null
+                      ? null
+                      : migrateLegacyFixedPanelTabId(group.previousTabId),
                 },
               ]),
             ),

@@ -6,10 +6,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
+import { useThreadFileTabs } from "./useThreadFileTabs";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import {
   SidebarSplitContainer,
@@ -313,6 +316,157 @@ describe("SidebarSplitContainer", () => {
     expect(
       screen.getAllByTestId(/pane-edge-/).map((pane) => pane.textContent),
     ).toEqual(["true:true", "false:false"]);
+  });
+
+  it("keeps the surviving pane's visible tab when close history runs out", () => {
+    const { wrapper } = createQueryClientTestHarness();
+    function Harness() {
+      const { activateTab, activeBrowserTab, browserTabs, closeTab, openTab } =
+        useThreadFileTabs({
+          panelStateId: PANEL_STATE_ID,
+          syncThreadId: null,
+          environmentId: null,
+          storageFiles: undefined,
+          terminalSessions: undefined,
+        });
+      const open = () =>
+        openTab({
+          kind: "browser",
+          url: `https://tab${browserTabs.length}.example`,
+        });
+      if (!activeBrowserTab) return <button onClick={open}>Open</button>;
+      return (
+        <SidebarSplitContainer
+          isTabListReady
+          activeTabId={activeBrowserTab.id}
+          isFullScreen={false}
+          onActivateTab={activateTab}
+          onGlobalTabReorder={vi.fn()}
+          onToggleFullScreen={vi.fn()}
+          panelStateId={PANEL_STATE_ID}
+          tabs={browserTabs.map(({ id, url }) => ({
+            id,
+            label: url,
+            restoresPlacementAfterRemoval: true,
+          }))}
+          renderPane={({ group, isFocused, onMoveActiveTabToSide }) => (
+            <>
+              <span>
+                {browserTabs.find((tab) => tab.id === group.activeTabId)?.url}
+              </span>
+              {isFocused && (
+                <>
+                  <button onClick={open}>Open</button>
+                  <button onClick={() => onMoveActiveTabToSide?.("bottom")}>
+                    Split
+                  </button>
+                  <button onClick={() => closeTab(activeBrowserTab.id)}>
+                    Close
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        />
+      );
+    }
+    render(<Harness />, { wrapper });
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    click("Open");
+    click("Open");
+    click("Open");
+    click("Split");
+    click("Open");
+    click("Close");
+    expect(screen.getByText("https://tab0.example")).toBeTruthy();
+    expect(screen.getByText("https://tab2.example")).toBeTruthy();
+    click("Close");
+    expect(screen.getByText("https://tab0.example")).toBeTruthy();
+    expect(screen.queryByText("https://tab2.example")).toBeNull();
+  });
+
+  it("returns the closing pane to its own previous tab, not the global one", () => {
+    const { wrapper } = createQueryClientTestHarness();
+    function Harness() {
+      const { activateTab, activeBrowserTab, browserTabs, closeTab, openTab } =
+        useThreadFileTabs({
+          panelStateId: PANEL_STATE_ID,
+          syncThreadId: null,
+          environmentId: null,
+          storageFiles: undefined,
+          terminalSessions: undefined,
+        });
+      const urlOf = (id: string) =>
+        browserTabs.find((tab) => tab.id === id)?.url;
+      const open = () =>
+        openTab({
+          kind: "browser",
+          url: `https://tab${browserTabs.length}.example`,
+        });
+      if (!activeBrowserTab) return <button onClick={open}>Open</button>;
+      return (
+        <SidebarSplitContainer
+          isTabListReady
+          activeTabId={activeBrowserTab.id}
+          isFullScreen={false}
+          onActivateTab={activateTab}
+          onGlobalTabReorder={vi.fn()}
+          onToggleFullScreen={vi.fn()}
+          panelStateId={PANEL_STATE_ID}
+          tabs={browserTabs.map(({ id, url }) => ({
+            id,
+            label: url,
+            restoresPlacementAfterRemoval: true,
+          }))}
+          renderPane={({
+            group,
+            isFocused,
+            onMoveActiveTabToSide,
+            onSelectTab,
+          }) => (
+            <div data-testid={isFocused ? "focused-pane" : "other-pane"}>
+              <output>{urlOf(group.activeTabId)}</output>
+              {group.tabIds.map((id) => (
+                <button key={id} onClick={() => onSelectTab(id)}>
+                  {`Select ${urlOf(id)}`}
+                </button>
+              ))}
+              {isFocused && (
+                <>
+                  <button onClick={open}>Open</button>
+                  <button onClick={() => onMoveActiveTabToSide?.("bottom")}>
+                    Split
+                  </button>
+                  <button onClick={() => closeTab(activeBrowserTab.id)}>
+                    Close
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        />
+      );
+    }
+    render(<Harness />, { wrapper });
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    click("Open");
+    click("Open");
+    click("Open");
+    click("Split");
+    click("Open");
+    click("Open");
+    click("Select https://tab3.example");
+    click("Select https://tab0.example");
+    click("Select https://tab3.example");
+
+    click("Close");
+
+    const shown = (testId: string) =>
+      within(screen.getByTestId(testId)).getByRole("status").textContent;
+    expect(shown("focused-pane")).toBe("https://tab4.example");
+    expect(shown("other-pane")).toBe("https://tab0.example");
   });
 
   it("keeps an active New Tab replacement in the same split pane", async () => {
