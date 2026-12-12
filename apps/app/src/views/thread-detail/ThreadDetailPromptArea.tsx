@@ -2341,7 +2341,6 @@ export function ThreadDetailPromptArea({
             threadId={thread.id}
           />
         ) : null}
-        {failedTurnNotice}
         {shouldHideComposer ? null : queuedMessagesPending ? (
           <QueuedMessagesPendingCard queuedMessageCount={queuedMessageCount} />
         ) : (
@@ -2410,7 +2409,6 @@ export function ThreadDetailPromptArea({
       activeBackgroundCommands,
       isBackgroundCommandsExpanded,
       modelFallback,
-      failedTurnNotice,
       childThreadsSection,
       pendingTodos,
       displayedProcessingQueuedMessage,
@@ -2477,6 +2475,7 @@ export function ThreadDetailPromptArea({
     <FollowUpPromptBox
       id={composerId}
       attachments={bottomAttachmentsConfig}
+      leadingBanner={pendingInteractionNode ? null : failedTurnNotice}
       stack={pendingInteractionNode ? pendingInteractionStack : promptStack}
       pendingInteraction={pendingInteractionNode}
       activePromptMode={isHandoffSelection ? null : activePromptMode}

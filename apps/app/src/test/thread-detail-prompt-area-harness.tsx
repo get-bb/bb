@@ -140,6 +140,7 @@ vi.mock("@/components/promptbox/FollowUpPromptBox", async () => {
       pluginComposerHost,
       sessionOptionsControl,
       showScrollToBottomButton,
+      leadingBanner,
       stack,
       suppressPluginComposerCustomizations,
       textEffects,
@@ -202,6 +203,7 @@ vi.mock("@/components/promptbox/FollowUpPromptBox", async () => {
       pluginComposerHost?: PluginComposerHost | null;
       sessionOptionsControl?: ReactNode;
       showScrollToBottomButton?: boolean;
+      leadingBanner?: ReactNode;
       stack: ReactNode;
       suppressPluginComposerCustomizations?: boolean;
       textEffects?: readonly {
@@ -211,6 +213,7 @@ vi.mock("@/components/promptbox/FollowUpPromptBox", async () => {
       <div data-testid="follow-up-prompt-box">
         {environmentSummary}
         <div data-testid="prompt-stack">
+          {leadingBanner}
           {pluginComposerHost ? (
             <PluginComposerViewProvider
               view={{
