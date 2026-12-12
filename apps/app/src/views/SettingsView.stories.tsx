@@ -1,6 +1,7 @@
 import { MobileAppSection } from "@/components/settings/MobileAppSection";
 import { DevicesSettingsSection } from "@/components/settings/DevicesSettingsSection";
 import { CliCommandSettingsSectionContent } from "@/components/settings/CliCommandSettingsSection";
+import { ServerServiceSettingsSectionContent } from "@/components/settings/ServerServiceSettingsSection";
 import { CliSkillsSettingsSectionContent } from "@/components/settings/CliSkillsSettingsSection";
 import { useEffect, useRef, useState } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
@@ -255,6 +256,15 @@ function GeneralSettingsStory({
           onPath: false,
           shadowedBy: null,
           supported: true,
+        }}
+      />
+      <ServerServiceSettingsSectionContent
+        onInstall={() => {}}
+        pending={false}
+        status={{
+          serviceFile: null,
+          state: null,
+          unsupportedReason: null,
         }}
       />
       <CliSkillsSettingsSectionContent

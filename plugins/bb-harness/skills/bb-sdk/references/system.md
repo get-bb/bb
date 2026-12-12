@@ -1,6 +1,6 @@
 # bb SDK: system
 
-36 methods of `system`: the server's settings, version and health.
+38 methods of `system`: the server's settings, version and health.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -136,6 +136,12 @@ Returns: `{ installedPath: string | null; onPath: boolean; shadowedBy: { path: s
 Takes no arguments.
 
 Returns: `{ installedPath: string | null; onPath: boolean; shadowedBy: { path: string; source: "machine" | "other" | "npm"; } | null; supported: boolean; }`
+
+## system.experimental_installServerService
+
+Takes no arguments.
+
+Returns: `{ handoff: "restarting" | "restart-required"; status: { serviceFile: string | null; state: "running" | "stopped" | null; unsupportedReason: string | null; }; }`
 
 ## system.experimental_recordTelemetryEvent
 
@@ -281,6 +287,17 @@ Returns: `{ installedPath: string | null; onPath: boolean; shadowedBy: { path: s
 Takes no arguments.
 
 Returns: `{ activity: { phase: "idle"; } | { output: string[]; phase: "preparing"; startedAt: string; step: string; targetVersion: string; } | { phase: "restarting"; startedAt: string; targetCommit: string | null; targetVersion: string; }; autoUpdate: boolean; available: { behindSince: string | null; channel…`
+
+## system.experimental_serverService
+
+`args` (optional):
+
+```ts
+{
+}
+```
+
+Returns: `{ serviceFile: string | null; state: "running" | "stopped" | null; unsupportedReason: string | null; }`
 
 ## system.experimental_setAppUpdateAuto
 
@@ -670,6 +687,13 @@ Returns: `{ currentCommit: string | null; installKind: "source" | "desktop" | "n
 ```ts
 {
   keepalive: boolean;
+}
+```
+
+### SystemServerServiceArgs
+
+```ts
+{
 }
 ```
 

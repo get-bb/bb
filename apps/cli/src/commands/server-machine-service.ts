@@ -114,7 +114,7 @@ async function assertServiceNode(): Promise<void> {
   }
 }
 
-async function stopLocalBb(
+export async function stopLocalBb(
   dataDir: string,
   report: (line: string) => void,
 ): Promise<void> {

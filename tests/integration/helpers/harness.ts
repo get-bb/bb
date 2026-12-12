@@ -65,6 +65,7 @@ import { createAppUpdateService } from "../../../apps/server/src/services/system
 import { createScheduledAppUpdateService } from "../../../apps/server/src/services/system/app-update-schedule.js";
 import { createAppUpdateSendHold } from "../../../apps/server/src/services/system/app-update-send-hold.js";
 import { createCliCommandService } from "../../../apps/server/src/services/system/cli-command.js";
+import { createServerServiceService } from "../../../apps/server/src/services/system/server-service.js";
 import { createAppVersionService } from "../../../apps/server/src/services/system/app-version.js";
 import { createProjectSkillIndexCache } from "../../../apps/server/src/services/skills/skill-listing.js";
 import { createProviderLiveCommandsCache } from "../../../apps/server/src/services/providers/provider-live-commands.js";
@@ -383,6 +384,25 @@ async function startIntegrationServer(
     telemetry,
     terminalSessions,
     walCheckpointer,
+    serverService: createServerServiceService({
+      dataDir: serverDataDir,
+      detectHost: () =>
+        Promise.resolve({
+          homeDir: serverDataDir,
+          isRoot: false,
+          platform: "darwin",
+          systemdBooted: false,
+          uid: 501,
+          userName: "test",
+        }),
+      env: {},
+      hostDaemonPort: 38887,
+      launcherPid: -1,
+      run: () => Promise.reject(new Error("no service manager in tests")),
+      serverBindHost: "127.0.0.1",
+      serverPort: 0,
+      stopLauncher: () => undefined,
+    }),
     watchInterests,
   };
   setPluginToolCallRegistry(new PluginToolCallRegistry({ logger: testLogger }));

@@ -797,6 +797,21 @@ export function registerSystemRoutes(
     assertCliCommandChangeAllowed(context);
     return context.json(await deps.cliCommand.remove());
   });
+
+  get(routes.serverService, async (context) =>
+    context.json(await deps.serverService.getStatus()),
+  );
+
+  post(routes.installServerService, async (context) => {
+    if (isMachineRequest(context)) {
+      throw new ApiError(
+        403,
+        "forbidden",
+        "Machine credentials cannot install the background service",
+      );
+    }
+    return context.json(await deps.serverService.install());
+  });
 }
 
 function assertCliCommandChangeAllowed(context: RequestAccessReader): void {

@@ -54,6 +54,7 @@ const STORY_SEARCH_CONDITIONS: ReadonlySet<SettingsSearchCondition> = new Set([
   "desktopBrowser",
   "filePreferences",
   "performanceDiagnostics",
+  "serverService",
 ]);
 
 const STORY_PLUGIN_ENTRIES: readonly PluginSettingsEntry[] = [

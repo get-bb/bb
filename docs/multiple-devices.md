@@ -12,10 +12,67 @@ You can use either story independently or combine them.
 In both stories one computer runs the bb server. It stores your threads, the
 database, and settings, and every browser and execution machine connects to it.
 Pick a computer that stays on, such as a desktop, home server, or VM: while the
-server machine is asleep or off, nothing can reach bb and running threads may
-stop. Settings → Machines badges it `server` once several machines are
-connected, `bb machine list` shows `server` in its Role column, and the server
-machine cannot be removed.
+server machine is asleep or off, nothing can reach bb, and threads that run on
+it pause. A turn on an execution machine keeps running while the server is
+briefly unreachable and its output reaches bb when the server is back, but a
+question the agent asks while the server is down fails. Settings → Machines
+badges it `server` once several machines are connected, `bb machine list` shows
+`server` in its Role column, and the server machine cannot be removed.
+
+## Keep the server running
+
+Run the server as a background service so it keeps running after you quit the
+desktop app or close the terminal that started `bb-app`, and comes back after a
+crash or reboot. Install it from Settings → General → Background service, or:
+
+```bash
+bb server install-service      # launchd on macOS, systemd on Linux, Task Scheduler on Windows
+bb server service-status
+bb server uninstall-service
+```
+
+On macOS the service starts when you log in; on Linux bb turns on lingering so
+it starts at boot. Installing restarts bb, and the desktop app then connects to
+the service instead of starting its own server. See `bb guide machines` (Keep
+the server running) for the details.
+
+### Docker
+
+On a Linux server or VM, run the `ghcr.io/get-bb/bb` image instead. It runs bb
+as a non-root user, keeps everything in the `/data` volume (`/data/bb` holds
+bb's data and `/data/home` the home directory with agent sign-ins and git
+config), and restarts with the container's restart policy. The `-agents` tags
+add Claude Code and Codex.
+
+```bash
+docker run -d --name bb --restart unless-stopped \
+  -p 127.0.0.1:38886:38886 -v bb-data:/data \
+  ghcr.io/get-bb/bb:latest-agents
+```
+
+Or with Compose, using [docker/bb/compose.yaml](../docker/bb/compose.yaml):
+
+```bash
+docker compose -f docker/bb/compose.yaml up -d
+```
+
+bb's API is unauthenticated on the listener, so publish the port on loopback
+only, as above, and reach bb from other devices through bb connect or Tailscale.
+Sign the server and the agents in from a shell in the container:
+
+```bash
+docker exec -it bb bb account login          # bb connect
+docker exec -it bb bb connect on
+docker exec -it bb claude                    # then /login
+docker exec -it bb codex login --device-auth
+docker exec bb git config --global user.name "Your Name"
+docker exec bb git config --global user.email you@example.com
+```
+
+Clone projects inside the container (under `/data/home`) and add them in bb.
+The image turns in-app updates off: pull a newer tag
+(`latest`, `nightly`, or a version such as `0.52.0`, each with an `-agents`
+variant) and recreate the container to update.
 
 ## Open bb from another browser
 
