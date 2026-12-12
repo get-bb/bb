@@ -148,6 +148,7 @@ export function SecondaryPanelTabStrip({
     INITIAL_OVERFLOW_STATE,
   );
   const maxScrollLeftRef = useRef(0);
+  const stripWidthRef = useRef(0);
   const hasOverflowRef = useRef(false);
   const scrollFrameRef = useRef<number | null>(null);
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
@@ -192,6 +193,13 @@ export function SecondaryPanelTabStrip({
     );
   }, []);
 
+  const revealActiveTab = useCallback(() => {
+    activeTabRef.current?.scrollIntoView({
+      inline: "nearest",
+      block: "nearest",
+    });
+  }, []);
+
   const measureCapacity = useCallback(() => {
     const strip = stripRef.current;
     const viewport = viewportRef.current;
@@ -199,14 +207,22 @@ export function SecondaryPanelTabStrip({
     if (strip === null || viewport === null || content === null) {
       return;
     }
-    const hasOverflow =
-      content.scrollWidth > strip.clientWidth + EDGE_EPSILON_PX;
+    const stripWidth = strip.clientWidth;
+    const hasOverflow = content.scrollWidth > stripWidth + EDGE_EPSILON_PX;
+    if (
+      hasOverflow &&
+      hasOverflowRef.current &&
+      stripWidth < stripWidthRef.current
+    ) {
+      revealActiveTab();
+    }
+    stripWidthRef.current = stripWidth;
     hasOverflowRef.current = hasOverflow;
     maxScrollLeftRef.current = hasOverflow
       ? Math.max(0, viewport.scrollWidth - viewport.clientWidth)
       : 0;
     applyEdgeFlags();
-  }, [applyEdgeFlags]);
+  }, [applyEdgeFlags, revealActiveTab]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -248,12 +264,8 @@ export function SecondaryPanelTabStrip({
   }, [measureCapacity]);
 
   useLayoutEffect(() => {
-    const activeTabElement = activeTabRef.current;
-    if (activeTabElement === null) {
-      return;
-    }
-    activeTabElement.scrollIntoView({ inline: "nearest", block: "nearest" });
-  }, [activeTabId, overflow.hasOverflow]);
+    revealActiveTab();
+  }, [activeTabId, overflow.hasOverflow, revealActiveTab]);
 
   useLayoutEffect(() => {
     const focusedElement = document.activeElement;
@@ -474,7 +486,7 @@ export function SecondaryPanelTabStrip({
           ref={viewportRef}
           onClickCapture={handleClickCapture}
           className={cn(
-            "no-scrollbar min-w-0 overflow-x-auto overflow-y-hidden",
+            "no-scrollbar min-w-0 scroll-px-6 overflow-x-auto overflow-y-hidden",
             usesDesktopChrome && MACOS_APP_REGION_NO_DRAG_CLASS,
           )}
         >

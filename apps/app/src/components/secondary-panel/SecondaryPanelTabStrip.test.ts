@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe("secondary panel tab-strip edge fades", () => {
-  it("observes the intrinsic tab row so async title changes refresh overflow", () => {
+  it("refreshes overflow on title changes and reveals the active tab when the strip narrows", () => {
     const observed: Element[] = [];
     let resizeCallback: ResizeObserverCallback | undefined;
     let animationFrameCallback: FrameRequestCallback | undefined;
@@ -91,13 +91,13 @@ describe("secondary panel tab-strip edge fades", () => {
     const rightFade = container.querySelector("[data-overflow-fade='right']");
     expect(rightFade?.classList.contains("opacity-0")).toBe(true);
     Object.defineProperties(viewport!, {
-      clientWidth: { configurable: true, value: 120 },
+      clientWidth: { configurable: true, value: 160 },
       scrollWidth: { configurable: true, value: 240 },
       scrollLeft: { configurable: true, value: 0, writable: true },
     });
     Object.defineProperty(strip!, "clientWidth", {
       configurable: true,
-      value: 120,
+      value: 160,
     });
     Object.defineProperty(content!, "scrollWidth", {
       configurable: true,
@@ -122,6 +122,16 @@ describe("secondary panel tab-strip edge fades", () => {
     expect(leftButton?.tabIndex).toBe(-1);
     expect(rightButton?.classList.contains("opacity-100")).toBe(true);
     expect(rightButton?.tabIndex).toBe(0);
+
+    const revealTab = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(viewport!, "clientWidth", { value: 140 });
+    act(() => resizeCallback?.([], {} as ResizeObserver));
+    expect(revealTab).not.toHaveBeenCalled();
+
+    Object.defineProperty(strip!, "clientWidth", { value: 140 });
+    Object.defineProperty(viewport!, "clientWidth", { value: 120 });
+    act(() => resizeCallback?.([], {} as ResizeObserver));
+    expect(revealTab).toHaveBeenCalledTimes(1);
 
     const scrollBy = vi.fn();
     Object.defineProperty(viewport!, "scrollBy", {
