@@ -355,6 +355,10 @@ describe("Next packaging", () => {
     ["remote", "0.6.269"],
     ["stream", "0.6.271"],
     ["defineClientService", "0.6.271"],
+    ["legacy as oldApi", "0.6.272"],
+    ["cli", "0.6.272"],
+    ["slots", "0.6.272"],
+    ["paths", "0.6.272"],
   ])(
     "requires the SDK for a shared %s declaration",
     async (helper, minimumNextSdk) => {

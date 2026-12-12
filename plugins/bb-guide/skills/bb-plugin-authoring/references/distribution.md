@@ -23,7 +23,9 @@
    `defineHostPlugin` 0.6.265, `defineAppPlugin` 0.6.266 and declared
    services (`defineService`, `local`, `remote`, `remotes`) 0.6.269.
    Live snapshots and client services (`stream`, `defineClientService`)
-   require 0.6.271. This is a
+   require 0.6.271. Core tokens (`logger`, `cli`, `storage`, `settings`,
+   `paths`, `slots`, `legacy`) require 0.6.272. When upgrading sources,
+   declare every needed token in `inject` before rebuilding. This is a
    lower bound. Review namespace imports, path aliases, computed imports,
    indirect calls and unscanned dependencies yourself. For example,
    `ctx.remote.host` requires 0.6.265 even without a host entry.
@@ -38,7 +40,8 @@
    `context` (SDK 0.6.267). A waiting entry has no published services:
    check `missing` against providers' `provides`, then enable or reload
    the provider. Only required injections appear in `requires`; optional
-   lookups, remote RPC and app slots do not. Older servers, disabled and
+   lookups, remote RPC and app slots do not. `bb plugin graph --legacy`
+   filters to explicit `@bb/legacy` dependencies. Older servers, disabled and
    legacy entries omit the snapshot. Use `bb plugin list` for errors.
 
 ## Looking up the exact API

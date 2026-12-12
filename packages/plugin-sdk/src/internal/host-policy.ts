@@ -1,3 +1,4 @@
+import { cli, legacy, logger, settings, storage } from "../injection.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
@@ -4483,4 +4484,15 @@ export function normalizeRpcJsonResult(
   }
 
   return visit(value);
+}
+
+const serverCapabilities = new Set<string>([
+  cli,
+  legacy,
+  logger,
+  storage,
+  settings,
+]);
+export function isServerCapability(key: string) {
+  return serverCapabilities.has(key);
 }

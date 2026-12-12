@@ -23,6 +23,7 @@ at https://getbb.app/plugin-guide.
 
 Use bb plugin new <name> for a new plugin. The scaffold includes frontend files.
 Use bb plugin new <name> --next to opt in to server and app Context.
+Declare core dependencies in inject. The legacy token is opt-in per entry.
 Remove `bb.app` and those files when the plugin is headless.
 
 New public Plugin SDK surfaces use the experimental\_ prefix except on

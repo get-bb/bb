@@ -48,6 +48,22 @@ Share a model with `defineClientService<Model>("owner:model")`,
 `ctx.provide(token, model)` and `ctx.service(token)` in app entries.
 See [client services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
 
+**SDK 0.6.272 changes the preview source API.** Declare core dependencies
+per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
+property on the context. Undeclared services are absent, not just hidden
+from TypeScript. Already-built entries retain their bundled helpers.
+
+| Entry  | Available tokens                                       |
+| ------ | ------------------------------------------------------ |
+| Server | `logger`, `settings`, `storage`, `cli`, `legacy`       |
+| App    | `slots`, `legacy`                                      |
+| Host   | `paths` on the worker; `legacy` on the individual call |
+
+Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
+Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
+Service registration, lifecycle, remote namespaces and observation remain
+framework operations, not core dependencies.
+
 Start both entries with `bb plugin new hello --next`, or migrate one at a
 time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
 declared floors with `bb plugin doctor` and inspect required services after
@@ -57,9 +73,12 @@ install with `bb plugin graph` or `(await bb.sdk.plugins.list()).plugins`
 
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries
-and the Plugin Guide catalog. It recognizes direct default exports of the named
-helper (including import aliases) and checks for `.legacy` in that file.
-Wrappers, re-exports and indirect legacy calls need manual review. The report
+and the Plugin Guide catalog. Add `--legacy` to list Context entries that
+declare the legacy token (including aliases) or need review. It checks
+entry declarations, not property access. Dynamic injections and wrappers
+may need review; inspect re-exports manually. `bb plugin graph --legacy` lists
+live server Context entries declaring `@bb/legacy`. Older
+artifacts may have implicit access without declaring it. The report
 doesn't measure how much core functionality is implemented by services.
 Provider Retry owns the decision contract. Automations keeps a checked copy
 until that contract can be installed independently by both plugin forks.

@@ -2,14 +2,15 @@
 
 ## Frontend Context preview
 
-With SDK `>=0.6.266`, opt in just the app entry with `defineAppPlugin`.
+With SDK `>=0.6.272`, opt in just the app entry with `defineAppPlugin`.
 The build bundles the `/next` helper. React and `/app` hooks stay shared.
-Use `ctx.legacy` for the existing builder. For example, in plugin `board`:
+Inject `legacy` only when you need the existing builder. For example, in plugin `board`:
 
 ```tsx
-import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { defineAppPlugin, slots, legacy } from "@get-bb/plugin-sdk/next";
 
 export default defineAppPlugin({
+  inject: { slots, legacy },
   apply(ctx) {
     const Items = ctx.slots.declare<{ label: string }>("items");
     ctx.legacy.slots.settingsSection({
@@ -23,9 +24,10 @@ export default defineAppPlugin({
 In a separate plugin, use the owner's public props type, not its component:
 
 ```tsx
-import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
 
 export default defineAppPlugin({
+  inject: { slots },
   apply(ctx) {
     ctx.slots.register("board:items", {
       id: "summary",

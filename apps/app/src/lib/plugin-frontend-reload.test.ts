@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 
-import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import {
+  defineAppPlugin,
+  legacy as legacyBuilder,
+  slots,
+} from "@get-bb/plugin-sdk/next";
 import { usePluginId } from "@/components/plugin/plugin-context";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type {
@@ -330,6 +334,7 @@ describe("Context child slots", () => {
       if (url.includes("/owner/"))
         return {
           default: defineAppPlugin({
+            inject: { legacy: legacyBuilder, slots },
             apply(ctx) {
               const Actions = ctx.slots.declare<{ message: string }>("actions");
               ctx.legacy.slots.homepageSection({
@@ -348,6 +353,7 @@ describe("Context child slots", () => {
       const version = url.split("?h=")[1];
       return {
         default: defineAppPlugin({
+          inject: { slots },
           apply(ctx) {
             ctx.effect("first", ({ pluginId, signal }) => {
               trace.push(pluginId + version);
@@ -420,6 +426,7 @@ describe("Context child slots", () => {
       const id = url.split("/plugins/")[1].split("/")[0];
       return {
         default: defineAppPlugin({
+          inject: { legacy: legacyBuilder, slots },
           apply(ctx) {
             if (id === "owner") {
               const List = ctx.slots.declare("list");

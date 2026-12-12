@@ -796,7 +796,7 @@ function serverEntrySource(packageName: string, next: boolean): string {
 //
 ${
   next
-    ? "// This server uses Context. Use ctx.legacy for CLI, RPC and realtime."
+    ? "// This server uses Context. Inject legacy for RPC and realtime."
     : `// The default export is a factory that receives the plugin API. BB supplies
 // the tiny defineRpcContract runtime helper; the API type remains type-only.`
 }
@@ -810,7 +810,7 @@ import { randomUUID } from "node:crypto";
 ${
   next
     ? `import { defineRpcContract } from "@get-bb/plugin-sdk";
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";`
+import { definePlugin, cli, legacy, logger, settings, storage, type Context } from "@get-bb/plugin-sdk/next";`
     : 'import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";'
 }
 ${next ? 'import * as v from "valibot";' : 'import { z } from "zod";'}
@@ -849,9 +849,10 @@ const TODOS_CHANGED = "todos-changed";
 
 ${
   next
-    ? `export default definePlugin({ apply });
+    ? `const inject = { cli, legacy, logger, settings, storage } as const;
+export default definePlugin({ inject, apply });
 
-async function apply(ctx: Context) {
+async function apply(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
   ctx.logger.info("loaded");`
     : `export default async function plugin(bb: BbPluginApi) {
@@ -936,7 +937,7 @@ async function apply(ctx: Context) {
   function formatTodo(todo: Todo): string {
     return \`[\${todo.done ? "x" : " "}] \${todo.id}  \${todo.title}\`;
   }
-  bb.cli.register({
+  ${api}.cli.register({
     name: "${id}",
     summary: "Manage the ${name} plugin's example todo list",
     commands: [
@@ -1060,7 +1061,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 ${
   next
-    ? `import { defineAppPlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
+    ? `import { defineAppPlugin, legacy, slots, type AppOutlet } from "@get-bb/plugin-sdk/next";
 import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";`
     : 'import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";'
 }
@@ -1235,6 +1236,7 @@ function TodosPage(${next ? "{ Extras }: { Extras: AppOutlet<{ count: number }> 
 ${
   next
     ? `export default defineAppPlugin({
+  inject: { legacy, slots },
   apply(ctx) {
     const Extras = ctx.slots.declare<{ count: number }>("extras");
     ctx.legacy.slots.navPanel({

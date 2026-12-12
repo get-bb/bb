@@ -1,5 +1,13 @@
-import { expect, it } from "vitest";
-import { definePlugin, testFactory } from "../../next.js";
+import { expect, expectTypeOf, it } from "vitest";
+import {
+  definePlugin,
+  testFactory,
+  settings,
+  storage,
+  legacy,
+  cli,
+  logger,
+} from "../../next.js";
 import { z } from "zod";
 import { createFakePluginHost, makeThreadResponse } from "../index.js";
 
@@ -32,10 +40,49 @@ it("binds typed aliases and optional lookups to the same fake host scope", async
   await harness.dispose();
 });
 
+it("does not expose undeclared capabilities, even to untyped plugins", async () => {
+  const { bb, harness } = createFakePluginHost();
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        expectTypeOf(ctx).not.toHaveProperty("legacy");
+        expectTypeOf(ctx).not.toHaveProperty("storage");
+        for (const key of ["legacy", "settings", "storage", "logger", "cli"])
+          expect(ctx).not.toHaveProperty(key);
+      },
+    }),
+  )(bb);
+  await expect(
+    testFactory(definePlugin({ inject: { signal: legacy }, apply() {} }))(bb),
+  ).rejects.toThrow(/Reserved/);
+  await harness.dispose();
+});
+
+it("binds core dependencies per consumer, never by the alias name", async () => {
+  const first = createFakePluginHost({ pluginId: "first" });
+  const second = createFakePluginHost({ pluginId: "second" });
+  const entry = definePlugin({
+    inject: { api: legacy, store: storage, cli, logger },
+    async apply(ctx) {
+      expect(ctx).not.toHaveProperty("legacy");
+      expect(ctx.cli).toBe(ctx.api.cli);
+      expect(ctx.logger).toBe(ctx.api.log);
+      await ctx.store.kv.set("owner", ctx.api.pluginId);
+    },
+  });
+  expect(entry.inject.api).toBe("@bb/legacy");
+  await Promise.all([first, second].map((host) => testFactory(entry)(host.bb)));
+  for (const host of [first, second]) {
+    expect(await host.bb.storage.kv.get("owner")).toBe(host.bb.pluginId);
+    await host.harness.dispose();
+  }
+});
+
 it("exposes plain names and translates only at the legacy boundary", async () => {
   const { bb, harness } = createFakePluginHost();
   const sequences: number[] = [];
   const entry = definePlugin({
+    inject: { settings, storage },
     async apply(ctx) {
       ctx.on("thread.events", ({ sequence }) => {
         sequences.push(sequence);

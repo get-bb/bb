@@ -4,9 +4,32 @@
 
 Keep the existing factory, or opt just `bb.server` into the preview. Install
 `@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
-`>=0.6.263` or your newer minimum. The build bundles the /next helper.
+`>=0.6.272` for the current examples. The build bundles the /next helper.
 App and host entries do not change. This is a server-local API, not an RPC
 transport or an install dependency.
+
+**SDK 0.6.272 changes the preview source API.** Declare core dependencies
+per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
+property on the context. Undeclared services are absent, not just hidden
+from TypeScript. Already-built entries retain their bundled helpers.
+
+| Entry  | Available tokens                                       |
+| ------ | ------------------------------------------------------ |
+| Server | `logger`, `settings`, `storage`, `cli`, `legacy`       |
+| App    | `slots`, `legacy`                                      |
+| Host   | `paths` on the worker; `legacy` on the individual call |
+
+Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
+Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
+Service registration, lifecycle, remote namespaces and observation remain
+framework operations, not core dependencies.
+
+For a separate server entry function use
+`const inject = { legacy, logger } as const` and type its parameter as
+`Context<typeof inject>`. Pass that same `inject` to `definePlugin`.
+Shared services keep their normal plugin-qualified keys. Built-in tokens
+are bound to the consumer, not a global plugin. They appear as `@bb/...`
+in `bb plugin graph` but cannot wait on another plugin.
 
 The `/next` path marks the entire preview. Use plain names throughout:
 `ctx.on("thread.settled", handler)`, `ctx.storage.directory()`, and
@@ -47,11 +70,11 @@ export default definePlugin({
 
 ```ts
 // server.ts in the consumer
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin, logger } from "@get-bb/plugin-sdk/next";
 import type {} from "bb-plugin-greeter/contracts";
 
 export default definePlugin({
-  inject: { greeting: "greeter:greeting" },
+  inject: { logger, greeting: "greeter:greeting" },
   async apply(ctx) {
     ctx.logger.info(await ctx.greeting.greet("world"));
     ctx.on("turn.failed", ({ threadId }) => ctx.logger.warn(threadId));
@@ -73,7 +96,7 @@ synchronously. Return a disposer (which may be async); cleanup runs in reverse
 registration order on failed load, reload, disable or shutdown. Listen to
 `ctx.signal` for cancellation. Setup may overlap the old generation: defer
 irreversible work to a handler or background service. Use `ctx.legacy` for
-unmigrated APIs, including CLI and background registration.
+unmigrated APIs, including background registration.
 
 For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
@@ -257,7 +280,7 @@ export default defineHostPlugin({
 ```
 
 The worker calls `apply` synchronously on its first validated request.
-Return a handler for each method. `ctx.paths` contains the plugin data
+Return a handler for each method. With `inject: { paths }`, `ctx.paths` contains the plugin data
 directory and worker temp directory. `ctx.signal` lasts for the worker
 generation, not the request. `ctx.effect` registers cleanup in reverse
 order. If setup throws, cleanup runs and that worker cannot be used again;
@@ -266,8 +289,9 @@ a new worker generation starts fresh. Put retryable work in handlers.
 Use `call.signal` for cancellable work. Only acquire a `call.retainWorker()`
 lease during an active call. Keep the lease while background work needs
 the worker, then call `lease.dispose()` both on early stop and in cleanup.
-Active calls and `call.watch` already retain the worker. `call.legacy`
-exposes the original host call context.
+Active calls and `call.watch` already retain the worker. Only with
+`inject: { legacy }` does `call.legacy` expose the original host call
+context. Never capture that context in worker setup.
 
 ```ts
 // In the server entry's apply(ctx)

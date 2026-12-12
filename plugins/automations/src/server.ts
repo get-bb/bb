@@ -1,4 +1,4 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { legacy, logger, storage, definePlugin } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -14,6 +14,7 @@ import { createAutomationService } from "./service.js";
 import { sleep, sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
+  inject: { legacy, logger, storage },
   async apply(ctx) {
     const bb = ctx.legacy;
     const db = ctx.storage.database();
