@@ -13,10 +13,12 @@ import {
   FilePreview,
   buildCsvPreviewData,
   getCsvTruncationNote,
+  type FilePreviewState,
 } from "./FilePreview";
 import { SOURCE_CODE_MAX_LINES } from "@/components/code/source-code-budget";
 import { SecondaryPanelFilePreview } from "./ThreadStorageFilePreview";
 import { FilePreviewRenderPreviewContext } from "./filePreviewRenderPreviewContext";
+import { FilePreviewConfirmedFilesContext } from "./filePreviewConfirmedFilesContext";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { HttpError } from "@/lib/api";
 import { BbHttpError } from "@bb/sdk/browser";
@@ -1285,5 +1287,178 @@ describe("FilePreview", () => {
       />,
     );
     expect(screen.getByTitle(path)).not.toBe(firstIframe);
+  });
+
+  describe("open in editor confirmation", () => {
+    function clickOpenInEditor() {
+      fireEvent.click(screen.getByRole("button", { name: /^Open in editor/u }));
+    }
+
+    it("confirms a loaded working-copy text file", () => {
+      const onOpenInEditor = vi.fn();
+      renderWithWorkerPool(
+        <FilePreview
+          onOpenInEditor={onOpenInEditor}
+          path="notes.md"
+          state={{
+            kind: "ready",
+            file: { name: "notes.md", contents: "hello" },
+            lineRange: null,
+            textPreviewKind: null,
+          }}
+        />,
+      );
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenCalledWith("notes.md", true);
+    });
+
+    it("does not confirm a revision preview", () => {
+      const onOpenInEditor = vi.fn();
+      renderWithWorkerPool(
+        <FilePreview
+          onOpenInEditor={onOpenInEditor}
+          path="notes.md"
+          state={{
+            kind: "ready",
+            file: { name: "notes.md", contents: "hello" },
+            lineRange: null,
+            textPreviewKind: null,
+          }}
+          statusLabel="HEAD"
+        />,
+      );
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenCalledWith("notes.md", false);
+    });
+
+    it("confirms an image only after it loads", () => {
+      const onOpenInEditor = vi.fn();
+      render(
+        <FilePreview
+          onOpenInEditor={onOpenInEditor}
+          path="shot.png"
+          state={{ kind: "image", url: "/files/shot.png" }}
+        />,
+      );
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenLastCalledWith("shot.png", false);
+
+      fireEvent.load(screen.getByRole("img", { name: "shot.png" }));
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenLastCalledWith("shot.png", true);
+    });
+
+    it("publishes its confirmation under its own tab for the open shortcut", () => {
+      const confirmedTabs = new Map<string, boolean>();
+      const pane = (tabId: string, state: FilePreviewState) => (
+        <FilePreviewConfirmedFilesContext.Provider
+          value={{ confirmedTabs, tabId }}
+        >
+          <FilePreview path="shot.png" state={state} />
+        </FilePreviewConfirmedFilesContext.Provider>
+      );
+      const view = render(
+        <>
+          {pane("workspace", { kind: "image", url: "/workspace/shot.png" })}
+          {pane("storage", { kind: "not-found" })}
+        </>,
+      );
+      expect(confirmedTabs.get("workspace")).toBe(false);
+
+      fireEvent.load(screen.getByRole("img", { name: "shot.png" }));
+      expect(confirmedTabs.get("workspace")).toBe(true);
+      expect(confirmedTabs.get("storage")).toBe(false);
+
+      view.unmount();
+      expect(confirmedTabs.size).toBe(0);
+    });
+
+    it.each([
+      ["an empty file", { kind: "empty" }],
+      [
+        "a file too large to show",
+        {
+          kind: "unsupported",
+          file: {
+            mimeType: "application/octet-stream",
+            name: "big.bin",
+            reason: "too-large",
+            sizeBytes: 1,
+            url: "/files/big.bin",
+          },
+        },
+      ],
+    ] as const)("confirms %s it read", (_case, state) => {
+      const onOpenInEditor = vi.fn();
+      render(
+        <FilePreview
+          onOpenInEditor={onOpenInEditor}
+          path="big.bin"
+          state={state}
+        />,
+      );
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenCalledWith("big.bin", true);
+    });
+
+    it("does not confirm contents kept from before a failed refresh", () => {
+      const onOpenInEditor = vi.fn();
+      renderWithWorkerPool(
+        <SecondaryPanelFilePreview
+          activePath="notes.md"
+          contentUpdatedAt={1}
+          error={new Error("Path is not a regular file")}
+          filePreview={{
+            kind: "text",
+            content: "old contents",
+            mimeType: "text/plain",
+            name: "notes.md",
+            path: "notes.md",
+            url: "/files/notes.md",
+          }}
+          isLoading={false}
+          onOpenInEditor={onOpenInEditor}
+        />,
+      );
+      expect(screen.getByText("old contents")).toBeTruthy();
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenCalledWith("notes.md", false);
+    });
+
+    it("waits for a remounted image to load again", () => {
+      const onOpenInEditor = vi.fn();
+      const image = { kind: "image", url: "/files/shot.png" } as const;
+      const preview = (state: FilePreviewState) => (
+        <FilePreview
+          onOpenInEditor={onOpenInEditor}
+          path="shot.png"
+          state={state}
+        />
+      );
+      const view = render(preview(image));
+      fireEvent.load(screen.getByRole("img", { name: "shot.png" }));
+      view.rerender(preview({ kind: "loading" }));
+      view.rerender(preview(image));
+
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenLastCalledWith("shot.png", false);
+      fireEvent.load(screen.getByRole("img", { name: "shot.png" }));
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenLastCalledWith("shot.png", true);
+    });
+
+    it("does not confirm an image that failed to load", () => {
+      const onOpenInEditor = vi.fn();
+      render(
+        <FilePreview
+          onOpenInEditor={onOpenInEditor}
+          path="apps"
+          state={{ kind: "image", url: "/files/apps" }}
+        />,
+      );
+      fireEvent.error(screen.getByRole("img", { name: "apps" }));
+      clickOpenInEditor();
+      expect(onOpenInEditor).toHaveBeenCalledWith("apps", false);
+    });
   });
 });

@@ -38,7 +38,7 @@ interface SecondaryPanelFilePreviewProps {
   lineRange?: FilePreviewLineRange | null;
   markdownLinkRouting?: MarkdownLinkRouting;
   onSelectionAddToChat?: (text: string) => void;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   onRefresh?: () => void;
   statusLabel?: string | null;
   headerAccessory?: ReactNode;
@@ -228,6 +228,7 @@ export function SecondaryPanelFilePreview({
         onOpenInEditor={onOpenInEditor}
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}
+        readFailed={error != null}
         markdownLinkRouting={
           state.kind === "ready" ? markdownLinkRouting : undefined
         }

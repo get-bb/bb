@@ -46,7 +46,7 @@ interface WorkspaceFilePreviewTabContentProps {
   environmentId?: string | null;
   lineRange: FilePreviewLineRange | null;
   onSelectionAddToChat?: (text: string) => void;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   source: EnvironmentFilePreviewSource | null;
   threadId?: string | null;
 }
@@ -59,7 +59,7 @@ interface ProjectFilePreviewTabContentProps {
   hostId: string | null;
   lineRange: FilePreviewLineRange | null;
   onSelectionAddToChat?: (text: string) => void;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   projectId: string;
   rootPath?: string | null;
   threadId?: string | null;
@@ -72,7 +72,7 @@ interface HostFilePreviewTabContentProps {
   environmentId?: string | null;
   lineRange: FilePreviewLineRange | null;
   onSelectionAddToChat?: (text: string) => void;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   threadId: string;
 }
 
@@ -81,7 +81,7 @@ interface HostScopedFilePreviewTabContentProps {
   hostId: string;
   isPanelOpen: boolean;
   lineRange: FilePreviewLineRange | null;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   onSelectionAddToChat?: (text: string) => void;
   onSwitchHost?: (hostId: string) => void;
 }
@@ -100,7 +100,7 @@ interface ThreadStorageFilePreviewTabContentProps {
   copyPath?: string | null;
   lineRange: FilePreviewLineRange | null;
   onSelectionAddToChat?: (text: string) => void;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   threadId: string;
 }
 

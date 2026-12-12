@@ -11,6 +11,7 @@ import {
 } from "react";
 import { FilePreviewScrollPositionContext } from "./filePreviewScrollPositionContext";
 import { FilePreviewRenderPreviewContext } from "./filePreviewRenderPreviewContext";
+import { FilePreviewConfirmedFilesContext } from "./filePreviewConfirmedFilesContext";
 import { Button } from "@bb/shared-ui/button";
 import {
   DropdownMenu,
@@ -123,9 +124,10 @@ interface FilePreviewProps {
   copyPath?: string | null;
   headerMode?: FilePreviewHeaderMode;
   onSelectionAddToChat?: (text: string) => void;
-  onOpenInEditor?: (path: string) => void;
+  onOpenInEditor?: (path: string, confirmedFile: boolean) => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  readFailed?: boolean;
   markdownLinkRouting?: MarkdownLinkRouting;
   statusLabel?: string | null;
   headerAccessory?: ReactNode;
@@ -134,6 +136,7 @@ interface FilePreviewProps {
 
 interface FilePreviewBodyProps {
   iframePreview: ReactNode;
+  onMediaLoadChange: (url: string, loaded: boolean) => void;
   notFoundMessage: string;
   state: FilePreviewState;
   path: string;
@@ -191,11 +194,13 @@ interface CsvFilePreviewProps {
 interface FilePreviewImageProps {
   url: string;
   alt: string;
+  onLoadChange: (url: string, loaded: boolean) => void;
 }
 
 interface FilePreviewVideoProps {
   url: string;
   title: string;
+  onLoadChange: (url: string, loaded: boolean) => void;
 }
 
 interface UnsupportedFilePreviewProps {
@@ -466,6 +471,7 @@ export function FilePreview({
   onRefresh,
   isRefreshing = false,
   markdownLinkRouting,
+  readFailed = false,
   statusLabel = null,
   headerAccessory = null,
   notFoundMessage = "File not found.",
@@ -488,6 +494,30 @@ export function FilePreview({
   }
   const iframeLoadState =
     iframeLoad.key === iframeKey ? iframeLoad.status : "loading";
+  const mediaUrl =
+    state.kind === "image" || state.kind === "video" ? state.url : null;
+  const [mediaLoad, setMediaLoad] = useState({ url: mediaUrl, loaded: false });
+  if (mediaLoad.url !== mediaUrl) {
+    setMediaLoad({ url: mediaUrl, loaded: false });
+  }
+  const confirmedFile =
+    statusLabel === null &&
+    !readFailed &&
+    (state.kind === "ready" ||
+      state.kind === "html" ||
+      state.kind === "empty" ||
+      state.kind === "unsupported" ||
+      (mediaUrl !== null && mediaLoad.url === mediaUrl && mediaLoad.loaded));
+  const confirmation = useContext(FilePreviewConfirmedFilesContext);
+  const confirmedTabs = confirmation?.confirmedTabs;
+  const confirmationTabId = confirmation?.tabId;
+  useLayoutEffect(() => {
+    if (confirmedTabs === undefined || confirmationTabId === undefined) return;
+    confirmedTabs.set(confirmationTabId, confirmedFile);
+    return () => {
+      confirmedTabs.delete(confirmationTabId);
+    };
+  }, [confirmationTabId, confirmedFile, confirmedTabs]);
   const iframePreview =
     iframeTarget === null ? null : (
       <IframeFilePreview
@@ -598,7 +628,10 @@ export function FilePreview({
           copyPath={copyPath}
           rawContents={rawContents}
           externalUrl={externalUrl}
-          onOpenInEditor={onOpenInEditor}
+          onOpenInEditor={
+            onOpenInEditor &&
+            ((openPath) => onOpenInEditor(openPath, confirmedFile))
+          }
           onRefresh={onRefresh}
           isRefreshing={isRefreshing}
           statusLabel={statusLabel}
@@ -617,6 +650,11 @@ export function FilePreview({
       ) : (
         <FilePreviewBody
           iframePreview={iframePreview}
+          onMediaLoadChange={(url, loaded) =>
+            setMediaLoad((current) =>
+              current.url === url ? { url, loaded } : current,
+            )
+          }
           notFoundMessage={notFoundMessage}
           state={state}
           path={path}
@@ -632,6 +670,7 @@ export function FilePreview({
 
 function FilePreviewBody({
   iframePreview,
+  onMediaLoadChange,
   notFoundMessage,
   state,
   path,
@@ -661,10 +700,22 @@ function FilePreviewBody({
     return <UnsupportedFilePreview file={state.file} />;
   }
   if (state.kind === "image") {
-    return <FilePreviewImage url={state.url} alt={path} />;
+    return (
+      <FilePreviewImage
+        url={state.url}
+        alt={path}
+        onLoadChange={onMediaLoadChange}
+      />
+    );
   }
   if (state.kind === "video") {
-    return <FilePreviewVideo url={state.url} title={path} />;
+    return (
+      <FilePreviewVideo
+        url={state.url}
+        title={path}
+        onLoadChange={onMediaLoadChange}
+      />
+    );
   }
   if (state.kind === "html") {
     return (
@@ -1225,7 +1276,7 @@ function CsvFilePreview({ file, onSelectionAddToChat }: CsvFilePreviewProps) {
   );
 }
 
-function FilePreviewImage({ url, alt }: FilePreviewImageProps) {
+function FilePreviewImage({ url, alt, onLoadChange }: FilePreviewImageProps) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const imageTabLightbox = useImageTabLightbox();
 
@@ -1249,7 +1300,13 @@ function FilePreviewImage({ url, alt }: FilePreviewImageProps) {
           setIsLightboxOpen(true);
         }}
       >
-        <img src={url} alt={alt} className="mx-auto block h-auto max-w-full" />
+        <img
+          src={url}
+          alt={alt}
+          className="mx-auto block h-auto max-w-full"
+          onLoad={() => onLoadChange(url, true)}
+          onError={() => onLoadChange(url, false)}
+        />
       </button>
       {imageTabLightbox === null ? (
         <ImageLightbox
@@ -1263,7 +1320,7 @@ function FilePreviewImage({ url, alt }: FilePreviewImageProps) {
   );
 }
 
-function FilePreviewVideo({ url, title }: FilePreviewVideoProps) {
+function FilePreviewVideo({ url, title, onLoadChange }: FilePreviewVideoProps) {
   return (
     <div className="pt-4">
       <video
@@ -1272,6 +1329,8 @@ function FilePreviewVideo({ url, title }: FilePreviewVideoProps) {
         className="block max-h-[34rem] w-full bg-black"
         controls
         preload="metadata"
+        onLoadedMetadata={() => onLoadChange(url, true)}
+        onError={() => onLoadChange(url, false)}
       />
     </div>
   );

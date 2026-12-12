@@ -1105,15 +1105,22 @@ function ThreadDetailViewInternal(
   const canOpenHostFile =
     useLiveFileOpenTargets(hostFileRoot).canOpenExternally;
   const { openFileExternally } = useAppNavigationHost();
+  const [confirmedPreviewTabs] = useState(() => new Map<string, boolean>());
   const handleOpenFileInEditor = useMemo(
     () =>
       buildOpenFileExternallyHandler({
         root: workspaceFileRoot,
         canOpenFileExternally: canOpenWorkspaceFile,
         openFileExternally,
+        openFilePreview: openLiveFilePreview,
         lineNumber: null,
       }),
-    [canOpenWorkspaceFile, openFileExternally, workspaceFileRoot],
+    [
+      canOpenWorkspaceFile,
+      openFileExternally,
+      openLiveFilePreview,
+      workspaceFileRoot,
+    ],
   );
   const handleOpenStorageFileInEditor = useMemo(
     () =>
@@ -1121,9 +1128,15 @@ function ThreadDetailViewInternal(
         root: storageFileRoot,
         canOpenFileExternally: canOpenStorageFile,
         openFileExternally,
+        openFilePreview: openLiveFilePreview,
         lineNumber: null,
       }),
-    [canOpenStorageFile, openFileExternally, storageFileRoot],
+    [
+      canOpenStorageFile,
+      openFileExternally,
+      openLiveFilePreview,
+      storageFileRoot,
+    ],
   );
   const hostFileLineNumber = getFilePreviewLineRangeStart({
     lineRange: activeHostFileLineRange,
@@ -1134,9 +1147,16 @@ function ThreadDetailViewInternal(
         root: hostFileRoot,
         canOpenFileExternally: canOpenHostFile,
         openFileExternally,
+        openFilePreview: openLiveFilePreview,
         lineNumber: hostFileLineNumber,
       }),
-    [canOpenHostFile, hostFileLineNumber, hostFileRoot, openFileExternally],
+    [
+      canOpenHostFile,
+      hostFileLineNumber,
+      hostFileRoot,
+      openFileExternally,
+      openLiveFilePreview,
+    ],
   );
   const workspaceOpenPath = executionUnavailable
     ? null
@@ -1147,16 +1167,22 @@ function ThreadDetailViewInternal(
       });
   useAppCommandHandler("workspace.openPreferred", () => {
     if (!isFocused) return false;
+    const isActivePreviewConfirmed =
+      activeFixedSecondaryTabId !== null &&
+      confirmedPreviewTabs.get(activeFixedSecondaryTabId) === true;
     if (activeWorkspaceFilePath && handleOpenFileInEditor) {
-      handleOpenFileInEditor(activeWorkspaceFilePath);
+      handleOpenFileInEditor(activeWorkspaceFilePath, isActivePreviewConfirmed);
       return true;
     }
     if (activeHostFilePath && handleOpenHostFileInEditor) {
-      handleOpenHostFileInEditor(activeHostFilePath);
+      handleOpenHostFileInEditor(activeHostFilePath, isActivePreviewConfirmed);
       return true;
     }
     if (activeStorageFilePath && handleOpenStorageFileInEditor) {
-      handleOpenStorageFileInEditor(activeStorageFilePath);
+      handleOpenStorageFileInEditor(
+        activeStorageFilePath,
+        isActivePreviewConfirmed,
+      );
       return true;
     }
     if (workspaceOpenPath && preferredDirectoryTarget) {
@@ -1746,6 +1772,7 @@ function ThreadDetailViewInternal(
                 onClose: panel.close,
                 onCollapse: panel.close,
                 onOpenFileInEditor: handleOpenFileInEditor,
+                confirmedPreviewTabs,
                 onTabReorder: reorderTab,
                 onOpenNewTab: handleOpenNewTab,
                 onOpenFilePreview: handleOpenFilePreview,

@@ -1,3 +1,4 @@
+import { FilePreviewConfirmedFilesContext } from "./filePreviewConfirmedFilesContext";
 import {
   type CSSProperties,
   type FocusEvent,
@@ -203,7 +204,8 @@ export interface ThreadSecondaryPanelProps {
   onClose: () => void;
   onOpenNewTab: () => void;
   workspaceRootPath?: string | null;
-  onOpenFileInEditor?: (path: string) => void;
+  onOpenFileInEditor?: (path: string, confirmedFile: boolean) => void;
+  confirmedPreviewTabs?: Map<string, boolean>;
   onOpenFilePreview?: (path: string) => void;
   onSelectionAddToChat?: (text: string) => void;
   isConversationCollapsed: boolean;
@@ -248,6 +250,7 @@ export function ThreadSecondaryPanel({
   onOpenNewTab,
   workspaceRootPath,
   onOpenFileInEditor,
+  confirmedPreviewTabs,
   onOpenFilePreview,
   onSelectionAddToChat,
   isConversationCollapsed,
@@ -800,11 +803,23 @@ export function ThreadSecondaryPanel({
                 <FilePreviewScrollPositionContext.Provider
                   value={filePreviewScrollPosition}
                 >
-                  {surfaceContent ?? (
-                    <EmptyStatePanel className="mx-4 rounded-lg">
-                      No file preview content provided.
-                    </EmptyStatePanel>
-                  )}
+                  <FilePreviewConfirmedFilesContext.Provider
+                    value={
+                      confirmedPreviewTabs === undefined ||
+                      activeSurfaceModel === null
+                        ? null
+                        : {
+                            confirmedTabs: confirmedPreviewTabs,
+                            tabId: activeSurfaceModel.id,
+                          }
+                    }
+                  >
+                    {surfaceContent ?? (
+                      <EmptyStatePanel className="mx-4 rounded-lg">
+                        No file preview content provided.
+                      </EmptyStatePanel>
+                    )}
+                  </FilePreviewConfirmedFilesContext.Provider>
                 </FilePreviewScrollPositionContext.Provider>
               </div>
             ) : activeSurfaceFixedTab !== undefined &&

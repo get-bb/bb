@@ -480,9 +480,13 @@ describe("local API server", () => {
       });
 
       expect(response.status).toBe(400);
-      expect(await response.text()).toContain(
-        "bb-app client ssh-target set https://remote-bb.example.test <ssh-target>",
-      );
+      const body: unknown = await response.json();
+      expect(body).toEqual({
+        code: "remote_mapping_missing",
+        message: expect.stringContaining(
+          "bb-app client ssh-target set https://remote-bb.example.test <ssh-target>",
+        ),
+      });
     } finally {
       await rm(dataDir, { recursive: true, force: true });
     }
