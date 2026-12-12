@@ -1,0 +1,29 @@
+{
+  "name": "@bb/cordis-trial",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json"
+  },
+  "devDependencies": {
+    "@bb/tsconfig": "workspace:*",
+    "@get-bb/plugin-sdk": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
+    "bb-plugin-keep-awake": "workspace:*",
+    "bb-plugin-provider-retry": "workspace:*",
+    "cordis": "4.0.0-rc.15",
+    "esbuild": "^0.28.2",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "valibot": "^1.6.0",
+    "vitest": "^5.1.2"
+  }
+}
