@@ -219,6 +219,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/interactions": import("./interactions.js").Interactions;
   readonly "@bb/sidebar": import("./sidebar.js").Sidebar;
   readonly "@bb/dialogs": import("./sidebar.js").Dialogs;
   readonly [workspace]: Workspace;

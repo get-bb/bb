@@ -2,11 +2,7 @@ import type {
   PluginAgentToolResult,
   PluginInteractionCancelReason,
 } from "@get-bb/plugin-sdk";
-import {
-  ASK_USER_QUESTION_RENDERER_ID,
-  interactionResponseSchema,
-  toolInputSchema,
-} from "./contracts.js";
+import { question, toolInputSchema } from "./contracts.js";
 import { TOOL_DESCRIPTION, buildTimeoutMessage } from "./tool-definition.js";
 import {
   assertInteractionPayloadFits,
@@ -17,12 +13,8 @@ import {
   validateToolInput,
 } from "./translate.js";
 
-import {
-  agents,
-  settings,
-  definePlugin,
-  legacy,
-} from "@get-bb/plugin-sdk/next";
+import { agents, settings, definePlugin } from "@get-bb/plugin-sdk/next";
+import { interactions } from "@get-bb/plugin-sdk/next/app";
 export const TOOL_NAME = "AskUserQuestion";
 
 const QUESTION_TIMEOUT_OPTIONS = new Map([
@@ -66,7 +58,7 @@ function errorResult(message: string): PluginAgentToolResult {
 }
 
 export default definePlugin({
-  inject: { agents, settings, legacy },
+  inject: { agents, settings, interactions },
   apply(ctx) {
     const settings = ctx.settings.define({
       questionTimeout: {
@@ -106,49 +98,37 @@ export default definePlugin({
         const askedAt = Date.now();
         let result;
         try {
-          result = await ctx.legacy.ui.requestInput(
-            {
-              threadId: call.threadId,
-              rendererId: ASK_USER_QUESTION_RENDERER_ID,
-              title: buildInteractionTitle(payload),
-              payload,
-              timeoutMs: questionTimeoutMs(questionTimeout),
-              presentation: {
-                label: { pending: "Asking a question", completed: "Asked" },
-                icon: { glyph: "MessageQuestion" },
-              },
-              describeSubmission: (value) => {
-                const parsed = interactionResponseSchema.safeParse(value);
-                if (!parsed.success) return {};
-                return describeAnswers(
-                  payload,
-                  buildToolResult(payload, parsed.data),
-                );
-              },
+          result = await ctx.interactions.request(question, payload, {
+            threadId: call.threadId,
+            signal: call.signal,
+            title: buildInteractionTitle(payload),
+            timeoutMs: questionTimeoutMs(questionTimeout),
+            presentation: {
+              label: { pending: "Asking a question", completed: "Asked" },
+              icon: { glyph: "MessageQuestion" },
             },
-            { signal: call.signal },
-          );
+            describeSubmission: (value) => {
+              return describeAnswers(payload, buildToolResult(payload, value));
+            },
+          });
         } catch (error) {
+          if (
+            error instanceof Error &&
+            error.name === "InteractionResponseError"
+          )
+            return errorResult(
+              "The answer could not be read. Ask the question again in your reply instead.",
+            );
           return errorResult(
             `The question could not be shown (${error instanceof Error ? error.message : String(error)}). Continue with your best judgement.`,
           );
         }
 
         if (result.outcome === "cancelled") {
-          const reason =
-            result.reason === "request-aborted" && ctx.signal.aborted
-              ? "plugin-disposed"
-              : result.reason;
-          return errorResult(cancelledMessage(reason, askedAt));
+          return errorResult(cancelledMessage(result.reason, askedAt));
         }
 
-        const parsed = interactionResponseSchema.safeParse(result.value);
-        if (!parsed.success) {
-          return errorResult(
-            "The answer could not be read. Ask the question again in your reply instead.",
-          );
-        }
-        const toolResult = buildToolResult(payload, parsed.data);
+        const toolResult = buildToolResult(payload, result.value);
         if (Object.keys(toolResult.answers).length === 0) {
           return errorResult(
             "The user submitted no answers. Proceed with your best judgement, or ask again in your reply.",
