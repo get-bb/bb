@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import type { AppOutlet } from "@get-bb/plugin-sdk/next";
 import {
   type ExperimentalThreadContextSegmentInput,
   type ExperimentalThreadContextSegmentProps,
@@ -270,13 +271,17 @@ export function summarizeWorktreeChanges(
   return { changed, paused, total, count, pausedSuffix };
 }
 
+export type WorktreeBadges = AppOutlet<{ environmentId: string }>;
+
 function WorktreesSegmentView({
   part,
   worktrees,
+  Badges,
   ...props
 }: ExperimentalThreadContextSegmentProps & {
   part: SegmentPart;
   worktrees: readonly Worktree[];
+  Badges: WorktreeBadges | undefined;
 }) {
   const { threadId } = props;
   const tallies = useWorktreeTallies(worktrees);
@@ -347,11 +352,14 @@ function WorktreesSegmentView({
               onClick={() => openDiff(worktree.id)}
             >
               <WorktreeIcon worktree={worktree} />
-              <span className="flex min-w-0 flex-1">
+              <span className="flex min-w-0 flex-1 items-center gap-2">
                 <WorktreeLabel
                   worktree={worktree}
                   showMachine={spansMachines([...changed, ...paused])}
                 />
+                {Badges === undefined ? null : (
+                  <Badges input={{ environmentId: worktree.id }} />
+                )}
               </span>
               <WorktreeState
                 worktree={worktree}
@@ -374,26 +382,38 @@ function WorktreesSegmentView({
 
 function WorktreesSegmentContent({
   part,
+  Badges,
   ...props
-}: ExperimentalThreadContextSegmentProps & { part: SegmentPart }) {
+}: ExperimentalThreadContextSegmentProps & {
+  part: SegmentPart;
+  Badges: WorktreeBadges | undefined;
+}) {
   const show = useShowGitChanges();
   return (
     <ThreadWorktrees
       threadId={props.threadId}
       enabled={show}
       render={(worktrees) => (
-        <WorktreesSegmentView {...props} part={part} worktrees={worktrees} />
+        <WorktreesSegmentView
+          {...props}
+          part={part}
+          worktrees={worktrees}
+          Badges={Badges}
+        />
       )}
     />
   );
 }
 
-export function changedFilesSegmentPart(part: SegmentPart) {
+export function changedFilesSegmentPart(
+  part: SegmentPart,
+  Badges?: WorktreeBadges,
+) {
   return function ChangedFilesSegmentPart(
     props: ExperimentalThreadContextSegmentProps,
   ) {
     return props.environment === null ? (
-      <WorktreesSegmentContent {...props} part={part} />
+      <WorktreesSegmentContent {...props} part={part} Badges={Badges} />
     ) : (
       <SegmentContent
         {...props}

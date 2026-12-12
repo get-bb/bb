@@ -3,6 +3,7 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { ComponentType } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EnvironmentPullRequest, PullRequest } from "./contract.js";
 import { pullRequestsReadContract } from "./read-contract.js";
@@ -10,12 +11,18 @@ import { pullRequestsReadContract } from "./read-contract.js";
 const app = await loadPluginApp(() => import("./app.js"));
 afterEach(cleanup);
 
-it("contributes one link to the Git Diff toolbar", () => {
+it("contributes a link to the Git Diff toolbar and a badge to Git's worktree list", () => {
   expect(app).toMatchObject({
     appSlots: [
       {
         kind: "contribution",
         target: "bb--git:diff-actions",
+        id: "pull-request",
+        component: expect.any(Function),
+      },
+      {
+        kind: "contribution",
+        target: "bb--git:worktree-badges",
         id: "pull-request",
         component: expect.any(Function),
       },
@@ -152,6 +159,57 @@ function renderRow(
     },
   );
 }
+
+describe("pull request badge in Git's worktree list", () => {
+  const { appSlots } = app as unknown as {
+    appSlots: readonly {
+      target?: string;
+      component: ComponentType<{ environmentId: string }>;
+    }[];
+  };
+  const Badge = appSlots.find(
+    (slot) => slot.target === "bb--git:worktree-badges",
+  )!.component;
+  function renderBadge(row: EnvironmentPullRequest) {
+    return renderSlot<
+      { environmentId: string },
+      typeof pullRequestsReadContract
+    >(
+      {
+        component: (props) => (
+          <TooltipProvider delayDuration={0}>
+            <Badge {...props} />
+          </TooltipProvider>
+        ),
+      },
+      { environmentId: "env_pr" },
+      {
+        experimental_rpcContract: pullRequestsReadContract,
+        rpc: { pullRequests: () => ({ env_pr: row }) },
+      },
+    );
+  }
+
+  it("draws the environment's pull request as the sidebar draws it", async () => {
+    const view = renderBadge({
+      outcome: "available",
+      pullRequest: pullRequest(),
+    });
+    const badge = await view.findByRole("img", {
+      name: "Pull request #6143, open, checks running",
+    });
+    expect(badge.textContent).toBe("#6143");
+    expect(view.inspection.rpcCalls).toMatchObject([
+      { method: "pullRequests", input: { keys: ["env_pr"] } },
+    ]);
+  });
+
+  it("draws nothing for an environment without one", async () => {
+    const view = renderBadge({ outcome: "absent" });
+    await waitFor(() => expect(view.inspection.rpcCalls).toHaveLength(1));
+    expect(view.container.textContent).toBe("");
+  });
+});
 
 describe("pull request row metadata", () => {
   it("reads the row's PR and draws its state and checks", async () => {

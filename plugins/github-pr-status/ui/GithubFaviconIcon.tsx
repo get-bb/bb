@@ -42,6 +42,7 @@ export function GithubFaviconIcon({
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
       data-icon="GithubFavicon"
+      data-github-status={status ?? undefined}
       data-icon-root=""
       className={cn("size-4 shrink-0", className)}
     >

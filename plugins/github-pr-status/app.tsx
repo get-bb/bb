@@ -18,8 +18,10 @@ import {
   usePullRequestSegmentVisible,
 } from "./ui/PullRequestContextSegment";
 import { PullRequestContextCardRow } from "./ui/PullRequestContextCardRow";
+import { PullRequestEnvironmentBadge } from "./ui/PullRequestEnvironmentBadge";
 import { PullRequestInfoRow } from "./ui/PullRequestInfoRow";
 import {
+  PullRequestSegmentDetails,
   PullRequestsContextCardSection,
   PullRequestsInfoSection,
 } from "./ui/PullRequestsSection";
@@ -32,6 +34,10 @@ const diffActions = defineSlot<{ environmentId: string }>(
   "bb--git:diff-actions",
 );
 
+const worktreeBadges = defineSlot<{ environmentId: string }>(
+  "bb--git:worktree-badges",
+);
+
 export default defineAppPlugin({
   inject: { slots },
   apply(ctx) {
@@ -39,6 +45,10 @@ export default defineAppPlugin({
     ctx.slots.register(diffActions, {
       id: "pull-request",
       component: DiffPullRequest,
+    });
+    ctx.slots.register(worktreeBadges, {
+      id: "pull-request",
+      component: PullRequestEnvironmentBadge,
     });
   },
 });
@@ -52,6 +62,7 @@ function registerPullRequests(ui: AppSlots) {
     banner: {
       summary: PullRequestSegmentSummary,
       action: PullRequestSegmentAction,
+      details: PullRequestSegmentDetails,
       useVisible: usePullRequestSegmentVisible,
     },
     card: { row: PullRequestContextCardRow },

@@ -2,65 +2,106 @@ import {
   experimental_DetailRow as DetailRow,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
+import { cn } from "@bb/shared-ui/lib/utils";
 import {
-  describePullRequestStatus,
-  getPullRequestNextStep,
-  getPullRequestStateDisplay,
-  isPullRequestAutoMergeOn,
-} from "./display";
-import { GithubFaviconIcon } from "./GithubFaviconIcon";
+  PullRequestRowMenu,
+  usePullRequestRowHandlers,
+  type PullRequestRowHandlers,
+} from "./PullRequestContextCardRow";
 import { useOpenUrlClick } from "./PullRequestContextSegment";
-import { PullRequestNextStepLabel } from "./PullRequestNextStepLabel";
-import { PullRequestStateIcon } from "./PullRequestStatusPill";
+import {
+  PullRequestLineLabel,
+  PullRequestLineStatus,
+  usePullRequestLineTitle,
+  type PullRequestLine,
+} from "./PullRequestListParts";
 import { useThreadPullRequests } from "./queries";
-import type { PullRequest } from "../contract";
 
-export function PullRequestSummary({
-  pullRequest,
+const MENU_REVEAL_CLASS =
+  "hover:[&_[data-pull-request-status]]:invisible has-[:focus-visible]:[&_[data-pull-request-status]]:invisible has-[[data-state=open]]:[&_[data-pull-request-status]]:invisible hover:[&_[data-pull-request-menu]]:opacity-100 has-[:focus-visible]:[&_[data-pull-request-menu]]:opacity-100 has-[[data-state=open]]:[&_[data-pull-request-menu]]:opacity-100";
+
+export function PullRequestInfoLine({
+  line,
+  handlers,
+  offersMerge = true,
+  showWorktree = true,
+  className,
 }: {
-  pullRequest: PullRequest;
+  line: PullRequestLine;
+  handlers: PullRequestRowHandlers;
+  offersMerge?: boolean;
+  showWorktree?: boolean;
+  className?: string;
 }) {
-  const handleClick = useOpenUrlClick(pullRequest.url);
-  const stateDisplay = getPullRequestStateDisplay(pullRequest);
-  const nextStep = getPullRequestNextStep(pullRequest);
+  const { pullRequest } = line.entry;
   return (
-    <span className="flex h-5 max-w-full min-w-0 items-center gap-2">
+    <div
+      className={cn(
+        "relative -mx-1 flex min-w-0 items-center gap-1.5 rounded px-1 text-xs transition-colors has-[:focus-visible]:bg-state-hover",
+        MENU_REVEAL_CLASS,
+        className,
+      )}
+    >
       <a
         href={pullRequest.url}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={handleClick}
-        aria-label={`Pull request ${pullRequest.number}: ${describePullRequestStatus(pullRequest)}`}
-        className="flex min-w-0 items-center gap-2 overflow-hidden text-xs text-foreground no-underline transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        onClick={useOpenUrlClick(pullRequest.url)}
+        title={usePullRequestLineTitle(line, showWorktree)}
+        className="flex min-w-0 flex-1 cursor-pointer items-center leading-5 text-foreground no-underline after:absolute after:inset-0 after:rounded after:content-[''] focus-visible:outline-none"
       >
-        <GithubFaviconIcon />
-        <span className="shrink-0 text-muted-foreground">
-          #{pullRequest.number}
-        </span>
-        <span className="inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-1.5 text-muted-foreground">
-          <PullRequestStateIcon
-            pullRequest={pullRequest}
-            className="size-3.5"
-          />
-          <span>{stateDisplay.label}</span>
-        </span>
-        {nextStep ? <PullRequestNextStepLabel nextStep={nextStep} /> : null}
+        <PullRequestLineLabel line={line} />
       </a>
-      {isPullRequestAutoMergeOn(pullRequest) &&
-      pullRequest.attention !== "queued" ? (
-        <span className="min-w-0 truncate text-xs text-muted-foreground">
-          Auto-merge on
-        </span>
-      ) : null}
-    </span>
+      <PullRequestLineStatus pullRequest={pullRequest} />
+      <span
+        data-pull-request-menu=""
+        className="absolute inset-y-0 right-0 z-10 flex items-center opacity-0 pointer-coarse:static pointer-coarse:opacity-100"
+      >
+        <PullRequestRowMenu
+          pullRequest={pullRequest}
+          handlers={handlers}
+          offersMerge={offersMerge}
+        />
+      </span>
+    </div>
   );
 }
 
-export function PullRequestRow({ pullRequest }: { pullRequest: PullRequest }) {
+export function PullRequestRow({
+  line,
+  handlers,
+  showWorktree,
+}: {
+  line: PullRequestLine;
+  handlers: PullRequestRowHandlers;
+  showWorktree?: boolean;
+}) {
   return (
     <DetailRow icon="GitPullRequestArrow" label="Pull request">
-      <PullRequestSummary pullRequest={pullRequest} />
+      <PullRequestInfoLine
+        line={line}
+        handlers={handlers}
+        showWorktree={showWorktree}
+        className="h-5"
+      />
     </DetailRow>
+  );
+}
+
+function ThreadPullRequestRow({
+  line,
+  showWorktree,
+}: {
+  line: PullRequestLine;
+  showWorktree: boolean;
+}) {
+  const { environmentId, pullRequest } = line.entry;
+  return (
+    <PullRequestRow
+      line={line}
+      handlers={usePullRequestRowHandlers(environmentId, pullRequest)}
+      showWorktree={showWorktree}
+    />
   );
 }
 
@@ -70,7 +111,11 @@ export function PullRequestInfoRow({
 }: ExperimentalThreadInfoProps) {
   const entries = useThreadPullRequests({ threadId, environment });
   if (entries.length > 1) return null;
-  return entries.map(({ environmentId, pullRequest }) => (
-    <PullRequestRow key={environmentId} pullRequest={pullRequest} />
+  return entries.map((entry) => (
+    <ThreadPullRequestRow
+      key={entry.environmentId}
+      line={{ entry, depth: 0, chainSize: 1, startsChain: false }}
+      showWorktree={environment === null}
+    />
   ));
 }

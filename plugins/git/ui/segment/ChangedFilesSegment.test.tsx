@@ -246,7 +246,12 @@ function segmentVisible() {
 }
 
 const Summary = changedFilesSegmentPart("summary");
-const Details = changedFilesSegmentPart("details");
+const Details = changedFilesSegmentPart("details", ({ input }) => (
+  <span
+    data-testid="worktree-badges"
+    data-environment-id={input.environmentId}
+  />
+));
 const Action = changedFilesSegmentPart("action");
 
 function Segment({ expanded }: { expanded: boolean }) {
@@ -443,6 +448,14 @@ describe("worktrees whose environments hold several git repositories", () => {
         (row) => row.textContent,
       ),
     ).toEqual(["bb/env-a5 files, +50 -9", "bb/env-multi4 files, +22 -3"]);
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) =>
+          row
+            .querySelector('[data-testid="worktree-badges"]')
+            ?.getAttribute("data-environment-id"),
+      ),
+    ).toEqual(["env-a", "env-multi"]);
   });
 
   it("counts a folder that two worktrees share once in the total, and in each worktree's own row", async () => {

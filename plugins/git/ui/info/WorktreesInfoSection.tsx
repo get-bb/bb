@@ -93,8 +93,8 @@ function WorktreeRow({
         title={worktreeTitle(worktree)}
         onClick={() => onToggle(worktree.id)}
         className={cn(
-          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
-          openable && "hover:bg-state-hover",
+          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:bg-state-hover focus-visible:outline-none max-md:pointer-coarse:h-7",
+          openable && "cursor-pointer",
         )}
       >
         <span className={INFO_LIST_LEADING_CLASS}>
@@ -207,14 +207,14 @@ function Section({
           {groupByMachine(worktrees).map((group) => (
             <li key={group.id} className="list-none">
               <MachineHeading group={group} />
-              <ul className="m-0 mt-1.5 ml-[5px] flex flex-col gap-1.5 border-l border-border p-0 pl-3">
+              <ul className="m-0 ml-[5px] flex flex-col border-l border-border p-0 pl-3">
                 {group.worktrees.map((worktree) => rowFor(worktree, true))}
               </ul>
             </li>
           ))}
         </ul>
       ) : (
-        <ul className="m-0 flex flex-col gap-1.5 p-0">
+        <ul className="m-0 flex flex-col p-0">
           {worktrees.map((worktree) => rowFor(worktree, false))}
         </ul>
       )}

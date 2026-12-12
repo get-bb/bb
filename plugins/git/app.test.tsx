@@ -13,7 +13,10 @@ const app = await loadPluginApp(() => import("./app.js"), {
 
 it("registers the Diff tab, Info rows and sections, the worktrees and changed files items, and the Commit header action", () => {
   expect(app).toMatchObject({
-    appSlots: [{ kind: "outlet", id: "diff-actions", mode: "list" }],
+    appSlots: [
+      { kind: "outlet", id: "diff-actions", mode: "list" },
+      { kind: "outlet", id: "worktree-badges", mode: "list" },
+    ],
   });
   expect(app.tabs).toMatchObject([
     {
