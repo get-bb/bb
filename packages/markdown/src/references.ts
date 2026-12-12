@@ -74,7 +74,8 @@ export interface MarkdownLinkClassification {
 }
 
 export function classifyMarkdownLink(href: string): MarkdownLinkClassification {
-  const file = parseWrittenLocalFilePath(href);
+  const file =
+    parseWrittenHomeFilePath(href) ?? parseWrittenLocalFilePath(href);
   return {
     applicationUrl:
       (file === null || file.machine === null) &&

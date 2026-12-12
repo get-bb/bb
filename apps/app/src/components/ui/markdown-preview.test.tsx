@@ -899,6 +899,68 @@ describe("MarkdownPreview", () => {
       });
     });
 
+    it("opens ~/ links from the home directory of the thread's machine or the named one", async () => {
+      const directory = vi
+        .spyOn(sdk.hosts, "directory")
+        .mockImplementation(async ({ hostId }) => ({
+          directory: hostId === "host_m5" ? "/home/m5" : "/home/me",
+          parent: "/home",
+          entries: [],
+          roots: ["/"],
+        }));
+      const { pathsExist, wrapper } = machineHostWrapper({});
+      for (const allowHtml of [false, true]) {
+        const { unmount } = render(
+          <MarkdownPreview
+            allowHtml={allowHtml}
+            content="[todo](~/notes/todo.md:3), [m5](M5:~/a.md), [m9](M9:~/a.md) and [dir](~/notes/)."
+            linkRouting={inlineCodeLinkRouting}
+          />,
+          { wrapper },
+        );
+        expect(
+          (await screen.findByRole("link", { name: "todo" })).getAttribute(
+            "href",
+          ),
+        ).toBe("file:///home/me/notes/todo.md#L3");
+        expect(
+          (await screen.findByRole("link", { name: "m5" })).getAttribute(
+            "href",
+          ),
+        ).toBe("M5:/home/m5/a.md");
+        expect(screen.queryByRole("link", { name: "m9" })).toBeNull();
+        fireEvent.click(screen.getByRole("link", { name: "m5" }));
+        expect(
+          inlineCodeLinkRouting.localFile.onOpenLink,
+        ).toHaveBeenLastCalledWith({
+          path: "/home/m5/a.md",
+          lineRange: null,
+          machine: "M5",
+          openTargetId: null,
+        });
+        unmount();
+      }
+      expect(
+        [...new Set(directory.mock.calls.map(([{ hostId }]) => hostId))].sort(),
+      ).toEqual([LOCAL_FILE_TEST_HOST_ID, "host_m5"]);
+      expect(pathsExist).not.toHaveBeenCalled();
+    });
+
+    it("keeps unprefixed ~/ links plain without a host for the thread", () => {
+      const directory = vi.spyOn(sdk.hosts, "directory");
+      const { wrapper } = machineHostWrapper({});
+      const { container } = render(
+        <MarkdownPreview
+          content="[todo](~/notes/todo.md)"
+          linkRouting={workspaceLinkRouting}
+        />,
+        { wrapper },
+      );
+      expect(screen.queryByRole("link")).toBeNull();
+      expect(container.textContent).toBe("todo");
+      expect(directory).not.toHaveBeenCalled();
+    });
+
     it("keeps machine paths plain where links stay inside a root", async () => {
       const { pathsExist, wrapper } = machineHostWrapper({
         host_m4: ["/workspace/a.md"],

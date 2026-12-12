@@ -425,7 +425,13 @@ describe("classifyMarkdownLink", () => {
         file: { path: "src/", lineRange: null, machine: null },
       },
     ],
-    ["~/a.ts", { applicationUrl: false, file: null }],
+    [
+      "~/a.ts",
+      {
+        applicationUrl: false,
+        file: { path: "~/a.ts", lineRange: null, machine: null },
+      },
+    ],
     ["/a.ts?x=1", { applicationUrl: false, file: null }],
   ])("classifies %s as a file and/or an application URL", (href, expected) => {
     expect(classifyMarkdownLink(href)).toEqual(expected);

@@ -78,8 +78,10 @@ import {
 } from "@bb/markdown";
 import {
   openMarkdownLinkTarget,
+  resolveMarkdownHomeFileTarget,
   resolveMarkdownLinkTarget,
   resolveMarkdownLocalFileTarget,
+  type MarkdownHomeFileTarget,
   type MarkdownLinkTarget,
   type ResolvedMarkdownLocalFileTarget,
 } from "./markdown-link-target.js";
@@ -517,6 +519,9 @@ function buildLocalAwareUrlTransform({
 }: BuildLocalAwareUrlTransformArgs): UrlTransform {
   return (value, key, node) => {
     if (key === "href" && localFileRouting !== undefined) {
+      if (resolveMarkdownHomeFileTarget(value) !== null) {
+        return value;
+      }
       const localFile = resolveMarkdownLocalFileTarget(
         value,
         localFileRouting.absoluteLinks,
@@ -642,6 +647,9 @@ function MarkdownAnchor(props: MarkdownAnchorProps) {
         localFileRouting: props.linkRouting?.localFile,
       })
     : null;
+  if (linkTarget?.kind === "home-file") {
+    return <MarkdownHomeAnchor {...props} home={linkTarget.home} />;
+  }
   const machine =
     linkTarget?.kind === "local-file" ? linkTarget.link.machine : null;
   return machine === null ? (
@@ -656,6 +664,62 @@ function MarkdownAnchor(props: MarkdownAnchorProps) {
       linkTarget={linkTarget}
       machine={machine}
       rewrittenHref={rewrittenHref}
+    />
+  );
+}
+
+function MarkdownHomeAnchor({
+  home,
+  ...props
+}: MarkdownAnchorProps & { home: MarkdownHomeFileTarget }) {
+  const hostId = props.linkRouting?.localFile?.hostId ?? null;
+  if (home.machine !== null) {
+    return (
+      <MarkdownMachineHomeAnchor
+        {...props}
+        home={home}
+        machine={home.machine}
+      />
+    );
+  }
+  return hostId === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownResolvedHomeAnchor {...props} home={home} hostId={hostId} />
+  );
+}
+
+function MarkdownMachineHomeAnchor({
+  machine,
+  ...props
+}: MarkdownAnchorProps & { home: MarkdownHomeFileTarget; machine: string }) {
+  const hostId = useMachineHostId(machine);
+  return hostId === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownResolvedHomeAnchor {...props} hostId={hostId} />
+  );
+}
+
+function MarkdownResolvedHomeAnchor({
+  home,
+  hostId,
+  ...props
+}: MarkdownAnchorProps & { home: MarkdownHomeFileTarget; hostId: string }) {
+  const homeDirectory = useHostHomeDirectory(hostId);
+  const path =
+    homeDirectory === null
+      ? null
+      : joinHostPath({
+          rootPath: homeDirectory,
+          relativePath: home.homeRelativePath,
+        });
+  return path === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownAnchor
+      {...props}
+      href={home.machine === null ? path : `${home.machine}:${path}`}
     />
   );
 }

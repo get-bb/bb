@@ -141,8 +141,45 @@ describe("machine-prefixed link targets", () => {
     expect(classifyMarkdownLink("slack://open").applicationUrl).toBe(true);
   });
 
-  it("only reads absolute paths after the machine in a link", () => {
-    for (const href of ["M4:~/a.md", "M4:/C:/repo/a.ts", "M4:/tmp/"]) {
+  it("reads ~/ link targets as home files, with or without a machine", () => {
+    expect(referenceForLink("~/notes/todo.md:3")).toEqual({
+      kind: "file",
+      path: "~/notes/todo.md",
+      lineRange: { startLineNumber: 3, endLineNumber: 3 },
+      machine: null,
+    });
+    expect(classifyMarkdownLink("M4:~/notes/todo.md")).toEqual({
+      applicationUrl: false,
+      file: { path: "~/notes/todo.md", lineRange: null, machine: "M4" },
+    });
+    expect(
+      fileReferences("[todo](~/notes/todo.md) [m](M5:~/a.md)").map(
+        ({ reference, syntax }) => [syntax, reference],
+      ),
+    ).toEqual([
+      [
+        "link",
+        {
+          kind: "file",
+          path: "~/notes/todo.md",
+          lineRange: null,
+          machine: null,
+        },
+      ],
+      [
+        "link",
+        { kind: "file", path: "~/a.md", lineRange: null, machine: "M5" },
+      ],
+    ]);
+  });
+
+  it("does not read other ~ link targets as home files", () => {
+    expect(classifyMarkdownLink("~/notes/").file).toBeNull();
+    expect(classifyMarkdownLink("~user/a.md").file).toBeNull();
+  });
+
+  it("only reads paths after the machine in a link", () => {
+    for (const href of ["M4:~user/a.md", "M4:/C:/repo/a.ts", "M4:/tmp/"]) {
       expect(classifyMarkdownLink(href).file).toBeNull();
       expect(referenceForLink(href)?.kind).not.toBe("file");
     }

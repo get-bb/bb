@@ -2,6 +2,7 @@ import {
   classifyMarkdownLink,
   parseLocalFileHref,
   resolveRelativeLocalFileHref,
+  splitMachinePrefix,
   type MarkdownAbsoluteLocalFileLinkRouting,
   type MarkdownLocalFileLink,
   type MarkdownRelativeLocalFileLinkRouting,
@@ -20,9 +21,15 @@ export interface ResolvedMarkdownLocalFileTarget {
   sourceKind: "absolute" | "relative";
 }
 
+export interface MarkdownHomeFileTarget {
+  homeRelativePath: string;
+  machine: string | null;
+}
+
 export type MarkdownLinkTarget =
   | { kind: "fragment"; id: string }
   | { kind: "app-route" }
+  | { kind: "home-file"; home: MarkdownHomeFileTarget }
   | { kind: "local-file"; link: MarkdownLocalFileLink }
   | { kind: "application-url"; href: string }
   | { kind: "url"; href: string };
@@ -43,6 +50,17 @@ interface OpenMarkdownLinkTargetArgs {
 
 const MARKDOWN_PREVIEW_ROOT_SELECTOR = "[data-markdown-preview]";
 const SANITIZED_ID_PREFIX = "user-content-";
+
+export function resolveMarkdownHomeFileTarget(
+  href: string,
+): MarkdownHomeFileTarget | null {
+  const file = classifyMarkdownLink(href).file;
+  if (file === null || !file.path.startsWith("~/")) {
+    return null;
+  }
+  const written = splitMachinePrefix(href)?.rest ?? href;
+  return { homeRelativePath: written.slice(2), machine: file.machine };
+}
 
 export function resolveMarkdownLocalFileTarget(
   value: string,
@@ -116,6 +134,11 @@ export function resolveMarkdownLinkTarget({
   ) {
     return { kind: "app-route" };
   }
+  const home =
+    localFileRouting === undefined ? null : resolveMarkdownHomeFileTarget(href);
+  if (home !== null) {
+    return { kind: "home-file", home };
+  }
   const link = classifyMarkdownLink(href);
   const localFile =
     link.file === null || localFileRouting === undefined
@@ -175,6 +198,7 @@ export function openMarkdownLinkTarget({
       )?.scrollIntoView({ block: "start" });
       return;
     case "app-route":
+    case "home-file":
       return;
     case "local-file":
       if (linkRouting?.localFile?.onOpenLink(target.link)) {
