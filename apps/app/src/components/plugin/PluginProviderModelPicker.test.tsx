@@ -328,7 +328,7 @@ describe("PluginProviderModelPicker", () => {
     );
   });
 
-  it("offers Persistent only on models that advertise it", async () => {
+  it("offers Persistent only on models that advertise it", () => {
     const { queryClient, wrapper } = createQueryClientTestHarness();
     const levels = ["low", "medium", "high", "xhigh", "max", "ultra"];
     const astra = model("gpt-6.3-astra", "OpenAI Astra", levels, true);
@@ -357,6 +357,7 @@ describe("PluginProviderModelPicker", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Provider, model and reasoning" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Reasoning High" }));
     const persistent = screen.getByRole("radio", { name: "Persistent" });
     expect(persistent.getAttribute("aria-description")).toBe(
       "Keep working on long-running tasks",
@@ -369,9 +370,8 @@ describe("PluginProviderModelPicker", () => {
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Sol" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("radio", { name: "Persistent" })).toBeNull(),
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Reasoning / }));
+    expect(screen.queryByRole("radio", { name: "Persistent" })).toBeNull();
     expect(screen.getByRole("radio", { name: "Ultra" })).toBeDefined();
   });
 
