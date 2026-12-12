@@ -19,6 +19,7 @@ import {
   worktreeTitle,
   type ChangeTally,
   type Worktree,
+  useThreadUsesWorktrees,
 } from "../worktrees.js";
 
 const ENVIRONMENT_ONLY = ["environment"] as const;
@@ -227,7 +228,8 @@ export function WorktreesInfoSection({
   projectId,
   environment,
 }: ExperimentalThreadInfoProps) {
-  if (environment !== null) return null;
+  const usesWorktrees = useThreadUsesWorktrees(threadId, environment);
+  if (!usesWorktrees) return null;
   return (
     <ThreadWorktrees
       threadId={threadId}

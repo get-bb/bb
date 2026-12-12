@@ -413,7 +413,18 @@ describe("pull request context segment", () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it("reads the pull request of the thread's environment alone, whatever worktrees the thread also made", () => {
+  it("reads the pull request of the thread's environment alone when it has no other worktree", () => {
+    sdk.rows = {
+      env_1: { outcome: "available", pullRequest: PULL_REQUEST },
+    };
+    const { container } = renderPart("summary");
+    expect(container.textContent).toContain("PR #128");
+    expect(new Set(sdk.readKeys.map((keys) => keys.join(",")))).toEqual(
+      new Set(["env_1"]),
+    );
+  });
+
+  it("reads the pull requests of its own environment and of the worktrees it made or attached", () => {
     sdk.workEnvironmentIds = ["env_a", "env_b"];
     sdk.rows = {
       env_1: { outcome: "available", pullRequest: PULL_REQUEST },
@@ -444,13 +455,10 @@ describe("pull request context segment", () => {
       </>,
     );
 
-    expect(container.textContent).toContain("PR #128");
-    expect(document.body.textContent).not.toContain("PRs");
-    expect(screen.getByRole("button", { name: "Merge" })).toBeTruthy();
-    expect(new Set(sdk.readKeys.map((keys) => keys.join(",")))).toEqual(
-      new Set(["env_1"]),
+    expect(container.textContent).toContain("PRs");
+    expect(document.body.textContent).toContain("#129");
+    expect(sdk.readKeys.flat()).toEqual(
+      expect.arrayContaining(["env_1", "env_a", "env_b"]),
     );
-    expect(screen.queryByRole("region", { name: "Pull requests" })).toBeNull();
-    expect(sdk.environmentReads).toEqual([]);
   });
 });
