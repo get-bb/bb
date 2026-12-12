@@ -209,6 +209,16 @@ File paths in messages:
   host's home directory. `:line`, `:start-end` and `#Lline` suffixes open that
   line. Paths in code blocks, inside URLs or containing spaces stay plain text.
 
+  A path without a prefix opens on the thread's machine; in a thread without
+  an environment, on the server's machine. To point at a file on a different
+  machine, write that machine's name and a colon before the path:
+  `M4:/path/to/REPORT.md`, `M4:~/notes/todo.md:12` or
+  `[report](M4:/path/to/REPORT.md)`. Use a name from `bb machine list` (case
+  does not matter) or the machine's ID. Chat opens the file on that machine;
+  bare and inline-code paths link only when the file exists there, and a
+  name that matches no machine stays plain text. A one-letter prefix such as
+  `C:` is a Windows drive, not a machine.
+
 Application links in messages:
 
   Use an explicit Markdown link such as `[Review note](reflect://note/Project%20X)`
