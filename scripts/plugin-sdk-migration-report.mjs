@@ -71,11 +71,39 @@ function inspectEntry(path, runtime) {
     )
       return node.name.text;
   }
-  const entry = resolveLocal(
+  let entry = resolveLocal(
     source.statements.find(
       (stmt) => ts.isExportAssignment(stmt) && !stmt.isExportEquals,
     )?.expression,
   );
+  if (
+    entry &&
+    ts.isCallExpression(entry) &&
+    ts.isIdentifier(entry.expression) &&
+    !symbol(entry.expression)
+  ) {
+    const name = entry.expression.text;
+    const factory = source.statements.find(
+      (stmt) => ts.isFunctionDeclaration(stmt) && stmt.name?.text === name,
+    );
+    const first = factory?.body?.statements[0];
+    if (
+      first &&
+      ts.isReturnStatement(first) &&
+      first.expression &&
+      ts.isCallExpression(first.expression) &&
+      ts.isIdentifier(first.expression.expression) &&
+      symbol(first.expression.expression) === helper &&
+      factory.parameters.every(
+        (p) =>
+          ts.isIdentifier(p.name) &&
+          !imports.has(p.name.text) &&
+          !constants.has(p.name.text),
+      )
+    ) {
+      entry = first.expression;
+    }
+  }
   if (
     !entry ||
     !ts.isCallExpression(entry) ||
@@ -208,7 +236,7 @@ if (process.argv.includes("--legacy")) {
         rows.filter((e) => e.kind === "context-preview.1").length +
         " / " +
         rows.length +
-        " direct Context entries",
+        " recognized Context entries",
     );
     for (const entry of rows.filter((e) => e.kind !== "legacy"))
       console.log(
