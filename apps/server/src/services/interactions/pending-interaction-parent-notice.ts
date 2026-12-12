@@ -70,7 +70,7 @@ function questionSelectionRule(
   }
   parts.push(
     question.allowFreeText
-      ? `Free text allowed (--text ${shellWord(question.id)}=<text>).`
+      ? `Free text allowed (\`--text ${shellWord(question.id)}=<text>\`).`
       : "Free text not allowed.",
   );
   if (!question.required) parts.push("Optional.");

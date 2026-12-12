@@ -25,25 +25,25 @@ variables:
 
 {{#if answerCommand}}
 Its turn is paused until this question is answered. A message sent to the thread will not reach it: bb holds the message and delivers it as a new turn only after the question is answered. If existing context answers the question, answer it yourself, selecting options by value, not label:
-{{answerCommand}}
-SDK: {{answerSdkCall}}
+`{{answerCommand}}`
+SDK: `{{answerSdkCall}}`
 Otherwise, ask the user for the missing decision; they can also answer it in bb.
 {{/if}}
 {{#if approveCommand}}
 Its turn is paused until this request is approved or denied. A message sent to the thread will not reach it: bb holds the message until the request is decided. Ask the user to decide; they can approve or deny it in bb. Decide it yourself only if the user has delegated this decision to you:
-{{approveCommand}}
-{{denyCommand}}
-SDK: {{approveSdkCall}}, or to deny: {{denySdkCall}}
+`{{approveCommand}}`
+`{{denyCommand}}`
+SDK: `{{approveSdkCall}}`, or to deny: `{{denySdkCall}}`
 {{/if}}
 {{#if requestRespondCommand}}
-Its turn is paused until this request is answered. A message sent to the thread will not reach it: bb holds the message until the request is answered. Read the request with {{showCommand}}. If existing context answers it, answer it with a JSON value in the shape the request defines:
-{{requestRespondCommand}}
-SDK: {{respondSdkCall}}
+Its turn is paused until this request is answered. A message sent to the thread will not reach it: bb holds the message until the request is answered. Read the request with `{{showCommand}}`. If existing context answers it, answer it with a JSON value in the shape the request defines:
+`{{requestRespondCommand}}`
+SDK: `{{respondSdkCall}}`
 Otherwise, ask the user for the missing decision; they can also answer it in bb.
 {{/if}}
 {{#if pluginRespondCommand}}
-The plugin is waiting for this form to be answered. Read it with {{showCommand}}. If existing context answers it, answer it with a JSON value in the shape the form defines:
-{{pluginRespondCommand}}
-SDK: {{respondSdkCall}}
+The plugin is waiting for this form to be answered. Read it with `{{showCommand}}`. If existing context answers it, answer it with a JSON value in the shape the form defines:
+`{{pluginRespondCommand}}`
+SDK: `{{respondSdkCall}}`
 Otherwise, ask the user for the missing decision; they can also answer it in bb.
 {{/if}}
