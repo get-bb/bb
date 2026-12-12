@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeBase64Bytes } from "@/lib/base64-bytes";
 import {
   encodeTerminalInputChunks,
+  fitTerminalPreservingScrollback,
   forceTerminalFontMeasurement,
   focusTerminalFromTouchRelease,
   forwardTerminalData,
@@ -254,6 +255,40 @@ describe("terminal output encoding", () => {
       "\u001b[1;1R",
     );
     expect(replayWriteState.suppressedWriteCount).toBe(0);
+    terminal.dispose();
+  });
+});
+
+describe("terminal resize", () => {
+  it("keeps the same log entry in view as preceding lines wrap and unwrap", async () => {
+    const terminal = new Terminal({ cols: 80, rows: 10 });
+    const lines = Array.from(
+      { length: 50 },
+      (_, i) =>
+        `Test ${i}: packages/dashboard/src/reports/permissions.test.tsx`,
+    );
+    await new Promise<void>((resolve) =>
+      terminal.write(lines.join("\r\n"), resolve),
+    );
+    const buffer = terminal.buffer.active;
+    const topLine = () =>
+      buffer.getLine(buffer.viewportY)?.translateToString(true);
+    const fit = (cols: number) =>
+      fitTerminalPreservingScrollback(terminal, {
+        fit: () => terminal.resize(cols, terminal.rows),
+      });
+
+    terminal.scrollToLine(30);
+    fit(45);
+    expect(topLine()).toMatch(/^Test 30:/);
+    terminal.scrollLines(1);
+    fit(80);
+    expect(topLine()).toBe(lines[30]);
+    expect(terminal.markers).toHaveLength(0);
+
+    terminal.scrollToBottom();
+    fit(45);
+    expect(buffer.viewportY).toBe(buffer.baseY);
     terminal.dispose();
   });
 });
