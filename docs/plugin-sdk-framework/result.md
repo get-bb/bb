@@ -1,5 +1,8 @@
 # Context reduction decision (SDK 0.6.312)
 
+Follow-up: the [Cordis-native trial](cordis-trial.md) tests the framework
+as the engine rather than adapting the existing entry builder.
+
 Keep the native runtime and adopt the smaller authoring vocabulary.
 [Inventory](inventory.md) compares responsibilities; [runtime](runtime.md)
 records both working adapters. Cordis supplied dependency lifetimes, not
