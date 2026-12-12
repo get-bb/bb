@@ -7,3 +7,27 @@ export interface SystemSettings {
   updateExperiments: Api["updateExperiments"];
   reload: Api["reloadConfig"];
 }
+
+export const platform = "@bb/platform";
+export interface Platform {
+  readonly updates: {
+    status: Api["appUpdate"];
+    apply: Api["applyAppUpdate"];
+    acknowledge: Api["acknowledgeAppUpdate"];
+    schedule: Api["experimental_scheduleAppUpdate"];
+    cancel: Api["experimental_cancelScheduledAppUpdate"];
+    setAuto: Api["experimental_setAppUpdateAuto"];
+  };
+  readonly cli: {
+    status: Api["experimental_cliCommand"];
+    install: Api["experimental_installCliCommand"];
+    remove: Api["experimental_removeCliCommand"];
+    skillsStatus: Api["cliSkillsStatus"];
+    installSkills: Api["installCliSkills"];
+  };
+  readonly mobile: {
+    downloads: Api["mobileAppDownloads"];
+    releases: Api["mobileAppReleases"];
+  };
+  quitStatus: Api["quitStatus"];
+}
