@@ -131,7 +131,12 @@ export async function stopGitBashProcessGroup(
       groupGone = true;
       break;
     }
-    await terminateWindowsProcessTrees(members);
+    if (attempt === 0 && !hasExited(child) && child.kill("SIGKILL")) {
+      await waitForExit(child);
+    }
+    await terminateWindowsProcessTrees(
+      hasExited(child) ? members.filter((pid) => pid !== child.pid) : members,
+    );
     await delay(STOP_RETRY_DELAY_MS);
   }
   if (child.pid !== undefined && !hasExited(child)) {
