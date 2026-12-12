@@ -1,63 +1,17 @@
 .home {
-  --rule: color-mix(in oklab, var(--ink) 12%, var(--bg));
   --grid: radial-gradient(
       circle,
       color-mix(in oklab, var(--ink) 25%, transparent) 0.75px,
       transparent 0.95px
     )
     center / 18px 18px;
-  max-width: 1180px;
+  max-width: var(--site-width);
 }
 
 .home main {
   overflow-x: clip;
   margin-inline: calc(-1 * var(--wrap-gutter));
   padding-inline: var(--wrap-gutter);
-}
-
-.home .bb-mark {
-  background: var(--heading);
-  mask: url("/brand/bb-logo-flat-black.svg") center / contain no-repeat;
-}
-
-.home .nav::after {
-  opacity: 1;
-  animation: none;
-  background: var(--rule);
-}
-.home .nav-actions {
-  gap: 18px;
-}
-.home .nav-links {
-  font-size: 14px;
-  font-weight: 460;
-}
-.home .btn {
-  border-radius: 9px;
-}
-.home .btn-primary {
-  background: var(--heading);
-  color: var(--bg);
-}
-.home .btn-primary:hover {
-  background: var(--ink);
-}
-.home .nav-download {
-  padding: 6px 16px;
-}
-
-@media (min-width: 860px) {
-  .home .nav-centered {
-    grid-template-columns: auto 1fr auto;
-    gap: 30px;
-  }
-  .home .nav-links {
-    justify-self: stretch;
-    gap: 30px;
-  }
-  .home .nav-links > a.nav-sign-in {
-    margin-left: auto;
-  }
 }
 
 .home-intro {
@@ -409,9 +363,6 @@
   .home .install-actions {
     gap: 8px;
   }
-  .home .nav-actions {
-    gap: 8px;
-  }
   .intro-copy > p {
     max-width: 22em;
   }
@@ -501,73 +452,11 @@
   }
 }
 @media (max-width: 430px) {
-  .home .logo-mark {
-    width: 27px;
-  }
   .home-intro {
     padding-top: 32px;
   }
   .intro-copy > p {
     font-size: 16px;
-  }
-}
-
-.home-menu {
-  display: none;
-}
-@media (max-width: 720px) {
-  .home .nav.nav-centered {
-    display: flex;
-    column-gap: 16px;
-    padding-block: 14px;
-  }
-  .home .nav-links {
-    display: flex;
-    order: 3;
-    font-size: 14px;
-  }
-  .home .nav-links > :not(.home-menu) {
-    display: none;
-  }
-  .home-menu {
-    display: block;
-  }
-  .home-menu .nav-menu {
-    position: static;
-  }
-  .home-menu summary {
-    min-height: 40px;
-  }
-  .home-menu .nav-menu-panel {
-    top: 94%;
-    left: auto;
-    right: var(--wrap-gutter);
-    max-width: calc(100% - var(--wrap-gutter) * 2);
-  }
-  .home-menu hr {
-    border: 0;
-    border-top: 1px solid var(--rule);
-    margin: 5px 10px;
-  }
-  .home .nav-actions {
-    display: flex;
-    margin-left: auto;
-    gap: 16px;
-  }
-  .home .nav-download {
-    display: inline-flex;
-    padding: 6px 10px;
-  }
-  .home .nav-star-count {
-    display: inline;
-  }
-}
-@media (max-width: 370px) {
-  .home .nav-actions .nav-github-stars {
-    display: none;
-  }
-  .home {
-    --wrap-gutter: 20px;
   }
 }
 

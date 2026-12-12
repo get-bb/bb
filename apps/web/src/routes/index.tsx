@@ -111,7 +111,7 @@ function LandingPage() {
 
   return (
     <div className="wrap home">
-      <SiteNav path="/" />
+      <SiteNav />
       <main>
         <header className="home-intro">
           <div className="intro-copy">

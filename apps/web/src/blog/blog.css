@@ -1,11 +1,6 @@
 /* bb blog — loads alongside landing.css and reuses its tokens. One column:
    date, title, then the body. */
 
-.nav-links .nav-current,
-.nav-links a.nav-current {
-  color: var(--ink);
-}
-
 .page-head {
   max-width: 680px;
   margin-inline: auto;
