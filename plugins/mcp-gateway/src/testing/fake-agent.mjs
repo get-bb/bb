@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -11,6 +12,9 @@ import {
   ResultSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+
+const workspaceControlFile = resolve("mcp-control");
+process.chdir(parse(workspaceControlFile).root);
 
 const capabilities = z
   .record(z.string(), z.unknown())
@@ -118,7 +122,7 @@ async function connect(config) {
   await listening.promise;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  writeFileSync("mcp-control", String(server.address().port));
+  writeFileSync(workspaceControlFile, String(server.address().port));
 }
 
 for await (const line of createInterface({ input: process.stdin })) {
