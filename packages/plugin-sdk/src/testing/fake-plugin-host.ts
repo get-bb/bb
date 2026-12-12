@@ -1784,7 +1784,10 @@ function createFakePluginHostInternal(
 
   const hostLifetime = new AbortController();
   Object.defineProperty(bb, testProducts, {
-    value: createProducts(() => sdk).bind(hostLifetime.signal),
+    value: createProducts(
+      () => sdk.threads,
+      threadEventHandlers["experimental_thread.events"],
+    ).bind(hostLifetime.signal),
   });
 
   async function disposeHost(cleanupStorage: boolean): Promise<void> {

@@ -5,6 +5,7 @@ import {
   background,
   cli,
   settings,
+  threads,
   legacy,
   type Context,
 } from "@get-bb/plugin-sdk/next";
@@ -123,7 +124,7 @@ function formatSent(channels: readonly DeliveryChannel[]): string {
   return `Sent to ${channels.join(", ")}`;
 }
 
-export const inject = { background, cli, settings, legacy } as const;
+export const inject = { background, cli, settings, threads, legacy } as const;
 
 export function createPushNotificationsApply(
   options: PushNotificationsPluginOptions = {},
@@ -199,7 +200,7 @@ export function createPushNotificationsApply(
       },
     });
     const preferences = createNotificationPreferences({
-      bb,
+      threads: ctx.threads,
       getDefaults: async () => {
         const { defaultLevel, childLevel } = await settings.get();
         return {
@@ -217,6 +218,7 @@ export function createPushNotificationsApply(
     });
     const sender = createPushSender({
       bb,
+      threads: ctx.threads,
       subscriptions,
       getDeliverySettings: () => settings.get(),
       presence,

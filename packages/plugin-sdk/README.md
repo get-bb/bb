@@ -83,6 +83,12 @@ Pass a queued row straight to `queue.send(row, mode?)` or `queue.cancel(row)`.
 See [threads and queued messages](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#threads-and-queued-messages).
 Provider Retry uses these operations without injecting `legacy`.
 
+SDK 0.6.276 adds synchronous `ctx.threads.byId(id)` handles. Use
+`await thread.get()` for current state, `await thread.send("Continue")`
+for commands, and `thread.events.follow({ afterSeq, signal })` for ordered
+event history. `spawn` and `fork` return handles with an `initial` snapshot.
+See [thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#thread-handles).
+
 `bb plugin new hello` still creates a stable plugin. To try the preview,
 add `--next` or migrate one entry at a time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
 declared floors with `bb plugin doctor` and inspect required services after

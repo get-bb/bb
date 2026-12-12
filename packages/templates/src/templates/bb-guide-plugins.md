@@ -453,8 +453,15 @@ SDK 0.6.275 adds the server token threads. In handlers or workers, call
 ctx.threads.retry(threadId, { turnRequestId, sendAt, reason }) to retry
 a failed turn. Pass a row from ctx.threads.queue.list({ threadId }) to
 ctx.threads.queue.send(row) or ctx.threads.queue.cancel(row). A send or
-retry can still return delivery: "queued". Other SDK methods still need
-an explicit legacy dependency.
+retry can still return delivery: "queued".
+
+SDK 0.6.276 adds thread handles. const thread = ctx.threads.byId(id)
+does no I/O. Use await thread.get(), await thread.send("Continue"),
+await thread.wait({ status: "idle", signal }), then await thread.output().
+ctx.threads.spawn(options) and thread.fork(options) return handles with
+an initial snapshot. Iterate thread.events.follow({ afterSeq, signal })
+for ordered events. Use thread.queue for one thread, ctx.threads.queue
+for workspace actions. Calls use the plugin's identity and lifetime.
 
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use

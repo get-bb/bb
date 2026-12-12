@@ -3,6 +3,7 @@ import {
   legacy,
   logger,
   storage,
+  threads,
   definePlugin,
 } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
@@ -20,7 +21,7 @@ import { createAutomationService } from "./service.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
-  inject: { background, legacy, logger, storage },
+  inject: { background, legacy, logger, storage, threads },
   async apply(ctx) {
     const bb = ctx.legacy;
     const db = ctx.storage.database();
@@ -32,6 +33,7 @@ export default definePlugin({
 
     const service = createAutomationService({
       bb,
+      threads: ctx.threads,
       db,
       pluginDataDir,
       scriptRuns,
@@ -60,6 +62,7 @@ export default definePlugin({
           }
           serverHostId ??= (await bb.sdk.system.config()).primaryHostId;
           await sweepDueAutomations(bb, db, {
+            threads: ctx.threads,
             getRetryDecisions: () => ctx.get("provider-retry:decisions"),
             pluginDataDir,
             serverHostId,

@@ -378,14 +378,67 @@ function withPluginThreadAttribution<
   return { ...args, ...attribution };
 }
 
-function wrapSdkForPlugin(
+function threadOperations(
   sdk: BbSdk,
   pluginId: string,
   threadEventGate: ThreadEventGate,
-  { threads }: ReturnType<typeof createProducts>["stable"],
+): PluginBbSdk["threads"] {
+  return {
+    ...sdk.threads,
+    async getPluginMetadata(
+      args: Omit<ThreadPluginMetadataArgs, "pluginId"> & {
+        pluginId?: string;
+      },
+    ) {
+      return sdk.threads.getPluginMetadata({
+        ...args,
+        pluginId: args.pluginId ?? pluginId,
+      });
+    },
+    async experimental_listPluginMetadata(
+      args: Omit<PluginThreadMetadataListArgs, "pluginId"> & {
+        pluginId?: string;
+      },
+    ) {
+      return sdk.threads.experimental_listPluginMetadata({
+        ...args,
+        pluginId: args.pluginId ?? pluginId,
+      });
+    },
+    async updatePluginMetadata(
+      args: Omit<ThreadPluginMetadataUpdateArgs, "pluginId"> & {
+        pluginId?: string;
+      },
+    ) {
+      return sdk.threads.updatePluginMetadata({
+        ...args,
+        pluginId: args.pluginId ?? pluginId,
+      });
+    },
+    fork(args: ThreadForkArgs) {
+      return threadEventGate.track(() =>
+        sdk.threads.fork(withPluginThreadAttribution(args, pluginId)),
+      );
+    },
+    spawn(args: ThreadSpawnArgs) {
+      return threadEventGate.track(() =>
+        sdk.threads.spawn(withPluginThreadAttribution(args, pluginId)),
+      );
+    },
+    send(args) {
+      return sdk.threads.send({ ...args, originPluginId: pluginId });
+    },
+  };
+}
+
+function wrapSdkForPlugin(
+  sdk: BbSdk,
+  pluginId: string,
+  threads: PluginBbSdk["threads"],
 ): PluginBbSdk {
   return {
     ...sdk,
+    threads,
     environments: {
       ...sdk.environments,
       ...createRetiredEnvironmentMembers(sdk.plugins.callRpc),
@@ -393,57 +446,6 @@ function wrapSdkForPlugin(
         return sdk.environments.experimental_create(
           args.hold === "user" ? args : { ...args, pluginId },
         );
-      },
-    },
-    threads: {
-      ...sdk.threads,
-      ...threads,
-      queuedMessages: {
-        ...sdk.threads.queuedMessages,
-        ...threads.queuedMessages,
-      },
-      async getPluginMetadata(
-        args: Omit<ThreadPluginMetadataArgs, "pluginId"> & {
-          pluginId?: string;
-        },
-      ) {
-        return sdk.threads.getPluginMetadata({
-          ...args,
-          pluginId: args.pluginId ?? pluginId,
-        });
-      },
-      async experimental_listPluginMetadata(
-        args: Omit<PluginThreadMetadataListArgs, "pluginId"> & {
-          pluginId?: string;
-        },
-      ) {
-        return sdk.threads.experimental_listPluginMetadata({
-          ...args,
-          pluginId: args.pluginId ?? pluginId,
-        });
-      },
-      async updatePluginMetadata(
-        args: Omit<ThreadPluginMetadataUpdateArgs, "pluginId"> & {
-          pluginId?: string;
-        },
-      ) {
-        return sdk.threads.updatePluginMetadata({
-          ...args,
-          pluginId: args.pluginId ?? pluginId,
-        });
-      },
-      fork(args: ThreadForkArgs) {
-        return threadEventGate.track(() =>
-          sdk.threads.fork(withPluginThreadAttribution(args, pluginId)),
-        );
-      },
-      spawn(args: ThreadSpawnArgs) {
-        return threadEventGate.track(() =>
-          sdk.threads.spawn(withPluginThreadAttribution(args, pluginId)),
-        );
-      },
-      send(args) {
-        return sdk.threads.send({ ...args, originPluginId: pluginId });
       },
     },
   };
@@ -661,7 +663,11 @@ export function createPluginApi(options: {
       token: rpcCaller.token,
     }));
   }
-  const products = createProducts(callerSdk);
+  let operations: PluginBbSdk["threads"] | undefined;
+  function callerThreads() {
+    const sdk = callerSdk();
+    return (operations ??= threadOperations(sdk, pluginId, threadEventGate));
+  }
   let pendingNeedsConfiguration: string | null = null;
   const pendingRegistrationProblems: string[] = [];
   const pendingSharedPorts = new Map<string, readonly number[]>();
@@ -1506,12 +1512,7 @@ export function createPluginApi(options: {
     experimental_aiServices,
     get sdk(): PluginBbSdk {
       const sdk = callerSdk();
-      wrappedSdk ??= wrapSdkForPlugin(
-        sdk,
-        pluginId,
-        threadEventGate,
-        products.stable,
-      );
+      wrappedSdk ??= wrapSdkForPlugin(sdk, pluginId, callerThreads());
       return wrappedSdk;
     },
     onDispose(hook) {
@@ -1529,7 +1530,10 @@ export function createPluginApi(options: {
 
   return {
     api,
-    products: products.bind,
+    products: createProducts(
+      callerThreads,
+      threadEventHandlers["experimental_thread.events"],
+    ).bind,
     disposeHooks,
     installHandlers,
     settings: settingsRecord,

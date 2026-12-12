@@ -36,6 +36,17 @@ cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
 This does not promise compatibility across preview revisions.
 
+## Thread resources (@get-bb/plugin-sdk/next, SDK 0.6.276)
+
+`Threads.byId` binds a synchronous `Thread`; `spawn` and `fork` return a
+`CreatedThread` with its initial snapshot. Review `ThreadInput`, `SendOptions`,
+queue edit/version checks, interaction IDs, metadata ownership and creation
+attribution. List, search, count, batch relationships and metadata stay on the
+collection. Actions, messages, timeline, storage, environments, provider tasks
+and durable events belong to a handle. Check cancellation and cursor ordering
+for `events.follow` across replacement and interruption. No new transport.
+See backend-context.md → Thread handles and Plugin Guide → Server Context preview.
+
 ## Threads and queued messages (@get-bb/plugin-sdk/next, SDK 0.6.275)
 
 The server token `threads` injects `Threads.retry` (`RetryOptions`) and
