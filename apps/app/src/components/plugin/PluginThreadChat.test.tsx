@@ -165,6 +165,7 @@ describe("PluginThreadChat", () => {
           <ThreadTimelineNavigationProvider
             environmentId={null}
             hostId={null}
+            resolveLocalFileReference={() => null}
             onOpenLocalFileLink={onOpenLocalFileLink}
             resolveMentionLink={resolveMentionLink}
             workspaceRootPath="/workspace"

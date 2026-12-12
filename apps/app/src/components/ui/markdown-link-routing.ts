@@ -1,5 +1,6 @@
 import { createContext, type ReactNode } from "react";
 import type { WorkspaceOpenTarget } from "@bb/host-daemon-contract";
+import type { IconName } from "@bb/shared-ui/icon";
 import type { MarkdownPreviewLinkHandler } from "./markdown-link.js";
 import type {
   MarkdownAbsoluteLocalFileLinkRouting,
@@ -41,6 +42,25 @@ type MarkdownLocalFileContextMenuItemsProvider = (
 
 export const MarkdownLocalFileContextMenuContext =
   createContext<MarkdownLocalFileContextMenuItemsProvider | null>(null);
+
+export interface MarkdownLinkActionItem {
+  key: string;
+  label: string;
+  icon: IconName | null;
+  disabled: boolean;
+  run: () => void;
+}
+
+export type MarkdownLinkActionGroups =
+  readonly (readonly MarkdownLinkActionItem[])[];
+
+export type MarkdownLinkActionLink =
+  | { kind: "url"; url: string }
+  | { kind: "file"; link: MarkdownPreviewLocalFileLink };
+
+export const MarkdownLinkActionsContext = createContext<
+  ((link: MarkdownLinkActionLink) => MarkdownLinkActionGroups) | null
+>(null);
 
 export const MarkdownLocalFileOpenTargetsContext = createContext<
   readonly WorkspaceOpenTarget[]

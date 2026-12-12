@@ -1,6 +1,10 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
-import type { ThreadTimelineLocalFileLinkHandler } from "./types.js";
+import type {
+  ThreadTimelineLocalFileLink,
+  ThreadTimelineLocalFileLinkHandler,
+} from "./types.js";
+import type { ThreadFileReference } from "@/lib/thread-local-file-links";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing";
 import { buildThreadHostFileContentUrl } from "@/lib/file-content-urls";
 
@@ -8,6 +12,9 @@ interface ThreadTimelineNavigation {
   environmentId: string | null;
   hostId: string | null;
   onOpenLocalFileLink: ThreadTimelineLocalFileLinkHandler;
+  resolveLocalFileReference: (
+    link: ThreadTimelineLocalFileLink,
+  ) => ThreadFileReference | null;
   resolveMentionLink: PromptMentionLinkResolver;
   threadId?: string;
   workspaceRootPath: string | undefined;
@@ -21,6 +28,7 @@ export function ThreadTimelineNavigationProvider({
   environmentId,
   hostId,
   onOpenLocalFileLink,
+  resolveLocalFileReference,
   resolveMentionLink,
   threadId,
   workspaceRootPath,
@@ -30,6 +38,7 @@ export function ThreadTimelineNavigationProvider({
       environmentId,
       hostId,
       onOpenLocalFileLink,
+      resolveLocalFileReference,
       resolveMentionLink,
       threadId,
       workspaceRootPath,
@@ -38,6 +47,7 @@ export function ThreadTimelineNavigationProvider({
       environmentId,
       hostId,
       onOpenLocalFileLink,
+      resolveLocalFileReference,
       resolveMentionLink,
       threadId,
       workspaceRootPath,

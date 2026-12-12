@@ -8,6 +8,7 @@ import {
   Children,
   cloneElement,
   createContext,
+  Fragment,
   isValidElement,
   memo,
   useContext,
@@ -85,6 +86,9 @@ import {
   type ResolvedMarkdownLocalFileTarget,
 } from "./markdown-link-target.js";
 import {
+  MarkdownLinkActionsContext,
+  type MarkdownLinkActionGroups,
+  type MarkdownLinkActionLink,
   MarkdownLocalFileContextMenuContext,
   MarkdownLocalFileOpenTargetsContext,
   type MarkdownLinkRouting,
@@ -708,6 +712,7 @@ function MarkdownAnchor({
     linkTarget?.kind === "local-file" ? linkTarget.link : null;
   const anchorHref = buildLocalFileAnchorHref(localFileLink, rewrittenHref);
   const getContextMenuItems = useContext(MarkdownLocalFileContextMenuContext);
+  const resolveLinkActions = useContext(MarkdownLinkActionsContext);
   const openTargets = useContext(MarkdownLocalFileOpenTargetsContext);
   if (
     !anchorHref ||
@@ -768,17 +773,62 @@ function MarkdownAnchor({
         : children}
     </RouteAnchor>
   );
-  if (contextMenuItems === null || contextMenuItems.length === 0) {
+  const linkActionTarget: MarkdownLinkActionLink | null =
+    linkTarget.kind === "url"
+      ? { kind: "url", url: linkTarget.href }
+      : localFileLink === null
+        ? null
+        : { kind: "file", link: localFileLink };
+  const hasFileItems = contextMenuItems !== null && contextMenuItems.length > 0;
+  if (
+    !hasFileItems &&
+    (resolveLinkActions === null || linkActionTarget === null)
+  ) {
     return anchor;
   }
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{anchor}</ContextMenuTrigger>
       <ContextMenuContent className="min-w-44">
-        {contextMenuItems.map(renderMarkdownLocalFileContextMenuItem)}
+        {hasFileItems
+          ? contextMenuItems.map(renderMarkdownLocalFileContextMenuItem)
+          : null}
+        {resolveLinkActions === null || linkActionTarget === null ? null : (
+          <MarkdownLinkActionMenuItems
+            resolve={resolveLinkActions}
+            separatorBefore={hasFileItems}
+            target={linkActionTarget}
+          />
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );
+}
+
+function MarkdownLinkActionMenuItems({
+  resolve,
+  separatorBefore,
+  target,
+}: {
+  resolve: (link: MarkdownLinkActionLink) => MarkdownLinkActionGroups;
+  separatorBefore: boolean;
+  target: MarkdownLinkActionLink;
+}) {
+  return resolve(target).map((group, index) => (
+    <Fragment key={group[0]?.key ?? index}>
+      {index > 0 || separatorBefore ? <ContextMenuSeparator /> : null}
+      {group.map((item) => (
+        <ContextMenuItem
+          key={item.key}
+          disabled={item.disabled}
+          onSelect={item.run}
+        >
+          {item.icon === null ? null : <Icon name={item.icon} aria-hidden />}
+          {item.label}
+        </ContextMenuItem>
+      ))}
+    </Fragment>
+  ));
 }
 
 function renderMarkdownLocalFileContextMenuItem(

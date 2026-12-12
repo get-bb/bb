@@ -1,13 +1,15 @@
 import {
-  useLayoutEffect,
   createContext,
   useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
   type ReactNode,
 } from "react";
 import type { ExperimentalPluginActionContext } from "@get-bb/plugin-sdk";
 import {
-  useAppNavigationHost,
   getFocusedAppNavigationSurface,
+  useAppNavigationHost,
   type ResolvedAppNavigationHostCapabilities,
 } from "@/lib/app-navigation-host";
 import { getActiveComposerHandle } from "@/lib/active-composer";
@@ -100,6 +102,31 @@ export function PluginActionContextProvider({
 
 export function useBindPluginActionContext(): BindPluginActionContext {
   return useContext(PluginActionContextBinderContext);
+}
+
+export function useSurfacePluginActionContext(): (
+  pluginId: string,
+) => ExperimentalPluginActionContext {
+  const navigationHost = useAppNavigationHost();
+  const latestNavigationHost = useRef(navigationHost);
+  useLayoutEffect(() => {
+    latestNavigationHost.current = navigationHost;
+  });
+  const bindPluginActionContext = useBindPluginActionContext();
+  const [actionContext] = useState(() => {
+    const bound = new Map<string, ExperimentalPluginActionContext>();
+    return (pluginId: string) => {
+      const existing = bound.get(pluginId);
+      if (existing !== undefined) return existing;
+      const context = bindPluginActionContext(
+        pluginId,
+        () => latestNavigationHost.current,
+      );
+      bound.set(pluginId, context);
+      return context;
+    };
+  });
+  return actionContext;
 }
 
 export function bindFocusedSurfaceActionContext(

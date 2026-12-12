@@ -23,6 +23,7 @@ import {
 } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useThreadFileLinkOpener } from "@/hooks/useLocalFileLinkOpener";
+import { ReferenceActionsProvider } from "@/lib/reference-actions";
 import { PluginContext } from "@/components/plugin/plugin-context";
 import { PluginComposerHostScopeProvider } from "@/components/plugin/plugin-composer-host";
 import { ThreadProviderContext } from "@/components/thread/thread-provider-context";
@@ -195,12 +196,15 @@ function PluginThreadChatBody({
     thread !== undefined &&
     thread.environmentId === timelineNavigation?.environmentId;
   const navigation = useAppNavigationHost();
-  const onOpenLocalFileLink = useThreadFileLinkOpener({
+  const {
+    openLink: onOpenLocalFileLink,
+    resolveFileReference: resolveLocalFileReference,
+  } = useThreadFileLinkOpener({
     environment,
     isHostless: thread?.environmentId === null,
     openFilePreview: navigation.openFilePreview,
     threadId: thread?.id,
-  }).openLink;
+  });
   const handleTimelineTitleAction = useThreadTimelineTitleActions({
     threadId,
     projectId: thread?.projectId ?? "",
@@ -324,53 +328,58 @@ function PluginThreadChatBody({
   return (
     <ThreadProviderContext.Provider value={threadProviderContextValue}>
       <PluginComposerHostScopeProvider>
-        <ThreadTimelineNavigationProvider
-          environmentId={thread.environmentId}
-          hostId={environment?.hostId ?? null}
-          onOpenLocalFileLink={onOpenLocalFileLink}
-          resolveMentionLink={resolveMentionLink}
-          threadId={thread.id}
-          workspaceRootPath={workspaceRootPath}
-        >
-          <ThreadScreen
-            composer={
-              hasComposer
-                ? {
-                    environmentCheckout,
-                    environmentChrome,
-                    focusRequest: focusRequest ?? null,
-                    contextEnvironmentId: null,
-                    onCreateNewThreadInEnvironment:
-                      environmentAccess.reusesEnvironment
-                        ? createThreadInEnvironment
-                        : null,
-                    onOpenThreadInfo: null,
-                    permissionPolicy:
-                      permissionPolicy === "editable" ? "editable" : "snapshot",
-                  }
-                : null
-            }
-            environment={environment}
-            presentation={presentation}
-            projectId={thread.projectId}
+        <ReferenceActionsProvider threadId={thread.id}>
+          <ThreadTimelineNavigationProvider
+            environmentId={thread.environmentId}
+            hostId={environment?.hostId ?? null}
+            onOpenLocalFileLink={onOpenLocalFileLink}
+            resolveLocalFileReference={resolveLocalFileReference}
             resolveMentionLink={resolveMentionLink}
-            thread={thread}
-            timelineEnabled
-            timelineHost={{
-              instanceMessageActions,
-              environmentHostName:
-                environmentHost !== null &&
-                isHostAmbiguous(hasMultipleMachines, environmentHost.type)
-                  ? environmentHost.name
-                  : null,
-              leadingContent: leadingContent ?? null,
-              messageActionSurface: "embedded-chat",
-              onTitleAction: handleTimelineTitleAction,
-              unreadDividerAutoScroll: unreadDividerState.autoScroll,
-              unreadDividerPlacement: unreadDividerState.placement,
-            }}
-          />
-        </ThreadTimelineNavigationProvider>
+            threadId={thread.id}
+            workspaceRootPath={workspaceRootPath}
+          >
+            <ThreadScreen
+              composer={
+                hasComposer
+                  ? {
+                      environmentCheckout,
+                      environmentChrome,
+                      focusRequest: focusRequest ?? null,
+                      contextEnvironmentId: null,
+                      onCreateNewThreadInEnvironment:
+                        environmentAccess.reusesEnvironment
+                          ? createThreadInEnvironment
+                          : null,
+                      onOpenThreadInfo: null,
+                      permissionPolicy:
+                        permissionPolicy === "editable"
+                          ? "editable"
+                          : "snapshot",
+                    }
+                  : null
+              }
+              environment={environment}
+              presentation={presentation}
+              projectId={thread.projectId}
+              resolveMentionLink={resolveMentionLink}
+              thread={thread}
+              timelineEnabled
+              timelineHost={{
+                instanceMessageActions,
+                environmentHostName:
+                  environmentHost !== null &&
+                  isHostAmbiguous(hasMultipleMachines, environmentHost.type)
+                    ? environmentHost.name
+                    : null,
+                leadingContent: leadingContent ?? null,
+                messageActionSurface: "embedded-chat",
+                onTitleAction: handleTimelineTitleAction,
+                unreadDividerAutoScroll: unreadDividerState.autoScroll,
+                unreadDividerPlacement: unreadDividerState.placement,
+              }}
+            />
+          </ThreadTimelineNavigationProvider>
+        </ReferenceActionsProvider>
       </PluginComposerHostScopeProvider>
     </ThreadProviderContext.Provider>
   );
