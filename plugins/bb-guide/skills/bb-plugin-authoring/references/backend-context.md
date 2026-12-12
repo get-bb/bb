@@ -2,22 +2,22 @@
 
 ## Server Context preview
 
-Keep the existing factory, or opt just `bb.server` into the preview. Install
-`@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
-`>=0.6.276` for all examples below. The build bundles the /next helper.
-App and host entries do not change. This is a server-local API, not an RPC
-transport or an install dependency.
+Keep the existing factory or opt in just `bb.server`. Install `@get-bb/plugin-sdk`
+and set `engines.bbPluginSdk` to `>=0.6.304` for all tokens below. The build bundles
+the helper; this is a server-local API, not an RPC transport or install dependency.
 
-**SDK 0.6.272 changes the preview source API.** Declare core dependencies
-per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
-property on the context. Undeclared services are absent, not just hidden
-from TypeScript. Already-built entries retain their bundled helpers.
+**SDK 0.6.272 changes the preview source API.** Declare dependencies per entry.
+Aliases name context properties; undeclared services are absent at runtime.
+Already-built entries retain their bundled helpers. Most tokens come from
+`@get-bb/plugin-sdk/next`. Import `systemSettings`, `platform`, `aiServices` and
+`machineEnvironment` from `/next/system` (server only). Import `mentions`,
+`interactions`, `sidebar`, `dialogs`, `navigate` and `composer` from `/next/app`.
 
-| Entry  | Available tokens                                                                                                                                                                                                                             |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `platform`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
-| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                           |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                       |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                                                                                    |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.

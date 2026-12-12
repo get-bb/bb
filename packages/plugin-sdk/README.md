@@ -57,15 +57,19 @@ Share a model with `defineClientService<Model>("owner:model")`,
 See [client services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
 
 **SDK 0.6.272 changes the preview source API.** Declare core dependencies
-per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
+per entry. Most tokens come from `@get-bb/plugin-sdk/next`. Import
+`systemSettings`, `platform`, `aiServices` and `machineEnvironment` from
+`@get-bb/plugin-sdk/next/system` (server only). Import `mentions`,
+`interactions`, `sidebar`, `dialogs`, `navigate` and `composer` from
+`@get-bb/plugin-sdk/next/app`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                                                                                                                                                                                                                  |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `platform`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                                   |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                            |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                                                                       |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -141,6 +145,8 @@ SDK 0.6.301+: Inject preferences from /next. On the server, list() returns saved
 SDK 0.6.302+: On the server inject systemSettings from /next/system separately from system reads. Use updateGeneral with a complete settings object, replaceKeyboard with the full override list, updateExperiments with a patch, or reload() to reload configuration. These commands change bb, not plugin-owned settings.
 
 SDK 0.6.303+: Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.
+
+SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

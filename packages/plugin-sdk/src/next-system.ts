@@ -31,3 +31,18 @@ export interface Platform {
   };
   quitStatus: Api["quitStatus"];
 }
+
+export const aiServices = "@bb/aiServices";
+export interface AiServices {
+  list: Api["aiServices"];
+  select: Api["setAiServiceSelection"];
+  test: Api["testAiService"];
+  transcribe: Api["transcribeVoice"];
+}
+export const machineEnvironment = "@bb/machineEnvironment";
+export interface MachineEnvironment {
+  list: Api["machineEnvironment"];
+  set: Api["setMachineEnvironmentVariable"];
+  remove: Api["deleteMachineEnvironmentVariable"];
+  replace: Api["replaceMachineEnvironment"];
+}

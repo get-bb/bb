@@ -42,6 +42,47 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(declared.has(path), path).toBe(true);
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
+  const systemMethods = rows.filter(
+    (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
+  );
+  expect(systemMethods).toHaveLength(36);
+  const published = systemMethods.filter(
+    (row) => row.name !== "bb.sdk.system.experimental_recordTelemetryEvent",
+  );
+  expect(new Set(published.map((row) => row.target)).size).toBe(35);
+  for (const row of published) {
+    expect(row.availability, row.key).toBe("available");
+    expect(row.implementation, row.key).toBe("shared");
+    expect(row.targetDeclared, row.key).toBe(true);
+  }
+  expect(
+    systemMethods.find((row) =>
+      row.name.endsWith(".experimental_recordTelemetryEvent"),
+    ),
+  ).toMatchObject({ availability: "not-applicable", disposition: "omit" });
+  for (const [old, target] of Object.entries({
+    config: "system.config",
+    "uiPreferences.set": "preferences.set",
+    updateKeyboardSettings: "systemSettings.replaceKeyboard",
+    applyAppUpdate: "platform.updates.apply",
+    experimental_installCliCommand: "platform.cli.install",
+    transcribeVoice: "aiServices.transcribe",
+    machineEnvironment: "machineEnvironment.list",
+  }))
+    expect(
+      systemMethods.find((row) => row.name === "bb.sdk.system." + old)?.target,
+    ).toBe("ctx." + target);
+  for (const key of ["system", "preferences", "hosts"])
+    expect(declared.has("appCtx." + key + ".observe")).toBe(true);
+  for (const name of declared) {
+    expect(name).not.toMatch(
+      /^appCtx\.(systemSettings|platform|machineEnvironment|aiServices)(\.|$)/u,
+    );
+    expect(name).not.toMatch(/^appCtx\.preferences\.(set|reset)$/u);
+    expect(name).not.toMatch(
+      /^(ctx|appCtx)\.system\.(update|reload|apply|install|replace|set)/u,
+    );
+  }
   const execution = rows.filter(
     (row) =>
       row.kind === "method" &&
@@ -205,6 +246,14 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
     export type HostCall = {};
     export const slots: "@bb/slots", paths: "@bb/paths";
   `,
+    );
+    write(
+      "plugins/.bundled-stage-reader/package.json",
+      JSON.stringify({ bb: { server: "index.ts" } }),
+    );
+    write(
+      "plugins/.bundled-stage-reader/index.ts",
+      'import type {BbPluginApi} from "@get-bb/plugin-sdk";export function run(bb:BbPluginApi){bb.jobs.start()}',
     );
     for (const plugin of ["reader", "unrelated", "preview"])
       write(

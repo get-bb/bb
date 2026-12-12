@@ -20,6 +20,7 @@ function pluginFiles(root) {
   const plugins = path.join(root, "plugins");
   const entries = [];
   for (const dir of readdirSync(plugins, { withFileTypes: true })) {
+    if (dir.name.startsWith(".bundled-stage-")) continue;
     const manifest = path.join(plugins, dir.name, "package.json");
     if (!dir.isDirectory() || !existsSync(manifest)) continue;
     const { bb } = JSON.parse(readFileSync(manifest, "utf8"));
