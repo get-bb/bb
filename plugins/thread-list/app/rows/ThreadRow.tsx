@@ -463,7 +463,7 @@ function ThreadRowComponent({
     !isActionsOpen && "data-[sidebar-touch-armed=true]:!bg-transparent",
     nestTargetState && NEST_TARGET_STATE_CLASS[nestTargetState],
     reorderPlacement && REORDER_PLACEMENT_CLASS[reorderPlacement],
-    isCustomizingActions && "bg-sidebar-accent",
+    isCustomizingActions && "@container/row-actions bg-sidebar-accent",
   );
   const rowStyle = getThreadRowStyle(options.depth);
   const parentGuideLeft =
@@ -529,6 +529,7 @@ function ThreadRowComponent({
       <span
         className={cn(
           "relative flex min-w-0 flex-1 items-center gap-1.5 self-stretch",
+          isCustomizingActions && "@max-[14rem]/row-actions:hidden",
           showRowMetadata &&
             "has-[[data-thread-row-metadata][data-has-items]]:flex-wrap has-[[data-thread-row-metadata][data-has-items]]:content-center has-[[data-thread-row-metadata][data-has-items]]:gap-y-0 has-[[data-thread-row-metadata][data-has-items]]:py-1.25 has-[[data-thread-row-metadata][data-has-items]]:[&_.bb-thread-title]:leading-4",
           !isActionsOpen &&
