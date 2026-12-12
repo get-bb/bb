@@ -1,5 +1,5 @@
 import type { System } from "../system.js";
-import { scopedRequest, type ResolveSdk } from "./resources.js";
+import { listen, scopedRequest, type ResolveSdk } from "./resources.js";
 export function systemService(
   resolve: ResolveSdk,
   signal: AbortSignal,
@@ -10,6 +10,16 @@ export function systemService(
     return resolve().system;
   }
   return {
+    onChange(listener, options) {
+      return listen(signal, options, listener, (callback) =>
+        resolve().subscribe({ event: "system:changed", callback }),
+      );
+    },
+    onConfigChange(listener, options) {
+      return listen(signal, options, listener, (callback) =>
+        resolve().subscribe({ event: "system:config-changed", callback }),
+      );
+    },
     async config(options) {
       return api().config(read(options));
     },
