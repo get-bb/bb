@@ -20,3 +20,10 @@ export interface Terminal {
 export interface CreatedTerminal extends Terminal {
   readonly initial: Session;
 }
+
+export interface AppTerminals {
+  byId(id: string): AppTerminal;
+}
+export type AppTerminal = import("./resources.js").AppResource<Session> & {
+  output: Terminal["output"];
+};

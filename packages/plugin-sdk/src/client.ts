@@ -71,6 +71,7 @@ export interface AppThreads {
 }
 
 export interface AppProducts {
+  readonly "@bb/terminals": import("./terminals.js").AppTerminals;
   readonly "@bb/sidebar": import("./sidebar.js").AppSidebar;
   readonly "@bb/dialogs": import("./sidebar.js").AppDialogs;
   readonly "@bb/workspace": import("./workspace.js").AppWorkspace;

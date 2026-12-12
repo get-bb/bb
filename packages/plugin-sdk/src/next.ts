@@ -35,7 +35,13 @@ export type {
 import type { Files } from "./files.js";
 export type { Files, HostFiles } from "./files.js";
 import type { Terminals } from "./terminals.js";
-export type { Terminals, Terminal, CreatedTerminal } from "./terminals.js";
+export type {
+  Terminals,
+  Terminal,
+  CreatedTerminal,
+  AppTerminal,
+  AppTerminals,
+} from "./terminals.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {

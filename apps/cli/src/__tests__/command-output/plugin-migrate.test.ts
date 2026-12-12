@@ -413,6 +413,7 @@ describe("Next packaging", () => {
   it.each([
     ["threads", "0.6.277"],
     ["providers", "0.6.287"],
+    ["terminals", "0.6.297"],
   ])(
     "checks app %s separately from server handles",
     async (name, minimumNextSdk) => {

@@ -814,6 +814,9 @@ export function allThreadPendingInteractionsQueryKeyPrefix(): ThreadPendingInter
   return [THREAD_PENDING_INTERACTIONS_QUERY_KEY];
 }
 
+export function terminalSessionQueryKey(id: string) {
+  return ["terminalSession", id] as const;
+}
 export function terminalsQueryKey(
   scope: TerminalQueryScope,
 ): TerminalsQueryKey {

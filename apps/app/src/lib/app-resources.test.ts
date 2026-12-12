@@ -309,3 +309,75 @@ it("routes native folder selection only through the supported local host", async
   });
   expect(pick).toHaveBeenCalledOnce();
 });
+
+it("merges terminal metadata with core changes, ignores stale results and never streams output implicitly", async () => {
+  const { makeTerminalSession } =
+    await import("@/test/fixtures/terminal-sessions");
+  const { terminalSessionQueryKey } =
+    await import("@/hooks/queries/query-keys");
+  const { applyTerminalSessionUpsert, applyTerminalSessionClose } =
+    await import("@/hooks/cache-owners/terminal-cache-owner");
+  const queryClient = new QueryClient(),
+    scope = new AbortController();
+  const old = makeTerminalSession(),
+    key = terminalSessionQueryKey(old.id);
+  let release: (session: typeof old) => void = () => {};
+  const get = vi.spyOn(sdk.terminals, "get").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  const output = vi.spyOn(sdk.terminals, "output").mockResolvedValue({
+    chunks: [],
+    nextSeq: 8,
+    status: "running",
+    exitCode: null,
+    closeReason: null,
+    truncated: false,
+  });
+  const sessions = createAppResources(queryClient, scope.signal)[
+    "@bb/terminals"
+  ];
+  const ref = sessions.byId(old.id),
+    view = ref.observe();
+  expect(get).not.toHaveBeenCalled();
+  const stop = view.subscribe(() => {});
+  const other = sessions.byId(old.id).observe();
+  const second = other.subscribe(() => {});
+  expect(get).toHaveBeenCalledOnce();
+  applyTerminalSessionUpsert({
+    queryClient,
+    session: { ...old, title: "Latest", updatedAt: 4 },
+  });
+  release(old);
+  await vi.waitFor(() =>
+    expect(queryClient.isFetching({ queryKey: key })).toBe(0),
+  );
+  expect(view.getSnapshot().data?.title).toBe("Latest");
+  expect(other.getSnapshot()).toBe(view.getSnapshot());
+  expect(output).not.toHaveBeenCalled();
+  expect(ref).not.toHaveProperty("input");
+  const opts = { terminalId: "other", sinceSeq: 6 };
+  expect((await ref.output(opts)).nextSeq).toBe(8);
+  expect(output).toHaveBeenCalledWith({
+    terminalId: old.id,
+    sinceSeq: 6,
+    signal: scope.signal,
+  });
+  stop();
+  applyTerminalSessionClose({
+    queryClient,
+    terminalId: old.id,
+    session: { ...old, updatedAt: 5, status: "exited" },
+  });
+  expect(other.getSnapshot().data?.status).toBe("exited");
+  scope.abort();
+  second();
+  expect(
+    queryClient.getQueryCache().find({ queryKey: key })?.getObserversCount(),
+  ).toBe(0);
+  await expect(ref.output()).rejects.toMatchObject({ name: "AbortError" });
+  expect(view.getSnapshot().status).toBe("loading");
+  queryClient.clear();
+});
