@@ -698,6 +698,35 @@ describe("buildTimelineRowTitle", () => {
     expect(title.tone).toBe("summary");
   });
 
+  it("counts errors and interruptions inside nested folds", () => {
+    const inner = {
+      ...workSummaryRow(
+        [
+          { ...commandRow(), id: "inner-error-1", status: "error" },
+          { ...commandRow(), id: "inner-error-2", status: "error" },
+          { ...commandRow(), id: "inner-interrupted", status: "interrupted" },
+        ],
+        "bundle-summary",
+      ),
+      id: "inner",
+      status: "error",
+    } satisfies TimelineWorkSummaryRow;
+    const outer = {
+      ...workSummaryRow([]),
+      children: [
+        inner,
+        { ...commandRow(), id: "outer-error", status: "error" },
+      ],
+      status: "error",
+    } satisfies TimelineWorkSummaryRow;
+
+    const title = buildTimelineRowTitle(outer, DEFAULT_OPTIONS);
+
+    expect(title.decorations).toEqual([
+      { kind: "summary-status", errorCount: 3, interruptedCount: 1 },
+    ]);
+  });
+
   it("uses semantic active wording for mixed bundle summaries", () => {
     const row = {
       ...workSummaryRow(
