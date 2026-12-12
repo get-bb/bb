@@ -8,7 +8,7 @@ import {
   sidebarChronologicalSortAtom,
   sidebarSortDirectionAtom,
 } from "../preferences/atoms.js";
-import { usePreferencesReady } from "../preferences/PreferencesSync.js";
+import { preferencesDisplayReadyAtom } from "../preferences/preferences-sync.js";
 import {
   experimental_useSidebarThreads,
   type PluginSidebarProject,
@@ -219,7 +219,7 @@ export function useSidebarProjectName(
 
 export function useSidebarData() {
   const lifecycles = useAtomValue(sidebarThreadLifecyclesAtom);
-  const preferencesReady = usePreferencesReady();
+  const preferencesReady = useAtomValue(preferencesDisplayReadyAtom);
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const groupEnvironments = useAtomValue(sidebarGroupThreadsByEnvironmentAtom);
   const groupUnread = useAtomValue(sidebarGroupByReadStatusAtom);

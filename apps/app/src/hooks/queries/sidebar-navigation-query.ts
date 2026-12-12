@@ -59,15 +59,29 @@ interface SidebarNavigationOptions extends QueryOptions {
   limit?: number;
 }
 
+function shellSidebarPagination(): boolean | undefined {
+  if (typeof document === "undefined") return undefined;
+  const view = document.head.querySelector<HTMLMetaElement>(
+    'meta[name="bb-sidebar-view"]',
+  )?.content;
+  if (view === "compact") return true;
+  if (view === "full") return false;
+  return undefined;
+}
+
 export function useSidebarNavigation(options?: SidebarNavigationOptions) {
   const requested = options?.enabled ?? true;
   const wantsCompact = options?.view !== "full";
   const limit = options?.limit ?? DEFAULT_SIDEBAR_THREAD_PAGE_LIMIT;
   const replayCompact = limit === DEFAULT_SIDEBAR_THREAD_PAGE_LIMIT;
   const config = useSystemConfig({ enabled: requested && wantsCompact });
-  const waitingForExperiment = wantsCompact && config.isPending;
-  const compact =
-    wantsCompact && config.data?.experiments.sidebarPagination === true;
+  const pagination =
+    wantsCompact && config.isPending
+      ? shellSidebarPagination()
+      : config.data?.experiments.sidebarPagination;
+  const waitingForExperiment =
+    wantsCompact && config.isPending && pagination === undefined;
+  const compact = wantsCompact && pagination === true;
   const enabled = requested && !waitingForExperiment;
   useEnvironmentListRealtimeSubscription({ enabled });
   useHostListRealtimeSubscription({ enabled });

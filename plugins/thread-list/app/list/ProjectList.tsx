@@ -104,7 +104,7 @@ import type {
   OrganizationMode as SidebarOrganizationMode,
   SortDirection as SidebarSortDirection,
 } from "../../shared/preferences.js";
-import { usePreferencesReady } from "../preferences/PreferencesSync.js";
+import { preferencesDisplayReadyAtom } from "../preferences/preferences-sync.js";
 import {
   SidebarHeaderActionsProvider,
   SidebarHeaderControls,
@@ -1321,7 +1321,7 @@ function ProjectListComponent({
     () => projects.flatMap((project) => project.threads),
     [projects],
   );
-  const preferencesReady = usePreferencesReady();
+  const preferencesReady = useAtomValue(preferencesDisplayReadyAtom);
   const threadListStatus = toThreadListStatus(status);
   const selectedThreadId = activeThreadId ?? undefined;
   const [isPinnedReorderPending, setIsPinnedReorderPending] = useState(false);

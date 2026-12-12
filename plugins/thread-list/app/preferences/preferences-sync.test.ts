@@ -7,6 +7,7 @@ import {
   hydratePreferences,
   hydratePreferencesFromMirror,
   preferencesMirrorStorageKey,
+  preferencesDisplayReadyAtom,
   preferencesReadyAtom,
   resetPreferencesSyncForTest,
   setPreferencesMirrorStorageForTest,
@@ -101,6 +102,39 @@ describe("preferences sync", () => {
     ).toBe("machine");
   });
 
+  it("shows a complete mirror while fresh preferences load and keeps pending edits", async () => {
+    const store = getDefaultStore();
+    const mode = createSyncedPreferenceAtom("organizationMode");
+    const sort = createSyncedPreferenceAtom("chronologicalSort");
+    mirror.setItem(
+      MIRROR_KEY,
+      JSON.stringify({ ...defaultPreferences(), organizationMode: "project" }),
+    );
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+      frames.push(cb),
+    );
+    try {
+      hydratePreferencesFromMirror();
+      frames.shift()?.(0);
+      expect(store.get(preferencesDisplayReadyAtom)).toBe(false);
+      frames.shift()?.(16);
+      expect(store.get(preferencesDisplayReadyAtom)).toBe(true);
+      expect(store.get(preferencesReadyAtom())).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(store.get(mode)).toBe("project");
+    const refresh = hydratePreferences(
+      fakeRpc({ organizationMode: "machine" }),
+    );
+    store.set(sort, "alpha");
+    await refresh;
+    expect(store.get(preferencesReadyAtom())).toBe(true);
+    expect(store.get(mode)).toBe("machine");
+    expect(store.get(sort)).toBe("alpha");
+  });
+
   it("paints from the mirror before the server answers and ignores junk in it", () => {
     mirror.setItem(
       MIRROR_KEY,
@@ -111,6 +145,7 @@ describe("preferences sync", () => {
     );
     const store = getDefaultStore();
     expect(hydratePreferencesFromMirror()).toBe(true);
+    expect(store.get(preferencesDisplayReadyAtom)).toBe(false);
     expect(store.get(createSyncedPreferenceAtom("organizationMode"))).toBe(
       "project",
     );

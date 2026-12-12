@@ -55,7 +55,9 @@ export function useMoveDestinations():
   usePreferencesSync();
   const mode = useAtomValue(sidebarOrganizationModeAtom);
   const storedOrder = useAtomValue(sidebarManualSectionOrderAtom);
-  const { sections } = experimental_useSidebarThreads();
+  const { sections } = experimental_useSidebarThreads({
+    experimental_paginateActive: true,
+  });
   const destinations =
     mode === "chronological"
       ? normalizeSidebarSectionOrder({
