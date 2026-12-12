@@ -86,6 +86,7 @@ export interface ServerBridgeSteerArgs extends ServerBridgeSessionArgs {
 export interface ServerBridgeRuntime {
   readonly providerId: string;
   readonly steerable: boolean;
+  readonly prepareMessageEdit: PluginServerBridge["prepareMessageEdit"];
   dispose(): Promise<void>;
   hasSession(threadId: string): boolean;
   listModels(): Promise<{
@@ -508,6 +509,8 @@ export function createServerBridgeRuntime(
     },
   });
 
+  const prepareEdit = bridge.prepareMessageEdit?.bind(bridge);
+
   function resetAssembly(threadId: string): void {
     acceptEvents(
       threadId,
@@ -559,6 +562,13 @@ export function createServerBridgeRuntime(
   return {
     providerId,
     steerable: bridge.turnSteer !== undefined,
+    prepareMessageEdit:
+      prepareEdit === undefined
+        ? undefined
+        : async (params) =>
+            z
+              .object({ providerThreadId: z.string().min(1) })
+              .parse(await prepareEdit(params)),
 
     hasSession(threadId) {
       return (

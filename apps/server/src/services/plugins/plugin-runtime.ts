@@ -1779,6 +1779,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             },
           })
         : null;
+    if (registration.placement === "server") {
+      registration.info.capabilities.supportsSessionRewind =
+        serverBridge?.prepareMessageEdit !== undefined;
+    }
     const registry = deps.providerRegistry.register({
       ...registration,
       serverBridge,
