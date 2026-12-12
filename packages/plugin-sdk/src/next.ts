@@ -49,7 +49,7 @@ export type {
   AppTerminals,
 } from "./terminals.js";
 import type { System } from "./system.js";
-export type { System } from "./system.js";
+export type { System, AppSystem } from "./system.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {

@@ -66,6 +66,9 @@ export interface AppResource<T> {
   observe(): Observable<ResourceSnapshot<T>>;
 }
 export interface AppHosts {
+  observe(): Observable<
+    ResourceSnapshot<Readonly<Awaited<ReturnType<Machines["list"]>>>>
+  >;
   byId(id: string): AppResource<Awaited<ReturnType<Machines["list"]>>[number]>;
 }
 
