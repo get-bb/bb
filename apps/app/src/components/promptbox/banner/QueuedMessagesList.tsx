@@ -940,7 +940,8 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                 className={cn(
                   "ml-auto inline-flex shrink-0 items-center gap-0.5 text-2xs text-subtle-foreground opacity-70 transition-opacity duration-[120ms] ease-out",
                   !isProcessing &&
-                    "group-hover/dispatch-row:opacity-0 group-focus-within/dispatch-row:opacity-0 [@media(hover:none)]:opacity-0",
+                    "max-md:mr-12 md:group-hover/dispatch-row:opacity-0 md:group-focus-within/dispatch-row:opacity-0",
+                  !isProcessing && mobileActionsExpanded && "max-md:opacity-0",
                 )}
                 role="img"
                 aria-label={
