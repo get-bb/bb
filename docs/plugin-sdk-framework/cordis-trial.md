@@ -121,6 +121,13 @@ Two additional **manual** checks:
    through bb, the open page received one more decision. This exercised
    the real connection, not a production loader migration.
 
+## Follow-up
+
+Two sibling server loaders now exercise the same replacement tests:
+[upstream Cordis](https://github.com/get-bb/bb/pull/9655) and
+[native transactions with a private authoring trial](native-loader.md).
+The latter compares both and supersedes the engine recommendation below.
+
 ## Decision gate
 
 Prefer the upstream engine to rebuilding its dispatcher and lifecycle.

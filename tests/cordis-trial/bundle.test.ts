@@ -25,6 +25,14 @@ async function bundle(contents: string) {
   };
 }
 
+it("keeps the private native authoring helpers independent of Cordis", async () => {
+  const scope = await bundle(
+    'export {components,events} from "./native-scope.ts";',
+  );
+  expect(scope.copies).toBe(0);
+  console.log("Native scope, browser ESM bytes", JSON.stringify(scope));
+});
+
 it("does not bundle the framework into the panel and includes it once in a shared browser host", async () => {
   const plugin = 'export {settings,mountPanel} from "./panel.tsx";';
   const root = 'import {Context} from "cordis";export const app=new Context();';
