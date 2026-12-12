@@ -1,7 +1,7 @@
 import {
   definePlugin,
   defineService,
-  stream,
+  state,
   legacy,
   environments,
   type Context,
@@ -128,7 +128,7 @@ const { pullRequests, ...actions } = githubPrStatusRpcContract;
 const statusService = defineService(
   "bb--github-pr-status:status",
   {
-    pullRequests: stream({
+    pullRequests: state({
       input: pullRequests.input,
       output: pullRequests.output,
       method: "pullRequests",
@@ -433,7 +433,7 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
     load: loadPullRequest,
     publish: (environmentIds) => {
       if (environmentIds.length)
-        ctx.invalidate(statusService, "pullRequests", {
+        publication.refresh("pullRequests", {
           keys: [...environmentIds],
         });
     },
@@ -470,7 +470,7 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
   let stopEnvironmentEvents: (() => void) | null = null;
   function retainEnvironmentEvents(): () => void {
     watchedCount += 1;
-    stopEnvironmentEvents ??= ctx.environments.onChange((event) => {
+    stopEnvironmentEvents ??= ctx.on("environment.changed", (event) => {
       const environmentId = event.id;
       if (environmentId === undefined || !store.isWatched(environmentId))
         return;
@@ -598,16 +598,22 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
     return { message: "Pull request merge started" };
   }
 
-  ctx.provide(statusService, {
-    async pullRequests({ keys }, context) {
-      const viewer =
-        context.kind === "remote" && context.caller.kind === "client";
-      const results = await Promise.all(
-        keys.map(
-          async (key) => [key, await store.read(key, { viewer })] as const,
-        ),
-      );
-      return Object.fromEntries(results);
+  const publication = ctx.provide(statusService, {
+    pullRequests: {
+      async read({ keys }, context) {
+        const viewer =
+          context.kind === "remote" && context.caller.kind === "client";
+        const results = await Promise.all(
+          keys.map(
+            async (key) => [key, await store.read(key, { viewer })] as const,
+          ),
+        );
+        return Object.fromEntries(results);
+      },
+      watch({ key, signal }) {
+        store.watch(key, signal);
+        return retainEnvironmentEvents();
+      },
     },
   });
   bb.rpc.register(
@@ -627,11 +633,6 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
         "GitHub pull request status and actions for bb environments.",
     },
   );
-
-  ctx.whileObserved(statusService, "pullRequests", ({ key, signal }) => {
-    store.watch(key, signal);
-    return retainEnvironmentEvents();
-  });
 
   async function turnRanGh(threadId: string): Promise<boolean> {
     let beforeSeq: string | undefined;

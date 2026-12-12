@@ -46,7 +46,8 @@ function register(ctx: Context<typeof inject>) {
   bb.background.service("development-storage-recovery", {
     async start(signal) {
       if (signal.aborted) return;
-      const unsubscribe = ctx.hosts.onChange(
+      const unsubscribe = ctx.on(
+        "host.changed",
         (event) => {
           if (event.type === "reconnected") {
             void storage.reconcileDevelopmentStorage();

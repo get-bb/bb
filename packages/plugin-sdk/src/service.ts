@@ -359,7 +359,6 @@ export function mountServices<R extends Namespaces>(
   client?: import("./client.js").ClientBinding,
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
-    if (!transport) throw new Error("Requires bb Plugin SDK >=0.6.269");
     if (
       !alias.trim() ||
       alias in Object.prototype ||
@@ -371,6 +370,7 @@ export function mountServices<R extends Namespaces>(
     for (const [name, member] of Object.entries(service.methods)) {
       if (member.kind === "remote") {
         const method = wireName(service.key, name, member);
+        if (!transport) throw new Error("Requires bb Plugin SDK >=0.6.269");
         const call = remoteMethod(transport, pluginId, method, member, ready);
         if (member.live)
           streams?.set(call, (input: unknown = null) => ({

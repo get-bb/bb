@@ -6,8 +6,7 @@ import {
   useSettings,
 } from "@get-bb/plugin-sdk/app";
 import {
-  notification,
-  dismissal,
+  notifications,
   type pushNotificationsRpcContract,
 } from "./contract.js";
 import {
@@ -20,10 +19,9 @@ import {
 import { notificationsThreadAction } from "./notificationsAction.js";
 
 import { defineAppPlugin, legacy } from "@get-bb/plugin-sdk/next";
-import { realtime } from "@get-bb/plugin-sdk/next/realtime";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 function NotificationDelivery() {
-  const events = useEntry().realtime;
+  const events = useEntry().remote.notifications;
   const navigate = useBbNavigate();
   const rpc = useRpc<typeof pushNotificationsRpcContract>();
   const { values } = useSettings();
@@ -58,7 +56,7 @@ function NotificationDelivery() {
   );
   useEffect(
     () =>
-      events.on(notification, (payload) => {
+      events.$on("received", (payload) => {
         const channel = clientChannel();
         const enabled =
           channel !== null && values?.[`${channel}Enabled`] === true;
@@ -83,7 +81,8 @@ function NotificationDelivery() {
     [events, values, rpc],
   );
   useEffect(
-    () => events.on(dismissal, (payload) => delivery.current?.dismiss(payload)),
+    () =>
+      events.$on("dismissed", (payload) => delivery.current?.dismiss(payload)),
     [events],
   );
   return null;
@@ -191,7 +190,8 @@ function NotificationSettings() {
 }
 
 const entry = defineAppPlugin({
-  inject: { legacy, realtime },
+  inject: { legacy },
+  remotes: { notifications },
   apply({ legacy: app }) {
     app.slots.experimental_appOverlay({
       id: "delivery",
