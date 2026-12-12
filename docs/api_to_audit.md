@@ -56,6 +56,10 @@ Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...
 
 Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
 
+## Dynamic agent tools and MCP (SDK 0.6.284)
+
+Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Use ctx.agents.mcpServers(session => servers) for MCP contributions. Return null to opt out.
+
 ## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
 
 The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`

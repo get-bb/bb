@@ -492,3 +492,7 @@ ctx.agents.tool({
   execute: ({ title }, call) => readNote(call.projectId, title, call.signal),
 });
 ```
+
+## Dynamic agent tools and MCP (SDK 0.6.284)
+
+Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Use ctx.agents.mcpServers(session => servers) for MCP contributions. Return null to opt out.

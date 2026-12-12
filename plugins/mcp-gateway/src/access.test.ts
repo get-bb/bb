@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
@@ -13,7 +14,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore, isOn } from "./access.js";
 import { MIGRATIONS } from "./connections.js";
-import plugin, { EXPERIMENT_KEY } from "./server.js";
+import entry, { EXPERIMENT_KEY } from "./server.js";
+const plugin = testFactory(entry);
 import { createFakeServer } from "./testing/fake-server.js";
 import { TOKEN_HEADER } from "./tokens.js";
 
@@ -45,7 +47,7 @@ const THREADS: Record<string, string> = {
   thr_b1: "proj_b",
 };
 
-function load() {
+async function load() {
   const host = createFakePluginHost({
     pluginId: PLUGIN_ID,
     loopbackBaseUrl: "http://127.0.0.1:4000",
@@ -60,7 +62,7 @@ function load() {
     const { threadId } = z.object({ threadId: z.string() }).parse(input);
     return { id: threadId, projectId: THREADS[threadId] ?? "proj_none" };
   });
-  plugin(host.bb);
+  await plugin(host.bb);
   const cli = (...argv: string[]) => host.harness.behavior.runCli(argv);
   const rpc = (method: string, input: unknown) =>
     host.harness.behavior.callRpc(method, input);
@@ -172,7 +174,7 @@ describe("who can use a connection", () => {
   });
 
   it("serves each thread only the connections and tools switched on for it, and tells it when that changes", async () => {
-    const { cli, rpc, agentTool, nativeClient } = load();
+    const { cli, rpc, agentTool, nativeClient } = await load();
     const url = await listen();
     await cli("add", url, "--slug", "everyone");
     await cli("add", url, "--slug", "optin", "--off");
@@ -306,7 +308,7 @@ describe("who can use a connection", () => {
   });
 
   it("drops a connection's switches with it and gives a thread no server when nothing is on", async () => {
-    const { cli, rpc, nativeClient } = load();
+    const { cli, rpc, nativeClient } = await load();
     const url = await listen();
     await cli("add", url, "--slug", "solo", "--off");
     expect(await nativeClient("thr_a1")).toBeNull();

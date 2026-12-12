@@ -102,6 +102,8 @@ SDK 0.6.282+: Inject agents on the server. Use ctx.agents.configure(session => (
 
 SDK 0.6.283+: Register ctx.agents.tool({ name, description, input, execute }) on the server. Use a Valibot object or another Standard Schema v1 validator with input JSON Schema export. The handler gets validated output and a call signal scoped to invocation and plugin lifetime.
 
+SDK 0.6.284+: Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Use ctx.agents.mcpServers(session => servers) for MCP contributions. Return null to opt out.
+
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component
 or subscribe to the store outside React. See [observable thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md#observable-thread-handles-sdk-06277).

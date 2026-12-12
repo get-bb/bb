@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
@@ -8,7 +9,8 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
-import plugin, { EXPERIMENT_KEY } from "../server.js";
+import entry, { EXPERIMENT_KEY } from "../server.js";
+const plugin = testFactory(entry);
 import {
   createFakeAuthServer,
   protectServer,
@@ -107,7 +109,7 @@ async function world(
     await otherSocket.close();
   });
   host.harness.sdk.stub("projects.list", () => []);
-  plugin(host.bb);
+  await plugin(host.bb);
 
   const shown: string[] = [];
   const cli = async (...argv: string[]) => {

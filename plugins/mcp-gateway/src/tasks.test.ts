@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
@@ -7,7 +8,8 @@ import {
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import plugin, { EXPERIMENT_KEY } from "./server.js";
+import entry, { EXPERIMENT_KEY } from "./server.js";
+const plugin = testFactory(entry);
 import { createFakeServer } from "./testing/fake-server.js";
 import type { FakeServer } from "./testing/fake-server.js";
 import { TASKS_EXTENSION_ID } from "./testing/fake-tasks.js";
@@ -44,7 +46,7 @@ async function start(): Promise<{
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
-  plugin(host.bb);
+  await plugin(host.bb);
   await host.harness.behavior.runCli([
     "add",
     "http://127.0.0.1:" + port + "/mcp",

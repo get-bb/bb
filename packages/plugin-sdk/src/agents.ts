@@ -2,6 +2,8 @@ import type {
   PluginAgentConfiguration,
   PluginAgentConfigurationContext,
   PluginAgents,
+  ExperimentalPluginToolSource,
+  ExperimentalPluginMcpServer,
   PluginAgentToolContext,
   PluginAgentToolResult,
   PluginAgentToolRegistrationBase,
@@ -23,7 +25,13 @@ export interface AgentTool<T> extends Omit<
     call: AgentCall,
   ): AgentToolResult | Promise<AgentToolResult>;
 }
+export type AgentToolSource = ExperimentalPluginToolSource;
+export type AgentMcpServer = ExperimentalPluginMcpServer;
 export interface Agents {
+  toolSource(source: AgentToolSource): void;
+  mcpServers(
+    resolve: (session: AgentSession) => readonly AgentMcpServer[] | null,
+  ): void;
   tool<T>(definition: AgentTool<T>): void;
   configure(select: (session: AgentSession) => AgentConfiguration): void;
   instructions: PluginAgents["contributeInstructions"];

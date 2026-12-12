@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
@@ -8,7 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { CatalogTool } from "./engine/gateway.js";
 import { NAMESPACE_DESCRIPTION_MAX } from "./projected.js";
-import plugin, { EXPERIMENT_KEY } from "./server.js";
+import gateway, { EXPERIMENT_KEY } from "./server.js";
+const plugin = testFactory(gateway);
 import { createFakeServer } from "./testing/fake-server.js";
 import { listSourceTools, registerToolSource } from "./tool-source.js";
 
@@ -43,7 +45,7 @@ async function load() {
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
-  plugin(host.bb);
+  await plugin(host.bb);
   await host.harness.behavior.runCli(["add", url, "--name", "Docs"]);
   return host;
 }
@@ -255,7 +257,7 @@ describe("the connections' tools as a tool source", () => {
   it("registers nothing on a bb without tool sources", () => {
     expect(
       registerToolSource(
-        { agents: JSON.parse("{}") },
+        {},
         {
           service: { visible: () => [] },
           gateway: { callTool: () => Promise.reject(new Error("unused")) },

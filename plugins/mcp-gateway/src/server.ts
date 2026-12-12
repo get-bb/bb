@@ -4,6 +4,12 @@ import {
   experimental_PluginRpcRefusal,
 } from "@get-bb/plugin-sdk";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  agents,
+  definePlugin,
+  legacy,
+  type Agents,
+} from "@get-bb/plugin-sdk/next";
 import type { Context } from "hono";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
@@ -307,13 +313,20 @@ export interface GatewayPluginOptions {
   signInPrompt?(context: { service: ConnectionService }): SignInPrompt | null;
 }
 
-export default function plugin(bb: BbPluginApi): void {
-  setUpGateway(bb, {});
+export function gatewayEntry(options: GatewayPluginOptions) {
+  return definePlugin({
+    inject: { agents, legacy },
+    apply(ctx) {
+      setUpGateway(ctx.legacy, options, ctx.agents);
+    },
+  });
 }
+export default gatewayEntry({});
 
-export function setUpGateway(
+function setUpGateway(
   bb: BbPluginApi,
   options: GatewayPluginOptions,
+  contributions: Agents,
 ): void {
   if (!bb.experimental_experiment(EXPERIMENT_KEY)) return;
 
@@ -582,7 +595,7 @@ export function setUpGateway(
   bb.http.route("POST", ROUTE_PATH, serve, { auth: "local" });
   bb.http.route("GET", ROUTE_PATH, serve, { auth: "local" });
   bb.http.route("DELETE", ROUTE_PATH, serve, { auth: "local" });
-  contributeNativeMcpServer(bb, {
+  contributeNativeMcpServer(contributions, {
     route: ROUTE_PATH,
     tokens,
     hasConnectionFor: (scope) => switches.visible(scope).size > 0,
@@ -765,7 +778,7 @@ export function setUpGateway(
   askLaunch = ({ threadId, connection, signal }) =>
     manage.askLaunch({ threadId, connectionId: connection.id, signal });
 
-  const namespacedTools = registerToolSource(bb, {
+  const namespacedTools = registerToolSource(contributions, {
     service,
     gateway,
     snapshots,

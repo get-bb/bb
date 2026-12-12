@@ -1,5 +1,5 @@
+import type { Agents } from "@get-bb/plugin-sdk/next";
 import type {
-  BbPluginApi,
   ExperimentalPluginToolSourceListing,
   PluginAgentConfigurationContext,
 } from "@get-bb/plugin-sdk";
@@ -83,19 +83,15 @@ export function listSourceTools(
 }
 
 export function registerToolSource(
-  bb: Pick<BbPluginApi, "agents">,
+  agents: Partial<Pick<Agents, "toolSource">>,
   deps: {
     service: Pick<ConnectionService, "visible">;
     gateway: Pick<Gateway, "callTool">;
     snapshots: ToolSnapshots;
   },
 ): boolean {
-  const register: unknown = Reflect.get(
-    bb.agents,
-    "experimental_registerToolSource",
-  );
-  if (typeof register !== "function") return false;
-  bb.agents.experimental_registerToolSource({
+  if (!agents.toolSource) return false;
+  agents.toolSource({
     list: (context) => listSourceTools(deps, context),
     execute: (name, params, context) =>
       callThroughGateway(

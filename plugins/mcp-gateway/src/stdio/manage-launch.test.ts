@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,7 @@ import type { JsonValue } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { approvalPayloadSchema, secretPayloadSchema } from "../cards.js";
-import { EXPERIMENT_KEY, setUpGateway } from "../server.js";
+import { EXPERIMENT_KEY, gatewayEntry } from "../server.js";
 import { launchDigest } from "./contract.js";
 import { createStdioHostEntry } from "./host-entry.js";
 import { createHostRuntime } from "./host-runtime.js";
@@ -25,7 +26,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function load(options: { permission?: string } = {}) {
+async function load(options: { permission?: string } = {}) {
   const home = mkdtempSync(join(tmpdir(), "mcp-stdio-manage-"));
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const runtime = createHostRuntime({
@@ -69,7 +70,7 @@ function load(options: { permission?: string } = {}) {
       environment: { hostId: "host_bee", path: "/work/alpha" },
     };
   });
-  setUpGateway(host.bb, {});
+  await testFactory(gatewayEntry({}))(host.bb);
   const pending = () => host.harness.inspection.pendingInteractions;
   const card = async (rendererId: string) => {
     for (let attempt = 0; attempt < 500; attempt += 1) {
@@ -169,7 +170,7 @@ function line(...args: string[]): string {
 
 describe("an agent proposes a local command", () => {
   it("shows one card bound to the exact command and runs nothing until the person approves", async () => {
-    const rig = load();
+    const rig = await load();
     const call = rig.agentTool("bb_mcp_add_connection", files());
     const { entry, payload } = await rig.approval();
     expect(payload.title).toBe("Add Files and run it on bee?");
@@ -218,7 +219,7 @@ describe("an agent proposes a local command", () => {
   });
 
   it("adds and starts nothing when the person declines or the card is closed", async () => {
-    const rig = load();
+    const rig = await load();
     const declined = rig.agentTool("bb_mcp_add_connection", files());
     const first = await rig.approval();
     rig.submit(first.entry.id, {
@@ -235,7 +236,7 @@ describe("an agent proposes a local command", () => {
   });
 
   it("refuses an approval for another digest, or for a command the agent changed since", async () => {
-    const rig = load();
+    const rig = await load();
     const wrong = rig.agentTool("bb_mcp_add_connection", files());
     const card = await rig.approval();
     rig.submit(card.entry.id, {
@@ -265,7 +266,7 @@ describe("an agent proposes a local command", () => {
   });
 
   it("refuses to propose a command on a restricted machine", async () => {
-    const rig = load({ permission: "default" });
+    const rig = await load({ permission: "default" });
     const result = parsed(
       await rig.agentTool("bb_mcp_add_connection", files()),
     );
@@ -276,7 +277,7 @@ describe("an agent proposes a local command", () => {
   });
 
   it("asks for environment values in a masked card and keeps them out of every result", async () => {
-    const rig = load();
+    const rig = await load();
     const call = rig.agentTool(
       "bb_mcp_add_connection",
       files([SERVER], ["FILES_TOKEN"]),
@@ -320,7 +321,10 @@ describe("an agent proposes a local command", () => {
 });
 
 describe("a command added without the agent's card", () => {
-  async function added(rig: ReturnType<typeof load>, env: string[] = []) {
+  async function added(
+    rig: Awaited<ReturnType<typeof load>>,
+    env: string[] = [],
+  ) {
     const review = z.object({ spec: z.unknown(), digest: z.string() }).parse(
       await rig.rpc("connections.reviewCommand", {
         hostId: "host_bee",
@@ -338,7 +342,7 @@ describe("a command added without the agent's card", () => {
   }
 
   it("asks in the thread on first use, and runs only after the person approves", async () => {
-    const rig = load();
+    const rig = await load();
     await added(rig);
     expect(rig.started()).toBe(0);
     const call = rig.agentTool("bb_mcp_call_tool", {
@@ -367,7 +371,7 @@ describe("a command added without the agent's card", () => {
   });
 
   it("asks for missing values on the launch card before it starts", async () => {
-    const rig = load();
+    const rig = await load();
     await added(rig, ["FILES_TOKEN"]);
     expect((await rig.connections())[0]?.launch?.missingValues).toEqual([
       "FILES_TOKEN",
@@ -396,7 +400,7 @@ describe("a command added without the agent's card", () => {
   });
 
   it("does not launch when the thread's card is declined", async () => {
-    const rig = load();
+    const rig = await load();
     await added(rig);
     const call = rig.agentTool("bb_mcp_call_tool", {
       name: "files__echo",
@@ -413,7 +417,7 @@ describe("a command added without the agent's card", () => {
   });
 
   it("approves through Settings only the digest that was shown, and asks again after a change", async () => {
-    const rig = load();
+    const rig = await load();
     const digest = await added(rig);
     const [connection] = await rig.connections();
     await expect(
@@ -449,7 +453,7 @@ describe("a command added without the agent's card", () => {
 
 describe("the CLI for local commands", () => {
   it("adds from a terminal without running it, and approves only the digest it printed", async () => {
-    const rig = load();
+    const rig = await load();
     const added = await rig.cli([
       "add-command",
       "node",
@@ -493,7 +497,7 @@ describe("the CLI for local commands", () => {
   });
 
   it("changes what a command runs from a terminal or a thread, and needs a new approval either way", async () => {
-    const rig = load();
+    const rig = await load();
     const added = await rig.cli([
       "add-command",
       "node",
@@ -539,7 +543,7 @@ describe("the CLI for local commands", () => {
   });
 
   it("asks with a card from a thread, and refuses values passed on its command line", async () => {
-    const rig = load();
+    const rig = await load();
     const adding = rig.cli(
       ["add-command", "node", "--arg", SERVER, "--name", "Files"],
       "thr_a1",

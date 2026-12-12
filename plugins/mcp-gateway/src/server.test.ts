@@ -1,3 +1,4 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
@@ -10,7 +11,8 @@ import {
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import plugin, { EXPERIMENT_KEY } from "./server.js";
+import entry, { EXPERIMENT_KEY } from "./server.js";
+const plugin = testFactory(entry);
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
 import { TOKEN_HEADER } from "./tokens.js";
@@ -49,7 +51,7 @@ async function listen(
   return `http://127.0.0.1:${port}/mcp`;
 }
 
-function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
+async function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
@@ -57,7 +59,7 @@ function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
-  plugin(host.bb);
+  await plugin(host.bb);
   const cli = async (...argv: string[]) => {
     const result = await host.harness.behavior.runCli(argv);
     return {
@@ -75,15 +77,15 @@ const tokenOutput = z.object({
 });
 
 describe("the gateway plugin", () => {
-  it("registers nothing while the experiment is off", () => {
-    const { host } = load([]);
+  it("registers nothing while the experiment is off", async () => {
+    const { host } = await load([]);
     expect(host.harness.registrations.httpRoutes).toEqual([]);
     expect(host.harness.registrations.cli).toBeNull();
   });
 
   it("adds a server, lists its tools and calls one from the CLI", async () => {
     const url = await listen("legacy", "s3cret");
-    const { cli } = load();
+    const { cli } = await load();
     expect((await cli("list")).stdout).toContain("No connections yet");
 
     const refused = await cli("add", url, "--name", "Docs");
@@ -139,7 +141,7 @@ describe("the gateway plugin", () => {
 
   it("serves MCP clients that present a token, in both eras, and nobody else", async () => {
     const url = await listen("modern");
-    const { host, cli } = load();
+    const { host, cli } = await load();
     await cli("add", url, "--slug", "fake");
     expect(
       host.harness.registrations.httpRoutes.map((route) => [
@@ -230,7 +232,7 @@ describe("the gateway plugin", () => {
 
   it("lists, names and revokes the tokens the CLI prints, and ends a revoked token's sessions", async () => {
     const url = await listen("modern");
-    const { host, cli } = load();
+    const { host, cli } = await load();
     await cli("add", url, "--slug", "fake");
     const mintedSchema = z.object({
       token: z.string(),
@@ -360,7 +362,7 @@ describe("the gateway plugin", () => {
 
   it("offers the same operations over RPC", async () => {
     const url = await listen("modern");
-    const { host } = load();
+    const { host } = await load();
     const rpc = host.harness.behavior.callRpc;
     const added = z
       .object({
@@ -410,7 +412,7 @@ describe("the gateway plugin", () => {
 
   it("gives agents tools to find and call a connection's tools", async () => {
     const url = await listen("modern");
-    const { host, cli } = load();
+    const { host, cli } = await load();
     await cli("add", url, "--name", "Fake");
     const call = host.harness.behavior.callAgentTool;
 
@@ -500,7 +502,7 @@ describe("the gateway plugin", () => {
     "shows a %s server's question to the person in the thread and passes the answer on",
     async (era) => {
       const url = await listen(era);
-      const { host, cli } = load();
+      const { host, cli } = await load();
       await cli("add", url, "--name", "Fake");
 
       const pending = host.harness.behavior.callAgentTool(
@@ -536,7 +538,7 @@ describe("the gateway plugin", () => {
     "withdraws the question and ends the call when its thread is %s",
     async (event) => {
       const url = await listen("legacy");
-      const { host, cli } = load();
+      const { host, cli } = await load();
       await cli("add", url, "--name", "Fake");
       const pending = host.harness.behavior.callAgentTool(
         "bb_mcp_call_tool",
@@ -558,7 +560,7 @@ describe("the gateway plugin", () => {
 
   it("ends the call as cancelled when the person dismisses the question", async () => {
     const url = await listen("legacy");
-    const { host, cli } = load();
+    const { host, cli } = await load();
     await cli("add", url, "--name", "Fake");
     const pending = host.harness.behavior.callAgentTool(
       "bb_mcp_call_tool",
