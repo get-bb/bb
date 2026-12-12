@@ -3,7 +3,7 @@ import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { makeDispatchOptions } from "../test/command/dispatch-helpers.js";
 import {
   dispatchCommand,
@@ -100,6 +100,42 @@ it.for(["thread deletion", "orphan removal"] as const)(
           await exited;
         }),
       );
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+it.each(["EACCES", "ENOTEMPTY"])(
+  "finishes thread deletion after an initial %s during storage removal",
+  async (code) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "bb-artifacts-"));
+    const threadId = "thr_artifacts";
+    const target = path.join(root, threadId);
+    const nested = path.join(target, "cache", "package");
+    const rm = vi.spyOn(fs, "rm");
+    try {
+      await fs.mkdir(nested, { recursive: true });
+      await fs.writeFile(path.join(nested, "data"), "payload", { mode: 0o444 });
+      if (code === "EACCES") await fs.chmod(nested, 0o555);
+
+      rm.mockRejectedValueOnce(
+        Object.assign(new Error("artifact removal failed"), { code }),
+      );
+      await dispatchCommand(
+        {
+          type: "thread.storage.delete",
+          threadId,
+          environmentId: "env_artifacts",
+        },
+        makeDispatchOptions({
+          runtimeManager: new RuntimeManager(),
+          threadStorageRootPath: root,
+        }),
+      );
+      await expect(fs.lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      rm.mockRestore();
+      await fs.chmod(nested, 0o755).catch(() => {});
       await fs.rm(root, { recursive: true, force: true });
     }
   },
