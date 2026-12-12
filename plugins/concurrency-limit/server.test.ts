@@ -10,7 +10,9 @@ import {
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
-import plugin from "./server.js";
+import entry from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+const plugin = testFactory(entry);
 
 type RunningThread = Awaited<
   ReturnType<BbPluginApi["sdk"]["threads"]["listRunning"]>

@@ -36,6 +36,7 @@ function inspectEntry(path, runtime) {
       ![
         "@get-bb/plugin-sdk/next",
         "@get-bb/plugin-sdk/next/app",
+        "@get-bb/plugin-sdk/next/realtime",
         "@get-bb/plugin-sdk/next/system",
       ].includes(item.moduleSpecifier.text) ||
       item.importClause?.isTypeOnly
@@ -169,6 +170,7 @@ function inspectEntry(path, runtime) {
           "platform",
           "aiServices",
           "machineEnvironment",
+          "realtime",
           "agents",
           "environments",
           "logger",

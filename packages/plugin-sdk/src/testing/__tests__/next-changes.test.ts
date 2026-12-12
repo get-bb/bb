@@ -75,3 +75,55 @@ it("scopes resource filters and suppresses late changes after manual, signal and
   expect(listener).toHaveBeenCalledTimes(3);
   expect(release).toHaveBeenCalledTimes(9);
 });
+
+it("preserves initial connection, disconnect and reconnect events until the shorter scope ends", async () => {
+  const { realtime } = await import("../../next-realtime.js");
+  const stop = vi.fn(),
+    listen = vi.fn(),
+    owner = new AbortController();
+  let send = () => {};
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "links",
+    sdk: {
+      subscribe(args) {
+        if (args.event === "realtime:connection")
+          send = () => {
+            args.callback({
+              state: "connected",
+              reconnected: false,
+              reconnectDelayMs: null,
+            });
+            args.callback({
+              state: "disconnected",
+              reconnected: false,
+              reconnectDelayMs: 1000,
+            });
+            args.callback({
+              state: "connected",
+              reconnected: true,
+              reconnectDelayMs: null,
+            });
+          };
+        return stop;
+      },
+    },
+  });
+  await testFactory(
+    definePlugin({
+      inject: { link: realtime },
+      apply(ctx) {
+        ctx.link.onConnection(listen, { signal: owner.signal });
+      },
+    }),
+  )(bb);
+  send();
+  owner.abort();
+  send();
+  await harness.dispose();
+  expect(listen.mock.calls).toMatchObject([
+    [{ state: "connected", reconnected: false }],
+    [{ state: "disconnected", reconnectDelayMs: 1000 }],
+    [{ state: "connected", reconnected: true }],
+  ]);
+  expect(stop).toHaveBeenCalledOnce();
+});

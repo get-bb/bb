@@ -8,7 +8,9 @@ import {
 import { createColdStorage } from "./cold-storage.js";
 import type { ColdThreadCursor } from "./contract.js";
 import { selectCandidates, type RetentionThread } from "./policy.js";
-import plugin from "./server.js";
+import entry from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+const plugin = testFactory(entry);
 
 const DAY = 86400000;
 const NOW = 100 * DAY;
@@ -127,7 +129,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       await host.harness.runSchedule("retention");
       expect(host.harness.sdk.callsTo("threads.list")).toHaveLength(0);
       const preview = await host.harness.callRpc("preview", {
@@ -195,7 +197,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       await host.harness.callRpc("configure", {
         archiveAfterDays: 30,
         deleteAfterDays: null,
@@ -256,7 +258,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       const beforeDeleteFinalize =
         host.harness.registrations.hooks["thread.delete_finalize"];
       if (beforeDeleteFinalize === null)
@@ -359,7 +361,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       const beforeDeleteFinalize =
         host.harness.registrations.hooks["thread.delete_finalize"];
       if (beforeDeleteFinalize === null)
@@ -414,7 +416,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       const coldStorage = createColdStorage(host.bb);
       await expect(
         coldStorage.store(
@@ -492,7 +494,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       const coldStorage = createColdStorage(host.bb);
       const directory = join(
         dirname(host.bb.storage.database().name),
@@ -590,7 +592,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       const coldStorage = createColdStorage(host.bb);
       for (const thread of threadList().reverse()) {
         await coldStorage.store(thread, threadList());
@@ -693,7 +695,7 @@ describe("retention plugin", () => {
         after: null,
       });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       for (const dependent of ["thr_child", "thr_fork", "thr_owned"]) {
         const refused = await host.harness.runCli([
           "cold-store",
@@ -807,7 +809,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       await host.harness.callRpc("configure", {
         archiveAfterDays: null,
         deleteAfterDays: 30,
@@ -850,7 +852,7 @@ describe("retention plugin", () => {
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       await host.harness.callRpc("configure", {
         archiveAfterDays: null,
         deleteAfterDays: 30,
@@ -892,7 +894,7 @@ describe("retention plugin", () => {
         },
       },
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("configure", {
       archiveAfterDays: 30,
       deleteAfterDays: null,

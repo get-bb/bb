@@ -138,3 +138,9 @@ AI selection affects bb-wide task routing. Test only supports text tasks. Do not
 Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
 
 Listeners stop on unload. These are change notifications, not snapshots; reread authoritative state when needed. hosts.onChange also reports reconnection. Bind these listeners to a watch signal for demand-driven work.
+
+## Connection lifecycle (SDK 0.6.306)
+
+Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
+
+Use the worker signal for a shorter lifetime. Stop early with the returned function; unloading always releases the subscription.
