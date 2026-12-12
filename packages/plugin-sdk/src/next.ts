@@ -128,8 +128,6 @@ export {
 } from "./injection.js";
 import {
   mountServices,
-  streamTag,
-  wireName,
   type StreamKey,
   projectService,
   type Clients,
@@ -287,14 +285,53 @@ interface Capabilities {
 }
 
 /** Framework primitives plus exactly the services declared by this entry. */
-export type Context<I extends Imports = {}> = ServerContext & Injected<I>;
-interface ServerContext {
+type ResourceEvents = {
+  "thread.changed": [typeof threads, Threads["onChange"]];
+  "environment.changed": [typeof environments, Environments["onChange"]];
+  "project.changed": [typeof projects, Projects["onChange"]];
+  "host.changed": [typeof hosts, Hosts["onChange"]];
+  "system.changed": [typeof system, System["onChange"]];
+  "system.configChanged": [typeof system, System["onConfigChange"]];
+  "connection.changed": [
+    "@bb/realtime",
+    import("./next-realtime.js").Realtime["onConnection"],
+  ];
+};
+type Allowed<I extends Imports> = {
+  [K in keyof ResourceEvents]: ResourceEvents[K][0] extends I[keyof I]
+    ? K
+    : never;
+}[keyof ResourceEvents];
+type Events<S extends ServiceDefinition> = NonNullable<S["options"]["events"]>;
+export type Context<I extends Imports = {}> = ServerContext<I> & Injected<I>;
+interface ServerContext<I extends Imports> {
   readonly signal: AbortSignal;
   readonly remote: Remote;
   on<E extends EventName>(
     event: E,
     handler: PluginThreadEventHandler<LegacyEvent<E>>,
-  ): void;
+    options?: { signal?: AbortSignal },
+  ): () => void;
+  on<E extends Allowed<I>>(
+    event: E,
+    ...args: Parameters<ResourceEvents[E][1]>
+  ): () => void;
+  on<S extends ServiceDefinition, K extends keyof Events<S> & string>(
+    service: S,
+    event: K,
+    handler: (
+      value: import("@get-bb/plugin-sdk").StandardSchemaV1InferOutput<
+        Events<S>[K]
+      >,
+    ) => void,
+  ): () => void;
+  emit<S extends ServiceDefinition, K extends keyof Events<S> & string>(
+    service: S,
+    event: K,
+    value: import("@get-bb/plugin-sdk").StandardSchemaV1InferInput<
+      Events<S>[K]
+    >,
+  ): Promise<void>;
   /** Synchronous setup; return cleanup for failed activation, replacement, disable or shutdown. */
   effect(setup: () => Cleanup): void;
   /** Start work for each distinct watched stream. Stop on final unwatch or unload. */
@@ -340,6 +377,9 @@ export type ObservedRead<
       }
     : never);
 interface Binding {
+  runtime?: ReturnType<
+    typeof import("./internal/context-runtime.js").createContextRuntime
+  >;
   readTags?: typeof import("./internal/read-tags.js").readTags;
   watch?: import("./internal/stream-owner.js").Watch;
   products?: Products | undefined;
@@ -390,17 +430,10 @@ export function definePlugin<
     async apply(bb: BbPluginApi, binding: Binding) {
       let registering = true;
       const { signal } = binding;
-      const published = new Map<string, ServiceDefinition>();
-      function owned(service: ServiceDefinition, method: string) {
-        signal.throwIfAborted();
-        const member = published.get(service.key)?.methods[method];
-        if (
-          member?.kind !== "remote" ||
-          !member.live ||
-          published.get(service.key) !== service
-        )
-          throw new Error("Expected an owned stream");
-        return member;
+      function runtime() {
+        if (!binding.runtime)
+          throw new Error("Requires bb Plugin SDK >=0.6.310");
+        return binding.runtime;
       }
       const ctx: Context = {
         signal,
@@ -408,39 +441,50 @@ export function definePlugin<
           ...createRemote(bb, signal),
           ...mountServices(options.remotes, serverTransport(bb, signal)),
         }),
-        on(event, handler) {
-          signal.throwIfAborted();
-          bb.events.on(
-            legacyName(events, event) as LegacyEvent<typeof event>,
-            handler,
-          );
+        on: ((
+          event: string | ServiceDefinition,
+          handler: unknown,
+          options: unknown,
+        ) => {
+          if (binding.runtime)
+            return Reflect.apply(binding.runtime.on, undefined, [
+              typeof event === "string" ? legacyName(events, event) : event,
+              handler,
+              options,
+            ]);
+          if (typeof event !== "string")
+            throw new Error("Requires bb Plugin SDK >=0.6.310");
+          let live = true;
+          Reflect.apply(bb.events.on, bb.events, [
+            legacyName(events, event),
+            (...args: unknown[]) => {
+              if (live && !signal.aborted)
+                return Reflect.apply(
+                  handler as (...args: unknown[]) => unknown,
+                  undefined,
+                  args,
+                );
+            },
+          ]);
+          return () => {
+            live = false;
+          };
+        }) as Context["on"],
+        emit(service, name, value) {
+          return runtime().emit(service, name, value);
         },
         effect(setup) {
           bb.onDispose(setupEffect(signal, setup));
         },
         whileObserved(service, method, start) {
-          const member = owned(service, method);
-          if (!binding.watch)
-            throw new Error("Requires bb Plugin SDK >=0.6.307");
-          binding.watch(
-            wireName(service.key, method, member),
-            member,
+          runtime().whileObserved(
+            service,
+            method,
             start as unknown as Parameters<NonNullable<Binding["watch"]>>[2],
           );
         },
         invalidate(service, method, input) {
-          const member = owned(service, method);
-          if (input !== undefined && !binding.readTags)
-            throw new Error("Requires bb Plugin SDK >=0.6.308");
-          bb.rpc.experimental_invalidate(
-            input === undefined
-              ? [streamTag(service.key, method, member)]
-              : binding.readTags!(
-                  wireName(service.key, method, member),
-                  member,
-                  input,
-                ),
-          );
+          runtime().invalidate(service, method, input);
         },
         provide(key: ServiceKey | ServiceDefinition, methods: object) {
           signal.throwIfAborted();
@@ -449,7 +493,7 @@ export function definePlugin<
             throw new Error("Requires bb Plugin SDK >=0.6.269");
           const { methods: local, publication } = projectService(key, methods);
           binding.publish(key.key, local, publication);
-          published.set(key.key, key);
+          binding.runtime?.register(key);
         },
         get: ((key: ServiceKey | ServiceDefinition) => {
           signal.throwIfAborted();

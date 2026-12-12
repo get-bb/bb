@@ -88,6 +88,13 @@ export interface AppProducts {
   readonly [hosts]: AppHosts;
 }
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
+  events?(
+    service: import("./service.js").ServiceDefinition,
+  ): (
+    name: string,
+    handler: (input: unknown) => void,
+    options?: { signal?: AbortSignal },
+  ) => () => void;
   readonly products?: Partial<AppProducts>;
   readonly threads: AppThreads;
   observe(read: StreamRead): Observable<StreamSnapshot<unknown>>;

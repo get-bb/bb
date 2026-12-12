@@ -174,3 +174,9 @@ Same plugin only. Delivery is live, ordered per listener and not replayed after 
   read current state and receive the **next** event, not replay the old one.
   Plugin signals are broadcast to connected clients. The app filters by
   plugin ID and channel; neither is an access control. Never send secrets.
+
+## Service events and change listeners (SDK 0.6.310)
+
+Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+
+Event handlers can be stopped early. Preserve exact wire names with channels only when migrating. Declare the service with ctx.provide before emitting. Service events use the existing plugin broadcast and must not contain secrets.

@@ -67,30 +67,41 @@ export function streamTag(key: string, name: string, member: Projected) {
   return "stream:" + wireName(key, name, member);
 }
 
-type Options = {
+type Schemas = Readonly<
+  Record<string, import("@get-bb/plugin-sdk").StandardSchemaV1>
+>;
+type Options<E extends Schemas = Schemas> = {
+  readonly events?: E;
+  readonly channels?: Partial<Record<keyof E, string>>;
   readonly discoverable?: boolean;
   readonly description?: string;
 };
 
-export interface ServiceDefinition<M extends Members = Members> {
+export interface ServiceDefinition<
+  M extends Members = Members,
+  E extends Schemas = Schemas,
+> {
   readonly key: `${string}:${string}`;
   readonly methods: M;
-  readonly options: Options;
+  readonly options: Options<E>;
 }
 
 /** Share this declaration, not the implementation, with other entries. */
-export function defineService<const M extends Members>(
+export function defineService<
+  const M extends Members,
+  const E extends Schemas = {},
+>(
   key: ServiceDefinition["key"],
   methods: M,
-  options: Options = {},
-): ServiceDefinition<M> {
+  options: Options<E> = {},
+): ServiceDefinition<M, E> {
   if (!/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key))
     throw new TypeError("Invalid service key: " + key);
   const names = new Set<string>();
-  if (!Object.keys(methods).length)
+  if (!Object.keys(methods).length && !Object.keys(options.events ?? {}).length)
     throw new TypeError("Expected service methods: " + key);
   for (const [name, member] of Object.entries(methods)) {
-    if (name === "then" || name in Object.prototype)
+    if (name === "$on" || name === "then" || name in Object.prototype)
       throw new TypeError("Reserved service method: " + name);
     if (member.kind === "local") continue;
     if (member.kind !== "remote")
@@ -243,6 +254,7 @@ export function mountServices<R extends Namespaces>(
   transport?: Transport,
   ready?: () => boolean,
   streams?: WeakMap<object, (input: unknown) => StreamRead>,
+  events?: import("./client.js").ClientBinding["events"],
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
     if (!transport) throw new Error("Requires bb Plugin SDK >=0.6.269");
@@ -274,6 +286,8 @@ export function mountServices<R extends Namespaces>(
         methods.push([name, call]);
       }
     }
+    if (service.options.events && events)
+      methods.push(["$on", events(service)]);
     if (!methods.length)
       throw new Error("Service has no remote methods: " + service.key);
     return [alias, Object.freeze(Object.fromEntries(methods))];

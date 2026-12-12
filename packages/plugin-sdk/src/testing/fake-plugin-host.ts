@@ -1,3 +1,4 @@
+import { createContextRuntime } from "../internal/context-runtime.js";
 import { readTags } from "../internal/read-tags.js";
 import { createWatch } from "../internal/stream-owner.js";
 import type { definePlugin } from "../next.js";
@@ -1817,6 +1818,12 @@ function createFakePluginHostInternal(
         if (provided.has(key)) throw new Error("Duplicate service: " + key);
       }
       await entry.apply(bb, {
+        runtime: createContextRuntime(
+          bb,
+          controller.signal,
+          products,
+          entry.inject,
+        ),
         products,
         readTags,
         watch: createWatch(bb.rpc, controller.signal),
