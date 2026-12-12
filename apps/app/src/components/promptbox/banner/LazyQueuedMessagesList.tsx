@@ -82,6 +82,7 @@ function QueuedMessagesCardFrame({
   return (
     <PromptStackCard
       ariaLabel="Queued messages"
+      collapsedHeight={attached ? QUEUED_MESSAGES_COLLAPSED_HEIGHT : undefined}
       style={{ height }}
       className={cn(
         "relative z-10 flex min-h-0 flex-col overflow-hidden rounded-xl bg-surface-raised-solid shadow-lift",

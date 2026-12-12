@@ -26,6 +26,7 @@ export const PROMPT_STACK_TRACK_CLASS = "grid-cols-[minmax(0,1fr)]";
 export interface PromptStackCardProps {
   children: ReactNode;
   ariaLabel?: string;
+  collapsedHeight?: number;
   className?: string;
   rootRef?: Ref<HTMLElement>;
   style?: CSSProperties;
@@ -35,6 +36,7 @@ export interface PromptStackCardProps {
 export function PromptStackCard({
   children,
   ariaLabel,
+  collapsedHeight,
   className,
   rootRef,
   style,
@@ -45,6 +47,7 @@ export function PromptStackCard({
       <section
         ref={rootRef}
         aria-label={ariaLabel}
+        data-prompt-stack-collapsed-height={collapsedHeight}
         className={cn(BASE_CHROME, className)}
         style={style}
         onKeyDown={onKeyDown}
@@ -56,6 +59,7 @@ export function PromptStackCard({
   return (
     <div
       ref={rootRef as Ref<HTMLDivElement>}
+      data-prompt-stack-collapsed-height={collapsedHeight}
       className={cn(BASE_CHROME, className)}
       style={style}
       onKeyDown={onKeyDown}

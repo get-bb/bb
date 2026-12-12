@@ -19,6 +19,8 @@ import {
   FollowUpPromptBox,
   type FollowUpSubmitMode,
 } from "@/components/promptbox/FollowUpPromptBox";
+import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
+import { QUEUED_MESSAGES_COLLAPSED_HEIGHT } from "@/components/promptbox/banner/queued-messages-layout";
 import { composerDraftStore } from "@/test/fixtures/composer-draft";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";
@@ -463,6 +465,50 @@ describe("FollowUpPromptBox", () => {
       );
     },
   );
+
+  it("keeps the editor anchored while the attached queue opens and closes", () => {
+    render(
+      <FollowUpPromptBox
+        {...createFollowUpPromptBoxProps({ kind: "queue", onStop: vi.fn() })}
+        stack={
+          <PromptStackCard
+            ariaLabel="Queue"
+            collapsedHeight={QUEUED_MESSAGES_COLLAPSED_HEIGHT}
+          >
+            Queue
+          </PromptStackCard>
+        }
+      />,
+    );
+    const queue = screen.getByRole("region", { name: "Queue" });
+    const stack = queue.parentElement;
+    if (!stack) throw new Error("Expected measured composer stack");
+
+    for (const [height, stackHeight, expected] of [
+      [44, 24, "79"],
+      [73, 53, "79"],
+      [102, 82, "79"],
+      [102, 125, "68"],
+      [44, 24, "79"],
+    ] as const) {
+      Object.defineProperty(queue, "offsetHeight", {
+        configurable: true,
+        value: height,
+      });
+      act(() => {
+        resizeObserverCallback?.(
+          [
+            {
+              target: stack,
+              borderBoxSize: [{ blockSize: stackHeight }],
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+      });
+      expect(screen.getByTestId("prompt-box").dataset.minHeight).toBe(expected);
+    }
+  });
 
   it("includes expanding plugin banners in measured stack compensation", () => {
     setPluginSlotRegistrations(

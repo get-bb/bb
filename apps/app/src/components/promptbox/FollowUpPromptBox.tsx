@@ -129,6 +129,15 @@ const NO_HOST_DRAFT: ComposerDraftSource = {
   subscribeDraft: () => () => {},
 };
 
+function elasticStackHeight(stack: HTMLElement, height = stack.offsetHeight) {
+  const card = stack.querySelector<HTMLElement>(
+    ":scope > [data-prompt-stack-collapsed-height]",
+  );
+  if (!card) return height;
+  const collapsedHeight = Number(card.dataset.promptStackCollapsedHeight);
+  return Math.round(height) - Math.max(0, card.offsetHeight - collapsedHeight);
+}
+
 const FOLLOW_UP_PROMPT_BOX_DEFAULT_MIN_HEIGHT = 68;
 const FOLLOW_UP_PROMPT_BOX_ELASTIC_TARGET_HEIGHT =
   FOLLOW_UP_PROMPT_BOX_DEFAULT_MIN_HEIGHT +
@@ -683,7 +692,7 @@ function FollowUpPromptBoxWithComposer({
   useLayoutEffect(() => {
     const element = stackRef.current;
     if (element) {
-      applyStackHeight(element.offsetHeight);
+      applyStackHeight(elasticStackHeight(element));
     }
   }, [applyStackHeight, leadingBanner, stack]);
 
@@ -692,9 +701,10 @@ function FollowUpPromptBoxWithComposer({
     if (!element || typeof ResizeObserver === "undefined") return;
     return observeSharedResize(element, {
       read: (entry) =>
-        entry === undefined
-          ? element.offsetHeight
-          : (observedBorderBoxBlockSize(entry) ?? element.offsetHeight),
+        elasticStackHeight(
+          element,
+          entry === undefined ? undefined : observedBorderBoxBlockSize(entry),
+        ),
       write: (measured) => {
         if (lastStackHeightRef.current === measured) return;
         flushSync(() => applyStackHeight(measured));
