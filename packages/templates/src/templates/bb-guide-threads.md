@@ -92,10 +92,11 @@ Spawning:
   ID while staying out of sidebar organization and unread/pending favicon
   attention. Thread lists exclude them unless
   --include-hidden is passed; direct-ID operations remain available.
-  A new child thread inherits the visibility of its parent, so the subagents of
-  a hidden thread stay hidden too. Pass --visibility to override the inherited
-  value. A hidden child still reports its turns and blockers to its parent
-  thread; only source-derived forks stay silent.
+  A new child thread inherits the visibility of its parent, except children of a
+  side chat default to visible, so the subagents of a hidden worker stay hidden
+  while work spawned from a side chat appears in the sidebar. Pass --visibility
+  to override the default. A hidden child still reports its turns and blockers to
+  its parent thread; only source-derived forks stay silent.
   --parent-notifications chooses which child outcomes wake the parent. auto
   reports every finished, failed, or interrupted turn and every blocker; a
   turn that only compacted the child's context (such as /compact) is not
