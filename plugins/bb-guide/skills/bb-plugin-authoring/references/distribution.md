@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   Observed stream producers requires 0.6.307 or later.
    Connection lifecycle requires 0.6.306 or later.
    Resource change listeners requires 0.6.305 or later.
    AI services and machine configuration requires 0.6.304 or later.
