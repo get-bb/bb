@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import {
   sessionOptionSelectionsSchema,
   type PermissionMode,
+  type ProjectDefaultModel,
   type ReasoningLevel,
   type ServiceTier,
   type SessionOptionSelections,
@@ -309,6 +310,41 @@ export function useSetPromptBoxProviderModelReasoningPreference(): (
       if (providerId.length === 0) return;
       store.set(modelAtomFamily(providerId), model);
       store.set(reasoningLevelAtomFamily(providerId), reasoningLevel);
+    },
+    [store],
+  );
+}
+
+interface PromptBoxProjectDefaults {
+  projectId: string;
+  model: ProjectDefaultModel | null;
+  permissionMode: PermissionMode | null;
+  environmentSelectionValue: string | null;
+}
+
+export function useApplyPromptBoxProjectDefaults(): (
+  defaults: PromptBoxProjectDefaults,
+) => void {
+  const store = useStore();
+  return useCallback(
+    ({ projectId, model, permissionMode, environmentSelectionValue }) => {
+      if (model !== null) {
+        store.set(providerIdAtom, model.providerId);
+        store.set(modelAtomFamily(model.providerId), model.model);
+        store.set(
+          reasoningLevelAtomFamily(model.providerId),
+          model.reasoningLevel,
+        );
+      }
+      if (permissionMode !== null) {
+        store.set(permissionModeAtom, permissionMode);
+      }
+      if (environmentSelectionValue !== null) {
+        store.set(
+          projectEnvironmentSelectionAtomFamily(projectId),
+          environmentSelectionValue,
+        );
+      }
     },
     [store],
   );

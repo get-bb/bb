@@ -3554,6 +3554,109 @@ describe("NewThreadComposer setSelection", () => {
     },
   );
 
+  describe("project thread defaults on a project switch", () => {
+    const PROJECT_WITH_DEFAULTS = makeProjectWithThreadsResponse({
+      ...OTHER_PROJECT,
+      id: "proj_3",
+      name: "Project Three",
+      sources: [{ ...PROJECT.sources[0], id: "src_3", projectId: "proj_3" }],
+      defaultModel: {
+        providerId: "codex",
+        model: "gpt-5.6-sol",
+        reasoningLevel: "high",
+      },
+      defaultPermissionMode: "accept-edits",
+      defaultEnvironment: {
+        environmentProviderId: "git-worktree",
+        inputs: DEFAULT_BRANCH_INPUTS,
+      },
+    });
+    const DEFAULTS_SELECTION = {
+      projectId: "proj_3",
+      model: "gpt-5.6-sol",
+      reasoningLevel: "high",
+      permissionMode: "accept-edits",
+    };
+
+    beforeEach(() => {
+      mocks.extraProjects = [PROJECT_WITH_DEFAULTS];
+    });
+
+    async function switchProject(projectId: string) {
+      await act(async () => {
+        await latestPromptBoxProps().project.onChange(projectId);
+      });
+      expect(latestPromptBoxProps().project.value).toBe(projectId);
+    }
+
+    it("starts from the new project's defaults, keeps a pick made in it, and leaves picks alone in a project without defaults", async () => {
+      render(rootLikeElement("proj_1"));
+      await waitFor(() =>
+        expect(currentHost().getSelection?.()).toMatchObject({
+          model: "gpt-5.6",
+          permissionMode: "auto",
+        }),
+      );
+
+      await switchProject("proj_3");
+      await waitFor(() =>
+        expect(currentHost().getSelection?.()).toMatchObject({
+          ...DEFAULTS_SELECTION,
+          environment: {
+            type: "provider",
+            environmentProviderId: "git-worktree",
+          },
+        }),
+      );
+
+      act(() => {
+        latestPromptBoxProps().execution.model.onChange("gpt-5.6");
+        latestPromptBoxProps().modeConfig.permission.onChange("full");
+      });
+      await waitFor(() =>
+        expect(currentHost().getSelection?.()).toMatchObject({
+          projectId: "proj_3",
+          model: "gpt-5.6",
+          permissionMode: "full",
+        }),
+      );
+
+      await switchProject("proj_2");
+      await waitFor(() =>
+        expect(currentHost().getSelection?.()).toMatchObject({
+          projectId: "proj_2",
+          model: "gpt-5.6",
+          permissionMode: "full",
+        }),
+      );
+
+      await switchProject("proj_3");
+      await waitFor(() =>
+        expect(currentHost().getSelection?.()).toMatchObject(
+          DEFAULTS_SELECTION,
+        ),
+      );
+    });
+
+    it("lets a plugin's setSelection fields win over the defaults of the project it switches to", async () => {
+      render(rootLikeElement("proj_1"));
+      const result = await settled(
+        currentHost().setSelection!({
+          projectId: "proj_3",
+          model: "gpt-5.6",
+          permissionMode: "full",
+        }),
+      );
+
+      expect(result).toMatchObject({
+        projectId: "proj_3",
+        model: "gpt-5.6",
+        reasoningLevel: "high",
+        permissionMode: "full",
+      });
+    });
+  });
+
   it("submits the new project's default after switching away from a reused environment", async () => {
     vi.mocked(sdk.environments.get).mockResolvedValue(
       makeEnvironment({
