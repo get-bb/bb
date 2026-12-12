@@ -11,7 +11,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cacheLifetimeOf } from "../cache-lifetimes.js";
 import { createEchoModels } from "../echo-model.js";
 import { createAgentModels } from "../models.js";
-import { withExtraModels } from "./extra-models.js";
 import {
   ACCOUNT_POOL_PROVIDERS,
   ACCOUNT_POOL_ROUTE_TTL_MS,
@@ -227,8 +226,8 @@ describe("Account Pooler sign-in", () => {
 
   it("keeps the cache lifetime of the same model signed in directly", () => {
     const direct = {
-      [CLAUDE]: withExtraModels(anthropicProvider()),
-      [CODEX]: withExtraModels(openaiCodexProvider()),
+      [CLAUDE]: anthropicProvider(),
+      [CODEX]: openaiCodexProvider(),
     };
     for (const [id, upstream] of Object.entries(direct)) {
       const { provider } = poolModels(id, async () => ({ kind: "absent" }));

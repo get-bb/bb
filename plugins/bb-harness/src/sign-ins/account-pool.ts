@@ -14,7 +14,6 @@ import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { withExtraModels } from "./extra-models.js";
 
 export const ACCOUNT_POOL_ROUTE_METHOD = "account-pool.v1.route";
 export const ACCOUNT_POOL_ROUTE_TTL_MS = 10 * 60 * 1_000;
@@ -187,7 +186,7 @@ function pooledProvider(
   ask: AskAccountPool,
   now: () => number,
 ): Provider {
-  const upstream = withExtraModels(pooled.upstream());
+  const upstream = pooled.upstream();
   return createProvider({
     id: pooled.id,
     name: pooled.name,

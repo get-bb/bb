@@ -1,5 +1,5 @@
 diff --git a/dist/runtime/execution.js b/dist/runtime/execution.js
-index 2702b1475bebb89bb6e5ec7d7382dac516cbdef9..1509a93274083da4e50eb28fcc305e2b93a8f610 100644
+index 5203f0f601e8f082b996e0c2693b5f42805f2c06..06fba054271a7940039d145033ece42f4334d7f4 100644
 --- a/dist/runtime/execution.js
 +++ b/dist/runtime/execution.js
 @@ -35,6 +35,8 @@ const RESERVED_GLOBALS = new Set([
@@ -11,7 +11,7 @@ index 2702b1475bebb89bb6e5ec7d7382dac516cbdef9..1509a93274083da4e50eb28fcc305e2b
  ]);
  export function errorMessage(error) {
      return error instanceof Error ? error.message : String(error);
-@@ -259,6 +261,10 @@ class Execution {
+@@ -262,6 +264,10 @@ class Execution {
          switch (message.type) {
              case "output":
                  this.output.push(message.item);
@@ -22,7 +22,7 @@ index 2702b1475bebb89bb6e5ec7d7382dac516cbdef9..1509a93274083da4e50eb28fcc305e2b
                  break;
              case "call":
                  if (this.pending.has(message.id))
-@@ -472,7 +478,13 @@ export class CodemodeSandboxBase {
+@@ -486,7 +492,13 @@ export class CodemodeSandboxBase {
              memoryLimitBytes: this.memoryLimitBytes,
              store: serializeStore(options.store),
              deterministic: { startedAt: options.startedAt, seed: options.seed },
@@ -38,10 +38,10 @@ index 2702b1475bebb89bb6e5ec7d7382dac516cbdef9..1509a93274083da4e50eb28fcc305e2b
          });
          this.running.add(execution);
 diff --git a/dist/runtime/prelude-source.js b/dist/runtime/prelude-source.js
-index fdc4aefaef6acd73b272b7500c2f8cc50567594a..39b5b2b2e4c756694200c9d967f2e2ac03abb0cc 100644
+index ddcb7b2ff4c6b467223570d62f768ba5f2643e6b..e94e3820b229728aab0f636e1a0a5c8856365e22 100644
 --- a/dist/runtime/prelude-source.js
 +++ b/dist/runtime/prelude-source.js
-@@ -28,7 +28,7 @@
+@@ -33,7 +33,7 @@
   * or I/O in the VM, nothing can ever resume it.
   * `globalsJson` lists `{ name, spread }`; `a.b` names are grouped into a frozen `a` object.
   * `bridge(kind, a, b, c)` with kind "call" or "global" (id, name, argsJson),
@@ -50,7 +50,7 @@ index fdc4aefaef6acd73b272b7500c2f8cc50567594a..39b5b2b2e4c756694200c9d967f2e2ac
   *
   * Before anything else the prelude freezes the built-ins and makes the built-in globals read-only.
   * The prelude shares them with the script, so a script that patched one (for example
-@@ -425,6 +425,37 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+@@ -470,6 +470,37 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
  		output("text", rendered);
  	}
  
@@ -88,7 +88,7 @@ index fdc4aefaef6acd73b272b7500c2f8cc50567594a..39b5b2b2e4c756694200c9d967f2e2ac
  	function imageUrl(value) {
  		if (typeof value === "string") return value;
  		if (typeof value !== "object" || value === null || Array.isArray(value)) {
-@@ -506,6 +537,8 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+@@ -551,6 +582,8 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
  	Object.defineProperty(globalThis, "text", { value: text, enumerable: true });
  	Object.defineProperty(globalThis, "image", { value: image, enumerable: true });
  	Object.defineProperty(globalThis, "exit", { value: exit, enumerable: true });
@@ -98,10 +98,10 @@ index fdc4aefaef6acd73b272b7500c2f8cc50567594a..39b5b2b2e4c756694200c9d967f2e2ac
  	return {
  		settle(id, ok, payload, propertiesJson) {
 diff --git a/dist/runtime/protocol.d.ts b/dist/runtime/protocol.d.ts
-index beb194ea11ae9b51167dab05224df674b275e755..e4c0c56ce3e1fd36563e208e2c56cc6c2e7d37f5 100644
+index 62750dc3c1633ccccd9eab9679bfe4f7e3a80dc6..c54829ee5887a959e60c67c90d772a6578cf5420 100644
 --- a/dist/runtime/protocol.d.ts
 +++ b/dist/runtime/protocol.d.ts
-@@ -55,6 +55,12 @@ export type WorkerToHostMessage = {
+@@ -57,6 +57,12 @@ export type WorkerToHostMessage = {
      type: "output";
      item: CodemodeOutputItem;
  }
@@ -127,7 +127,7 @@ index ecaa749cd62ef472fc666d492c58cb448673949c..b70ebd820a84819b1301493fa248fa17
          type === "crash" ||
          type === "started" ||
 diff --git a/dist/runtime/vm.js b/dist/runtime/vm.js
-index 6d05c8bd46234ae66e1714425404f994790be52a..cd77bf7f6a839d1e75189d5e898735f05c7735c2 100644
+index d188a26de86c641cbc5af272e94a04d55b26ba9c..1468c8f58facc23ddb1f3899b68683184fc70696 100644
 --- a/dist/runtime/vm.js
 +++ b/dist/runtime/vm.js
 @@ -234,6 +234,9 @@ export async function startVm(options) {
@@ -141,10 +141,10 @@ index 6d05c8bd46234ae66e1714425404f994790be52a..cd77bf7f6a839d1e75189d5e898735f0
                      // The host stops the VM on `done`, so the `idle` of this drain never arrives: report its numbers here.
                      const during = clock ? { during: { seq: current, issued } } : {};
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index 76b5c5895fc63180193bcf7340b353a055554d82..e1f649a203ef191a20e17032fbd1b0b0bcc7590c 100644
+index ce3493c67c8fe4ed0d9f8418f24fc44eed048069..aa136a1f0a9e69641a62d0417650aff67ec821f6 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -216,6 +216,16 @@ export interface CodemodeRunOptions {
+@@ -218,6 +218,16 @@ export interface CodemodeRunOptions {
       * `issued` calls in total.
       */
      onIdle?(seq: number, issued: number): void;

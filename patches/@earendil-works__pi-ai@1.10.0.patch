@@ -1,8 +1,8 @@
 diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
-index e54a4db070ccad890d530adf8fcda5e8acc31cd9..3fadf4c7beacb437cfef8de4dcfd92d7147f5b7f 100644
+index d17cd6fa26e15081af504c0d5670439609ff6578..41727fce01fd362f560634d13942cf46b1f637be 100644
 --- a/dist/api/anthropic-messages.js
 +++ b/dist/api/anthropic-messages.js
-@@ -611,8 +611,29 @@ export const stream = (model, context, options) => {
+@@ -612,8 +612,29 @@ export const stream = (model, context, options) => {
                  }
                  else if (event.type === "content_block_start") {
                      if (event.content_block.type === "fallback") {
@@ -33,7 +33,7 @@ index e54a4db070ccad890d530adf8fcda5e8acc31cd9..3fadf4c7beacb437cfef8de4dcfd92d7
                          }
                          continue;
                      }
-@@ -891,7 +912,7 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
+@@ -902,7 +923,7 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
          return { client, isOAuthToken: false };
      }
      // OAuth: Bearer auth, Claude Code identity headers instead of the client identity.
