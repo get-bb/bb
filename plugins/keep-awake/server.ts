@@ -1,6 +1,6 @@
 import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
-import type { z } from "zod";
+import * as v from "valibot";
 import {
   keepAwake,
   type hostSelectionSchema,
@@ -18,8 +18,10 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-type HostSelection = z.infer<typeof hostSelectionSchema>;
-type KeepAwakeConfiguration = z.infer<typeof keepAwakeConfigurationSchema>;
+type HostSelection = v.InferOutput<typeof hostSelectionSchema>;
+type KeepAwakeConfiguration = v.InferOutput<
+  typeof keepAwakeConfigurationSchema
+>;
 
 type ReconcileOutcome = "settled" | "retry";
 
@@ -50,11 +52,12 @@ async function keepAwakePlugin(ctx: Context): Promise<void> {
   let reconcileRequested = true;
   let retryRequested = false;
   let wakeWaiter: (() => void) | null = null;
-  const storedConfiguration = keepAwakeConfigurationSchema.safeParse(
+  const storedConfiguration = v.safeParse(
+    keepAwakeConfigurationSchema,
     await ctx.storage.kv.get<unknown>(CONFIGURATION_KEY),
   );
   let configuration: KeepAwakeConfiguration = storedConfiguration.success
-    ? normalizeConfiguration(storedConfiguration.data)
+    ? normalizeConfiguration(storedConfiguration.output)
     : { enabled: false, selection: { mode: "all" } };
 
   function requestReconcile(): void {

@@ -1,10 +1,10 @@
 import { readRetryDiagnostic, decisions } from "./src/diagnostics.js";
 import {
   retryAvailabilityMethod,
-  retryAvailabilitySchema,
+  retryAvailabilityContract,
   type RetryAvailability,
 } from "./src/retry-contract.js";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineRemote } from "@get-bb/plugin-sdk/next";
 import type {} from "./src/service-contract.js";
 import { registerProviderRetryCli } from "./src/cli.js";
 import {
@@ -14,6 +14,9 @@ import {
   type RetryDecision,
 } from "./src/retry-policy.js";
 
+const pool = defineRemote(retryAvailabilityContract, {
+  availability: retryAvailabilityMethod,
+});
 const MAXIMUM_WAIT_OPTIONS = ["6 hours", "24 hours", "No limit"] as const;
 
 function maximumWaitMs(value: string): number | null {
@@ -58,18 +61,13 @@ export default definePlugin({
     ctx.on("turn.failed", async (event) => {
       let availability: RetryAvailability = { kind: "not-routed" };
       if (isRateLimitFailure(event)) {
-        const sources = await bb.sdk.plugins.experimental_discoverRpc({
-          method: retryAvailabilityMethod,
-        });
+        const sources = await ctx.remote.discover(pool, "availability");
         for (const source of sources) {
           try {
-            const result = await bb.sdk.plugins.callRpc({
-              pluginId: source.pluginId,
-              method: retryAvailabilityMethod,
-              input: { threadId: event.threadId, requestId: event.requestId },
-              outputSchema: retryAvailabilitySchema,
-              signal: AbortSignal.timeout(5_000),
-            });
+            const result = await source.availability(
+              { threadId: event.threadId, requestId: event.requestId },
+              { signal: AbortSignal.timeout(5_000) },
+            );
             if (result.kind !== "not-routed") {
               availability = result;
               break;

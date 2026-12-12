@@ -82,6 +82,50 @@ it("discovers by exact wire name and validates without sending transformed input
   }
 });
 
+it("rejects lossy or cyclic JSON and snapshots shared inputs before async validation", async () => {
+  const pass = defineRemote(
+    defineRpcContract({ send: { input: z.unknown(), output: z.null() } }),
+    { send: "send" },
+  );
+  const call = vi.fn(async () => null);
+  const host = createFakePluginHost({ sdk: { plugins: { callRpc: call } } });
+  try {
+    await testFactory(
+      definePlugin({
+        async apply(ctx) {
+          const client = ctx.remote.connect("store", pass);
+          const cycle: unknown[] = [];
+          cycle.push(cycle);
+          for (const bad of [
+            NaN,
+            Infinity,
+            1n,
+            new Date(),
+            cycle,
+            [undefined],
+            { bad: () => null },
+            { [Symbol()]: true },
+          ]) {
+            await expect(client.send(bad)).rejects.toMatchObject({
+              code: "invalid_input",
+            });
+          }
+          expect(call).not.toHaveBeenCalled();
+          const shared = { n: 1 };
+          const request = client.send([shared, shared]);
+          shared.n = 3;
+          await request;
+          expect(call).toHaveBeenCalledWith(
+            expect.objectContaining({ input: [{ n: 1 }, { n: 1 }] }),
+          );
+        },
+      }),
+    )(host.bb);
+  } finally {
+    await host.harness.dispose();
+  }
+});
+
 it("cancels the current request independently, and retires clients and discovery on disposal", async () => {
   const started = vi.fn();
   const pending = (args?: { signal?: AbortSignal }) =>

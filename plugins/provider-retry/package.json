@@ -6,7 +6,7 @@
   "description": "Retry turns after transient provider errors and when subscription limits reset.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.269"
+    "bbPluginSdk": ">=0.6.270"
   },
   "bb": {
     "name": "Provider retry",
@@ -40,6 +40,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "zod": "^4.6.7"
+    "valibot": "^1.6.0"
   }
 }

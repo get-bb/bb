@@ -113,6 +113,11 @@ const thread = await bb.sdk.threads.spawn({
 
 ### Calling another plugin's RPC
 
+For new code see backend-context.md for typed remote calls. If using
+`callRpc` directly, `outputSchema` needs a synchronous `parse(value)` method.
+Pass a Zod schema as before or, with SDK 0.6.270+, use
+`{ parse: v.parser(schema) }` with a synchronous Valibot schema.
+
 `bb.sdk.plugins.callRpc({ pluginId, method, input, outputSchema })` calls
 another plugin's `bb.rpc` handler. Each handler receives a context whose
 `experimental_caller` is `{ kind: "plugin", pluginId }` for a call through a

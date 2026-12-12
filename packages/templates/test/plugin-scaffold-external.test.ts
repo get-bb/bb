@@ -67,6 +67,7 @@ const EXTERNAL_DEPENDENCIES = [
   "react",
   "react-dom",
   "tailwind-merge",
+  "valibot",
   "vaul",
   "vitest",
   "zod",
@@ -91,8 +92,9 @@ describe("scaffold backend", () => {
     await expect(host.harness.behavior.callRpc("todos_list")).resolves.toEqual({
       todos: [],
     });
+    await expect(host.harness.behavior.callRpc("todos_add", { title: "   " })).rejects.toMatchObject({code:"invalid_input"});
     const added = await host.harness.behavior.callRpc("todos_add", {
-      title: "Ship it",
+      title: "  Ship it  ",
     });
     expect(added).toMatchObject({ title: "Ship it", done: false });
     expect(host.harness.inspection.registrations.rpcMethods).toEqual([
@@ -115,7 +117,7 @@ describe("scaffold backend", () => {
 
 const DECLARED_SERVICE_TEST = `
 import { it, expect, expectTypeOf } from "vitest";
-import { z } from "zod";
+import * as v from "valibot";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import {
@@ -124,9 +126,9 @@ import {
 } from "@get-bb/plugin-sdk/next";
 
 const counter = defineService("counter:items", {
-  current: remote({ input: z.null(), output: z.number() }),
+  current: remote({ input: v.null(), output: v.number() }),
   increment: local<() => Promise<number>>(),
-});
+}, { discoverable: true });
 
 it("uses the public declaration on both sides without publishing local methods", async () => {
   const host = createFakePluginHost({ pluginId: "counter" });
@@ -141,6 +143,9 @@ it("uses the public declaration on both sides without publishing local methods",
       },
     }))(host.bb);
     expect(host.harness.inspection.registrations.rpcMethods).toEqual(["items.current"]);
+    expect(host.harness.registrations.experimental_publishedRpcMethods).toMatchObject([
+      { method: "items.current", inputSchema: { type: "null" }, outputSchema: { type: "number" } },
+    ]);
     let client: ServiceClient<typeof counter> | undefined;
     await loadPluginApp(defineAppPlugin({
       remotes: { counter },
@@ -530,6 +535,11 @@ describe("external plugin scaffold types", () => {
       next: true,
     });
     await useInstalledNodeModules(dir);
+    const manifest = JSON.parse(
+      await readFile(join(dir, "package.json"), "utf8"),
+    );
+    expect(manifest.dependencies.valibot).toBeDefined();
+    expect(manifest.dependencies.zod).toBeUndefined();
     await writeFile(join(dir, "server.test.ts"), backendTest(true));
     await writeFile(join(dir, "service.test.ts"), DECLARED_SERVICE_TEST);
     await writeFile(join(dir, "app.test.tsx"), FRONTEND_TEST);

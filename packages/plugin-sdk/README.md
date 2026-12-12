@@ -33,6 +33,11 @@ for `ctx.remote.service` on a server or app. Only methods marked `remote`
 become RPC endpoints. `local` methods stay private to the server runtime.
 See [declared services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#declared-services-and-remote-namespaces).
 
+From SDK 0.6.270 the Next starter uses Valibot for RPC schemas. The
+`/next` runtime bundles no validator. Standard Schema v1 remains the
+contract, including Zod 4. For discoverable methods bb converts supported
+synchronous Valibot schemas on the server, not in the app bundle.
+
 Start both entries with `bb plugin new hello --next`, or migrate one at a
 time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
 declared floors with `bb plugin doctor` and inspect required services after

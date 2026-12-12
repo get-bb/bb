@@ -1329,6 +1329,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Publish RPC methods other plugins can discover; run producers while reads are watched",
         ],
         reference: [
+          "RPC accepts Standard Schema v1, including Valibot and Zod 4. For discovery use exportable schemas; bb converts supported synchronous Valibot schemas on the server from SDK 0.6.270.",
           "All live hooks take { contract, method, ... } and infer their types: plain reads add input, keyed reads add keys and optional select, and mutations add optional optimistic",
           "Data retains successful values and shared predictions during refresh errors. Plain reads start undefined; keyed reads expose loaded rows, initially an empty record, through select",
           "isLoading means an enabled read is fetching never-loaded data, including missing requested keys. isFetching includes background attempts; keyed views share their method's activity",

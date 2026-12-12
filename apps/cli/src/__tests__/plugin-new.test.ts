@@ -93,6 +93,8 @@ describe("bb plugin new dependency install", () => {
     const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     expect(pkg.dependencies["@get-bb/plugin-sdk"]).toBe(PLUGIN_SDK_VERSION);
     expect(pkg.devDependencies["@get-bb/plugin-sdk"]).toBeUndefined();
+    expect(pkg.dependencies.valibot).toBeDefined();
+    expect(pkg.dependencies.zod).toBeUndefined();
     expect(await readFile(join(dir, "server.ts"), "utf8")).toContain(
       "definePlugin({ apply })",
     );

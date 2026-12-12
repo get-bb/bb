@@ -592,6 +592,17 @@ describe("plugin bb.sdk bind gate", () => {
         ),
       ).toMatchObject({ status: "running" });
       expect(trace).toEqual(["request"]);
+      expect(service.discoverRpc({ pluginId: id })).toMatchObject([
+        {
+          method: "decision.get",
+          inputSchema: {
+            properties: { threadId: { type: "string", minLength: 1 } },
+          },
+          outputSchema: {
+            $schema: "https://json-schema.org/draft/2020-12/schema",
+          },
+        },
+      ]);
       const rpc = service.getRpcHandler(id, "decision.get");
       if (rpc.outcome !== "found") throw new Error("Missing decision.get");
       expect(

@@ -380,7 +380,7 @@ bb.http.experimental_websocket(
 
 Define method names plus runtime input/output schemas once, then register
 handlers against that contract. Schemas use validator-neutral Standard Schema
-v1, which Zod 4 implements directly. The server RPC boundary validates input
+v1 (Valibot, Zod 4, etc.). The server RPC boundary validates input
 before it invokes the handler. It validates output before serialization.
 Handler parameters and return values are inferred from the schemas.
 Method names can use dot-separated segments with letters, digits, `-`, and `_`.

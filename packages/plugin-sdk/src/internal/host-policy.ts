@@ -2,6 +2,8 @@ import type { ContractTagDeclarations } from "./rpc-tags.js";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import { z } from "zod";
+import { toStandardJsonSchema } from "@valibot/to-json-schema";
+import type { GenericSchema } from "valibot";
 import {
   isNamespacedGlyph,
   isPluginOwnedIconPath,
@@ -1838,11 +1840,29 @@ export function readRpcPublicationOptions(value: unknown) {
   return rpcPublicationOptionsSchema.parse(value ?? {});
 }
 
+function isValibotSchema(schema: StandardSchemaV1): schema is GenericSchema {
+  return (
+    schema["~standard"].vendor === "valibot" &&
+    "kind" in schema &&
+    schema.kind === "schema" &&
+    "type" in schema &&
+    typeof schema.type === "string" &&
+    "async" in schema &&
+    schema.async === false &&
+    "~run" in schema &&
+    typeof schema["~run"] === "function"
+  );
+}
+
 function publishedRpcSchema(
   schema: StandardSchemaV1,
   direction: "input" | "output",
 ) {
-  const converter = schema["~standard"].jsonSchema;
+  const converter =
+    schema["~standard"].jsonSchema ??
+    (isValibotSchema(schema)
+      ? toStandardJsonSchema(schema)["~standard"].jsonSchema
+      : undefined);
   if (converter === undefined || typeof converter[direction] !== "function") {
     throw new Error(
       "discoverable RPC requires Standard JSON Schema export support",

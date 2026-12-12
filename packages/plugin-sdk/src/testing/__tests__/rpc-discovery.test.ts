@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import * as v from "valibot";
 import {
   defineRpcContract,
   type StandardSchemaV1,
@@ -62,6 +63,85 @@ describe("discoverable RPC registration", () => {
       ).resolves.toEqual({ percent: 42 });
     } finally {
       await harness.lifecycle.dispose();
+    }
+  });
+
+  it("publishes unwrapped Valibot schemas and still validates both sides", async () => {
+    const { bb, harness } = createFakePluginHost();
+    const contract = defineRpcContract({
+      lookup: {
+        input: v.strictObject({ id: v.pipe(v.string(), v.minLength(1)) }),
+        output: v.object({
+          size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+        }),
+      },
+    });
+    try {
+      bb.rpc.register(
+        contract,
+        { lookup: ({ id }) => ({ size: id === "bad" ? -1 : id.length }) },
+        { experimental_discoverable: true },
+      );
+      expect(
+        harness.registrations.experimental_publishedRpcMethods,
+      ).toMatchObject([
+        {
+          method: "lookup",
+          inputSchema: {
+            $schema: "https://json-schema.org/draft/2020-12/schema",
+            properties: { id: { type: "string", minLength: 1 } },
+            additionalProperties: false,
+          },
+          outputSchema: {
+            properties: { size: { type: "integer", minimum: 0 } },
+          },
+        },
+      ]);
+      await expect(
+        harness.behavior.callRpc("lookup", { id: "ok" }),
+      ).resolves.toEqual({ size: 2 });
+      await expect(
+        harness.behavior.callRpc("lookup", { id: "" }),
+      ).rejects.toMatchObject({
+        code: "invalid_input",
+        issues: [{ path: ["id"] }],
+      });
+      await expect(
+        harness.behavior.callRpc("lookup", { id: "bad" }),
+      ).rejects.toMatchObject({ code: "invalid_output" });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("does not silently weaken a Valibot contract for discovery", async () => {
+    const { bb, harness } = createFakePluginHost();
+    const contract = defineRpcContract({
+      accept: {
+        input: v.pipe(
+          v.string(),
+          v.check((value) => value.startsWith("ok")),
+        ),
+        output: v.null(),
+      },
+    });
+    const handlers = { accept: () => null };
+    try {
+      expect(() =>
+        bb.rpc.register(contract, handlers, {
+          experimental_discoverable: true,
+        }),
+      ).toThrow(/cannot be published/);
+      expect(harness.registrations.rpcMethods).toEqual([]);
+      bb.rpc.register(contract, handlers);
+      await expect(
+        harness.behavior.callRpc("accept", "no"),
+      ).rejects.toMatchObject({ code: "invalid_input" });
+      await expect(
+        harness.behavior.callRpc("accept", "ok!"),
+      ).resolves.toBeNull();
+    } finally {
+      await harness.dispose();
     }
   });
 

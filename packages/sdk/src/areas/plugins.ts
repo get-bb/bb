@@ -193,7 +193,7 @@ export interface PluginRpcArgs<TOutput> extends PluginIdArgs {
   signal?: AbortSignal;
   input?: JsonValue;
   method: string;
-  outputSchema: z.ZodType<TOutput>;
+  outputSchema: { parse(value: unknown): TOutput };
 }
 
 export interface PluginCatalogSearchArgs {

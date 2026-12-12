@@ -84,18 +84,20 @@ one entry, not the runtime dependency graph.
 SDK 0.6.269 adds a shared declaration for a local service and the subset
 of methods callable over RPC. No decorators or code generation are required.
 Keep this file safe to import from any runtime: no server entry or Node code.
+The Next starter uses Valibot. Install it in `dependencies` for bundled
+entries. Zod 4 and other Standard Schema v1 validators still work.
 
 ```ts
 // contract.ts
 import { defineService, local, remote } from "@get-bb/plugin-sdk/next";
-import { z } from "zod";
+import * as v from "valibot";
 
 export const notes = defineService("notes:store", {
-  count: remote({ input: z.null(), output: z.number() }),
+  count: remote({ input: v.null(), output: v.number() }),
   read: remote({
     method: "v1.getNote",
-    input: z.object({ id: z.string() }),
-    output: z.string().nullable(),
+    input: v.object({ id: v.string() }),
+    output: v.nullable(v.string()),
   }),
   reset: local<() => Promise<void>>(),
 });
@@ -154,6 +156,12 @@ export default defineAppPlugin({
   `discoverable` (a service option, false by default) controls listing,
   not access. An unlisted endpoint is still callable. Local services never
   implicitly become remote. Aliases cannot replace connect, host or discover.
+- To list Valibot methods with `bb plugin rpc list`, set `discoverable: true`
+  and require `engines.bbPluginSdk` of at least 0.6.270. The server and
+  fake host convert synchronous Valibot schemas to JSON Schema at registration.
+  No converter import is needed in the plugin. Use only JSON Schema-compatible
+  actions: a custom check that cannot be represented prevents publication.
+  Ordinary, unlisted methods do not need this conversion.
 - Use JSON-safe Standard Schemas. Validators run on both sides; keep
   output schemas stable on the wire, without non-idempotent transforms.
   For null inputs call with no args or pass null before `{ signal }`.

@@ -8,7 +8,6 @@ import type {
   PluginRpcCallArgs,
   PluginRpcResult,
 } from "@get-bb/plugin-sdk";
-import { z } from "zod";
 import { remoteMethod, type Transport } from "./service.js";
 
 type Descriptor = Readonly<
@@ -82,7 +81,7 @@ export interface Remote {
   ): Promise<Array<Client<D> & { readonly displayName: string }>>;
 }
 
-const rawOutput = z.unknown();
+const rawOutput = { parse: (value: unknown) => value };
 
 export function serverTransport(
   bb: BbPluginApi,
