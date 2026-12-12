@@ -1,3 +1,4 @@
+import type { Threads } from "@get-bb/plugin-sdk/next";
 import { randomUUID } from "node:crypto";
 import type {
   BbPluginApi,
@@ -232,6 +233,7 @@ export interface PushSender {
 }
 
 export interface CreatePushSenderArgs {
+  threads: Threads;
   bb: BbPluginApi;
   subscriptions: PushSubscriptionStore;
   getExpoPushUrl(): Promise<string>;
@@ -457,9 +459,9 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     if (kinds.size === 0) return null;
     let interaction: PendingInteraction | null = null;
     if (kinds.has("pending-interaction")) {
-      const interactions = await bb.sdk.threads.interactions.list({
-        threadId: thread.id,
-      });
+      const interactions = await args.threads
+        .byId(thread.id)
+        .interactions.list();
       interaction =
         interactions.find((candidate) => candidate.status === "pending") ??
         null;
@@ -486,7 +488,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     threadId: string,
   ): Promise<string | null> {
     try {
-      return threadDisplayTitle(await bb.sdk.threads.get({ threadId }));
+      return threadDisplayTitle(await args.threads.byId(threadId).get());
     } catch {
       return null;
     }
@@ -498,7 +500,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
   ): Promise<void> {
     let thread: ThreadResponse;
     try {
-      thread = await bb.sdk.threads.get({ threadId });
+      thread = await args.threads.byId(threadId).get();
     } catch {
       return;
     }
@@ -620,7 +622,10 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     threadId: string,
     eventAt: number,
   ): Promise<ThreadResponse | null> {
-    const thread = await bb.sdk.threads.get({ threadId }).catch(() => null);
+    const thread = await args.threads
+      .byId(threadId)
+      .get()
+      .catch(() => null);
     return thread !== null &&
       isLive(thread) &&
       (thread.lastReadAt ?? 0) < eventAt
@@ -784,7 +789,10 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     let thread: OutgoingNotification["thread"] = null;
     if (input.threadId !== undefined) {
       const threadId = input.threadId;
-      const found = await bb.sdk.threads.get({ threadId }).catch(() => null);
+      const found = await args.threads
+        .byId(threadId)
+        .get()
+        .catch(() => null);
       if (found === null || found.deletedAt !== null) {
         throw new SendNotificationError(
           "thread_not_found",

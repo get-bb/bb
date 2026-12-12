@@ -23,7 +23,7 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
-  if (next.includes("threads")) return "0.6.275";
+  if (next.includes("threads")) return "0.6.276";
   if (next.includes("background")) return "0.6.274";
   if (
     imports.some(({ specifier }) =>

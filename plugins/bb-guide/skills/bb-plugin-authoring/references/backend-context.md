@@ -4,7 +4,7 @@
 
 Keep the existing factory, or opt just `bb.server` into the preview. Install
 `@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
-`>=0.6.275` for all examples below. The build bundles the /next helper.
+`>=0.6.276` for all examples below. The build bundles the /next helper.
 App and host entries do not change. This is a server-local API, not an RPC
 transport or an install dependency.
 
@@ -102,12 +102,63 @@ For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
 
-### Threads and queued messages
+### Thread handles
+
+SDK 0.6.276 adds synchronous handles to the injected `threads` service.
+Bind without fetching. Use handlers or workers to make requests once
+the server is listening. Pass a `Thread` to a helper instead of the whole
+Context. A handle is tied to this generation; persist IDs, not handles.
+
+```ts
+import type { Thread, Threads } from "@get-bb/plugin-sdk/next";
+
+async function dispatch(threads: Threads, id: string, signal: AbortSignal) {
+  const thread = threads.byId(id);
+  const info = await thread.get({ signal });
+  if (info.archivedAt !== null) return;
+  await thread.send("Please continue", { mode: "steer-if-active" });
+  await thread.wait({ status: "idle", timeoutMs: 60_000, signal });
+  return thread.output({ signal });
+}
+
+async function follow(thread: Thread, afterSeq: number, signal: AbortSignal) {
+  for await (const event of thread.events.follow({ afterSeq, signal })) {
+    console.log(event.seq, event.type);
+  }
+}
+```
+
+- Collection: `list({ limit })`, `listRunning()`, `search(query)`, `count()`,
+  `resolveMentions`, `import`, `metadata.list({ threadIds })` and batched
+  `relationships.ancestors`, `descendants` and `cascade`. `threads.spawn(options)`
+  and `thread.fork(options?)` return a `CreatedThread` with `initial`, the
+  creation response. A later `get()` reads current state.
+- Commands: `send(input, options?)` accepts text or structured parts
+  (`ThreadInput`). `SendOptions.mode` defaults to auto. Check delivery;
+  waiting for idle alone does not prove a queued message was processed.
+  `retry(options?)`, `stop()`, `update(patch)`, `archive()`, `pin()`,
+  `markRead()` and their inverses act on one ID. Archive already includes
+  the SDK's cascade behavior. Deletion requires explicit child confirmation.
+- `messages.get(seq)` reads history; `messages.edit(operationId, input)`
+  uses an operation ID, not an event sequence. `output()` returns text or null.
+  Use `timeline.list()`, `outline()` and `turnSummary(options)` for display rows.
+- `thread.queue.list()` reads one thread's queue. Use `add(input)`,
+  `update(id, patch)` with expectedUpdatedAt, `send(id)`, `cancel(id)` and
+  edit holds. Interactions use `interactions.respond(id, value)` or
+  `resolve(id, resolution)`. Metadata defaults to the caller's plugin ID.
+  See also `storage`, `environments`, `relationships` and provider `tasks`.
+- `events.follow` reads ascending pages, then waits for append notifications.
+  Save the last processed sequence for resume. Stop by breaking the loop,
+  aborting the signal or unloading. Cancellation rejects pending reads;
+  submitted commands are not reversed. Use `events.wait(type, options?)`
+  for one long poll and `ctx.on` for system lifecycle events.
+
+## Threads and queued messages
 
 SDK 0.6.275 adds the server-only `threads` token. Inject it at setup;
 call it in handlers or workers once the server is listening. It uses
-the same plugin identity and requests as `bb.sdk.threads`. It exposes
-only the following operations, not the whole SDK.
+the same plugin identity and requests as `bb.sdk.threads`. The original
+retry and workspace queue methods remain available.
 
 ```ts
 import {

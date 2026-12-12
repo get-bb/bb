@@ -311,7 +311,9 @@ describe("plugin bb.sdk bind gate", () => {
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
         requests.push([String(input), init?.method, init?.body]);
         return Response.json(
-          init?.method === "GET" ? [] : { ok: true, delivery: "sent" },
+          init?.method === "GET"
+            ? []
+            : { id: "created", ok: true, delivery: "sent" },
         );
       });
       const threadId = "thread";
@@ -332,11 +334,51 @@ describe("plugin bb.sdk bind gate", () => {
       await api.queue.cancel(row);
       expect(requests).toHaveLength(8);
       expect(requests.slice(4)).toEqual(requests.slice(0, 4));
+      requests.length = 0;
+      const spawn = {
+        projectId: "project",
+        environment: { type: "project-default" as const },
+        prompt: "work",
+      };
+      const ref = api.byId(threadId);
+      await stable.spawn(spawn);
+      await stable.fork({ sourceThreadId: threadId });
+      await stable.get({ threadId });
+      await stable.send({
+        threadId,
+        input: [{ type: "text", text: "work", mentions: [] }],
+        mode: "auto",
+      });
+      await stable.updatePluginMetadata({ threadId, set: { flag: true } });
+      await stable.queuedMessages.list({ threadId });
+      await stable.interactions.list({ threadId });
+      await stable.events.list({ threadId, order: "asc", limit: 10 });
+      await stable.experimental_listDescendants({ threadIds: [threadId] });
+      const expected = requests.splice(0);
+      expect((await api.spawn(spawn)).id).toBe("created");
+      expect((await ref.fork()).initial.id).toBe("created");
+      await ref.get();
+      await ref.send("work");
+      await ref.metadata.update({ set: { flag: true } });
+      await ref.queue.list();
+      await ref.interactions.list();
+      await ref.events.list({ order: "asc", limit: 10 });
+      await ref.relationships.descendants();
+      expect(requests).toEqual(expected);
+      expect(requests[3]).toEqual([
+        expect.any(String),
+        "POST",
+        expect.stringContaining('"originPluginId":"retry-service"'),
+      ]);
+      requests.length = 0;
       await service.setEnabled("retry-service", false);
       await expect(api.retry(threadId)).rejects.toMatchObject({
         name: "AbortError",
       });
-      expect(requests).toHaveLength(8);
+      await expect(ref.send("late")).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      expect(requests).toHaveLength(0);
     });
 
     it("waits without blocking boot, unwinds transitively, and remounts once per generation", async () => {

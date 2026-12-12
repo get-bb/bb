@@ -26,7 +26,8 @@
    require 0.6.271. Core tokens (`logger`, `cli`, `storage`, `settings`,
    `paths`, `slots`, `legacy`) require 0.6.272. `/next/app` and `/next/react`
    require 0.6.273. The server token `background` requires 0.6.274.
-   Thread retries and queue actions via `threads` require 0.6.275.
+   The current `threads` token requires 0.6.276 for handles; existing bundled
+   retry and workspace queue clients still work on 0.6.275.
    When upgrading sources,
    declare every needed token in `inject` before rebuilding. This is a
    lower bound. Review namespace imports, path aliases, computed imports,

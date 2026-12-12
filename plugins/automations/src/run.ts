@@ -1,3 +1,4 @@
+import type { Threads } from "@get-bb/plugin-sdk/next";
 import {
   experimental_BbHttpError,
   type BbPluginApi,
@@ -29,23 +30,14 @@ import type {
 } from "./working-directory.js";
 
 type RunFailureHandler = (error: unknown) => void;
-type AgentThreadsSdk = {
-  get(
-    args: Parameters<BbPluginApi["sdk"]["threads"]["get"]>[0],
-  ): Promise<unknown>;
-  send(
-    args: Parameters<BbPluginApi["sdk"]["threads"]["send"]>[0],
-  ): Promise<unknown>;
-  spawn(
-    args: Parameters<BbPluginApi["sdk"]["threads"]["spawn"]>[0],
-  ): Promise<unknown>;
-};
-export type AgentRunApi = Pick<BbPluginApi, "realtime" | "log"> & {
-  sdk: { threads: AgentThreadsSdk };
-};
+export type AgentThreads = Pick<Threads, "spawn" | "byId">;
+export type AgentRunApi = Pick<BbPluginApi, "realtime" | "log">;
 export type ReconcileApi = Pick<BbPluginApi, "realtime" | "log"> & {
   sdk: {
-    threads: AgentThreadsSdk & {
+    threads: {
+      get(
+        args: Parameters<BbPluginApi["sdk"]["threads"]["get"]>[0],
+      ): Promise<unknown>;
       queue: {
         list(
           args: Parameters<BbPluginApi["sdk"]["threads"]["queue"]["list"]>[0],
@@ -118,6 +110,7 @@ function unusableThreadReason(thread: SdkThread): string | null {
 }
 
 interface AgentRunArgs {
+  threads: AgentThreads;
   automation: AutomationRow;
   run: AutomationRunRow;
   execution: Extract<AutomationExecution, { mode: "agent" }>;
@@ -138,22 +131,24 @@ export async function executeAgentRun(
       return;
     }
     const thread = sdkThreadSchema.parse(
-      await bb.sdk.threads.spawn({
-        projectId: args.automation.projectId,
-        environment: args.execution.environment,
-        prompt: renderAutomationDueMessage({
-          automationId: args.automation.id,
-          prompt: args.execution.prompt,
-        }),
-        title: args.automation.name,
-        providerId: args.execution.providerId,
-        model: args.execution.model,
-        reasoningLevel: args.execution.reasoningLevel,
-        ...(args.execution.serviceTier === undefined
-          ? {}
-          : { serviceTier: args.execution.serviceTier }),
-        permissionMode: args.execution.permissionMode,
-      }),
+      (
+        await args.threads.spawn({
+          projectId: args.automation.projectId,
+          environment: args.execution.environment,
+          prompt: renderAutomationDueMessage({
+            automationId: args.automation.id,
+            prompt: args.execution.prompt,
+          }),
+          title: args.automation.name,
+          providerId: args.execution.providerId,
+          model: args.execution.model,
+          reasoningLevel: args.execution.reasoningLevel,
+          ...(args.execution.serviceTier === undefined
+            ? {}
+            : { serviceTier: args.execution.serviceTier }),
+          permissionMode: args.execution.permissionMode,
+        })
+      ).initial,
     );
     setAutomationRunThread(db, { runId: args.run.id, threadId: thread.id });
   } catch (error) {
@@ -200,11 +195,10 @@ async function reuseTargetThreadForRun(
   db: Db,
   args: AgentRunArgs & { targetThreadId: string },
 ): Promise<void> {
+  const target = args.threads.byId(args.targetThreadId);
   let thread: SdkThread;
   try {
-    thread = sdkThreadSchema.parse(
-      await bb.sdk.threads.get({ threadId: args.targetThreadId }),
-    );
+    thread = sdkThreadSchema.parse(await target.get());
   } catch (error) {
     if (!isThreadGoneError(error)) throw error;
     closeRunForUnusableTargetThread(bb, db, {
@@ -227,21 +221,13 @@ async function reuseTargetThreadForRun(
     runId: args.run.id,
     threadId: args.targetThreadId,
   });
-  await bb.sdk.threads.send({
-    threadId: args.targetThreadId,
-    mode: "steer-if-active",
-    input: [
-      {
-        type: "text",
-        text: renderAutomationDueMessage({
-          automationId: args.automation.id,
-          prompt: args.execution.prompt,
-        }),
-        mentions: [],
-      },
-    ],
-    permissionMode: args.execution.permissionMode,
-  });
+  await target.send(
+    renderAutomationDueMessage({
+      automationId: args.automation.id,
+      prompt: args.execution.prompt,
+    }),
+    { mode: "steer-if-active", permissionMode: args.execution.permissionMode },
+  );
 }
 
 function closeRunForUnusableTargetThread(

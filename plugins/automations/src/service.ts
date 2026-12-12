@@ -64,7 +64,12 @@ import {
   readAutomationScript,
   writeInlineAutomationScript,
 } from "./script-files.js";
-import { errorMessage, executeAgentRun, executeScriptRun } from "./run.js";
+import {
+  errorMessage,
+  executeAgentRun,
+  executeScriptRun,
+  type AgentThreads,
+} from "./run.js";
 import type { ScriptRunScope } from "./script-runner.js";
 import {
   createScriptWorkingDirectoryResolver,
@@ -80,7 +85,7 @@ type ServiceApi = Pick<BbPluginApi, "realtime" | "log"> & {
     system: { config(): Promise<{ primaryHostId: string | null }> };
     projects: Pick<BbPluginApi["sdk"]["projects"], "get" | "list">;
     providers: Pick<BbPluginApi["sdk"]["providers"], "list">;
-    threads: Pick<BbPluginApi["sdk"]["threads"], "get" | "send" | "spawn">;
+    threads: Pick<BbPluginApi["sdk"]["threads"], "get">;
   };
 };
 
@@ -615,6 +620,7 @@ function defaultScriptWorkingDirectory(
 
 export function createAutomationService(args: {
   bb: ServiceApi;
+  threads: AgentThreads;
   db: Db;
   pluginDataDir: string;
   scriptRuns: ScriptRunScope;
@@ -943,6 +949,7 @@ export function createAutomationService(args: {
           try {
             if (execution.mode === "agent") {
               await executeAgentRun(bb, db, {
+                threads: args.threads,
                 automation,
                 run,
                 execution,

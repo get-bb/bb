@@ -2,7 +2,12 @@ import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { createScriptRunScope } from "./script-runner.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+import {
+  testFactory,
+  definePlugin,
+  threads,
+  type Threads,
+} from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import { createAutomationService } from "./service.js";
 
@@ -74,11 +79,22 @@ async function createHost(
     },
   });
   await plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-  return host;
+  let work: Threads | undefined;
+  await testFactory(
+    definePlugin({
+      inject: { threads },
+      apply(ctx) {
+        work = ctx.threads;
+      },
+    }),
+  )(host.bb);
+  if (!work) throw new Error("Missing threads");
+  return { ...host, work };
 }
 
 function createService(host: Awaited<ReturnType<typeof createHost>>) {
   return createAutomationService({
+    threads: host.work,
     bb: host.bb as never,
     db: host.bb.storage.database(),
     pluginDataDir: "/tmp/bb-automations-read-failure-test",

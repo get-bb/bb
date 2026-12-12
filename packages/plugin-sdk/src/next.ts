@@ -2,6 +2,10 @@ import { setupEffect } from "./effects.js";
 import type { Threads } from "./threads.js";
 export type {
   Threads,
+  Thread,
+  CreatedThread,
+  ThreadInput,
+  SendOptions,
   ThreadQueue,
   QueueRow,
   QueueTarget,
