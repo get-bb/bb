@@ -115,6 +115,15 @@ Interactions:
   `show` prints a plugin form's `Data` so you can shape the `--value` JSON.
   A provider's plugin-defined request cannot be cancelled; stop the thread to
   back out of it.
+  A turn that another thread started with `tell` can ask for approval. Its
+  approvals and questions reach the sending thread as a "needs help" notice,
+  whatever the target's parent notification setting.
+  From a thread, only the thread that sent the turn (the parent, for a turn
+  without a sender) can answer its interactions. A caller in `accept-edits`
+  cannot approve, and a caller in `auto` cannot grant extra permissions. These
+  checks use the caller thread that the bb CLI reports, so they are a
+  guardrail against mistakes, not a security boundary: a request without that
+  report counts as the user.
 
 Queued messages:
 

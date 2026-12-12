@@ -637,6 +637,7 @@ async function sendThreadMessageWithoutContextClear(
 
   const permissionEscalation = resolvePermissionEscalation({
     initiator,
+    senderThreadId,
   });
 
   const countUserMessageSent = () => {

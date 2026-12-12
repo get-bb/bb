@@ -94,6 +94,7 @@ describe("thread provisioning recovery", () => {
       });
       const context = createThreadStartup({
         initiator: "user",
+        senderThreadId: null,
         clientRequestId: encodeClientTurnRequestIdNumber({ value: 1 }),
         environmentIntent: { type: "reuse", environmentId: environment.id },
         execution: THREAD_START_EXECUTION,
@@ -224,6 +225,7 @@ describe("thread provisioning recovery", () => {
       });
       const requestedContext = createThreadStartup({
         initiator: "user",
+        senderThreadId: null,
         clientRequestId: encodeClientTurnRequestIdNumber({ value: 1 }),
         environmentIntent: {
           type: "reuse",
@@ -356,6 +358,7 @@ describe("thread provisioning recovery", () => {
       });
       const requestedContext = createThreadStartup({
         initiator: "user",
+        senderThreadId: null,
         clientRequestId: encodeClientTurnRequestIdNumber({ value: 1 }),
         environmentIntent: {
           type: "reuse",
@@ -1235,3 +1238,61 @@ it.each(["startup", "periodic"] as const)(
     });
   },
 );
+
+it("preserves ask permissionEscalation across reprovision when dispatched with a senderThreadId", async () => {
+  await withTestHarness(async (harness) => {
+    const { host } = seedHostSession(harness.deps);
+    const { project } = seedProjectWithSource(harness.deps, {
+      hostId: host.id,
+    });
+    const environment = seedEnvironment(harness.deps, {
+      hostId: host.id,
+      projectId: project.id,
+      path: "/tmp/reprovision-agent-sender",
+      status: "error",
+      environmentProviderId: "git-worktree",
+      environmentProviderSelection: {
+        machine: { type: "existing", hostId: host.id },
+        inputs: {},
+      },
+    });
+    const thread = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      status: "error",
+    });
+    const sender = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      status: "idle",
+    });
+
+    await dispatchTurnDuringReprovision({
+      originPluginId: null,
+      deps: harness.deps,
+      thread,
+      environment,
+      execution: {
+        ...THREAD_START_EXECUTION,
+        permissionMode: "auto",
+      },
+      input: textInput("agent reprovision turn"),
+      initiator: "agent",
+      senderThreadId: sender.id,
+    });
+
+    await reportNextEnvironmentAttachSuccess(harness, thread.id);
+    const start = await waitForQueuedCommand(
+      harness,
+      ({ command }) =>
+        command.type === "thread.start" && command.threadId === thread.id,
+    );
+    if (start.command.type !== "thread.start") {
+      throw new Error("Expected thread.start");
+    }
+    expect(start.command.options).toMatchObject({
+      permissionMode: "auto",
+      permissionEscalation: "ask",
+    });
+  });
+});

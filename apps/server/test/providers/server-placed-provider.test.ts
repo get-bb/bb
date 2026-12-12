@@ -435,6 +435,39 @@ describe("a provider placed in the bb server", () => {
     });
   }
 
+  it("a turn that another thread sends can ask for approval", async () => {
+    const sender = await createThread(harness, "hello sender");
+    const target = await createServerPlacedThread(
+      harness,
+      PROVIDER_ID,
+      "hello target",
+      { permissionMode: "accept-edits" },
+    );
+    await waitForStatus(harness, sender.id, "idle");
+    await waitForStatus(harness, target.id, "idle");
+
+    await api(harness, "POST", `/threads/${target.id}/send`, {
+      input: textInput("from the sender"),
+      mode: "auto",
+      senderThreadId: sender.id,
+    });
+    await waitForTimeline(harness, target.id, "echo: [bb message from");
+
+    expect(
+      bridgeLog()
+        .filter(
+          (entry) => entry.threadId === target.id && entry.call === "turnStart",
+        )
+        .map((entry) => entry.detail),
+    ).toEqual([
+      { permissionEscalation: "ask", prompt: "hello target" },
+      {
+        permissionEscalation: "ask",
+        prompt: expect.stringContaining("from the sender"),
+      },
+    ]);
+  });
+
   it("A6: after a restart a running turn is settled and a new message works", async () => {
     const finished = await createThread(harness, "before restart");
     await waitForTimeline(harness, finished.id, "echo: before restart");

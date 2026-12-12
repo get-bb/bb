@@ -106,7 +106,8 @@ Spawning:
   `bb thread output <id>` prints all of it. stuck
   skips completed turns and keeps failures, interruptions, and blockers on an
   approval or question; the child sends its results with `bb thread tell`, so
-  say so in its prompt. off reports nothing. Under stuck and off, unassigning
+  say so in its prompt. off reports nothing, except a blocker in a turn that
+  the parent sent with `bb thread tell`. Under stuck and off, unassigning
   the child does not notify the former parent either. `bb status` and
   `bb thread show` print the value for a child thread.
   A machine selector accepts an exact ID or an unambiguous name. It works with

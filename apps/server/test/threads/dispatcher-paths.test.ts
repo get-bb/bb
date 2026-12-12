@@ -34,7 +34,10 @@ import { createThreadFromRequest } from "../../src/services/threads/thread-creat
 import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
 import { buildTurnFailedEvent } from "../../src/services/threads/turn-failed.js";
-import { listQueuedThreadCommands } from "../helpers/commands.js";
+import {
+  listQueuedThreadCommands,
+  waitForQueuedCommand,
+} from "../helpers/commands.js";
 import {
   EMPTY_WORKSPACE_AGENT_CONTEXT,
   registerHostRpcResponder,
@@ -211,6 +214,14 @@ describe("first message of a pending thread", () => {
       });
       expect(firstText(request)).toContain(sender.id);
       expect(firstText(request)).toContain("Please review the plan");
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === pending.id,
+      );
+      expect(start.command).toMatchObject({
+        options: { permissionEscalation: "ask" },
+      });
     });
   });
 });

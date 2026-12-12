@@ -1,10 +1,22 @@
-import { createQueuedThreadMessage, listQueuedThreadMessages } from "@bb/db";
 import {
+  archiveThread,
+  createQueuedThreadMessage,
+  listQueuedThreadMessages,
+  markThreadDeleted,
+  updateHost,
+} from "@bb/db";
+import {
+  CALLER_THREAD_HEADER_NAME,
+  CLI_REQUEST_HEADER_NAME,
+} from "@bb/config/app-surface";
+import {
+  encodeClientTurnRequestIdNumber,
+  threadScope,
   turnScope,
   USER_QUESTION_MAX_FREE_TEXT_LENGTH,
   USER_QUESTION_MAX_SELECTED,
 } from "@bb/domain";
-import type { PendingInteractionCreate } from "@bb/domain";
+import type { PermissionMode, PendingInteractionCreate } from "@bb/domain";
 import type {
   PendingInteractionResolution,
   UserQuestionPendingInteractionPayload,
@@ -25,6 +37,7 @@ import {
   createDenyResolution,
   createFileChangeApprovalPayload,
   createPermissionGrantApprovalPayload,
+  createUserAnswerResolution,
   createUserQuestionPayload,
 } from "../helpers/pending-interactions.js";
 import {
@@ -37,7 +50,7 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
 import { appendThreadEvent } from "../../src/services/threads/thread-events.js";
 
@@ -1600,6 +1613,430 @@ describe("public thread interaction routes", () => {
           ]),
         }),
       );
+    });
+  });
+});
+
+describe("POST /api/v1/threads/:id/interactions/:interactionId caller authorization and permission-mode bounds", () => {
+  function callerHeaders(callerThreadId: string): Record<string, string> {
+    return {
+      "content-type": "application/json",
+      [CLI_REQUEST_HEADER_NAME]: "1",
+      [CALLER_THREAD_HEADER_NAME]: callerThreadId,
+    };
+  }
+
+  function setupAgentTurnInteractionFixture(
+    harness: TestAppHarness,
+    options?: {
+      senderPermissionMode?: PermissionMode;
+      maxPermissionMode?: PermissionMode;
+      payload?: PendingInteractionCreate["payload"];
+      sentByThread?: boolean;
+    },
+  ) {
+    const { host } = seedHostSession(harness.deps);
+    if (options?.maxPermissionMode !== undefined) {
+      updateHost(harness.db, harness.hub, host.id, {
+        maxPermissionMode: options.maxPermissionMode,
+      });
+    }
+    const { project } = seedProjectWithSource(harness.deps, {
+      hostId: host.id,
+    });
+    const environment = seedEnvironment(harness.deps, {
+      hostId: host.id,
+      projectId: project.id,
+    });
+    const parent = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      status: "idle",
+    });
+    seedThreadRuntimeState(harness.deps, {
+      environmentId: environment.id,
+      providerThreadId: `provider-${parent.id}`,
+      threadId: parent.id,
+      permissionMode: "auto",
+    });
+    const sender = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      status: "idle",
+    });
+    seedThreadRuntimeState(harness.deps, {
+      environmentId: environment.id,
+      providerThreadId: `provider-${sender.id}`,
+      threadId: sender.id,
+      permissionMode: options?.senderPermissionMode ?? "auto",
+    });
+    const sibling = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      status: "idle",
+    });
+    seedThreadRuntimeState(harness.deps, {
+      environmentId: environment.id,
+      providerThreadId: `provider-${sibling.id}`,
+      threadId: sibling.id,
+      permissionMode: "full",
+    });
+    const target = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      parentThreadId: parent.id,
+      status: "active",
+    });
+
+    const turnId = "turn-agent-auth";
+    const providerThreadId = `provider-${target.id}`;
+    const clientRequestId = encodeClientTurnRequestIdNumber({ value: 51 });
+    appendThreadEvent(harness.deps, {
+      threadId: target.id,
+      environmentId: environment.id,
+      type: "thread/identity",
+      providerThreadId,
+      scope: threadScope(),
+      data: { providerThreadId },
+    });
+    appendThreadEvent(harness.deps, {
+      threadId: target.id,
+      environmentId: environment.id,
+      type: "client/turn/requested",
+      scope: threadScope(),
+      data: {
+        direction: "outbound",
+        requestId: clientRequestId,
+        input: textInput("do privileged work"),
+        target: { kind: "new-turn" },
+        execution: {
+          model: "gpt-5",
+          reasoningLevel: "medium",
+          permissionMode: "auto",
+          serviceTier: "default",
+          source: "client/turn/requested",
+        },
+        ...(options?.sentByThread === false
+          ? { initiator: "user", senderThreadId: null }
+          : { initiator: "agent", senderThreadId: sender.id }),
+        request: { method: "turn/start", params: {} },
+        source: "tell",
+      },
+    });
+    appendThreadEvent(harness.deps, {
+      threadId: target.id,
+      environmentId: environment.id,
+      type: "turn/started",
+      providerThreadId,
+      scope: turnScope(turnId),
+      data: { providerThreadId },
+    });
+    appendThreadEvent(harness.deps, {
+      threadId: target.id,
+      environmentId: environment.id,
+      type: "turn/input/accepted",
+      providerThreadId,
+      scope: turnScope(turnId),
+      data: { clientRequestId, providerThreadId },
+    });
+
+    const registered = registerPendingInteraction(
+      harness.deps,
+      harness.deps.pendingInteractions,
+      {
+        threadId: target.id,
+        turnId,
+        providerId: "codex",
+        providerThreadId,
+        providerRequestId: "request-agent-auth",
+        payload:
+          options?.payload ??
+          createCommandApprovalPayload({
+            itemId: "item-agent-auth",
+            command: "npm test",
+            cwd: "/tmp/project",
+          }),
+      },
+    );
+    if (registered.outcome === "rejected") {
+      throw new Error(`Expected interaction created: ${registered.reason}`);
+    }
+
+    return {
+      environment,
+      parent,
+      sender,
+      sibling,
+      target,
+      interaction: registered.interaction,
+    };
+  }
+
+  it("allows only the turn sender thread or human user to resolve an agent-initiated turn interaction", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, sender, sibling, target, interaction } =
+        setupAgentTurnInteractionFixture(harness);
+
+      const siblingResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(sibling.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(siblingResponse.status).toBe(403);
+
+      const nonSenderParentResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(parent.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(nonSenderParentResponse.status).toBe(403);
+
+      const siblingRespondResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/respond`,
+        {
+          method: "POST",
+          headers: callerHeaders(sibling.id),
+          body: JSON.stringify({ value: "yes" }),
+        },
+      );
+      expect(siblingRespondResponse.status).toBe(403);
+
+      const siblingCancelResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/cancel`,
+        {
+          method: "POST",
+          headers: callerHeaders(sibling.id),
+        },
+      );
+      expect(siblingCancelResponse.status).toBe(403);
+
+      const senderResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(sender.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(senderResponse.status).toBe(200);
+      await expect(readJson(senderResponse)).resolves.toMatchObject({
+        id: interaction.id,
+        status: "resolving",
+      });
+    });
+  });
+
+  it("allows human users to resolve agent-initiated turn interactions without a caller thread", async () => {
+    await withTestHarness(async (harness) => {
+      const { target, interaction } = setupAgentTurnInteractionFixture(harness);
+
+      const humanResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(humanResponse.status).toBe(200);
+      await expect(readJson(humanResponse)).resolves.toMatchObject({
+        id: interaction.id,
+        status: "resolving",
+      });
+    });
+  });
+
+  it("rejects archived or deleted sender threads even when they sent the turn", async () => {
+    await withTestHarness(async (harness) => {
+      const archived = setupAgentTurnInteractionFixture(harness);
+      archiveThread(harness.db, harness.hub, archived.sender.id);
+      const archivedResponse = await harness.app.request(
+        `/api/v1/threads/${archived.target.id}/interactions/${archived.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(archived.sender.id),
+          body: JSON.stringify(createDenyResolution()),
+        },
+      );
+      expect(archivedResponse.status).toBe(403);
+
+      const deleted = setupAgentTurnInteractionFixture(harness);
+      markThreadDeleted(harness.db, harness.hub, {
+        threadId: deleted.sender.id,
+      });
+      const deletedResponse = await harness.app.request(
+        `/api/v1/threads/${deleted.target.id}/interactions/${deleted.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(deleted.sender.id),
+          body: JSON.stringify(createDenyResolution()),
+        },
+      );
+      expect(deletedResponse.status).toBe(403);
+    });
+  });
+
+  it("falls back to parentThreadId authorization when the turn has no senderThreadId", async () => {
+    await withTestHarness(async (harness) => {
+      const { parent, sibling, target, interaction } =
+        setupAgentTurnInteractionFixture(harness, { sentByThread: false });
+
+      const siblingResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(sibling.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(siblingResponse.status).toBe(403);
+
+      const parentResponse = await harness.app.request(
+        `/api/v1/threads/${target.id}/interactions/${interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(parent.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(parentResponse.status).toBe(200);
+    });
+  });
+
+  it("blocks accept-edits callers (including host-clamped threads) from approving while allowing deny and answers", async () => {
+    await withTestHarness(async (harness) => {
+      const acceptEditsFixture = setupAgentTurnInteractionFixture(harness, {
+        senderPermissionMode: "accept-edits",
+      });
+
+      const approveInAcceptEdits = await harness.app.request(
+        `/api/v1/threads/${acceptEditsFixture.target.id}/interactions/${acceptEditsFixture.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(acceptEditsFixture.sender.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(approveInAcceptEdits.status).toBe(403);
+      await expect(readJson(approveInAcceptEdits)).resolves.toMatchObject({
+        code: "permission_escalation_forbidden",
+      });
+
+      const pendingAfterRejectedApprove = await harness.app.request(
+        `/api/v1/threads/${acceptEditsFixture.target.id}/interactions/${acceptEditsFixture.interaction.id}`,
+      );
+      expect(pendingAfterRejectedApprove.status).toBe(200);
+      await expect(
+        readJson(pendingAfterRejectedApprove),
+      ).resolves.toMatchObject({
+        id: acceptEditsFixture.interaction.id,
+        status: "pending",
+      });
+
+      const denyInAcceptEdits = await harness.app.request(
+        `/api/v1/threads/${acceptEditsFixture.target.id}/interactions/${acceptEditsFixture.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(acceptEditsFixture.sender.id),
+          body: JSON.stringify(createDenyResolution()),
+        },
+      );
+      expect(denyInAcceptEdits.status).toBe(200);
+
+      const clampedFixture = setupAgentTurnInteractionFixture(harness, {
+        senderPermissionMode: "full",
+        maxPermissionMode: "accept-edits",
+      });
+      const approveOnClampedHost = await harness.app.request(
+        `/api/v1/threads/${clampedFixture.target.id}/interactions/${clampedFixture.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(clampedFixture.sender.id),
+          body: JSON.stringify(createAllowOnceResolution()),
+        },
+      );
+      expect(approveOnClampedHost.status).toBe(403);
+      await expect(readJson(approveOnClampedHost)).resolves.toMatchObject({
+        code: "permission_escalation_forbidden",
+      });
+
+      const questionFixture = setupAgentTurnInteractionFixture(harness, {
+        senderPermissionMode: "accept-edits",
+        payload: createUserQuestionPayload({
+          prompt: "Choose database",
+        }),
+      });
+      const answerQuestion = await harness.app.request(
+        `/api/v1/threads/${questionFixture.target.id}/interactions/${questionFixture.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(questionFixture.sender.id),
+          body: JSON.stringify(createUserAnswerResolution()),
+        },
+      );
+      expect(answerQuestion.status).toBe(200);
+    });
+  });
+
+  it("blocks auto callers from granting permissions beyond workspace scope while allowing full callers", async () => {
+    await withTestHarness(async (harness) => {
+      const grantedPermissions = {
+        network: { enabled: true },
+        fileSystem: null,
+      };
+      const autoGrantFixture = setupAgentTurnInteractionFixture(harness, {
+        senderPermissionMode: "auto",
+        payload: createPermissionGrantApprovalPayload({
+          itemId: "item-grant-auto",
+          reason: "Need network access",
+          toolName: "Bash",
+          permissions: grantedPermissions,
+        }),
+      });
+
+      const autoGrantResponse = await harness.app.request(
+        `/api/v1/threads/${autoGrantFixture.target.id}/interactions/${autoGrantFixture.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(autoGrantFixture.sender.id),
+          body: JSON.stringify(createAllowOnceResolution(grantedPermissions)),
+        },
+      );
+      expect(autoGrantResponse.status).toBe(403);
+      await expect(readJson(autoGrantResponse)).resolves.toMatchObject({
+        code: "permission_escalation_forbidden",
+      });
+
+      const fullGrantFixture = setupAgentTurnInteractionFixture(harness, {
+        senderPermissionMode: "full",
+        maxPermissionMode: "full",
+        payload: createPermissionGrantApprovalPayload({
+          itemId: "item-grant-full",
+          reason: "Need network access",
+          toolName: "Bash",
+          permissions: grantedPermissions,
+        }),
+      });
+
+      const fullGrantResponse = await harness.app.request(
+        `/api/v1/threads/${fullGrantFixture.target.id}/interactions/${fullGrantFixture.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: callerHeaders(fullGrantFixture.sender.id),
+          body: JSON.stringify(createAllowOnceResolution(grantedPermissions)),
+        },
+      );
+      expect(fullGrantResponse.status).toBe(200);
+      await expect(readJson(fullGrantResponse)).resolves.toMatchObject({
+        id: fullGrantFixture.interaction.id,
+        status: "resolving",
+      });
     });
   });
 });

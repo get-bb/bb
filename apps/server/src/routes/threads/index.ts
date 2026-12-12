@@ -15,7 +15,7 @@ export function registerThreadRoutes(app: Hono, deps: AppDeps): void {
   registerThreadBackgroundTaskRoutes(app, deps);
   registerThreadDataRoutes(app, deps);
   registerThreadTransferRoutes(app, deps);
-  registerThreadInteractionRoutes(app, deps);
+  registerThreadInteractionRoutes(app, deps, plugins);
   registerThreadEnvironmentRoutes(app, deps);
   registerThreadTabRoutes(app, deps);
 }

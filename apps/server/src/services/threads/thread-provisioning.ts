@@ -292,6 +292,7 @@ async function startThreadIfEnvironmentReady(
     execution,
     permissionEscalation: resolvePermissionEscalation({
       initiator: args.context.request.initiator,
+      senderThreadId: args.context.request.senderThreadId,
     }),
     projectId: args.thread.projectId,
     providerId: args.thread.providerId,
@@ -349,6 +350,7 @@ export function requestThreadProvision(
       fork: args.fork,
       input: args.providerInput ?? args.input,
       initiator,
+      senderThreadId,
       seedWithoutRun: args.startedOnBehalfOf !== null,
       titleProvided: args.titleProvided,
     });
@@ -389,6 +391,7 @@ export function requestThreadEnvironmentRestore(
         fork: null,
         input: [],
         initiator: "user",
+        senderThreadId: null,
         seedWithoutRun: true,
         titleProvided: true,
       });
@@ -434,6 +437,7 @@ export function requestThreadTargetReprovision(
         ? { inputGroups: args.inputGroups }
         : {}),
       initiator: args.initiator,
+      senderThreadId: args.senderThreadId,
       seedWithoutRun: false,
       titleProvided: true,
     });

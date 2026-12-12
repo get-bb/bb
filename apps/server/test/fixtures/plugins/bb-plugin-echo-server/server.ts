@@ -320,7 +320,10 @@ function createBridge(
       log.push({
         call: "turnStart",
         threadId: params.threadId,
-        detail: prompt,
+        detail: {
+          permissionEscalation: params.options.permissionEscalation,
+          prompt,
+        },
       });
       if (/\brefuse\b/u.test(prompt)) {
         return Promise.reject(new Error("The echo agent refuses this turn"));
@@ -430,7 +433,7 @@ export default function plugin(bb: BbPluginApi) {
       supportsManualCompaction: false,
       supportsThreadArchive: false,
       supportsThreadRename: false,
-      permissionModes: ["full"],
+      permissionModes: ["full", "accept-edits"],
       reasoningLevels: ["medium"],
     },
     reasoningLevels: [{ id: "medium", label: "Speak" }],

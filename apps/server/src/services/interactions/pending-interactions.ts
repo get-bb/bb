@@ -24,6 +24,7 @@ import {
 import { NotificationBuffer } from "../lib/notification-buffer.js";
 import {
   isApprovalPendingInteractionPayload,
+  isApprovalPendingInteractionResolution,
   isPluginPendingInteractionPayload,
   isPluginExtensionInteractionRequestPayload,
   isPluginExtensionPendingInteraction,
@@ -71,7 +72,11 @@ import {
   validatePendingInteractionResolution,
 } from "./pending-interaction-validation.js";
 import { emitPluginInteractionPending } from "../plugins/plugin-thread-events.js";
-import { requestPendingInteractionParentNotice } from "./pending-interaction-parent-notice.js";
+import {
+  requestPendingInteractionParentNotice,
+  resolveTurnInteractionSenderThreadId,
+} from "./pending-interaction-parent-notice.js";
+import { resolveExistingThreadPermissionMode } from "../threads/thread-execution-plan.js";
 import { requireConnectedHostSession } from "../lib/entity-lookup.js";
 import {
   SERVER_MOVE_FROZEN_RETRY_MS,
@@ -667,6 +672,78 @@ export class PendingInteractionLifecycle {
       thread,
       interaction,
     );
+  }
+
+  authorizeInteractionCaller(args: {
+    callerThreadId: string | null;
+    interactionId: string;
+    resolution: PendingInteractionResolution | null;
+    thread: Thread;
+  }): void {
+    const { callerThreadId, resolution, thread } = args;
+    if (callerThreadId === null) {
+      return;
+    }
+    const interaction = this.getThreadInteraction({
+      interactionId: args.interactionId,
+      threadId: thread.id,
+    });
+
+    const callerThread = getThread(this.deps.db, callerThreadId);
+    if (
+      callerThread === null ||
+      callerThread.deletedAt !== null ||
+      callerThread.archivedAt !== null
+    ) {
+      throw new ApiError(
+        403,
+        "interaction_caller_forbidden",
+        "Caller thread is not active",
+      );
+    }
+
+    const senderThreadId = resolveTurnInteractionSenderThreadId(this.deps.db, {
+      threadId: thread.id,
+      turnId: interaction.turnId,
+    });
+    if (callerThreadId !== (senderThreadId ?? thread.parentThreadId)) {
+      throw new ApiError(
+        403,
+        "interaction_caller_forbidden",
+        "Caller thread is not authorized to answer this interaction",
+      );
+    }
+
+    if (
+      resolution === null ||
+      !isApprovalPendingInteractionResolution(resolution) ||
+      resolution.decision === "deny"
+    ) {
+      return;
+    }
+
+    const callerPermissionMode = resolveExistingThreadPermissionMode(
+      this.deps,
+      callerThreadId,
+    );
+    if (callerPermissionMode === "accept-edits") {
+      throw new ApiError(
+        403,
+        "permission_escalation_forbidden",
+        "Caller thread in accept-edits mode cannot approve permission requests",
+      );
+    }
+
+    if (
+      callerPermissionMode === "auto" &&
+      resolution.grantedPermissions !== null
+    ) {
+      throw new ApiError(
+        403,
+        "permission_escalation_forbidden",
+        "Caller thread in auto mode cannot grant permissions beyond workspace scope",
+      );
+    }
   }
 
   async respondToInteraction(args: {
