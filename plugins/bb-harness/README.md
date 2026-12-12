@@ -191,7 +191,7 @@ a minute.
   `bb thread background-tasks`. Stopping the thread's turn does not stop it;
   deleting the thread does.
 
-pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.9.0.patch`):
+pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.10.0.patch`):
 a run reports its output as it is produced, and `notify` and `yieldControl`
 reach the host.
 

@@ -5,6 +5,7 @@ import type { OAuthCredential } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEchoModels } from "./echo-model.js";
@@ -27,7 +28,11 @@ describe("the models bb harness offers", () => {
   });
 
   function agentModels() {
-    const providers = [anthropicProvider(), openaiCodexProvider()];
+    const providers = [
+      anthropicProvider(),
+      openaiCodexProvider(),
+      openaiProvider(),
+    ];
     return createAgentModels({
       echo: createEchoModels().models,
       offerEcho: () => offerEcho,
@@ -82,6 +87,29 @@ describe("the models bb harness offers", () => {
     expect(
       haiku?.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
     ).toEqual(["none", "low", "medium", "high"]);
+  });
+
+  it("offers Astra with the reasoning levels supported by OpenAI", async () => {
+    await store.put("openai", { type: "api_key", key: "sk-test" });
+    const models = agentModels();
+    const astra = models.list()[0];
+    expect(astra).toMatchObject({
+      id: "openai/gpt-6.3-astra",
+      defaultReasoningEffort: "medium",
+      isDefault: true,
+    });
+    expect(
+      astra?.supportedReasoningEfforts.map((effort) => effort.reasoningEffort),
+    ).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(
+      models.settingsFor({
+        model: "openai/gpt-6.3-astra",
+        reasoningLevel: "xhigh",
+      }),
+    ).toEqual({
+      model: { provider: "openai", modelId: "gpt-6.3-astra" },
+      thinkingLevel: "xhigh",
+    });
   });
 
   it("does not list a provider whose kept sign-in is of a kind it does not take", async () => {
