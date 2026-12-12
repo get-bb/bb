@@ -837,7 +837,8 @@ const rpcQueryHosts = new WeakMap<
   Map<string | null, RpcQueryHost>
 >();
 
-function rpcQueryHostFor(
+export { watchRpcStream } from "@get-bb/plugin-sdk/internal/rpc-query-host";
+export function rpcQueryHostFor(
   pluginId: string | null,
   queryClient: QueryClient,
 ): RpcQueryHost {

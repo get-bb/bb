@@ -29,14 +29,24 @@ and activation effects. Keep using `/app` for shared hooks and components.
 From SDK 0.6.269, share one `defineService("owner:name", ...)` declaration
 between entries. A provider calls `ctx.provide(service, implementation)`;
 use `inject: { service }` for required local access or `remotes: { service }`
-for `ctx.remote.service` on a server or app. Only methods marked `remote`
-become RPC endpoints. `local` methods stay private to the server runtime.
+for `ctx.remote.service` on a server or app. Methods marked `remote` or
+`stream` become RPC endpoints. `local` methods stay private to the server runtime.
 See [declared services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#declared-services-and-remote-namespaces).
 
 From SDK 0.6.270 the Next starter uses Valibot for RPC schemas. The
 `/next` runtime bundles no validator. Standard Schema v1 remains the
 contract, including Zod 4. For discoverable methods bb converts supported
 synchronous Valibot schemas on the server, not in the app bundle.
+
+From SDK 0.6.271, mark a remote snapshot read with `stream({ input, output })`.
+After a successful change, including a CLI write, the server calls
+`ctx.invalidate(service, "list")`. In the app, use
+`const items = ctx.observe(ctx.remote.service.list)`. Read with
+`items.getSnapshot()` and subscribe with `items.subscribe(listener)`.
+Only subscribed reads stay live. Use ordinary methods for commands.
+Share a model with `defineClientService<Model>("owner:model")`,
+`ctx.provide(token, model)` and `ctx.service(token)` in app entries.
+See [client services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
 
 Start both entries with `bb plugin new hello --next`, or migrate one at a
 time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check

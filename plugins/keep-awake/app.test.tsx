@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
@@ -8,6 +11,7 @@ async function renderSettings(
 ) {
   const calls: { method: string; input: unknown }[] = [];
   const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "keep-awake",
     remote: {
       signal: new AbortController().signal,
       async call(pluginId, method, input) {
@@ -65,6 +69,53 @@ function deferred<T>() {
 }
 
 describe("Keep Awake settings", () => {
+  it("tracks CLI changes through the declared stream until the settings panel closes", async () => {
+    const host = createFakePluginHost({
+      pluginId: "keep-awake",
+      sdk: { hosts: { list: async () => [] } },
+    });
+    await testFactory(entry)(host.bb);
+    const controller = new AbortController();
+    let reads = 0;
+    const app = await loadPluginApp(() => import("./app"), {
+      pluginId: "keep-awake",
+      remote: {
+        signal: controller.signal,
+        call: (_id, method, input) => {
+          reads++;
+          return host.harness.callRpc(method, input);
+        },
+        onInvalidate: (_id, listener) =>
+          host.harness.experimental_onRpcInvalidation(() => {
+            queueMicrotask(() =>
+              listener(
+                host.harness.experimental_rpcInvalidations.at(-1) ?? null,
+              ),
+            );
+          }),
+      },
+    });
+    const slot = renderSlot(app.settingsSections[0]!, {});
+    try {
+      const toggle = await slot.findByRole("switch", { name: "Keep Awake" });
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      await act(async () => {
+        await host.harness.runCli(["enable"]);
+      });
+      expect(host.harness.experimental_rpcInvalidations).toEqual([
+        ["stream:getConfiguration"],
+      ]);
+      await waitFor(() =>
+        expect(toggle.getAttribute("aria-checked")).toBe("true"),
+      );
+      slot.unmount();
+      await host.harness.runCli(["disable"]);
+      expect(reads).toBe(2);
+    } finally {
+      controller.abort();
+      await host.harness.dispose();
+    }
+  });
   it("autosaves the enabled state, scope, and individual hosts in one configuration", async () => {
     const slot = await renderSettings({
       getConfiguration: () =>

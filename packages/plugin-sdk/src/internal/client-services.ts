@@ -1,0 +1,137 @@
+import type {
+  ClientBinding,
+  ClientService,
+  Observable,
+  StreamRead,
+  StreamSnapshot,
+} from "../client.js";
+
+type Listener = () => void;
+type Watch = (
+  read: StreamRead,
+  signal: AbortSignal,
+  publish: (value: StreamSnapshot<unknown>) => void,
+) => Promise<void>;
+
+function notify(listeners: Set<Listener> | undefined) {
+  for (const listener of [...(listeners ?? [])]) {
+    try {
+      listener();
+    } catch (error) {
+      console.error("Client service listener failed", error);
+    }
+  }
+}
+
+function streamStore(
+  read: StreamRead,
+  lifetime: AbortSignal,
+  watch: Watch,
+): Observable<StreamSnapshot<unknown>> {
+  let snapshot: StreamSnapshot<unknown> = { status: "loading" };
+  const listeners = new Set<Listener>();
+  let current: AbortController | undefined;
+  function stop() {
+    lifetime.removeEventListener("abort", stop);
+    listeners.clear();
+    current?.abort();
+    current = undefined;
+    snapshot = { status: "loading" };
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      if (lifetime.aborted) return () => {};
+      const entry = () => listener();
+      listeners.add(entry);
+      if (!current) {
+        current = new AbortController();
+        lifetime.addEventListener("abort", stop, { once: true });
+        const signal = current.signal;
+        function publish(value: StreamSnapshot<unknown>) {
+          if (signal.aborted) return;
+          snapshot = value;
+          notify(listeners);
+        }
+        void watch(read, signal, publish).catch((error: unknown) =>
+          publish({
+            status: "error",
+            error: error instanceof Error ? error : new Error(String(error)),
+          }),
+        );
+      }
+      return () => {
+        if (listeners.delete(entry) && !listeners.size) stop();
+      };
+    },
+  };
+}
+
+export function createClientRegistry() {
+  const models = new Map<string, { model: object; signal: AbortSignal }>();
+  const listeners = new Map<string, Set<Listener>>();
+  return {
+    stage(pluginId: string, signal: AbortSignal, watch: Watch) {
+      const staged = new Map<string, object>();
+      const binding: ClientBinding = {
+        provide({ key }, model) {
+          signal.throwIfAborted();
+          if (
+            !/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key) ||
+            !key.startsWith(pluginId + ":")
+          )
+            throw new Error("Expected an owned client service: " + key);
+          if (staged.has(key))
+            throw new Error("Duplicate client service: " + key);
+          if (!model || typeof model !== "object")
+            throw new TypeError("Expected a client model: " + key);
+          staged.set(key, model);
+        },
+        service<T extends object>({ key }: ClientService<T>) {
+          return {
+            getSnapshot: () =>
+              signal.aborted
+                ? undefined
+                : (models.get(key)?.model as T | undefined),
+            subscribe(listener: Listener) {
+              if (signal.aborted) return () => {};
+              const group = listeners.get(key) ?? new Set<Listener>();
+              listeners.set(key, group);
+              const entry = () => listener();
+              group.add(entry);
+              function unsubscribe() {
+                signal.removeEventListener("abort", unsubscribe);
+                if (group.delete(entry) && !group.size) listeners.delete(key);
+              }
+              signal.addEventListener("abort", unsubscribe, { once: true });
+              return unsubscribe;
+            },
+          };
+        },
+        observe: (read) => streamStore(read, signal, watch),
+      };
+      return {
+        binding,
+        commit() {
+          if (signal.aborted || !staged.size) return;
+          for (const [key, model] of staged) models.set(key, { model, signal });
+          signal.addEventListener(
+            "abort",
+            () => {
+              const removed = [];
+              for (const key of staged.keys()) {
+                if (models.get(key)?.signal === signal) {
+                  models.delete(key);
+                  removed.push(key);
+                }
+              }
+              for (const key of removed) notify(listeners.get(key));
+            },
+            { once: true },
+          );
+          for (const key of staged.keys()) notify(listeners.get(key));
+        },
+      };
+    },
+  };
+}

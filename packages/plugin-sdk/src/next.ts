@@ -1,5 +1,7 @@
 import {
   mountServices,
+  streamTag,
+  type StreamKey,
   projectService,
   type Clients,
   type Namespaces,
@@ -10,6 +12,7 @@ import {
 } from "./service.js";
 export {
   defineService,
+  stream,
   local,
   remote,
   type ServiceDefinition,
@@ -18,6 +21,12 @@ export {
   type ServiceCall,
   type ServiceClient,
 } from "./service.js";
+export {
+  defineClientService,
+  type ClientService,
+  type Observable,
+  type StreamSnapshot,
+} from "./client.js";
 import { createRemote, serverTransport, type Remote } from "./remote.js";
 export {
   defineAppPlugin,
@@ -127,6 +136,11 @@ export interface Context {
   ): void;
   /** Synchronous setup; return cleanup for failed activation, replacement, disable or shutdown. */
   effect(setup: () => Cleanup): void;
+  /** Refresh subscribed clients after the authoritative state changes, including CLI writes. */
+  invalidate<S extends ServiceDefinition>(
+    service: S,
+    method: StreamKey<S>,
+  ): void;
   provide<S extends ServiceDefinition>(
     service: S,
     implementation: ServiceImplementation<NoInfer<S>>,
@@ -185,6 +199,7 @@ export function definePlugin<
     inject,
     apply(bb: BbPluginApi, binding: Binding) {
       const { signal } = binding;
+      const published = new Map<string, ServiceDefinition>();
       function assertLive() {
         signal.throwIfAborted();
       }
@@ -214,6 +229,15 @@ export function definePlugin<
             throw new TypeError("effect must return a cleanup function");
           bb.onDispose(cleanup);
         },
+        invalidate(service, method) {
+          assertLive();
+          const member = published.get(service.key)?.methods[method];
+          if (member?.kind !== "remote" || !member.live)
+            throw new Error("Expected an owned stream");
+          bb.rpc.experimental_invalidate([
+            streamTag(service.key, method, member),
+          ]);
+        },
         provide(key: ServiceKey | ServiceDefinition, methods: object) {
           assertLive();
           if (typeof key === "string") return binding.provide(key, methods);
@@ -223,6 +247,7 @@ export function definePlugin<
             );
           const { methods: local, publication } = projectService(key, methods);
           binding.publish(key.key, local, publication);
+          published.set(key.key, key);
         },
         get: ((key: ServiceKey | ServiceDefinition) => {
           assertLive();

@@ -11,6 +11,8 @@ import type { JsonValue } from "./json-value.js";
 import { validateRpcValue } from "./internal/rpc-validation.js";
 import { experimental_PluginRpcCallError as RpcError } from "./rpc-contract.js";
 
+import type { StreamMethod, StreamRead } from "./client.js";
+
 type Fn = (...args: never[]) => Promise<unknown>;
 type Local<F extends Fn = Fn> = {
   readonly kind: "local";
@@ -19,7 +21,7 @@ type Local<F extends Fn = Fn> = {
 type Endpoint = Pick<PluginRpcMethodContract, "input" | "output"> & {
   readonly method?: string;
 };
-type Projected = Endpoint & { readonly kind: "remote" };
+type Projected = Endpoint & { readonly kind: "remote"; readonly live?: true };
 type Members = Readonly<Record<string, Projected | Local>>;
 
 /** A typed private method. Its arguments and result never cross the wire. */
@@ -32,6 +34,20 @@ export function remote<const T extends Endpoint>(
   endpoint: T,
 ): T & { readonly kind: "remote" } {
   return Object.freeze({ ...endpoint, kind: "remote" as const });
+}
+
+/** A remote snapshot read that apps can observe. Also callable as an ordinary method. */
+export function stream<const T extends Endpoint>(endpoint: T) {
+  return Object.freeze({ ...remote(endpoint), live: true as const });
+}
+
+export type StreamKey<S extends ServiceDefinition> = {
+  [K in keyof S["methods"]]: S["methods"][K] extends { live: true } ? K : never;
+}[keyof S["methods"]] &
+  string;
+
+export function streamTag(key: string, name: string, member: Projected) {
+  return "stream:" + wireName(key, name, member);
 }
 
 type Options = {
@@ -100,9 +116,10 @@ export type ServiceImplementation<S extends ServiceDefinition> = {
       : never;
 };
 
-type Method<T extends Projected> = (
+type Method<T extends Projected> = ((
   ...args: [...PluginRpcCallArgs<T>, options?: { signal?: AbortSignal }]
-) => Promise<PluginRpcResult<T>>;
+) => Promise<PluginRpcResult<T>>) &
+  (T extends { live: true } ? StreamMethod<T> : unknown);
 
 /** Only the explicitly projected methods are available on a remote namespace. */
 export type ServiceClient<S extends ServiceDefinition> = {
@@ -204,6 +221,7 @@ export function mountServices<R extends Namespaces>(
   remotes: R | undefined,
   transport?: Transport,
   ready?: () => boolean,
+  streams?: WeakMap<object, (input: unknown) => StreamRead>,
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
     if (!transport)
@@ -219,10 +237,19 @@ export function mountServices<R extends Namespaces>(
     for (const [name, member] of Object.entries(service.methods)) {
       if (member.kind === "remote") {
         const method = wireName(service.key, name, member);
-        methods.push([
-          name,
-          remoteMethod(transport, pluginId, method, member, ready),
-        ]);
+        const call = remoteMethod(transport, pluginId, method, member, ready);
+        if (member.live)
+          streams?.set(call, (input: unknown = null) => ({
+            pluginId,
+            method,
+            input: wireInput(input, method),
+            schema: {
+              input: member.input,
+              output: member.output,
+              tags: () => [streamTag(service.key, name, member)],
+            },
+          }));
+        methods.push([name, call]);
       }
     }
     if (!methods.length)

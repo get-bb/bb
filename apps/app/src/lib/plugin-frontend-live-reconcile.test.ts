@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   defineAppPlugin,
+  defineClientService,
+  type Observable,
   defineService,
   remote,
+  stream,
+  type StreamSnapshot,
 } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 import { settleLazyModules } from "@/test/lazy-modules";
+import { wsManager } from "./ws";
+import { appQueryClient } from "./app-query-client";
+import { invalidateTags, pluginTagScope } from "@bb/query-tags";
 import { definePluginApp } from "./plugin-app-definition";
 import {
   createPluginFrontendReconcileState,
@@ -62,6 +69,124 @@ function deps(
 }
 
 describe("live plugin frontend reconcile", () => {
+  it("publishes client models only after activation and tracks late owners, replacement and withdrawal", async () => {
+    const state = createPluginFrontendReconcileState();
+    const token = defineClientService<{ name: string }>("owner:model");
+    let current = [candidate("reader", "a")];
+    const runtime = deps(() => current);
+    let service!: Observable<{ name: string } | undefined>;
+    const changed = vi.fn();
+    const reader = defineAppPlugin({
+      apply(ctx) {
+        service = ctx.service(token);
+        ctx.effect("listen", () => service.subscribe(changed));
+      },
+    });
+    let name = "first";
+    const owner = defineAppPlugin({
+      apply(ctx) {
+        ctx.provide(defineClientService<{ name: string }>("owner:model"), {
+          name,
+        });
+        ctx.effect("start", () => {
+          if (service.getSnapshot()) throw new Error("Published too early");
+          if (name === "failed") throw new Error("Activation failed");
+          return () => {};
+        });
+      },
+    });
+    runtime.importModule = async (url) => ({
+      default: url.includes("/reader/") ? reader : owner,
+    });
+    await reconcilePluginFrontends(state, runtime);
+    expect(service.getSnapshot()).toBeUndefined();
+    for (const value of ["first", "second", "failed", "third"]) {
+      name = value;
+      current = [candidate("reader", "a"), candidate("owner", name)];
+      await reconcilePluginFrontends(state, runtime);
+      expect(service.getSnapshot()?.name).toBe(
+        name === "failed" ? undefined : name,
+      );
+    }
+    expect(changed).toHaveBeenCalledTimes(5);
+    current = [candidate("owner", "third")];
+    await reconcilePluginFrontends(state, runtime);
+    expect(service.getSnapshot()).toBeUndefined();
+    current = [];
+    await reconcilePluginFrontends(state, runtime);
+    expect(changed).toHaveBeenCalledTimes(5);
+  });
+  it("observes app RPC through the existing cache and releases both realtime subscriptions on removal", async () => {
+    const state = createPluginFrontendReconcileState();
+    let current = [candidate("viewer", "a")];
+    const runtime = deps(() => current);
+    const records = defineService("publisher:records", {
+      latest: stream({ input: z.null(), output: z.number() }),
+    });
+    let latest!: Observable<StreamSnapshot<number>>;
+    runtime.importModule = async () => ({
+      default: defineAppPlugin({
+        remotes: { records },
+        apply(ctx) {
+          latest = ctx.observe(ctx.remote.records.latest);
+        },
+      }),
+    });
+    const subscribe = vi
+      .spyOn(wsManager, "subscribe")
+      .mockImplementation(() => {});
+    const unsubscribe = vi
+      .spyOn(wsManager, "unsubscribe")
+      .mockImplementation(() => {});
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ ok: true, result: 1 }))
+      .mockResolvedValueOnce(Response.json({ ok: true, result: 2 }));
+    try {
+      await reconcilePluginFrontends(state, runtime);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      latest.subscribe(vi.fn());
+      await settleLazyModules();
+      await vi.waitFor(() =>
+        expect(latest.getSnapshot()).toEqual({ status: "ready", data: 1 }),
+      );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "/api/v1/plugins/publisher/rpc/records.latest",
+        expect.objectContaining({ body: "null" }),
+      );
+      expect(subscribe.mock.calls).toEqual([
+        [{ kind: "plugin", pluginId: "publisher" }],
+        [
+          {
+            kind: "plugin-read",
+            pluginId: "publisher",
+            method: "records.latest",
+            read: { input: null },
+          },
+        ],
+      ]);
+      await invalidateTags(appQueryClient, pluginTagScope("publisher"), [
+        "stream:records.latest",
+      ]);
+      await vi.waitFor(() =>
+        expect(latest.getSnapshot()).toEqual({ status: "ready", data: 2 }),
+      );
+      current = [];
+      await reconcilePluginFrontends(state, runtime);
+      expect(unsubscribe.mock.calls).toEqual(
+        [...subscribe.mock.calls].reverse(),
+      );
+      await invalidateTags(appQueryClient, pluginTagScope("publisher"), null);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      current = [];
+      await reconcilePluginFrontends(state, runtime);
+      appQueryClient.removeQueries({ queryKey: ["plugin-rpc", "publisher"] });
+      subscribe.mockRestore();
+      unsubscribe.mockRestore();
+      fetchSpy.mockRestore();
+    }
+  });
   it("routes a remote namespace to its declared owner and aborts retained calls on removal", async () => {
     const state = createPluginFrontendReconcileState();
     let current = [candidate("reader", "v1")];

@@ -437,8 +437,17 @@ lookups, remote calls and app slots are not required service edges.
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use
 `inject: { service }` for required local access or `remotes: { service }`
-for `ctx.remote.service` on a server or app. Only methods marked `remote`
-become RPC endpoints; `local` methods never cross that boundary.
+for `ctx.remote.service` on a server or app. Methods marked `remote` or
+`stream` become RPC endpoints; `local` methods never cross that boundary.
+
+From SDK 0.6.271, mark a remote snapshot read with `stream({ input, output })`.
+After a successful change, including a CLI write, the server calls
+`ctx.invalidate(service, "list")`. In the app, use
+`const items = ctx.observe(ctx.remote.service.list)`. Read with
+`items.getSnapshot()` and subscribe with `items.subscribe(listener)`.
+Only subscribed reads stay live. Use ordinary methods for commands.
+Share a model with `defineClientService<Model>("owner:model")`,
+`ctx.provide(token, model)` and `ctx.service(token)` in app entries.
 
 Getting listed on bb-community is self-service; there is no pull request.
 Fill in `bbMarketplace` (a category, recommended; secondaryCategories and

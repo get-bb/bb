@@ -83,6 +83,20 @@ Plugin Guide → Server Context preview. Audit contract skew, wire-stable
 schemas, default endpoint naming, registration rollback, caller metadata
 and cancellation when either generation is retired.
 
+## Client services and live snapshots (@get-bb/plugin-sdk/next)
+
+`stream` declares an observable RPC snapshot. `Context.invalidate` refreshes
+the member through existing plugin tags. `AppContext.observe` returns an
+`Observable<StreamSnapshot<T>>`. `defineClientService` declares a typed
+`ClientService` token; `AppContext.provide` stages a local model and
+`AppContext.service` observes its availability across app activations.
+Keep Awake shares settings state and observes CLI and host changes.
+
+Docs: client-context.md; Plugin Guide → Frontend Context preview.
+Audit input-wide refresh granularity, async validator races, cache
+compatibility across contract changes, service lifetime and nested
+subscription cleanup. No promise of lossless stream delivery.
+
 ## Context diagnostics and distribution
 
 `PluginBbSdk.plugins.list()` can return a `context` snapshot per installed

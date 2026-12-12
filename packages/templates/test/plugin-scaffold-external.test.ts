@@ -121,12 +121,12 @@ import * as v from "valibot";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import {
-  defineService, remote, local, definePlugin, defineAppPlugin, testFactory,
+  defineService, stream, local, definePlugin, defineAppPlugin, testFactory, defineClientService, type Observable, type StreamSnapshot,
   type ServiceClient, type ServiceInstance,
 } from "@get-bb/plugin-sdk/next";
 
 const counter = defineService("counter:items", {
-  current: remote({ input: v.null(), output: v.number() }),
+  current: stream({ input: v.null(), output: v.number() }),
   increment: local<() => Promise<number>>(),
 }, { discoverable: true });
 
@@ -138,7 +138,7 @@ it("uses the public declaration on both sides without publishing local methods",
         let n = 3;
         ctx.provide(counter, {
           async current() { return n; },
-          async increment() { return ++n; },
+          async increment() { n++; ctx.invalidate(counter, "current"); return n; },
         });
       },
     }))(host.bb);
@@ -152,6 +152,11 @@ it("uses the public declaration on both sides without publishing local methods",
       apply(ctx) {
         expectTypeOf(ctx.remote.counter).not.toHaveProperty("increment");
         client = ctx.remote.counter;
+        const current = ctx.observe(ctx.remote.counter.current);
+        expectTypeOf(current).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
+        const model = defineClientService<{current: typeof current}>("test-plugin:counter");
+        ctx.provide(model,{current});
+        expectTypeOf(ctx.service(model).getSnapshot()).toEqualTypeOf<{current:typeof current}|undefined>();
       },
     }), { remote: {
       signal: new AbortController().signal,

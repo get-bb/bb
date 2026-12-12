@@ -1,4 +1,4 @@
-import { defineService, remote } from "@get-bb/plugin-sdk/next";
+import { defineService, remote, stream } from "@get-bb/plugin-sdk/next";
 import * as v from "valibot";
 
 export const MAX_SELECTED_HOSTS = 256;
@@ -29,7 +29,7 @@ const hostConfigurationSchema = v.strictObject({
 });
 
 export const keepAwake = defineService("keep-awake:configuration", {
-  getConfiguration: remote({
+  getConfiguration: stream({
     method: "getConfiguration",
     input: v.null(),
     output: hostConfigurationSchema,

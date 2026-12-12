@@ -27,6 +27,7 @@ import { pluginShellSummaryQueryOptions } from "@/hooks/queries/plugin-shell-sum
 import { isPluginAccessDenied } from "@/lib/plugin-shell-access";
 import { toast as pluginToast } from "@/lib/plugin-sonner";
 import { isOfficialPlugin } from "@/lib/official-plugins";
+import { createClientRegistry } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { appQueryClient } from "./app-query-client";
 import {
   setServerPluginsStarting,
@@ -412,6 +413,7 @@ function appendPluginImportRetry(url: string, retryCount: number): string {
 }
 
 interface PluginFrontendReconcileState {
+  clients: ReturnType<typeof createClientRegistry>;
   records: Map<string, PluginFrontendRecord>;
   appliedHashes: Map<string, string>;
   failedImportAttempts: Map<string, { hash: string; count: number }>;
@@ -428,6 +430,7 @@ export function createPluginFrontendReconcileState(): PluginFrontendReconcileSta
     records: new Map(),
     appliedHashes: new Map(),
     failedImportAttempts: new Map(),
+    clients: createClientRegistry(),
     activeGenerations: new Map(),
     generationByPluginId: new Map(),
     pendingControllers: new Map(),
@@ -963,6 +966,21 @@ async function reconcileCandidate(
   }
 
   const controller = new AbortController();
+  const clients = state.clients.stage(
+    pluginId,
+    controller.signal,
+    async (read, signal, publish) => {
+      const { watchRpcStream, rpcQueryHostFor } =
+        await import("./plugin-sdk-hooks");
+      if (signal.aborted) return;
+      await watchRpcStream(
+        rpcQueryHostFor(read.pluginId, appQueryClient),
+        read,
+        signal,
+        publish,
+      );
+    },
+  );
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     const definition = record.module.default;
@@ -985,6 +1003,7 @@ async function reconcileCandidate(
           return callPluginRpc(fetch, id, method, input, signal);
         },
       },
+      clients.binding,
     );
   } catch (error) {
     controller.abort();
@@ -1070,6 +1089,7 @@ async function reconcileCandidate(
   }
 
   state.activeGenerations.set(pluginId, activationResult.activation);
+  clients.commit();
   deps.setRegistrations(pluginId, collected);
   if (replacesActiveGeneration) deps.flushSlotBatch();
   state.records.set(pluginId, record);

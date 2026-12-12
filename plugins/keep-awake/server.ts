@@ -88,6 +88,7 @@ async function keepAwakePlugin(ctx: Context): Promise<void> {
     const normalized = normalizeConfiguration(next);
     await ctx.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
+    ctx.invalidate(keepAwake, "getConfiguration");
     requestReconcile();
   }
 
@@ -304,6 +305,7 @@ async function keepAwakePlugin(ctx: Context): Promise<void> {
       const unsubscribeHost = bb.sdk.subscribe({
         event: "host:changed",
         callback: (event) => {
+          ctx.invalidate(keepAwake, "getConfiguration");
           if (event.changes.includes("host-connected")) requestReconcile();
         },
       });
@@ -311,6 +313,7 @@ async function keepAwakePlugin(ctx: Context): Promise<void> {
         event: "realtime:connection",
         callback: (event) => {
           if (event.state === "connected" && event.reconnected) {
+            ctx.invalidate(keepAwake, "getConfiguration");
             requestReconcile();
           }
         },
