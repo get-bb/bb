@@ -174,7 +174,9 @@ worktree once the plugin is enabled again.
 You don't need to clean up worktrees by hand. The Worktree plugin watches every
 worktree it made and removes the ones nothing is using:
 
-- Deleting the last thread on a worktree removes it right away.
+- Deleting the last thread on a worktree makes cleanup due as soon as its
+  storage deletion completes, even if the thread was already archived.
+  A live link or an environment hold can still keep the worktree.
 - Archiving the last thread starts a five-minute grace period. Unarchive a
   thread within it and the worktree is kept; let it elapse and the worktree
   goes.

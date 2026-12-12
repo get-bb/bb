@@ -186,10 +186,13 @@ Making your repo work with bb:
   its base, or squash-merged into its base; otherwise the branch is kept.
   Branches you created yourself are never deleted. Unarchiving a thread inside
   the grace window cancels the teardown. Move your own shells out of the
-  worktree first if you want to keep them. Deleting the last thread, or an
-  explicit environment or project deletion, skips the grace (including a
-  never-retire policy). Failed teardown retries after 1, 2, 4, and 8 minutes, then stops after
-  five failed attempts with a "Needs recovery" message and
+  worktree first if you want to keep them. When storage deletion completes for
+  the last thread that runs in an environment, cleanup is due if the provider
+  uses automatic retirement and the environment has no hold or live link.
+  Archived threads still count until deleted. Explicit environment or project
+  deletion skips the grace, including for providers without automatic
+  retirement. Failed teardown retries after 1, 2, 4, and 8 minutes, then stops
+  after five failed attempts with a "Needs recovery" message and
   `lifecycle.teardown.needsRecovery` set to true;
   `bb environment show <id>` reports the lifecycle phase, deadline, teardown
   attempt, and failure message.
