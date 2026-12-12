@@ -8,6 +8,11 @@
       "source": "./src/index.ts",
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./references": {
+      "source": "./src/references-entry.ts",
+      "types": "./src/references-entry.ts",
+      "default": "./src/references-entry.ts"
     }
   },
   "types": "./src/index.ts",
