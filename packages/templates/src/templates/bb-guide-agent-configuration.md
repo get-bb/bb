@@ -74,7 +74,9 @@ Skills (.bb/skills/):
   opaque skill ID. `bb skill show|files <skill-id>` reads that exact skill;
   `bb skill show <skill-id> --json` returns the revision required by `bb skill
   update <skill-id> --revision <sha256>`. `bb skill delete <skill-id>` and
-  update are restricted to editable, user-owned skills. These folder-scoped
+  update are restricted to editable, user-owned skills. A skill its providers
+  load from separate identical copies is not editable under any copy's ID; the
+  refusal names each copy's folder. These folder-scoped
   commands default to `BB_PROJECT_ID`, then the personal project; pass
   `--project` or `--environment` when a different folder is required.
 

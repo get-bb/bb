@@ -131,7 +131,9 @@ command menu. `bb skill list` shows the native skills of every enabled,
 installed provider that declares skill roots. Each skill's providers field names
 every such provider that reads its file or a byte-identical copy of it. A file
 that more than one reads (for example under ~/.agents/skills), or the same skill
-copied into several providers' folders, is listed once, as shared.
+copied into several providers' folders, is listed once, as shared. A shared
+skill that its providers load from separate copies is read-only in bb (EDITABLE
+no); change each copy in its provider's skills folder.
 
 ACP agents (acp-*), including custom agents set in the ACP providers plugin's
 customAgents setting, are documented in the acp-provider skill.

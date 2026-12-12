@@ -51,7 +51,10 @@ import { listSystemProviderInfosForHost } from "../system/execution-options.js";
 export type SkillRegistration = Omit<SkillSummary, "providers"> & {
   provider: SkillProvider | null;
 };
-type IndexedSkillRegistration = SkillRegistration & { realPath: string };
+type IndexedSkillRegistration = SkillRegistration & {
+  realPath: string;
+  separateCopyDirs: readonly string[];
+};
 type ListedSkillWithLegacyProvider = SkillSummary & {
   provider: SkillProvider | null;
 };
@@ -298,6 +301,7 @@ async function buildServerSkillIndex(
     registrations.push({
       ...skill,
       realPath: await fs.realpath(skill.filePath).catch(() => skill.filePath),
+      separateCopyDirs: [],
     });
   }
   return {
@@ -305,11 +309,18 @@ async function buildServerSkillIndex(
     entries: firstPerIdentity(
       registrations,
       (skill) => `${skill.name}\0${skill.realPath}`,
-    ).map(({ provider, realPath: _realPath, ...skill }) => ({
-      ...skill,
-      providers: [],
-      provider,
-    })),
+    ).map(
+      ({
+        provider,
+        realPath: _realPath,
+        separateCopyDirs: _separateCopyDirs,
+        ...skill
+      }) => ({
+        ...skill,
+        providers: [],
+        provider,
+      }),
+    ),
   };
 }
 
@@ -370,6 +381,12 @@ async function buildProjectSkillIndex(
         realPath,
       });
   }
+  const copyKey = (skill: { id: string; name: string }, realPath: string) =>
+    skillCopyKey(
+      skill.name,
+      identities.get(skill.id)?.contentSha256 ?? realPath,
+    );
+  const copyGroups = providerSkillCopyGroups(perProvider);
   const registrations = [
     ...workspaceSkillRegistrations(listing.workspaceSkills),
     ...assembleSkillList(perProvider),
@@ -383,43 +400,93 @@ async function buildProjectSkillIndex(
           Number(right.scope.endsWith("project")) ||
         compareSkillRegistrations(left, right),
     )
-    .map((skill) => ({
-      ...skill,
-      realPath: identities.get(skill.id)?.realPath ?? skill.filePath,
-    }));
-  const copyKey = (skill: { id: string; name: string }, realPath: string) =>
-    `${skill.name}\0${identities.get(skill.id)?.contentSha256 ?? realPath}`;
-  const readersByCopy = new Map<string, Set<SkillProvider>>();
-  for (const { provider, skills } of perProvider) {
-    for (const skill of skills) {
-      const mapped = mapSkillScope(provider, skill.rootKind, skill.filePath);
-      if (mapped.provider !== null) {
-        const key = `${skill.name}\0${skill.contentSha256}`;
-        const readers = readersByCopy.get(key) ?? new Set();
-        readers.add(provider);
-        readersByCopy.set(key, readers);
-      }
-    }
-  }
+    .map((skill): IndexedSkillRegistration => {
+      const realPath = identities.get(skill.id)?.realPath ?? skill.filePath;
+      const separateCopyDirs =
+        skill.provider === null || skill.scope === "plugin"
+          ? []
+          : (copyGroups.get(copyKey(skill, realPath))?.separateCopyDirs ?? []);
+      return {
+        ...skill,
+        realPath,
+        manageable: skill.manageable && separateCopyDirs.length === 0,
+        separateCopyDirs,
+      };
+    });
   return {
     registrations,
     entries: firstPerIdentity(registrations, (skill) =>
       copyKey(skill, skill.realPath),
-    ).map(({ provider, realPath, ...skill }): ListedSkillWithLegacyProvider => {
-      const providers =
-        provider === null
-          ? []
-          : [
-              ...(readersByCopy.get(copyKey(skill, realPath)) ?? [provider]),
-            ].sort((left, right) => left.localeCompare(right));
-      const [soleReader, ...otherReaders] = providers;
-      return {
-        ...skill,
-        providers,
-        provider: otherReaders.length === 0 ? (soleReader ?? null) : null,
-      };
-    }),
+    ).map(
+      ({
+        provider,
+        realPath,
+        separateCopyDirs: _separateCopyDirs,
+        ...skill
+      }): ListedSkillWithLegacyProvider => {
+        const providers =
+          provider === null
+            ? []
+            : [
+                ...(copyGroups.get(copyKey(skill, realPath))?.readers ?? [
+                  provider,
+                ]),
+              ].sort((left, right) => left.localeCompare(right));
+        const [soleReader, ...otherReaders] = providers;
+        return {
+          ...skill,
+          providers,
+          provider: otherReaders.length === 0 ? (soleReader ?? null) : null,
+        };
+      },
+    ),
   };
+}
+
+function skillCopyKey(name: string, contentSha256: string): string {
+  return `${name}\0${contentSha256}`;
+}
+
+interface SkillCopyGroup {
+  readers: ReadonlySet<SkillProvider>;
+  separateCopyDirs: readonly string[];
+}
+
+function providerSkillCopyGroups(
+  perProvider: readonly ProviderSkillDiscovery[],
+): Map<string, SkillCopyGroup> {
+  const copies = new Map<
+    string,
+    { readers: Set<SkillProvider>; realPaths: Set<string> }
+  >();
+  for (const { provider, skills } of perProvider) {
+    for (const skill of skills) {
+      if (
+        mapSkillScope(provider, skill.rootKind, skill.filePath).provider ===
+        null
+      ) {
+        continue;
+      }
+      const key = skillCopyKey(skill.name, skill.contentSha256);
+      const group = copies.get(key) ?? {
+        readers: new Set(),
+        realPaths: new Set(),
+      };
+      group.readers.add(provider);
+      group.realPaths.add(skill.realPath);
+      copies.set(key, group);
+    }
+  }
+  return new Map(
+    [...copies].map(([key, { readers, realPaths }]) => [
+      key,
+      {
+        readers,
+        separateCopyDirs:
+          realPaths.size > 1 ? [...realPaths].map(hostPathDirname).sort() : [],
+      },
+    ]),
+  );
 }
 
 function projectSkillIndex(
@@ -568,6 +635,7 @@ async function resolveProjectSkill(
       realPath: await fs
         .realpath(serverSkill.filePath)
         .catch(() => serverSkill.filePath),
+      separateCopyDirs: [],
     };
   }
   const find = async (refresh: boolean) =>
@@ -677,6 +745,18 @@ export async function readProjectSkill(
   };
 }
 
+function refuseSeparateCopies(
+  skill: IndexedSkillRegistration,
+  action: "edited" | "deleted",
+): void {
+  if (skill.separateCopyDirs.length === 0) return;
+  throw new ApiError(
+    403,
+    "forbidden",
+    `"${skill.name}" cannot be ${action} in bb: its providers load separate identical copies from ${skill.separateCopyDirs.join(", ")}. Change each copy in its provider's skills folder.`,
+  );
+}
+
 export async function writeProjectSkill(
   deps: AppDeps,
   args: {
@@ -690,6 +770,7 @@ export async function writeProjectSkill(
     ...args,
     freshness: "current",
   });
+  refuseSeparateCopies(skill, "edited");
   const editableScope = editableSkillScopeSchema.safeParse(skill.scope);
   if (!skill.manageable || !editableScope.success) {
     throw new ApiError(
@@ -765,6 +846,7 @@ export async function deleteProjectSkill(
     ...args,
     freshness: "current",
   });
+  refuseSeparateCopies(skill, "deleted");
   const editableScope = editableSkillScopeSchema.safeParse(skill.scope);
   if (!skill.manageable || !editableScope.success) {
     throw new ApiError(

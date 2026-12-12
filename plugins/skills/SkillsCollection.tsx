@@ -82,6 +82,12 @@ function sharedProvidersLabel(
     .join(", ");
 }
 
+function sharedReadOnlyNote(skill: SkillSummary): string {
+  return skill.manageable
+    ? ""
+    : ". This shared skill is read-only in bb; change it in the providers' skills folders.";
+}
+
 function skillOwnerLabel(
   skill: SkillSummary,
   providerRoster: ProviderRoster,
@@ -800,8 +806,8 @@ export function SkillDetailDialogView({
             : isSharedSkill(skill)
               ? {
                   label: "Shared",
-                  tooltip: `Read by ${sharedProvidersLabel(skill, providerRoster)}`,
-                  accessibleLabel: `${skill.name} is shared by ${sharedProvidersLabel(skill, providerRoster)}`,
+                  tooltip: `Read by ${sharedProvidersLabel(skill, providerRoster)}${sharedReadOnlyNote(skill)}`,
+                  accessibleLabel: `${skill.name} is shared by ${sharedProvidersLabel(skill, providerRoster)}${sharedReadOnlyNote(skill)}`,
                 }
               : importedProvider !== null
                 ? {

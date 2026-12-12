@@ -947,9 +947,14 @@ providers can read the same file, for example one under `~/.agents/skills` or
 `~/.claude/skills`, or a Claude Code plugin skill that Grok also loads; the same
 skill copied into several providers' folders is listed once too. The Skills page
 lists such a skill once as Shared, and under each of those providers in the
-Provider filter; `bb skill list` prints `shared`. Its `filePath` is one of the
-copies, and editing or deleting it changes only that copy. bb skills and
-configured shared roots have an empty `providers` list and are listed as bb.
+Provider filter; `bb skill list` prints `shared`. When its providers read one
+file, editing or deleting the skill changes that file for all of them. When
+they load separate copies (or one provider loads two), the skill is read-only
+(`manageable: false`) under every copy's ID: `bb skill update` and
+`bb skill delete` refuse and name each copy's folder, because changing one copy
+would leave the others behind. Change it in each provider's skills folder. Its
+`filePath` is one of the copies. bb skills and configured shared roots have an
+empty `providers` list and are listed as bb.
 
 ## Multi-machine
 
