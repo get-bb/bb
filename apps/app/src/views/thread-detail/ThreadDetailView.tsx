@@ -1200,6 +1200,7 @@ function ThreadDetailViewInternal(
       if (openTargetItems.length > 0) {
         items.push({
           id: "open-in",
+          icon: "ExternalLink",
           items: openTargetItems,
           label: "Open in",
           type: "submenu",
@@ -1234,6 +1235,7 @@ function ThreadDetailViewInternal(
       items.push(
         {
           id: "copy-path",
+          icon: "Copy",
           label: "Copy file path",
           onSelect: () => {
             void copyToClipboardWithToast(link.path, {
@@ -1244,6 +1246,7 @@ function ThreadDetailViewInternal(
         },
         {
           id: "copy-name",
+          icon: "Copy",
           label: "Copy file name",
           onSelect: () => {
             void copyToClipboardWithToast(getFileBasename(link.path), {
