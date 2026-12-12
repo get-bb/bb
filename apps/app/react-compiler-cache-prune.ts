@@ -31,6 +31,11 @@ async function unlessMissing<T>(read: Promise<T>) {
   }
 }
 
+async function isFileExpired(file: string, cutoff: number) {
+  const stored = await unlessMissing(stat(file));
+  return stored !== null && stored.mtimeMs < cutoff;
+}
+
 async function listFiles(directory: string) {
   const entries = await unlessMissing(
     readdir(directory, { recursive: true, withFileTypes: true }),
@@ -61,7 +66,11 @@ export async function pruneCompilerCache(directory: string, now: number) {
     const contents = await unlessMissing(readFile(bucket, "utf8"));
     if (contents === null) continue;
     const entries = bucketEntries(contents);
-    if (entries.every((entry) => entry.time < cutoff)) {
+    const expired =
+      entries.length === 0
+        ? await isFileExpired(bucket, cutoff)
+        : entries.every((entry) => entry.time < cutoff);
+    if (expired) {
       await rm(bucket, { force: true });
       removedEntries++;
       continue;
@@ -76,8 +85,7 @@ export async function pruneCompilerCache(directory: string, now: number) {
     const [algorithm, ...digest] = relative(contentDirectory, file).split(sep);
     const integrity = `${algorithm}-${Buffer.from(digest.join(""), "hex").toString("base64")}`;
     if (live.has(integrity)) continue;
-    const stored = await unlessMissing(stat(file));
-    if (!stored || stored.mtimeMs >= cutoff) continue;
+    if (!(await isFileExpired(file, cutoff))) continue;
     await rm(file, { force: true });
     removedContent++;
   }
