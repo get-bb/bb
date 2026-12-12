@@ -9,6 +9,9 @@ import { PluginItemIcon } from "./PluginIcon";
 import { PluginContext } from "./plugin-context";
 import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import { getPluginPagePanelStateId } from "./plugin-page-panel-state";
+import { StaticPlaceholder } from "@/components/ui/static-placeholder";
+import { getPluginDisplayName } from "@/lib/plugin-logos";
+import { usePluginFrontendSettled } from "@/lib/plugin-slots";
 
 class HeaderContentBoundary extends Component<
   {
@@ -86,6 +89,40 @@ function DefaultPluginPanelHeaderCenter({
       title={chrome.title}
       value={pageTitle}
     />
+  );
+}
+
+export function PluginPanelPendingHeaderCenter({
+  pluginId,
+}: {
+  pluginId: string;
+}) {
+  const settled = usePluginFrontendSettled(pluginId);
+  if (settled) {
+    return (
+      <PageTitleHeader
+        icon={
+          <PluginItemIcon
+            pluginId={pluginId}
+            icon={null}
+            className="text-muted-foreground"
+          />
+        }
+        title={getPluginDisplayName(pluginId)}
+        value={null}
+      />
+    );
+  }
+  return (
+    <div
+      role="status"
+      aria-label="Loading page"
+      data-plugin-panel-header-pending=""
+      className="flex min-w-0 flex-1 items-center gap-2"
+    >
+      <StaticPlaceholder className="size-4 shrink-0 rounded-sm" />
+      <StaticPlaceholder className="h-3 w-24 rounded-sm" />
+    </div>
   );
 }
 

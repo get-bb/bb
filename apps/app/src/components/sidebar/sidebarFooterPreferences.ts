@@ -6,14 +6,23 @@ import {
   type PluginSidebarFooterItemSlot,
 } from "@/lib/plugin-slots";
 import { createSyncedPreferenceAtom } from "@/lib/ui-preferences/synced-preference-atom";
+import { createLastKnownPreferenceStore } from "@/lib/ui-preferences/last-known-preference-store";
 import { arrangeByStoredOrder, reorderStoredOrder } from "@/lib/stored-order";
 import { useSidebarNavigationPlacement } from "./sidebarNavigationProvider";
 
 export const sidebarFooterOrderAtom = createSyncedPreferenceAtom(
   "sidebar.footerOrder",
+  createLastKnownPreferenceStore(
+    "sidebar.footerOrder",
+    "bb.ui-preference.sidebar.footerOrder",
+  ),
 );
 export const sidebarFooterHiddenAtom = createSyncedPreferenceAtom(
   "sidebar.hiddenFooterItems",
+  createLastKnownPreferenceStore(
+    "sidebar.hiddenFooterItems",
+    "bb.ui-preference.sidebar.hiddenFooterItems",
+  ),
 );
 export const SIDEBAR_FOOTER_MORE_ID = "sidebar-footer-more";
 export const sidebarFooterCapacityAtom = atom<number | null>(null);
@@ -62,40 +71,64 @@ export function footerPreferenceKey(item: {
   return `plugin:${encodeURIComponent(item.pluginId)}/${encodeURIComponent(item.id)}`;
 }
 
+const MOBILE_FOOTER_ITEM: FooterItem = {
+  kind: "builtin",
+  id: "mobile",
+  key: "builtin:mobile",
+  label: "Mobile apps",
+  icon: "Smartphone",
+};
+const REPORT_BUG_FOOTER_ITEM: FooterItem = {
+  kind: "builtin",
+  id: "report-bug",
+  key: "builtin:report-bug",
+  label: "Report a bug",
+  icon: "Bug",
+};
+
+export function arrangeFooterItems<PluginItem extends { key: string }>({
+  hasRail,
+  pluginItems,
+  storedOrder,
+}: {
+  hasRail: boolean;
+  pluginItems: readonly PluginItem[];
+  storedOrder: readonly string[];
+}) {
+  return arrangeByStoredOrder<FooterItem | PluginItem>({
+    items: [
+      ...(hasRail ? [] : [SETTINGS_FOOTER_ITEM]),
+      MOBILE_FOOTER_ITEM,
+      ...pluginItems,
+      REPORT_BUG_FOOTER_ITEM,
+    ],
+    storedOrder,
+    getId: (item) => item.key,
+  });
+}
+
+export function pluginFooterItem(
+  slot: PluginSidebarFooterItemSlot,
+): FooterItem {
+  return {
+    kind: "plugin",
+    key: footerPreferenceKey(slot),
+    label: slot.label,
+    icon: slot.icon,
+    slot,
+  };
+}
+
 export function useSidebarFooterPreferences() {
   const sidebarFooterItems = usePluginSlotKind("sidebarFooterItems");
   const [order, setOrder] = useAtom(sidebarFooterOrderAtom);
   const [hidden, setHidden] = useAtom(sidebarFooterHiddenAtom);
   const capacity = useAtomValue(sidebarFooterCapacityAtom);
   const hasRail = useSidebarNavigationPlacement() === "rail";
-  const items: FooterItem[] = [
-    ...(hasRail ? [] : [SETTINGS_FOOTER_ITEM]),
-    {
-      kind: "builtin",
-      id: "mobile",
-      key: "builtin:mobile",
-      label: "Mobile apps",
-      icon: "Smartphone",
-    },
-    ...sidebarFooterItems.map((slot): FooterItem => ({
-      kind: "plugin",
-      key: footerPreferenceKey(slot),
-      label: slot.label,
-      icon: slot.icon,
-      slot,
-    })),
-    {
-      kind: "builtin",
-      id: "report-bug",
-      key: "builtin:report-bug",
-      label: "Report a bug",
-      icon: "Bug",
-    },
-  ];
-  const { ordered, normalizedOrder } = arrangeByStoredOrder({
-    items,
+  const { ordered, normalizedOrder } = arrangeFooterItems({
+    hasRail,
+    pluginItems: sidebarFooterItems.map(pluginFooterItem),
     storedOrder: order,
-    getId: (item) => item.key,
   });
   const footer = ordered
     .filter((item) => !hidden.includes(item.key))

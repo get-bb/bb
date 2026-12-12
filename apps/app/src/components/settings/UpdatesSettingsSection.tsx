@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtom } from "jotai";
+import { useTopDownReveal } from "@/lib/top-down-reveal";
 import type { BbDesktopInfo } from "@bb/desktop-contract";
 import type { ProviderInfo } from "@bb/domain";
 import type {
@@ -1782,6 +1783,8 @@ function BulkUpdateProgress({ remainingJobs }: { remainingJobs: number }) {
 
 interface ProviderCliUpdatesSectionProps extends ProviderCliJobState {
   machines: readonly UpdateInventoryMachine[];
+  machinesLoading: boolean;
+  settled: boolean;
   now: number;
   localDaemonHostId: string | null;
   serverHostId: string | null;
@@ -1794,6 +1797,8 @@ interface ProviderCliUpdatesSectionProps extends ProviderCliJobState {
 
 export function ProviderCliUpdatesSection({
   machines,
+  machinesLoading,
+  settled,
   now,
   localDaemonHostId,
   serverHostId,
@@ -1858,19 +1863,28 @@ export function ProviderCliUpdatesSection({
       />
     ) : null;
   const bulkActions =
-    retryAllButton !== null || updateAllButton !== null || remainingJobs > 0 ? (
+    settled &&
+    (retryAllButton !== null ||
+      updateAllButton !== null ||
+      remainingJobs > 0) ? (
       <div
         role="toolbar"
         aria-label="Bulk update actions"
-        className="flex flex-wrap items-center justify-end gap-2"
+        className="flex min-h-7 flex-wrap items-center justify-end gap-2"
       >
         <BulkUpdateProgress remainingJobs={remainingJobs} />
         {retryAllButton}
         {updateAllButton}
       </div>
-    ) : null;
+    ) : (
+      <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
+    );
 
-  const summary = quietFleetSummary(quiet);
+  const awaitingMachines =
+    !settled || (machinesLoading && machines.length === 0);
+  const summary = awaitingMachines
+    ? { message: "Checking for updates…", checking: true }
+    : quietFleetSummary(quiet);
   return (
     <div data-updates-domain="provider-clis" className="space-y-2">
       <SettingsSection
@@ -1879,9 +1893,9 @@ export function ProviderCliUpdatesSection({
         bodyClassName="overflow-hidden p-0"
         title="Provider CLIs"
       >
-        {machines.length === 0 ? (
+        {machines.length === 0 && !awaitingMachines ? (
           <ResourceListState state="empty" message="No machines available." />
-        ) : listed.length === 0 ? (
+        ) : awaitingMachines || listed.length === 0 ? (
           <div
             data-updates-summary
             className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm text-muted-foreground"
@@ -1937,7 +1951,7 @@ export function ProviderCliUpdatesSection({
           </div>
         )}
       </SettingsSection>
-      {quiet.length === 0 ? null : (
+      {awaitingMachines || quiet.length === 0 ? null : (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-subtle-foreground">
           {attention.length === 0 ? null : (
             <span>
@@ -2085,11 +2099,13 @@ export function PluginUpdatesSection({
     .filter((item) => item.kind === "update")
     .map((item) => item.plugin.id);
   const bulkActions =
-    remainingJobs === 0 && startable.length === 0 ? null : (
+    remainingJobs === 0 && startable.length === 0 ? (
+      <div aria-hidden data-updates-actions-slot="" className="min-h-7" />
+    ) : (
       <div
         role="toolbar"
         aria-label="Bulk plugin update actions"
-        className="flex flex-wrap items-center justify-end gap-2"
+        className="flex min-h-7 flex-wrap items-center justify-end gap-2"
       >
         <BulkUpdateProgress remainingJobs={remainingJobs} />
         {remainingJobs > 0 ? null : (
@@ -2272,12 +2288,14 @@ export function UpdatesSettingsSection() {
 
   const hostsSettled = !inventory.isLoading;
   const checkedOnLoad = useRef(false);
+  const [initialCheckRequested, setInitialCheckRequested] = useState(false);
   useEffect(() => {
     if (checkedOnLoad.current || !hostsSettled) {
       return;
     }
     checkedOnLoad.current = true;
     handleCheckForUpdates();
+    setInitialCheckRequested(true);
     // oxlint-disable-next-line react/exhaustive-deps
   }, [hostsSettled]);
 
@@ -2438,6 +2456,33 @@ export function UpdatesSettingsSection() {
     appToast.success(`Retrying the update on ${hostIds.length} machines`);
   }
 
+  const providerStatusesSettled =
+    !inventory.isLoading &&
+    initialCheckRequested &&
+    !isChecking &&
+    inventory.machines.every((machine) => !machine.statusPending);
+  const [
+    ,
+    showProviderClis,
+    providerClisSettled,
+    showPlugins,
+    showPreferences,
+  ] = useTopDownReveal([
+    {
+      key: "bb",
+      ready: !inventory.isLoading && !appUpdateStatus.isPending,
+    },
+    { key: "provider-clis", ready: providerStatusesSettled },
+    { key: "provider-clis-body", ready: true },
+    {
+      key: "plugins",
+      ready:
+        !inventory.pluginsLoading &&
+        (inventory.plugins === null || !pluginUpdateCheck.isFetching),
+    },
+    { key: "preferences", ready: true },
+  ]);
+
   return (
     <div className="space-y-6">
       <BbUpdatesCard>
@@ -2458,25 +2503,31 @@ export function UpdatesSettingsSection() {
         )}
       </BbUpdatesCard>
 
-      <ProviderCliUpdatesSection
-        machines={inventory.machines}
-        now={now}
-        localDaemonHostId={localDaemonHostId}
-        serverHostId={serverPrimaryHostId}
-        retryPendingHostId={
-          retryHostUpdate.isPending ? (retryHostUpdate.variables ?? null) : null
-        }
-        runningJobKey={runningJobKey}
-        queuedJobKeys={queuedJobKeys}
-        failuresByJobKey={failuresByJobKey}
-        onStartInstall={(hostId, issue) => startInstall({ hostId, issue })}
-        onRetryDaemonUpdate={retryDaemonUpdate}
-        onRetryAllDaemonUpdates={retryAllStalledDaemonUpdates}
-        onRecheckClis={(hostId) => {
-          void refreshHostProviderCliStatus({ queryClient, hostId });
-        }}
-      />
-      {inventory.plugins === null ? null : (
+      {showProviderClis ? (
+        <ProviderCliUpdatesSection
+          machines={inventory.machines}
+          machinesLoading={inventory.isLoading}
+          settled={providerClisSettled}
+          now={now}
+          localDaemonHostId={localDaemonHostId}
+          serverHostId={serverPrimaryHostId}
+          retryPendingHostId={
+            retryHostUpdate.isPending
+              ? (retryHostUpdate.variables ?? null)
+              : null
+          }
+          runningJobKey={runningJobKey}
+          queuedJobKeys={queuedJobKeys}
+          failuresByJobKey={failuresByJobKey}
+          onStartInstall={(hostId, issue) => startInstall({ hostId, issue })}
+          onRetryDaemonUpdate={retryDaemonUpdate}
+          onRetryAllDaemonUpdates={retryAllStalledDaemonUpdates}
+          onRecheckClis={(hostId) => {
+            void refreshHostProviderCliStatus({ queryClient, hostId });
+          }}
+        />
+      ) : null}
+      {!showPlugins || inventory.plugins === null ? null : (
         <PluginUpdatesSection
           plugins={inventory.plugins}
           updatingPluginIds={updatingPluginIds}
@@ -2484,25 +2535,28 @@ export function UpdatesSettingsSection() {
           onStartUpdates={startPluginUpdates}
         />
       )}
-      <UpdatePreferencesSection
-        autoAppUpdate={
-          appUpdate !== undefined &&
-          (appUpdate.support.kind === "supported" ||
-            appUpdate.desktopUpdateSupported === true)
-            ? {
-                label: serverRunsSeparately
-                  ? "Restart and update the server automatically"
-                  : "Restart and update bb automatically",
-                checked: setAutoAppUpdate.isPending
-                  ? (setAutoAppUpdate.variables ?? appUpdate.autoUpdate)
-                  : appUpdate.autoUpdate,
-                onCheckedChange: (enabled) => setAutoAppUpdate.mutate(enabled),
-              }
-            : null
-        }
-        showProviderCliUpdates={showProviderCliUpdates}
-        onShowProviderCliUpdatesChange={setShowProviderCliUpdates}
-      />
+      {showPreferences ? (
+        <UpdatePreferencesSection
+          autoAppUpdate={
+            appUpdate !== undefined &&
+            (appUpdate.support.kind === "supported" ||
+              appUpdate.desktopUpdateSupported === true)
+              ? {
+                  label: serverRunsSeparately
+                    ? "Restart and update the server automatically"
+                    : "Restart and update bb automatically",
+                  checked: setAutoAppUpdate.isPending
+                    ? (setAutoAppUpdate.variables ?? appUpdate.autoUpdate)
+                    : appUpdate.autoUpdate,
+                  onCheckedChange: (enabled) =>
+                    setAutoAppUpdate.mutate(enabled),
+                }
+              : null
+          }
+          showProviderCliUpdates={showProviderCliUpdates}
+          onShowProviderCliUpdatesChange={setShowProviderCliUpdates}
+        />
+      ) : null}
       {appUpdateStart.confirmDialog}
     </div>
   );

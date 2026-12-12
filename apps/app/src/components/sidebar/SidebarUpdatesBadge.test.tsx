@@ -308,6 +308,7 @@ function inventory(overrides: Partial<UpdateInventory>): UpdateInventory {
     mobileApp: null,
     machines: [],
     plugins: NO_PLUGIN_UPDATES,
+    pluginsLoading: false,
     pluginAttentionCount: 0,
     actionableCount: 0,
     hasAttention: false,

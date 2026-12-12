@@ -5,6 +5,10 @@ import type {
   SystemMobileAppReleasesResponse,
 } from "@bb/server-contract";
 import { sdk } from "@/lib/sdk";
+import {
+  readCachedAiServicesView,
+  writeCachedAiServicesView,
+} from "@/lib/ai-services-cache";
 import { useSystemRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import {
   systemAiServicesQueryKey,
@@ -19,7 +23,12 @@ import { systemProviderCatalogQueryOptions } from "./system-queries";
 function systemAiServicesQueryOptions() {
   return queryOptions({
     queryKey: systemAiServicesQueryKey(),
-    queryFn: ({ signal }) => sdk.system.aiServices({ signal }),
+    queryFn: async ({ signal }) => {
+      const view = await sdk.system.aiServices({ signal });
+      writeCachedAiServicesView(view);
+      return view;
+    },
+    placeholderData: () => readCachedAiServicesView() ?? undefined,
     staleTime: 10_000,
   });
 }

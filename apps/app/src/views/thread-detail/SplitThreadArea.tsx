@@ -95,6 +95,7 @@ import { usePluginNavPanelChrome } from "@/lib/plugin-nav-panel-chrome";
 import {
   PluginPanelHeaderActions,
   PluginPanelHeaderCenter,
+  PluginPanelPendingHeaderCenter,
 } from "@/components/plugin/PluginPanelHeader";
 import { getAdjacentPaneId, getDirectionalPaneId } from "./splitPaneCommands";
 import {
@@ -1270,36 +1271,34 @@ function StandalonePaneContent({
         paneId={paneId}
         subPath={content.subPath}
       >
-        {panelChrome ? (
-          <div className="flex h-full min-h-0 flex-col">
-            <AppPageHeader
-              center={
+        <div className="flex h-full min-h-0 flex-col">
+          <AppPageHeader
+            center={
+              panelChrome ? (
                 <PluginPanelHeaderCenter
                   chrome={panelChrome}
                   panel={panel}
                   subPath={content.subPath}
                 />
-              }
-              actions={
-                panel ? (
-                  <PluginPanelHeaderActions
-                    panel={panel}
-                    paneId={paneId}
-                    subPath={content.subPath}
-                    paneActions={paneActions}
-                  />
-                ) : (
-                  paneActions
-                )
-              }
-            />
-            <div className="flex min-h-0 flex-1 flex-col p-4 md:p-5">
-              {body}
-            </div>
-          </div>
-        ) : (
-          body
-        )}
+              ) : (
+                <PluginPanelPendingHeaderCenter pluginId={content.pluginId} />
+              )
+            }
+            actions={
+              panel ? (
+                <PluginPanelHeaderActions
+                  panel={panel}
+                  paneId={paneId}
+                  subPath={content.subPath}
+                  paneActions={paneActions}
+                />
+              ) : (
+                paneActions
+              )
+            }
+          />
+          <div className="flex min-h-0 flex-1 flex-col p-4 md:p-5">{body}</div>
+        </div>
       </PluginPagePanelHost>
     </PluginPageTitleHost>
   );
@@ -1401,12 +1400,11 @@ function NonThreadPaneContent({
         "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
         !isBoundedPane && content.kind === "new-thread" && "-m-4 md:-m-5",
         !isBoundedPane &&
-          !panel &&
-          content.kind !== "new-thread" &&
+          content.kind === "plugin-detail" &&
           "pt-(--bb-window-frame-top)",
       )}
     >
-      {isBoundedPane || panel ? (
+      {isBoundedPane || content.kind === "plugin-panel" ? (
         <AppPageHeader
           isWindowDragRegion={isTopRow}
           ownsWindowTopLeft={ownsWindowTopLeft}
@@ -1436,6 +1434,8 @@ function NonThreadPaneContent({
                     content.kind === "plugin-panel" ? content.subPath : ""
                   }
                 />
+              ) : content.kind === "plugin-panel" ? (
+                <PluginPanelPendingHeaderCenter pluginId={content.pluginId} />
               ) : (
                 <p
                   className={cn(

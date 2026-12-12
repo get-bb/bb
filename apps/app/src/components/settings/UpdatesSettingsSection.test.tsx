@@ -306,6 +306,7 @@ function makeInventory(overrides: Partial<UpdateInventory>): UpdateInventory {
       }),
     ],
     plugins: { trackedCount: 0, items: [] },
+    pluginsLoading: false,
     pluginAttentionCount: 0,
     actionableCount: 0,
     hasAttention: false,
@@ -314,7 +315,7 @@ function makeInventory(overrides: Partial<UpdateInventory>): UpdateInventory {
   };
 }
 
-function renderSection(): void {
+async function renderSection(): Promise<void> {
   render(
     <MemoryRouter>
       <TooltipProvider>
@@ -328,6 +329,9 @@ function renderSection(): void {
       </TooltipProvider>
     </MemoryRouter>,
   );
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }
 
 const useUpdateInventoryMock = vi.mocked(useUpdateInventory);
@@ -422,7 +426,7 @@ describe("UpdatesSettingsSection", () => {
     Reflect.deleteProperty(legacyStatus, "availableSkipped");
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(legacyStatus);
 
-    renderSection();
+    await renderSection();
 
     expect(
       await screen.findByRole("button", {
@@ -446,7 +450,7 @@ describe("UpdatesSettingsSection", () => {
       makeInventory({}).systemVersion!,
     );
 
-    renderSection();
+    await renderSection();
 
     expect(screen.queryByRole("button", { name: /check/i })).toBeNull();
     await waitFor(() => {
@@ -491,7 +495,7 @@ describe("UpdatesSettingsSection", () => {
       });
     }
 
-    it("offers the newest release's notes on a nightly build", () => {
+    it("offers the newest release's notes on a nightly build", async () => {
       const nightly = "0.48.2-nightly.40981326765.1";
       useUpdateInventoryMock.mockReturnValue(
         makeInventory({
@@ -507,7 +511,8 @@ describe("UpdatesSettingsSection", () => {
           },
         }),
       );
-      renderSection();
+      vi.mocked(sdk.system.appUpdate).mockReturnValue(new Promise(() => {}));
+      await renderSection();
       fireEvent.click(releaseNotesButton(nightly));
 
       const panel = releaseNotesPanel(nightly)!;
@@ -535,7 +540,7 @@ The published lede.
 `),
         ),
       );
-      renderSection();
+      await renderSection();
       fireEvent.click(releaseNotesButton("0.47.0"));
 
       expect(await screen.findByText("The published lede.")).toBeDefined();
@@ -557,7 +562,7 @@ The published lede.
 
     it("says the changelog couldn't load when the fetch fails", async () => {
       useUpdateInventoryMock.mockReturnValue(makeInventory({}));
-      renderSection();
+      await renderSection();
       fireEvent.click(releaseNotesButton("0.0.5"));
 
       const panel = releaseNotesPanel("0.0.5")!;
@@ -579,7 +584,7 @@ The published lede.
 `,
       );
       useUpdateInventoryMock.mockReturnValue(makeInventory({}));
-      renderSection();
+      await renderSection();
       fireEvent.click(releaseNotesButton("0.0.5"));
 
       const panel = releaseNotesPanel("0.0.5")!;
@@ -632,7 +637,7 @@ The published lede.
           subjects: ["Fix the sidebar (#6757)", "Add @someone to allow list"],
           version: "0.48.0",
         });
-        renderSection();
+        await renderSection();
         expect(await screen.findByText("bbbbbbb (+41 commits)")).toBeDefined();
         fireEvent.click(releaseNotesButton("0.48.0"));
 
@@ -682,7 +687,7 @@ The published lede.
       makeInventory({ lastCheckedAt: Date.now(), machines: [machine] }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(screen.getByText("Nothing to update on workstation.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Show machines" }));
@@ -714,7 +719,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(screen.getByText("homelab is offline.")).toBeDefined();
     expect(screen.queryByText(/Nothing to update/)).toBeNull();
@@ -739,7 +744,7 @@ The published lede.
     });
   });
 
-  it("lists only machines that need attention and folds the rest into the footer", () => {
+  it("lists only machines that need attention and folds the rest into the footer", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -773,7 +778,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(document.querySelectorAll("[data-updates-machine]")).toHaveLength(1);
     expect(screen.getByText("homelab")).toBeDefined();
@@ -800,7 +805,7 @@ The published lede.
     expect(document.querySelectorAll("[data-updates-machine]")).toHaveLength(1);
   });
 
-  it("treats a recent daemon protocol mismatch as an automatic update", () => {
+  it("treats a recent daemon protocol mismatch as an automatic update", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -823,7 +828,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     const row = document.querySelector<HTMLElement>(
       '[data-updates-machine="host_1"]',
@@ -839,7 +844,7 @@ The published lede.
     expect(screen.queryByText("Offline")).toBeNull();
   });
 
-  it("explains and retries a daemon update that has stalled", () => {
+  it("explains and retries a daemon update that has stalled", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -863,7 +868,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(screen.getByText("homelab")).toBeDefined();
     expect(screen.queryByText("1 needs attention")).toBeNull();
@@ -875,7 +880,13 @@ The published lede.
     expect(
       document.querySelector('[data-updates-machine="host_1"]')?.innerHTML,
     ).not.toContain("bg-surface-destructive");
-    expect(screen.queryByText(/^Up to date/)).toBeNull();
+    expect(
+      within(
+        document.querySelector(
+          '[data-updates-domain="provider-clis"]',
+        ) as HTMLElement,
+      ).queryByText(/^Up to date/),
+    ).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Update didn't finish").className).toContain(
       "text-destructive",
@@ -899,7 +910,7 @@ The published lede.
     );
   });
 
-  it("names a machine running a newer bb than the server", () => {
+  it("names a machine running a newer bb than the server", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -921,7 +932,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(screen.getByText("Update this app to reconnect")).toBeDefined();
     expect(
@@ -929,7 +940,7 @@ The published lede.
     ).toBeNull();
   });
 
-  it("sweeps every machine stalled on the same bb update", () => {
+  it("sweeps every machine stalled on the same bb update", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -953,9 +964,15 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
-    expect(screen.queryByText(/^Up to date/)).toBeNull();
+    expect(
+      within(
+        document.querySelector(
+          '[data-updates-domain="provider-clis"]',
+        ) as HTMLElement,
+      ).queryByText(/^Up to date/),
+    ).toBeNull();
     fireEvent.click(
       screen.getByRole("button", {
         name: "Update all 3 machines now",
@@ -972,7 +989,7 @@ The published lede.
     ).toBeDefined();
   });
 
-  it("names the updater from the command the machine reports", () => {
+  it("names the updater from the command the machine reports", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1008,7 +1025,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(screen.getByRole("button", { name: "workstation" }));
 
     expect(
@@ -1018,7 +1035,7 @@ The published lede.
     ).toEqual(["mise", "Homebrew"]);
   });
 
-  it("recognizes a provider's own updater when the machine reports its executable by path", () => {
+  it("recognizes a provider's own updater when the machine reports its executable by path", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1065,7 +1082,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(screen.getByRole("button", { name: "workstation" }));
 
     expect(
@@ -1095,7 +1112,7 @@ The published lede.
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it("leaves never-installed CLIs off an update page", () => {
+  it("leaves never-installed CLIs off an update page", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1124,7 +1141,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(
       [...document.querySelectorAll("[data-provider-avatar]")].map((avatar) =>
@@ -1136,7 +1153,7 @@ The published lede.
     expect(screen.queryByText("Codex")).toBeNull();
   });
 
-  it("swaps Update all for progress while every job is running or queued", () => {
+  it("swaps Update all for progress while every job is running or queued", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1168,7 +1185,7 @@ The published lede.
       startInstall: startInstallMock,
     });
 
-    renderSection();
+    await renderSection();
 
     expect(screen.queryByRole("button", { name: /Update all/ })).toBeNull();
     expect(document.querySelector("[data-updates-progress]")?.textContent).toBe(
@@ -1196,7 +1213,7 @@ The published lede.
     ).toBeNull();
   });
 
-  it("counts progress through an Update all batch", () => {
+  it("counts progress through an Update all batch", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1240,6 +1257,9 @@ The published lede.
       runner("host_1:codex", ["host_1:claude-code", "host_1:acp-grok"]),
     );
     const view = render(tree());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(progress()).toBe("Updating 1 of 3");
 
     useProviderCliInstallRunnerMock.mockReturnValue(
@@ -1262,7 +1282,7 @@ The published lede.
     ).toBeDefined();
   });
 
-  it("keeps a provider update failure and its command log on the machine", () => {
+  it("keeps a provider update failure and its command log on the machine", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1297,7 +1317,7 @@ The published lede.
       startInstall: startInstallMock,
     });
 
-    renderSection();
+    await renderSection();
 
     expect(screen.getByText("Claude Code failed").className).toContain(
       "text-destructive",
@@ -1349,7 +1369,7 @@ The published lede.
     });
     useUpdateInventoryMock.mockReturnValue(makeInventory({ desktopInfo }));
 
-    renderSection();
+    await renderSection();
     await waitFor(() => {
       expect(checkForUpdates).toHaveBeenCalledTimes(1);
       expect(
@@ -1418,7 +1438,7 @@ The published lede.
     });
     useUpdateInventoryMock.mockReturnValue(makeInventory({ desktopInfo }));
 
-    renderSection();
+    await renderSection();
     await waitFor(() => {
       expect(checkForUpdates).toHaveBeenCalledTimes(1);
     });
@@ -1452,7 +1472,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     expect(useProviderCliInstallRunnerMock).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "laptop" })).toBeDefined();
     expect(screen.getByRole("button", { name: "homelab" })).toBeDefined();
@@ -1525,7 +1545,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     const legacy = document.querySelector('[data-plugin-update-row="legacy"]');
     expect(legacy?.textContent).toContain("3.0.0: engines.bb requires >=9.0.0");
@@ -1553,7 +1573,7 @@ The published lede.
     ]);
   });
 
-  it("tracks plugin update jobs on their rows and counts through the batch", () => {
+  it("tracks plugin update jobs on their rows and counts through the batch", async () => {
     useWebApp();
     const plugin = (id: string) =>
       makePluginShellSummary({
@@ -1613,6 +1633,9 @@ The published lede.
       job("gamma", "queued"),
     ];
     const view = render(tree());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     expect(progress()).toBe("Updating 1 of 3");
     expect(rowState("alpha")).toBe("in-progress");
     expect(rowState("gamma")).toBe("in-progress");
@@ -1660,7 +1683,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(
       screen.getByRole("button", { name: "Update all 1 plugin" }),
     );
@@ -1672,7 +1695,7 @@ The published lede.
     });
   });
 
-  it("shows an external Claude installation as a manual update without an update button", () => {
+  it("shows an external Claude installation as a manual update without an update button", async () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
       desktopInfo: null,
@@ -1688,7 +1711,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
 
     expect(screen.getByText("1 manual")).toBeDefined();
     expect(
@@ -1708,6 +1731,25 @@ The published lede.
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
   });
 
+  it("shows nothing below the bb section until machines and their provider checks have settled", async () => {
+    useDesktopUpdateInfoMock.mockReturnValue({
+      desktopApi: null,
+      desktopInfo: null,
+      isDesktop: false,
+    });
+    useUpdateInventoryMock.mockReturnValue(
+      makeInventory({ isLoading: true, machines: [] }),
+    );
+
+    await renderSection();
+
+    expect(screen.queryByText("No machines available.")).toBeNull();
+    expect(
+      document.querySelector('[data-updates-domain="provider-clis"]'),
+    ).toBeNull();
+    expect(screen.queryByText("Update preferences")).toBeNull();
+  });
+
   it("updates bb from the app when the launcher supports it", async () => {
     useWebApp();
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
@@ -1723,7 +1765,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Update available · Download the update and restart bb",
@@ -1748,7 +1790,7 @@ The published lede.
       makeAppUpdateStatus(),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Update available · Download the update and restart bb",
@@ -1785,7 +1827,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(
       await screen.findByRole("switch", {
         name: "Restart and update bb automatically",
@@ -1823,7 +1865,7 @@ The published lede.
       }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.pointerDown(
       await screen.findByRole("button", { name: "More update options" }),
       { button: 0, ctrlKey: false },
@@ -1861,7 +1903,7 @@ The published lede.
       makeAppUpdateStatus({ runningThreadCount: 1 }),
     );
 
-    renderSection();
+    await renderSection();
     fireEvent.click(await screen.findByRole("button", { name: "Update now" }));
 
     const dialog = await screen.findByRole("dialog");
@@ -1894,7 +1936,7 @@ The published lede.
       )
       .mockResolvedValueOnce(makeAppUpdateStatus());
 
-    renderSection();
+    await renderSection();
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Update available · Download the update and restart bb",
@@ -1939,7 +1981,7 @@ The published lede.
         },
       }),
     );
-    renderSection();
+    await renderSection();
     const retry = await screen.findByRole("button", {
       name: "Latest unknown · Retry the release check",
     });
@@ -2021,7 +2063,7 @@ The published lede.
         }),
       );
 
-      renderSection();
+      await renderSection();
 
       await screen.findByText("Server");
       expect(screen.queryByText("Latest unknown")).toBeNull();
@@ -2094,7 +2136,7 @@ The published lede.
         }),
       );
 
-      renderSection();
+      await renderSection();
 
       expect(
         await screen.findByText(
@@ -2165,7 +2207,7 @@ The published lede.
       makeAppUpdateStatus(),
     );
 
-    renderSection();
+    await renderSection();
 
     const bbCard = document.querySelector<HTMLElement>(
       '[data-updates-domain="bb"]',
@@ -2215,7 +2257,7 @@ The published lede.
         }),
       );
 
-      renderSection();
+      await renderSection();
 
       const bbCard = screen.getByRole("region", { name: "bb" });
       await waitFor(() => expect(checkForUpdates).toHaveBeenCalledOnce());
@@ -2245,7 +2287,7 @@ The published lede.
       });
       vi.mocked(sdk.system.appUpdate).mockResolvedValue(status);
       vi.mocked(sdk.system.applyAppUpdate).mockResolvedValue(status);
-      renderSection();
+      await renderSection();
       const update = await screen.findByRole("button", {
         name: "Update available · Download the update and restart bb",
       });
