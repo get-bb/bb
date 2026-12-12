@@ -36,6 +36,24 @@ import {
   stampPluginShellSummary,
 } from "./plugin-shell-summary-order";
 
+export function readPluginShellSummaryState(args: {
+  queryClient: QueryClient;
+}) {
+  return args.queryClient.getQueryState<PluginShellSummary[]>(
+    pluginShellSummaryQueryKey(),
+  );
+}
+
+export function getPendingPluginShellSummaryFetch(args: {
+  queryClient: QueryClient;
+}): Promise<PluginShellSummary[]> | undefined {
+  const query = args.queryClient.getQueryCache().find<PluginShellSummary[]>({
+    exact: true,
+    queryKey: pluginShellSummaryQueryKey(),
+  });
+  return query?.state.fetchStatus === "fetching" ? query.promise : undefined;
+}
+
 export function applyPluginSettingsView(args: {
   queryClient: QueryClient;
   pluginId: string;

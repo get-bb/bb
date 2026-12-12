@@ -12,7 +12,14 @@ import {
   type ThreadChangeMetadata,
   type ThreadChangeKind,
 } from "@bb/domain";
-import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
+import type {
+  PluginShellSummary,
+  RealtimeSubscriptionTarget,
+} from "@bb/server-contract";
+import {
+  getPendingPluginShellSummaryFetch,
+  readPluginShellSummaryState,
+} from "./cache-owners/plugin-cache-owner";
 import {
   createResumeRealtimeQueryRefetch,
   invalidateRealtimeQueriesAfterServerReconnect,
@@ -397,6 +404,7 @@ export function createRealtimeCacheEffects({
 }: RealtimeCacheEffectsOptions): RealtimeCacheEffects {
   const threadChangeState = createThreadChangeState();
   let hasDeferredThreadChanges = false;
+  let initialPluginShellSummaryFetch: Promise<PluginShellSummary[]> | undefined;
   const deferredNonThreadChanges = createDeferredNonThreadChanges();
   const invalidationScheduler = createDebouncedCallbackScheduler({
     ...(detectCoarsePointer()
@@ -475,10 +483,24 @@ export function createRealtimeCacheEffects({
       if (!rule) {
         continue;
       }
+      if (changeKind === "plugins-changed") {
+        initialPluginShellSummaryFetch = undefined;
+      }
       executeRealtimeDirtyHandlers({
         context: { queryClient },
         handlers: rule.dirty,
       });
+    }
+  };
+  const recoverInitialPluginShellSummary = (): void => {
+    const state = readPluginShellSummaryState({ queryClient });
+    if (
+      state?.status === "error" ||
+      state?.data?.some(
+        (plugin) => plugin.enabled && plugin.status === "starting",
+      )
+    ) {
+      applySystemChanges(["plugins-changed"]);
     }
   };
   const applyOrDeferSystemChanges = (
@@ -603,6 +625,7 @@ export function createRealtimeCacheEffects({
 
   return {
     dispose: () => {
+      initialPluginShellSummaryFetch = undefined;
       unsubscribeVisibility();
       wakeTags.clear();
       invalidationScheduler.dispose();
@@ -698,8 +721,8 @@ export function createRealtimeCacheEffects({
       }
     },
     handleConnected: (event) => {
-      applySystemChanges(["plugins-changed"]);
       if (event.reconnected) {
+        applySystemChanges(["plugins-changed"]);
         const pluginIds = new Set(
           queryClient
             .getQueryCache()
@@ -715,6 +738,24 @@ export function createRealtimeCacheEffects({
           queryClient,
         });
         return;
+      }
+      const pendingPluginShellSummary = getPendingPluginShellSummaryFetch({
+        queryClient,
+      });
+      if (pendingPluginShellSummary) {
+        initialPluginShellSummaryFetch = pendingPluginShellSummary;
+        const recoverAfterFetch = () => {
+          if (initialPluginShellSummaryFetch !== pendingPluginShellSummary)
+            return;
+          initialPluginShellSummaryFetch = undefined;
+          recoverInitialPluginShellSummary();
+        };
+        void pendingPluginShellSummary.then(
+          recoverAfterFetch,
+          recoverAfterFetch,
+        );
+      } else {
+        recoverInitialPluginShellSummary();
       }
       refetchErroredRealtimeQueriesOnInitialConnect({ queryClient });
       invalidateRealtimeQueriesFetchedBeforeInitialConnect({

@@ -10,6 +10,7 @@ import {
   allEnvironmentQueryKeyPrefix,
   allHostQueryKeyPrefix,
   allMachineEnvironmentQueryKeyPrefix,
+  allPluginContributionsQueryKeyPrefix,
   allProjectPathsQueryKeyPrefix,
   allSystemExecutionOptionsQueryKeyPrefix,
   allSystemMachineProvidersQueryKeyPrefix,
@@ -31,6 +32,7 @@ import {
   environmentQueryKey,
   hostPathExistenceQueryKeyPrefix,
   hostsQueryKey,
+  pluginSafeModeQueryKey,
   projectsQueryKey,
   serverMoveStatusQueryKey,
   uiPreferencesQueryKey,
@@ -42,7 +44,9 @@ import {
   threadSearchQueryKeyPrefix,
   threadsQueryKey,
 } from "../queries/query-keys";
+import { systemEnvironmentProvidersQueryKey } from "../queries/environment-provider-queries";
 import { allThreadDefaultExecutionOptionsQueryKeyPrefix } from "../queries/thread-default-execution-options-query";
+import { selectPrimaryHost } from "../queries/host-queries";
 import type { QueryClientArg } from "../cache-effect-types";
 import { clearCachedModelCatalogs } from "@/lib/model-catalog-cache";
 import { invalidateAppUpdateStatus } from "./app-update-cache-owner";
@@ -83,7 +87,13 @@ export function refetchErroredRealtimeQueriesOnInitialConnect({
 }: QueryClientArg): void {
   refetchFailedActiveQueryKeys({
     queryClient,
-    queryKeys: getServerReconnectInvalidationQueryKeys(),
+    queryKeys: [
+      ...getServerReconnectInvalidationQueryKeys(),
+      systemConfigQueryKey(),
+      allPluginContributionsQueryKeyPrefix(),
+      pluginSafeModeQueryKey(),
+      systemEnvironmentProvidersQueryKey(),
+    ],
   });
 }
 
@@ -95,13 +105,47 @@ export function invalidateRealtimeQueriesFetchedBeforeInitialConnect({
   connectedAt,
   queryClient,
 }: InitialConnectInvalidationArgs): void {
-  for (const queryKey of getServerReconnectInvalidationQueryKeys()) {
-    void queryClient.invalidateQueries({
-      queryKey,
-      predicate: (query) =>
-        query.state.dataUpdatedAt !== 0 &&
-        query.state.dataUpdatedAt < connectedAt,
-    });
+  const primaryHostId =
+    queryClient.getQueryData<SystemConfigResponse>(systemConfigQueryKey())
+      ?.primaryHostId ?? null;
+  const hostListsNeedingRefresh: QueryKey[] = [
+    hostsQueryKey(),
+    hostsQueryKey(true),
+  ].filter((queryKey) => {
+    const state = queryClient.getQueryState<Host[]>(queryKey);
+    return (
+      state?.status === "success" &&
+      state.dataUpdatedAt !== 0 &&
+      state.dataUpdatedAt < connectedAt &&
+      selectPrimaryHost(state.data, primaryHostId)?.status !== "connected"
+    );
+  });
+  const queryKeys = [
+    threadsQueryKey(),
+    sidebarNavigationQueryKey(),
+    allThreadQueryKeyPrefix(),
+    allThreadDetailBootstrapQueryKeyPrefix(),
+    allThreadTimelineQueryKeyPrefix(),
+    ...(hostListsNeedingRefresh.length > 0
+      ? [
+          ...hostListsNeedingRefresh,
+          allSystemProvidersQueryKeyPrefix(),
+          allSystemExecutionOptionsQueryKeyPrefix(),
+        ]
+      : []),
+  ];
+  for (const queryKey of queryKeys) {
+    void queryClient.invalidateQueries(
+      {
+        queryKey,
+        exact: hostListsNeedingRefresh.includes(queryKey),
+        predicate: (query) =>
+          query.state.status === "success" &&
+          query.state.dataUpdatedAt !== 0 &&
+          query.state.dataUpdatedAt < connectedAt,
+      },
+      { cancelRefetch: false },
+    );
   }
 }
 
