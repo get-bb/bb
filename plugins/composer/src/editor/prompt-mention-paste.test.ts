@@ -13,10 +13,10 @@ import {
   promptEditorValueFromDoc,
 } from "./prompt-editor-serialization";
 import {
-  cancelPromptThreadLinkPaste,
-  createPromptThreadLinkPasteExtension,
-  promptThreadLinkPasteKey,
-} from "./prompt-thread-link-paste";
+  cancelPromptMentionPaste,
+  createPromptMentionPasteExtension,
+  promptMentionPasteKey,
+} from "./prompt-mention-paste";
 
 const PERSONAL_PROJECT_ID = "proj_personal";
 const origin = "https://brsbl.getbb.app";
@@ -28,7 +28,7 @@ const secondUrl = `${origin}/projects/${projectId}/threads/${secondId}`;
 const editors: Editor[] = [];
 
 type Resolution = ExperimentalComposerThreadLink;
-type PasteOptions = Parameters<typeof createPromptThreadLinkPasteExtension>[0];
+type PasteOptions = Parameters<typeof createPromptMentionPasteExtension>[0];
 type ResolveThreads = (
   threadIds: readonly string[],
   signal: AbortSignal,
@@ -60,6 +60,8 @@ function createEditor({
   text = "",
   getCachedThread = () => null,
   resolveThreads = async () => [],
+  projectLabel = () => null,
+  sectionLabel = () => null,
 }: Partial<Omit<PasteOptions, "resolveThreads">> & {
   text?: string;
   resolveThreads?: ResolveThreads;
@@ -67,11 +69,13 @@ function createEditor({
   const editor = new Editor({
     extensions: [
       ...promptEditorExtensions({ getPlaceholder: () => "" }),
-      createPromptThreadLinkPasteExtension({
+      createPromptMentionPasteExtension({
         parseLink,
         getCachedThread,
         resolveThreads: async (threadIds, signal, onBatch) =>
           onBatch(await resolveThreads(threadIds, signal)),
+        projectLabel,
+        sectionLabel,
       }),
     ],
     content: promptEditorContentFromValue({ text, mentions: [] }),
@@ -85,7 +89,7 @@ async function paste(editor: Editor, text: string, skip = false) {
     .chain()
     .insertContent(promptEditorInlineContentFromValue({ text, mentions: [] }))
     .setMeta("uiEvent", "paste")
-    .setMeta(promptThreadLinkPasteKey, { skip })
+    .setMeta(promptMentionPasteKey, { skip })
     .run();
   await vi.dynamicImportSettled();
   await vi.advanceTimersByTimeAsync(0);
@@ -236,7 +240,7 @@ describe("pasted thread link conversion", () => {
       const signal = resolveThreads.mock.calls[0]![1];
       if (action === "undo") editor.commands.undo();
       if (action === "cancel") {
-        cancelPromptThreadLinkPaste(editor);
+        cancelPromptMentionPaste(editor);
         editor.commands.setContent(
           promptEditorContentFromValue({ text: url, mentions: [] }),
         );
@@ -404,6 +408,191 @@ describe("pasted thread link conversion", () => {
     await paste(editor, url);
     expect(value(editor).mentions).toHaveLength(0);
     expect(value(editor).text).toContain(url);
+    expect(resolveThreads).not.toHaveBeenCalled();
+  });
+});
+
+describe("pasted mention text conversion", () => {
+  const sectionId = "sec_k2m3n4p5q6";
+  const projectLabel = (id: string) =>
+    id === projectId
+      ? "Application"
+      : id === PERSONAL_PROJECT_ID
+        ? "Personal"
+        : null;
+  const sectionLabel = (id: string) => (id === sectionId ? "Inbox" : null);
+
+  function mentionsOf(editor: Editor) {
+    const { text, mentions } = value(editor);
+    return mentions.map(({ from, to, ...mention }) => ({
+      text: text.slice(from, to),
+      ...mention,
+    }));
+  }
+
+  it("turns every bb form into a pill and keeps the pasted text as its serialization", async () => {
+    const resolveThreads = vi.fn(async (ids: readonly string[]) =>
+      ids.map((id) => resolution(id)),
+    );
+    const editor = createEditor({ resolveThreads, projectLabel, sectionLabel });
+    const pasted = `Ask @thread:${threadId}#msg=4, @thr_2222222222 and ${secondId} in @project:${projectId} / @proj_personal under @section:${sectionId}.`;
+    await paste(editor, pasted);
+
+    expect(value(editor).text).toBe(pasted);
+    expect(mentionsOf(editor)).toEqual([
+      {
+        text: `@thread:${threadId}#msg=4`,
+        kind: "thread",
+        ...resolution(threadId),
+      },
+      { text: "@thr_2222222222", kind: "thread", ...resolution(secondId) },
+      { text: secondId, kind: "thread", ...resolution(secondId) },
+      {
+        text: `@project:${projectId}`,
+        kind: "project",
+        projectId,
+        label: "Application",
+      },
+      {
+        text: "@proj_personal",
+        kind: "project",
+        projectId: PERSONAL_PROJECT_ID,
+        label: "Personal",
+      },
+      {
+        text: `@section:${sectionId}`,
+        kind: "section",
+        sectionId,
+        label: "Inbox",
+      },
+    ]);
+    expect(resolveThreads).toHaveBeenCalledTimes(1);
+    expect(resolveThreads.mock.calls[0]?.[0]).toEqual([threadId, secondId]);
+  });
+
+  it("looks thread URLs and thread mentions up in one batch and leaves unknown or deleted targets as text", async () => {
+    const deletedId = "thr_3333333333";
+    const resolveThreads = vi.fn(async (_ids: readonly string[]) => [
+      resolution(threadId),
+    ]);
+    const editor = createEditor({
+      getCachedThread: (id) => (id === secondId ? resolution(id) : null),
+      resolveThreads,
+      projectLabel,
+      sectionLabel,
+    });
+    const pasted = `${url} @thread:${secondId} @thread:${deletedId} @project:proj_2222222222 @section:sec_2222222222 @thread:${threadId}`;
+    await paste(editor, pasted);
+
+    expect(resolveThreads.mock.calls.map(([ids]) => ids)).toEqual([
+      [threadId, deletedId],
+    ]);
+    expect(value(editor).text).toBe(
+      `@thread:${threadId} @thread:${secondId} @thread:${deletedId} @project:proj_2222222222 @section:sec_2222222222 @thread:${threadId}`,
+    );
+    expect(mentionsOf(editor).map(({ text }) => text)).toEqual([
+      `@thread:${threadId}`,
+      `@thread:${secondId}`,
+      `@thread:${threadId}`,
+    ]);
+  });
+
+  it("keeps code, quotes and emails literal", async () => {
+    const resolveThreads = vi.fn(async (ids: readonly string[]) =>
+      ids.map((id) => resolution(id)),
+    );
+    const editor = createEditor({ resolveThreads, projectLabel, sectionLabel });
+    const pasted = `\`@thread:${threadId}\` me@thr_2222222222.dev @types/node @project:${projectId}`;
+    await paste(editor, pasted);
+
+    expect(value(editor).text).toBe(pasted);
+    expect(mentionsOf(editor).map(({ text }) => text)).toEqual([
+      `@project:${projectId}`,
+    ]);
+    expect(resolveThreads).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for paste without formatting", async () => {
+    const resolveThreads = vi.fn(async () => [resolution()]);
+    const editor = createEditor({ resolveThreads, projectLabel, sectionLabel });
+    const pasted = `@thread:${threadId} @project:${projectId} @section:${sectionId}`;
+    await paste(editor, pasted, true);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(value(editor)).toEqual({ text: pasted, mentions: [] });
+    expect(resolveThreads).not.toHaveBeenCalled();
+  });
+
+  it("undoes the conversion in one step, back to the pasted text", async () => {
+    const editor = createEditor({
+      text: "Start ",
+      resolveThreads: async () => [resolution()],
+      projectLabel,
+      sectionLabel,
+    });
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    const pasted = `@thread:${threadId} and @project:${projectId}`;
+    await paste(editor, pasted);
+    expect(mentionsOf(editor)).toHaveLength(2);
+
+    editor.commands.undo();
+    expect(value(editor)).toEqual({ text: `Start ${pasted}`, mentions: [] });
+    editor.commands.undo();
+    expect(value(editor)).toEqual({ text: "Start ", mentions: [] });
+  });
+
+  it("converts a mention pasted against punctuation but leaves text that was already there", async () => {
+    const resolveThreads = vi.fn(async (ids: readonly string[]) =>
+      ids.map((id) => resolution(id)),
+    );
+    const editor = createEditor({
+      text: `@thread:${secondId} see.`,
+      resolveThreads,
+      projectLabel,
+      sectionLabel,
+    });
+    editor.commands.setTextSelection(editor.state.doc.content.size - 2);
+    await paste(editor, ` @thread:${threadId}`);
+
+    expect(value(editor).text).toBe(
+      `@thread:${secondId} see @thread:${threadId}.`,
+    );
+    expect(mentionsOf(editor).map(({ text }) => text)).toEqual([
+      `@thread:${threadId}`,
+    ]);
+    expect(resolveThreads.mock.calls.map(([ids]) => ids)).toEqual([[threadId]]);
+  });
+
+  it("leaves a mention the user edits before the lookup lands", async () => {
+    const pending = createDeferredPromise<Resolution[]>();
+    const editor = createEditor({
+      resolveThreads: () => pending.promise,
+      projectLabel,
+      sectionLabel,
+    });
+    await paste(editor, `@thread:${threadId} @project:${projectId}`);
+    editor.view.dispatch(editor.state.tr.insertText("x", 10));
+    pending.resolve([resolution()]);
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(value(editor).text).toBe(
+      `@thread:txhr_86mb5jjzi9 @project:${projectId}`,
+    );
+    expect(mentionsOf(editor).map(({ text }) => text)).toEqual([
+      `@project:${projectId}`,
+    ]);
+  });
+
+  it("converts project and section mentions without a thread lookup", async () => {
+    const resolveThreads = vi.fn(async () => []);
+    const editor = createEditor({ resolveThreads, projectLabel, sectionLabel });
+    await paste(editor, `@project:${projectId} @section:${sectionId}`);
+
+    expect(mentionsOf(editor).map(({ kind }) => kind)).toEqual([
+      "project",
+      "section",
+    ]);
     expect(resolveThreads).not.toHaveBeenCalled();
   });
 });
