@@ -11,6 +11,7 @@ export const delegationRpcContract = defineRpcContract({
         taskId: idSchema,
         presetId: idSchema,
         extraInstructions: z.string().optional(),
+        attemptId: z.string().trim().min(1).max(128).optional(),
       })
       .strict(),
     output: z.object({ threadId: threadIdSchema }).strict(),

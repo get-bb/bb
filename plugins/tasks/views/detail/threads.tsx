@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { UrlLink, useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import type { DelegationRpcContract } from "../../delegate/contract.js";
 import type {
@@ -154,6 +154,16 @@ interface DispatchControlProps {
   className?: string;
 }
 
+function createDispatchAttemptId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
 export function DispatchControl({
   taskId,
   presets,
@@ -164,16 +174,30 @@ export function DispatchControl({
   const rpc = useRpc<DelegationRpcContract>();
   const tasksRpc = useTasksRpc();
   const [dispatching, setDispatching] = useState(false);
+  const inFlightRef = useRef(false);
+  const attemptRef = useRef<{ key: string; attemptId: string } | null>(null);
   const [lastPresetId, setLastPresetId] = useState(loadLastPresetId);
   const [createDialogKey, setCreateDialogKey] = useState<number | null>(null);
 
   const dispatch = async (presetId: string) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setDispatching(true);
+    const key = `${taskId}\0${presetId}`;
+    if (attemptRef.current?.key !== key) {
+      attemptRef.current = { key, attemptId: createDispatchAttemptId() };
+    }
     try {
-      await rpc.call("delegate", { taskId, presetId });
+      await rpc.call("delegate", {
+        taskId,
+        presetId,
+        attemptId: attemptRef.current.attemptId,
+      });
+      attemptRef.current = null;
     } catch (error) {
       onError(errorMessage(error));
     } finally {
+      inFlightRef.current = false;
       setDispatching(false);
     }
   };
