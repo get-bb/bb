@@ -653,6 +653,12 @@ function useComposerRendererHostApi({
             ({ threads }) => onBatch(threads),
           ),
       },
+      mentionLabels: {
+        project: (projectId) =>
+          threadTitleResources.projectNamesById.get(projectId) ?? null,
+        section: (sectionId) =>
+          threadTitleResources.sectionNamesById.get(sectionId) ?? null,
+      },
       clipboard: {
         readMessage: readMessageClipboardHtml,
         readMessageImage: readMessageClipboardImage,

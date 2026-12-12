@@ -63,7 +63,8 @@
   Reply to several threads, and carries its own controls),
   `inputLocked`, `focusComposerShortcut`, `decorationSources` (bb's and
   other plugins' highlight rules, in paint order), and host services
-  (`threadLinks.parse`/`cached`/`resolve`, `clipboard.readMessage`/
+  (`threadLinks.parse`/`cached`/`resolve`,
+  `mentionLabels.project`/`section`, `clipboard.readMessage`/
   `readMessageImage`, `attachmentSrc`, `dispatchAppCommandKey`,
   `showError`). `input.submission.enter` and `.modifier` are the box's
   actions: `kind` (`send`, `queue` or `steer`), `requiresInput`,

@@ -435,7 +435,8 @@ emoji, combining marks) rather than surrogate-safe ones, and whether
 and returns an `experimental_MarkdownReferenceLabel` for every reference chat
 makes clickable: `{ reference, syntax, label, start, end, inQuote }`.
 `reference` is `{ kind: "url", url }`, `{ kind: "file", path, lineRange }`,
-`{ kind: "thread", threadId, messageSeq }` or `{ kind: "project", projectId }`;
+`{ kind: "thread", threadId, messageSeq }`, `{ kind: "project", projectId }`
+or `{ kind: "section", sectionId }`;
 `syntax` is `"link"`, `"image"`, `"url"` (bare URLs, emails and `<url>`
 autolinks), `"code"` (inline code) or `"text"` (prose mentions); `label` is the
 visible text; `start`/`end` are UTF-16 offsets into the original `text`, not
@@ -445,13 +446,19 @@ and math are never labelled.
 
 `experimental_MarkdownParseOptions` selects chat's per-surface settings. Every
 field is optional and the defaults read text like an agent reply in chat:
-`localFileLinks: true`, `threadMentions: true`, `directives: true`,
-`headingIds: false`, `breaks: false`, `promptMentions: null`
-(`PromptTextMention[]` substitutes a user message's prompt mentions first).
+`localFileLinks: true`, `threadMentions: true`, `sectionMentions: false`,
+`directives: true`, `headingIds: false`, `breaks: false`,
+`promptMentions: null` (`PromptTextMention[]` substitutes a user message's
+prompt mentions first). Chat renders no section chips in Markdown, so
+`section` labels appear only with `sectionMentions: true` (and
+`threadMentions` on); the composer turns them into pills on paste.
 
-`experimental_referencesInText(text)` finds thread and project mentions in
-plain text with chat's boundary rules (`@thread:<id>[#msg=N]`,
-`@thr_…[#msg=N]`, bare `thr_…`, `@project:<proj id>`, `@proj_…`).
+`experimental_referencesInText(text)` finds thread, project and section
+mentions in plain text with chat's boundary rules (`@thread:<id>[#msg=N]`,
+`@thr_…[#msg=N]`, bare `thr_…`, `@project:<proj id>`, `@proj_…`,
+`@section:<sec id>`; thread titles also read the folder-era
+`@folder:<id>`). Section ids are strict like project ids: `sec_` or `fld_`
+plus ten id-alphabet characters.
 `experimental_markdownParagraphs(text, options?)` returns the plain text of
 every paragraph in document order, including paragraphs in lists and quotes
 (break nodes become `\n`, images their alt text, text directives their
@@ -464,7 +471,8 @@ The SDK root keeps the parser packages (unified, remark-parse, remark-gfm,
 remark-math, remark-directive, remark-breaks, unist-util-visit) external as
 SDK dependencies, so plugin bundles that do not import these exports leave the
 parser out and the root carries no `node:` imports into browser bundles.
-Plugin callers: Composer (pasted thread links) and Push Notifications
+Plugin callers: Composer (pasted thread links and pasted `@thread:`,
+`thr_`, `@project:` and `@section:` text) and Push Notifications
 (preview text and referenced thread titles). Stabilize after deciding whether
 the option bag should be per-surface presets instead of booleans, whether
 labels should expose the mdast node or only offsets, and whether
@@ -561,7 +569,7 @@ highlight rule into `decorationSources`.
 typeahead, attachments, history, voice, sizing and collapse state, and bb's
 execution controls and compact-before-send chip, named so the composer
 chooses where they go, plus `destination`, which the composer must render)
-and host services (`threadLinks`,
+and host services (`threadLinks`, `mentionLabels`,
 `clipboard`, `attachmentSrc`, app key dispatch, toasts). The composer's
 scope and draft key come from `useComposer().scope` and `.key`, which inside
 the box are bound to the box's host.
@@ -643,7 +651,11 @@ any composer and bb's messages paste back as pills. The timeline's pills use
 the same implementation. `threadLinks.parse`, `.cached` and `.resolve` turn
 pasted bb thread links into thread pills; bb owns
 its route shapes, id format and lookup batching, and core's initial-draft
-mention resolution shares the batching.
+mention resolution shares the batching. The same lookups turn pasted
+`@thread:`, `@thr_` and bare `thr_` text into thread pills, and
+`mentionLabels.project` / `.section` (SDK 0.6.305) name pasted
+`@project:` and `@section:` text from the sidebar data chat and thread titles
+name those mentions from; an id they do not know stays text.
 
 The bundled composer is on the forkable list (`scripts/forkable-plugins.json`):
 it imports only `@get-bb/plugin-sdk`, npm packages and registry UI, and
