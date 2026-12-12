@@ -3,7 +3,9 @@ import {
   makePluginAgentConfigurationContext,
 } from "@get-bb/plugin-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import plugin from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
+const plugin = testFactory(entry);
 
 describe("workflows CLI argument validation", () => {
   let harness: ReturnType<typeof createFakePluginHost>["harness"];

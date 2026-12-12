@@ -29,6 +29,7 @@ import type {
 } from "./rpc-types.js";
 import {
   providerRoutingForEnvironment,
+  type ProviderReads,
   resolvePermissionMode,
 } from "./provider-permissions.js";
 import {
@@ -652,6 +653,7 @@ async function resolveAgentExecutionSelection(
 }
 
 async function buildExecution(
+  providers: ProviderReads,
   bb: Pick<BbPluginApi, "sdk">,
   options: ExecutionOptionValues,
   ctx: Pick<PluginCliContext, "cwd" | "threadId">,
@@ -708,7 +710,7 @@ async function buildExecution(
         reasoningLevel: options.reasoning ?? "medium",
         ...(serviceTier === undefined ? {} : { serviceTier }),
         permissionMode: await resolvePermissionMode(
-          bb,
+          providers,
           provider,
           options["permission-mode"],
           routing,
@@ -881,6 +883,7 @@ async function buildAgentExecutionUpdate(
 }
 
 async function buildUpdateRequest(
+  providers: ProviderReads,
   bb: Pick<BbPluginApi, "sdk">,
   service: Pick<AutomationService, "get">,
   options: UpdateOptionValues,
@@ -910,7 +913,7 @@ async function buildUpdateRequest(
     (name) => options[name] !== undefined,
   );
   if (replacesAgentExecution) {
-    const built = await buildExecution(bb, options, ctx, projectId);
+    const built = await buildExecution(providers, bb, options, ctx, projectId);
     request.execution = built.execution;
   } else if (hasScriptOptions) {
     if (hasAgentOptions(options)) {
@@ -921,7 +924,13 @@ async function buildUpdateRequest(
     }
     const current = await service.get({ projectId, automationId });
     if ("execution" in current && current.execution.mode === "agent") {
-      const built = await buildExecution(bb, options, ctx, projectId);
+      const built = await buildExecution(
+        providers,
+        bb,
+        options,
+        ctx,
+        projectId,
+      );
       request.execution = built.execution;
       scriptSource = built.scriptSource;
     } else {
@@ -1133,6 +1142,7 @@ function printRunTable(runs: AutomationRunResponse[]): string {
 }
 
 export function registerAutomationCli(args: {
+  providers: ProviderReads;
   bb: Pick<BbPluginApi, "cli" | "sdk">;
   service: AutomationService;
 }): void {
@@ -1220,6 +1230,7 @@ export function registerAutomationCli(args: {
           run: async (input, ctx) => {
             const projectId = requireProjectId(input.options.project, ctx);
             const { execution, scriptSource } = await buildExecution(
+              args.providers,
               bb,
               input.options,
               ctx,
@@ -1286,6 +1297,7 @@ export function registerAutomationCli(args: {
           ],
           run: async (input, ctx) => {
             const { request, scriptSource } = await buildUpdateRequest(
+              args.providers,
               bb,
               service,
               input.options,

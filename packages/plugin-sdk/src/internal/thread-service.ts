@@ -1,3 +1,4 @@
+import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
 import type {
   BbPluginApi,
@@ -16,6 +17,7 @@ import {
   hostResources,
 } from "./resources.js";
 import {
+  providers,
   agents,
   threads,
   projects,
@@ -447,6 +449,7 @@ export function createProducts(
   return {
     bind(signal: AbortSignal) {
       return {
+        [providers]: providerService(sdk, signal),
         [agents]: agentService(registrars.agents, signal),
         [threads]: scope(signal),
         [environments]: environmentResources(sdk, signal),

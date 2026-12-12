@@ -74,3 +74,9 @@ to resolve a selection for a new thread. The project ID is bound for
 files, prompt history, attachments, sources, folders and machine settings.
 A raw upload needs a filename. The app projection is read-only and
 does not include machine settings or the sidebar bootstrap.
+
+## Provider discovery (SDK 0.6.285)
+
+Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. The synchronous ctx.providers.byId(id) binds models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
+
+Check `modelLoadError` and preserve `selectedOnlyModels` for existing selections. Use `provider.usage({ hostId })` for machine usage. An absent health record yields null. Only call `setEnabled(boolean)` to change the global setting.

@@ -340,6 +340,42 @@ describe("plugin bb.sdk bind gate", () => {
       expect((await invoke({ id: 9 })).success).toBe(false);
       expect(trace).toEqual(["7:call"]);
     });
+    it("uses the same model discovery request for bound and unbound execution options", async () => {
+      expect(
+        await install(
+          "models",
+          next(
+            `
+        ctx.provide("models:catalog",{async read(){return ctx.providers.byId("codex").models({environmentId:"env",selectedModel:"saved"})}});
+      `,
+            '{providers:"@bb/providers"}',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      const requests: string[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        requests.push(String(input));
+        return Response.json({ models: [] });
+      });
+      const { sdk } = requireApi(service, "models");
+      const route = {
+        environmentId: "env",
+        providerId: "codex",
+        selectedModel: "saved",
+      };
+      await sdk.system.executionOptions(route);
+      await sdk.providers.models(route);
+      expect(
+        await install(
+          "model-reader",
+          next("await ctx.catalog.read()", '{catalog:"models:catalog"}'),
+        ),
+      ).toMatchObject({ status: "running" });
+      expect(requests).toHaveLength(3);
+      expect(new Set(requests).size).toBe(1);
+      expect(requests[0]).toContain("selectedModel=saved");
+    });
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{

@@ -13,11 +13,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                    |
-| ------ | ----------------------------------------------------------------------------------- |
-| Server | `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
-| App    | `slots`, `legacy`                                                                   |
-| Host   | `paths` on the worker; `legacy` on the individual call                              |
+| Entry  | Available tokens                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------ |
+| Server | `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
+| App    | `slots`, `legacy`                                                                                |
+| Host   | `paths` on the worker; `legacy` on the individual call                                           |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
