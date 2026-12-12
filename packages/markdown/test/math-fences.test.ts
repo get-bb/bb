@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeMathFences } from "./markdown-math-fences.js";
+import { normalizeMathFences } from "../src/math-fences.js";
 
 const SUFFIX = ["", "## After", "", "- item"].join("\n");
 

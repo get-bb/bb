@@ -1,21 +1,31 @@
-import { isWindowsHostPath, isWindowsUncHostPath } from "@bb/domain";
 import {
-  isAbsoluteFilePathWithinRoot,
-  normalizeAbsoluteFilePath,
-} from "@bb/shared-ui/lib/absolute-file-path";
-import {
-  createFilePreviewLineRange,
-  type FilePreviewLineRange,
-} from "@bb/client-core";
-import type { WorkspaceOpenTargetId } from "@bb/host-daemon-contract";
+  isHostPathWithin,
+  isWindowsHostPath,
+  isWindowsUncHostPath,
+  normalizeHostPath,
+} from "@bb/domain";
 
-export interface MarkdownPreviewLocalFileLink {
-  lineRange: FilePreviewLineRange | null;
-  openTargetId: WorkspaceOpenTargetId | null;
+export interface MarkdownLineRange {
+  endLineNumber: number;
+  startLineNumber: number;
+}
+
+export type MarkdownEditorOpenTargetId =
+  | "cursor"
+  | "devin-desktop"
+  | "vscode"
+  | "vscode-insiders";
+
+export interface MarkdownLocalFileLink {
+  lineRange: MarkdownLineRange | null;
+  openTargetId: MarkdownEditorOpenTargetId | null;
   path: string;
 }
 
-const EDITOR_FILE_URL_OPEN_TARGET_IDS = new Map<string, WorkspaceOpenTargetId>([
+const EDITOR_FILE_URL_OPEN_TARGET_IDS = new Map<
+  string,
+  MarkdownEditorOpenTargetId
+>([
   ["cursor", "cursor"],
   ["devin", "devin-desktop"],
   ["vscode", "vscode"],
@@ -26,10 +36,6 @@ const EDITOR_FILE_URL_OPEN_TARGET_IDS = new Map<string, WorkspaceOpenTargetId>([
 export const EDITOR_FILE_URL_SCHEMES = [
   ...EDITOR_FILE_URL_OPEN_TARGET_IDS.keys(),
 ];
-
-export type MarkdownPreviewLocalFileLinkHandler = (
-  link: MarkdownPreviewLocalFileLink,
-) => boolean;
 
 interface MarkdownTrustedAbsoluteLocalFileLinkRouting {
   kind: "trusted-host";
@@ -49,13 +55,13 @@ export interface MarkdownRelativeLocalFileLinkRouting {
   rootPath: string;
 }
 
-interface LocalFileHrefParts {
-  lineRange: FilePreviewLineRange | null;
+export interface MarkdownLocalFilePath {
+  lineRange: MarkdownLineRange | null;
   path: string;
 }
 
 interface LocalFileUrlParts {
-  openTargetId: WorkspaceOpenTargetId | null;
+  openTargetId: MarkdownEditorOpenTargetId | null;
   path: string;
 }
 
@@ -79,7 +85,7 @@ interface ParseLocalFileHrefArgs {
 }
 
 interface IsLinkContainedInRootArgs {
-  link: MarkdownPreviewLocalFileLink;
+  link: MarkdownLocalFileLink;
   rootPath: string;
 }
 
@@ -104,7 +110,7 @@ function parsePositiveInteger(value: string): number | null {
 function parseLineRange({
   endValue,
   startValue,
-}: ParseLineRangeArgs): FilePreviewLineRange | null {
+}: ParseLineRangeArgs): MarkdownLineRange | null {
   const startLineNumber = parsePositiveInteger(startValue);
   if (startLineNumber === null) {
     return null;
@@ -114,13 +120,12 @@ function parseLineRange({
   if (endLineNumber === null) {
     return null;
   }
-  return createFilePreviewLineRange({
-    endLineNumber,
-    startLineNumber,
-  });
+  return startLineNumber > endLineNumber
+    ? null
+    : { endLineNumber, startLineNumber };
 }
 
-function parseLineSuffix(value: string): LocalFileHrefParts | null {
+function parseLineSuffix(value: string): MarkdownLocalFilePath | null {
   const hashLineMatch = value.match(
     /#L([0-9]+)(?:C[0-9]+)?(?:-L?([0-9]+)(?:C[0-9]+)?)?$/u,
   );
@@ -269,7 +274,7 @@ function isValidAbsoluteLocalFilePath({
 function parseAbsoluteLocalFileHref(
   href: string,
   requireLikelyFileBasename: boolean,
-): LocalFileHrefParts | null {
+): MarkdownLocalFilePath | null {
   if (
     href.length === 0 ||
     href.trim() !== href ||
@@ -317,12 +322,12 @@ export function resolveRelativeLocalFileHref({
     return null;
   }
 
-  const normalizedBaseDir = normalizeAbsoluteFilePath({ path: baseDir });
-  const normalizedRootPath = normalizeAbsoluteFilePath({ path: rootPath });
+  const normalizedBaseDir = normalizeHostPath(baseDir);
+  const normalizedRootPath = normalizeHostPath(rootPath);
   if (
     normalizedBaseDir === null ||
     normalizedRootPath === null ||
-    !isAbsoluteFilePathWithinRoot({
+    !isHostPathWithin({
       candidatePath: normalizedBaseDir,
       rootPath: normalizedRootPath,
     })
@@ -334,10 +339,10 @@ export function resolveRelativeLocalFileHref({
     normalizedBaseDir === "/"
       ? `/${parsedHref.path}`
       : `${normalizedBaseDir}/${parsedHref.path}`;
-  const normalizedHrefPath = normalizeAbsoluteFilePath({ path: joinedPath });
+  const normalizedHrefPath = normalizeHostPath(joinedPath);
   if (
     normalizedHrefPath === null ||
-    !isAbsoluteFilePathWithinRoot({
+    !isHostPathWithin({
       candidatePath: normalizedHrefPath,
       rootPath: normalizedRootPath,
     })
@@ -351,14 +356,14 @@ export function resolveRelativeLocalFileHref({
 function isLinkContainedInRoot({
   link,
   rootPath,
-}: IsLinkContainedInRootArgs): MarkdownPreviewLocalFileLink | null {
-  const normalizedPath = normalizeAbsoluteFilePath({ path: link.path });
+}: IsLinkContainedInRootArgs): MarkdownLocalFileLink | null {
+  const normalizedPath = normalizeHostPath(link.path);
   if (normalizedPath === null) {
     return null;
   }
 
   if (
-    !isAbsoluteFilePathWithinRoot({
+    !isHostPathWithin({
       candidatePath: normalizedPath,
       rootPath,
     })
@@ -405,7 +410,7 @@ function parseLocalFileUrl(href: string): LocalFileUrlParts | null {
 export function parseLocalFileHref({
   absoluteLinks,
   href,
-}: ParseLocalFileHrefArgs): MarkdownPreviewLocalFileLink | null {
+}: ParseLocalFileHrefArgs): MarkdownLocalFileLink | null {
   if (!href) {
     return null;
   }
@@ -440,7 +445,7 @@ function encodeFileUrlPath(path: string): string {
 }
 
 function buildLineRangeAnchorFragment(
-  lineRange: FilePreviewLineRange | null,
+  lineRange: MarkdownLineRange | null,
 ): string {
   if (lineRange === null) {
     return "";
@@ -452,7 +457,7 @@ function buildLineRangeAnchorFragment(
 }
 
 export function buildLocalFileAnchorHref(
-  link: MarkdownPreviewLocalFileLink | null,
+  link: MarkdownLocalFileLink | null,
   originalHref: string | undefined,
 ): string | undefined {
   if (link && isWindowsDriveLocalFilePath(link.path)) {
@@ -468,4 +473,36 @@ export function buildLocalFileAnchorHref(
   return `file://${encodeFileUrlPath(link.path)}${buildLineRangeAnchorFragment(
     link.lineRange,
   )}`;
+}
+
+export function parseWrittenLocalFilePath(
+  href: string,
+): MarkdownLocalFilePath | null {
+  if (href.length === 0 || href.trim() !== href) {
+    return null;
+  }
+  const urlParts =
+    URI_SCHEME_PATTERN.test(href) && !isWindowsDriveLocalFilePath(href)
+      ? parseLocalFileUrl(href)
+      : null;
+  if (urlParts !== null) {
+    return parseAbsoluteLocalFileHref(urlParts.path, false);
+  }
+  if (isAbsoluteLocalFilePathStart(href)) {
+    return parseAbsoluteLocalFileHref(href, false);
+  }
+  const parsed = parseLineSuffix(safeDecodeURIComponent(href));
+  if (
+    parsed === null ||
+    parsed.path.length === 0 ||
+    parsed.path.startsWith("/") ||
+    parsed.path.endsWith("/") ||
+    HOME_RELATIVE_PATH_PATTERN.test(parsed.path) ||
+    URI_SCHEME_PATTERN.test(parsed.path) ||
+    /[\n\r?#]/u.test(parsed.path) ||
+    hasControlCharacter(parsed.path)
+  ) {
+    return null;
+  }
+  return parsed;
 }

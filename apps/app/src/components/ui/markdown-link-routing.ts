@@ -3,10 +3,13 @@ import type { WorkspaceOpenTarget } from "@bb/host-daemon-contract";
 import type { MarkdownPreviewLinkHandler } from "./markdown-link.js";
 import type {
   MarkdownAbsoluteLocalFileLinkRouting,
-  MarkdownPreviewLocalFileLink,
-  MarkdownPreviewLocalFileLinkHandler,
+  MarkdownLocalFileLink,
   MarkdownRelativeLocalFileLinkRouting,
-} from "./markdown-local-file-link.js";
+} from "@bb/markdown";
+
+export type MarkdownPreviewLocalFileLinkHandler = (
+  link: MarkdownLocalFileLink,
+) => boolean;
 
 interface MarkdownLocalFileContextMenuAction {
   id: string;
@@ -36,7 +39,7 @@ export type MarkdownLocalFileContextMenuItem =
   | MarkdownLocalFileContextMenuSubmenu;
 
 type MarkdownLocalFileContextMenuItemsProvider = (
-  link: MarkdownPreviewLocalFileLink,
+  link: MarkdownLocalFileLink,
 ) => MarkdownLocalFileContextMenuItem[] | null;
 
 export const MarkdownLocalFileContextMenuContext =
@@ -58,7 +61,7 @@ export interface MarkdownLocalImageRouting {
   absolutePaths: MarkdownAbsoluteLocalFileLinkRouting;
   relativePaths?: MarkdownRelativeLocalFileLinkRouting;
   resolveSrc: (
-    image: MarkdownPreviewLocalFileLink,
+    image: MarkdownLocalFileLink,
     sourceKind: "absolute" | "relative",
   ) => string;
 }
