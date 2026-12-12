@@ -1,21 +1,18 @@
 import { outputJson } from "../../command-result.js";
 import { Command } from "commander";
-import {
-  threadVisibilitySchema,
-  type PromptInput,
-  type Thread,
-} from "@bb/domain";
+import { threadVisibilitySchema, type Thread } from "@bb/domain";
 import type { EnvironmentArgs } from "@bb/server-contract";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
 import { resolveExplicitIdFlag } from "../../context-env.js";
 import { resolveTextInput, TEXT_FILE_HELP_SUFFIX } from "../../text-input.js";
-import { collectOption, prependErrorContext } from "../helpers.js";
+import { prependErrorContext } from "../helpers.js";
 import {
-  buildPromptInputs,
+  addPromptAttachmentOptions,
+  preparePromptInputs,
+  type PromptAttachmentOptions,
   parsePermissionMode,
   PERMISSION_MODE_HELP,
-  uploadClientAttachmentInputs,
 } from "./helpers.js";
 import {
   buildSpawnEnvironment,
@@ -23,12 +20,10 @@ import {
   resolveSpawnEnvironmentValue,
 } from "./spawn.js";
 
-interface ThreadForkCommandOptions {
+interface ThreadForkCommandOptions extends PromptAttachmentOptions {
   agentContextSeed?: string;
   baseBranch?: string;
   environment?: string;
-  file?: string[];
-  image?: string[];
   json?: boolean;
   newEnvironment?: string;
   permissionMode?: string;
@@ -47,29 +42,6 @@ function parseSourceSeqEnd(value: string | undefined): number | undefined {
     throw new Error("--source-seq-end must be a non-negative integer.");
   }
   return parsed;
-}
-
-async function buildForkInput(
-  opts: ThreadForkCommandOptions,
-): Promise<PromptInput[] | undefined> {
-  const files = opts.file ?? [];
-  const images = opts.image ?? [];
-  const prompt = await resolveTextInput({
-    file: opts.promptFile,
-    fileLabel: "--prompt-file",
-    inline: opts.prompt,
-    inlineLabel: "--prompt <prompt>",
-  });
-  if (prompt === undefined && files.length === 0 && images.length === 0) {
-    return undefined;
-  }
-  if (prompt !== undefined) {
-    return buildPromptInputs({ message: prompt, files, images });
-  }
-  return [
-    ...files.map((path): PromptInput => ({ type: "localFile", path })),
-    ...images.map((path): PromptInput => ({ type: "localImage", path })),
-  ];
 }
 
 async function resolveForkSourceHostId(
@@ -102,7 +74,7 @@ export function registerForkCommand(
   parent: Command,
   getUrl: () => string,
 ): void {
-  parent
+  const fork = parent
     .command("fork <source-thread-id>")
     .description("Fork a thread at its tip or a source event sequence")
     .option(
@@ -139,19 +111,8 @@ export function registerForkCommand(
     .option(
       "--agent-context-seed <text>",
       "Persist agent-only context on the fork start",
-    )
-    .option(
-      "--file <path>",
-      "Upload an absolute path or file: URL from this CLI machine or pass an uploaded attachment path (repeatable)",
-      collectOption,
-      [],
-    )
-    .option(
-      "--image <path>",
-      "Upload an absolute path or file: URL from this CLI machine or pass an uploaded attachment path (repeatable)",
-      collectOption,
-      [],
-    )
+    );
+  addPromptAttachmentOptions(fork)
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(
@@ -163,7 +124,12 @@ export function registerForkCommand(
           if (!sourceThreadId) {
             throw new Error("Source thread ID is required.");
           }
-          const requestedInput = await buildForkInput(opts);
+          const prompt = await resolveTextInput({
+            file: opts.promptFile,
+            fileLabel: "--prompt-file",
+            inline: opts.prompt,
+            inlineLabel: "--prompt <prompt>",
+          });
           const sourceSeqEnd = parseSourceSeqEnd(opts.sourceSeqEnd);
           const permissionMode = parsePermissionMode(opts.permissionMode);
           const visibility =
@@ -178,19 +144,12 @@ export function registerForkCommand(
           let environment: EnvironmentArgs | undefined;
           try {
             const sdk = createCliBbSdk(getUrl());
-            const input =
-              requestedInput === undefined
-                ? undefined
-                : await uploadClientAttachmentInputs({
-                    input: requestedInput,
-                    resolveProjectId: async () =>
-                      (
-                        await sdk.threads.get({
-                          threadId: sourceThreadId,
-                        })
-                      ).projectId,
-                    sdk,
-                  });
+            const input = await preparePromptInputs({
+              sdk,
+              target: { threadId: sourceThreadId },
+              message: prompt,
+              attachments: opts,
+            });
             const needsHostId =
               Boolean(opts.newEnvironment) ||
               (environmentValue !== undefined &&
@@ -229,7 +188,7 @@ export function registerForkCommand(
                 : {}),
               origin: "cli",
               ...(environment === undefined ? {} : { environment }),
-              ...(input === undefined ? {} : { input }),
+              ...(input.length === 0 ? {} : { input }),
               ...(sourceSeqEnd === undefined ? {} : { sourceSeqEnd }),
               ...(opts.title === undefined ? {} : { title: opts.title }),
               ...(permissionMode === undefined ? {} : { permissionMode }),
