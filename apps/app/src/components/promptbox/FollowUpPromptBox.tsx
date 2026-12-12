@@ -143,6 +143,8 @@ const FOLLOW_UP_PROMPT_BOX_ELASTIC_TARGET_HEIGHT =
   FOLLOW_UP_PROMPT_BOX_DEFAULT_MIN_HEIGHT +
   PROMPT_CONTEXT_BANNER_COLLAPSED_HEIGHT;
 const COMPOSER_CONTROL_SELECTOR = "button, [role='button'], [aria-haspopup]";
+const TIMELINE_CONTROL_SELECTOR =
+  "[data-timeline-row-list] :is(a[href], button, [role='link'], [role='button'])";
 const COMPOSER_OVERLAY_TRIGGER_SELECTOR = "[aria-haspopup]";
 const OPEN_COMPOSER_OVERLAY_TRIGGER_SELECTOR = `${COMPOSER_OVERLAY_TRIGGER_SELECTOR}[aria-expanded="true"]`;
 const MOBILE_KEYBOARD_VIEWPORT_MIN_DELTA_PX = 80;
@@ -379,15 +381,9 @@ function FollowUpPromptBoxWithComposer({
     pressedComposerControlCleanupRef.current = null;
     cleanup?.();
   }, []);
-  const handleComposerPointerDown = useCallback(
-    (event: ReactPointerEvent) => {
-      const target = event.target;
-      if (
-        !(target instanceof Element) ||
-        !target.closest(COMPOSER_CONTROL_SELECTOR)
-      ) {
-        return;
-      }
+  const holdLayoutDuringPress = useCallback(
+    (target: EventTarget | null, selector: string) => {
+      if (!(target instanceof Element) || !target.closest(selector)) return;
 
       cancelPendingFocusExpansion();
       cancelPendingFocusLoss();
@@ -433,6 +429,33 @@ function FollowUpPromptBoxWithComposer({
       cancelPressedComposerControl,
     ],
   );
+  const handleComposerPointerDown = useCallback(
+    (event: ReactPointerEvent) =>
+      holdLayoutDuringPress(event.target, COMPOSER_CONTROL_SELECTOR),
+    [holdLayoutDuringPress],
+  );
+  const bottomAnchor = useBottomAnchoredScroll();
+  const getScrollElement = bottomAnchor?.getScrollElement;
+  useEffect(() => {
+    const viewport = getScrollElement?.();
+    if (!viewport) return;
+    const handleTimelinePress = (event: PointerEvent) => {
+      const { target } = event;
+      if (
+        event.pointerType === "mouse" &&
+        event.button === 0 &&
+        composerInteractionRef.current?.contains(document.activeElement) &&
+        target instanceof Element &&
+        target.closest("[data-page-scroll-viewport]") === viewport &&
+        !target.closest("[data-promptbox-shell], [data-scroll-footer]")
+      ) {
+        holdLayoutDuringPress(target, TIMELINE_CONTROL_SELECTOR);
+      }
+    };
+    viewport.addEventListener("pointerdown", handleTimelinePress, true);
+    return () =>
+      viewport.removeEventListener("pointerdown", handleTimelinePress, true);
+  }, [getScrollElement, holdLayoutDuringPress]);
   const handleComposerFocus = useCallback(
     (event: ReactFocusEvent) => {
       cancelPendingFocusLoss();
@@ -679,7 +702,7 @@ function FollowUpPromptBoxWithComposer({
       permissionPickerDisabled,
     ],
   );
-  const positionKeeper = useBottomAnchoredScroll()?.positionKeeper ?? null;
+  const positionKeeper = bottomAnchor?.positionKeeper ?? null;
   const stackRef = useRef<HTMLDivElement>(null);
   const lastStackHeightRef = useRef(0);
   const [stackHeight, setStackHeight] = useState(0);
