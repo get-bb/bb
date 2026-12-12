@@ -23,6 +23,7 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (next.includes("terminals")) return "0.6.296";
   if (next.includes("files")) return "0.6.294";
   if (next.includes("mentions")) return "0.6.293";
   if (next.includes("defineInteraction")) return "0.6.292";
