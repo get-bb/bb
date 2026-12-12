@@ -139,6 +139,7 @@ import {
 import {
   selectTimelineWindowStart,
   keepLatestTimelinePageableRows,
+  keepLatestTimelineHeadState,
   lookupLatestTimelineSelection,
   reuseKeptLatestTimelinePageableRows,
   rememberDecodedLatestTimelineSelection,
@@ -1611,18 +1612,19 @@ function buildThreadTimelineInternal(
   profile.decodedEventCount = decodedRawEvents.length;
   const headState =
     options.page.kind === "latest"
-      ? measureThreadTimelineStage(profile, "head-state", () =>
-          readThreadHeadState(
+      ? measureThreadTimelineStage(profile, "head-state", () => {
+          const headOptions = {
+            compactionOfferEnabled: options.compactionOfferEnabled,
+            extensionStateKinds: options.extensionStateKinds ?? [],
+            planCommand: options.planCommand ?? null,
+          };
+          return keepLatestTimelineHeadState(
             db,
-            { ...thread, status: snapshot.status },
-            {
-              compactionOfferEnabled: options.compactionOfferEnabled,
-              extensionStateKinds: options.extensionStateKinds ?? [],
-              planCommand: options.planCommand ?? null,
-            },
-            snapshot.maxSeq,
-          ),
-        )
+            memoArgs,
+            JSON.stringify([thread.providerId, headOptions]),
+            () => readThreadHeadState(db, thread, headOptions, snapshot.maxSeq),
+          );
+        })
       : null;
   const projectionOptions = {
     completedTurnDisplay: options.completedTurnDisplay,
