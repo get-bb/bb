@@ -43,6 +43,8 @@ the same change.
 - Read references/backend-foundation.md for the factory (and which reference
   covers each `bb.*` member), logging, settings, storage, server information,
   and host entries.
+- Read references/backend-context.md for the opt-in `/next` server and host
+  Context APIs, services, effects and typed remote calls.
 - Read references/backend-sdk.md for the `bb.sdk` area map, threads, plugin
   metadata, files, terminals, attachments, calls to another plugin's RPC, and
   thread files with the `thread.delete_finalize` hook.

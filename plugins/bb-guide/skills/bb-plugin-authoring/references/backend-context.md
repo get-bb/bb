@@ -1,0 +1,184 @@
+# Plugin SDK Next
+
+## Server Context preview
+
+Keep the existing factory, or opt just `bb.server` into the preview. Install
+`@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
+`>=0.6.263` or your newer minimum. The build bundles the /next helper.
+App and host entries do not change. This is a server-local API, not an RPC
+transport or an install dependency.
+
+The `/next` path marks the entire preview. Use plain names throughout:
+`ctx.on("thread.settled", handler)`, `ctx.storage.directory()`, and
+`settings.set(values)` on a handle from `ctx.settings.define(...)`.
+Setting descriptors use `schema`, `multiline` and `optionLabels`. Only
+`ctx.legacy` uses the original API names.
+
+Declare the service in a type module exported by the provider. Use the actual
+plugin id before the colon. Consumers import that module with `import type {}`
+to load the declarations without running the provider.
+
+```ts
+// contracts.ts in bb-plugin-greeter
+import type {} from "@get-bb/plugin-sdk/next";
+
+declare module "@get-bb/plugin-sdk/next" {
+  interface Services {
+    "greeter:greeting": { greet(name: string): Promise<string> };
+  }
+}
+```
+
+```ts
+// server.ts in bb-plugin-greeter
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import type {} from "./contracts.js";
+
+export default definePlugin({
+  apply(ctx) {
+    ctx.provide("greeter:greeting", {
+      async greet(name) {
+        return "Hello " + name;
+      },
+    });
+  },
+});
+```
+
+```ts
+// server.ts in the consumer
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import type {} from "bb-plugin-greeter/contracts";
+
+export default definePlugin({
+  inject: { greeting: "greeter:greeting" },
+  async apply(ctx) {
+    ctx.logger.info(await ctx.greeting.greet("world"));
+    ctx.on("turn.failed", ({ threadId }) => ctx.logger.warn(threadId));
+  },
+});
+```
+
+Provide a nonempty record of async methods during apply. The runtime publishes
+the methods only on commit. Declare a required dependency with an alias in
+`inject`: bb shows a missing dependency as degraded with a waiting reason,
+disposes dependent entries before their provider, and remounts them when
+the service returns. Cycles are errors. For optional integrations use
+`ctx.get("greeter:greeting")` at call time instead. It returns undefined when
+unavailable; retained handles to retired providers reject. Do not cache them.
+
+`ctx.settings`, `ctx.storage`, `ctx.logger` and `ctx.on` use the entry's
+existing identity and event semantics. `ctx.effect(() => cleanup)` runs setup
+synchronously. Return a disposer (which may be async); cleanup runs in reverse
+registration order on failed load, reload, disable or shutdown. Listen to
+`ctx.signal` for cancellation. Setup may overlap the old generation: defer
+irreversible work to a handler or background service. Use `ctx.legacy` for
+unmigrated APIs, including RPC, CLI and background registration.
+
+For a fake host, call `await testFactory(entry, doubles)(host.bb)`
+from the same /next subpath. Supply doubles keyed by service name. This tests
+one entry, not the runtime dependency graph.
+
+### Typed remote calls
+
+With SDK `>=0.6.264`, use `defineRemote` from `@get-bb/plugin-sdk/next` on
+an ordinary `defineRpcContract`. Keep the schemas in an independent module
+with no plugin entry or host imports. Map convenient names to **existing**
+wire names. The same contract still works with legacy `bb.rpc.register`.
+
+```ts
+import { defineRemote, type Context } from "@get-bb/plugin-sdk/next";
+import { usageSourceRpcContract } from "./usage-source-contract.js";
+
+const usage = defineRemote(usageSourceRpcContract, {
+  listResources: "provider-usage.v1.listResources",
+  getResource: "provider-usage.v1.getResource",
+});
+
+async function list(ctx: Context, signal: AbortSignal) {
+  const sources = await ctx.remote.discover(usage, "listResources", { signal });
+  return Promise.allSettled(
+    sources.map(async (source) => ({
+      id: source.pluginId,
+      name: source.displayName,
+      inventory: await source.listResources({}, { signal }),
+    })),
+  );
+}
+```
+
+For a known id, `ctx.remote.connect(pluginId, usage).getResource(input, { signal })`
+doesn't need discovery. Discovery lists only plugins publishing the requested
+method. It doesn't pin a provider or guarantee its other methods. Handle
+individual failures and rediscover on refresh. Neither operation exposes a
+local service. Only explicit RPC registration publishes a handler. The names
+`pluginId`, `displayName` and `then` are reserved on clients.
+
+Calls use the entry's existing SDK and caller identity. Pass JSON input (null
+when omitted). The client checks it but sends the original wire shape, not
+the schema's transformed value. It validates the response against its own
+schema. A caller signal cancels one operation; disposal cancels all of them.
+There are no implicit retries or provider selection.
+
+For reactive app reads, spread the descriptor into the existing query hook,
+e.g. `experimental_useRpcKeyedQuery({ ...gitRemote.status, pluginId, keys })`.
+This preserves the original contract, tags, watches and shared keyed cache.
+The descriptor does not require a server Context on either side.
+
+## Host Context preview
+
+With SDK `>=0.6.265`, opt in separately on the server and the machine.
+Share the ordinary host RPC contract (see [bb.hosts](backend-foundation.md#bbhosts)). This uses
+the existing worker artifact and daemon transport. It is not a registry of
+other plugins' workers. Bundle the SDK subpath as a runtime dependency for
+independently installed plugins.
+
+```ts
+// host.ts
+import { defineHostPlugin } from "@get-bb/plugin-sdk/next";
+import { hostContract, hostSignals } from "./contract.js";
+
+export default defineHostPlugin({
+  contract: hostContract,
+  signals: hostSignals,
+  apply(ctx) {
+    ctx.effect(() => () => closeChildren());
+    return {
+      async setEnabled({ enabled }, call) {
+        await setEnabled(enabled, call.signal);
+        await call.emitSignal("changed", { reason: "setting-applied" });
+        return { enabled };
+      },
+    };
+  },
+});
+```
+
+The worker calls `apply` synchronously on its first validated request.
+Return a handler for each method. `ctx.paths` contains the plugin data
+directory and worker temp directory. `ctx.signal` lasts for the worker
+generation, not the request. `ctx.effect` registers cleanup in reverse
+order. If setup throws, cleanup runs and that worker cannot be used again;
+a new worker generation starts fresh. Put retryable work in handlers.
+
+Use `call.signal` for cancellable work. Only acquire a `call.retainWorker()`
+lease during an active call. Keep the lease while background work needs
+the worker, then call `lease.dispose()` both on early stop and in cleanup.
+Active calls and `call.watch` already retain the worker. `call.legacy`
+exposes the original host call context.
+
+```ts
+// In the server entry's apply(ctx)
+const host = ctx.remote.host(hostContract, hostSignals);
+ctx.effect(() => host.onWorkerExit(({ hostId }) => scheduleRetry(hostId)));
+ctx.effect(() => host.onSignal("changed", ({ payload }) => refresh(payload)));
+
+// In a registered handler or background service, after activation:
+await host.setEnabled({ enabled: true }, { hostId, signal, timeoutMs: 5000 });
+```
+
+Binding starts no process and does not indicate that a machine is online.
+Each method requires a host id. The caller's signal and entry lifetime
+both cancel calls. `then`, `onSignal` and `onWorkerExit` are reserved on
+this client. Existing host clients, handlers and the host test harness
+continue to work; neither entry requires the other to migrate.
