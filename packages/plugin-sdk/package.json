@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin-sdk",
-  "version": "0.6.272",
+  "version": "0.6.273",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "bugs": {
@@ -62,6 +62,18 @@
       "types": "./bundled-types/bb-plugin-sdk-machine-provider.d.ts",
       "import": "./dist/machine-provider.js",
       "default": "./dist/machine-provider.js"
+    },
+    "./next/app": {
+      "source": "./src/slot-contracts.ts",
+      "types": "./bundled-types/bb-plugin-sdk-next-app.d.ts",
+      "import": "./dist/next-app.js",
+      "default": "./dist/next-app.js"
+    },
+    "./next/react": {
+      "source": "./src/next-react.ts",
+      "types": "./bundled-types/bb-plugin-sdk-next-react.d.ts",
+      "import": "./dist/next-react.js",
+      "default": "./dist/next-react.js"
     },
     "./next": {
       "source": "./src/next.ts",

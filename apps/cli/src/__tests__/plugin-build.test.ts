@@ -325,12 +325,14 @@ describe("buildPluginApp", () => {
       });
       if (next) {
         const scope = join(targetDir, "node_modules", "@get-bb");
+        const sdk = fileURLToPath(
+          new URL("../../../../packages/plugin-sdk", import.meta.url),
+        );
         await mkdir(scope, { recursive: true });
+        await symlink(sdk, join(scope, "plugin-sdk"), "junction");
         await symlink(
-          fileURLToPath(
-            new URL("../../../../packages/plugin-sdk", import.meta.url),
-          ),
-          join(scope, "plugin-sdk"),
+          join(sdk, "node_modules", "valibot"),
+          join(targetDir, "node_modules", "valibot"),
           "junction",
         );
       }

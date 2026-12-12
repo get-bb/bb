@@ -74,6 +74,17 @@ Frontend Context preview. Audit prop contract distribution and version skew,
 exclusion and single-winner policy, recursive composition, and behavior of
 nested CSS roots before stabilization.
 
+## Typed app slots and React Context (SDK 0.6.273)
+
+`@get-bb/plugin-sdk/next/app` exports `defineSlot`, `Slot`, `AppSlots`,
+`AppOutlet` and core targets `navigation`, `settingsSection`, `homepageSection`, `tab`, `appOverlay`, `threadInfoRow`, `threadInfoSection`, `threadContextItem`, `threadRowMetadata`.
+The injected slots capability uses the same collector as the existing builder.
+`@get-bb/plugin-sdk/next/react` exports `usePluginContext`, `createContextHook`,
+`useObserve` and `useService`. No React import in the base Next entry.
+Docs: client-context.md, frontend-registration.md and Plugin Guide → Frontend
+Context preview. Audit owner resolution on reload, optional model withdrawal,
+input stability, slot aliases and cross-bundle prop compatibility.
+
 ## Declared services (@get-bb/plugin-sdk/next)
 
 `defineService` groups `local` and `remote` methods. `Context.provide`

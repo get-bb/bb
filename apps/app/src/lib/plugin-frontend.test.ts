@@ -133,6 +133,7 @@ describe("installPluginRuntime", () => {
           (slot) => !HOST_LOADED_RUNTIME_SLOTS.includes(slot),
         ),
         "loadRuntimeSlot",
+        "useAppContext",
       ].sort(),
     );
     expect((runtime.clsx as { default: unknown }).default).toBe(clsx);

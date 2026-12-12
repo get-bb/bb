@@ -787,16 +787,52 @@ function componentsJsonSource(bbVersion: string): string {
   )}\n`;
 }
 
+function todoContractSource(id: string) {
+  return `import { defineService, remote, stream } from "@get-bb/plugin-sdk/next";
+import * as v from "valibot";
+
+const todoSchema = v.object({
+  id: v.string(),
+  title: v.string(),
+  done: v.boolean(),
+  createdAt: v.string(),
+});
+export type Todo = v.InferOutput<typeof todoSchema>;
+
+export const todoService = defineService("${id}:todos", {
+  list: stream({
+    method: "todos_list",
+    input: v.null(),
+    output: v.object({ todos: v.array(todoSchema) }),
+  }),
+  add: remote({
+    method: "todos_add",
+    input: v.object({ title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)) }),
+    output: todoSchema,
+  }),
+  setDone: remote({
+    method: "todos_set_done",
+    input: v.object({ id: v.string(), done: v.boolean() }),
+    output: todoSchema,
+  }),
+  remove: remote({
+    method: "todos_remove",
+    input: v.object({ id: v.string() }),
+    output: v.object({ removed: v.boolean() }),
+  }),
+});
+`;
+}
+
 function serverEntrySource(packageName: string, next: boolean): string {
   const api = next ? "ctx" : "bb";
-  const schema = next ? "v" : "z";
   const id = derivePluginId(packageName);
   const name = pluginNameOf(packageName);
   return `// ${packageName} — a BB plugin backend entry.
 //
 ${
   next
-    ? "// This server uses Context. Inject legacy for RPC and realtime."
+    ? "// This server publishes the service shared with the app in todos.ts."
     : `// The default export is a factory that receives the plugin API. BB supplies
 // the tiny defineRpcContract runtime helper; the API type remains type-only.`
 }
@@ -804,58 +840,55 @@ ${
 // The example is a todo list. One store in ${api}.storage.kv serves three
 // surfaces: the Example todos page (app.tsx, over RPC), the \`bb ${id}\` CLI
 // command (below), and the skill in skills/example-todos/SKILL.md that tells
-// agents how to use that command. A write from any surface publishes a realtime signal so
+// agents how to use that command. A write from any surface ${next ? "invalidates the list so" : "publishes a realtime signal so"}
 // every open page refetches.
 import { randomUUID } from "node:crypto";
 ${
   next
-    ? `import { defineRpcContract } from "@get-bb/plugin-sdk";
-import { definePlugin, cli, legacy, logger, settings, storage, type Context } from "@get-bb/plugin-sdk/next";`
-    : 'import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";'
-}
-${next ? 'import * as v from "valibot";' : 'import { z } from "zod";'}
+    ? `import { definePlugin, cli, logger, settings, storage, type Context } from "@get-bb/plugin-sdk/next";
+import { todoService, type Todo } from "./todos";
 
-const todoSchema = ${schema}.object({
-  id: ${schema}.string(),
-  title: ${schema}.string(),
-  done: ${schema}.boolean(),
-  createdAt: ${schema}.string(),
+const inject = { cli, logger, settings, storage } as const;
+export default definePlugin({ inject, apply });
+
+async function apply(ctx: Context<typeof inject>) {
+  ctx.logger.info("loaded");`
+    : `import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+
+const todoSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  done: z.boolean(),
+  createdAt: z.string(),
 });
-export type Todo = ${next ? "v.InferOutput" : "z.infer"}<typeof todoSchema>;
+export type Todo = z.infer<typeof todoSchema>;
 
 // Both schemas run at the wire boundary. Handler input/output are inferred
 // from the shared contract; app.tsx imports only its type.
 export const rpcContract = defineRpcContract({
   todos_list: {
-    input: ${schema}.null(),
-    output: ${schema}.object({ todos: ${schema}.array(todoSchema) }),
+    input: z.null(),
+    output: z.object({ todos: z.array(todoSchema) }),
   },
   todos_add: {
-    input: ${schema}.object({ title: ${next ? "v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))" : "z.string().trim().min(1).max(200)"} }),
+    input: z.object({ title: z.string().trim().min(1).max(200) }),
     output: todoSchema,
   },
   todos_set_done: {
-    input: ${schema}.object({ id: ${schema}.string(), done: ${schema}.boolean() }),
+    input: z.object({ id: z.string(), done: z.boolean() }),
     output: todoSchema,
   },
   todos_remove: {
-    input: ${schema}.object({ id: ${schema}.string() }),
-    output: ${schema}.object({ removed: ${schema}.boolean() }),
+    input: z.object({ id: z.string() }),
+    output: z.object({ removed: z.boolean() }),
   },
 });
 
 /** Realtime channel app.tsx listens on; the payload is the todo count. */
 const TODOS_CHANGED = "todos-changed";
 
-${
-  next
-    ? `const inject = { cli, legacy, logger, settings, storage } as const;
-export default definePlugin({ inject, apply });
-
-async function apply(ctx: Context<typeof inject>) {
-  const bb = ctx.legacy;
-  ctx.logger.info("loaded");`
-    : `export default async function plugin(bb: BbPluginApi) {
+export default async function plugin(bb: BbPluginApi) {
   bb.log.info("loaded");`
 }
 
@@ -878,8 +911,12 @@ async function apply(ctx: Context<typeof inject>) {
   }
   async function writeTodos(todos: Todo[]): Promise<void> {
     await ${api}.storage.kv.set("todos", todos);
-    // Ephemeral broadcast to every connected client; nothing is persisted.
-    bb.realtime.publish(TODOS_CHANGED, { count: todos.length });
+    ${
+      next
+        ? 'ctx.invalidate(todoService, "list");'
+        : `// Ephemeral broadcast to every connected client; nothing is persisted.
+    bb.realtime.publish(TODOS_CHANGED, { count: todos.length });`
+    }
   }
 
   async function listTodos(): Promise<Todo[]> {
@@ -912,15 +949,15 @@ async function apply(ctx: Context<typeof inject>) {
     return true;
   }
 
-  bb.rpc.register(rpcContract, {
-    todos_list: async () => ({ todos: await listTodos() }),
-    todos_add: ({ title }) => addTodo(title),
-    todos_set_done: async ({ id, done }) => {
+  ${next ? "ctx.provide(todoService, {" : "bb.rpc.register(rpcContract, {"}
+    ${next ? "list" : "todos_list"}: async () => ({ todos: await listTodos() }),
+    ${next ? "add" : "todos_add"}: ({ title }) => addTodo(title),
+    ${next ? "setDone" : "todos_set_done"}: async ({ id, done }) => {
       const todo = await setTodoDone(id, done);
       if (todo === null) throw new Error(\`No todo with id \${id}\`);
       return todo;
     },
-    todos_remove: async ({ id }) => ({ removed: await removeTodo(id) }),
+    ${next ? "remove" : "todos_remove"}: async ({ id }) => ({ removed: await removeTodo(id) }),
   });
 
   // The \`bb ${id}\` command: what agents (and you) use from a shell. Parsing
@@ -1057,22 +1094,42 @@ function appEntrySource(packageName: string, next: boolean): string {
 // \`npx shadcn add @bb/<name>\` (see components.json) — dropdowns, tables,
 // the full shadcn set, version-matched to this BB install. Run
 // \`npm install\` once before \`bb plugin build\`.
-import { useCallback, useEffect, useState } from "react";
+import { ${next ? "" : "useCallback, useEffect, "}useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 ${
   next
-    ? `import { defineAppPlugin, legacy, slots, type AppOutlet } from "@get-bb/plugin-sdk/next";
-import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";`
-    : 'import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";'
+    ? `import { defineAppPlugin, slots, type AppOutlet } from "@get-bb/plugin-sdk/next";
+import { defineSlot, navigation } from "@get-bb/plugin-sdk/next/app";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+import { todoService, type Todo } from "./todos";`
+    : `import { definePluginApp, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
+import type { rpcContract, Todo } from "./server";`
 }
-import type { rpcContract, Todo } from "./server";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-/** The todo list, kept current by the server's "todos-changed" signal. */
+${
+  next
+    ? `const useBB = createContextHook<typeof app>();
+
+function useTodos() {
+  const { remote } = useBB();
+  const list = useObserve(remote.todos.list);
+  const [failure, setFailure] = useState<string | null>(null);
+  const report = (cause: unknown) => setFailure(cause instanceof Error ? cause.message : String(cause));
+  return {
+    rpc: remote.todos,
+    todos: list.status === "ready" ? list.data.todos : null,
+    error: list.status === "error" ? list.error.message : failure,
+    report,
+    clearError: () => setFailure(null),
+  };
+}
+`
+    : `/** The todo list, kept current by the server's "todos-changed" signal. */
 function useTodos() {
   const rpc = useRpc<typeof rpcContract>();
   const [todos, setTodos] = useState<Todo[] | null>(null);
@@ -1094,7 +1151,8 @@ function useTodos() {
   useRealtime("todos-changed", refetch);
   return { rpc, todos, error, report, refetch };
 }
-
+`
+}
 function TodoRow({
   todo,
   onToggle,
@@ -1151,7 +1209,7 @@ function EmptyState({ children }: { children: ReactNode }) {
 // derive colors from the theme tokens, never hardcoded grays. The frame
 // (scrolling page, centered column) matches BB's own nav-panel pages.
 function TodosPage(${next ? "{ Extras }: { Extras: AppOutlet<{ count: number }> }" : ""}) {
-  const { rpc, todos, error, report, refetch } = useTodos();
+  const { rpc, todos, error, report, ${next ? "clearError" : "refetch"} } = useTodos();
   const [title, setTitle] = useState("");
   const [pending, setPending] = useState(false);
   const add = async (event: FormEvent<HTMLFormElement>) => {
@@ -1160,9 +1218,9 @@ function TodosPage(${next ? "{ Extras }: { Extras: AppOutlet<{ count: number }> 
     if (next === "" || pending) return;
     setPending(true);
     try {
-      await rpc.call("todos_add", { title: next });
+      await ${next ? "rpc.add({ title: next })" : 'rpc.call("todos_add", { title: next })'};
       setTitle("");
-      refetch();
+      ${next ? "clearError" : "refetch"}();
     } catch (cause) {
       report(cause);
     } finally {
@@ -1196,7 +1254,7 @@ function TodosPage(${next ? "{ Extras }: { Extras: AppOutlet<{ count: number }> 
         )}
         <div className="mt-4">
           {todos === null ? (
-            <EmptyState>Loading todos…</EmptyState>
+            ${next ? "error ? null : " : ""}<EmptyState>Loading todos…</EmptyState>
           ) : todos.length === 0 ? (
             <EmptyState>
               Nothing to do. Add one above, or run{" "}
@@ -1209,14 +1267,22 @@ function TodosPage(${next ? "{ Extras }: { Extras: AppOutlet<{ count: number }> 
                   key={todo.id}
                   todo={todo}
                   onToggle={(done) => {
-                    rpc
+                    ${
+                      next
+                        ? "rpc.setDone({ id: todo.id, done }).then(clearError, report);"
+                        : `rpc
                       .call("todos_set_done", { id: todo.id, done })
-                      .then(refetch, report);
+                      .then(refetch, report);`
+                    }
                   }}
                   onRemove={() => {
-                    rpc
+                    ${
+                      next
+                        ? "rpc.remove({ id: todo.id }).then(clearError, report);"
+                        : `rpc
                       .call("todos_remove", { id: todo.id })
-                      .then(refetch, report);
+                      .then(refetch, report);`
+                    }
                   }}
                 />
               ))}
@@ -1235,11 +1301,14 @@ function TodosPage(${next ? "{ Extras }: { Extras: AppOutlet<{ count: number }> 
 
 ${
   next
-    ? `export default defineAppPlugin({
-  inject: { legacy, slots },
+    ? `const extras = defineSlot<{ count: number }>("${id}:extras");
+
+const app = defineAppPlugin({
+  inject: { slots },
+  remotes: { todos: todoService },
   apply(ctx) {
-    const Extras = ctx.slots.declare<{ count: number }>("extras");
-    ctx.legacy.slots.navPanel({
+    const Extras = ctx.slots.declare(extras);
+    ctx.slots.register(navigation, {
       id: "example-todos",
       title: "Example todos",
       icon: "ListTodo",
@@ -1247,7 +1316,8 @@ ${
       component: () => <TodosPage Extras={Extras} />,
     });
   },
-});`
+});
+export default app;`
     : `// The default export must be definePluginApp(...); BB interprets it after
 // loading the bundle. navPanel adds a page to the left sidebar; register
 // other UI under app.slots and composer actions, plus-menu rows, banners, or
@@ -1373,7 +1443,7 @@ A BB plugin that keeps a todo list. It shows every surface a plugin can own:
   for the page, a \`bb ${id}\` CLI command, a setting, and a realtime signal
   that keeps every open page current.
 - \`app.tsx\` — the frontend: an **Example todos** page in the left sidebar
-  (\`${next ? "ctx.legacy" : "app"}.slots.navPanel\`) built from the vendored components.
+  (\`${next ? "ctx.slots.register(navigation, …)" : "app.slots.navPanel"}\`) built from the vendored components.
 - \`skills/example-todos/SKILL.md\` — a skill that tells agents how to keep the list
   with \`bb ${id}\`. BB imports it into agent threads automatically.
 - \`PLUGIN_OVERVIEW.md\` — the store listing text: a longer version of
@@ -1384,7 +1454,8 @@ ${
   next
     ? `This starter opts the server and app into Plugin SDK Next. Keep the SDK in
 production dependencies: both bundles import the /next helper. The server
-uses Valibot for RPC validation. Other Standard Schema validators work too. Run
+and app share the Valibot contract in \`todos.ts\`. The page uses \`useObserve\`
+to watch the list. Other Standard Schema validators work too. Run
 \`bb plugin doctor\` before building and \`bb plugin graph\` after install.
 Other app plugins can register for \`${id}:extras\` with props \`{ count: number }\`.
 
@@ -1603,6 +1674,11 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
     join(targetDir, "app.tsx"),
     appEntrySource(packageName, next),
   );
+  if (next)
+    await writeFile(
+      join(targetDir, "todos.ts"),
+      todoContractSource(derivePluginId(packageName)),
+    );
   await writeFile(join(targetDir, "tsconfig.json"), tsconfigSource());
   for (const file of PLUGIN_STARTER_FILES) {
     const filePath = join(targetDir, file.target);

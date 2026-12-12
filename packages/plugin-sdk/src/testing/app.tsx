@@ -399,7 +399,9 @@ interface TestComposerStore {
   subscribe(listener: () => void): () => void;
 }
 
+const appContexts = new WeakMap<object, object>();
 interface SlotEnv {
+  appContext: object | undefined;
   rpcQueryHost: RpcQueryHost;
   rpcClient: PluginRpcClient;
   rpcCalls: RpcCall[];
@@ -2495,7 +2497,11 @@ const testPluginSdkApp = {
 } satisfies PluginSdkApp;
 
 interface PluginRuntimeHost {
-  __bbPluginRuntime?: { pluginSdkApp?: unknown; react?: unknown };
+  __bbPluginRuntime?: {
+    pluginSdkApp?: unknown;
+    react?: unknown;
+    useAppContext?: () => object | undefined;
+  };
 }
 
 /**
@@ -2510,6 +2516,9 @@ export function installTestPluginRuntime(): void {
   host.__bbPluginRuntime = {
     ...host.__bbPluginRuntime,
     react: host.__bbPluginRuntime?.react ?? React,
+    useAppContext() {
+      return useSlotEnv("usePluginContext").appContext;
+    },
     pluginSdkApp: testPluginSdkApp,
   };
 }
@@ -2647,6 +2656,7 @@ export async function loadPluginApp(
     },
   );
   loadingWithServers = options.hasServers ?? false;
+  let appContext: object | undefined;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     collected = collectPluginAppRegistrations(
@@ -2655,7 +2665,17 @@ export async function loadPluginApp(
       undefined,
       options.remote,
       clients.binding,
+      {
+        pluginId: options.pluginId ?? "test-plugin",
+        capture(context) {
+          appContext = context;
+        },
+      },
     );
+    if (appContext)
+      for (const items of Object.values(collected))
+        for (const registration of items)
+          appContexts.set(registration, appContext);
     clients.commit();
   } finally {
     loadingWithServers = false;
@@ -3991,6 +4011,7 @@ export function renderSlot<
     call: (_pluginId, method, input) => callRpc(method, input),
   };
   const env: SlotEnv = {
+    appContext: appContexts.get(registration),
     rpcQueryHost,
     rpcClient,
     rpcCalls,

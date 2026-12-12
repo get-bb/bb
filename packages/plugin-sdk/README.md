@@ -26,6 +26,14 @@ legacy or a Context host entry. The worker still receives a v1 artifact.
 From SDK 0.6.266, `defineAppPlugin` adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
+From SDK 0.6.273, inject `slots` and register core targets such as
+`navigation` and `settingsSection` from `@get-bb/plugin-sdk/next/app`.
+Use `defineSlot<Props>("owner:name")` for shared child outlets. Components
+can use `usePluginContext<typeof app>()` or `createContextHook<typeof app>()`
+from `@get-bb/plugin-sdk/next/react`. Use `useObserve` for a stream or
+observable and `useService` for an optional client model. See the
+[React example](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
+
 From SDK 0.6.269, share one `defineService("owner:name", ...)` declaration
 between entries. A provider calls `ctx.provide(service, implementation)`;
 use `inject: { service }` for required local access or `remotes: { service }`

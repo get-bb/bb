@@ -98,8 +98,12 @@ describe("bb plugin new dependency install", () => {
     expect(await readFile(join(dir, "server.ts"), "utf8")).toContain(
       "definePlugin({ inject, apply })",
     );
-    expect(await readFile(join(dir, "app.tsx"), "utf8")).toContain(
-      "defineAppPlugin(",
+    const app = await readFile(join(dir, "app.tsx"), "utf8");
+    expect(app).toContain("defineAppPlugin(");
+    expect(app).toContain("useObserve(remote.todos.list)");
+    expect(app).not.toMatch(/legacy|useRealtime|refetch/);
+    expect(await readFile(join(dir, "todos.ts"), "utf8")).toContain(
+      'defineService("extras:todos"',
     );
     expect(await readFile(join(dir, "README.md"), "utf8")).toContain(
       "extras:extras",

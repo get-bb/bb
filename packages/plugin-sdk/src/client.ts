@@ -36,9 +36,8 @@ export interface StreamRead {
   input: JsonValue;
 }
 
-declare const endpoint: unique symbol;
 export type StreamMethod<T extends PluginRpcMethodContract> = {
-  readonly [endpoint]: T;
+  readonly __bbStreamContract: T;
 };
 
 export interface ClientContext {

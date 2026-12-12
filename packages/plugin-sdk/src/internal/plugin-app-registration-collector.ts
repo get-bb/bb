@@ -760,6 +760,7 @@ export function collectPluginAppRegistrations(
       children ?? null,
   transport?: Transport,
   client?: ClientBinding,
+  scope?: { pluginId: string; capture(context: object): void },
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
   const sidebarFooterItems: CollectedSidebarFooterItem[] = [];
@@ -1855,12 +1856,19 @@ export function collectPluginAppRegistrations(
       slots: ReturnType<typeof collectAppSlots>,
       transport?: Transport,
       client?: ClientBinding,
+      capture?: (context: object) => void,
     ) => void = definition.setup;
     setup(
       builder,
-      collectAppSlots(collected.appSlots, createOutlet),
+      collectAppSlots(
+        collected.appSlots,
+        createOutlet,
+        builder.slots,
+        scope?.pluginId,
+      ),
       transport,
       client,
+      scope?.capture,
     );
   } else {
     definition.setup(builder);

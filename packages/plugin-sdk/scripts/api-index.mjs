@@ -11,11 +11,15 @@ export const API_INDEX_FILES = [
     filename: "frontend-api-index.md",
     title: "Frontend API symbol index",
     intro: [
-      "Use this index to check public imports from `@get-bb/plugin-sdk/app`.",
+      "Use this index to check public imports from `@get-bb/plugin-sdk/app`, `/next/app` and `/next/react`.",
       "Read the other frontend references for behavior, fields, and examples.",
       "Read the installed SDK declarations for the exact current signatures.",
     ],
-    entries: [{ subpath: "./app" }],
+    entries: [
+      { subpath: "./app" },
+      { subpath: "./next/app" },
+      { subpath: "./next/react" },
+    ],
   },
   {
     filename: "backend-api-index.md",

@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from "react";
-import { legacy, defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { useObserve, useService } from "@get-bb/plugin-sdk/next/react";
+import { settingsSection } from "@get-bb/plugin-sdk/next/app";
+import { slots, defineAppPlugin } from "@get-bb/plugin-sdk/next";
 import { createSettingsModel, settingsModel } from "./model.js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -10,15 +11,11 @@ import {
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { keepAwake } from "./configuration.js";
-function KeepAwakeSettings({
-  model,
-}: {
-  model: ReturnType<typeof createSettingsModel>;
-}) {
-  const { view, saveState, error } = useSyncExternalStore(
-    model.subscribe,
-    model.getSnapshot,
-  );
+function KeepAwakeSettings() {
+  const model = useService(settingsModel);
+  const state = useObserve(model);
+  if (!model || !state) return null;
+  const { view, saveState, error } = state;
   const { updateConfiguration } = model;
 
   function selectMode(mode: "all" | "selected"): void {
@@ -179,7 +176,7 @@ function KeepAwakeSettings({
 }
 
 export default defineAppPlugin({
-  inject: { legacy },
+  inject: { slots },
   remotes: { keepAwake },
   apply(ctx) {
     const service = ctx.remote.keepAwake;
@@ -188,9 +185,9 @@ export default defineAppPlugin({
       service,
     );
     ctx.provide(settingsModel, model);
-    ctx.legacy.slots.settingsSection({
+    ctx.slots.register(settingsSection, {
       id: "configuration",
-      component: () => <KeepAwakeSettings model={model} />,
+      component: KeepAwakeSettings,
     });
   },
 });

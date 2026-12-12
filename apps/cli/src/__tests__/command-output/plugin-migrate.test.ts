@@ -359,9 +359,11 @@ describe("Next packaging", () => {
     ["cli", "0.6.272"],
     ["slots", "0.6.272"],
     ["paths", "0.6.272"],
+    ["useObserve", "0.6.273", "/react"],
+    ["navigation", "0.6.273", "/app"],
   ])(
     "requires the SDK for a shared %s declaration",
-    async (helper, minimumNextSdk) => {
+    async (helper, minimumNextSdk, subpath = "") => {
       await writeManifest({
         name: "bb-plugin-notes",
         version: "1.0.0",
@@ -380,7 +382,7 @@ describe("Next packaging", () => {
       );
       await writeFile(
         join(rootDir, "contract.ts"),
-        "import {defineService," + helper + '} from "@get-bb/plugin-sdk/next";',
+        `import {${helper}} from "@get-bb/plugin-sdk/next${subpath}";`,
       );
       await expect(
         runCommand(["plugin", "doctor", rootDir, "--json"], register),

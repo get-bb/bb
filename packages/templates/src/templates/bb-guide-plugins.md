@@ -458,6 +458,14 @@ Only subscribed reads stay live. Use ordinary methods for commands.
 Share a model with `defineClientService<Model>("owner:model")`,
 `ctx.provide(token, model)` and `ctx.service(token)` in app entries.
 
+From SDK 0.6.273, inject slots and register navigation or settingsSection
+from @get-bb/plugin-sdk/next/app. Use defineSlot<Props>("owner:name") for
+a plugin-owned outlet. In a mounted component, @get-bb/plugin-sdk/next/react
+provides usePluginContext<typeof app>(), createContextHook<typeof app>(),
+useObserve(ctx.remote.service.list) and useService(token). The owner of
+the contributing component supplies its Context, not the surrounding page.
+Run bb plugin new hello --next for a working example.
+
 Getting listed on bb-community is self-service; there is no pull request.
 Fill in `bbMarketplace` (a category, recommended; secondaryCategories and
 screenshots, optional) and PLUGIN_OVERVIEW.md, run `bb plugin publish --check`, then
