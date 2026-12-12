@@ -73,6 +73,7 @@ export default function plugin(bb: BbPluginApi) {
       {
         id: "persistent",
         label: "Persistent",
+        experimental_modeSymbol: "∞",
         description: "Keep working on long-running tasks",
       },
     ],

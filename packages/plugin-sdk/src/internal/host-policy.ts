@@ -855,11 +855,23 @@ function validateProviderOptionDescriptors(args: {
           `provider "${providerId}" ${field}[${index}].experimental_icon must be a host glyph name ("Zap") or a declared icon ("<pluginId>/<name>")`,
         );
       }
+      const symbol = record.experimental_modeSymbol;
+      if (
+        symbol !== undefined &&
+        (field !== "reasoningLevels" ||
+          typeof symbol !== "string" ||
+          !/^\S$/u.test(symbol))
+      ) {
+        throw new Error(
+          `provider "${providerId}" ${field}[${index}].experimental_modeSymbol must be one non-space character on a reasoning level`,
+        );
+      }
       return Object.freeze({
         id,
         label,
         ...(description === undefined ? {} : { description }),
         ...(icon === undefined ? {} : { experimental_icon: icon }),
+        ...(symbol === undefined ? {} : { experimental_modeSymbol: symbol }),
       });
     },
   );

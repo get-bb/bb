@@ -103,6 +103,7 @@ export const providerOptionDescriptorSchema = z.object({
   label: z.string().min(1),
   description: z.string().min(1).optional(),
   icon: z.string().min(1).optional(),
+  modeSymbol: z.string().regex(/^\S$/u).optional(),
 });
 export type ProviderOptionDescriptor = z.infer<
   typeof providerOptionDescriptorSchema

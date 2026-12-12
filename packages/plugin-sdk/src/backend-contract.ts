@@ -1663,6 +1663,7 @@ export interface PluginProviderOptionDescriptor {
    * tier. Host glyphs draw filled. Ignored for reasoning levels. Defaults to
    * `"Zap"`. */
   experimental_icon?: string;
+  experimental_modeSymbol?: string;
 }
 
 /**

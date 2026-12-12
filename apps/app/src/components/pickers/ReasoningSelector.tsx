@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { ReasoningLevel } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
 import { LIST_HOVER_TRANSITION } from "@bb/shared-ui/motion";
@@ -13,23 +13,25 @@ interface ReasoningChoices {
 }
 
 export function ReasoningRow({
-  options,
-  value,
+  label,
+  children,
   disabled,
   triggerRef,
   onOpen,
-}: ReasoningChoices & {
+}: {
+  label: string;
+  children?: ReactNode;
+  disabled: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onOpen: () => void;
 }) {
-  const selected = options.find((option) => option.value === value);
   return (
     <div className="shrink-0 border-t border-border p-1">
       <button
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        aria-label={`Reasoning ${selected?.label ?? "Choose"}`}
+        aria-label={`Reasoning ${label}`}
         onClick={onOpen}
         onKeyDown={(event) => {
           if (
@@ -49,15 +51,14 @@ export function ReasoningRow({
         )}
       >
         Reasoning
-        <span className="ml-auto truncate text-muted-foreground">
-          {selected?.label ?? "Choose"}
-        </span>
+        <span className="ml-auto truncate text-muted-foreground">{label}</span>
         <Icon
           name="ChevronRight"
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
       </button>
+      {children}
     </div>
   );
 }

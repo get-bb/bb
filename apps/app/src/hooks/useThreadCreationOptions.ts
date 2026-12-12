@@ -559,6 +559,7 @@ export function useThreadCreationOptions(
         value: p.id,
         label: p.displayName,
         icon: getProviderIconInfo("agent", p.id, p)?.icon,
+        ...(p.reasoningLevels ? { reasoningLevels: p.reasoningLevels } : {}),
         ...(p.strings?.brandPrefix === undefined
           ? {}
           : { brandPrefix: p.strings.brandPrefix }),
