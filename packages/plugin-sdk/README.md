@@ -124,6 +124,8 @@ SDK 0.6.293+: Register the shared contract with ctx.slots.register(question, { c
 
 SDK 0.6.294+: Inject files from /next on the server. ctx.files.onHost(hostId) binds a host without looking it up; defaultHost() explicitly requests normal SDK routing. Use read({ path, rootPath, ref }), list or listPaths. A revision needs the repository root and absolute working-tree path.
 
+SDK 0.6.295+: A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
+
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component
 or subscribe to the store outside React. See [observable thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md#observable-thread-handles-sdk-06277).
