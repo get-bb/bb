@@ -224,6 +224,7 @@ describe("ThreadTimelineRows row isolation", () => {
     ).toBeDefined();
     expect(renderedRowIds("TimelineRowItem")).toEqual(["assistant_message_11"]);
     expect(renderedRowIds("ConversationRow")).toEqual(["assistant_message_11"]);
+    expect(renderRecorder.propsOf("DesktopMessageAction")).toHaveLength(0);
   });
 
   it("does not re-render rows when the thread view's navigation host changes", async () => {

@@ -220,6 +220,39 @@ describe("MessageActionBar", () => {
     ]);
   });
 
+  it("runs the latest actions while streaming, including in an open menu", () => {
+    const onRun = vi.fn();
+    const bar = (text: string, disabled = false) => (
+      <MessageActionBar
+        timestamp={TIMESTAMP}
+        alignment="start"
+        mobileActionDisplay="inline"
+        actions={[
+          { ...copyAction({ run: () => onRun("copy", text) }), disabled },
+          addToChatAction({ run: () => onRun("quote", text) }),
+        ]}
+      />
+    );
+    const view = render(bar("first"));
+    view.rerender(bar("first second"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+    expect(onRun).toHaveBeenCalledWith("copy", "first second");
+
+    const menu = openDesktopMenu();
+    view.rerender(bar("first second third"));
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Add to chat" }),
+    );
+    expect(onRun).toHaveBeenCalledWith("quote", "first second third");
+
+    view.rerender(bar("first second third", true));
+    expect(
+      screen
+        .getByRole("button", { name: "Copy message" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
   it("re-renders only when a resize changes which actions fit", () => {
     const resizeObserver = installControlledResizeObserver();
     let commits = 0;
