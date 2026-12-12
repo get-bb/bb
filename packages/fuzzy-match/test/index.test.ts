@@ -231,6 +231,21 @@ describe("fuzzyMatchPaths", () => {
     ]);
   });
 
+  it("breaks structured ties within each path and offsets shared matches locally", () => {
+    const matches = fuzzyMatchPaths({
+      items: ["pkg/ab/ab/c.ts", "x/abc/ab/c.ts", "x/ab/ab/c.ts"],
+      query: "ab/c",
+      getPath: (path) => path,
+      limit: 3,
+    });
+
+    expect(matches.map(({ item, positions }) => [item, positions])).toEqual([
+      ["x/abc/ab/c.ts", [6, 7, 9]],
+      ["x/ab/ab/c.ts", [2, 3, 8]],
+      ["pkg/ab/ab/c.ts", [4, 5, 10]],
+    ]);
+  });
+
   it("keeps distinct items that share a path", () => {
     const items = [
       { root: "/work/app", path: "README.md" },
