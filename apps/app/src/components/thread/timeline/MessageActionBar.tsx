@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useCallback,
+  useMemo,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
@@ -8,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { Icon } from "@bb/shared-ui/icon";
+import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import {
@@ -299,6 +301,40 @@ function MessageTimestampFooter({ timestamp }: { timestamp: number }) {
   );
 }
 
+function useActionButtons(actions: readonly ThreadTimelineMessageAction[]) {
+  const latest = useLatestRef(actions);
+  const makeButtons = () =>
+    actions.map<ThreadTimelineMessageAction>(({ key, ...action }) => ({
+      ...action,
+      key,
+      run: async (from, confirm) => {
+        await latest.current
+          .find((item) => item.key === key)
+          ?.run(from, confirm);
+      },
+    }));
+  const [buttons, setButtons] = useState(makeButtons);
+  if (
+    buttons.length === actions.length &&
+    buttons.every((button, index) => {
+      const action = actions[index];
+      return (
+        button.key === action.key &&
+        button.pluginId === action.pluginId &&
+        button.icon === action.icon &&
+        button.label === action.label &&
+        button.placement === action.placement &&
+        button.disabled === action.disabled
+      );
+    })
+  ) {
+    return buttons;
+  }
+  const next = makeButtons();
+  setButtons(next);
+  return next;
+}
+
 export function MessageActionBar({
   timestamp,
   alignment,
@@ -306,7 +342,7 @@ export function MessageActionBar({
   actions: source,
   metadata,
 }: MessageActionBarProps) {
-  const actions = useMessageActions(source);
+  const actions = useActionButtons(useMessageActions(source));
   const isCompactViewport = useIsCompactViewport();
   const isPointerCoarse = usePointerCoarse();
   const [collisionBoundary, setCollisionBoundary] = useState<
@@ -318,8 +354,9 @@ export function MessageActionBar({
     mobileActionDisplay === "inline"
       ? MOBILE_INLINE_ACTION_CLASS
       : MOBILE_OVERFLOW_ACTION_CLASS;
-  const inlineCandidates = actions.filter(
-    (action) => action.placement === "inline",
+  const inlineCandidates = useMemo(
+    () => actions.filter((action) => action.placement === "inline"),
+    [actions],
   );
   const usesOverflowOnly = isCompactTouch && mobileActionDisplay === "overflow";
   const {
@@ -338,13 +375,39 @@ export function MessageActionBar({
     setCollisionBoundary(findMessageActionTooltipCollisionBoundary(node));
   };
   const inlineCount = usesOverflowOnly ? 0 : fittedInlineCount;
-  const overflowedInline = inlineCandidates.slice(
-    isCompactViewport ? 0 : inlineCount,
+  const menuActions = useMemo(() => {
+    const overflowedInline = inlineCandidates.slice(
+      isCompactViewport ? 0 : inlineCount,
+    );
+    return actions.flatMap((action) => {
+      if (action.placement === "menu") return [action];
+      return action === inlineCandidates[0] ? overflowedInline : [];
+    });
+  }, [actions, inlineCandidates, inlineCount, isCompactViewport]);
+  const inlineActions = useMemo(
+    () =>
+      isCompactTouch ? (
+        <MobileInlineActions actions={inlineCandidates.slice(0, inlineCount)} />
+      ) : (
+        inlineCandidates
+          .slice(0, inlineCount)
+          .map((action) => (
+            <DesktopMessageAction
+              key={action.key}
+              action={action}
+              className={cn(HOVER_REVEAL_CLASS, mobileDirectActionClass)}
+              collisionBoundary={collisionBoundary}
+            />
+          ))
+      ),
+    [
+      collisionBoundary,
+      inlineCandidates,
+      inlineCount,
+      isCompactTouch,
+      mobileDirectActionClass,
+    ],
   );
-  const menuActions = actions.flatMap((action) => {
-    if (action.placement === "menu") return [action];
-    return action === inlineCandidates[0] ? overflowedInline : [];
-  });
 
   const rowPositionClass = cn(
     ACTION_ROW_POSITION_CLASS,
@@ -369,22 +432,7 @@ export function MessageActionBar({
         >
           {alignment === "end" ? metadata : null}
           <div ref={rowRef} className={ACTION_ROW_CLASS}>
-            {isCompactTouch ? (
-              <MobileInlineActions
-                actions={inlineCandidates.slice(0, inlineCount)}
-              />
-            ) : (
-              inlineCandidates
-                .slice(0, inlineCount)
-                .map((action) => (
-                  <DesktopMessageAction
-                    key={action.key}
-                    action={action}
-                    className={cn(HOVER_REVEAL_CLASS, mobileDirectActionClass)}
-                    collisionBoundary={collisionBoundary}
-                  />
-                ))
-            )}
+            {inlineActions}
             <DropdownMenu modal={false} onOpenChange={setIsMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <button
