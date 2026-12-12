@@ -1523,7 +1523,9 @@ describe("Docs vault operations", () => {
       [{ projectId: "project_1" }],
       [{ projectId: "project_1" }],
     ]);
-    expect(host.harness.sdk.callsTo("system.config")).toEqual([[]]);
+    expect(host.harness.sdk.callsTo("system.config")).toMatchObject([
+      [{ signal: { aborted: false } }],
+    ]);
     expect(host.harness.sdk.callsTo("files.read")).toMatchObject([
       [
         {

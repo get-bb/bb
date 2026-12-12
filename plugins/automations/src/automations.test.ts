@@ -1789,6 +1789,7 @@ describe("automation CLI --script-file", () => {
     registerAutomationCli({
       readScript: sdk.files.read,
       providers: sdk.providers,
+      system: sdk.system,
       bb: {
         sdk: sdk as never,
         cli: {
@@ -3072,6 +3073,7 @@ describe("automation CLI agent provider and model defaults", () => {
         throw new Error("Unexpected script read");
       },
       providers: sdk.providers,
+      system: sdk.system,
       bb: {
         sdk: sdk as never,
         cli: {

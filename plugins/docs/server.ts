@@ -3,6 +3,8 @@ import {
   legacy,
   files,
   type Files,
+  system,
+  type System,
   type HostFiles,
 } from "@get-bb/plugin-sdk/next";
 import {
@@ -354,14 +356,19 @@ function waitForDelay(ms: number, signal: AbortSignal): Promise<void> {
 
 export function createDocsPlugin(watchVault: WatchVault = watchNativeVault) {
   return definePlugin({
-    inject: { legacy, files },
+    inject: { legacy, files, system },
     apply(ctx) {
-      return register(ctx.legacy, ctx.files, watchVault);
+      return register(ctx.legacy, ctx.files, ctx.system, watchVault);
     },
   });
 }
 export default createDocsPlugin();
-async function register(bb: BbPluginApi, files: Files, watchVault: WatchVault) {
+async function register(
+  bb: BbPluginApi,
+  files: Files,
+  info: System,
+  watchVault: WatchVault,
+) {
   function fs(hostId: string | null | undefined) {
     return hostId == null ? files.defaultHost() : files.onHost(hostId);
   }
@@ -823,8 +830,7 @@ async function register(bb: BbPluginApi, files: Files, watchVault: WatchVault) {
     }
     if (source.kind === "workspace" && source.projectId) {
       const hostId =
-        source.experimental_hostId ??
-        (await bb.sdk.system.config()).primaryHostId;
+        source.experimental_hostId ?? (await info.config()).primaryHostId;
       if (!hostId) {
         throw new Error("This bb has no server machine yet");
       }

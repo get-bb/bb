@@ -23,7 +23,7 @@
   ],
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.298"
+    "bbPluginSdk": ">=0.6.299"
   },
   "bb": {
     "name": "Docs",
