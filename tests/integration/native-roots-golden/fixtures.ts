@@ -515,7 +515,7 @@ async function buildCodex(
   const codexPluginRoot = cache("codex-plugin");
   await writeCodexPlugin(codexPluginRoot, {
     name: "codex-plugin",
-    skills: ["skills", "extra-skill/SKILL.md"],
+    skills: ["./skills", "./extra-skill/SKILL.md"],
   });
   await writeText(
     path.join(codexPluginRoot, "SKILL.md"),
@@ -546,10 +546,7 @@ const CODEX_USER_NAMES = [
   "home-agents-skill",
   "linked-agents-skill",
   "system-codex-skill",
-  "codex-plugin:codex-plugin",
   "codex-plugin:codex-plugin-skill",
-  "codex-plugin:codex-plugin-extra",
-  "unlisted-plugin:unlisted-plugin-skill",
 ];
 const CODEX_PROJECT_NAMES = [
   "cwd-codex-skill",
@@ -561,6 +558,9 @@ const CODEX_ABSENT = [
   "ws-codex-skill",
   "above-root-agents-skill",
   "disabled-plugin:disabled-plugin-skill",
+  "codex-plugin:codex-plugin",
+  "codex-plugin:codex-plugin-extra",
+  "unlisted-plugin:unlisted-plugin-skill",
 ];
 
 function codexVariant(

@@ -11,7 +11,7 @@ import path from "node:path";
 import { experimental_nativeRootsResolveOutputSchema } from "@get-bb/plugin-sdk/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  readCodexEnabledPluginSettingsFromToml,
+  readCodexEnabledPluginIds,
   resolveCodexNativeRoots,
   type CodexResolvedSkillRoot,
 } from "./native-roots.js";
@@ -40,13 +40,34 @@ async function writeFileEnsuringDir(
   await writeFile(filePath, content, "utf8");
 }
 
+type ManifestLocation = ".codex-plugin" | ".claude-plugin" | "root";
+
+const AGENT_PLUGINS_SCHEMA =
+  "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+
 async function writePluginManifest(
   pluginRoot: string,
   manifest: unknown,
+  location: ManifestLocation = ".codex-plugin",
 ): Promise<void> {
   await writeFileEnsuringDir(
-    path.join(pluginRoot, ".codex-plugin", "plugin.json"),
+    location === "root"
+      ? path.join(pluginRoot, "plugin.json")
+      : path.join(pluginRoot, location, "plugin.json"),
     JSON.stringify(manifest, null, 2),
+  );
+}
+
+async function writeCodexConfig(lines: readonly string[]): Promise<void> {
+  await writeFileEnsuringDir(
+    path.join(codexHome, "config.toml"),
+    [...lines, ""].join("\n"),
+  );
+}
+
+async function configurePlugins(pluginIds: readonly string[]): Promise<void> {
+  await writeCodexConfig(
+    pluginIds.flatMap((id) => [`[plugins."${id}"]`, "enabled = true"]),
   );
 }
 
@@ -90,25 +111,26 @@ describe("resolveCodexNativeRoots", () => {
     );
   });
 
-  it("lists an enabled plugin's default and manifest skill roots with its name prefix", async () => {
-    await writeFileEnsuringDir(
-      path.join(codexHome, "config.toml"),
-      ['[plugins."disabled-plugin@test-market"]', "enabled = false", ""].join(
-        "\n",
-      ),
-    );
+  it("lists an enabled plugin's manifest directory entries with its name prefix, but no file, missing or outside entry", async () => {
+    await writeCodexConfig([
+      '[plugins."local-plugin@test-market"]',
+      "enabled = true",
+      '[plugins."disabled-plugin@test-market"]',
+      "enabled = false",
+      '[plugins."not-a-plugin@test-market"]',
+    ]);
 
     const pluginRoot = cachedPluginRoot("test-market", "local-plugin", "1.0.0");
     await writePluginManifest(pluginRoot, {
       name: "local-plugin",
       skills: [
-        "skills",
-        "linked-skill/SKILL.md",
-        "linked-skills",
-        "single",
-        "missing",
-        "notes.md",
-        "../outside",
+        "./skills",
+        "./linked-skill/SKILL.md",
+        "./linked-skills",
+        "./single",
+        "./missing",
+        "./notes.md",
+        "./../outside",
       ],
     });
     await writeFileEnsuringDir(
@@ -190,23 +212,10 @@ describe("resolveCodexNativeRoots", () => {
     expect(skills).toEqual([
       ...homeRoots(codexHome),
       {
-        path: path.join(pluginRoot, "SKILL.md"),
-        origin: "user",
-        namePrefix,
-        shape: "skill-file",
-        fallbackName: "local-plugin",
-      },
-      {
         path: path.join(pluginRoot, "skills"),
         origin: "user",
         namePrefix,
         shape: "skills",
-      },
-      {
-        path: path.join(pluginRoot, "linked-skill", "SKILL.md"),
-        origin: "user",
-        namePrefix,
-        shape: "skill-file",
       },
       {
         path: path.join(pluginRoot, "linked-skills"),
@@ -224,6 +233,7 @@ describe("resolveCodexNativeRoots", () => {
   });
 
   it("names a plugin after its cache directory when the manifest has no name", async () => {
+    await configurePlugins(["dir-named@market"]);
     const pluginRoot = cachedPluginRoot("market", "dir-named", "2.0.0");
     await writePluginManifest(pluginRoot, {});
     await mkdir(path.join(pluginRoot, "skills"), { recursive: true });
@@ -240,6 +250,7 @@ describe("resolveCodexNativeRoots", () => {
   });
 
   it("reads the most recently modified cached install that has a manifest", async () => {
+    await configurePlugins(["versioned@market"]);
     const olderRoot = cachedPluginRoot("market", "versioned", "1.0.0");
     const newerRoot = cachedPluginRoot("market", "versioned", "1.1.0");
     const newestWithoutManifest = cachedPluginRoot(
@@ -266,6 +277,11 @@ describe("resolveCodexNativeRoots", () => {
   });
 
   it("orders plugins by marketplace then plugin name and skips marketplace files", async () => {
+    await configurePlugins([
+      "alpha@zeta-market",
+      "zulu@alpha-market",
+      "beta@alpha-market",
+    ]);
     for (const [marketplace, plugin] of [
       ["zeta-market", "alpha"],
       ["alpha-market", "zulu"],
@@ -289,6 +305,7 @@ describe("resolveCodexNativeRoots", () => {
   });
 
   it("skips a plugin whose manifest is not JSON or names a non-string", async () => {
+    await configurePlugins(["broken@market", "wrong-type@market"]);
     const brokenRoot = cachedPluginRoot("market", "broken", "1.0.0");
     await writeFileEnsuringDir(
       path.join(brokenRoot, ".codex-plugin", "plugin.json"),
@@ -301,50 +318,271 @@ describe("resolveCodexNativeRoots", () => {
 
     expect(await resolveSkills()).toEqual(homeRoots(codexHome));
   });
-});
 
-describe("readCodexEnabledPluginSettingsFromToml", () => {
-  it("reads bare and quoted plugin tables with comments and escapes", () => {
-    const enabled = readCodexEnabledPluginSettingsFromToml(
-      [
-        "[plugins]",
-        "enabled = false # a [plugins] table key, not a plugin",
-        "",
-        "[plugins.bare@market]  # trailing comment",
-        "enabled = false",
-        "",
-        '  [plugins."quoted plugin@market"]',
-        "  enabled = true   # re-enabled",
-        "",
-        '[plugins."esc\\"aped\\\\@market"]',
-        "enabled=false",
-        "",
-        '[plugins."tab\\tname@market"]',
-        "enabled = false",
-      ].join("\n"),
-    );
-    expect([...enabled.entries()]).toEqual([
-      ["bare@market", false],
-      ["quoted plugin@market", true],
-      ['esc"aped\\@market', false],
-      ["tab\tname@market", false],
+  it("lists only plugins that config.toml names, unless they are disabled", async () => {
+    await writeCodexConfig([
+      '[plugins."on@market"]',
+      "enabled = true",
+      '[plugins."listed-without-flag@market"]',
+      '[plugins."off@market"]',
+      "enabled = false",
+    ]);
+    for (const [plugin, version] of [
+      ["on", "1.0.0"],
+      ["listed-without-flag", "1.0.0"],
+      ["off", "1.0.0"],
+      ["unconfigured", "1.0.0"],
+      ["plugin-backup-Ab12Cd", "on"],
+      ["plugin-install-Ef34Gh", "on"],
+    ] as const) {
+      const root = cachedPluginRoot("market", plugin, version);
+      await writePluginManifest(root, { name: plugin }, ".claude-plugin");
+      await mkdir(path.join(root, "skills"), { recursive: true });
+    }
+
+    const skills = await resolveSkills();
+    expect(skills.slice(2).map((root) => root.namePrefix)).toEqual([
+      "listed-without-flag:",
+      "on:",
     ]);
   });
 
-  it("ends a plugin table at the next table header and keeps the last value", () => {
-    const enabled = readCodexEnabledPluginSettingsFromToml(
+  it("chooses a plugin's manifest the way Codex does", async () => {
+    const cases: [
+      directory: string,
+      manifests: [ManifestLocation, Record<string, unknown>][],
+    ][] = [
+      ["claude-only", [[".claude-plugin", { name: "claude-only" }]]],
       [
-        "[plugins.first@market]",
-        "enabled = false",
+        "agent-root",
+        [
+          [
+            "root",
+            {
+              $schema: AGENT_PLUGINS_SCHEMA,
+              name: "agent-root",
+              skills: "./ignored/",
+            },
+          ],
+        ],
+      ],
+      ["bare-root", [["root", { name: "bare-root" }]]],
+      [
+        "other-schema",
+        [
+          [
+            "root",
+            {
+              $schema:
+                "https://agent-plugins.org/schemas/2.0.0/plugin.schema.json",
+              name: "other-schema",
+            },
+          ],
+        ],
+      ],
+      [
+        "codex-over-claude",
+        [
+          [".codex-plugin", { name: "from-codex", skills: "./codex-skills/" }],
+          [".claude-plugin", { name: "from-claude", skills: "./claude/" }],
+        ],
+      ],
+      [
+        "root-over-codex",
+        [
+          [".codex-plugin", { name: "from-codex" }],
+          ["root", { $schema: AGENT_PLUGINS_SCHEMA, name: "from-root" }],
+        ],
+      ],
+      [
+        "root-over-claude",
+        [
+          [".claude-plugin", { name: "from-claude" }],
+          ["root", { $schema: AGENT_PLUGINS_SCHEMA, name: "from-root-2" }],
+        ],
+      ],
+    ];
+    await configurePlugins(cases.map(([directory]) => `${directory}@market`));
+    for (const [directory, manifests] of cases) {
+      const root = cachedPluginRoot("market", directory, "1.0.0");
+      for (const [location, manifest] of manifests) {
+        await writePluginManifest(root, manifest, location);
+      }
+      for (const folder of ["skills", "codex-skills", "claude", "ignored"]) {
+        await mkdir(path.join(root, folder), { recursive: true });
+      }
+    }
+
+    const skills = await resolveSkills();
+    expect(
+      skills
+        .slice(2)
+        .map((root) => [
+          root.namePrefix,
+          path.relative(path.join(codexHome, "plugins", "cache"), root.path),
+        ]),
+    ).toEqual([
+      ["agent-root:", path.join("market", "agent-root", "1.0.0", "skills")],
+      ["claude-only:", path.join("market", "claude-only", "1.0.0", "skills")],
+      [
+        "from-codex:",
+        path.join("market", "codex-over-claude", "1.0.0", "codex-skills"),
+      ],
+      [
+        "from-root-2:",
+        path.join("market", "root-over-claude", "1.0.0", "skills"),
+      ],
+      ["from-root:", path.join("market", "root-over-codex", "1.0.0", "skills")],
+    ]);
+  });
+
+  it("reads a manifest's skills entries instead of skills/, as Codex does", async () => {
+    await configurePlugins(["listed@market", "listed-default@market"]);
+    const listedRoot = cachedPluginRoot("market", "listed", "1.0.0");
+    await writePluginManifest(
+      listedRoot,
+      { name: "listed", skills: ["./extra/one"] },
+      ".claude-plugin",
+    );
+    await writeFileEnsuringDir(
+      path.join(listedRoot, "extra", "one", "SKILL.md"),
+      "---\ndescription: Listed\n---\n",
+    );
+    await writeFileEnsuringDir(
+      path.join(listedRoot, "skills", "unlisted", "SKILL.md"),
+      "---\ndescription: Not in the manifest\n---\n",
+    );
+    const defaultRoot = cachedPluginRoot("market", "listed-default", "1.0.0");
+    await writePluginManifest(
+      defaultRoot,
+      { name: "listed-default", skills: "./skills/" },
+      ".claude-plugin",
+    );
+    await mkdir(path.join(defaultRoot, "skills"), { recursive: true });
+
+    const skills = await resolveSkills();
+    expect(skills.slice(2)).toEqual([
+      {
+        path: path.join(listedRoot, "extra", "one"),
+        origin: "user",
+        namePrefix: "listed:",
+        shape: "skill",
+      },
+      {
+        path: path.join(defaultRoot, "skills"),
+        origin: "user",
+        namePrefix: "listed-default:",
+        shape: "skills",
+      },
+    ]);
+  });
+  it("reads only ./ entries without .., falling back to skills/ when none is valid, as Codex does", async () => {
+    const cases = [
+      ["dot", ["."]],
+      ["dot-and-child", [".", "./child"]],
+      ["dot-dot", ["./."]],
+      ["dot-slash", ["./"]],
+      ["empty", []],
+      ["file", ["./SKILL.md"]],
+      ["parent", ["./skills/../child"]],
+      ["unprefixed", ["child"]],
+    ] as const;
+    await configurePlugins(cases.map(([name]) => `${name}@market`));
+    const pluginRoots = new Map<string, string>();
+    for (const [name, skills] of cases) {
+      const pluginRoot = cachedPluginRoot("market", name, "1.0.0");
+      pluginRoots.set(name, pluginRoot);
+      await writePluginManifest(pluginRoot, { name, skills });
+      for (const skill of [
+        "SKILL.md",
+        "child/SKILL.md",
+        "skills/one/SKILL.md",
+      ]) {
+        await writeFileEnsuringDir(
+          path.join(pluginRoot, skill),
+          "---\ndescription: Plugin skill\n---\n",
+        );
+      }
+    }
+    const root = (
+      name: string,
+      relative: string,
+      shape: "skill" | "skills",
+    ): CodexResolvedSkillRoot => ({
+      path: path.join(pluginRoots.get(name) ?? "", relative),
+      origin: "user",
+      namePrefix: `${name}:`,
+      shape,
+    });
+
+    const skills = await resolveSkills();
+    expect(skills.slice(2)).toEqual([
+      root("dot", "skills", "skills"),
+      root("dot-and-child", "child", "skill"),
+      root("dot-dot", "", "skill"),
+      root("dot-slash", "skills", "skills"),
+      root("empty", "skills", "skills"),
+      root("parent", "skills", "skills"),
+      root("unprefixed", "skills", "skills"),
+    ]);
+  });
+});
+
+describe("readCodexEnabledPluginIds", () => {
+  it("reads quoted, literal and bare plugin table keys", () => {
+    const enabled = readCodexEnabledPluginIds(
+      [
+        "[plugins.bare-market]",
         "enabled = true",
-        "[other]",
-        "enabled = false",
-        "[plugins.second@market]",
+        "",
+        '[plugins."quoted plugin@market"]',
+        "enabled = true   # a comment",
+        "",
+        "[plugins.'literal@market']",
+        "enabled = true",
+        "",
+        '[plugins."esc\\"aped@market"]',
+        "enabled = true",
+      ].join("\n"),
+    );
+    expect([...enabled]).toEqual([
+      "bare-market",
+      "quoted plugin@market",
+      "literal@market",
+      'esc"aped@market',
+    ]);
+  });
+
+  it("reads a plugin given as an inline table under [plugins]", () => {
+    const enabled = readCodexEnabledPluginIds(
+      [
+        "[plugins]",
+        '"demo@market" = { enabled = true }',
+        '"off@market" = { enabled = false }',
+      ].join("\n"),
+    );
+    expect([...enabled]).toEqual(["demo@market"]);
+  });
+
+  it("counts a plugin table without an enabled key as enabled and enabled = false as disabled", () => {
+    const enabled = readCodexEnabledPluginIds(
+      [
+        '[plugins."no-flag@market"]',
         "other_key = 1",
-        "enabled = maybe",
+        '[plugins."off@market"]',
+        "enabled = false",
+        "[other]",
+        "enabled = true",
       ].join("\r\n"),
     );
-    expect([...enabled.entries()]).toEqual([["first@market", true]]);
+    expect([...enabled]).toEqual(["no-flag@market"]);
+  });
+
+  it("enables no plugin when config.toml does not parse, as Codex falls back to defaults", () => {
+    const enabled = readCodexEnabledPluginIds(
+      ['[plugins."demo@market"]', "enabled = maybe"].join("\n"),
+    );
+    expect([...enabled]).toEqual([]);
   });
 });
 
@@ -363,6 +601,9 @@ describe("resolveCodexNativeRoots contract filtering", () => {
       ["long", { name: "a".repeat(70) }],
       [".hidden", {}],
     ];
+    await configurePlugins(
+      plugins.map(([directory]) => `${directory}@test-market`),
+    );
     for (const [directory, manifest] of plugins) {
       const root = cachedPluginRoot("test-market", directory, "1.0.0");
       await writePluginManifest(root, manifest);

@@ -4,20 +4,6 @@
   "workspace": {
     "commands": [
       {
-        "name": "codex-plugin:codex-plugin",
-        "source": "skill",
-        "origin": "user",
-        "description": "Codex plugin root skill",
-        "argumentHint": null
-      },
-      {
-        "name": "codex-plugin:codex-plugin-extra",
-        "source": "skill",
-        "origin": "user",
-        "description": "Codex plugin single-file skill",
-        "argumentHint": null
-      },
-      {
         "name": "codex-plugin:codex-plugin-skill",
         "source": "skill",
         "origin": "user",
@@ -81,13 +67,6 @@
         "argumentHint": null
       },
       {
-        "name": "unlisted-plugin:unlisted-plugin-skill",
-        "source": "skill",
-        "origin": "user",
-        "description": "unlisted-plugin-skill skill",
-        "argumentHint": null
-      },
-      {
         "name": "ws-agents-skill",
         "source": "skill",
         "origin": "project",
@@ -96,20 +75,6 @@
       }
     ],
     "skills": [
-      {
-        "name": "codex-plugin:codex-plugin",
-        "description": "Codex plugin root skill",
-        "filePath": "<root>/codex-home/plugins/cache/golden-market/codex-plugin/1.0.0/SKILL.md",
-        "rootKind": "plugin",
-        "linked": false
-      },
-      {
-        "name": "codex-plugin:codex-plugin-extra",
-        "description": "Codex plugin single-file skill",
-        "filePath": "<root>/codex-home/plugins/cache/golden-market/codex-plugin/1.0.0/extra-skill/SKILL.md",
-        "rootKind": "plugin",
-        "linked": false
-      },
       {
         "name": "codex-plugin:codex-plugin-skill",
         "description": "codex-plugin-skill skill",
@@ -174,13 +139,6 @@
         "linked": false
       },
       {
-        "name": "unlisted-plugin:unlisted-plugin-skill",
-        "description": "unlisted-plugin-skill skill",
-        "filePath": "<root>/codex-home/plugins/cache/golden-market/unlisted-plugin/1.0.0/skills/unlisted-plugin-skill/SKILL.md",
-        "rootKind": "plugin",
-        "linked": false
-      },
-      {
         "name": "ws-agents-skill",
         "description": "ws-agents-skill skill",
         "filePath": "<root>/ws/.agents/skills/ws-agents-skill/SKILL.md",
@@ -191,20 +149,6 @@
   },
   "userOnly": {
     "commands": [
-      {
-        "name": "codex-plugin:codex-plugin",
-        "source": "skill",
-        "origin": "user",
-        "description": "Codex plugin root skill",
-        "argumentHint": null
-      },
-      {
-        "name": "codex-plugin:codex-plugin-extra",
-        "source": "skill",
-        "origin": "user",
-        "description": "Codex plugin single-file skill",
-        "argumentHint": null
-      },
       {
         "name": "codex-plugin:codex-plugin-skill",
         "source": "skill",
@@ -246,30 +190,9 @@
         "origin": "user",
         "description": "system-codex-skill skill",
         "argumentHint": null
-      },
-      {
-        "name": "unlisted-plugin:unlisted-plugin-skill",
-        "source": "skill",
-        "origin": "user",
-        "description": "unlisted-plugin-skill skill",
-        "argumentHint": null
       }
     ],
     "skills": [
-      {
-        "name": "codex-plugin:codex-plugin",
-        "description": "Codex plugin root skill",
-        "filePath": "<root>/codex-home/plugins/cache/golden-market/codex-plugin/1.0.0/SKILL.md",
-        "rootKind": "plugin",
-        "linked": false
-      },
-      {
-        "name": "codex-plugin:codex-plugin-extra",
-        "description": "Codex plugin single-file skill",
-        "filePath": "<root>/codex-home/plugins/cache/golden-market/codex-plugin/1.0.0/extra-skill/SKILL.md",
-        "rootKind": "plugin",
-        "linked": false
-      },
       {
         "name": "codex-plugin:codex-plugin-skill",
         "description": "codex-plugin-skill skill",
@@ -310,13 +233,6 @@
         "description": "system-codex-skill skill",
         "filePath": "<root>/codex-home/skills/.system/system-codex-skill/SKILL.md",
         "rootKind": "provider-user",
-        "linked": false
-      },
-      {
-        "name": "unlisted-plugin:unlisted-plugin-skill",
-        "description": "unlisted-plugin-skill skill",
-        "filePath": "<root>/codex-home/plugins/cache/golden-market/unlisted-plugin/1.0.0/skills/unlisted-plugin-skill/SKILL.md",
-        "rootKind": "plugin",
         "linked": false
       }
     ]
