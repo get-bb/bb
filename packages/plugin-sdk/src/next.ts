@@ -149,6 +149,7 @@ export {
   type ServiceInstance,
   type ServiceCall,
   type ServiceClient,
+  type StreamKey,
 } from "./service.js";
 export {
   defineClientService,
@@ -303,9 +304,14 @@ interface ServerContext {
     start: (read: ObservedRead<S, K>) => void | (() => void),
   ): void;
   /** Refresh subscribed clients after the authoritative state changes, including CLI writes. */
-  invalidate<S extends ServiceDefinition>(
+  invalidate<S extends ServiceDefinition, K extends StreamKey<S>>(
     service: S,
-    method: StreamKey<S>,
+    method: K,
+    input?: S["methods"][K] extends {
+      input: infer Schema extends import("@get-bb/plugin-sdk").StandardSchemaV1;
+    }
+      ? import("@get-bb/plugin-sdk").StandardSchemaV1InferInput<Schema>
+      : never,
   ): void;
   provide<S extends ServiceDefinition>(
     service: S,
@@ -334,6 +340,7 @@ export type ObservedRead<
       }
     : never);
 interface Binding {
+  readTags?: typeof import("./internal/read-tags.js").readTags;
   watch?: import("./internal/stream-owner.js").Watch;
   products?: Products | undefined;
   signal: AbortSignal;
@@ -421,11 +428,19 @@ export function definePlugin<
             start as unknown as Parameters<NonNullable<Binding["watch"]>>[2],
           );
         },
-        invalidate(service, method) {
+        invalidate(service, method, input) {
           const member = owned(service, method);
-          bb.rpc.experimental_invalidate([
-            streamTag(service.key, method, member),
-          ]);
+          if (input !== undefined && !binding.readTags)
+            throw new Error("Requires bb Plugin SDK >=0.6.308");
+          bb.rpc.experimental_invalidate(
+            input === undefined
+              ? [streamTag(service.key, method, member)]
+              : binding.readTags!(
+                  wireName(service.key, method, member),
+                  member,
+                  input,
+                ),
+          );
         },
         provide(key: ServiceKey | ServiceDefinition, methods: object) {
           signal.throwIfAborted();

@@ -279,7 +279,7 @@ describe("Git plugin server", () => {
     expect(state.threadReads).toBe(1);
 
     fake.harness.experimental_watchRpc("status", { key: "env-1" });
-    expect(subscriptions.size).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(subscriptions.size).toBeGreaterThan(0));
     await fake.harness.lifecycle.dispose();
     expect(subscriptions.size).toBe(0);
   });

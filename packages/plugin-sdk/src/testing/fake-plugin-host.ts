@@ -1,3 +1,4 @@
+import { readTags } from "../internal/read-tags.js";
 import { createWatch } from "../internal/stream-owner.js";
 import type { definePlugin } from "../next.js";
 import { testApply, testProducts } from "../injection.js";
@@ -1817,6 +1818,7 @@ function createFakePluginHostInternal(
       }
       await entry.apply(bb, {
         products,
+        readTags,
         watch: createWatch(bb.rpc, controller.signal),
         signal: controller.signal,
         get: (key) => provided.get(key) ?? services[key],

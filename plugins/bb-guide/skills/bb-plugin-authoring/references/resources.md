@@ -150,3 +150,9 @@ Use the worker signal for a shorter lifetime. Stop early with the returned funct
 After ctx.provide(service, methods), register ctx.whileObserved(service, method, ({ input, signal }) => cleanup). The first watcher starts the producer and the last one aborts its signal. For a keyed stream, use { key, signal } instead. Registration does not start work.
 
 Use synchronous setup with an optional cleanup function. Pass signal to async work and resource listeners. Input is validated and transformed with the declared schema. A keyed stream accepts a keys array and returns a record; each watched key is checked as a single-key read.
+
+## Input-scoped stream invalidation (SDK 0.6.308)
+
+ctx.invalidate(service, method, input) refreshes a single wire input, or intersecting keys for a keyed stream. Omit input to refresh the whole method. Use stream({ keyed: true, input, output }) for keys-array reads returning a record.
+
+Repeated keys share a watch; different filters remain distinct. Pass the original JSON input, not transformed values. tagsForKey bridges existing RPC cache tags during migration. Prefer scoped refresh over flushing unrelated reads.
