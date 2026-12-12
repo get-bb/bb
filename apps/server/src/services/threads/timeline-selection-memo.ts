@@ -1,6 +1,6 @@
 import { THREAD_TIMELINE_EXCLUDED_EVENT_TYPES } from "@bb/thread-view";
 import type { ThreadEventItemType, ThreadEventType } from "@bb/domain";
-import type { TimelineRow } from "@bb/server-contract";
+import type { ThreadHeadStateResponse, TimelineRow } from "@bb/server-contract";
 import {
   advanceTimelineWindowBudgetFloorSequence,
   findTimelineWindowBudgetFloorSequence,
@@ -128,6 +128,7 @@ interface TimelineSelectionMemoEntry {
   epochSequenceStart: number;
   familyKey: string;
   generation: number;
+  headState: { key: string; value: ThreadHeadStateResponse } | null;
   keptPageableRowBytes: number;
   keptPageableRows: Map<string, KeptPageableRows>;
   maxSeq: number;
@@ -389,6 +390,7 @@ function adoptSiblingSelection(
   storeMemoEntry(memo, selectionMemoKey(args), {
     ...sibling,
     active: args.active,
+    headState: null,
     budgetFloorSequence: budgetFloor.sequence,
     hints,
     keptPageableRowBytes: 0,
@@ -776,8 +778,18 @@ function acceptsAppendedRow(
   );
 }
 
+const HEAD_NEUTRAL_DELTAS: ReadonlySet<ThreadEventType> = new Set([
+  "item/agentMessage/delta",
+  "item/reasoning/summaryTextDelta",
+  "item/reasoning/textDelta",
+  "item/commandExecution/outputDelta",
+  "item/fileChange/outputDelta",
+  "item/plan/delta",
+]);
+
 interface AppendedSelectionRows {
   extension: SelectionExtension;
+  onlyHeadNeutralDeltas: boolean;
   groupingContextChanged: boolean;
   rows: StoredEventRow[];
 }
@@ -832,6 +844,9 @@ function listAppendableRows(
   }
   return {
     extension: scope.extension,
+    onlyHeadNeutralDeltas:
+      appendedRows.length > 0 &&
+      appendedRows.every((row) => HEAD_NEUTRAL_DELTAS.has(row.type)),
     groupingContextChanged: appendedRows.some(
       (row) =>
         parentToolCallIdOf(row) !== null ||
@@ -1095,12 +1110,27 @@ export function lookupLatestTimelineSelection(
     delegatingItemIds: appended.extension.delegatingItemIds,
     missingParentToolCallIds: appended.extension.missingParentToolCallIds,
     dataChars: entry.dataChars + dataCharsOfRows(appended.rows),
+    headState:
+      appended.onlyHeadNeutralDeltas && args.active ? entry.headState : null,
     decoded: null,
     hints,
     maxSeq: args.maxSeq,
     selection,
   });
   return { ...miss, budgetFloor, decodedPrefix: entry.decoded, selection };
+}
+
+export function keepLatestTimelineHeadState(
+  db: DbConnection,
+  args: LatestTimelineSelectionMemoArgs | null,
+  key: string,
+  read: () => ThreadHeadStateResponse,
+): ThreadHeadStateResponse {
+  if (!args?.active) return read();
+  const entry = selectionMemos.get(db)?.entries.get(selectionMemoKey(args));
+  if (entry === undefined || entry.maxSeq !== args.maxSeq) return read();
+  if (entry.headState?.key !== key) entry.headState = { key, value: read() };
+  return entry.headState.value;
 }
 
 export function rememberDecodedLatestTimelineSelection(
@@ -1192,6 +1222,7 @@ export function rememberLatestTimelineSelection(
     epochSequenceStart: args.epochSequenceStart,
     familyKey: selectionMemoFamilyKey(args),
     generation: lookup.generation,
+    headState: null,
     keptPageableRowBytes: kept?.keptPageableRowBytes ?? 0,
     keptPageableRows: kept?.keptPageableRows ?? new Map(),
     maxSeq: args.maxSeq,
