@@ -1,9 +1,4 @@
-import {
-  definePlugin,
-  legacy,
-  providers,
-  type Providers,
-} from "@get-bb/plugin-sdk/next";
+import { defineComponent, type Providers } from "@get-bb/plugin-sdk/next";
 import {
   retryAvailabilityContract,
   retryAvailabilityMethod,
@@ -113,8 +108,8 @@ export function helloResponse(): Response {
 export function createAccountPoolPlugin(
   options: AccountPoolPluginOptions = {},
 ) {
-  return definePlugin({
-    inject: { providers, legacy },
+  return defineComponent({
+    inject: ["providers", "legacy"],
     apply: (ctx) => accountPoolPlugin(ctx.legacy, ctx.providers),
   });
   async function accountPoolPlugin(

@@ -148,7 +148,7 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   const registry = sdk.skills.registry;
   const providerRoster = useProviderRoster();
   const queryClient = useQueryClient();
-  const { navigation, composer } = useSkillsContext();
+  const { navigate: navigation, composer } = useSkillsContext();
   const routeSkillId = page.kind === "skill" ? page.id : undefined;
   const routeRegistrySkillId = page.kind === "registry" ? page.id : undefined;
   const [libraryQuery, setLibraryQuery] = useState("");

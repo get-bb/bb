@@ -1,13 +1,7 @@
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import { defineRpcContract } from "../../rpc-contract.js";
-import {
-  defineHostPlugin,
-  definePlugin,
-  testFactory,
-  paths,
-  legacy,
-} from "../../next.js";
+import { defineComponent, testFactory, paths, legacy } from "../../next.js";
 import { experimental_createHostEntryHarness as worker } from "../host.js";
 import { createFakePluginHost } from "../index.js";
 
@@ -18,7 +12,8 @@ const signals = { progress: { payload: z.number() } };
 
 it("owns effects and paths per generation but uses each live call's lease and cancellation", async () => {
   const trace: string[] = [];
-  const entry = defineHostPlugin({
+  const entry = defineComponent({
+    runtime: "host",
     contract,
     inject: { paths, raw: legacy },
     signals,
@@ -88,7 +83,8 @@ it("owns effects and paths per generation but uses each live call's lease and ca
 });
 
 it("has no implicit paths or legacy on the worker or the invocation", async () => {
-  const entry = defineHostPlugin({
+  const entry = defineComponent({
+    runtime: "host",
     contract,
     apply(ctx) {
       expectTypeOf(ctx).not.toHaveProperty("paths");
@@ -110,7 +106,8 @@ it("has no implicit paths or legacy on the worker or the invocation", async () =
 it("rolls back failed activation once and never serves partially mounted handlers", async () => {
   const cleanup = vi.fn();
   const harness = worker(
-    defineHostPlugin({
+    defineComponent({
+      runtime: "host",
       contract,
       apply(ctx) {
         ctx.effect(() => cleanup);
@@ -147,7 +144,7 @@ it("uses the legacy host bridge, forwards validated signals and cancels only the
     options: { hostId: string; signal?: AbortSignal; timeoutMs?: number },
   ) => Promise<number>;
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
         const client = ctx.remote.host(contract, signals);
         expectTypeOf(client.run).returns.toEqualTypeOf<Promise<number>>();

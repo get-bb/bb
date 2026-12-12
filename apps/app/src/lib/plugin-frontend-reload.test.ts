@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {
-  defineAppPlugin,
+  defineComponent,
   defineService,
   legacy as legacyBuilder,
   slots,
@@ -341,8 +341,9 @@ describe("Context child slots", () => {
       getSnapshot(): string;
       subscribe(listener: () => void): () => void;
     }>("owner:status");
-    const page = defineAppPlugin({
-      inject: { slots },
+    const page = defineComponent({
+      runtime: "app",
+      inject: ["slots"],
       apply(ctx) {
         ctx.slots.register(homepageSection, {
           id: "status",
@@ -359,7 +360,8 @@ describe("Context child slots", () => {
       return {
         default: url.includes("/reader/")
           ? page
-          : defineAppPlugin({
+          : defineComponent({
+              runtime: "app",
               apply(ctx) {
                 ctx.provide(model, {
                   getSnapshot: () => version,
@@ -398,7 +400,8 @@ describe("Context child slots", () => {
       if (url.includes("/legacy/")) return pluginModule("old");
       if (url.includes("/owner/"))
         return {
-          default: defineAppPlugin({
+          default: defineComponent({
+            runtime: "app",
             inject: { legacy: legacyBuilder, slots },
             apply(ctx) {
               const Actions = ctx.slots.declare(actions);
@@ -417,8 +420,9 @@ describe("Context child slots", () => {
         };
       const version = url.split("?h=")[1];
       return {
-        default: defineAppPlugin({
-          inject: { slots },
+        default: defineComponent({
+          runtime: "app",
+          inject: ["slots"],
           apply(ctx) {
             ctx.effect("first", ({ pluginId, signal }) => {
               trace.push(pluginId + version);
@@ -496,7 +500,8 @@ describe("Context child slots", () => {
     deps.importModule.mockImplementation(async (url) => {
       const id = url.split("/plugins/")[1].split("/")[0];
       return {
-        default: defineAppPlugin({
+        default: defineComponent({
+          runtime: "app",
           inject: { legacy: legacyBuilder, slots },
           apply(ctx) {
             if (id === "owner") {

@@ -291,12 +291,12 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
     write(
       "packages/sdk/next.d.ts",
       `
-    export function definePlugin(options:{inject?:Record<string,"@bb/jobs"|"@bb/legacy"|"@bb/threads">}):void;
+    export type ServerInjection="@bb/jobs"|"@bb/legacy"|"@bb/threads";
     import type {Jobs} from "@get-bb/plugin-sdk";
     export type Context<I> = { signal:AbortSignal } & {[K in keyof I]: I[K] extends "@bb/jobs" ? Jobs : I[K] extends "@bb/threads" ? {byId(id:string):{events:{follow():void}};get():{ignore():void}} : {hidden():void}};
-    export function defineAppPlugin(options:{inject?:Record<string,"@bb/threads"|"@bb/legacy"|"@bb/hosts"|"@bb/projects">}):void;
+    export type AppInjection="@bb/threads"|"@bb/legacy"|"@bb/hosts"|"@bb/projects";
     interface Resource<T> { observe():T }
-    export type AppContext<R,I> = {[K in keyof I]: I[K] extends "@bb/threads" ? {byId(id:string):{observe():void}} : I[K] extends "@bb/hosts"|"@bb/projects" ? {byId(id:string):Resource<I[K]>} : {hidden():void}};
+    export type AppContext<I> = {[K in keyof I]: I[K] extends "@bb/threads" ? {byId(id:string):{observe():void}} : I[K] extends "@bb/hosts"|"@bb/projects" ? {byId(id:string):Resource<I[K]>} : {hidden():void}};
     export type HostContext<I> = {};
     export type HostCall = {};
     export const slots: "@bb/slots", paths: "@bb/paths";
@@ -329,7 +329,7 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
       export function run(ctx:Context<{alias:"@bb/jobs",work:"@bb/threads"}>){
         ctx.alias.start();const jobs=ctx.alias;jobs.start();ctx.work.byId("t").events.follow()
       }
-      export function read(ctx:AppContext<{}, {work:"@bb/threads", machines:"@bb/hosts"}>){
+      export function read(ctx:AppContext<{work:"@bb/threads", machines:"@bb/hosts"}>){
         ctx.work.byId("t").observe()
         const machine=ctx.machines.byId("h"); machine.observe()
       }`,

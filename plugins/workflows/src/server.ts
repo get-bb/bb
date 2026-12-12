@@ -1,4 +1,4 @@
-import { definePlugin, legacy, providers } from "@get-bb/plugin-sdk/next";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
 import type { PluginAgentToolResult } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
@@ -78,8 +78,8 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-export default definePlugin({
-  inject: { providers, legacy },
+export default defineComponent({
+  inject: ["providers", "legacy"],
   apply: ({ legacy: bb, providers }) => plugin(bb, providers),
 });
 async function plugin(

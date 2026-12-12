@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { testFactory, definePlugin } from "../../next.js";
+import { testFactory, defineComponent } from "../../next.js";
 import {
   machineEnvironment,
   type MachineEnvironment,
@@ -12,7 +12,7 @@ it("retains masked values on replacement and preserves server validation failure
   const { sdk } = harness;
   let env: MachineEnvironment | undefined;
   await testFactory(
-    definePlugin({
+    defineComponent({
       inject: { env: machineEnvironment },
       apply(ctx) {
         env = ctx.env;

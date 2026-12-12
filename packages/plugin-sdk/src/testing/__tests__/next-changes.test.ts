@@ -1,13 +1,5 @@
 import { it, expect, vi } from "vitest";
-import {
-  definePlugin,
-  testFactory,
-  system,
-  threads,
-  hosts,
-  projects,
-  environments,
-} from "../../next.js";
+import { defineComponent, testFactory } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 it("scopes resource filters and suppresses late changes after manual, signal and owner cleanup", async () => {
   const release = vi.fn(),
@@ -32,8 +24,8 @@ it("scopes resource filters and suppresses late changes after manual, signal and
     },
   });
   await testFactory(
-    definePlugin({
-      inject: { system, threads, hosts, projects, environments },
+    defineComponent({
+      inject: ["system", "threads", "hosts", "projects", "environments"],
       apply(ctx) {
         expect(ctx).not.toHaveProperty("invalidate");
         expect(ctx).not.toHaveProperty("whileObserved");
@@ -47,21 +39,21 @@ it("scopes resource filters and suppresses late changes after manual, signal and
           expect(product).not.toHaveProperty("onChange");
           expect(product).not.toHaveProperty("onConfigChange");
         }
-        const off = ctx.on("thread.changed", listener, { threadId: "t" });
-        ctx.on("environment.changed", listener, { environmentId: "e" });
-        ctx.on("project.changed", listener, { projectId: "p" });
-        ctx.on("system.changed", listener);
-        ctx.on("system.configChanged", listener);
-        ctx.on("host.changed", listener, {
+        const off = ctx.on("thread/changed", listener, { threadId: "t" });
+        ctx.on("environment/changed", listener, { environmentId: "e" });
+        ctx.on("project/changed", listener, { projectId: "p" });
+        ctx.on("system/changed", listener);
+        ctx.on("system/configChanged", listener);
+        ctx.on("host/changed", listener, {
           hostId: "one",
           signal: controller.signal,
         });
-        ctx.on("host.changed", listener);
+        ctx.on("host/changed", listener);
         off();
         off();
         expect(release).toHaveBeenCalledTimes(1);
         expect(() =>
-          ctx.on("project.changed", listener, { projectId: " " }),
+          ctx.on("project/changed", listener, { projectId: " " }),
         ).toThrow();
       },
     }),
@@ -120,9 +112,9 @@ it("preserves initial connection, disconnect and reconnect events until the shor
     },
   });
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
-        ctx.on("connection.changed", listen, { signal: owner.signal });
+        ctx.on("connection/changed", listen, { signal: owner.signal });
       },
     }),
   )(bb);

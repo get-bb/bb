@@ -122,8 +122,8 @@
       ["property host.experimental_paths.tempDir", "worker.paths.tempDir"],
       ["property host.lifecycle.signal", "worker.signal"],
       ["property host.signal", "call.signal"],
-      ["value .#experimental_defineHostEntry", "./next#defineHostPlugin"],
-      ["value ./host#experimental_defineHostEntry", "./next#defineHostPlugin"]
+      ["value .#experimental_defineHostEntry", "./next#defineComponent"],
+      ["value ./host#experimental_defineHostEntry", "./next#defineComponent"]
     ]
   },
   {
@@ -137,7 +137,7 @@
     ],
     "entries": [
       ["method app.contentScripts.register", "appCtx.effect"],
-      ["value ./app#definePluginApp", "./next#defineAppPlugin"]
+      ["value ./app#definePluginApp", "./next#defineComponent"]
     ]
   },
   {

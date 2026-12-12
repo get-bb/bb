@@ -71,7 +71,7 @@ function renderLibrary(subPath: string) {
             experimental_replacePrompt: replacePrompt,
           }),
       },
-      navigation: navigate,
+      navigate,
       system: { observe: () => store },
       hosts: { observe: () => store },
       providers: { observe: () => store },

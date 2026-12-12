@@ -1,13 +1,4 @@
-import {
-  definePlugin,
-  defineService,
-  state,
-  threads,
-  hosts,
-  legacy,
-  files,
-  environments,
-} from "@get-bb/plugin-sdk/next";
+import { defineComponent, defineService, state } from "@get-bb/plugin-sdk/next";
 import { resolveEnvironmentMergeBaseBranch } from "@bb/domain";
 import { experimental_PluginRpcRefusal } from "@get-bb/plugin-sdk";
 import {
@@ -93,8 +84,14 @@ const statusService = defineService(
       "Git status, changed files, diffs and Viewed marks for bb environments.",
   },
 );
-const dependencies = { legacy, files, environments, threads, hosts } as const;
-export default definePlugin({ inject: dependencies, apply: registerGit });
+const dependencies = [
+  "legacy",
+  "files",
+  "environments",
+  "threads",
+  "hosts",
+] as const;
+export default defineComponent({ inject: dependencies, apply: registerGit });
 function registerGit(
   ctx: import("@get-bb/plugin-sdk/next").Context<typeof dependencies>,
 ) {
@@ -352,7 +349,7 @@ function registerGit(
   }
 
   function subscribeToChanges(): () => void {
-    const stopThreads = ctx.on("thread.changed", (event) => {
+    const stopThreads = ctx.on("thread/changed", (event) => {
       const threadId = event.id;
       if (threadId === undefined) return;
       if (
@@ -369,10 +366,10 @@ function registerGit(
         threadTurnEnded(threadId);
       }
     });
-    const stopEnvironments = ctx.on("environment.changed", (event) => {
+    const stopEnvironments = ctx.on("environment/changed", (event) => {
       if (event.id !== undefined) environmentChanged(event.id, event.changes);
     });
-    const stopHosts = ctx.on("host.changed", (event) => {
+    const stopHosts = ctx.on("host/changed", (event) => {
       if (event.type === "reconnected") return;
       if (
         event.id !== undefined &&

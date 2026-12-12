@@ -1,8 +1,7 @@
 import { expect, it, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
 import {
-  definePlugin,
-  defineAppPlugin,
+  defineComponent,
   defineService,
   state,
   observable,
@@ -28,14 +27,15 @@ it("bridges a plain cell through the existing read and invalidation wire without
   const { bb, harness } = createFakePluginHost({ pluginId: "tally" });
   const count = observable(0);
   await testFactory(
-    definePlugin({
+    defineComponent({
+      provides: { tally },
       apply(ctx) {
-        ctx.provide(tally, {
+        ctx.provide("tally", {
           count,
           async add({ amount }) {
             const next = count.getSnapshot() + amount;
             count.set(next);
-            if (next >= 10) await ctx.emit(tally, "milestone", next);
+            if (next >= 10) await ctx.emit("tally/milestone", next);
             return next;
           },
         });
@@ -50,12 +50,13 @@ it("bridges a plain cell through the existing read and invalidation wire without
   let add!: (amount: number) => Promise<number>;
   let refresh!: (tags: readonly string[] | null) => void;
   await loadPluginApp(
-    defineAppPlugin({
-      remotes: { tally },
+    defineComponent({
+      runtime: "app",
+      inject: { tally },
       apply(ctx) {
-        view = () => ctx.remote.tally.count();
-        add = (amount) => ctx.remote.tally.add({ amount });
-        expectTypeOf(ctx.remote.tally.count()).toEqualTypeOf<
+        view = () => ctx.tally.count();
+        add = (amount) => ctx.tally.add({ amount });
+        expectTypeOf(ctx.tally.count()).toEqualTypeOf<
           Observable<StreamSnapshot<number>>
         >();
       },
@@ -118,7 +119,7 @@ it("ties external watches to demand and refresh to a live publication", async ()
     end = vi.fn();
   let update!: () => void;
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
         const published = ctx.provide(source, {
           files: {

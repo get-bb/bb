@@ -13,8 +13,8 @@ import {
   validateToolInput,
 } from "./translate.js";
 
-import { agents, settings, definePlugin } from "@get-bb/plugin-sdk/next";
-import { interactions } from "@get-bb/plugin-sdk/next/app";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
+
 export const TOOL_NAME = "AskUserQuestion";
 
 const QUESTION_TIMEOUT_OPTIONS = new Map([
@@ -57,8 +57,8 @@ function errorResult(message: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
-export default definePlugin({
-  inject: { agents, settings, interactions },
+export default defineComponent({
+  inject: ["agents", "settings", "interactions"],
   apply(ctx) {
     const settings = ctx.settings.define({
       questionTimeout: {

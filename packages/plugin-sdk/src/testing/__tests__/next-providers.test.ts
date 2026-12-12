@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  definePlugin,
+  defineComponent,
   providers,
   testFactory,
   type Providers,
@@ -11,7 +11,7 @@ it("distinguishes catalog, routed discovery, selected-only models, health and us
   const { sdk } = harness;
   let directory: Providers | undefined;
   await testFactory(
-    definePlugin({
+    defineComponent({
       inject: { directory: providers },
       apply(ctx) {
         directory = ctx.directory;
@@ -96,8 +96,8 @@ it("shares declaration validation, cleanup and contribution ownership with stabl
     composerActions: [],
   } as const;
   await testFactory(
-    definePlugin({
-      inject: { providers },
+    defineComponent({
+      inject: ["providers"],
       apply(ctx) {
         expect(() =>
           ctx.providers.register({ ...base, id: "Bad_Id!" }),

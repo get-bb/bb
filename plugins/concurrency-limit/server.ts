@@ -1,9 +1,4 @@
-import {
-  definePlugin,
-  hosts,
-  legacy,
-  type Context,
-} from "@get-bb/plugin-sdk/next";
+import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
 import {
   defineRpcContract,
   PluginCliError,
@@ -192,8 +187,8 @@ function formatHostLine(host: {
   return `${host.name}: ${source} (${processors}, ${host.status})`;
 }
 
-const inject = { legacy, hosts } as const;
-export default definePlugin({ inject, apply: register });
+const inject = ["legacy", "hosts"] as const;
+export default defineComponent({ inject, apply: register });
 async function register(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
   const hostClient = bb.hosts.experimental_client({
@@ -473,7 +468,7 @@ async function register(ctx: Context<typeof inject>) {
   bb.background.service("capacity-detector", {
     async start(signal) {
       const unsubscribe = ctx.on(
-        "host.changed",
+        "host/changed",
         (event) => {
           if (event.type === "reconnected") {
             requestRefresh();

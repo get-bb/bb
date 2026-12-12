@@ -1,9 +1,4 @@
-import {
-  definePlugin,
-  preferences,
-  legacy,
-  type Preferences,
-} from "@get-bb/plugin-sdk/next";
+import { defineComponent, type Preferences } from "@get-bb/plugin-sdk/next";
 import {
   cliCommand,
   defineCli,
@@ -205,8 +200,8 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-export default definePlugin({
-  inject: { legacy, preferences },
+export default defineComponent({
+  inject: ["legacy", "preferences"],
   apply(ctx) {
     return threadListPlugin(ctx.legacy, ctx.preferences);
   },

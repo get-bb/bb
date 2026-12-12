@@ -353,6 +353,7 @@ describe("legacy vendored SDK layout", () => {
 describe("Next packaging", () => {
   it.each([
     ["remote", "0.6.269"],
+    ["defineComponent as entry", "0.6.313"],
     ["state", "0.6.311"],
     ["observable", "0.6.311"],
     ["defineService", "0.6.311"],

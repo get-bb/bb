@@ -120,11 +120,12 @@ export function defineService<T extends object>(
 export function defineService<
   const M extends Members,
   const E extends Schemas = {},
+  const K extends ServiceDefinition["key"] = ServiceDefinition["key"],
 >(
-  key: ServiceDefinition["key"],
+  key: K,
   methods: M,
   options?: Options<E>,
-): ServiceDefinition<M, E>;
+): ServiceDefinition<M, E> & { readonly key: K };
 export function defineService<
   const M extends Members,
   const E extends Schemas = {},
@@ -375,9 +376,7 @@ export function mountServices<R extends Namespaces>(
           ]);
       }
     }
-    if (service.options.events && client?.events)
-      methods.push(["$on", client.events(service)]);
-    if (!methods.length)
+    if (!methods.length && !(service.options.events && client?.events))
       throw new Error("Service has no remote methods: " + service.key);
     return [alias, Object.freeze(Object.fromEntries(methods))];
   });

@@ -9,7 +9,7 @@ import {
   makeTurnFailedEvent,
 } from "../dist/testing/index.js";
 import { createContextRuntime } from "../dist/internal/host-policy.js";
-import { definePlugin } from "../dist/next.js";
+import { defineComponent } from "../dist/next.js";
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== "--cordis"))
@@ -170,7 +170,7 @@ for (const runtime of [server, cordis]) {
   const graph = runtime();
   let current,
     cleanups = 0;
-  const reader = definePlugin({
+  const reader = defineComponent({
     inject: { decisions: token },
     apply(ctx) {
       assert.equal("storage" in ctx, false);
@@ -281,7 +281,7 @@ async function measure(Registry, label, size) {
           : id === "p4"
             ? { a: "p2:state", b: "p3:state" }
             : {};
-      const entry = definePlugin({
+      const entry = defineComponent({
         inject,
         async apply(ctx) {
           started++;
@@ -330,7 +330,7 @@ async function measure(Registry, label, size) {
     );
     const probe = await graph.stage("probe", {
       ...source("probe"),
-      entry: definePlugin({
+      entry: defineComponent({
         inject: { pair: "p4:state" },
         apply(ctx) {
           read = ctx.pair.get;
@@ -343,7 +343,7 @@ async function measure(Registry, label, size) {
       async function moveProbe(fail) {
         const candidate = await graph.stage("probe", {
           ...source("probe"),
-          entry: definePlugin({
+          entry: defineComponent({
             inject: { single: "p0:state" },
             apply(ctx) {
               if (fail) throw Error("failed rewire");

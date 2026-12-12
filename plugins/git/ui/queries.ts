@@ -57,7 +57,7 @@ export interface GitEnvironmentDetails {
 }
 
 const useWorkspace = createContextHook<{
-  contextType: AppContext<{}, { environments: typeof environments }>;
+  contextType: AppContext<{ environments: typeof environments }>;
 }>();
 
 export function useEnvironmentDetails(

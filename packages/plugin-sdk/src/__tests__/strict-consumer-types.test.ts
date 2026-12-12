@@ -11,18 +11,68 @@ const CONSUMER_SOURCE = `
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
-import { defineAppPlugin, defineService, state, slots } from "@get-bb/plugin-sdk/next";
+import { defineComponent, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
 import { navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
+declare module "@get-bb/plugin-sdk/next" {
+  interface Events {
+    "local/request"(n:number): Promise<number>;
+    "local/handle"(n:number): false | undefined;
+  }
+}
 const tasks = defineService("tasks:data", {
+  read:remote({input:z.number(),output:z.string()}),
+  hidden:local<()=>Promise<void>>(),
   count: state({ input: z.null(), output: z.number() }),
+},{events:{changed:z.number()}});
+const listener=defineComponent({
+  runtime:"shared",inject:[tasks],
+  apply(ctx,report:(message:string)=>void){
+    ctx.once("data/changed",async id=>report(await ctx.data.read(id)));
+    // @ts-expect-error
+    ctx.data.hidden();
+    // @ts-expect-error
+    ctx.data.count();
+    // @ts-expect-error
+    ctx.storage.kv;
+    // @ts-expect-error
+    ctx.emit("data/changed",1);
+  }
 });
+defineComponent({inject:[tasks],apply(ctx){
+  ctx.use(listener,()=>{});
+  ctx.on("local/request",async n=>n+1);
+  ctx.bail("local/handle",1);
+  // @ts-expect-error
+  ctx.bail("local/request",1);
+  // @ts-expect-error
+  ctx.emit("data/changed",2);
+  // @ts-expect-error
+  ctx.on("host/changed",()=>{});
+  // @ts-expect-error
+  ctx.use(listener,42);
+}});
+defineComponent({provides:{tasks},apply(ctx){
+  ctx.emit("tasks/changed",2);
+  // @ts-expect-error
+  ctx.emit("tasks/changed","2");
+  // @ts-expect-error
+  ctx.use(listener,()=>{});
+}});
+// @ts-expect-error
+defineComponent({runtime:"app",inject:["storage"],apply(){}});
 const items = defineSlot<{ id: string }>("tasks:items");
-const app = defineAppPlugin({
-  inject: { slots },
-  remotes: { tasks },
+const app = defineComponent({
+  runtime:"app",inject:["slots",tasks],
   apply(ctx) {
+    ctx.use(listener,()=>{});
+    // @ts-expect-error
+    ctx.data.hidden();
+    // @ts-expect-error
+    ctx.emit("data/changed",1);
+    // @ts-expect-error
+    ctx.on("data/unknown",()=>{});
     ctx.slots.register(navigation, {
       id: "tasks", path: "tasks", title: "Tasks", icon: "ListTodo", component: Page,
     });
@@ -31,8 +81,8 @@ const app = defineAppPlugin({
 });
 const useBB = createContextHook<typeof app>();
 function Page(): string {
-  const {remote} = useBB();
-  const result = useObserve(remote.tasks.count());
+  const {data} = useBB();
+  const result = useObserve(data.count());
   return result.status === "ready" ? result.data.toFixed() : "pending";
 }
 
@@ -81,7 +131,7 @@ describe("published plugin SDK declarations in strict consumers", () => {
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
         strict: true,
         exactOptionalPropertyTypes: true,
-        skipLibCheck: true,
+        skipLibCheck: false,
         noEmit: true,
         types: [],
       }),

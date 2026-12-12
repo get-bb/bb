@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { testFactory, definePlugin } from "../../next.js";
+import { testFactory, defineComponent } from "../../next.js";
 import { aiServices, type AiServices } from "../../next-system.js";
 import { createFakePluginHost } from "../index.js";
 it("keeps task routing explicit and cancels scoped transcription", async () => {
@@ -7,7 +7,7 @@ it("keeps task routing explicit and cancels scoped transcription", async () => {
   const { sdk } = harness;
   let ai: AiServices | undefined;
   await testFactory(
-    definePlugin({
+    defineComponent({
       inject: { ai: aiServices },
       apply(ctx) {
         ai = ctx.ai;

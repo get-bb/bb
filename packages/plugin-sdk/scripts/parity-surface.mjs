@@ -6,12 +6,10 @@ import { readPublicEntries } from "./api-index.mjs";
 const hidden = /^(internal_DO_NOT_USE_|InternalDoNotUse|__@)/u;
 const packageName = "@get-bb/plugin-sdk";
 const probe = `
-import type {Context, AppContext, HostContext, HostCall, definePlugin, defineAppPlugin, paths} from "@get-bb/plugin-sdk/next";
-type Injection = NonNullable<Parameters<typeof definePlugin>[0]["inject"]>[string];
-type AppInjection = NonNullable<Parameters<typeof defineAppPlugin>[0]["inject"]>[string];
+import type {Context, AppContext, HostContext, HostCall, ServerInjection, AppInjection, paths} from "@get-bb/plugin-sdk/next";
 type Core<I> = {[K in Exclude<Extract<I, \`@bb/\${string}\`>, "@bb/legacy"> as K extends \`@bb/\${infer T}\` ? T : never]: K};
-type Server = Context<Core<Injection>>;
-type App = AppContext<{}, Core<AppInjection>>;
+type Server = Context<Core<ServerInjection>>;
+type App = AppContext<Core<AppInjection>>;
 type Worker = HostContext<{paths:typeof paths}>;
 type Call = HostCall;
 `;

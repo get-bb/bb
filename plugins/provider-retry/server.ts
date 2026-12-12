@@ -4,15 +4,7 @@ import {
   retryAvailabilityContract,
   type RetryAvailability,
 } from "./src/retry-contract.js";
-import {
-  threads,
-  cli,
-  logger,
-  storage,
-  settings,
-  definePlugin,
-  defineRemote,
-} from "@get-bb/plugin-sdk/next";
+import { defineComponent, defineRemote } from "@get-bb/plugin-sdk/next";
 import type {} from "./src/service-contract.js";
 import { registerProviderRetryCli } from "./src/cli.js";
 import {
@@ -42,8 +34,8 @@ function maximumWaitMs(value: string): number | null {
   }
 }
 
-export default definePlugin({
-  inject: { threads, cli, logger, storage, settings },
+export default defineComponent({
+  inject: ["threads", "cli", "logger", "storage", "settings"],
   async apply(ctx) {
     const settings = ctx.settings.define({
       maximumWait: {
@@ -67,7 +59,7 @@ export default definePlugin({
       getDecision,
       read: ({ threadId }) => getDecision(threadId),
     });
-    ctx.on("turn.failed", async (event) => {
+    ctx.on("turn/failed", async (event) => {
       let availability: RetryAvailability = { kind: "not-routed" };
       if (isRateLimitFailure(event)) {
         const sources = await ctx.remote.discover(pool, "availability");

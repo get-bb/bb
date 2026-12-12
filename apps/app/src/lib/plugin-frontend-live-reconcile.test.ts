@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  defineAppPlugin,
+  defineComponent,
   type Observable,
   defineService,
   remote,
@@ -75,14 +75,16 @@ describe("live plugin frontend reconcile", () => {
     const runtime = deps(() => current);
     let service!: Observable<{ name: string } | undefined>;
     const changed = vi.fn();
-    const reader = defineAppPlugin({
+    const reader = defineComponent({
+      runtime: "app",
       apply(ctx) {
         service = ctx.service(token);
         ctx.effect("listen", () => service.subscribe(changed));
       },
     });
     let name = "first";
-    const owner = defineAppPlugin({
+    const owner = defineComponent({
+      runtime: "app",
       apply(ctx) {
         ctx.provide(defineService<{ name: string }>("owner:model"), {
           name,
@@ -124,10 +126,11 @@ describe("live plugin frontend reconcile", () => {
     });
     let latest!: Observable<StreamSnapshot<number>>;
     runtime.importModule = async () => ({
-      default: defineAppPlugin({
-        remotes: { records },
+      default: defineComponent({
+        runtime: "app",
+        inject: [records],
         apply(ctx) {
-          latest = ctx.remote.records.latest();
+          latest = ctx.records.latest();
         },
       }),
     });
@@ -195,10 +198,11 @@ describe("live plugin frontend reconcile", () => {
     });
     let list: (() => Promise<string>) | undefined;
     runtime.importModule = async () => ({
-      default: defineAppPlugin({
-        remotes: { data },
+      default: defineComponent({
+        runtime: "app",
+        inject: [data],
         apply(ctx) {
-          list = ctx.remote.data.list;
+          list = ctx.records.list;
         },
       }),
     });

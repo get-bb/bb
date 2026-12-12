@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
-import { definePlugin, defineRemote, testFactory } from "../../next.js";
+import { defineComponent, defineRemote, testFactory } from "../../next.js";
 import { defineRpcContract } from "../../rpc-contract.js";
 import { createFakePluginHost } from "../index.js";
 
@@ -47,7 +47,7 @@ it("discovers by exact wire name and validates without sending transformed input
   });
   try {
     await testFactory(
-      definePlugin({
+      defineComponent({
         async apply(ctx) {
           const [disk, old] = await ctx.remote.discover(files, "read");
           expect(disk.displayName).toBe("Local disk");
@@ -91,7 +91,7 @@ it("rejects lossy or cyclic JSON and snapshots shared inputs before async valida
   const host = createFakePluginHost({ sdk: { plugins: { callRpc: call } } });
   try {
     await testFactory(
-      definePlugin({
+      defineComponent({
         async apply(ctx) {
           const client = ctx.remote.connect("store", pass);
           const cycle: unknown[] = [];
@@ -141,7 +141,7 @@ it("cancels the current request independently, and retires clients and discovery
     sdk: { plugins: { callRpc: pending, experimental_discoverRpc: pending } },
   });
   await testFactory(
-    definePlugin({
+    defineComponent({
       async apply(ctx) {
         const client = ctx.remote.connect("disk", files);
         const caller = new AbortController();

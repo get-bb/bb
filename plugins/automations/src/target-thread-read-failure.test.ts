@@ -4,8 +4,7 @@ import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { createScriptRunScope } from "./script-runner.js";
 import {
   testFactory,
-  definePlugin,
-  threads,
+  defineComponent,
   type Threads,
 } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
@@ -81,8 +80,8 @@ async function createHost(
   await plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
   let work: Threads | undefined;
   await testFactory(
-    definePlugin({
-      inject: { threads },
+    defineComponent({
+      inject: ["threads"],
       apply(ctx) {
         work = ctx.threads;
       },

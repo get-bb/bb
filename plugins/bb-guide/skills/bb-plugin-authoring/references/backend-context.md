@@ -2,37 +2,32 @@
 
 ## Server Context preview
 
-Keep the existing factory or opt in just `bb.server`. Install `@get-bb/plugin-sdk`
-and set `engines.bbPluginSdk` to `>=0.6.304` for all tokens below. The build bundles
-the helper; this is a server-local API, not an RPC transport or install dependency.
-
-**SDK 0.6.272 changes the preview source API.** Declare dependencies per entry.
-Aliases name context properties; undeclared services are absent at runtime.
-Already-built entries retain their bundled helpers. Most tokens come from
-`@get-bb/plugin-sdk/next`. Import `systemSettings`, `platform`, `aiServices` and
-`machineEnvironment` from `/next/system` (server only). Import `mentions`,
-`interactions`, `sidebar`, `dialogs`, `navigate` and `composer` from `/next/app`.
+Keep the existing factory or opt in just `bb.server`. Set
+`engines.bbPluginSdk` to `>=0.6.313` when rebuilding with `defineComponent`.
+Declare dependencies per entry. Undeclared services are absent at runtime.
+Use names in a list, or tokens from `@get-bb/plugin-sdk/next` for aliases.
+System-only tokens come from `/next/system`; UI tokens from `/next/app`.
+See client-context.md for shared readers, private hooks and named events.
 
 | Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                                                                                    |
+| App    | `hosts`, `environments`, `projects`, `providers`, `threads`, `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                       |
 | Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
 
-Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
+Use `inject: ["storage", "logger"]` to bind `ctx.storage` and `ctx.logger`.
+For aliases, use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
-Service registration, lifecycle, remote namespaces and observation remain
-framework operations, not core dependencies.
 
 For a separate server entry function use
-`const inject = { legacy, logger } as const` and type its parameter as
-`Context<typeof inject>`. Pass that same `inject` to `definePlugin`.
+`const inject = ["legacy", "logger"] as const` and type its parameter as
+`Context<typeof inject>`. Pass that same `inject` to `defineComponent`.
 Shared services keep their normal plugin-qualified keys. Built-in tokens
 are bound to the consumer, not a global plugin. They appear as `@bb/...`
 in `bb plugin graph` but cannot wait on another plugin.
 
 The `/next` path marks the entire preview. Use plain names throughout:
-`ctx.on("thread.settled", handler)`, `ctx.storage.directory()`, and
+`ctx.on("thread/settled", handler)`, `ctx.storage.directory()`, and
 `settings.set(values)` on a handle from `ctx.settings.define(...)`.
 Setting descriptors use `schema`, `multiline` and `optionLabels`. Only
 `ctx.legacy` uses the original API names.
@@ -54,10 +49,10 @@ declare module "@get-bb/plugin-sdk/next" {
 
 ```ts
 // server.ts in bb-plugin-greeter
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
 import type {} from "./contracts.js";
 
-export default definePlugin({
+export default defineComponent({
   apply(ctx) {
     ctx.provide("greeter:greeting", {
       async greet(name) {
@@ -70,14 +65,14 @@ export default definePlugin({
 
 ```ts
 // server.ts in the consumer
-import { definePlugin, logger } from "@get-bb/plugin-sdk/next";
+import { defineComponent, logger } from "@get-bb/plugin-sdk/next";
 import type {} from "bb-plugin-greeter/contracts";
 
-export default definePlugin({
+export default defineComponent({
   inject: { logger, greeting: "greeter:greeting" },
   async apply(ctx) {
     ctx.logger.info(await ctx.greeting.greet("world"));
-    ctx.on("turn.failed", ({ threadId }) => ctx.logger.warn(threadId));
+    ctx.on("turn/failed", ({ threadId }) => ctx.logger.warn(threadId));
   },
 });
 ```
@@ -162,15 +157,15 @@ retry and workspace queue methods remain available.
 
 ```ts
 import {
-  definePlugin,
+  defineComponent,
   threads,
   type ThreadQueue,
 } from "@get-bb/plugin-sdk/next";
 
-export default definePlugin({
+export default defineComponent({
   inject: { threads },
   apply(ctx) {
-    ctx.on("turn.failed", async (event) => {
+    ctx.on("turn/failed", async (event) => {
       if (
         event.attemptNumber !== 1 ||
         event.errorInfo?.category !== "overloaded"
@@ -225,12 +220,12 @@ whole activation and `run.effect` for resources owned by one attempt.
 ```ts
 import {
   background,
-  definePlugin,
+  defineComponent,
   logger,
   storage,
 } from "@get-bb/plugin-sdk/next";
 
-export default definePlugin({
+export default defineComponent({
   inject: { background, logger, storage },
   apply(ctx) {
     ctx.background.service("monitor", async (run) => {
@@ -295,10 +290,10 @@ export const notes = defineService("notes:store", {
 
 ```ts
 // server.ts, plugin id notes
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
 import { notes } from "./contract.js";
 
-export default definePlugin({
+export default defineComponent({
   apply(ctx) {
     const values = new Map<string, string>();
     ctx.provide(notes, {
@@ -322,19 +317,21 @@ then call `ctx.notes.reset()`. Optional consumers use `ctx.get(notes)` at
 the point of use. These use the normal Context dependency graph. The
 service key is owner-qualified and the only binding identity across bundles.
 
-For an explicit RPC boundary, both `definePlugin` and `defineAppPlugin`
-accept `remotes: { notes }`. Use an alias to avoid collisions. The client
+An app declares `inject: { notes }`. A server can explicitly select RPC
+with `remotes: { notes }` instead of creating a local dependency. Both
+use `ctx.notes`. Use an alias to avoid collisions. The client
 gets only `count` and `read`; no transport setup or discovery is needed.
 
 ```ts
-import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
 import { notes } from "./contract.js";
 
-export default defineAppPlugin({
-  remotes: { notebook: notes },
+export default defineComponent({
+  runtime: "app",
+  inject: { notebook: notes },
   apply(ctx) {
     ctx.effect("log-count", async () => {
-      console.log(await ctx.remote.notebook.count());
+      console.log(await ctx.notebook.count());
       return () => {};
     });
   },
@@ -425,10 +422,11 @@ independently installed plugins.
 
 ```ts
 // host.ts
-import { defineHostPlugin } from "@get-bb/plugin-sdk/next";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
 import { hostContract, hostSignals } from "./contract.js";
 
-export default defineHostPlugin({
+export default defineComponent({
+  runtime: "host",
   contract: hostContract,
   signals: hostSignals,
   apply(ctx) {

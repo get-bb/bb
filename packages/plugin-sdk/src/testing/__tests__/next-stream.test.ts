@@ -4,11 +4,10 @@ import { invalidateTags, pluginTagScope } from "@bb/query-tags";
 import * as v from "valibot";
 import {
   defineService,
-  definePlugin,
+  defineComponent,
   testFactory,
   remote,
   state,
-  defineAppPlugin,
   type Observable,
   type StreamSnapshot,
 } from "../../next.js";
@@ -54,14 +53,15 @@ function fixture(call: RpcQueryHost["call"]) {
       (read, signal, publish) => watchRpcStream(host, read, signal, publish),
     );
     let count!: Observable<StreamSnapshot<number>>;
-    const app = defineAppPlugin({
-      remotes: { tasks },
+    const app = defineComponent({
+      runtime: "app",
+      inject: { tasks },
       apply(ctx) {
         const input = { list };
-        const value = ctx.remote.tasks.count(input);
+        const value = ctx.tasks.count(input);
         expectTypeOf(value).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
-        expectTypeOf(ctx.remote.tasks.clear).not.toMatchTypeOf<
-          typeof ctx.remote.tasks.count
+        expectTypeOf(ctx.tasks.clear).not.toMatchTypeOf<
+          typeof ctx.tasks.count
         >();
         expect(ctx).not.toHaveProperty("observe");
         count = value;
@@ -227,7 +227,7 @@ it("invalidates only published streams for the lifetime of their server owner", 
   const host = createFakePluginHost({ pluginId: "tasks" });
   let refresh!: () => void;
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
         const owned = ctx.provide(tasks, {
           count: { read: async () => 1 },
@@ -250,7 +250,8 @@ it("invalidates only published streams for the lifetime of their server owner", 
 
 it("rejects foreign and duplicate client service publication", async () => {
   const model = defineService<{ name: string }>("owner:model");
-  const entry = defineAppPlugin({
+  const entry = defineComponent({
+    runtime: "app",
     apply(ctx) {
       ctx.provide(model, { name: "one" });
       ctx.provide(model, { name: "two" });
@@ -274,7 +275,7 @@ it("invalidates only the chosen input across independent clients while retaining
   await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
   const host = createFakePluginHost({ pluginId: "tasks" });
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
         ctx
           .provide(tasks, {
@@ -361,7 +362,7 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
     calls: string[][] = [];
   let refresh!: (key: string) => void;
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
         const publication = ctx.provide(metrics, {
           rows: {
@@ -402,11 +403,11 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
   const batches = [["a", "b"], ["b", "c"], ["d"]];
   const stores: Observable<StreamSnapshot<Record<string, number>>>[] = [];
   collectPluginAppRegistrations(
-    defineAppPlugin({
-      remotes: { metrics },
+    defineComponent({
+      runtime: "app",
+      inject: { metrics },
       apply(ctx) {
-        for (const keys of batches)
-          stores.push(ctx.remote.metrics.rows({ keys }));
+        for (const keys of batches) stores.push(ctx.metrics.rows({ keys }));
       },
     }),
     undefined,

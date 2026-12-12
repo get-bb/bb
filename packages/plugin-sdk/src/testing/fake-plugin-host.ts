@@ -1,7 +1,7 @@
 import { createContextRuntime } from "../internal/context-runtime.js";
 import { readTags } from "../internal/read-tags.js";
 import { createWatch } from "../internal/stream-owner.js";
-import type { definePlugin } from "../next.js";
+import type { defineComponent } from "../next.js";
 import { testApply, testProducts } from "../injection.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
@@ -1807,7 +1807,7 @@ function createFakePluginHostInternal(
   Object.defineProperty(bb, testProducts, { value: products });
   Object.defineProperty(bb, testApply, {
     value: async (
-      entry: ReturnType<typeof definePlugin>,
+      entry: ReturnType<typeof defineComponent>,
       services: Readonly<Record<string, object | undefined>>,
     ) => {
       const controller = new AbortController();

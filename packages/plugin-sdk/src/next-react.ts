@@ -2,12 +2,14 @@ import { useMemo, useSyncExternalStore } from "react";
 import type { AppContext } from "./next-app.js";
 import type { ClientService, Observable } from "./client.js";
 interface Entry {
-  readonly contextType?: AppContext;
+  readonly contextType?: Pick<AppContext, "provide" | "service" | "effect">;
 }
 type Scope<E extends Entry> = NonNullable<E["contextType"]>;
 
 /** Resolve the owning slot's Context. Pass the type of the default app export, not its value. */
-export function usePluginContext<E extends Entry = Entry>(): Scope<E> {
+export function usePluginContext<
+  E extends Entry = { contextType?: AppContext },
+>(): Scope<E> {
   const { __bbPluginRuntime: runtime } = globalThis as typeof globalThis & {
     __bbPluginRuntime?: { useAppContext?: () => object | undefined };
   };

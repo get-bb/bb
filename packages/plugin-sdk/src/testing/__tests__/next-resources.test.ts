@@ -1,9 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
-  definePlugin,
+  defineComponent,
   hosts,
-  environments,
-  projects,
   type Projects,
   testFactory,
   type Hosts,
@@ -16,7 +14,7 @@ it("binds host reads and lifecycle commands to the owner and rejects stale work"
   const { sdk } = harness;
   let service: Hosts | undefined;
   await testFactory(
-    definePlugin({
+    defineComponent({
       inject: { machines: hosts },
       apply(ctx) {
         expect(ctx).not.toHaveProperty("legacy");
@@ -91,10 +89,10 @@ it("folds reconnects into host invalidation and unsubscribes exactly once on unl
   const listen = vi.fn();
   let off = () => {};
   await testFactory(
-    definePlugin({
-      inject: { hosts },
+    defineComponent({
+      inject: ["hosts"],
       apply(ctx) {
-        off = ctx.on("host.changed", listen);
+        off = ctx.on("host/changed", listen);
       },
     }),
   )(bb);
@@ -114,8 +112,8 @@ it("retains environment scope, ownership, paging and optimistic update inputs", 
   const { bb, harness } = createFakePluginHost({ pluginId: "consumer" });
   let area: Environments | undefined;
   await testFactory(
-    definePlugin({
-      inject: { environments },
+    defineComponent({
+      inject: ["environments"],
       apply(ctx) {
         area = ctx.environments;
       },
@@ -174,8 +172,8 @@ it("keeps nested source and attachment operations on the bound project, includin
   const { bb, harness } = createFakePluginHost({ pluginId: "consumer" });
   let area: Projects | undefined;
   await testFactory(
-    definePlugin({
-      inject: { projects },
+    defineComponent({
+      inject: ["projects"],
       apply(ctx) {
         area = ctx.projects;
       },
@@ -236,8 +234,8 @@ it("routes machine lifecycle, CLI installs and jobs through the same caller SDK"
   const { bb, harness } = createFakePluginHost({ pluginId: "owner" });
   const { sdk } = harness;
   await testFactory(
-    definePlugin({
-      inject: { hosts, environments },
+    defineComponent({
+      inject: ["hosts", "environments"],
       async apply(ctx) {
         const host = ctx.hosts.byId("h");
         const env = ctx.environments.byId("e");
@@ -348,8 +346,8 @@ function dispatch(sdk: FakeSdkHarness) {
 it("keeps source, folder and configuration writes on the selected project", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "owner" });
   await testFactory(
-    definePlugin({
-      inject: { projects },
+    defineComponent({
+      inject: ["projects"],
       async apply(ctx) {
         const project = ctx.projects.byId("p");
         const check = dispatch(harness.sdk);
@@ -444,10 +442,10 @@ it("releases the host change listener when reconnect registration fails", async 
     },
   });
   await testFactory(
-    definePlugin({
-      inject: { hosts },
+    defineComponent({
+      inject: ["hosts"],
       apply(ctx) {
-        expect(() => ctx.on("host.changed", vi.fn())).toThrow("No connection");
+        expect(() => ctx.on("host/changed", vi.fn())).toThrow("No connection");
         expect(stop).toHaveBeenCalledOnce();
       },
     }),

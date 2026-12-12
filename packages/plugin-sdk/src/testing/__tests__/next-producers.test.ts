@@ -1,6 +1,11 @@
 import { it, expect, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
-import { definePlugin, defineService, testFactory, state } from "../../next.js";
+import {
+  defineComponent,
+  defineService,
+  testFactory,
+  state,
+} from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 const service = defineService("source:stats", {
   count: state({
@@ -22,7 +27,7 @@ it("starts only owned streams on validated input, passes transformed values and 
   const start = vi.fn(),
     cleanup = vi.fn();
   await testFactory(
-    definePlugin({
+    defineComponent({
       apply(ctx) {
         ctx.provide(service, {
           count: {

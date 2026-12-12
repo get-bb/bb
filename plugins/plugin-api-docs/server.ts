@@ -1,12 +1,12 @@
-import { definePlugin, logger } from "@get-bb/plugin-sdk/next";
-import { mentions } from "@get-bb/plugin-sdk/next/app";
+import { defineComponent } from "@get-bb/plugin-sdk/next";
+
 import {
   PLUGIN_GUIDE_SURFACE_PROVIDER_ID,
   pluginSurfaceAgentContext,
 } from "./src/agent-reference";
 
-export default definePlugin({
-  inject: { mentions, logger },
+export default defineComponent({
+  inject: ["mentions", "logger"],
   apply(ctx) {
     ctx.mentions.register({
       id: PLUGIN_GUIDE_SURFACE_PROVIDER_ID,

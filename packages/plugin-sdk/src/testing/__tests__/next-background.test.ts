@@ -1,7 +1,7 @@
 import { getEventListeners } from "node:events";
 import { it, vi, expect } from "vitest";
 import {
-  definePlugin,
+  defineComponent,
   background,
   testFactory,
   type BackgroundRun,
@@ -11,7 +11,7 @@ import { createFakePluginHost } from "../index.js";
 
 async function setup(register: (jobs: Background) => void) {
   const { bb, harness } = createFakePluginHost();
-  const entry = definePlugin({
+  const entry = defineComponent({
     inject: { jobs: background },
     apply(ctx) {
       expect(ctx).not.toHaveProperty("background");
@@ -114,8 +114,8 @@ it("removes completed sweep listeners and clears timers when an attempt is cance
 it("still cancels a fake activation disposed before apply finishes", async () => {
   const { bb, harness } = createFakePluginHost();
   let cancelled = false;
-  const entry = definePlugin({
-    inject: { background },
+  const entry = defineComponent({
+    inject: ["background"],
     async apply(ctx) {
       await new Promise<void>((resolve) =>
         ctx.signal.addEventListener("abort", () => resolve(), { once: true }),
@@ -134,8 +134,8 @@ it("signals cron cancellation before activation effects dispose", async () => {
   let aborted = false;
   const seen: boolean[] = [];
   await testFactory(
-    definePlugin({
-      inject: { background },
+    defineComponent({
+      inject: ["background"],
       apply(ctx) {
         ctx.effect(() => () => {
           seen.push(aborted);

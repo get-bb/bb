@@ -443,7 +443,7 @@ can request paths on the worker and legacy on each invocation. The
 legacy token is never implicit. Look for @bb/legacy in the server graph;
 older built helpers may have implicit access without declaring it.
 
-SDK 0.6.312+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host.changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
+SDK 0.6.313+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host/changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
 In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
 
 SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
@@ -503,9 +503,11 @@ SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select,
 
 
 
-SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+SDK 0.6.313+: defineComponent from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" component mounted with ctx.use(reader, config) only receives its declared commands and events.
 
-SDK 0.6.311+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
+Use ctx.on or ctx.once with thread/changed, project/changed, environment/changed, host/changed, system/changed or system/configChanged and the corresponding injection. connection/changed needs no product. Declare service events with defineService(key, methods, { events }). The publisher declares provides: { tasks }, calls ctx.provide("tasks", methods) and awaits ctx.emit("tasks/changed", payload). A required server reader or the owning app uses inject: { tasks } and ctx.on("tasks/changed", handler).
+
+SDK 0.6.313+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.tasks.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
 
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
@@ -534,13 +536,14 @@ The last unsubscribe or app unload releases the watch.
 
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use
-`inject: { service }` for required local access or `remotes: { service }`
-for `ctx.remote.service` on a server or app. Methods marked `remote` or
+`inject: { serviceName: service }` on both sides. The server gets a required
+local binding; its app gets the projected client as `ctx.serviceName`.
+Use `remotes: { serviceName: service }` to require RPC on the server instead. Methods marked `remote` or
 `state` become RPC endpoints; `local` methods never cross that boundary.
 
 Mark a snapshot read with `state({ input, output })`. Publish an observable
 cell or an external read source. In the app, use
-`const items = ctx.remote.service.list()`. Read with
+`const items = ctx.serviceName.list()`. Read with
 `items.getSnapshot()` and subscribe with `items.subscribe(listener)`.
 Only subscribed reads stay live. Use ordinary methods for commands.
 Share a model with `defineService<Model>("owner:model")`,
@@ -550,7 +553,7 @@ From SDK 0.6.273, inject slots and register navigation or settingsSection
 from @get-bb/plugin-sdk/next/app. Use defineSlot<Props>("owner:name") for
 a plugin-owned outlet. In a mounted component, @get-bb/plugin-sdk/next/react
 provides usePluginContext<typeof app>(), createContextHook<typeof app>(),
-useObserve(ctx.remote.service.list()) and useService(token). The owner of
+useObserve(ctx.serviceName.list()) and useService(token). The owner of
 the contributing component supplies its Context, not the surrounding page.
 Run bb plugin new hello --next for a working example.
 

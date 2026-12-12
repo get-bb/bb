@@ -1,9 +1,4 @@
-import {
-  definePlugin,
-  hosts,
-  legacy,
-  type Context,
-} from "@get-bb/plugin-sdk/next";
+import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
 import { createStorage } from "./storage.js";
 
 import { storageRpc, type Policy } from "./contract.js";
@@ -11,8 +6,8 @@ import { createColdStorage } from "./cold-storage.js";
 import { createService } from "./service.js";
 import { registerCli } from "./cli.js";
 
-const inject = { legacy, hosts } as const;
-export default definePlugin({ inject, apply: register });
+const inject = ["legacy", "hosts"] as const;
+export default defineComponent({ inject, apply: register });
 function register(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
   const coldStorage = createColdStorage(bb);
@@ -47,7 +42,7 @@ function register(ctx: Context<typeof inject>) {
     async start(signal) {
       if (signal.aborted) return;
       const unsubscribe = ctx.on(
-        "host.changed",
+        "host/changed",
         (event) => {
           if (event.type === "reconnected") {
             void storage.reconcileDevelopmentStorage();
