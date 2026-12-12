@@ -86,7 +86,7 @@ export function createBrowserAutomationCli(deps: {
     name: "browser-automation",
     summary: "Persistent DevBrowser desktop and headless sessions",
     description:
-      "Sessions belong to the thread that opened them. run, pages, and screenshot renew expiry to 30 minutes after use, capped at 8 hours from creation.\nDesktop sessions also expire at their non-renewable control lease/connection deadline (at most 30 minutes).\nlist and live preview do not renew expiry. A stopped or expired session cannot be resumed; open a new one.",
+      "Sessions belong to the thread that opened them. run, pages, and screenshot renew expiry to 30 minutes after use, capped at 8 hours from creation.\nDesktop sessions also expire at their non-renewable control lease/connection deadline (at most 30 minutes).\nlist and live preview do not renew expiry. A stopped or expired session cannot be resumed; open a new one, with --tab <tab-id> to resume a tab stop handed to the user.",
     commands: {
       open: cliCommand({
         summary:
@@ -325,7 +325,7 @@ export function createBrowserAutomationCli(deps: {
       }),
       stop: cliCommand({
         summary:
-          "Cancel queued and running work and release control; open a new session to resume",
+          "Cancel queued and running work, release control, and hand desktop tabs to the user; prints them for open --tab",
         positionals: [SESSION_POSITIONAL],
         options: { thread: THREAD_OPTION, json: JSON_OPTION },
         run: (input, ctx) =>
@@ -341,7 +341,8 @@ export function createBrowserAutomationCli(deps: {
           ),
       }),
       close: cliCommand({
-        summary: "Dispose owned browsers and tabs, preserving handed-off tabs",
+        summary:
+          "Dispose owned browsers and tabs, preserving --tab tabs and tabs a stop handed to the user",
         positionals: [SESSION_POSITIONAL],
         options: { thread: THREAD_OPTION, json: JSON_OPTION },
         run: (input, ctx) =>

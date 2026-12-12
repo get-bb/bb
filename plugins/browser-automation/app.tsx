@@ -126,9 +126,11 @@ function useLivePreview(args: {
   useEffect(() => {
     if (!enabled || settled) return;
     let cancelled = false;
-    let timeout: number | null = null;
-    let afterSequence = 0;
-    let failures = 0;
+    const cursor: {
+      afterSequence: number;
+      failures: number;
+      timeout: number | null;
+    } = { afterSequence: 0, failures: 0, timeout: null };
     const poll = async () => {
       const startedAt = Date.now();
       let delayMs: number;
@@ -136,7 +138,7 @@ function useLivePreview(args: {
         const result = await rpc.call("preview", {
           threadId,
           sessionId,
-          afterSequence,
+          afterSequence: cursor.afterSequence,
           size,
         });
         if (cancelled) return;
@@ -149,28 +151,28 @@ function useLivePreview(args: {
           );
           return;
         }
-        failures = 0;
+        cursor.failures = 0;
         if (result.frame) {
-          afterSequence = result.frame.sequence;
+          cursor.afterSequence = result.frame.sequence;
           setFrame(result.frame);
           setStatus("live");
         }
         delayMs = Math.max(0, MIN_POLL_INTERVAL_MS - (Date.now() - startedAt));
       } catch {
         if (cancelled) return;
-        failures += 1;
-        if (failures >= MAX_CONSECUTIVE_FAILURES) {
+        cursor.failures += 1;
+        if (cursor.failures >= MAX_CONSECUTIVE_FAILURES) {
           setStatus("unavailable");
           return;
         }
-        delayMs = Math.min(1_000 * 2 ** failures, MAX_RETRY_INTERVAL_MS);
+        delayMs = Math.min(1_000 * 2 ** cursor.failures, MAX_RETRY_INTERVAL_MS);
       }
-      timeout = window.setTimeout(() => void poll(), delayMs);
+      cursor.timeout = window.setTimeout(() => void poll(), delayMs);
     };
     void poll();
     return () => {
       cancelled = true;
-      if (timeout !== null) window.clearTimeout(timeout);
+      if (cursor.timeout !== null) window.clearTimeout(cursor.timeout);
     };
   }, [enabled, rpc, sessionId, settled, size, threadId]);
 

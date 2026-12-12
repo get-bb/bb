@@ -17,13 +17,14 @@ control opens the side panel and selects the browser tab only if its thread is
 already focused. New or activated controller pages follow the same rule;
 automation does not switch threads or bring the desktop window forward. While
 controlled, a desktop tab never takes keyboard focus from the composer or other
-apps; the user presses Take over to type into it. Headless sessions remain headless.
+apps; to let the user type into it, hand it over (see "Hand a desktop tab to the
+user" below). Headless sessions remain headless.
 Plugin-owned local/headless Chrome launches with `--no-sandbox`, disabling Chrome's
 sandbox. Desktop attachment does not change the browser's launch flags.
 Resolve the explicit instance with `bb browser instances --host <host-id> --json`
 first. Never silently choose a different host or mode.
 Adding `--tab <tab-id>` takes control of an existing tab; do so only when the
-user asked to use that tab. The CLI uses the
+user asked to use that tab or to resume a tab you handed over. The CLI uses the
 current thread, or `--thread <id>` outside a thread. Each session belongs to
 that thread.
 
@@ -87,16 +88,23 @@ trusted JavaScript with Puppeteer-style DevBrowser APIs, not a sandbox.
 `--script-file` requires `--script-host <host-id>` naming the source host explicitly. Browser file
 operations and `localhost` refer to the browser host. Transfer files explicitly.
 
-Stop cancels running and queued work and releases desktop control. Cancellation
-and timeout stop the session too; open a new session to resume. A run whose
-output passes 512 KB fails with exit code 1 but keeps the session open; return
-or print less and run again. Close disposes
-owned Chrome and desktop tabs the session opened while preserving a `--tab` tab.
+Stop cancels running and queued work, releases desktop control, and hands the
+session's desktop tabs to the user: it closes only its blank scratch tab, while
+still in control, and prints the rest. Take over, a lease lost before the
+session's deadline, a run timeout or error, and a lost tab subscription also
+stop the session and hand over its tabs. Take over and an early lease loss
+close nothing, and a blank tab they keep is not listed in `tabs`. A lease that
+ends at the session's deadline closes the session and the tabs it opened instead. Open a
+new session to resume. A run whose output passes 512 KB fails with
+exit code 1 but keeps the session open; return or print less and run again.
+Close disposes owned Chrome and the desktop tabs the session opened while
+preserving a `--tab` tab. After a stop, close keeps the stopped session's tabs
+open, and so do its expiry and cleanup.
 A foreground tab a controlled desktop page opens joins the session as a new
 page and keeps `window.opener`; a tab closing itself does not end the session.
-Close sessions after use. When `close` or `stop` fails, the session still
-accepts no more commands, but its browser may still be running; run `close`
-again to retry cleanup. `run`, `pages`, and `screenshot` renew expiry at their start and completion to
+Close sessions after use. When `stop` or `close` fails, the session still
+accepts no more commands, but its browser may still be running; run the same
+command again to retry. `run`, `pages`, and `screenshot` renew expiry at their start and completion to
 30 minutes later, capped at eight hours from creation. Active scripts are not idle;
 the hard deadline still stops running work. `list` and live preview do not renew
 expiry. Desktop leases and connections cannot be renewed through the current API,
@@ -113,6 +121,27 @@ Unknown commands and flags fail with a suggestion, and with `--json` a failure
 prints `{"ok":false,"error":{"code":…,"message":…,"hint":…}}` on stdout (code
 `session_unavailable` when the session stopped, expired, or was cancelled/timed out, `screenshot_limit`
 for capture limits) while the same message stays on stderr.
+
+## Hand a desktop tab to the user
+
+When the user must act in a desktop tab (sign in, 2FA, approve, check a page):
+
+1. Run `bb browser-automation stop <session-id> --json` before asking. `tabs`
+   lists each released tab's `tabId`, `label` (`Tab 1`, `Tab 2`: your own
+   reference, which the user does not see), and `origin` (the site only).
+   Tell the user the tab is free only after stop succeeds. If stop fails, the
+   tab is not handed over yet: run stop again.
+2. Ask the user to act, naming the tab by its site. When several released tabs
+   share a site, or `origin` is empty (`data:`, `file:` and `about:` pages, or
+   any tab a background stop could not list), describe the kind of page
+   instead, for example "the sign-in form". Never paste the page's URL, title
+   or text into chat: they can carry one-time codes.
+3. After the user replies, resume with `open --backend desktop --machine <host-id>
+--desktop <instance-id> --tab <tabId> --json`.
+4. Run `pages` on the new session before any `getPage`. The attached tab is the
+   entry with `name: null`; pass its `id` to `browser.getPage("<id>")`. Do not
+   match it by URL, because the page may have redirected. `getPage("main")`
+   would open a new blank tab instead.
 
 An unavailable backend or a failed runtime install is an actionable setup
 error, not permission to attach to a random browser. The first open on a host
