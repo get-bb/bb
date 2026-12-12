@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type {
@@ -7,6 +8,7 @@ import type {
 } from "./resolver.js";
 import {
   childDirectoryPaths,
+  isPathWithinDirectory,
   readJsonFile,
   resolveProjectAncestorDirectories,
   skillsRoot,
@@ -21,8 +23,12 @@ const PLUGIN_MANIFEST_PATHS = [
 const PROJECT_PLUGIN_DIRECTORIES = [".agents", ".agent"];
 
 const pluginManifestSchema = z
-  .object({ disabled: z.boolean().optional() })
+  .object({
+    disabled: z.boolean().optional(),
+    skills: z.union([z.string(), z.array(z.string())]).optional(),
+  })
   .passthrough();
+type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
 const configSchema = z
   .object({
@@ -36,21 +42,73 @@ const configSchema = z
   .passthrough();
 type AntigravityConfig = z.infer<typeof configSchema>;
 
-async function pluginEnabled(
+async function readPluginManifest(
   pluginRootPath: string,
-  config: AntigravityConfig | null,
-): Promise<boolean> {
+): Promise<PluginManifest | null> {
   for (const manifestPath of PLUGIN_MANIFEST_PATHS) {
     const manifest = await readJsonFile(
       path.join(pluginRootPath, manifestPath),
       pluginManifestSchema,
     );
     if (manifest !== null) {
-      const choice = config?.plugins?.[path.basename(pluginRootPath)]?.enabled;
-      return choice ?? manifest.disabled !== true;
+      return manifest;
     }
   }
-  return false;
+  return null;
+}
+
+function pluginEnabled(
+  pluginRootPath: string,
+  manifest: PluginManifest,
+  config: AntigravityConfig | null,
+): boolean {
+  const choice = config?.plugins?.[path.basename(pluginRootPath)]?.enabled;
+  return choice ?? manifest.disabled !== true;
+}
+
+async function isDirectory(directoryPath: string): Promise<boolean> {
+  return (
+    (await fs.stat(directoryPath).catch(() => null))?.isDirectory() ?? false
+  );
+}
+
+async function isSkillDirectory(directoryPath: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path.join(directoryPath, "SKILL.md"))).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function declaredSkillRoots(
+  pluginRootPath: string,
+  manifest: PluginManifest,
+  origin: ResolvedRootOrigin,
+): Promise<AcpResolvedSkillRoot[]> {
+  const entries =
+    typeof manifest.skills === "string"
+      ? [manifest.skills]
+      : (manifest.skills ?? []);
+  const defaultPath = path.join(pluginRootPath, "skills");
+  const seen = new Set([defaultPath]);
+  const roots: AcpResolvedSkillRoot[] = [];
+  for (const entry of entries) {
+    const entryPath = path.resolve(pluginRootPath, entry);
+    if (
+      seen.has(entryPath) ||
+      !isPathWithinDirectory(pluginRootPath, entryPath) ||
+      !(await isDirectory(entryPath))
+    ) {
+      continue;
+    }
+    seen.add(entryPath);
+    roots.push(
+      (await isSkillDirectory(entryPath))
+        ? { path: entryPath, origin, shape: "skill" }
+        : skillsRoot({ origin, path: entryPath, recursive: false }),
+    );
+  }
+  return roots;
 }
 
 async function pluginSkillRoots(
@@ -60,15 +118,18 @@ async function pluginSkillRoots(
 ): Promise<AcpResolvedSkillRoot[]> {
   const roots: AcpResolvedSkillRoot[] = [];
   for (const pluginRootPath of await childDirectoryPaths(pluginsPath)) {
-    if (await pluginEnabled(pluginRootPath, config)) {
-      roots.push(
-        skillsRoot({
-          origin,
-          path: path.join(pluginRootPath, "skills"),
-          recursive: false,
-        }),
-      );
+    const manifest = await readPluginManifest(pluginRootPath);
+    if (manifest === null || !pluginEnabled(pluginRootPath, manifest, config)) {
+      continue;
     }
+    roots.push(
+      skillsRoot({
+        origin,
+        path: path.join(pluginRootPath, "skills"),
+        recursive: false,
+      }),
+      ...(await declaredSkillRoots(pluginRootPath, manifest, origin)),
+    );
   }
   return roots;
 }
