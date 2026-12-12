@@ -178,8 +178,7 @@ export function ModelReasoningMenu({
       <div
         hidden={reasoningOpen}
         className={cn(
-          "min-h-0 flex-1 flex-col overflow-hidden",
-          isCompactViewport && "model-picker-drawer-body",
+          "model-picker-body min-h-0 flex-1 flex-col overflow-hidden",
           reasoningOpen ? "hidden" : "flex",
         )}
       >

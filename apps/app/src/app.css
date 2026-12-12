@@ -429,13 +429,14 @@
   }
 }
 
-/* On short landscape phones the fixed controls can crowd out every model. */
+/* On short screens (phones in landscape) the fixed controls can crowd out
+   every model, in both the drawer and the popover. */
 @media (min-width: 24rem) and (max-height: 32rem) {
-  .model-picker-drawer-body {
+  .model-picker-body {
     flex-direction: row;
   }
 
-  .model-picker-drawer-body > .model-picker-settings:not(:empty) {
+  .model-picker-body > .model-picker-settings:not(:empty) {
     display: block;
     flex: 1;
     min-width: 0;
@@ -444,8 +445,13 @@
     border-inline-start: 1px solid var(--border);
   }
 
-  .model-picker-drawer-body > .model-picker-settings > :first-child {
+  .model-picker-body > .model-picker-settings > :first-child {
     border-top-width: 0;
+  }
+
+  .model-picker-popover:has(.model-picker-settings:not(:empty)) {
+    width: 34rem;
+    max-width: calc(100vw - 1rem);
   }
 }
 
