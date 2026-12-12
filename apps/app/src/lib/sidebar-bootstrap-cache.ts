@@ -80,14 +80,7 @@ export function readCachedSidebarBootstrap(): SidebarBootstrapResponse | null {
   return replay;
 }
 
-let pendingWrite: SidebarBootstrapResponse | null = null;
-
-function flushPendingWrite(): void {
-  const value = pendingWrite;
-  pendingWrite = null;
-  if (value === null) return;
-  sidebarBootstrapCache.write(SIDEBAR_BOOTSTRAP_CACHE_KEY, value);
-}
+let scheduledFlush: (() => void) | null = null;
 
 export function writeCachedSidebarBootstrap(
   response: SidebarBootstrapResponse,
@@ -99,9 +92,14 @@ export function writeCachedSidebarBootstrap(
     return;
   }
   replay = bounded;
-  const alreadyScheduled = pendingWrite !== null;
-  pendingWrite = bounded;
-  if (alreadyScheduled || typeof window === "undefined") return;
+  if (scheduledFlush !== null || typeof window === "undefined") return;
+
+  const flushPendingWrite = () => {
+    if (scheduledFlush !== flushPendingWrite || replay == null) return;
+    scheduledFlush = null;
+    sidebarBootstrapCache.write(SIDEBAR_BOOTSTRAP_CACHE_KEY, replay);
+  };
+  scheduledFlush = flushPendingWrite;
   if (typeof window.requestIdleCallback === "function") {
     window.requestIdleCallback(flushPendingWrite, {
       timeout: SIDEBAR_BOOTSTRAP_WRITE_IDLE_TIMEOUT_MS,
@@ -117,5 +115,5 @@ export function writeCachedSidebarBootstrap(
 export function resetSidebarBootstrapCacheForTest(): void {
   replay = undefined;
   compactReplay = undefined;
-  pendingWrite = null;
+  scheduledFlush = null;
 }
