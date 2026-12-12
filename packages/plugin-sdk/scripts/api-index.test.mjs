@@ -128,18 +128,21 @@ describe("plugin SDK API index", () => {
     const frontend = renderApiIndexes(packageRoot).find(
       (file) => file.filename === "frontend-api-index.md",
     );
-    const app = readPublicEntries(packageRoot).find(
-      (entry) => entry.subpath === "./app",
-    );
-    const { values, types } = collectEntryExports(app.source);
-    const rendered = [
-      ...frontend.content.matchAll(/`([A-Za-z_$][\w$]*)`/gu),
-    ].map((match) => match[1]);
-    const hidden = /^(?:InternalDoNotUse|internal_DO_NOT_USE_)/u;
-    expect(frontend.content).toContain("## `@get-bb/plugin-sdk/app`");
-    expect(rendered.sort()).toEqual(
-      [...values, ...types].filter((name) => !hidden.test(name)).sort(),
-    );
-    expect(frontend.content).not.toMatch(hidden);
+    for (const path of ["./app", "./next/app", "./next/react"]) {
+      const app = readPublicEntries(packageRoot).find(
+        (entry) => entry.subpath === path,
+      );
+      const { values, types } = collectEntryExports(app.source);
+      const section = frontend.content
+        .split("## `@get-bb/plugin-sdk" + path.slice(1) + "`")[1]
+        .split("\n## ")[0];
+      const rendered = [...section.matchAll(/`([A-Za-z_$][\w$]*)`/gu)].map(
+        (match) => match[1],
+      );
+      const hidden = /^(?:InternalDoNotUse|internal_DO_NOT_USE_)/u;
+      expect(rendered.sort()).toEqual(
+        [...values, ...types].filter((name) => !hidden.test(name)).sort(),
+      );
+    }
   });
 });

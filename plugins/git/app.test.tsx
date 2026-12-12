@@ -7,7 +7,9 @@ import {
 import { expect, it, vi } from "vitest";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 
-const app = await loadPluginApp(() => import("./app.js"));
+const app = await loadPluginApp(() => import("./app.js"), {
+  pluginId: "bb--git",
+});
 
 it("registers the Diff tab, Info rows and sections, the worktrees and changed files items, and the Commit header action", () => {
   expect(app).toMatchObject({

@@ -6,6 +6,68 @@ call it once or observe changes. It is not an event log or a sequence of
 chunks. Use the existing realtime API for individual events. For keyed
 batch reads keep the keyed RPC hooks.
 
+## React components and typed slots (SDK 0.6.273+)
+
+Start with a remote stream, not a model. For example, this page observes a
+counter provided by another entry. Keep the service declaration in a shared
+contract file. The provider must invalidate the stream after successful writes.
+
+```tsx
+import {
+  defineAppPlugin,
+  defineService,
+  slots,
+  stream,
+} from "@get-bb/plugin-sdk/next";
+import { navigation } from "@get-bb/plugin-sdk/next/app";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+import * as v from "valibot";
+
+const counter = defineService("counter:values", {
+  current: stream({ input: v.null(), output: v.number() }),
+});
+
+const app = defineAppPlugin({
+  inject: { slots },
+  remotes: { counter },
+  apply(ctx) {
+    ctx.slots.register(navigation, {
+      id: "counts",
+      path: "counts",
+      title: "Counts",
+      icon: "ListTodo",
+      component: Counts,
+    });
+  },
+});
+export default app;
+
+const useBB = createContextHook<typeof app>();
+
+function Counts() {
+  const { remote } = useBB();
+  const count = useObserve(remote.counter.current);
+  if (count.status === "error") return <p>{count.error.message}</p>;
+  return <p>{count.status === "ready" ? count.data : "Loading…"}</p>;
+}
+```
+
+A nested component can call the same hook. For a single use, call
+`usePluginContext<typeof app>()` directly. In a separate module use
+`import type app from "./app"`; the type selects aliases, not the owner.
+The runtime uses the contributing slot's plugin, even inside another plugin's
+outlet. Hooks do not grant undeclared capabilities. Register in `apply`,
+not during render. See frontend-registration.md for child slots.
+
+Pass a stream method itself and, when required, its input as the second
+argument. Do not call the method first. Call ordinary remote commands in
+event handlers. The host handles subscription, refresh and cancellation.
+Use a local model for optimistic edits or other shared state. Only publish
+it for service consumers. In React, `const model = useService(token)` follows
+activation, replacement and removal. For an observable model, call
+`const state = useObserve(model)` before any early returns. Both can be
+`undefined` while the provider is absent. See Keep Awake for an example.
+
 ## Share a contract and build a client model
 
 This counter example shows both entries together. In a plugin, keep

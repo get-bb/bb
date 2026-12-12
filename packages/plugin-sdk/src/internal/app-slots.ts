@@ -1,3 +1,5 @@
+import type { PluginAppBuilder } from "../app-contract.js";
+import * as targets from "../slot-contracts.js";
 import type { ComponentType } from "react";
 import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
@@ -27,15 +29,57 @@ export type CreateAppOutlet = (
   declaration: AppSlotDeclaration,
 ) => AppOutlet<object>;
 
+const builtins = {
+  [targets.navigation]: "navPanel",
+  [targets.settingsSection]: "settingsSection",
+  [targets.homepageSection]: "homepageSection",
+  [targets.tab]: "experimental_tab",
+  [targets.appOverlay]: "experimental_appOverlay",
+  [targets.threadInfoRow]: "experimental_threadInfoRow",
+  [targets.threadInfoSection]: "experimental_threadInfoSection",
+  [targets.threadContextItem]: "experimental_threadContextItem",
+  [targets.threadRowMetadata]: "experimental_threadRowMetadata",
+} as const satisfies Record<string, keyof PluginAppBuilder["slots"]>;
+
+function coreRegistration(target: keyof typeof builtins, registration: object) {
+  const renamed: Record<string, string> =
+    target === targets.navigation
+      ? {
+          sidebar: "experimental_sidebar",
+          usePageTitle: "experimental_usePageTitle",
+          useBadge: "experimental_useBadge",
+          headerTitle: "experimental_headerTitle",
+          hideFromNavigation: "experimental_hideFromNavigation",
+        }
+      : target === targets.tab
+        ? { target: "experimental_target" }
+        : target === targets.settingsSection
+          ? { page: "experimental_page" }
+          : {};
+  return Object.fromEntries(
+    Object.entries(registration).map(([key, value]) => [
+      Object.hasOwn(renamed, key) ? renamed[key] : key,
+      value,
+    ]),
+  );
+}
+
 export function collectAppSlots(
   collected: CollectedAppSlot[],
   createOutlet: CreateAppOutlet,
+  core: PluginAppBuilder["slots"],
+  pluginId?: string,
 ): AppSlots {
   const outlets = new Set<string>();
   const contributions = new Set<string>();
   return {
     declare(name, options) {
       const kind = "slots.declare";
+      if (typeof name !== "string") {
+        if (!pluginId || !name.key.startsWith(pluginId + ":"))
+          throw new Error("Expected an owned slot: " + name.key);
+        name = name.key.slice(pluginId.length + 1);
+      }
       const id = requireSlotId(kind, name);
       requireUniqueId(kind, outlets, id);
       const mode = options === undefined ? "list" : options.mode;
@@ -50,8 +94,21 @@ export function collectAppSlots(
       collected.push(declaration);
       return createOutlet(declaration);
     },
-    register(target, registration) {
+    register(
+      target: string | targets.Slot<object>,
+      registration: { id?: string; order?: number; component?: unknown },
+    ) {
       const kind = "slots.register";
+      if (typeof target === "string" && Object.hasOwn(builtins, target)) {
+        const key = target as keyof typeof builtins;
+        if (!registration || typeof registration !== "object")
+          throw new Error(kind + ": expected a registration");
+        Reflect.apply(core[builtins[key]], core, [
+          coreRegistration(key, registration),
+        ]);
+        return;
+      }
+      if (typeof target === "object" && target) target = target.key;
       if (
         typeof target !== "string" ||
         !/^[a-z0-9][a-z0-9-]*:[a-zA-Z0-9_-]+$/.test(target)

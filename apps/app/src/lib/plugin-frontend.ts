@@ -40,6 +40,7 @@ import type {
   PluginSdkApp,
 } from "@get-bb/plugin-sdk";
 import { normalizePluginThreadRowStatus } from "@get-bb/plugin-sdk/internal/composer-customization-validation";
+import { usePluginId } from "@/components/plugin/plugin-context";
 import { createAppOutlet } from "@/components/plugin/AppOutlet";
 import { resetCrashedPluginSlots } from "@/components/plugin/PluginSlotMount";
 import { runWithPluginDomIsolationAsync } from "./foreign-dom-mutation-guard";
@@ -78,6 +79,7 @@ import {
   retiredPluginSdkAppMembers,
 } from "./plugin-sdk-app-impl";
 import {
+  getPluginAppContext,
   beginPluginSlotBatch,
   flushPluginSlotChanges,
   removePluginSlotRegistrations,
@@ -225,6 +227,7 @@ export async function loadPluginFrontend(
 }
 
 export interface BbPluginRuntime {
+  useAppContext(): object | undefined;
   react: unknown;
   reactDom: unknown;
   reactDomClient: unknown;
@@ -264,6 +267,9 @@ export function installPluginRuntime(): BbPluginRuntime {
     reactDomClient,
     jsxRuntime,
     jsxDevRuntime,
+    useAppContext() {
+      return getPluginAppContext(usePluginId());
+    },
     pluginSdkApp: {
       ...pluginSdkAppImplementation,
       ...retiredPluginSdkAppMembers,
@@ -981,6 +987,7 @@ async function reconcileCandidate(
       );
     },
   );
+  let appContext: object | undefined;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
     const definition = record.module.default;
@@ -1004,6 +1011,12 @@ async function reconcileCandidate(
         },
       },
       clients.binding,
+      {
+        pluginId,
+        capture(context) {
+          appContext = context;
+        },
+      },
     );
   } catch (error) {
     controller.abort();
@@ -1090,7 +1103,10 @@ async function reconcileCandidate(
 
   state.activeGenerations.set(pluginId, activationResult.activation);
   clients.commit();
-  deps.setRegistrations(pluginId, collected);
+  deps.setRegistrations(
+    pluginId,
+    appContext ? Object.assign(collected, { appContext }) : collected,
+  );
   if (replacesActiveGeneration) deps.flushSlotBatch();
   state.records.set(pluginId, record);
   state.appliedHashes.set(pluginId, candidate.bundle.hash);

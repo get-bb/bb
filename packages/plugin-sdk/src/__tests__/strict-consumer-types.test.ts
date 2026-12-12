@@ -11,6 +11,30 @@ const CONSUMER_SOURCE = `
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
+import { defineAppPlugin, defineService, stream, slots } from "@get-bb/plugin-sdk/next";
+import { navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+
+const tasks = defineService("tasks:data", {
+  count: stream({ input: z.null(), output: z.number() }),
+});
+const items = defineSlot<{ id: string }>("tasks:items");
+const app = defineAppPlugin({
+  inject: { slots },
+  remotes: { tasks },
+  apply(ctx) {
+    ctx.slots.register(navigation, {
+      id: "tasks", path: "tasks", title: "Tasks", icon: "ListTodo", component: Page,
+    });
+    ctx.slots.register(items, { id: "link", component: ({ id }) => id.toUpperCase() });
+  },
+});
+const useBB = createContextHook<typeof app>();
+function Page(): string {
+  const {remote} = useBB();
+  const result = useObserve(remote.tasks.count);
+  return result.status === "ready" ? result.data.toFixed() : "pending";
+}
 
 export const contract = defineRpcContract({
   classic: {
@@ -49,7 +73,7 @@ function consumerDiagnostics(compilerOptions: ts.CompilerOptions): string[] {
 }
 
 describe("published plugin SDK declarations in strict consumers", () => {
-  it("accept zod schemas as RPC contract schemas under exactOptionalPropertyTypes", () => {
+  it("accept zod contracts and typed React streams across subpaths under exactOptionalPropertyTypes", () => {
     expect(
       consumerDiagnostics({
         target: ts.ScriptTarget.ES2022,

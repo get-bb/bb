@@ -87,7 +87,7 @@ const plugin=testFactory(entry);`
 
 describe("scaffold backend", () => {
   it("loads, inspects, and atomically reloads through the packed harness", async () => {
-    const host = createFakePluginHost({ pluginId: "external-backend" });
+    const host = createFakePluginHost({ pluginId: "${next ? "external-next" : "external-backend"}" });
     await plugin(host.bb);
     await expect(host.harness.behavior.callRpc("todos_list")).resolves.toEqual({
       todos: [],
@@ -176,6 +176,58 @@ it("uses the public declaration on both sides without publishing local methods",
     });
     expect(consumer.inject).toEqual({counter: "counter:items"});
   } finally {
+    await host.harness.dispose();
+  }
+});
+`;
+
+const NEXT_FRONTEND_TEST = `
+// @vitest-environment jsdom
+import { act, fireEvent } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import server from "./server";
+
+it("synchronizes declared services and React slots through the packed SDK", async () => {
+  const pluginId = "external-next";
+  const host = createFakePluginHost({ pluginId });
+  const controller = new AbortController();
+  try {
+    await testFactory(server)(host.bb);
+    const app = await loadPluginApp(() => import("./app"), {
+      pluginId,
+      remote: {
+        signal: controller.signal,
+        call(id, method, input) {
+          expect(id).toBe(pluginId);
+          return host.harness.callRpc(method, input);
+        },
+        onInvalidate(_id, listener) {
+          return host.harness.experimental_onRpcInvalidation(() =>
+            queueMicrotask(() => listener(host.harness.experimental_rpcInvalidations.at(-1) ?? null)),
+          );
+        },
+      },
+    });
+    const slot = renderSlot(app.navPanels[0]!, { subPath: "" });
+    await slot.findByText(/Nothing to do/);
+    await act(async () => { await host.harness.runCli(["add", "Ship it"]); });
+    await slot.findByText("Ship it");
+    fireEvent.change(slot.getByLabelText("New todo"), {target: {value: "Write docs"}});
+    fireEvent.click(slot.getByText("Add"));
+    await slot.findByText("Write docs");
+    fireEvent.click(slot.getByLabelText('Mark "Write docs" done'));
+    await slot.findByText("1 of 2 done");
+    fireEvent.click(slot.getByLabelText('Remove "Write docs"'));
+    await slot.findByText("0 of 1 done");
+    await expect(host.harness.callRpc("todos_list")).resolves.toMatchObject({
+      todos: [{ title: "Ship it" }],
+    });
+    slot.lifecycle.unmount();
+  } finally {
+    controller.abort();
     await host.harness.dispose();
   }
 });
@@ -547,7 +599,7 @@ describe("external plugin scaffold types", () => {
     expect(manifest.dependencies.zod).toBeUndefined();
     await writeFile(join(dir, "server.test.ts"), backendTest(true));
     await writeFile(join(dir, "service.test.ts"), DECLARED_SERVICE_TEST);
-    await writeFile(join(dir, "app.test.tsx"), FRONTEND_TEST);
+    await writeFile(join(dir, "app.test.tsx"), NEXT_FRONTEND_TEST);
     await writeFile(join(dir, "vitest.config.ts"), VITEST_CONFIG);
     await includeTestsInTypecheck(dir);
     await runTypecheck(dir);

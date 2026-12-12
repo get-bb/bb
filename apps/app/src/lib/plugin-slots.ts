@@ -75,6 +75,7 @@ const coreThreadInfoSections = collectCoreContributionSlots(
 );
 
 export interface PluginRegistrationSet {
+  appContext?: object;
   appSlots?: readonly CollectedAppSlot[];
   homepageSections: readonly PluginHomepageSectionRegistration[];
   settingsSections: readonly PluginSettingsSectionRegistration[];
@@ -686,6 +687,10 @@ export function beginPluginSlotBatch(options: {
 
 export function flushPluginSlotChanges(): void {
   flushChange();
+}
+
+export function getPluginAppContext(pluginId: string) {
+  return registrationsByPluginId.get(pluginId)?.appContext;
 }
 
 export function setPluginSlotRegistrations(

@@ -139,7 +139,7 @@ export type Clients<R extends Namespaces> = {
   readonly [K in keyof R]: ServiceClient<R[K]>;
 };
 
-function wireInput(value: unknown, method: string): JsonValue {
+export function wireInput(value: unknown, method: string): JsonValue {
   const ancestors = new Set<object>();
   const invalid = () =>
     fail({

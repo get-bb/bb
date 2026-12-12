@@ -6,7 +6,8 @@ import {
   type Transport,
 } from "./service.js";
 import type { ClientBinding, ClientContext, StreamRead } from "./client.js";
-import type { ComponentType, ReactNode } from "react";
+import type { AppSlots } from "./slot-contracts.js";
+export type { AppSlots, AppOutlet } from "./slot-contracts.js";
 import type {
   PluginAppBuilder,
   PluginAppDefinition,
@@ -14,32 +15,9 @@ import type {
   PluginContentScriptDisposer,
 } from "@get-bb/plugin-sdk";
 
-/** A child outlet owned by this entry. Exclude contributors by plugin id before choosing a winner. */
-export type AppOutlet<Props extends object> = (props: {
-  input: Props;
-  exclude?: readonly string[];
-  children?: ReactNode;
-}) => ReactNode;
-
-export type AppSlots = AppServices[typeof slotToken];
 interface AppServices {
   readonly [legacy]: PluginAppBuilder;
-  readonly [slotToken]: {
-    /** The host namespaces this local id under the owning plugin. */
-    declare<Props extends object>(
-      id: string,
-      options?: { mode: "single" | "list" },
-    ): AppOutlet<Props>;
-    /** Contribute to plugin-id:slot-id. Dormant until that owner renders the outlet. */
-    register<Props extends object>(
-      target: `${string}:${string}`,
-      registration: {
-        id: string;
-        order?: number;
-        component: ComponentType<Props>;
-      },
-    ): void;
-  };
+  readonly [slotToken]: AppSlots;
 }
 type Imports = Readonly<Record<string, keyof AppServices>>;
 export type AppContext<
@@ -68,7 +46,10 @@ export function defineAppPlugin<
   inject?: I;
   remotes?: R;
   apply(ctx: AppContext<R, I>): void;
-}): PluginAppDefinition & { readonly inject: Readonly<I> } {
+}): PluginAppDefinition & {
+  readonly inject: Readonly<I>;
+  readonly contextType?: AppContext<R, I>;
+} {
   const inject = Object.freeze({ ...options.inject }) as Readonly<I>;
   return Object.freeze({
     inject,
@@ -79,6 +60,7 @@ export function defineAppPlugin<
       slots?: AppServices[typeof slotToken],
       transport?: Transport,
       client?: ClientBinding,
+      capture?: (context: AppContext<R, I>) => void,
     ) {
       if (!slots)
         throw new Error("App Context requires bb Plugin SDK 0.6.266 or newer");
@@ -102,9 +84,9 @@ export function defineAppPlugin<
               check();
               return slots.declare(id, options);
             },
-            register(target, registration) {
+            register(target: unknown, registration: object) {
               check();
-              slots.register(target, registration);
+              Reflect.apply(slots.register, slots, [target, registration]);
             },
           },
         };
@@ -145,13 +127,15 @@ export function defineAppPlugin<
             });
           },
         };
-        const result: unknown = options.apply(bind(ctx, inject, services));
+        const context = bind(ctx, inject, services);
+        const result: unknown = options.apply(context);
         if (result instanceof Promise) {
           void result.catch(() => {});
           throw new TypeError(
             "App Context apply must be synchronous; use effect for async work",
           );
         }
+        capture?.(context);
       } finally {
         collecting = false;
       }
