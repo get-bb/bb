@@ -469,6 +469,20 @@ describe("buildTimelineViewRows", () => {
     ]);
   });
 
+  it("groups and counts delegations with tool arguments as tools", () => {
+    const rows = buildTimelineViewRows([
+      toolRow(),
+      { ...delegationRow(), toolArgs: { query: "timeline" } },
+      delegationRow({ id: "agent", callId: "agent-call" }),
+    ]);
+
+    expect(rows).toHaveLength(2);
+    expect(buildTimelineWorkSummaryLabel(expectBundleSummaryRow(rows[0]))).toBe(
+      "Ran 2 tools",
+    );
+    expect(rows[1]).toMatchObject({ id: "agent", workKind: "delegation" });
+  });
+
   it("uses active labels for command, subagent, and file-edit runs", () => {
     const commandSummary = expectBundleSummaryRow(
       buildTimelineViewRows([

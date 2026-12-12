@@ -812,40 +812,6 @@ export function trailingRollUpReasoningRow(rows: readonly TimelineRow[]):
   return endsInRollUpStep(rows) ? last : null;
 }
 
-function rowConcept(row: TimelineViewWorkRow): TimelineWorkSummaryCategory {
-  switch (row.workKind) {
-    case "command":
-      return hasTimelineExplorationIntent(row) ? "exploration" : "commands";
-    case "tool":
-      return "tools";
-    case "file-read":
-    case "search":
-      return "exploration";
-    case "plan-steps":
-      return "planUpdates";
-    case "extension":
-      return "extensions";
-    case "file-change":
-      return "fileChanges";
-    case "delegation":
-      return row.toolArgs === undefined ? "delegations" : "tools";
-    case "web-search":
-    case "web-fetch":
-      return "webResearch";
-    case "image-generation":
-      return "imageGenerations";
-    case "image-view":
-      return "imageViews";
-    case "approval":
-    case "question":
-    case "form":
-    case "workflow":
-      return "tools";
-    default:
-      return assertNever(row);
-  }
-}
-
 function dedupeBundleChildIntents(
   children: TimelineWorkSummaryChild[],
 ): TimelineWorkSummaryChild[] {
@@ -962,7 +928,7 @@ function flushOpenStepAsBundles(
       else leadingThoughts.push(row);
       continue;
     }
-    const concept = rowConcept(row);
+    const concept = getTimelineWorkSummaryCategory(row) ?? "tools";
     const last = groups[groups.length - 1];
     if (last && last.concept === concept) {
       last.rows.push(row);
