@@ -170,7 +170,10 @@ describe("pull request badge in Git's worktree list", () => {
   const Badge = appSlots.find(
     (slot) => slot.target === "bb--git:worktree-badges",
   )!.component;
-  function renderBadge(row: EnvironmentPullRequest) {
+  function renderBadge(
+    row: EnvironmentPullRequest,
+    settings: Record<string, boolean> = { showPullRequest: true },
+  ) {
     return renderSlot<
       { environmentId: string },
       typeof pullRequestsReadContract
@@ -186,6 +189,7 @@ describe("pull request badge in Git's worktree list", () => {
       {
         experimental_rpcContract: pullRequestsReadContract,
         rpc: { pullRequests: () => ({ env_pr: row }) },
+        settings,
       },
     );
   }
@@ -207,6 +211,16 @@ describe("pull request badge in Git's worktree list", () => {
   it("draws nothing for an environment without one", async () => {
     const view = renderBadge({ outcome: "absent" });
     await waitFor(() => expect(view.inspection.rpcCalls).toHaveLength(1));
+    expect(view.container.textContent).toBe("");
+  });
+
+  it("draws and reads nothing when pull requests are hidden above the composer", async () => {
+    const view = renderBadge(
+      { outcome: "available", pullRequest: pullRequest() },
+      { showPullRequest: false },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(view.inspection.rpcCalls).toEqual([]);
     expect(view.container.textContent).toBe("");
   });
 });
