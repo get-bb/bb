@@ -58,7 +58,7 @@ import {
 import { executeScriptRun, reconcileRunningAutomationRuns } from "./run.js";
 import { createScriptWorkingDirectoryResolver } from "./working-directory.js";
 import { sweepDueAutomations } from "./sweep.js";
-import { createAutomationService } from "./service.js";
+import { createTestService as createAutomationService } from "./test-service.js";
 import { registerAutomationCli } from "./cli.js";
 import { automationScriptDir, scriptsRoot } from "./script-files.js";
 import { testFactory } from "@get-bb/plugin-sdk/next";

@@ -14,6 +14,10 @@ In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live h
 
 In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
 
+## projects (SDK 0.6.281+)
+
+In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project.
+
 ## Observable thread handles (SDK 0.6.277+)
 
 Inject `threads` on the app entry. The read-only app service is not the

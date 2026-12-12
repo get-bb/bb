@@ -76,6 +76,10 @@ import {
   projectPathForHost,
 } from "./working-directory.js";
 
+type ProjectReads = {
+  list: import("@get-bb/plugin-sdk/next").Projects["list"];
+  byId(id: string): Pick<import("@get-bb/plugin-sdk/next").Project, "get">;
+};
 type ServiceApi = Pick<BbPluginApi, "realtime" | "log"> & {
   server: Pick<
     BbPluginApi["server"],
@@ -83,7 +87,7 @@ type ServiceApi = Pick<BbPluginApi, "realtime" | "log"> & {
   >;
   sdk: {
     system: { config(): Promise<{ primaryHostId: string | null }> };
-    projects: Pick<BbPluginApi["sdk"]["projects"], "get" | "list">;
+    projects: Pick<BbPluginApi["sdk"]["projects"], "get">;
     providers: Pick<BbPluginApi["sdk"]["providers"], "list">;
     threads: Pick<BbPluginApi["sdk"]["threads"], "get">;
   };
@@ -551,11 +555,12 @@ function parseRunCursor(
 }
 
 async function projectNameById(
-  bb: Pick<ServiceApi, "sdk" | "log">,
+  bb: Pick<ServiceApi, "log">,
+  area: ProjectReads,
 ): Promise<Map<string, string>> {
   try {
     const projects = projectSummaryListSchema.parse(
-      await bb.sdk.projects.list({ includePersonal: true }),
+      await area.list({ includePersonal: true }),
     );
     return new Map(
       projects
@@ -590,13 +595,11 @@ const projectSummarySchema = z
 const projectSummaryListSchema = z.array(projectSummarySchema);
 
 async function requireProjectAvailable(
-  bb: Pick<ServiceApi, "sdk">,
+  projects: ProjectReads,
   projectId: string,
 ): Promise<z.infer<typeof projectAvailableSchema>> {
   try {
-    return projectAvailableSchema.parse(
-      await bb.sdk.projects.get({ projectId }),
-    );
+    return projectAvailableSchema.parse(await projects.byId(projectId).get());
   } catch (error) {
     throw new Error(
       `Project ${projectId} is not available: ${errorMessage(error)}`,
@@ -619,6 +622,7 @@ function defaultScriptWorkingDirectory(
 }
 
 export function createAutomationService(args: {
+  projects: ProjectReads;
   bb: ServiceApi;
   threads: AgentThreads;
   db: Db;
@@ -629,7 +633,7 @@ export function createAutomationService(args: {
 
   return {
     async overview() {
-      const projects = await projectNameById(bb);
+      const projects = await projectNameById(bb, args.projects);
       const automations: AutomationsOverviewResponse["automations"] = [];
       for (const row of listAllAutomations(db)) {
         const projectName = projects.get(row.projectId);
@@ -664,7 +668,10 @@ export function createAutomationService(args: {
     },
 
     async create(payload) {
-      const project = await requireProjectAvailable(bb, payload.projectId);
+      const project = await requireProjectAvailable(
+        args.projects,
+        payload.projectId,
+      );
       const now = Date.now();
       validateTrigger(payload.trigger, now);
       await assertNotRecursiveCreation(bb, db, payload.createdByThreadId);
@@ -726,7 +733,10 @@ export function createAutomationService(args: {
     },
 
     async update(input) {
-      const project = await requireProjectAvailable(bb, input.projectId);
+      const project = await requireProjectAvailable(
+        args.projects,
+        input.projectId,
+      );
       const current = requireProjectAutomation(db, input);
       const currentAutomation = decodeAutomationRow(current).automation;
       if (

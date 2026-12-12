@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import type {
   AppHosts,
+  AppProjects,
   AppEnvironments,
   AppResource,
   Observable,
@@ -14,7 +15,8 @@ import type {
 import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
 import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
-import { BbHttpError } from "./sdk";
+import { projectsQueryKey } from "@/hooks/queries/query-keys";
+import { BbHttpError, sdk } from "./sdk";
 import { wsManager } from "./ws";
 
 type Listener = () => void;
@@ -120,6 +122,17 @@ function resources<D, T extends object, K extends QueryKey>(
 
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   return {
+    "@bb/projects": resources(
+      client,
+      signal,
+      () => ({
+        queryKey: projectsQueryKey(),
+        queryFn: ({ signal }) =>
+          sdk.projects.list({ includePersonal: true, signal }),
+      }),
+      () => ({ kind: "project-list" }),
+      (projects, id) => projects.find((project) => project.id === id),
+    ) satisfies AppProjects,
     "@bb/environments": resources(
       client,
       signal,

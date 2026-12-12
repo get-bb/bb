@@ -211,8 +211,7 @@ export function remoteMethod(
   ready?: () => boolean,
 ) {
   return async (input: unknown = null, options?: { signal?: AbortSignal }) => {
-    if (ready && !ready())
-      throw new Error("Cannot call remote services during app collection");
+    if (ready && !ready()) throw new Error("Remote call during app collection");
     const signal = scoped(transport.signal, options);
     const parsed = wireInput(input, method);
     await validateRpcValue(schema.input, parsed, "input", fail);

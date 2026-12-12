@@ -44,6 +44,10 @@ Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) 
 
 Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID. In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels. Verify caller scope, ownership, cancellation and app cache release.
 
+## projects resources (@get-bb/plugin-sdk/next, SDK 0.6.281)
+
+Use ctx.projects.list({ includePersonal: true }) and ctx.projects.byId(id) for project operations. Branches require a hostId; choose at most one hostId or environmentId for routed file reads. In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project. Verify caller scope, ownership, cancellation and app cache release.
+
 ## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
 
 The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`

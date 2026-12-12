@@ -1,5 +1,5 @@
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
-import type { Environments, Hosts } from "../resources.js";
+import type { Projects, Environments, Hosts } from "../resources.js";
 import { scoped } from "../service.js";
 
 export type ResolveSdk = () => PluginBbSdk;
@@ -215,6 +215,135 @@ export function environmentResources(
         },
         async delete() {
           return api().delete({ environmentId });
+        },
+      };
+    },
+  };
+}
+
+export function projectResources(
+  resolve: ResolveSdk,
+  lifetime: AbortSignal,
+): Projects {
+  const read = scopedRequest(lifetime);
+  function api() {
+    lifetime.throwIfAborted();
+    return resolve().projects;
+  }
+  return {
+    async list(options) {
+      return api().list(read(options));
+    },
+    async create(options) {
+      return api().create(options);
+    },
+    byId(id) {
+      const projectId = resourceId(id);
+      return {
+        id,
+        async get(options) {
+          return api().get({ ...read(options), projectId });
+        },
+        async update(options) {
+          return api().update({ ...options, projectId });
+        },
+        async delete() {
+          return api().delete({ projectId });
+        },
+        async reorder(options) {
+          return api().reorder({ ...options, projectId });
+        },
+        async branches(options) {
+          return api().branches({ ...read(options), projectId });
+        },
+        async commands(options) {
+          return api().commands({ ...read(options), projectId });
+        },
+        async defaultExecutionOptions(options) {
+          return api().defaultExecutionOptions({ ...read(options), projectId });
+        },
+        async newThreadExecution(options) {
+          return api().newThreadExecution({ ...read(options), projectId });
+        },
+        async files(options) {
+          return api().files({ ...read(options), projectId });
+        },
+        async fileContent(options) {
+          return api().fileContent({ ...read(options), projectId });
+        },
+        async paths(options) {
+          return api().paths({ ...read(options), projectId });
+        },
+        async promptHistory(options) {
+          return api().promptHistory({ ...read(options), projectId });
+        },
+        attachments: {
+          async copy(options) {
+            return api().attachments.copy({ ...options, projectId });
+          },
+          async read(options) {
+            return api().attachments.read({ ...read(options), projectId });
+          },
+          async upload(options) {
+            return api().attachments.upload({ ...options, projectId });
+          },
+        },
+        sources: {
+          async add(options) {
+            return api().sources.add({ ...options, projectId });
+          },
+          async delete(options) {
+            return api().sources.delete({ ...options, projectId });
+          },
+          async update(options) {
+            return api().sources.update({ ...options, projectId });
+          },
+          folders: {
+            async add(options) {
+              return api().sources.experimental_folders.add({
+                ...options,
+                projectId,
+              });
+            },
+            async list(options) {
+              return api().sources.experimental_folders.list({
+                ...read(options),
+                projectId,
+              });
+            },
+            async remove(options) {
+              return api().sources.experimental_folders.remove({
+                ...options,
+                projectId,
+              });
+            },
+            async update(options) {
+              return api().sources.experimental_folders.update({
+                ...options,
+                projectId,
+              });
+            },
+          },
+        },
+        machineEnvironment: {
+          async list() {
+            return api().machineEnvironment({ projectId });
+          },
+          async replace(options) {
+            return api().replaceMachineEnvironment({ ...options, projectId });
+          },
+          async set(options) {
+            return api().setMachineEnvironmentVariable({
+              ...options,
+              projectId,
+            });
+          },
+          async delete(options) {
+            return api().deleteMachineEnvironmentVariable({
+              ...options,
+              projectId,
+            });
+          },
         },
       };
     },

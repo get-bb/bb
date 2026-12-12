@@ -1,9 +1,12 @@
 import { setupEffect } from "./effects.js";
-import type { Environments, Hosts } from "./resources.js";
+import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
   Hosts,
   Host,
   HostChange,
+  Projects,
+  Project,
+  AppProjects,
   Environments,
   Environment,
   AppEnvironments,
@@ -28,6 +31,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  projects,
   environments,
   hosts,
   threads,
@@ -49,6 +53,7 @@ export {
   threads,
   hosts,
   environments,
+  projects,
   slots,
   paths,
 } from "./injection.js";
@@ -174,6 +179,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [projects]: Projects;
   readonly [environments]: Environments;
   readonly [hosts]: Hosts;
   readonly [threads]: Threads;

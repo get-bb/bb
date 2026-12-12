@@ -91,3 +91,55 @@ export interface Environment {
 export interface AppEnvironments {
   byId(id: string): AppResource<Awaited<ReturnType<EnvApi["get"]>>>;
 }
+
+type ProjectApi = PluginBbSdk["projects"];
+type ProjectCall<F> = BoundCall<F, "projectId">;
+export interface Projects {
+  byId(id: string): Project;
+  list: ProjectApi["list"];
+  create: ProjectApi["create"];
+}
+export interface Project {
+  readonly id: string;
+  get: ProjectCall<ProjectApi["get"]>;
+  update: ProjectCall<ProjectApi["update"]>;
+  delete: ProjectCall<ProjectApi["delete"]>;
+  reorder: ProjectCall<ProjectApi["reorder"]>;
+  branches: ProjectCall<ProjectApi["branches"]>;
+  commands: ProjectCall<ProjectApi["commands"]>;
+  defaultExecutionOptions: ProjectCall<ProjectApi["defaultExecutionOptions"]>;
+  newThreadExecution: ProjectCall<ProjectApi["newThreadExecution"]>;
+  files: ProjectCall<ProjectApi["files"]>;
+  fileContent: ProjectCall<ProjectApi["fileContent"]>;
+  paths: ProjectCall<ProjectApi["paths"]>;
+  promptHistory: ProjectCall<ProjectApi["promptHistory"]>;
+  readonly attachments: {
+    copy: ProjectCall<ProjectApi["attachments"]["copy"]>;
+    read: ProjectCall<ProjectApi["attachments"]["read"]>;
+    upload: ProjectCall<ProjectApi["attachments"]["upload"]>;
+  };
+  readonly sources: {
+    add: ProjectCall<ProjectApi["sources"]["add"]>;
+    delete: ProjectCall<ProjectApi["sources"]["delete"]>;
+    update: ProjectCall<ProjectApi["sources"]["update"]>;
+    readonly folders: {
+      add: ProjectCall<ProjectApi["sources"]["experimental_folders"]["add"]>;
+      list: ProjectCall<ProjectApi["sources"]["experimental_folders"]["list"]>;
+      remove: ProjectCall<
+        ProjectApi["sources"]["experimental_folders"]["remove"]
+      >;
+      update: ProjectCall<
+        ProjectApi["sources"]["experimental_folders"]["update"]
+      >;
+    };
+  };
+  readonly machineEnvironment: {
+    list: ProjectCall<ProjectApi["machineEnvironment"]>;
+    replace: ProjectCall<ProjectApi["replaceMachineEnvironment"]>;
+    set: ProjectCall<ProjectApi["setMachineEnvironmentVariable"]>;
+    delete: ProjectCall<ProjectApi["deleteMachineEnvironmentVariable"]>;
+  };
+}
+export interface AppProjects {
+  byId(id: string): AppResource<Awaited<ReturnType<ProjectApi["get"]>>>;
+}

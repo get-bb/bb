@@ -77,7 +77,7 @@ export function defineAppPlugin<
       if (!slots) throw new Error("Requires bb Plugin SDK >=0.6.266");
       let collecting = true;
       const check = () => {
-        if (!collecting) throw new Error("App Context registration is closed");
+        if (!collecting) throw new Error("App registration closed");
       };
       const streams = new WeakMap<object, (input: unknown) => StreamRead>();
       function binding() {
@@ -118,10 +118,7 @@ export function defineAppPlugin<
           },
           observe: ((method: object, input?: unknown) => {
             const read = streams.get(method);
-            if (!read)
-              throw new Error(
-                "Expected a stream from this app's remote namespace",
-              );
+            if (!read) throw new Error("Expected an app remote stream");
             return binding().observe(read(input));
           }) as ClientContext["observe"],
           effect(id, mount) {

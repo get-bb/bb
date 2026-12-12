@@ -3,6 +3,8 @@ import {
   definePlugin,
   hosts,
   environments,
+  projects,
+  type Projects,
   testFactory,
   type Hosts,
   type Environments,
@@ -166,4 +168,66 @@ it("retains environment scope, ownership, paging and optimistic update inputs", 
   expect(sdk.calls[2]?.args[0]).not.toHaveProperty("pluginId");
   await harness.dispose();
   await expect(env.get()).rejects.toMatchObject({ name: "AbortError" });
+});
+
+it("keeps nested source and attachment operations on the bound project, including routed reads", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "consumer" });
+  let area: Projects | undefined;
+  await testFactory(
+    definePlugin({
+      inject: { projects },
+      apply(ctx) {
+        area = ctx.projects;
+      },
+    }),
+  )(bb);
+  if (!area) throw new Error("Missing project service");
+  const sdk = harness.sdk;
+  for (const name of [
+    "list",
+    "newThreadExecution",
+    "get",
+    "branches",
+    "files",
+    "fileContent",
+    "defaultExecutionOptions",
+    "sources.experimental_folders.list",
+    "sources.delete",
+    "attachments.read",
+    "update",
+    "machineEnvironment",
+  ])
+    sdk.stub("projects." + name, async () => null);
+  const project = area.byId("p");
+  expect(sdk.calls).toHaveLength(0);
+  await area.list({ includePersonal: true });
+  await project.get();
+  await project.newThreadExecution({
+    environmentId: "checkout",
+    parentThreadId: "parent",
+  });
+  await project.defaultExecutionOptions();
+  await project.branches({ hostId: "host" });
+  await project.fileContent({ path: "notes.md", hostId: "host" });
+  await project.sources.folders.list({ sourceId: "s" });
+  await project.sources.delete({ sourceId: "s" });
+  await project.attachments.read({ path: "upload" });
+  const update = { projectId: "different", name: "Title" };
+  await project.update(update);
+  await project.machineEnvironment.list();
+  expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
+    { includePersonal: true },
+    { projectId: "p" },
+    { projectId: "p", environmentId: "checkout", parentThreadId: "parent" },
+    { projectId: "p" },
+    { projectId: "p", hostId: "host" },
+    { projectId: "p", path: "notes.md", hostId: "host" },
+    { sourceId: "s", projectId: "p" },
+    { sourceId: "s", projectId: "p" },
+    { path: "upload", projectId: "p" },
+    { name: "Title", projectId: "p" },
+    { projectId: "p" },
+  ]);
+  await harness.dispose();
+  await expect(project.files()).rejects.toMatchObject({ name: "AbortError" });
 });

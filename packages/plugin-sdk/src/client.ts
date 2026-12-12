@@ -1,5 +1,5 @@
-import type { AppEnvironments, AppHosts } from "./resources.js";
-import type { environments, hosts } from "./injection.js";
+import type { AppProjects, AppEnvironments, AppHosts } from "./resources.js";
+import type { projects, environments, hosts } from "./injection.js";
 import type { ExperimentalThreadState } from "@get-bb/plugin-sdk";
 import type {
   PluginRpcCallArgs,
@@ -70,6 +70,7 @@ export interface AppThreads {
 }
 
 export interface AppProducts {
+  readonly [projects]: AppProjects;
   readonly [environments]: AppEnvironments;
   readonly [hosts]: AppHosts;
 }
