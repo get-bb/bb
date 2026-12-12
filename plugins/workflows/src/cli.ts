@@ -306,6 +306,7 @@ const SOURCE_CONSTRAINT = {
 
 export function registerWorkflowCli(
   bb: BbPluginApi,
+  directory: import("./workflow-input.js").ProviderReads,
   service: WorkflowService,
 ): void {
   bb.cli.register(
@@ -338,6 +339,7 @@ export function registerWorkflowCli(
             const context = requireContext(ctx);
             const prepared = await prepareWorkflowSource(
               bb,
+              directory,
               context,
               sourceInput(input.options, ctx.cwd),
             );
@@ -366,6 +368,7 @@ export function registerWorkflowCli(
             const context = requireContext(ctx);
             const prepared = await prepareWorkflowSource(
               bb,
+              directory,
               context,
               sourceInput(input.options, ctx.cwd),
             );

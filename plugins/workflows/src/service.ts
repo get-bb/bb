@@ -401,6 +401,7 @@ export interface WorkflowRunInspectionPage {
 
 export function createWorkflowService(
   bb: BbPluginApi,
+  directory: import("./workflow-input.js").ProviderReads,
   db: Db,
   initialSettings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
 ): WorkflowService {
@@ -749,7 +750,7 @@ export function createWorkflowService(
       model: run.originModel,
       reasoningLevel: run.originReasoningLevel,
     };
-    const providers = await bb.sdk.providers.list({
+    const providers = await directory.list({
       environmentId: run.environmentId,
     });
     throwIfCancelled(signal);
@@ -761,7 +762,7 @@ export function createWorkflowService(
         `Provider ${JSON.stringify(requested.provider)} is not available on this workflow host`,
       );
     }
-    const catalog = await bb.sdk.providers.models({
+    const catalog = await directory.models({
       environmentId: run.environmentId,
       providerId: requested.provider,
       selectedModel: requested.model,
@@ -1568,6 +1569,7 @@ export function createWorkflowService(
         const prepareAndLaunch = async () => {
           const prepared = await prepareWorkflowSource(
             bb,
+            directory,
             { projectId: run.projectId, environmentId: run.environmentId },
             workflowReferenceToSourceInput(reference),
           );

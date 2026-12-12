@@ -9,6 +9,7 @@ import {
   hosts,
   environments,
   agents,
+  providers,
   projects,
 } from "../injection.js";
 export { createProducts } from "./thread-service.js";
@@ -4461,6 +4462,7 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  providers,
   agents,
   projects,
   environments,

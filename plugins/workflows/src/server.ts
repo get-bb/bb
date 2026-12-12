@@ -1,4 +1,5 @@
-import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
+import { definePlugin, legacy, providers } from "@get-bb/plugin-sdk/next";
+import type { PluginAgentToolResult } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
 import { migrations } from "./data.js";
@@ -77,7 +78,14 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-export default async function plugin(bb: BbPluginApi) {
+export default definePlugin({
+  inject: { providers, legacy },
+  apply: ({ legacy: bb, providers }) => plugin(bb, providers),
+});
+async function plugin(
+  bb: import("@get-bb/plugin-sdk").BbPluginApi,
+  providers: import("@get-bb/plugin-sdk/next").Providers,
+) {
   const settings = registerWorkflowSettings(bb);
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
@@ -89,7 +97,7 @@ export default async function plugin(bb: BbPluginApi) {
       `Workflow settings are invalid; defaults are active until the settings are corrected: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const service = createWorkflowService(bb, db, initialSettings);
+  const service = createWorkflowService(bb, providers, db, initialSettings);
   settings.onChange(
     (next) => service.updateSettings(next),
     (error) =>
@@ -97,7 +105,7 @@ export default async function plugin(bb: BbPluginApi) {
         `Workflow settings are invalid; the last valid values remain active: ${error.message}`,
       ),
   );
-  registerWorkflowCli(bb, service);
+  registerWorkflowCli(bb, providers, service);
 
   function workflowForThread(threadId: string, runId: string | null) {
     const run =
@@ -144,7 +152,7 @@ export default async function plugin(bb: BbPluginApi) {
     parameters: runInputSchema,
     async execute(input, ctx) {
       try {
-        const prepared = await prepareWorkflowSource(bb, ctx, input);
+        const prepared = await prepareWorkflowSource(bb, providers, ctx, input);
         const run = await service.start({
           projectId: ctx.projectId,
           originThreadId: ctx.threadId,

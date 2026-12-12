@@ -1787,6 +1787,7 @@ describe("automation CLI --script-file", () => {
     };
     let cli: PluginCliRegistration | undefined;
     registerAutomationCli({
+      providers: sdk.providers,
       bb: {
         sdk: sdk as never,
         cli: {
@@ -3066,6 +3067,7 @@ describe("automation CLI agent provider and model defaults", () => {
     });
     let cli: PluginCliRegistration | undefined;
     registerAutomationCli({
+      providers: sdk.providers,
       bb: {
         sdk: sdk as never,
         cli: {

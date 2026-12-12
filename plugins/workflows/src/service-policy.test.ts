@@ -12,7 +12,9 @@ import {
   migrations,
   ownWorker,
 } from "./data.js";
-import plugin from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
+const plugin = testFactory(entry);
 import {
   createWorkflowService,
   formatWorkflowNotification,
@@ -201,7 +203,7 @@ function setup(
   });
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
-  const service = createWorkflowService(bb, db, settings);
+  const service = createWorkflowService(bb, bb.sdk.providers, db, settings);
 
   async function start(workflowSource: string) {
     return service.start({
@@ -1556,7 +1558,11 @@ describe("workflow service policy integration", () => {
     expect(getRunRequired(test.db, run.id).status).toBe("queued");
     expect(test.harness.sdk.callsTo("threads.send")).toHaveLength(0);
 
-    const restarted = createWorkflowService(test.bb, test.db);
+    const restarted = createWorkflowService(
+      test.bb,
+      test.bb.sdk.providers,
+      test.db,
+    );
     test.harness.sdk.stub("threads.stop", (async () => ({
       ok: true,
     })) as never);
@@ -1602,7 +1608,11 @@ describe("workflow service policy integration", () => {
     test.harness.sdk.stub("threads.send", (async () => ({
       ok: true,
     })) as never);
-    const restarted = createWorkflowService(test.bb, test.db);
+    const restarted = createWorkflowService(
+      test.bb,
+      test.bb.sdk.providers,
+      test.db,
+    );
     test.db
       .prepare(
         `UPDATE workflow_runs SET notification_next_attempt_at = 0 WHERE id = ?`,
@@ -1832,7 +1842,11 @@ describe("workflow service policy integration", () => {
       await worker;
     }
     test.harness.sdk.stub("threads.stop", async () => ({ ok: true }));
-    const restarted = createWorkflowService(test.bb, test.db);
+    const restarted = createWorkflowService(
+      test.bb,
+      test.bb.sdk.providers,
+      test.db,
+    );
     const restartController = new AbortController();
     const restartWorker = restarted.runWorker(restartController.signal);
     try {
@@ -2415,7 +2429,11 @@ describe("workflow service policy integration", () => {
       "threads.getPluginMetadata",
       async ({ threadId }: { threadId: string }) => metadata.get(threadId)!,
     );
-    const restarted = createWorkflowService(test.bb, test.db);
+    const restarted = createWorkflowService(
+      test.bb,
+      test.bb.sdk.providers,
+      test.db,
+    );
     const restartController = new AbortController();
     const restartWorker = restarted.runWorker(restartController.signal);
     try {
@@ -2538,7 +2556,11 @@ describe("workflow service policy integration", () => {
         .all(),
     ).toEqual([{ thread_id: "worker-broken" }]);
     test.allowArchive("worker-broken");
-    const restarted = createWorkflowService(test.bb, test.db);
+    const restarted = createWorkflowService(
+      test.bb,
+      test.bb.sdk.providers,
+      test.db,
+    );
     const restartController = new AbortController();
     const restartWorker = restarted.runWorker(restartController.signal);
     try {

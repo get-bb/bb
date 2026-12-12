@@ -363,6 +363,7 @@ describe("Next packaging", () => {
     ["threads as work", "0.6.276"],
     ["hosts as machines", "0.6.279"],
     ["projects", "0.6.281"],
+    ["providers", "0.6.285"],
     ["agents", "0.6.282"],
     ["environments, projects, hosts", "0.6.281"],
     ["environments", "0.6.280"],

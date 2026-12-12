@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   Provider discovery requires 0.6.285 or later.
    Dynamic agent tools and MCP requires 0.6.284 or later.
    Typed agent tools requires 0.6.283 or later.
    Agent configuration requires 0.6.282 or later.

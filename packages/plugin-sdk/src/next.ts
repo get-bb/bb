@@ -9,6 +9,14 @@ export type {
   AgentSession,
   AgentConfiguration,
 } from "./agents.js";
+import type { Providers } from "./providers.js";
+export type {
+  Providers,
+  Provider,
+  ProviderState,
+  ProviderRoute,
+  ProviderModelsOptions,
+} from "./providers.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -42,6 +50,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  providers,
   agents,
   projects,
   environments,
@@ -67,6 +76,7 @@ export {
   environments,
   projects,
   agents,
+  providers,
   slots,
   paths,
 } from "./injection.js";
@@ -192,6 +202,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [providers]: Providers;
   readonly [agents]: Agents;
   readonly [projects]: Projects;
   readonly [environments]: Environments;

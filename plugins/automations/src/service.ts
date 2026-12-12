@@ -24,6 +24,7 @@ import {
 import { createAutomationId } from "./ids.js";
 import {
   providerRoutingForEnvironment,
+  type ProviderReads,
   resolvePermissionMode,
 } from "./provider-permissions.js";
 import { publishAutomationChange } from "./realtime.js";
@@ -88,7 +89,7 @@ type ServiceApi = Pick<BbPluginApi, "realtime" | "log"> & {
   sdk: {
     system: { config(): Promise<{ primaryHostId: string | null }> };
     projects: Pick<BbPluginApi["sdk"]["projects"], "get">;
-    providers: Pick<BbPluginApi["sdk"]["providers"], "list">;
+
     threads: Pick<BbPluginApi["sdk"]["threads"], "get">;
   };
 };
@@ -623,6 +624,7 @@ function defaultScriptWorkingDirectory(
 
 export function createAutomationService(args: {
   projects: ProjectReads;
+  providers: ProviderReads;
   bb: ServiceApi;
   threads: AgentThreads;
   db: Db;
@@ -677,7 +679,7 @@ export function createAutomationService(args: {
       await assertNotRecursiveCreation(bb, db, payload.createdByThreadId);
       if (payload.execution.mode === "agent") {
         await resolvePermissionMode(
-          bb,
+          args.providers,
           payload.execution.providerId,
           payload.execution.permissionMode,
           providerRoutingForEnvironment(payload.execution.environment),
@@ -773,7 +775,7 @@ export function createAutomationService(args: {
       if (input.execution !== undefined) {
         if (input.execution.mode === "agent") {
           await resolvePermissionMode(
-            bb,
+            args.providers,
             input.execution.providerId,
             input.execution.permissionMode,
             providerRoutingForEnvironment(input.execution.environment),
@@ -808,7 +810,7 @@ export function createAutomationService(args: {
           input.agent.target?.type === "environment"
         ) {
           await resolvePermissionMode(
-            bb,
+            args.providers,
             updatedExecution.providerId,
             updatedExecution.permissionMode,
             providerRoutingForEnvironment(updatedExecution.environment),
