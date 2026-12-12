@@ -6,6 +6,7 @@ import {
   listNonDeletedThreadIdsForProviderInStatuses,
   listThreadIdsWithTurnRequestsForHost,
 } from "@bb/db";
+import { threadScope } from "@bb/domain";
 import type {
   ClientTurnRequestId,
   PromptInput,
@@ -31,6 +32,7 @@ import type { TurnRequestAnswer } from "./lifecycle/machine.js";
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
 import { buildServerPlacedExecutionOptions } from "./thread-commands.js";
 import {
+  appendThreadEventInTransaction,
   createClientTurnRequestId,
   requireDispatchableProviderThreadId,
   type TurnRequestRetryMarker,
@@ -54,6 +56,7 @@ interface SendServerPlacedThreadMessageArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  replacementProviderThreadId?: string;
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
   steer: ServerPlacedSteer | null;
@@ -246,7 +249,9 @@ export function sendServerPlacedThreadMessage(
 ): number {
   const { thread } = args;
   const bridge = requireServerBridge(deps, thread.providerId);
-  const providerThreadId = requireDispatchableProviderThreadId(deps, thread.id);
+  const providerThreadId =
+    args.replacementProviderThreadId ??
+    requireDispatchableProviderThreadId(deps, thread.id);
   const steer = providerThreadId === null ? null : args.steer;
   const kind =
     providerThreadId === null
@@ -267,6 +272,16 @@ export function sendServerPlacedThreadMessage(
     originPluginId: args.originPluginId,
     senderUserId: args.senderUserId,
     queueInTransaction: ({ tx }) => {
+      if (args.replacementProviderThreadId !== undefined) {
+        appendThreadEventInTransaction(tx, {
+          threadId: thread.id,
+          environmentId: null,
+          providerThreadId: args.replacementProviderThreadId,
+          type: "thread/identity",
+          scope: threadScope(),
+          data: { providerThreadId: args.replacementProviderThreadId },
+        });
+      }
       const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
       if (thread.status === "pending") {
         const prepared = runThreadLifecycleInTransaction(

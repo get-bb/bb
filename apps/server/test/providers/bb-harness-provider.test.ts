@@ -1,8 +1,9 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { environments, hosts } from "@bb/db";
+import { environments, hosts, listStoredEventRows } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
   completedTurns,
@@ -173,6 +174,78 @@ describe("bb harness: a pi-durable harness as a server-placed provider", () => {
       environmentId: null,
       status: "idle",
     });
+  }, 60_000);
+
+  it("edits an earlier message in both the timeline and the model's history without a host", async () => {
+    const { id } = await createThread(harness, "keep the apple");
+    await waitForStatus(harness, id, "idle", SLOW);
+    expect(await getThread(harness, id)).toMatchObject({
+      canEditMessages: true,
+    });
+    expect(harness.deps.providerRegistry.supportsFork(PROVIDER_ID)).toBe(false);
+    await send(harness, id, "replace the pear");
+    await waitForStatus(harness, id, "idle", SLOW);
+    const requests = listStoredEventRows(harness.db, {
+      threadId: id,
+      afterSequence: 0,
+    }).filter((row) => row.type === "client/turn/requested");
+    await send(harness, id, "discard the banana");
+    await waitForStatus(harness, id, "idle", SLOW);
+    const edit = (
+      operationId: string,
+      expectedRequestSequence: number,
+      text: string,
+    ) =>
+      api<{ requestSequence: number }>(
+        harness,
+        "POST",
+        `/threads/${id}/edit-message`,
+        {
+          operationId,
+          expectedRequestSequence,
+          input: textInput(text),
+        },
+      );
+    const replace = () =>
+      edit("replace", requests[1]!.sequence, "now an orange");
+    const result = await replace();
+    await waitForTimeline(harness, id, "echo: now an orange", SLOW);
+    await waitForStatus(harness, id, "idle", SLOW);
+    expect(await replace()).toEqual(result);
+    expect(await timelineText(harness, id)).not.toMatch(/pear|banana/);
+    const context = await askForContent(harness, id);
+    expect(context).toContain("keep the apple");
+    expect(context).toContain("now an orange");
+    expect(context).not.toMatch(/pear|banana/);
+
+    await edit("again", result.requestSequence, "now a lemon");
+    await waitForTimeline(harness, id, "echo: now a lemon", SLOW);
+    await waitForStatus(harness, id, "idle", SLOW);
+    const again = await askForContent(harness, id);
+    expect(again).toContain("keep the apple");
+    expect(again).toContain("now a lemon");
+    expect(again).not.toMatch(/pear|banana|orange/);
+
+    await edit("first", requests[0]!.sequence, "start with a plum");
+    await waitForTimeline(harness, id, "echo: start with a plum", SLOW);
+    await waitForStatus(harness, id, "idle", SLOW);
+    const fresh = await askForContent(harness, id);
+    expect(fresh).toContain("start with a plum");
+    expect(fresh).not.toMatch(/apple|orange|lemon/);
+    expect(await bridgeProblems(harness)).toEqual([]);
+  }, 60_000);
+
+  it("stops a running harness turn before editing it", async () => {
+    const { id } = await createThread(harness, "/long 400");
+    await waitForTimeline(harness, id, "word1 word2", SLOW);
+    await api(harness, "POST", `/threads/${id}/edit-message`, {
+      operationId: "running",
+      input: textInput("short instead"),
+    });
+    await waitForTimeline(harness, id, "echo: short instead", SLOW);
+    await waitForStatus(harness, id, "idle", SLOW);
+    expect(completedTurns(harness, id)).toEqual(["completed"]);
+    expect(await timelineText(harness, id)).not.toContain("word1 word2");
   }, 60_000);
 
   it("B1: reasoning and usage reach bb", async () => {
