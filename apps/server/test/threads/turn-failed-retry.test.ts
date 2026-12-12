@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -1319,7 +1318,7 @@ describe("pooled provider retry integration", () => {
         now: () => number;
         env: NodeJS.ProcessEnv;
         fetch: typeof fetch;
-      }) => (bb: BbPluginApi) => Promise<void> =
+      }) => Parameters<typeof testFactory>[0] =
         poolModule.createAccountPoolPlugin;
       const retryModule = await import(
         new URL("../../../../plugins/provider-retry/server.ts", import.meta.url)
@@ -1378,7 +1377,7 @@ describe("pooled provider retry integration", () => {
         },
       });
       try {
-        await createAccountPoolPlugin({
+        const poolEntry = createAccountPoolPlugin({
           now: () => now,
           env: {},
           fetch: async () =>
@@ -1394,7 +1393,8 @@ describe("pooled provider retry integration", () => {
                 },
               },
             ),
-        })(pool.bb);
+        });
+        await testFactory(poolEntry)(pool.bb);
         await pool.harness.behavior.callRpc("account.add", {
           provider: "claude",
           apiKey: "test-account",
