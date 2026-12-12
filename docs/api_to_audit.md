@@ -261,6 +261,47 @@ Before stabilization, decide whether callers need grapheme-safe cuts (joined
 emoji, combining marks) rather than surrogate-safe ones, and whether
 `/app` and the root need the tail variant.
 
+## Markdown references (`@get-bb/plugin-sdk`)
+
+`experimental_findReferences(text, options?)` parses `text` the way chat does
+and returns an `experimental_MarkdownReferenceLabel` for every reference chat
+makes clickable: `{ reference, syntax, label, start, end, inQuote }`.
+`reference` is `{ kind: "url", url }`, `{ kind: "file", path, lineRange }`,
+`{ kind: "thread", threadId, messageSeq }` or `{ kind: "project", projectId }`;
+`syntax` is `"link"`, `"image"`, `"url"` (bare URLs, emails and `<url>`
+autolinks), `"code"` (inline code) or `"text"` (prose mentions); `label` is the
+visible text; `start`/`end` are UTF-16 offsets into the original `text`, not
+into the text after chat's repairs (prompt-mention substitution, local file
+link repair, frontmatter and math fences). Code blocks, raw HTML, definitions
+and math are never labelled.
+
+`experimental_MarkdownParseOptions` selects chat's per-surface settings. Every
+field is optional and the defaults read text like an agent reply in chat:
+`localFileLinks: true`, `threadMentions: true`, `directives: true`,
+`headingIds: false`, `breaks: false`, `promptMentions: null`
+(`PromptTextMention[]` substitutes a user message's prompt mentions first).
+
+`experimental_referencesInText(text)` finds thread and project mentions in
+plain text with chat's boundary rules (`@thread:<id>[#msg=N]`,
+`@thr_…[#msg=N]`, bare `thr_…`, `@project:<proj id>`, `@proj_…`).
+`experimental_markdownParagraphs(text, options?)` returns the plain text of
+every paragraph in document order, including paragraphs in lists and quotes
+(break nodes become `\n`, images their alt text, text directives their
+source); headings, tables, code, HTML, math and leaf or container directives
+are not paragraphs.
+
+These re-export `@bb/markdown`, the package chat, thread titles and the
+Markdown preview use, so a plugin reads Markdown exactly as chat renders it.
+The SDK root keeps the parser packages (unified, remark-parse, remark-gfm,
+remark-math, remark-directive, remark-breaks, unist-util-visit) external as
+SDK dependencies, so plugin bundles that do not import these exports leave the
+parser out and the root carries no `node:` imports into browser bundles.
+Plugin callers: Composer (pasted thread links) and Push Notifications
+(preview text and referenced thread titles). Stabilize after deciding whether
+the option bag should be per-surface presets instead of booleans, whether
+labels should expose the mdast node or only offsets, and whether
+`markdownParagraphs` should keep list/quote structure.
+
 ## Application link approvals (`@get-bb/plugin-sdk/app`)
 
 `experimental_getApplicationLinkApprovals()` lists approved URL schemes on the

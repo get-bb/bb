@@ -6,7 +6,7 @@
   "description": "bb's composer: the prompt box with rich text, @-mentions, slash commands, voice and attachments.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.160"
+    "bbPluginSdk": ">=0.6.278"
   },
   "bb": {
     "name": "Composer",
@@ -42,8 +42,6 @@
     "@tiptap/react": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
     "nanoid": "^6.0.2",
-    "remark-parse": "^11.0.0",
-    "unified": "^11.0.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -51,7 +49,6 @@
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/mdast": "^4.0.4",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

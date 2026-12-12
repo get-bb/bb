@@ -4,7 +4,7 @@ import type { PromptMentionResource } from "@bb/domain";
 import {
   remarkPromptMentions,
   substitutePromptMentions,
-} from "./markdown-prompt-mentions";
+} from "../src/prompt-mentions.js";
 
 const THREAD_RESOURCE: PromptMentionResource = {
   kind: "thread",
@@ -127,7 +127,7 @@ describe("remarkPromptMentions", () => {
     };
     const tree: Root = { type: "root", children: [paragraph] };
 
-    remarkPromptMentions()(tree);
+    remarkPromptMentions()(tree, { value: content });
 
     const mentions = mentionNodes(paragraph.children);
     expect(mentions).toHaveLength(2);

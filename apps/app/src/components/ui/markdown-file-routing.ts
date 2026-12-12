@@ -1,5 +1,5 @@
 import type { MarkdownLinkRouting } from "./markdown-link-routing";
-import type { MarkdownPreviewLocalFileLinkHandler } from "./markdown-local-file-link";
+import type { MarkdownPreviewLocalFileLinkHandler } from "./markdown-link-routing.js";
 import {
   getAbsoluteDirname,
   buildAbsoluteFilePath,

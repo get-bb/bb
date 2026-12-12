@@ -1,5 +1,4 @@
 import { isWindowsHostPath } from "@bb/domain";
-import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
 import { isVideoAttachment } from "@/lib/video-attachments";
 import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
@@ -39,14 +38,9 @@ import type {
   UrlTransform,
 } from "react-markdown";
 import { LazyMarkdownHtml, useMarkdownHtmlSupport } from "./lazy-markdown-html";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
 import { ImageLightbox } from "./image-lightbox.js";
 import { getWrappedImageIndex } from "@bb/shared-ui/lib/image-preview";
 import { InlineImageGalleryContext } from "./inline-image-gallery-context.js";
-import { remarkInlineDollarMath } from "./markdown-inline-dollar-math.js";
-import { normalizeMathFences } from "./markdown-math-fences.js";
 import { WideBlock, WideBlockContext } from "./wide-block.js";
 import {
   markdownMayContainMath,
@@ -70,15 +64,18 @@ import {
 } from "./markdown-code-block.js";
 import { highlightMarkdownCode } from "./markdown-code-highlight.js";
 import "./markdown-code-highlight.css";
-import { normalizeLocalFileMarkdownLinks } from "./markdown-local-file-link-normalize.js";
 import {
   buildLocalFileAnchorHref,
+  classifyMarkdownLink,
+  markdownRemarkPlugins,
+  prepareMarkdown,
+  referenceForInlineCode,
+  splitRawThreadIdsInText,
   type MarkdownAbsoluteLocalFileLinkRouting,
   type MarkdownRelativeLocalFileLinkRouting,
-} from "./markdown-local-file-link.js";
+} from "@bb/markdown";
 import {
   openMarkdownLinkTarget,
-  remarkHeadingIds,
   resolveMarkdownLinkTarget,
   resolveMarkdownLocalFileTarget,
   type ResolvedMarkdownLocalFileTarget,
@@ -96,15 +93,11 @@ import {
   ProjectMentionElement,
   ThreadMentionElement,
   ThreadMentionsContext,
-  remarkThreadMentions,
-  splitRawThreadIdsInText,
 } from "./markdown-thread-mentions.js";
 import {
   EMPTY_PROMPT_MENTIONS,
   PromptMentionElement,
   PromptMentionsContext,
-  remarkPromptMentions,
-  substitutePromptMentions,
   type MarkdownPromptMentions,
   type PromptMentionsContextValue,
 } from "./markdown-prompt-mentions.js";
@@ -128,7 +121,6 @@ import {
   resolveMarkdownPieces,
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces.js";
-import { normalizePromptBlockquoteBoundaries } from "./markdown-prompt-blockquote-boundaries.js";
 import { MarkdownMermaidDiagram } from "./markdown-mermaid-diagram.js";
 import type { PromptTextMention } from "@bb/domain";
 import { usePreferredTheme, type Theme } from "@/hooks/useTheme";
@@ -140,7 +132,6 @@ import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useHostPathExists } from "@/hooks/queries/host-path-queries";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
-import remarkDirective from "remark-directive";
 import { PromptMentionPill } from "@/components/thread/timeline/ConversationMessageMentions.js";
 import {
   RawThreadMentionBatchProvider,
@@ -331,56 +322,6 @@ function resolveRehypePlugins({
 }): MarkdownRehypePlugins {
   const base = MARKDOWN_PLAIN_REHYPE_PLUGINS;
   return rehypeKatex === null ? base : [...base, rehypeKatex];
-}
-
-const markdownRemarkPluginLists = new Map<string, MarkdownRemarkPlugins>();
-
-function resolveMarkdownRemarkPlugins({
-  breaks,
-  headingIds,
-  messageDirectives,
-  promptMentions,
-  threadMentions,
-}: {
-  breaks: boolean;
-  headingIds: boolean;
-  messageDirectives: boolean;
-  promptMentions: boolean;
-  threadMentions: boolean;
-}): MarkdownRemarkPlugins {
-  const key = [
-    breaks,
-    headingIds,
-    messageDirectives,
-    promptMentions,
-    threadMentions,
-  ].join();
-  const cached = markdownRemarkPluginLists.get(key);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const plugins: MarkdownRemarkPlugins = [
-    [remarkGfm, { singleTilde: false }],
-    [remarkMath, { singleDollarTextMath: false }],
-    remarkInlineDollarMath,
-  ];
-  if (headingIds) {
-    plugins.push(remarkHeadingIds);
-  }
-  if (breaks) {
-    plugins.push(remarkBreaks);
-  }
-  if (threadMentions) {
-    plugins.push(remarkThreadMentions);
-  }
-  if (promptMentions) {
-    plugins.push(remarkPromptMentions);
-  }
-  if (messageDirectives) {
-    plugins.push(remarkDirective);
-  }
-  markdownRemarkPluginLists.set(key, plugins);
-  return plugins;
 }
 
 function areMarkdownAbsoluteLocalFileLinkRoutingsEqual({
@@ -591,7 +532,7 @@ function buildLocalAwareUrlTransform({
     if (
       key === "href" &&
       node.tagName === "a" &&
-      parseApplicationUrl(value) !== null
+      classifyMarkdownLink(value).applicationUrl
     )
       return value;
     return (fallbackUrlTransform ?? defaultUrlTransform)(value, key, node);
@@ -605,23 +546,12 @@ function resolveInlineCodeFileTarget({
   codeText: string;
   localFileRouting: MarkdownLocalFileLinkRouting;
 }): ResolvedMarkdownLocalFileTarget | null {
-  if (codeText.length === 0 || /\s/u.test(codeText)) {
-    return null;
-  }
-
-  const target = resolveMarkdownLocalFileTarget(
-    codeText,
-    localFileRouting.absoluteLinks,
-    localFileRouting.relativeLinks,
-  );
-  if (target === null) {
-    return null;
-  }
-
-  return /^(?:[/\\]|\.{1,2}[/\\]|[a-zA-Z]:[/\\]|file:\/\/)/u.test(codeText) ||
-    /\.[\p{L}\p{N}_-]+$/u.test(target.link.path) ||
-    target.link.lineRange !== null
-    ? target
+  return referenceForInlineCode(codeText)?.kind === "file"
+    ? resolveMarkdownLocalFileTarget(
+        codeText,
+        localFileRouting.absoluteLinks,
+        localFileRouting.relativeLinks,
+      )
     : null;
 }
 
@@ -1580,20 +1510,6 @@ function buildMarkdownComponents({
   return components;
 }
 
-const FRONTMATTER_PATTERN =
-  /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
-
-function splitMarkdownFrontmatter(markdown: string): {
-  frontmatter: string | null;
-  body: string;
-} {
-  const match = FRONTMATTER_PATTERN.exec(markdown);
-  if (match === null) {
-    return { frontmatter: null, body: markdown };
-  }
-  return { frontmatter: match[1], body: markdown.slice(match[0].length) };
-}
-
 function MarkdownFrontmatter({ source }: { source: string }) {
   const lines = source.split("\n").filter((line) => line.trim().length > 0);
   if (lines.length === 0) {
@@ -1657,47 +1573,28 @@ function MarkdownPreviewComponent({
   const localImageRouting = linkRouting?.localImage;
   const normalizeLocalFileLinks =
     localFileRouting !== undefined || localImageRouting !== undefined;
-  const promptMentionSubstitution = useMemo(
+  const preparedMarkdown = useMemo(
     () =>
-      promptMentions
-        ? substitutePromptMentions(content, promptMentions.mentions)
-        : null,
-    [content, promptMentions],
+      prepareMarkdown(content, {
+        localFileLinks: normalizeLocalFileLinks,
+        promptMentions: promptMentions?.mentions ?? null,
+      }),
+    [content, normalizeLocalFileLinks, promptMentions],
   );
+  const preparedPromptMentions = preparedMarkdown.promptMentions;
   const resolvedPromptMentions = useMemo<
     PromptMentionsContextValue | undefined
   >(
     () =>
-      promptMentions && promptMentionSubstitution
+      promptMentions && preparedPromptMentions
         ? {
-            mentions: promptMentionSubstitution.mentions,
+            mentions: preparedPromptMentions,
             resolveMentionLink: promptMentions.resolveMentionLink,
           }
         : undefined,
-    [promptMentions, promptMentionSubstitution],
+    [promptMentions, preparedPromptMentions],
   );
-  const substitutedContent = promptMentionSubstitution?.content ?? content;
-  const markdownContent = useMemo(
-    () =>
-      normalizeLocalFileLinks
-        ? normalizeLocalFileMarkdownLinks(substitutedContent)
-        : substitutedContent,
-    [substitutedContent, normalizeLocalFileLinks],
-  );
-  const promptMarkdownContent = useMemo(
-    () =>
-      promptMentions !== undefined
-        ? normalizePromptBlockquoteBoundaries(markdownContent)
-        : markdownContent,
-    [markdownContent, promptMentions],
-  );
-  const { frontmatter, body } = useMemo(() => {
-    const split = splitMarkdownFrontmatter(promptMarkdownContent);
-    return {
-      frontmatter: split.frontmatter,
-      body: normalizeMathFences(split.body),
-    };
-  }, [promptMarkdownContent]);
+  const { frontmatter, body } = preparedMarkdown;
   const messageDirectiveMounts = useMemo(() => {
     if (messageDirectives === undefined) {
       return null;
@@ -1760,12 +1657,12 @@ function MarkdownPreviewComponent({
       threadMentions,
     ],
   );
-  const baseRemarkPlugins = resolveMarkdownRemarkPlugins({
+  const baseRemarkPlugins = markdownRemarkPlugins({
     breaks:
       threadMentions?.preserveSoftBreaks === true ||
       promptMentions !== undefined,
+    directives: hasMessageDirectives,
     headingIds: headingAnchors,
-    messageDirectives: hasMessageDirectives,
     promptMentions: promptMentions !== undefined,
     threadMentions: threadMentions !== undefined,
   });

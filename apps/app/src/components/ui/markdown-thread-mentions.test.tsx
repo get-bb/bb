@@ -18,7 +18,7 @@ import {
   type MessageDirectiveRegistry,
 } from "@/components/ui/markdown-message-directives";
 import { MarkdownPreview } from "@/components/ui/markdown-preview";
-import { remarkThreadMentions } from "@/components/ui/markdown-thread-mentions";
+import { remarkThreadMentions } from "@bb/markdown";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
 import { setPreferredTheme } from "@/hooks/useTheme";

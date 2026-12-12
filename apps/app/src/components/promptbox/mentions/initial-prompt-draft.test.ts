@@ -12,7 +12,7 @@ import {
 } from "./initial-prompt-draft";
 
 const resources: ThreadTitleMentionResources = {
-  projectNamesById: new Map([["proj_app", "Application"]]),
+  projectNamesById: new Map([["proj_appappapp2", "Application"]]),
   sectionNamesById: new Map([["sec_work", "Work"]]),
   threadById: new Map([
     [
@@ -47,7 +47,7 @@ function draft(text: string, source = resources) {
 describe("initial prompt mentions", () => {
   it("keeps UTF-16 offsets and resolves repeated tokens, titles, names and fallback titles", () => {
     const text =
-      "😀 Hand off @thread:thr_known,\n@project:proj_app @section:sec_work @thread:thr_fallback @thread:thr_known.";
+      "😀 Hand off @thread:thr_known,\n@project:proj_appappapp2 @section:sec_work @thread:thr_fallback @thread:thr_known.";
     const result = draft(text);
     expect(result.text).toBe(text);
     expect(
@@ -59,16 +59,31 @@ describe("initial prompt mentions", () => {
       })),
     ).toEqual([
       { start: 12, end: 29, token: "@thread:thr_known", label: "Real title" },
-      { start: 31, end: 48, token: "@project:proj_app", label: "Application" },
-      { start: 49, end: 66, token: "@section:sec_work", label: "Work" },
       {
-        start: 67,
-        end: 87,
+        start: 31,
+        end: 55,
+        token: "@project:proj_appappapp2",
+        label: "Application",
+      },
+      { start: 56, end: 73, token: "@section:sec_work", label: "Work" },
+      {
+        start: 74,
+        end: 94,
         token: "@thread:thr_fallback",
         label: "Fallback title",
       },
-      { start: 88, end: 105, token: "@thread:thr_known", label: "Real title" },
+      { start: 95, end: 112, token: "@thread:thr_known", label: "Real title" },
     ]);
+  });
+
+  it("covers a message link suffix with its thread mention", () => {
+    const text = "See @thread:thr_known#msg=3 now";
+    expect(
+      draft(text).mentions.map(({ start, end, resource }) => ({
+        token: text.slice(start, end),
+        label: resource.label,
+      })),
+    ).toEqual([{ token: "@thread:thr_known#msg=3", label: "Real title" }]);
   });
 
   it("leaves ordinary text, raw IDs, paths and malformed token boundaries alone", () => {
@@ -96,7 +111,7 @@ describe("initial prompt mentions", () => {
       ]);
     const result = await resolveInitialPromptDraft(
       draft(
-        "@thread:thr_abcdefghij @thread:thr_abcdefghij @thread:thr_23456789ab @project:missing @section:missing",
+        "@thread:thr_abcdefghij @thread:thr_abcdefghij @thread:thr_23456789ab @project:proj_missing222 @section:missing",
       ),
       lookup,
       new AbortController().signal,
@@ -109,7 +124,7 @@ describe("initial prompt mentions", () => {
       "Remote title",
       "Remote title",
       "Unavailable thread",
-      "missing",
+      "proj_missing222",
       "missing",
     ]);
     expect(result.mentions[0]?.resource).toMatchObject({

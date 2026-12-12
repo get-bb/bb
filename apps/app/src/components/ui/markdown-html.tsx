@@ -5,7 +5,7 @@ import { useMemo, type ComponentType } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import { EDITOR_FILE_URL_SCHEMES } from "./markdown-local-file-link.js";
+import { EDITOR_FILE_URL_SCHEMES } from "@bb/markdown";
 
 type MarkdownRehypePlugins = NonNullable<Options["rehypePlugins"]>;
 

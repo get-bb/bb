@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilePreview } from "@/components/secondary-panel/FilePreview";
 import { buildMarkdownFileRouting } from "./markdown-file-routing";
-import type { MarkdownPreviewLocalFileLinkHandler } from "./markdown-local-file-link";
+import type { MarkdownPreviewLocalFileLinkHandler } from "./markdown-link-routing";
 import {
   buildHostFileContentUrl,
   buildThreadHostFileContentUrl,

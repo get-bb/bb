@@ -16,9 +16,14 @@ import {
   type SetStateAction,
 } from "react";
 import {
+  isMentionBoundary,
+  isMentionEndBoundary,
+  referencesInText,
+  type MarkdownReferenceLabel,
+} from "@bb/markdown";
+import {
   isRawThreadId,
   PERSONAL_PROJECT_ID,
-  RAW_THREAD_ID_PATTERN_SOURCE,
   type PromptMentionResource,
   type PromptTextMention,
   type ThreadListEntry,
@@ -433,8 +438,8 @@ export function RawThreadMentionBatchProvider({
   return <RawThreadMentionBatchScope>{children}</RawThreadMentionBatchScope>;
 }
 
-const TITLE_MENTION_PATTERN = new RegExp(
-  `@(?:thread:[A-Za-z0-9_-]+|project:[A-Za-z0-9_-]+|(?:section|folder):[A-Za-z0-9_-]+|(?:thread-storage:)?(?:(?:[\\p{L}\\p{N}._-]+\\/)+(?:[\\p{L}\\p{N}._-]*\\.[\\p{L}\\p{N}_-]+)?|[\\p{L}\\p{N}._-]*\\.[\\p{L}\\p{N}_-]+))|${RAW_THREAD_ID_PATTERN_SOURCE}`,
+const TITLE_SECTION_OR_PATH_MENTION_PATTERN = new RegExp(
+  `@(?:(?:section|folder):[A-Za-z0-9_-]+|(?:thread-storage:)?(?:(?:[\\p{L}\\p{N}._-]+\\/)+(?:[\\p{L}\\p{N}._-]*\\.[\\p{L}\\p{N}_-]+)?|[\\p{L}\\p{N}._-]*\\.[\\p{L}\\p{N}_-]+))`,
   "gu",
 );
 
@@ -486,32 +491,6 @@ export function ThreadTitleMentionResourcesProvider({
   );
 }
 
-export function isMentionBoundary(text: string, index: number): boolean {
-  const previous = text[index - 1];
-  return previous === undefined || !/[\p{L}\p{N}_.+-]/u.test(previous);
-}
-
-export function isRawThreadIdBoundary(text: string, index: number): boolean {
-  const previous = text[index - 1];
-  return (
-    previous !== "/" && previous !== "\\" && isMentionBoundary(text, index)
-  );
-}
-
-export function isMentionEndBoundary(text: string, index: number): boolean {
-  const next = text[index];
-  if (next === undefined) return true;
-  if (next === ".") {
-    const afterPeriod = text[index + 1];
-    return afterPeriod === undefined || /[\s,;:!?)}\]"'’”]/u.test(afterPeriod);
-  }
-  return !/[\p{L}\p{N}_.+\/-]/u.test(next);
-}
-
-export function isRawThreadIdEndBoundary(text: string, index: number): boolean {
-  return text[index] !== "\\" && isMentionEndBoundary(text, index);
-}
-
 function hasUnsupportedPathContinuation(text: string, index: number): boolean {
   return /^\s+(?:[\p{L}\p{N}._-]+(?:\s+|\/))*[\p{L}\p{N}_-]+(?:\/|\.[\p{L}\p{N}_-]+)(?=$|[\s,;:!?)}\]])/u.test(
     text.slice(index),
@@ -519,7 +498,7 @@ function hasUnsupportedPathContinuation(text: string, index: number): boolean {
 }
 
 function isPathMentionToken(token: string): boolean {
-  return !/^@(?:thread|project|section|folder):/u.test(token);
+  return !/^@(?:section|folder):/u.test(token);
 }
 
 function pathMentionResourceFromToken(token: string): PromptMentionResource {
@@ -590,18 +569,27 @@ function unresolvedThreadMentionResource(
   };
 }
 
+function serializedThreadMentionResource(
+  threadId: string,
+  resources: ThreadTitleMentionResources,
+): PromptMentionResource | null {
+  const resource = threadMentionResource(threadId, resources);
+  if (resource !== null || isRawThreadId(threadId)) {
+    return resource;
+  }
+  return { kind: "thread", threadId, label: threadId };
+}
+
 function resolveTitleMentionResource(
   token: string,
   resources: ThreadTitleMentionResources,
 ): PromptMentionResource | null {
   const serializedValue = token.slice(1);
   if (serializedValue.startsWith("thread:")) {
-    const threadId = serializedValue.slice("thread:".length);
-    const resource = threadMentionResource(threadId, resources);
-    if (resource !== null || isRawThreadId(threadId)) {
-      return resource;
-    }
-    return { kind: "thread", threadId, label: threadId };
+    return serializedThreadMentionResource(
+      serializedValue.slice("thread:".length),
+      resources,
+    );
   }
 
   if (serializedValue.startsWith("project:")) {
@@ -639,11 +627,111 @@ function serializedThreadMentionId(token: string): string | null {
   return token.startsWith(prefix) ? token.slice(prefix.length) : null;
 }
 
+interface ThreadTitleToken {
+  end: number;
+  resource: PromptMentionResource | null;
+  start: number;
+  token: string;
+  unresolvedThreadId: string | null;
+}
+
+function titleReferenceToken(
+  label: MarkdownReferenceLabel,
+  resources: ThreadTitleMentionResources,
+): ThreadTitleToken | null {
+  const { reference } = label;
+  const token = label.label;
+  const span = { start: label.start, end: label.end, token };
+  if (reference.kind === "project") {
+    return {
+      ...span,
+      resource:
+        projectMentionResource(reference.projectId, resources) ??
+        unresolvedProjectMentionResource(reference.projectId),
+      unresolvedThreadId: null,
+    };
+  }
+  if (reference.kind !== "thread") {
+    return null;
+  }
+  if (serializedThreadMentionId(token) !== null) {
+    const resource = serializedThreadMentionResource(
+      reference.threadId,
+      resources,
+    );
+    return {
+      ...span,
+      resource,
+      unresolvedThreadId: resource === null ? reference.threadId : null,
+    };
+  }
+  const resource = threadMentionResource(reference.threadId, resources);
+  return {
+    ...span,
+    resource,
+    unresolvedThreadId: resource === null ? reference.threadId : null,
+  };
+}
+
+function titleSectionOrPathTokens(
+  title: string,
+  resources: ThreadTitleMentionResources,
+): ThreadTitleToken[] {
+  const tokens: ThreadTitleToken[] = [];
+  for (const match of title.matchAll(TITLE_SECTION_OR_PATH_MENTION_PATTERN)) {
+    const token = match[0];
+    const matchEnd = match.index + token.length;
+    if (
+      !isMentionBoundary(title, match.index) ||
+      !isMentionEndBoundary(title, matchEnd) ||
+      (isPathMentionToken(token) &&
+        hasUnsupportedPathContinuation(title, matchEnd))
+    ) {
+      continue;
+    }
+    tokens.push({
+      start: match.index,
+      end: matchEnd,
+      token,
+      resource: resolveTitleMentionResource(token, resources),
+      unresolvedThreadId: null,
+    });
+  }
+  return tokens;
+}
+
+function mayHaveTitleTokens(title: string): boolean {
+  return title.includes("@") || title.includes("thr_");
+}
+
+function threadTitleTokens(
+  title: string,
+  resources: ThreadTitleMentionResources,
+): ThreadTitleToken[] {
+  if (!mayHaveTitleTokens(title)) {
+    return [];
+  }
+  const candidates = [
+    ...referencesInText(title).flatMap((label) => {
+      const token = titleReferenceToken(label, resources);
+      return token === null ? [] : [token];
+    }),
+    ...titleSectionOrPathTokens(title, resources),
+  ].sort((left, right) => left.start - right.start);
+  const tokens: ThreadTitleToken[] = [];
+  let cursor = 0;
+  for (const candidate of candidates) {
+    if (candidate.start < cursor) {
+      continue;
+    }
+    tokens.push(candidate);
+    cursor = candidate.end;
+  }
+  return tokens;
+}
+
 function mayContainTitleMention(title: string): boolean {
-  TITLE_MENTION_PATTERN.lastIndex = 0;
-  const found = TITLE_MENTION_PATTERN.test(title);
-  TITLE_MENTION_PATTERN.lastIndex = 0;
-  return found;
+  return threadTitleTokens(title, EMPTY_TITLE_MENTION_RESOURCES).length > 0;
 }
 
 function threadTitleTextSegments(
@@ -652,42 +740,23 @@ function threadTitleTextSegments(
 ): ThreadTitleTextSegment[] {
   const segments: ThreadTitleTextSegment[] = [];
   let cursor = 0;
-  let match: RegExpExecArray | null;
 
-  TITLE_MENTION_PATTERN.lastIndex = 0;
-  while ((match = TITLE_MENTION_PATTERN.exec(title)) !== null) {
-    const token = match[0];
-    const matchEnd = match.index + token.length;
-    const rawThreadId = isRawThreadId(token) ? token : null;
-    if (
-      !(rawThreadId === null
-        ? isMentionBoundary(title, match.index)
-        : isRawThreadIdBoundary(title, match.index)) ||
-      !(rawThreadId === null
-        ? isMentionEndBoundary(title, matchEnd)
-        : isRawThreadIdEndBoundary(title, matchEnd)) ||
-      (rawThreadId === null &&
-        isPathMentionToken(token) &&
-        hasUnsupportedPathContinuation(title, matchEnd))
-    ) {
-      continue;
-    }
-    if (match.index > cursor) {
+  for (const {
+    end,
+    resource,
+    start,
+    token,
+    unresolvedThreadId,
+  } of threadTitleTokens(title, resources)) {
+    if (start > cursor) {
       segments.push({
         unresolvedThreadId: null,
         resource: null,
         serializedText: null,
-        text: title.slice(cursor, match.index),
+        text: title.slice(cursor, start),
       });
     }
-    const serializedThreadId =
-      rawThreadId === null ? serializedThreadMentionId(token) : null;
-    const resource =
-      rawThreadId === null
-        ? resolveTitleMentionResource(token, resources)
-        : threadMentionResource(rawThreadId, resources);
-    const unresolvedThreadId =
-      resource === null ? (rawThreadId ?? serializedThreadId) : null;
+    const serializedThreadId = serializedThreadMentionId(token);
     segments.push({
       unresolvedThreadId,
       resource,
@@ -697,7 +766,7 @@ function threadTitleTextSegments(
         resource?.label ??
         (serializedThreadId === null ? token : UNRESOLVED_THREAD_MENTION_LABEL),
     });
-    cursor = matchEnd;
+    cursor = end;
   }
 
   if (segments.length === 0) {

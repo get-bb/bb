@@ -42,7 +42,7 @@ import {
 import {
   closesAnyIndentMarkdownFence,
   parseMarkdownFenceStart,
-} from "./markdown-prompt-blockquote-boundaries.js";
+} from "@bb/markdown";
 
 const CODE_FENCE_OFFSET_PROPERTY = "dataCodeFenceOffset";
 const CODE_FENCE_CLOSED_PROPERTY = "dataCodeFenceClosed";
