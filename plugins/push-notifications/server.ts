@@ -12,7 +12,7 @@ import {
 import { z } from "zod";
 import {
   addPushSubscriptionInputSchema,
-  notification,
+  notifications,
   clientChannelSchema,
   DEFAULT_EXPO_PUSH_URL,
   DEVICE_LABEL_MAX_LENGTH,
@@ -124,9 +124,7 @@ function formatSent(channels: readonly DeliveryChannel[]): string {
   return `Sent to ${channels.join(", ")}`;
 }
 
-import { realtime } from "@get-bb/plugin-sdk/next/realtime";
 export const inject = {
-  realtime,
   background,
   cli,
   settings,
@@ -141,6 +139,7 @@ export function createPushNotificationsApply(
     ctx: Context<typeof inject>,
   ): Promise<void> {
     const bb = ctx.legacy;
+    ctx.provide(notifications, {});
     const settings = ctx.settings.define({
       mobileEnabled: {
         type: "boolean",
@@ -225,7 +224,8 @@ export function createPushNotificationsApply(
       ...(options.createId === undefined ? {} : { createId: options.createId }),
     });
     const sender = createPushSender({
-      realtime: ctx.realtime,
+      notify: (message) => ctx.emit(notifications, "received", message),
+      dismiss: (message) => ctx.emit(notifications, "dismissed", message),
       bb,
       threads: ctx.threads,
       subscriptions,
@@ -279,7 +279,7 @@ export function createPushNotificationsApply(
       if (!(channel === "web" ? config.webEnabled : config.desktopEnabled)) {
         throw new Error(`${channel} notifications are disabled`);
       }
-      await ctx.realtime.publish(notification, {
+      await ctx.emit(notifications, "received", {
         id: randomUUID(),
         title: "bb notifications are working",
         body: "You’ll be notified when a thread needs your attention.",

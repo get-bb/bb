@@ -96,12 +96,12 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
     const normalized = normalizeConfiguration(next);
     await ctx.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
-    ctx.invalidate(keepAwake, "getConfiguration");
+    publication.refresh("getConfiguration");
     requestReconcile();
   }
 
-  ctx.provide(keepAwake, {
-    getConfiguration: readHostConfiguration,
+  const publication = ctx.provide(keepAwake, {
+    getConfiguration: { read: readHostConfiguration },
     async setConfiguration(next) {
       await saveConfiguration(next);
       return readHostConfiguration();
@@ -315,8 +315,8 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
       wakeWaiter = null;
     });
     run.effect(() =>
-      ctx.hosts.onChange((event) => {
-        ctx.invalidate(keepAwake, "getConfiguration");
+      ctx.on("host.changed", (event) => {
+        publication.refresh("getConfiguration");
         if (
           event.type === "reconnected" ||
           event.changes.includes("host-connected")

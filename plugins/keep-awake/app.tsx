@@ -180,10 +180,7 @@ export default defineAppPlugin({
   remotes: { keepAwake },
   apply(ctx) {
     const service = ctx.remote.keepAwake;
-    const model = createSettingsModel(
-      ctx.observe(service.getConfiguration),
-      service,
-    );
+    const model = createSettingsModel(service.getConfiguration(), service);
     ctx.provide(settingsModel, model);
     ctx.slots.register(settingsSection, {
       id: "configuration",

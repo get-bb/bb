@@ -472,7 +472,8 @@ async function register(ctx: Context<typeof inject>) {
 
   bb.background.service("capacity-detector", {
     async start(signal) {
-      const unsubscribe = ctx.hosts.onChange(
+      const unsubscribe = ctx.on(
+        "host.changed",
         (event) => {
           if (event.type === "reconnected") {
             requestRefresh();

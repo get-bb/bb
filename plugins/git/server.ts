@@ -1,7 +1,7 @@
 import {
   definePlugin,
   defineService,
-  stream,
+  state,
   threads,
   hosts,
   legacy,
@@ -78,7 +78,7 @@ const { status: statusRead, ...otherMethods } = gitRpcContract;
 const statusService = defineService(
   "bb--git:workingTree",
   {
-    status: stream({
+    status: state({
       input: statusRead.input,
       output: statusRead.output,
       method: "status",
@@ -232,7 +232,7 @@ function registerGit(
             changed.length === 1 &&
             changed[0] === gitStatusTag(environmentId)
           )
-            ctx.invalidate(statusService, "status", { keys: [environmentId] });
+            publication.refresh("status", { keys: [environmentId] });
           else bb.rpc.experimental_invalidate(changed);
         }
         if (state.pending.size > 0) {
@@ -352,7 +352,7 @@ function registerGit(
   }
 
   function subscribeToChanges(): () => void {
-    const stopThreads = ctx.threads.onChange((event) => {
+    const stopThreads = ctx.on("thread.changed", (event) => {
       const threadId = event.id;
       if (threadId === undefined) return;
       if (
@@ -369,10 +369,10 @@ function registerGit(
         threadTurnEnded(threadId);
       }
     });
-    const stopEnvironments = ctx.environments.onChange((event) => {
+    const stopEnvironments = ctx.on("environment.changed", (event) => {
       if (event.id !== undefined) environmentChanged(event.id, event.changes);
     });
-    const stopHosts = ctx.hosts.onChange((event) => {
+    const stopHosts = ctx.on("host.changed", (event) => {
       if (event.type === "reconnected") return;
       if (
         event.id !== undefined &&
@@ -486,18 +486,23 @@ function registerGit(
       : null;
   }
 
-  ctx.provide(statusService, {
-    async status({ keys }) {
-      const results = await Promise.all(
-        keys.map(
-          async (environmentId): Promise<readonly [string, GitStatusRow]> => {
-            const row = await statusRow(environmentId);
-            rememberStatus(environmentId, row);
-            return [environmentId, row];
-          },
-        ),
-      );
-      return Object.fromEntries(results);
+  const publication = ctx.provide(statusService, {
+    status: {
+      async read({ keys }) {
+        const results = await Promise.all(
+          keys.map(
+            async (environmentId): Promise<readonly [string, GitStatusRow]> => {
+              const row = await statusRow(environmentId);
+              rememberStatus(environmentId, row);
+              return [environmentId, row];
+            },
+          ),
+        );
+        return Object.fromEntries(results);
+      },
+      watch({ key, signal }) {
+        watchEnvironment(key, "status", signal);
+      },
     },
   });
   bb.rpc.register(
@@ -656,9 +661,6 @@ function registerGit(
     },
   );
 
-  ctx.whileObserved(statusService, "status", ({ key, signal }) =>
-    watchEnvironment(key, "status", signal),
-  );
   for (const method of ["files", "patches", "branches", "viewed"] as const) {
     bb.rpc.experimental_whileWatched(method, (read, signal) => {
       if ("key" in read) {

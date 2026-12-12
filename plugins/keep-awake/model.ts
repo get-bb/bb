@@ -1,5 +1,5 @@
 import {
-  defineClientService,
+  defineService,
   type Observable,
   type StreamSnapshot,
   type ServiceClient,
@@ -21,11 +21,11 @@ type Model = Observable<State> & {
   ): void;
 };
 
-export const settingsModel = defineClientService<Model>("keep-awake:settings");
+export const settingsModel = defineService<Model>("keep-awake:settings");
 
 export function createSettingsModel(
   source: Observable<StreamSnapshot<ConfigurationView>>,
-  service: ConfigurationService,
+  service: Pick<ConfigurationService, "setConfiguration">,
 ): Model {
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
