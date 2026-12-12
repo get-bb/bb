@@ -43,8 +43,10 @@ export function setPluginAgentContributions(
   contributions = next;
 }
 
-export function getPluginSkillRootContributions(): PluginSkillRootContribution[] {
-  return contributions?.listSkillRootContributions() ?? [];
+export function getPluginSkillRootContributions(
+  scope: "all" | "agent-configuration" = "all",
+): PluginSkillRootContribution[] {
+  return contributions?.listSkillRootContributions(scope) ?? [];
 }
 
 export function listPluginAgentTools(): PluginAgentToolContribution[] {

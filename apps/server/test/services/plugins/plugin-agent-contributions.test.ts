@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type DbConnection } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { encodeClientTurnRequestIdNumber } from "@bb/domain";
@@ -267,6 +267,69 @@ describe("plugin agent contributions reach thread runtime config", () => {
     await harness.pluginService.stop();
     await harness.cleanup();
     await rm(pluginsDir, { recursive: true, force: true });
+  });
+
+  it("only preflights skills that a configure callback can select", async () => {
+    const plain = await writePlugin(pluginsDir, {
+      name: "bb-plugin-plain",
+      skillNames: ["always"],
+    });
+    const conditional = await writePlugin(pluginsDir, {
+      name: "bb-plugin-conditional",
+      skillNames: ["selected", "hidden"],
+      serverSource: `
+        export default function plugin(bb) {
+          bb.agents.configure(() => ({ tools: [], skills: ["selected"] }));
+        }
+      `,
+    });
+    await harness.pluginService.installPath(plain);
+    await harness.pluginService.installPath(conditional);
+    const { host } = seedHostSession(harness.deps);
+    const { project } = seedProjectWithSource(harness.deps, {
+      hostId: host.id,
+    });
+    const environment = seedEnvironment(harness.deps, {
+      projectId: project.id,
+      hostId: host.id,
+      path: join(harness.config.dataDir, "workspace"),
+    });
+    const thread = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+    });
+    const reads = vi.spyOn(harness.deps.skillTreeRegistry, "readTree");
+    const plainTree = join(plain, "skills", "always");
+    await resolveServerPlacedRuntimeConfig(harness.deps, {
+      thread,
+      model: "test-model",
+    });
+    expect(reads).not.toHaveBeenCalledWith(plainTree);
+    expect(reads).toHaveBeenCalledWith(join(conditional, "skills", "selected"));
+
+    reads.mockClear();
+    const command = await prepareTurnSubmitCommandPayload(harness.deps, {
+      environment,
+      execution: await buildExecutionOptions(
+        harness.deps,
+        { model: "gpt-5" },
+        { threadId: thread.id },
+      ),
+      permissionEscalation: "ask",
+      input: textInput("continue"),
+      target: { mode: "start" },
+      thread,
+      providerThreadId: "provider-thread-skills",
+    });
+    expect(
+      reads.mock.calls.filter(([root]) => root === plainTree),
+    ).toHaveLength(1);
+    const names = command.resumeContext.injectedSkillSources.map(
+      (skill) => skill.name,
+    );
+    expect(names).toContain("always");
+    expect(names).toContain("selected");
+    expect(names).not.toContain("hidden");
   });
 
   it("plugin skills reach the thread.start command and update after reload", async () => {
