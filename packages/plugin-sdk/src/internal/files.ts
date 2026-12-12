@@ -8,6 +8,21 @@ export function fileService(resolve: ResolveSdk, signal: AbortSignal): Files {
   }
   function bind(hostId: string | undefined): HostFiles {
     return {
+      async write(options) {
+        return api().write({ ...options, hostId });
+      },
+      async mkdir(options) {
+        return api().mkdir({ ...options, hostId });
+      },
+      async move(options) {
+        return api().move({ ...options, hostId });
+      },
+      async remove(options) {
+        return api().remove({ ...options, hostId });
+      },
+      async createPreview(options) {
+        return api().createPreview({ ...read(options), hostId });
+      },
       async read(options) {
         if (options.ref !== undefined && !options.rootPath)
           throw new TypeError("A revision requires rootPath");

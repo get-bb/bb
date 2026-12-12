@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   File edits and previews requires 0.6.295 or later.
    File reads requires 0.6.294 or later.
    Question renderers and mentions requires 0.6.293 or later.
    Typed interaction requests requires 0.6.292 or later.

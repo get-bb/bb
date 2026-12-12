@@ -96,3 +96,9 @@ Use timeoutMs, presentation and describeSubmission for the existing request life
 Inject files from /next on the server. ctx.files.onHost(hostId) binds a host without looking it up; defaultHost() explicitly requests normal SDK routing. Use read({ path, rootPath, ref }), list or listPaths. A revision needs the repository root and absolute working-tree path.
 
 Pass signal to cancel an individual read. Disposing the Context cancels all of its outstanding reads.
+
+## File edits and previews (SDK 0.6.295)
+
+A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
+
+Require SDK 0.6.295 when using these methods. Doctor detects the files import, not individual handle members. Disposal prevents new writes but does not undo a mutation already sent.
