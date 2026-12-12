@@ -260,6 +260,11 @@ export function ModelReasoningPicker({
     ? registeredToggleShortcut
     : null;
   const [reasoningOpen, setReasoningOpen] = useState(false);
+  const [previousEffort, setPreviousEffort] = useState<{
+    providerId: string;
+    model: string;
+    value: ReasoningLevel;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const listRef = useResetPickerScroll<HTMLDivElement>(searchQuery);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -709,9 +714,24 @@ export function ModelReasoningPicker({
     handoff?.onExit();
   }, [handoff]);
 
+  const activeModelId = isPreviewing
+    ? (previewSelection?.selectedModel ?? "")
+    : modelValue;
   const handleReasoningSelect = useCallback(
     (level: ReasoningLevel) => {
       if (previewSelectionBlocked) return;
+      if (
+        activeReasoningValue &&
+        activeProvider?.reasoningLevels?.some(
+          (entry) => entry.id === level && entry.icon,
+        )
+      ) {
+        setPreviousEffort({
+          providerId: activeProviderId,
+          model: activeModelId,
+          value: activeReasoningValue,
+        });
+      }
       if (handoffMode) {
         setHandoffReasoningLevel(level);
         if (!isPreviewing) {
@@ -727,6 +747,10 @@ export function ModelReasoningPicker({
       setMoreModelsOpenedBy(null);
     },
     [
+      activeProvider,
+      activeProviderId,
+      activeModelId,
+      activeReasoningValue,
       handoffMode,
       isPreviewing,
       previewSelection,
@@ -1236,6 +1260,12 @@ export function ModelReasoningPicker({
           modelValue={mixed ? "" : modelValue}
           selectionBlocked={previewSelectionBlocked}
           onModelSelect={handleModelSelect}
+          previousEffort={
+            previousEffort?.providerId === activeProviderId &&
+            previousEffort.model === activeModelId
+              ? previousEffort.value
+              : undefined
+          }
           reasoningOpen={showingReasoning}
           onReasoningOpenChange={setReasoningOpen}
           showReasoningSection={showReasoningSection}

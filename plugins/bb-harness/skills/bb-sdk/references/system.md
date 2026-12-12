@@ -479,6 +479,7 @@ Returns: `UiPreferenceResponse<Key>`
   mcpGateway?: boolean;
   performanceDiagnostics?: boolean;
   pluginUpdates?: boolean;
+  reasoningSlider?: boolean;
   replyToThreads?: boolean;
   serverMove?: boolean;
   serverRoutes?: boolean;
@@ -486,7 +487,7 @@ Returns: `UiPreferenceResponse<Key>`
 }
 ```
 
-Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; mcpGateway: boolean; sidebarPagination: boolean; }`
+Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagnostics: boolean; pluginUpdates: boolean; serverRoutes: boolean; inlineVisEmbedAssets: boolean; replyToThreads: boolean; bbHarness: boolean; mcpGateway: boolean; sidebarPagination: boolean; reasoningSlider: boolean; }`
 
 ## system.updateGeneralSettings
 

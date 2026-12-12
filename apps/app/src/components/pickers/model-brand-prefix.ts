@@ -1,7 +1,9 @@
+import type { ProviderOptionDescriptor } from "@bb/domain";
 import type { PickerOption } from "@bb/shared-ui/option-picker";
 
 export interface ProviderPickerOption extends PickerOption<string> {
   brandPrefix?: string;
+  reasoningLevels?: readonly ProviderOptionDescriptor[];
   planModeCopy?: string;
   installUrl?: string;
 }

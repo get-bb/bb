@@ -47,6 +47,8 @@ import {
   ModelLoadErrorMessage,
 } from "./model-load-error-message";
 import type { ModelNavRow, MoreModelsOpenedBy } from "./ModelReasoningPicker";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { ReasoningSlider, reasoningSliderChoices } from "./ReasoningSlider";
 import { ReasoningPage, ReasoningRow } from "./ReasoningSelector";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
@@ -77,6 +79,7 @@ export interface ModelReasoningMenuProps {
   modelValue: string;
   selectionBlocked: boolean;
   onModelSelect: (model: string) => void;
+  previousEffort: ReasoningLevel | undefined;
   reasoningOpen: boolean;
   onReasoningOpenChange: (open: boolean) => void;
   showReasoningSection: boolean;
@@ -116,6 +119,7 @@ export function ModelReasoningMenu({
   modelValue,
   selectionBlocked,
   onModelSelect,
+  previousEffort,
   reasoningOpen,
   onReasoningOpenChange,
   showReasoningSection,
@@ -143,6 +147,16 @@ export function ModelReasoningMenu({
     ? serviceTierValue
     : DEFAULT_SERVICE_TIER;
 
+  const sliderEnabled =
+    useSystemConfig().data?.experiments?.reasoningSlider === true;
+  const slider =
+    sliderEnabled && showReasoningSection
+      ? reasoningSliderChoices(
+          reasoningOptions,
+          reasoningValue,
+          provider?.reasoningLevels,
+        )
+      : null;
   const reasoningTrigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useLayoutEffect(() => {
@@ -278,11 +292,28 @@ export function ModelReasoningMenu({
           )}
         </div>
 
-        {showReasoningSection ? (
+        {slider ? (
+          <ReasoningSlider
+            key={JSON.stringify([
+              providerId,
+              modelValue,
+              slider.steps.map((option) => option.value),
+            ])}
+            choices={slider}
+            value={reasoningValue}
+            previousEffort={previousEffort}
+            triggerRef={reasoningTrigger}
+            disabled={selectionBlocked}
+            onOpen={() => onReasoningOpenChange(true)}
+            onSelect={onReasoningSelect}
+          />
+        ) : showReasoningSection ? (
           <ReasoningRow
             triggerRef={reasoningTrigger}
-            value={reasoningValue}
-            options={reasoningOptions}
+            label={
+              reasoningOptions.find((option) => option.value === reasoningValue)
+                ?.label ?? "Choose"
+            }
             disabled={selectionBlocked}
             onOpen={() => onReasoningOpenChange(true)}
           />
