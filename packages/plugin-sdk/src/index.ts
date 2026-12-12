@@ -38,6 +38,7 @@ export type * from "./json-value.js";
 export * from "./rpc-contract.js";
 export { experimental_THREAD_ACTION_GROUPS } from "./thread-action-groups.js";
 export { experimental_MESSAGE_ACTION_GROUPS } from "./message-action-groups.js";
+export { experimental_REFERENCE_ACTION_GROUPS } from "./reference-action-groups.js";
 export {
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,

@@ -90,6 +90,7 @@ export const PLUGIN_APP_COMPONENT_FIELDS: {
   messageDirectives: ["component"],
   codeFenceRenderers: ["component"],
   messageActions: [],
+  referenceActions: [],
   messageMetadata: ["component"],
   commandPaletteActions: [],
   providerIcons: ["icon"],
