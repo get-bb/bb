@@ -4268,7 +4268,10 @@ describe("acp bridge", () => {
         envVars: { FAKE_ACP_SESSION_NEW_ERROR: "permission restart failed" },
       }),
     });
-    expect((await waitForResponse(steer)).error).toBeUndefined();
+    expect((await waitForResponse(steer)).error).toEqual({
+      code: -32000,
+      message: "ACP turn failed before the prompt was sent",
+    });
     await waitFor(
       () =>
         notifications("error").find(
@@ -5201,7 +5204,7 @@ describe("acp bridge", () => {
     );
   });
 
-  it("never accepts a queued steer the stopped turn did not send", async () => {
+  it("refuses a queued steer the stopped turn did not send", async () => {
     const { providerThreadId } = await startThread();
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
       input: [{ type: "text", text: "hang", mentions: [] }],
@@ -5212,7 +5215,6 @@ describe("acp bridge", () => {
       expectedTurnId: "turn-1",
       input: [{ type: "text", text: "never sent", mentions: [] }],
     });
-    await waitForResponse(steerId);
     const stopId = sendRequest("thread/stop", {
       threadId: bbThreadIdFor(providerThreadId),
       providerThreadId,
@@ -5222,6 +5224,10 @@ describe("acp bridge", () => {
     await waitForResponse(stopId);
     await waitForTurnCompleted();
 
+    expect((await waitForResponse(steerId)).error).toEqual({
+      code: -32000,
+      message: "ACP session stopped before the steer was sent",
+    });
     expect(threadEventsOfType("turn/input/accepted")).toHaveLength(1);
   });
 

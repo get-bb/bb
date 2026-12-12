@@ -541,7 +541,11 @@ it:
    work (claude `/clear`) still produces a `turn.open` + `turn.boundary`
    pair, or the thread hangs. Conformance rule
    `turn/settles-without-activity` checks this for bridges that opt in with a
-   `zeroWorkPromptInput` fixture prompt.
+   `zeroWorkPromptInput` fixture prompt. A bridge that holds a steer answers
+   the `turn/steer` request only after it emits `input.accepted` or discards
+   the steer; a steer that a stop or a failed prompt discards gets an error
+   answer, so the server records `client/turn/rejected` and the message does
+   not stay pending.
 2. Item and stream deltas never open a turn. A turn-requiring delta that
    arrives with no turn open surfaces its `noTurnFallback` payload as a
    thread-scoped `provider/unhandled`, or is dropped when the bridge
