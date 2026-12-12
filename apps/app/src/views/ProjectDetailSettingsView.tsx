@@ -41,6 +41,9 @@ import {
 } from "@/components/settings/ProjectsSettingsSection";
 import { PageShell } from "@/components/ui/page-shell.js";
 import { PageHeaderActions } from "@/components/layout/page-header-actions";
+import { ProjectDefaultEnvironmentSetting } from "@/components/settings/ProjectDefaultEnvironmentSetting";
+import { ProjectDefaultModelSetting } from "@/components/settings/ProjectDefaultModelSetting";
+import { ProjectDefaultPermissionModeSetting } from "@/components/settings/ProjectDefaultPermissionModeSetting";
 import {
   SettingsBadge,
   SettingsDetailRow,
@@ -77,7 +80,6 @@ import {
   useLocalPathPicker,
   type LocalPathSubmitParams,
 } from "@/hooks/useLocalPathPicker";
-import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
 
@@ -85,7 +87,7 @@ const FOLDERS_DESCRIPTION =
   "Where this project lives on each machine, plus extra folders its threads there can also read and write. A machine needs a main folder before it can run threads for this project. Folder changes apply from each thread's next turn.";
 
 const DEFAULTS_DESCRIPTION =
-  "What new threads in this project start with. bb remembers the last options you used here.";
+  "What new threads in this project start with. The New thread composer switches to these when you pick this project; a change you make there lasts until you switch project again.";
 
 interface FolderItemProps {
   path: string;
@@ -494,13 +496,7 @@ export function ProjectDetailSettingsView() {
   const configuredCount = hosts.filter((host) =>
     configuredHostIds.has(host.id),
   ).length;
-  const defaults = defaultsQuery.data ?? null;
-  const permissionLabel =
-    defaults === null
-      ? null
-      : (PERMISSION_MODE_OPTIONS.find(
-          (option) => option.value === defaults.permissionMode,
-        )?.label ?? defaults.permissionMode);
+  const lastUsed = defaultsQuery.isSuccess ? defaultsQuery.data : undefined;
 
   return (
     <PageShell contentClassName="pt-4 md:pt-5">
@@ -638,33 +634,29 @@ export function ProjectDetailSettingsView() {
           title="Thread defaults"
           description={DEFAULTS_DESCRIPTION}
         >
-          {defaultsQuery.isError ? (
-            <p className="text-sm text-destructive" role="alert">
-              Couldn't load thread defaults.
-            </p>
-          ) : defaultsQuery.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : defaults === null ? (
-            <p className="text-sm text-muted-foreground">
-              No threads have run here yet. The first thread's options become
-              the defaults.
-            </p>
-          ) : (
-            <SettingsRowList>
-              <SettingsDetailRow label="Provider">
-                <span>{defaults.providerId}</span>
-              </SettingsDetailRow>
-              <SettingsDetailRow label="Model">
-                <span className="font-mono text-xs">{defaults.model}</span>
-              </SettingsDetailRow>
-              <SettingsDetailRow label="Permission mode">
-                <span>{permissionLabel}</span>
-              </SettingsDetailRow>
-              <SettingsDetailRow label="Reasoning">
-                <span>{defaults.reasoningLevel}</span>
-              </SettingsDetailRow>
-            </SettingsRowList>
-          )}
+          <SettingsRowList>
+            <ProjectDefaultModelSetting
+              defaultModel={project.defaultModel}
+              projectId={project.id}
+              lastUsed={lastUsed}
+            />
+            <ProjectDefaultPermissionModeSetting
+              defaultPermissionMode={project.defaultPermissionMode}
+              projectId={project.id}
+              lastUsed={lastUsed}
+            />
+            <ProjectDefaultEnvironmentSetting
+              projectId={project.id}
+              saved={project.defaultEnvironment}
+              inputsHostId={
+                primaryHostId !== null &&
+                findLocalPathProjectSourceForHost(sources, primaryHostId) !==
+                  undefined
+                  ? primaryHostId
+                  : (sources[0]?.hostId ?? primaryHostId)
+              }
+            />
+          </SettingsRowList>
         </SettingsSection>
 
         <SettingsSection title="Project information">

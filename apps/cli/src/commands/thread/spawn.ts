@@ -41,7 +41,7 @@ import { parseSpawnSessionOptions } from "./session-state.js";
 import { SEND_AT_HELP, parseSendAt } from "./send-time.js";
 
 const PROVIDER_HELP =
-  "Provider ID for the thread. Omit to use the project's remembered provider choice";
+  "Provider ID for the thread. Omit to use the project's default model provider, then its remembered provider choice";
 
 interface ThreadSpawnCommandOptions extends PromptAttachmentOptions {
   prompt?: string;
@@ -319,7 +319,7 @@ export function registerSpawnCommand(
     .command("spawn")
     .aliases(["create", "new"])
     .description(
-      "Spawn a new thread; omitted execution flags use remembered project defaults, then the target provider catalog default",
+      "Spawn a new thread; omitted execution and environment flags use the project's defaults (bb project show), then remembered project defaults, then the target provider catalog default",
     )
     .option(
       "--prompt <prompt>",
@@ -365,7 +365,7 @@ export function registerSpawnCommand(
     .option("--provider <id>", PROVIDER_HELP)
     .option(
       "--model <model>",
-      "Model ID for the thread. Omit to use the project's remembered default for the resolved provider",
+      "Model ID for the thread. Omit to use the project's default model, then its remembered default for the resolved provider",
     )
     .option(
       "--reasoning-level <level>",

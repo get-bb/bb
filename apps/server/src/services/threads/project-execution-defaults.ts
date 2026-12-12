@@ -1,9 +1,15 @@
 import {
+  getProject,
   getProjectExecutionDefaults,
   getThread,
   upsertProjectExecutionDefaults,
 } from "@bb/db";
-import type { ResolvedThreadExecutionOptions, Thread } from "@bb/domain";
+import type {
+  ProjectDefaultModel,
+  ReasoningLevel,
+  ResolvedThreadExecutionOptions,
+  Thread,
+} from "@bb/domain";
 import type { NewThreadExecution } from "@bb/server-contract";
 import { ApiError } from "../../errors.js";
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
@@ -14,6 +20,7 @@ import {
   resolveSystemProviderModels,
 } from "../system/execution-options.js";
 import { resolveSystemLookupHostId } from "../system/host-lookup.js";
+import { isProjectDefaultModelOffered } from "../projects/project-default-model.js";
 import { isServerPlacedProvider } from "./server-placed-thread.js";
 import type {
   ThreadCreateServiceRequest,
@@ -34,6 +41,7 @@ interface RememberProjectExecutionDefaultsForCreateArgs {
 }
 
 interface ResolveProjectExecutionDefaultsForCreateArgs {
+  configuredDefault: ProjectDefaultModel | null;
   executionInputSources?: ThreadCreateServiceRequestInput["executionInputSources"];
   model?: ThreadCreateServiceRequestInput["model"];
   parentThread: Thread | null;
@@ -42,7 +50,9 @@ interface ResolveProjectExecutionDefaultsForCreateArgs {
 }
 
 interface ResolvedProjectExecutionDefaultsForCreate {
+  configuredDefaultApplied: boolean;
   defaultModel: string | null;
+  defaultReasoningLevel: ReasoningLevel;
   providerId: string;
   providerFallbackCandidates: readonly string[];
   requestedModel: string | null;
@@ -84,11 +94,25 @@ function loadThreadParentExecution(
     : { execution, providerId: parentThread.providerId };
 }
 
+export function loadProjectConfiguredDefault(
+  deps: Pick<AppDeps, "db" | "providerRegistry">,
+  projectId: string,
+): ProjectDefaultModel | null {
+  const configured = getProject(deps.db, projectId)?.defaultModel ?? null;
+  return configured !== null &&
+    isSelectableProvider(deps.providerRegistry, configured.providerId)
+    ? configured
+    : null;
+}
+
 export function loadThreadExecutionDefaults(
   deps: Pick<AppDeps, "db" | "providerRegistry">,
   thread: Pick<Thread, "parentThreadId" | "projectId" | "providerId">,
 ): ThreadExecutionDefaults {
   return resolveThreadExecutionDefaults(deps.providerRegistry, {
+    configuredDefault: loadProjectConfiguredDefault(deps, thread.projectId),
+    configuredPermissionMode:
+      getProject(deps.db, thread.projectId)?.defaultPermissionMode ?? null,
     parent: loadThreadParentExecution(
       deps,
       thread.parentThreadId === null
@@ -158,15 +182,25 @@ export function resolveProjectExecutionDefaultsForCreate(
         isSelectableProvider(deps.providerRegistry, parent.providerId)
           ? parent.providerId
           : undefined),
+      configuredDefault: args.configuredDefault,
       storedDefaults,
     });
+  const defaults = resolveThreadExecutionDefaults(deps.providerRegistry, {
+    configuredDefault: args.configuredDefault,
+    configuredPermissionMode:
+      getProject(deps.db, args.projectId)?.defaultPermissionMode ?? null,
+    parent,
+    projectDefaults: storedDefaults,
+    providerId,
+  });
 
   return {
-    defaultModel: resolveThreadExecutionDefaults(deps.providerRegistry, {
-      parent,
-      projectDefaults: storedDefaults,
-      providerId,
-    }).model,
+    configuredDefaultApplied:
+      requestedModel === undefined &&
+      args.configuredDefault?.providerId === providerId &&
+      defaults.model === args.configuredDefault.model,
+    defaultModel: defaults.model,
+    defaultReasoningLevel: defaults.reasoningLevel,
     providerId,
     providerFallbackCandidates,
     requestedModel: requestedModel ?? null,
@@ -341,7 +375,8 @@ interface ResolveNewThreadExecutionArgs {
 /**
  * The provider and model a new thread in the project would start with, chosen
  * by the ladder thread creation uses: the requested values, then the parent
- * thread's, then the project's remembered defaults, then the user's default
+ * thread's, then the project's saved default (unless that model is no longer
+ * offered on the host), then its last-used options, then the user's default
  * provider and its catalog default model on the host the thread would run on.
  */
 export async function resolveNewThreadExecution(
@@ -349,17 +384,18 @@ export async function resolveNewThreadExecution(
   args: ResolveNewThreadExecutionArgs,
 ): Promise<NewThreadExecution> {
   await deps.providerRegistry.whenRegistrationsSettled();
-  const {
-    defaultModel,
-    providerId,
-    providerFallbackCandidates,
-    requestedModel,
-  } = resolveProjectExecutionDefaultsForCreate(deps, {
+  const configuredDefault = loadProjectConfiguredDefault(deps, args.projectId);
+  const executionDefaultsArgs = {
     model: args.model,
     parentThread: args.parentThread,
     projectId: args.projectId,
     providerId: args.providerId,
+  };
+  let executionDefaults = resolveProjectExecutionDefaultsForCreate(deps, {
+    ...executionDefaultsArgs,
+    configuredDefault,
   });
+  const { defaultModel, providerId, requestedModel } = executionDefaults;
   if (isServerPlacedProvider(deps, providerId)) {
     const model =
       requestedModel ??
@@ -373,9 +409,13 @@ export async function resolveNewThreadExecution(
     }
     return { model, providerId };
   }
-  const chosenModel = requestedModel ?? defaultModel;
-  if (chosenModel !== null) {
-    return { model: chosenModel, providerId };
+  if (requestedModel !== null) {
+    return { model: requestedModel, providerId };
+  }
+  // A saved project default still has to be checked against the host's
+  // catalog below, as thread creation does.
+  if (defaultModel !== null && !executionDefaults.configuredDefaultApplied) {
+    return { model: defaultModel, providerId };
   }
   const hostId = resolveSystemLookupHostId(deps, {
     environmentId: args.environmentId,
@@ -386,10 +426,30 @@ export async function resolveNewThreadExecution(
     args.environmentId !== undefined
       ? (requireEnvironment(deps.db, args.environmentId).path ?? undefined)
       : projectCheckoutPathOnHost(deps, args.projectId, hostId);
+  if (
+    executionDefaults.configuredDefaultApplied &&
+    configuredDefault !== null &&
+    !(await isProjectDefaultModelOffered(deps, {
+      ...(cwd !== undefined ? { cwd } : {}),
+      defaultModel: configuredDefault,
+      hostId,
+    }))
+  ) {
+    executionDefaults = resolveProjectExecutionDefaultsForCreate(deps, {
+      ...executionDefaultsArgs,
+      configuredDefault: null,
+    });
+  }
+  if (executionDefaults.defaultModel !== null) {
+    return {
+      model: executionDefaults.defaultModel,
+      providerId: executionDefaults.providerId,
+    };
+  }
   return loadCatalogDefaultModel(deps, {
     ...(cwd !== undefined ? { cwd } : {}),
     hostId,
-    providerId,
-    providerFallbackCandidates,
+    providerId: executionDefaults.providerId,
+    providerFallbackCandidates: executionDefaults.providerFallbackCandidates,
   });
 }

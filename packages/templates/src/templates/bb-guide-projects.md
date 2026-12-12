@@ -31,6 +31,44 @@ A project maps to a code repository. All threads belong to a project.
     Accepts proj_personal to inspect Personal.
   bb project update <id>                  Update a project
     --name <name>                         New name
+    --default-provider <id>               Default model's provider (with the two below)
+    --default-model <model>               Model new threads start with
+    --default-reasoning-level <level>     Reasoning level new threads start with
+    --clear-default-model                 Remove the default model
+    --default-permission-mode <mode>      accept-edits, auto, or full
+    --clear-default-permission-mode       Remove the default permission mode
+    --default-environment <provider-id>   Environment provider new threads start in
+    --default-environment-inputs <json>   Inputs for that provider
+    --clear-default-environment           Remove the default environment
+
+  A project's defaults are what new threads start with when the request does
+  not choose: bb thread spawn without those flags, the SDK, agents and
+  automations. An explicit choice for one thread (--provider, --model,
+  --reasoning-level, --permission-mode, an environment flag or a composer
+  pick) never changes a default. When you switch to a project in the app's
+  New thread composer, it starts from that project's defaults; a pick you then
+  make in the composer lasts until you switch project again. Fields a project
+  has no default for keep the composer's last pick.
+
+  Set all three model flags together; bb checks them against the provider's
+  model catalog. Without a default model or permission mode, or when the
+  model's provider is disabled or the model leaves the catalog, new threads use
+  the project's last-used choice.
+
+  The default environment applies to `bb thread spawn` without environment
+  flags (including --machine alone) and SDK `{ type: "project-default" }`.
+  Without one, new threads get a worktree for Git projects and the folder
+  itself otherwise. A child of a live thread in the same project is placed
+  next to its parent instead. bb checks the inputs against the provider's
+  schema when they are saved; `bb environment providers --project <id>
+  --json` shows each provider's schema, and a provider that accepts empty
+  inputs gets `{}` when --default-environment-inputs is omitted. A saved
+  provider that later becomes unavailable makes thread creation fail instead
+  of falling back.
+
+  bb project show prints the defaults; --json includes them as defaultModel,
+  defaultPermissionMode and defaultEnvironment. The project's settings page
+  edits the same values.
 
   bb project delete <id>                  Delete project and all threads
     --yes                                 Skip confirmation

@@ -49,6 +49,7 @@ import type {
   PluginEnvironmentProviderInputsChange,
 } from "@get-bb/plugin-sdk";
 import type {
+  CreateThreadEnvironmentArgs,
   CreateExecutionInputSources,
   SidebarBootstrapResponse,
   SystemEnvironmentProvider,
@@ -126,7 +127,10 @@ import {
   usePromptMentionTriggers,
   type PromptMentionSource,
 } from "@/hooks/usePromptMentions";
-import { usePromptBoxMachinePreference } from "@/hooks/thread-creation-options/persisted-selection-fields";
+import {
+  useApplyPromptBoxProjectDefaults,
+  usePromptBoxMachinePreference,
+} from "@/hooks/thread-creation-options/persisted-selection-fields";
 import type { ProviderRouting } from "@/hooks/thread-creation-options/selection-state";
 import { useThreadCreationOptions } from "@/hooks/useThreadCreationOptions";
 import { useComposerTextEffects } from "@/lib/composer-text-effects";
@@ -697,6 +701,7 @@ async function moveDraftToProject({
   setIsCopyingAttachments,
   setAttachmentError,
   snapshotDraftBeforeOptionChange,
+  applyProjectDefaults,
   onProjectChange,
 }: {
   nextProjectId: string;
@@ -706,6 +711,7 @@ async function moveDraftToProject({
   setIsCopyingAttachments: (isCopying: boolean) => void;
   setAttachmentError: (error: string | null) => void;
   snapshotDraftBeforeOptionChange: () => void;
+  applyProjectDefaults: (projectId: string) => void;
   onProjectChange: (projectId: string) => void | Promise<void>;
 }): Promise<ProjectChangeOutcome> {
   isCopyingAttachmentsRef.current = true;
@@ -731,6 +737,7 @@ async function moveDraftToProject({
       }
     }
     snapshotDraftBeforeOptionChange();
+    applyProjectDefaults(nextProjectId);
     await onProjectChange(nextProjectId);
     return "changed";
   } finally {
@@ -963,6 +970,29 @@ export function NewThreadComposer({
   const { providers: machineProviders } = useSystemMachineProviders();
   const pluginList = usePluginShellSummary();
 
+  const projectDefaultEnvironment = isProjectless
+    ? null
+    : (currentProject?.defaultEnvironment ?? null);
+  const projectDefaultEnvironmentProviderId =
+    projectDefaultEnvironment?.environmentProviderId ?? null;
+  const projectDefaultEnvironmentInputs =
+    projectDefaultEnvironment?.inputs ?? null;
+  const seedEnvironment = useMemo(
+    (): CreateThreadEnvironmentArgs | undefined =>
+      seed?.environment ??
+      (projectDefaultEnvironmentProviderId === null
+        ? undefined
+        : {
+            type: "provider",
+            environmentProviderId: projectDefaultEnvironmentProviderId,
+            inputs: projectDefaultEnvironmentInputs,
+          }),
+    [
+      projectDefaultEnvironmentInputs,
+      projectDefaultEnvironmentProviderId,
+      seed?.environment,
+    ],
+  );
   const seedSignature = JSON.stringify([
     projectId,
     resetKey ?? null,
@@ -971,9 +1001,8 @@ export function NewThreadComposer({
     seed?.reasoningLevel ?? null,
     seed?.serviceTier ?? null,
     seed?.permissionMode ?? null,
-    seed?.environment ?? null,
+    seedEnvironment ?? null,
   ]);
-  const seedEnvironment = seed?.environment;
   const environmentSeed = useMemo(
     () =>
       seedEnvironment === undefined
@@ -1134,6 +1163,7 @@ export function NewThreadComposer({
         isProjectless,
         knownHostIds,
         primaryHostId,
+        projectDefaultEnvironmentProviderId,
         projectSources,
         reuseThreadOptions,
         reuseThreadOptionsLoading,
@@ -1165,6 +1195,7 @@ export function NewThreadComposer({
       isProjectless,
       knownHostIds,
       primaryHostId,
+      projectDefaultEnvironmentProviderId,
       projectSources,
       resolveProviderSelection,
       reuseThreadOptions,
@@ -1198,21 +1229,38 @@ export function NewThreadComposer({
       seed?.model === undefined ||
       seed?.reasoningLevel === undefined ||
       seed?.permissionMode === undefined);
+  const configuredDefault =
+    currentProject?.defaultModel !== undefined &&
+    currentProject.defaultModel !== null &&
+    (seed?.providerId === undefined ||
+      seed.providerId === currentProject.defaultModel.providerId)
+      ? currentProject.defaultModel
+      : null;
   const creationOptions = useThreadCreationOptions({
     scope: selectionScope,
     preferenceProjectId: projectId,
     catalogProjectId: isProjectless ? undefined : projectId,
     resetKey: `${projectId}\0${seedSignature}`,
     resolveProviderRouting,
-    initialProviderId: seed?.providerId ?? projectDefaults?.providerId,
+    initialProviderId:
+      seed?.providerId ??
+      configuredDefault?.providerId ??
+      projectDefaults?.providerId,
     preferReadyProviderWhenUnset:
-      preferReadyProviderWhenUnset && projectDefaults === null,
-    initialModel: seed?.model ?? projectDefaults?.model,
+      preferReadyProviderWhenUnset &&
+      projectDefaults === null &&
+      configuredDefault === null,
+    initialModel:
+      seed?.model ?? configuredDefault?.model ?? projectDefaults?.model,
     initialServiceTier: seed?.serviceTier ?? projectDefaults?.serviceTier,
     initialReasoningLevel:
-      seed?.reasoningLevel ?? projectDefaults?.reasoningLevel,
+      seed?.reasoningLevel ??
+      configuredDefault?.reasoningLevel ??
+      projectDefaults?.reasoningLevel,
     initialPermissionMode:
-      seed?.permissionMode ?? projectDefaults?.permissionMode,
+      seed?.permissionMode ??
+      currentProject?.defaultPermissionMode ??
+      projectDefaults?.permissionMode,
     initialEnvironmentSelectionValue: environmentSeed?.selectionValue,
   });
   const {
@@ -1383,6 +1431,7 @@ export function NewThreadComposer({
         isProjectless,
         knownHostIds,
         primaryHostId,
+        projectDefaultEnvironmentProviderId,
         projectSources,
         reuseThreadOptions,
         reuseThreadOptionsLoading,
@@ -1394,6 +1443,7 @@ export function NewThreadComposer({
       isProjectless,
       knownHostIds,
       primaryHostId,
+      projectDefaultEnvironmentProviderId,
       projectSources,
       reuseThreadOptions,
       reuseThreadOptionsLoading,
@@ -1786,6 +1836,35 @@ export function NewThreadComposer({
       setAttachmentError,
     ],
   );
+  const applyPromptBoxProjectDefaults = useApplyPromptBoxProjectDefaults();
+  const projectDefaultsAppliedForRef = useRef(projectId);
+  const applyProjectDefaults = useCallback(
+    (targetProjectId: string) => {
+      projectDefaultsAppliedForRef.current = targetProjectId;
+      if (selectionScope !== "new-thread") return;
+      const target = projects?.find(
+        (project) => project.id === targetProjectId,
+      );
+      if (target === undefined) return;
+      applyPromptBoxProjectDefaults({
+        projectId: targetProjectId,
+        model: target.defaultModel,
+        permissionMode: target.defaultPermissionMode,
+        environmentSelectionValue:
+          target.defaultEnvironment === null
+            ? null
+            : encodeProviderValue(
+                target.defaultEnvironment.environmentProviderId,
+              ),
+      });
+    },
+    [applyPromptBoxProjectDefaults, projects, selectionScope],
+  );
+  useEffect(() => {
+    if (projectDefaultsAppliedForRef.current === projectId) return;
+    if (!isProjectless && currentProject === undefined) return;
+    applyProjectDefaults(projectId);
+  }, [applyProjectDefaults, currentProject, isProjectless, projectId]);
   const changeProject = useCallback(
     async (nextProjectId: string | null): Promise<ProjectChangeOutcome> => {
       const nextValue = nextProjectId ?? PERSONAL_PROJECT_ID;
@@ -1811,10 +1890,12 @@ export function NewThreadComposer({
         setIsCopyingAttachments,
         setAttachmentError,
         snapshotDraftBeforeOptionChange,
+        applyProjectDefaults,
         onProjectChange,
       });
     },
     [
+      applyProjectDefaults,
       onProjectChange,
       projectId,
       promptDraft,
