@@ -1,4 +1,23 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { ServiceDefinition } from "../service.js";
+export function eventChannel(
+  owner: string,
+  service: ServiceDefinition,
+  name: string,
+) {
+  const events = service.options.events;
+  if (
+    !service.key.startsWith(owner + ":") ||
+    !events ||
+    !Object.hasOwn(events, name)
+  )
+    throw new Error("Expected an owned event: " + name);
+  return {
+    name: service.options.channels?.[name] ?? service.key + ":" + name,
+    schema: events[name] as StandardSchemaV1,
+  };
+}
+
+import type { StandardSchemaV1, BbPluginApi } from "@get-bb/plugin-sdk";
 import { scoped, wireInput } from "../service.js";
 import type { AppRealtime, Realtime } from "../next-realtime.js";
 export function publisher(

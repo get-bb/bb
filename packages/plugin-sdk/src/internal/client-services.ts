@@ -8,6 +8,7 @@ import type {
   StreamSnapshot,
 } from "../client.js";
 
+import { eventChannel } from "./channels.js";
 type Listener = () => void;
 type Watch = (
   read: StreamRead,
@@ -83,6 +84,15 @@ export function createClientRegistry() {
       const staged = new Map<string, object>();
       const binding: ClientBinding = {
         products,
+        events: (service) => (name, handler, options) => {
+          const events = products["@bb/realtime"];
+          if (!events) throw Error("Missing plugin event transport");
+          return events.on(
+            eventChannel(pluginId, service, name),
+            handler,
+            options,
+          );
+        },
         get threads() {
           if (!threads) throw new Error("Missing app threads service");
           return threads;
