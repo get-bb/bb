@@ -76,6 +76,8 @@ export function createClaudeAdapter(options: {
       );
       if (secret.kind === "oauth") {
         headers.set("authorization", `Bearer ${secret.accessToken}`);
+      } else if (secret.apiKey.startsWith("sk-ant-oat")) {
+        headers.set("authorization", `Bearer ${secret.apiKey}`);
       } else {
         headers.set("x-api-key", secret.apiKey);
       }
