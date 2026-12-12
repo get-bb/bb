@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -118,7 +118,7 @@ describe("bb harness reads a picture on a machine", () => {
   beforeEach(async () => {
     await loadHostHandlers();
     setSeam({});
-    directory = await mkdtemp(join(tmpdir(), "bb-harness-read-pictures-"));
+    directory = await mkdtemp(join(tmpdir(), "bb-pic-"));
     daemonData = join(directory, "daemon");
     harness = await createTestAppHarness({ seedFirstPartyProviders: false });
     stopListening = await listen(harness);
@@ -143,20 +143,23 @@ describe("bb harness reads a picture on a machine", () => {
     return path;
   }
 
-  function reading(mode: ToolMode, paths: string[], returned = "read"): string {
-    if (mode === "direct") {
-      return paths
-        .map((path) => toolLine("read", { machine: "bee", path }))
-        .join("\n");
-    }
+  function reading(mode: ToolMode, path: string): string {
+    const input = { machine: "bee", path };
+    return mode === "direct"
+      ? toolLine("read", input)
+      : scriptLine(`return [await tools.read(${JSON.stringify(input)})];`);
+  }
+
+  function readingMany(paths: string[]): string {
+    const names = paths.map((path) => basename(path));
     return scriptLine(
       [
         `const read = [];`,
-        ...paths.map(
-          (path) =>
-            `read.push(await tools.read({ machine: "bee", path: ${JSON.stringify(path)} }));`,
-        ),
-        `return ${returned};`,
+        `for (const name of ${JSON.stringify(names)}) {`,
+        `  const path = ${JSON.stringify(directory + sep)} + name;`,
+        `  read.push(await tools.read({ machine: "bee", path }));`,
+        `}`,
+        `return read.length;`,
       ].join("\n"),
     );
   }
@@ -244,7 +247,7 @@ describe("bb harness reads a picture on a machine", () => {
       await setUp(mode);
       const bytes = flat(64, 48);
       const path = await file("shot.txt", bytes);
-      const threadId = await ask(`${reading(mode, [path])}\n/pictures`);
+      const threadId = await ask(`${reading(mode, path)}\n/pictures`);
 
       const { pictures, said } = seen(threadId);
       expect(pictures).toEqual([
@@ -310,7 +313,7 @@ describe("bb harness reads a picture on a machine", () => {
       const bytes = noisy(2400, 1800);
       expect(bytes.length).toBeGreaterThan(PICTURE_MAX_BYTES);
       const path = await file("large.png", bytes);
-      const threadId = await ask(`${reading(mode, [path])}\n/pictures`);
+      const threadId = await ask(`${reading(mode, path)}\n/pictures`);
 
       const { pictures, said } = seen(threadId);
       expect(pictures).toHaveLength(1);
@@ -328,7 +331,7 @@ describe("bb harness reads a picture on a machine", () => {
       await setUp(mode);
       const bytes = flat(64, 48);
       const path = await file("shot.png", bytes);
-      const threadId = await ask(`${reading(mode, [path])}\n/pictures`, {
+      const threadId = await ask(`${reading(mode, path)}\n/pictures`, {
         model: "echo-text",
       });
 
@@ -353,11 +356,11 @@ describe("bb harness reads a picture on a machine", () => {
     const paths = await Promise.all(
       bytes.map((picture, index) => file(`shot-${index + 1}.gif`, picture)),
     );
-    const threadId = await ask(`${reading("direct", [paths[0] ?? ""])}`);
+    const threadId = await ask(reading("direct", paths[0] ?? ""));
     await send(
       harness,
       threadId,
-      `${reading("direct", [paths[1] ?? ""])}\n/pictures`,
+      `${reading("direct", paths[1] ?? "")}\n/pictures`,
     );
     await turns(threadId, 2);
     expect(seen(threadId).pictures.map((picture) => picture.sha256)).toEqual(
@@ -367,7 +370,7 @@ describe("bb harness reads a picture on a machine", () => {
     await send(
       harness,
       threadId,
-      `${reading("direct", [paths[2] ?? ""])}\n/pictures`,
+      `${reading("direct", paths[2] ?? "")}\n/pictures`,
     );
     await turns(threadId, 3);
     expect(seen(threadId).pictures.map((picture) => picture.sha256)).toEqual([
@@ -388,9 +391,7 @@ describe("bb harness reads a picture on a machine", () => {
     const paths = await Promise.all(
       small.map((picture, index) => file(`small-${index + 1}.png`, picture)),
     );
-    const threadId = await ask(
-      `${reading("code-only", paths, "read.length")}\n/pictures`,
-    );
+    const threadId = await ask(`${readingMany(paths)}\n/pictures`);
     const { pictures, said } = seen(threadId);
     expect(pictures.map((picture) => picture.sha256)).toEqual(
       small.slice(0, 8).map(sha),
@@ -410,11 +411,7 @@ describe("bb harness reads a picture on a machine", () => {
     const largePaths = await Promise.all(
       large.map((picture, index) => file(`large-${index + 1}.gif`, picture)),
     );
-    await send(
-      harness,
-      threadId,
-      `${reading("code-only", largePaths, "read.length")}\n/pictures`,
-    );
+    await send(harness, threadId, `${readingMany(largePaths)}\n/pictures`);
     await turns(threadId, 2);
     expect(seen(threadId).pictures.map((picture) => picture.sha256)).toEqual([
       sha(large[2] ?? new Uint8Array()),
