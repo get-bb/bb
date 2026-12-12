@@ -126,7 +126,7 @@ SDK 0.6.294+: Inject files from /next on the server. ctx.files.onHost(hostId) bi
 
 SDK 0.6.295+: A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
 
-SDK 0.6.296+: Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }).
+SDK 0.6.296+: Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }). Restart creates a replacement shell rather than replaying the original command. Bind the new session with ctx.terminals.byId((await handle.restart()).id); the old handle keeps its original id.
 
 SDK 0.6.297+: Inject terminals from /next in an app. useObserve(ctx.terminals.byId(id).observe()) reads session metadata, not the PTY stream. Use output({ sinceSeq, limitChunks }) explicitly for bounded replay. App handles cannot send input, resize, restart or close a session.
 

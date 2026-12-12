@@ -105,6 +105,6 @@ Require SDK 0.6.295 when using these methods. Doctor detects the files import, n
 
 ## Terminal sessions (SDK 0.6.296)
 
-Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }).
+Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }). Restart creates a replacement shell rather than replaying the original command. Bind the new session with ctx.terminals.byId((await handle.restart()).id); the old handle keeps its original id.
 
 Pass start.mode as shell, command or argv. Use nextSeq from output as the next cursor; truncated means the saved buffer could not return the entire range. Closing is explicit. Unloading a plugin cancels reads but does not terminate a user session.

@@ -240,6 +240,21 @@ contract families, not every individual option. The server's
 and caller identity. The app's `apps/app/src/lib/thread-state.test.tsx`
 checks cache handoff, watch sharing and cancellation.
 
+## File and repository ownership
+
+The scanner follows the HostFiles declaration through `ctx.files.onHost()`.
+The optional-routing entry `defaultHost()` returns the same handle, so its
+uses count against that canonical method family, not a second set of
+methods. A reference alone does not establish how a caller selected a host.
+
+Resolve repository membership explicitly with
+`ctx.environments.byId(id).repos()`, or discover repositories using
+`ctx.hosts.byId(id).discoverRepos()`. Project branches are on
+`ctx.projects.byId(id).branches()`. Use the host file service to read
+disk or a named revision. File opener selection is a typed slot, not a
+second filesystem API. The navigation service handles preview, opening
+an external editor, and revealing an existing terminal.
+
 ## Execution ownership
 
 Use `terminals.create({ scope, cols, rows, start })` for an interactive
@@ -247,6 +262,10 @@ session or a visible command. Choose exactly one thread, environment or
 host directory. A thread creation can also name a linked environment.
 Use `start: { mode: "argv", argv }` for exact arguments, rather than
 constructing a shell command. The session outlives the requesting plugin.
+Restart returns the metadata of a replacement shell. The existing handle
+still addresses the original session. Rebind with
+`const next = ctx.terminals.byId((await session.restart()).id)` before
+issuing commands or closing the replacement.
 Read output explicitly using the returned cursor and check for truncation.
 
 Keep a plugin-specific daemon operation on `ctx.remote.host(contract)`:
