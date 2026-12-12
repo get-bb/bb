@@ -102,6 +102,7 @@ export interface ProviderAdapter {
     body: Uint8Array,
     headers: Headers,
   ): {
+    model?: string;
     family: ModelFamily;
     affinityId: string | null;
     parentAffinityId: string | null;
@@ -121,6 +122,7 @@ export interface ProviderAdapter {
     now: number,
   ): AccountQuota;
   isQuotaRejection(headers: Headers): boolean;
+  isModelRefusal?(payload: unknown): boolean;
   refreshSecret(
     context: AdapterSecretContext,
   ): Promise<{ secret: AccountSecret; refreshed: boolean }>;

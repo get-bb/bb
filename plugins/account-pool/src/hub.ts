@@ -130,6 +130,7 @@ interface PacingFlight {
 }
 
 interface RoutingAttempt {
+  refused: Set<string>;
   binding: AccountBinding | null;
   active: ActiveAccount | null;
   pinnedAccountId: string | null;
@@ -186,6 +187,10 @@ export class AccountPoolHub {
     TransportBackoff
   >();
   private readonly pacingByAccount = new Map<string, PacingFlight>();
+  private readonly modelRefusals = new Map<
+    string,
+    { model: string; until: number }
+  >();
   private readonly transientFailures = new Map<string, number>();
   private affinityBindings = new Map<string, AccountBinding>();
   private activeAccounts = new Map<PoolProvider, ActiveAccount>();
@@ -599,7 +604,9 @@ export class AccountPoolHub {
     const signal = AbortSignal.any([request.signal, this.stopped.signal]);
     const attempted = new Set<string>();
     const waited = new Set<string>();
+    let originalRefusal: Response | null = null;
     const routing: RoutingAttempt = {
+      refused: new Set(),
       binding: null,
       active: null,
       pinnedAccountId: null,
@@ -613,6 +620,10 @@ export class AccountPoolHub {
     const candidateIds = new Set(accounts.map((account) => account.id));
     const parsed = adapter.parseRequest(body, request.headers);
     const family = parsed.family;
+    for (const [id, refusal] of this.modelRefusals) {
+      if (refusal.until <= this.options.now()) this.modelRefusals.delete(id);
+      else if (refusal.model === parsed.model) routing.refused.add(id);
+    }
     const affinityKey =
       parsed.affinityId === null
         ? null
@@ -818,6 +829,28 @@ export class AccountPoolHub {
               await this.discardUpstream(upstream, false);
               break;
             }
+            if (
+              adapter.isModelRefusal &&
+              (await matchesRefusal(response, adapter.isModelRefusal))
+            ) {
+              routing.refused.add(selected.account.id);
+              if (parsed.model && parsed.model.length <= 512) {
+                this.modelRefusals.set(selected.account.id, {
+                  model: parsed.model,
+                  until: this.options.now() + TRANSIENT_FAILURE_COOLDOWN_MS,
+                });
+              }
+              if (originalRefusal === null) {
+                const original = this.clientResponse(upstream);
+                originalRefusal = new Response(
+                  await original.arrayBuffer(),
+                  original,
+                );
+              } else {
+                await this.discardUpstream(upstream, false);
+              }
+              break;
+            }
             const waitMs = retryAfterMilliseconds(
               response.headers.get("retry-after"),
               this.options.now(),
@@ -944,6 +977,12 @@ export class AccountPoolHub {
             break;
           }
           if (response.ok) {
+            if (
+              parsed.model &&
+              this.modelRefusals.get(selected.account.id)?.model ===
+                parsed.model
+            )
+              this.modelRefusals.delete(selected.account.id);
             this.transientFailures.delete(selected.account.id);
             selected.accept();
           }
@@ -951,6 +990,7 @@ export class AccountPoolHub {
         }
       }
       signal.throwIfAborted();
+      if (originalRefusal !== null) return originalRefusal;
       return failure === null
         ? this.noEligibleResponse(accounts, family, adapter)
         : adapter.errorResponse(
@@ -1086,16 +1126,24 @@ export class AccountPoolHub {
     const { switchThreshold: threshold, accountSelection } =
       this.options.getSettings();
     const reorders = accountSelection !== "stay";
-    const isUnattempted = ({ account }: { account: Account }) =>
+    const untried = ({ account }: { account: Account }) =>
       candidateIds.has(account.id) && !attempted.has(account.id);
+    const preferred = (candidate: { account: Account }) =>
+      untried(candidate) && !routing.refused.has(candidate.account.id);
     const { available, usable, accepted, eligible } = this.eligibility(
       accounts,
       provider,
       family,
       threshold,
       now,
-      isUnattempted,
+      preferred,
     );
+    const isUnattempted = eligible.some(
+      (candidate) =>
+        preferred(candidate) && (candidate.quota.heldUntil ?? 0) <= now,
+    )
+      ? preferred
+      : untried;
     const pinnable = eligible === usable ? usable : accepted;
     const unattempted = eligible.filter(isUnattempted);
     const candidates = unattempted.filter(
@@ -1185,6 +1233,7 @@ export class AccountPoolHub {
     routing.binding ??= binding ?? null;
     routing.active ??= active;
     const familyDetour = (accountId: string | null) =>
+      (accountId !== null && routing.refused.has(accountId)) ||
       available.some(
         ({ account, quota }) =>
           account.id === accountId &&
@@ -1939,6 +1988,33 @@ function waitForDelay(
     };
     signal.addEventListener("abort", abort, { once: true });
   });
+}
+
+async function matchesRefusal(
+  response: Response,
+  matches: (payload: unknown) => boolean,
+): Promise<boolean> {
+  const reader = response.clone().body?.getReader();
+  if (!reader) return false;
+  const deadline = AbortSignal.timeout(FAILURE_DISPOSAL_TIMEOUT_MS);
+  const bytes = new Uint8Array(8 * 1024);
+  let offset = 0;
+  try {
+    while (true) {
+      const chunk = await abortable(reader.read(), deadline);
+      if (chunk.done)
+        return matches(
+          JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset))),
+        );
+      if (chunk.value.length > bytes.length - offset) return false;
+      bytes.set(chunk.value, offset);
+      offset += chunk.value.length;
+    }
+  } catch {
+    return false;
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
 }
 
 function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
