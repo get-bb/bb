@@ -238,7 +238,7 @@ describe("bb harness: plugin tools, steers, pictures and sub-threads together", 
       );
       expect(told).toContain(`id ${notes.path}: its text is above.`);
       expect(told).toContain(
-        `id ${large.path}: a picture, not shown, because it is over 3.5 MB.`,
+        `id ${large.path}: a picture, not shown, because it is over 3.5 MB and it could not be decoded and made small enough; the file may be damaged.`,
       );
 
       const warnings = rowsOfType(threadId, "provider/warning");
