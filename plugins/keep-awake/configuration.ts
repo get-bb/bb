@@ -1,42 +1,37 @@
 import { defineService, remote } from "@get-bb/plugin-sdk/next";
-import { z } from "zod";
+import * as v from "valibot";
 
 export const MAX_SELECTED_HOSTS = 256;
-
-export const hostSelectionSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("all") }).strict(),
-  z
-    .object({
-      mode: z.literal("selected"),
-      hostIds: z.array(z.string().min(1)).min(1).max(MAX_SELECTED_HOSTS),
-    })
-    .strict(),
+const hostId = v.pipe(v.string(), v.minLength(1));
+export const hostSelectionSchema = v.variant("mode", [
+  v.strictObject({ mode: v.literal("all") }),
+  v.strictObject({
+    mode: v.literal("selected"),
+    hostIds: v.pipe(
+      v.array(hostId),
+      v.minLength(1),
+      v.maxLength(MAX_SELECTED_HOSTS),
+    ),
+  }),
 ]);
-const hostSummarySchema = z
-  .object({
-    id: z.string().min(1),
-    name: z.string(),
-    status: z.enum(["connected", "disconnected"]),
-  })
-  .strict();
-export const keepAwakeConfigurationSchema = z
-  .object({
-    enabled: z.boolean(),
-    selection: hostSelectionSchema,
-  })
-  .strict();
-const hostConfigurationSchema = z
-  .object({
-    enabled: z.boolean(),
-    selection: hostSelectionSchema,
-    hosts: z.array(hostSummarySchema),
-  })
-  .strict();
+const hostSummarySchema = v.strictObject({
+  id: hostId,
+  name: v.string(),
+  status: v.picklist(["connected", "disconnected"]),
+});
+export const keepAwakeConfigurationSchema = v.strictObject({
+  enabled: v.boolean(),
+  selection: hostSelectionSchema,
+});
+const hostConfigurationSchema = v.strictObject({
+  ...keepAwakeConfigurationSchema.entries,
+  hosts: v.array(hostSummarySchema),
+});
 
 export const keepAwake = defineService("keep-awake:configuration", {
   getConfiguration: remote({
     method: "getConfiguration",
-    input: z.null(),
+    input: v.null(),
     output: hostConfigurationSchema,
   }),
   setConfiguration: remote({

@@ -423,7 +423,10 @@ Authoring a plugin
                                  --offline skips the live catalog, GitHub,
                                  and npm lookups
 
-SDK Next is opt-in per entry. Value imports from @get-bb/plugin-sdk/next
+SDK Next is opt-in per entry. The --next starter uses Valibot for RPC
+schemas; the default starter still uses Zod. Both implement Standard Schema.
+With SDK 0.6.270+, bb converts supported synchronous Valibot schemas for
+RPC discovery on the server. Value imports from @get-bb/plugin-sdk/next
 are bundled from dependencies; Git installs omit devDependencies. Doctor,
 build and publish --check compare the declared SDK and engines.bbPluginSdk
 against detected helpers, not every API call. Review the floor for indirect

@@ -789,6 +789,7 @@ function componentsJsonSource(bbVersion: string): string {
 
 function serverEntrySource(packageName: string, next: boolean): string {
   const api = next ? "ctx" : "bb";
+  const schema = next ? "v" : "z";
   const id = derivePluginId(packageName);
   const name = pluginNameOf(packageName);
   return `// ${packageName} — a BB plugin backend entry.
@@ -812,34 +813,34 @@ ${
 import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";`
     : 'import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";'
 }
-import { z } from "zod";
+${next ? 'import * as v from "valibot";' : 'import { z } from "zod";'}
 
-const todoSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  done: z.boolean(),
-  createdAt: z.string(),
+const todoSchema = ${schema}.object({
+  id: ${schema}.string(),
+  title: ${schema}.string(),
+  done: ${schema}.boolean(),
+  createdAt: ${schema}.string(),
 });
-export type Todo = z.infer<typeof todoSchema>;
+export type Todo = ${next ? "v.InferOutput" : "z.infer"}<typeof todoSchema>;
 
 // Both schemas run at the wire boundary. Handler input/output are inferred
 // from the shared contract; app.tsx imports only its type.
 export const rpcContract = defineRpcContract({
   todos_list: {
-    input: z.null(),
-    output: z.object({ todos: z.array(todoSchema) }),
+    input: ${schema}.null(),
+    output: ${schema}.object({ todos: ${schema}.array(todoSchema) }),
   },
   todos_add: {
-    input: z.object({ title: z.string().trim().min(1).max(200) }),
+    input: ${schema}.object({ title: ${next ? "v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200))" : "z.string().trim().min(1).max(200)"} }),
     output: todoSchema,
   },
   todos_set_done: {
-    input: z.object({ id: z.string(), done: z.boolean() }),
+    input: ${schema}.object({ id: ${schema}.string(), done: ${schema}.boolean() }),
     output: todoSchema,
   },
   todos_remove: {
-    input: z.object({ id: z.string() }),
-    output: z.object({ removed: z.boolean() }),
+    input: ${schema}.object({ id: ${schema}.string() }),
+    output: ${schema}.object({ removed: ${schema}.boolean() }),
   },
 });
 
@@ -1380,7 +1381,8 @@ A BB plugin that keeps a todo list. It shows every surface a plugin can own:
 ${
   next
     ? `This starter opts the server and app into Plugin SDK Next. Keep the SDK in
-production dependencies: both bundles import the /next helper. Run
+production dependencies: both bundles import the /next helper. The server
+uses Valibot for RPC validation. Other Standard Schema validators work too. Run
 \`bb plugin doctor\` before building and \`bb plugin graph\` after install.
 Other app plugins can register for \`${id}:extras\` with props \`{ count: number }\`.
 
@@ -1572,8 +1574,7 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
         bbMarketplace: {},
         dependencies: {
           ...PLUGIN_STARTER_DEPENDENCIES,
-          ...(next ? sdk : {}),
-          zod: "^4.6.5",
+          ...(next ? { ...sdk, valibot: "^1.6.0" } : { zod: "^4.6.5" }),
         },
         devDependencies: {
           ...(next ? {} : sdk),

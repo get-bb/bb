@@ -1,5 +1,13 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { findPackageJSON } from "node:module";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -23,9 +31,9 @@ async function installPackage(
 ): Promise<void> {
   if (installed.has(name)) return;
   installed.add(name);
-  const manifestPath = createRequire(requiredFrom).resolve(
-    `${name}/package.json`,
-  );
+  const manifestFile = findPackageJSON(name, pathToFileURL(requiredFrom));
+  if (!manifestFile) throw new Error("Missing manifest for " + name);
+  const manifestPath = await realpath(manifestFile);
   await cp(dirname(manifestPath), join(nodeModules, name), {
     recursive: true,
   });

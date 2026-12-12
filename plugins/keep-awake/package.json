@@ -6,7 +6,7 @@
   "description": "Keeps selected macOS and Windows hosts awake while bb is running.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.269"
+    "bbPluginSdk": ">=0.6.270"
   },
   "bb": {
     "name": "Keep Awake",
@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
-    "zod": "^4.6.7"
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",

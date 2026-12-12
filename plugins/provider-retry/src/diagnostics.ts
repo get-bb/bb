@@ -1,31 +1,31 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { defineService, local, remote } from "@get-bb/plugin-sdk/next";
 import type { RetryDecisions } from "./service-contract.js";
-import { z } from "zod";
+import * as v from "valibot";
 import { retryAvailabilitySchema } from "./retry-contract.js";
 
-export const retryDiagnosticSchema = z.object({
-  requestId: z.string(),
-  observedAt: z.number(),
+export const retryDiagnosticSchema = v.object({
+  requestId: v.string(),
+  observedAt: v.number(),
   availability: retryAvailabilitySchema,
-  decision: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("decline"), reason: z.string() }),
-    z.object({
-      kind: z.literal("retry"),
-      reason: z.string(),
-      sendAt: z.number(),
+  decision: v.variant("kind", [
+    v.object({ kind: v.literal("decline"), reason: v.string() }),
+    v.object({
+      kind: v.literal("retry"),
+      reason: v.string(),
+      sendAt: v.number(),
     }),
   ]),
 });
-export type RetryDiagnostic = z.infer<typeof retryDiagnosticSchema>;
+export type RetryDiagnostic = v.InferOutput<typeof retryDiagnosticSchema>;
 export const decisions = defineService(
   "provider-retry:decisions",
   {
     getDecision: local<RetryDecisions["getDecision"]>(),
     read: remote({
       method: "decision.get",
-      input: z.object({ threadId: z.string().min(1) }),
-      output: retryDiagnosticSchema.nullable(),
+      input: v.object({ threadId: v.pipe(v.string(), v.minLength(1)) }),
+      output: v.nullable(retryDiagnosticSchema),
     }),
   },
   {
@@ -38,7 +38,8 @@ export async function readRetryDiagnostic(
   bb: BbPluginApi,
   threadId: string,
 ): Promise<RetryDiagnostic | null> {
-  return retryDiagnosticSchema
-    .nullable()
-    .parse((await bb.storage.kv.get(`decision:${threadId}`)) ?? null);
+  return v.parse(
+    v.nullable(retryDiagnosticSchema),
+    (await bb.storage.kv.get(`decision:${threadId}`)) ?? null,
+  );
 }
