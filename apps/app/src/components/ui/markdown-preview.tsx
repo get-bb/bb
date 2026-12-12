@@ -183,6 +183,7 @@ interface MarkdownAnchorProps
   extends ComponentPropsWithoutRef<"a">, ExtraProps {
   linkRouting?: MarkdownLinkRouting;
   rewriteLocalhostLinks?: boolean;
+  sourceHref?: string;
 }
 
 interface BuildMarkdownComponentsArgs {
@@ -201,6 +202,7 @@ interface MarkdownRenderOptions {
   preferredTheme: Theme;
   rewriteLocalhostLinks: boolean;
   setExpandedImage: ExpandedMarkdownImageSetter;
+  sourceHrefs: WeakMap<MarkdownMediaNode, string>;
   threadMentions: MarkdownThreadMentions | undefined;
 }
 
@@ -210,6 +212,7 @@ interface BuildLocalAwareUrlTransformArgs {
   localImageRouting: MarkdownLocalImageRouting | undefined;
   localImageSources: Set<string>;
   localVideoNodes: WeakSet<MarkdownMediaNode>;
+  sourceHrefs: WeakMap<MarkdownMediaNode, string>;
 }
 
 interface MarkdownImageRendererArgs {
@@ -547,8 +550,10 @@ function buildLocalAwareUrlTransform({
   localImageRouting,
   localImageSources,
   localVideoNodes,
+  sourceHrefs,
 }: BuildLocalAwareUrlTransformArgs): UrlTransform {
   return (value, key, node) => {
+    if (key === "href") sourceHrefs.set(node, value);
     if (key === "href" && localFileRouting !== undefined) {
       const localFile = resolveMarkdownLocalFileTarget(
         value,
@@ -692,6 +697,7 @@ function MarkdownAnchor({
   href,
   linkRouting,
   rewriteLocalhostLinks,
+  sourceHref,
   ...anchorProps
 }: MarkdownAnchorProps) {
   const navigation = useAppNavigationHost();
@@ -776,7 +782,7 @@ function MarkdownAnchor({
   );
   const linkActionTarget: MarkdownLinkActionTarget | null =
     linkTarget.kind === "url"
-      ? { kind: "url", url: linkTarget.href }
+      ? { kind: "url", url: sourceHref ?? linkTarget.href }
       : localFileLink === null
         ? null
         : { kind: "file", link: localFileLink };
@@ -1498,13 +1504,17 @@ function renderLiftedMarkdownLinkLabel(
 }
 
 function MarkdownLink(props: MarkdownAnchorProps) {
-  const { linkRouting, rewriteLocalhostLinks, threadMentions } =
+  const { linkRouting, rewriteLocalhostLinks, sourceHrefs, threadMentions } =
     useMarkdownRenderOptions();
   const { children, ...elementProps } = props;
   const anchorProps = {
     ...elementProps,
     linkRouting,
     rewriteLocalhostLinks,
+    sourceHref:
+      elementProps.node === undefined
+        ? undefined
+        : sourceHrefs.get(elementProps.node),
   };
   const candidates = useMemo(
     () =>
@@ -1825,22 +1835,29 @@ function MarkdownPreviewComponent({
       }),
     [hasThreadMentions, hasPromptMentions, hasMessageDirectives],
   );
-  const { localImageSources, localVideoNodes, resolvedUrlTransform } =
-    useMemo(() => {
-      const sources = new Set<string>();
-      const videoNodes = new WeakSet<MarkdownMediaNode>();
-      return {
+  const {
+    localImageSources,
+    localVideoNodes,
+    resolvedUrlTransform,
+    sourceHrefs,
+  } = useMemo(() => {
+    const sources = new Set<string>();
+    const videoNodes = new WeakSet<MarkdownMediaNode>();
+    const hrefs = new WeakMap<MarkdownMediaNode, string>();
+    return {
+      localImageSources: sources,
+      localVideoNodes: videoNodes,
+      resolvedUrlTransform: buildLocalAwareUrlTransform({
+        fallbackUrlTransform: urlTransform,
+        localFileRouting,
+        localImageRouting,
         localImageSources: sources,
         localVideoNodes: videoNodes,
-        resolvedUrlTransform: buildLocalAwareUrlTransform({
-          fallbackUrlTransform: urlTransform,
-          localFileRouting,
-          localImageRouting,
-          localImageSources: sources,
-          localVideoNodes: videoNodes,
-        }),
-      };
-    }, [localFileRouting, localImageRouting, urlTransform]);
+        sourceHrefs: hrefs,
+      }),
+      sourceHrefs: hrefs,
+    };
+  }, [localFileRouting, localImageRouting, urlTransform]);
   const markdownRenderOptions = useMemo<MarkdownRenderOptions>(
     () => ({
       imagePolicy,
@@ -1850,6 +1867,7 @@ function MarkdownPreviewComponent({
       preferredTheme,
       rewriteLocalhostLinks,
       setExpandedImage,
+      sourceHrefs,
       threadMentions,
     }),
     [
@@ -1859,6 +1877,7 @@ function MarkdownPreviewComponent({
       localVideoNodes,
       preferredTheme,
       rewriteLocalhostLinks,
+      sourceHrefs,
       threadMentions,
     ],
   );

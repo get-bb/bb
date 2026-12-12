@@ -14,6 +14,7 @@ import {
   type MarkdownLinkActionLink,
 } from "@/components/ui/markdown-link-routing";
 import { collectCoreContributionSlots } from "./core-contributions";
+import { rewriteLocalhostLinkForCurrentPage } from "./localhost-link-rewrite-preference";
 import { useSurfacePluginActionContext } from "./plugin-action-context-provider";
 import {
   usePluginSlotKind,
@@ -183,16 +184,29 @@ export function ReferenceActionsProvider({
   children: ReactNode;
 }) {
   const pluginSlots = usePluginSlotKind("referenceActions");
-  const actionContext = useSurfacePluginActionContext();
+  const surfaceActionContext = useSurfacePluginActionContext();
   const resolve = useMemo<ReferenceActionsResolver>(() => {
     const slots = [...CORE_REFERENCE_ACTION_SLOTS, ...pluginSlots];
+    const actionContext = (
+      pluginId: string,
+    ): ExperimentalPluginActionContext => {
+      const context = surfaceActionContext(pluginId);
+      return {
+        ...context,
+        navigate: {
+          ...context.navigate,
+          openUrl: (url) =>
+            context.navigate.openUrl(rewriteLocalhostLinkForCurrentPage(url)),
+        },
+      };
+    };
     return (target) =>
       resolveReferenceActions({
         slots,
         target: { ...target, threadId },
         actionContext,
       });
-  }, [actionContext, pluginSlots, threadId]);
+  }, [pluginSlots, surfaceActionContext, threadId]);
   return (
     <ReferenceActionsContext.Provider value={resolve}>
       {children}

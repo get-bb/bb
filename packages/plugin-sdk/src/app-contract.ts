@@ -4273,11 +4273,13 @@ export interface ExperimentalMessageActionSelectionInput<
 }
 
 /**
- * What a `slots.experimental_referenceAction` item is asked about. `url` is an
- * http(s) link. `file` is a file on the machine `hostId` names, the machine bb
- * opens it on when the person clicks it: the thread's environment machine, a
- * work environment's machine, or, for a thread without an environment, the
- * server's primary machine. `path` is absolute on that machine; `lineRange`
+ * What a `slots.experimental_referenceAction` item is asked about. `url` is a
+ * web link's href as written in the message, before bb rewrites a localhost
+ * address for the host the app is viewed from; `navigate.openUrl` in an item
+ * applies that rewrite. `file` is a file on the machine `hostId` names, the
+ * machine bb opens it on when the person clicks it: the thread's environment
+ * machine, a work environment's machine, or, for a thread without an
+ * environment, the server's primary machine. `path` is absolute on that machine; `lineRange`
  * is the one-based line or range the link or preview points at, when it
  * points at one. Experimental: see docs/api_to_audit.md.
  */

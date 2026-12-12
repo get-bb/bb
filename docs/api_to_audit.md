@@ -755,7 +755,11 @@ Requires SDK 0.6.275.
 adds an item to the menu bb opens on a reference. `item(input)` is pure and
 synchronous; its input is the callback context plus `reference`, `surface`,
 `threadId`, `messageId` and `label`. `reference` is `{ kind: "url", url }` or
-`{ kind: "file", hostId, path, lineRange? }` (`ExperimentalReference`);
+`{ kind: "file", hostId, path, lineRange? }` (`ExperimentalReference`); `url`
+is the href as written in the message's Markdown, before chat's URL transform
+and localhost rewrite (an item's `navigate.openUrl` applies the localhost rewrite, so
+bb's Open link opens the address a click opens; Copy link copies the link as
+written);
 `surface` is `"chat-link"` (right-click or long-press on a link or an
 inline-code file path in a thread's messages) or `"file-preview"` (the File
 actions menu of a file previewed in a thread's side panel);
