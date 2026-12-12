@@ -221,3 +221,32 @@ it("uses local split placement for workspace focus without stale actions", async
   controller.abort();
   expect(() => ref.focus()).toThrow();
 });
+
+it("targets file and terminal intents through the surface and rejects stale opens", async () => {
+  const { appActions } = await import("../../internal/app-actions.js");
+  const owner = new AbortController();
+  const preview = vi.fn(() => true),
+    external = vi.fn(() => false),
+    terminal = vi.fn(async () => true);
+  const nav = appActions(owner.signal, () => ({
+    navigate: {
+      experimental_openFilePreview: preview,
+      experimental_openFileExternally: external,
+      experimental_openTerminal: terminal,
+    } as unknown as import("@get-bb/plugin-sdk").BbNavigate,
+  }))["@bb/navigate"];
+  const file = {
+    target: { kind: "host" as const, hostId: "h", path: "/file" },
+    location: null,
+  };
+  expect(nav.openFilePreview({ ...file, opener: "pdf" })).toBe(true);
+  expect(preview).toHaveBeenCalledWith({ ...file, opener: "pdf" });
+  expect(nav.openFileExternally(file)).toBe(false);
+  expect(external).toHaveBeenCalledWith(file);
+  expect(await nav.openTerminal({ terminalId: "t" })).toBe(true);
+  owner.abort();
+  await expect(nav.openTerminal({ terminalId: "t" })).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(terminal).toHaveBeenCalledOnce();
+});

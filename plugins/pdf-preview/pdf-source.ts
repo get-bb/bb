@@ -1,4 +1,4 @@
-import type { PluginFileOpenerSource } from "@get-bb/plugin-sdk/app";
+import type { FileOpenerSource } from "@get-bb/plugin-sdk/next/app";
 
 const PDF_MIME_TYPE = "application/pdf";
 
@@ -8,7 +8,7 @@ function encodePathSegments(path: string): string {
 
 export function resolvePdfUrl(
   path: string,
-  source: PluginFileOpenerSource,
+  source: FileOpenerSource,
 ): string | null {
   const filePath = encodePathSegments(path.replace(/^\/+/u, ""));
   switch (source.kind) {
@@ -18,14 +18,14 @@ export function resolvePdfUrl(
       }
       if (source.projectId !== null) {
         const projectPath = `/api/v1/projects/${encodeURIComponent(source.projectId)}`;
-        return source.experimental_hostId
-          ? `${projectPath}/hosts/${encodeURIComponent(source.experimental_hostId)}/files/${filePath}`
+        return source.hostId
+          ? `${projectPath}/hosts/${encodeURIComponent(source.hostId)}/files/${filePath}`
           : `${projectPath}/files/${filePath}`;
       }
       return null;
     case "host":
-      if (source.experimental_hostId) {
-        return `/api/v1/hosts/${encodeURIComponent(source.experimental_hostId)}/files/${filePath}`;
+      if (source.hostId) {
+        return `/api/v1/hosts/${encodeURIComponent(source.hostId)}/files/${filePath}`;
       }
       return source.threadId === null
         ? null

@@ -5,6 +5,14 @@ export type Surface = {
   navigate: BbNavigate;
   composer?: import("@get-bb/plugin-sdk").PluginComposerApi | null;
 };
+function nativeFile<T extends import("../surface.js").FilePreviewOptions>(
+  options: T,
+) {
+  const { target } = options;
+  if (target.kind !== "workspace" || target.ref === undefined) return options;
+  const { ref, ...rest } = target;
+  return { ...options, target: { ...rest, experimental_ref: ref } };
+}
 type Resolve = () => Surface;
 const bindings = new WeakMap<object, (read: Resolve) => object>();
 function command<T extends object>(read: Resolve, make: (read: Resolve) => T) {
@@ -84,6 +92,12 @@ export function appActions(
         return current().navigate;
       };
       return {
+        openFilePreview: (options) =>
+          nav().experimental_openFilePreview(nativeFile(options)),
+        openFileExternally: (options) =>
+          nav().experimental_openFileExternally(nativeFile(options)),
+        openTerminal: async (options) =>
+          nav().experimental_openTerminal(options),
         toThread: (...args) => nav().toThread(...args),
         toProject: (id) => nav().toProject(id),
         toPluginPanel(path, options) {

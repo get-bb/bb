@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import type {
+  PluginFileOpenerProps,
   PluginAppBuilder,
   ExperimentalThreadRowMetadataRegistration,
 } from "@get-bb/plugin-sdk";
@@ -23,6 +24,7 @@ export type {
 export const mentions = "@bb/mentions";
 export const composer = "@bb/composer";
 export const navigate = "@bb/navigate";
+export const fileOpener = "@bb/fileOpener";
 export const navigation = "@bb/navigation";
 export const settingsSection = "@bb/settingsSection";
 export const homepageSection = "@bb/homepageSection";
@@ -40,7 +42,16 @@ type Plain<T> = T extends object
   : never;
 
 type Native = PluginAppBuilder["slots"];
+export type FileOpenerSource = Plain<PluginFileOpenerProps["source"]>;
+export type FileOpenerProps = Omit<Plain<PluginFileOpenerProps>, "source"> & {
+  source: FileOpenerSource;
+};
+export type FileOpenerRegistration = Omit<
+  Plain<Parameters<Native["fileOpener"]>[0]>,
+  "component"
+> & { component: ComponentType<FileOpenerProps> };
 interface Builtins {
+  [fileOpener]: FileOpenerRegistration;
   [navigation]: Plain<Parameters<Native["navPanel"]>[0]>;
   [settingsSection]: Plain<Parameters<Native["settingsSection"]>[0]>;
   [homepageSection]: Plain<Parameters<Native["homepageSection"]>[0]>;

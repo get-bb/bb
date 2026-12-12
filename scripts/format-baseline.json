@@ -101,7 +101,6 @@
   "plugins/git/host/index-copy.test.ts",
   "plugins/git/host/workspace-reads.ts",
   "plugins/git/ui/changed-files.test.ts",
-  "plugins/git/ui/changed-files.tsx",
   "plugins/git/ui/diff/DiffFileCard.contextExpansion.test.tsx",
   "plugins/git/ui/diff/DiffFileCard.tsx",
   "plugins/git/ui/diff/DiffFilesPanel.tsx",

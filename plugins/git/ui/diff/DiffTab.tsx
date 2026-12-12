@@ -1,3 +1,4 @@
+import { useGitNavigation } from "../navigation.js";
 import type { AppOutlet } from "@get-bb/plugin-sdk/next";
 import {
   createContext,
@@ -11,7 +12,6 @@ import {
 import {
   experimental_useFixedTabTarget as useFixedTabTarget,
   experimental_useTabVisible as useTabVisible,
-  useBbNavigate,
   type ExperimentalThreadTabProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@bb/shared-ui/button";
@@ -354,7 +354,7 @@ function EnvironmentDiffTab({
   );
   const { gitDiffDisplayMode, handleGitDiffDisplayModeChange } =
     useResponsiveGitDiffPanelDisplay(width);
-  const navigate = useBbNavigate();
+  const navigate = useGitNavigation();
   const status = useGitStatus(environmentId);
   const isLive = useTabVisible();
   const renderActions = useContext(DiffActionsContext);
@@ -421,7 +421,7 @@ function EnvironmentDiffTab({
   );
   const openFileInEditor = useCallback(
     (path: string) => {
-      navigate.experimental_openFileExternally({
+      navigate.openFileExternally({
         target: resolveFileTarget(path),
         location: null,
       });
@@ -430,7 +430,7 @@ function EnvironmentDiffTab({
   );
   const openFilePreview = useCallback(
     (path: string) => {
-      navigate.experimental_openFilePreview({
+      navigate.openFilePreview({
         target: resolveFileTarget(path),
         location: null,
       });

@@ -1,8 +1,10 @@
+import type entry from "./app";
+import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+const useEntry = createContextHook<typeof entry>();
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   experimental_useCanOpenFileExternally,
-  useBbNavigate,
   useSdk,
   type ExperimentalLiveFileTarget,
 } from "@get-bb/plugin-sdk/app";
@@ -27,13 +29,12 @@ function ConnectedFile({
   target: HostFile;
   children: (file: SkillFileAccess) => ReactNode;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useEntry().navigation;
   const canOpen = experimental_useCanOpenFileExternally(target);
   return children({
     hostId: target.hostId,
     canOpen,
-    open: () =>
-      navigate.experimental_openFileExternally({ target, location: null }),
+    open: () => navigate.openFileExternally({ target, location: null }),
   });
 }
 
