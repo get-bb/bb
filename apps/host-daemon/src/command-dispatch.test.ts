@@ -8,7 +8,7 @@ import type {
 } from "@bb/host-daemon-contract";
 import type { HostWorkspace } from "@bb/host-workspace";
 import { createDeferredPromise, makeTempDir } from "@bb/test-helpers";
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   dispatchCommand,
   dispatchOnlineRpcCommand,
@@ -412,6 +412,72 @@ async function runSuccessfulClaudeCodeUpdateVerification(args: {
     new AbortController().signal,
   );
   return { events, providerInstallationStatus, result };
+}
+
+async function runProviderInstallationEnv(
+  shellEnv: Record<string, string>,
+): Promise<NodeJS.ProcessEnv> {
+  const dataDir = await makeTempDir("bb-command-dispatch-provider-cli-");
+  const manager = new RuntimeManager({
+    createRuntime: () => createRuntime(),
+    dataDir,
+    provisionWorkspace: async () => createWorkspace(),
+  });
+  vi.spyOn(manager, "getShellEnv").mockReturnValue(shellEnv);
+  const streamProviderInstallation = vi.fn(
+    (_args: { env: NodeJS.ProcessEnv }) =>
+      createProviderCliInstallEventStream([
+        { type: "started", provider: "codex", command: "codex install" },
+        {
+          type: "completed",
+          provider: "codex",
+          exitCode: 0,
+          signal: null,
+          success: true,
+        },
+      ]),
+  );
+  await dispatchOnlineRpcCommand(
+    {
+      type: "provider.installation.run",
+      contributedEnv: [],
+      bridgeLaunch: DISPATCH_TEST_BRIDGE_LAUNCH,
+      providerId: "codex",
+      action: "install",
+    },
+    {
+      dataDir,
+      logger: silentLogger,
+      eventSink: {
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
+      fetchProjectAttachment: async () => {
+        throw new Error("Unexpected project attachment fetch");
+      },
+      fetchPluginHostArtifact: fetchDispatchTestArtifact,
+      ...unexpectedProviderMaintenance,
+      runtimeManager: manager,
+      providerInstallationRun: async () => ({
+        available: true,
+        command: {
+          command: "codex",
+          args: ["install"],
+          displayCommand: "codex install",
+        },
+        verification: { kind: "installed" },
+      }),
+      providerInstallationStatus: async () =>
+        supportedCodexInstallationStatus(),
+      streamProviderInstallation,
+      threadStorageRootPath: "/tmp/bb-thread-storage",
+    },
+    new AbortController().signal,
+  );
+  expect(streamProviderInstallation).toHaveBeenCalledOnce();
+  const env = streamProviderInstallation.mock.calls[0]?.[0].env;
+  if (env === undefined) throw new Error("Expected a provider install env");
+  return env;
 }
 
 describe("dispatchCommand", () => {
@@ -2538,6 +2604,41 @@ describe("dispatchCommand", () => {
     expect(providerUsage).toHaveBeenCalledWith({
       providerId: "pi",
       bridgeLaunch: dispatchTestRuntimeBridgeLaunch(options.dataDir),
+    });
+  });
+
+  describe("provider installation env", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("strips BB_* and NODE_ENV and keeps the shell PATH", async () => {
+      vi.stubEnv("BB_TEST_DAEMON_SECRET", "daemon-secret");
+      vi.stubEnv("BB_SERVER_URL", "https://bb.test");
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("SAFE_PROVIDER_INSTALL_VAR", "keep-me");
+
+      const env = await runProviderInstallationEnv({
+        PATH: "/custom/shell/bin",
+      });
+
+      expect(env).not.toHaveProperty("BB_TEST_DAEMON_SECRET");
+      expect(env).not.toHaveProperty("BB_SERVER_URL");
+      expect(env).not.toHaveProperty("NODE_ENV");
+      expect(env.SAFE_PROVIDER_INSTALL_VAR).toBe("keep-me");
+      expect(env.PATH).toBe("/custom/shell/bin");
+    });
+
+    it("strips BB_* and NODE_ENV when the shell env has no PATH", async () => {
+      vi.stubEnv("BB_TEST_DAEMON_SECRET", "daemon-secret");
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("PATH", "/fallback/bin");
+
+      const env = await runProviderInstallationEnv({});
+
+      expect(env).not.toHaveProperty("BB_TEST_DAEMON_SECRET");
+      expect(env).not.toHaveProperty("NODE_ENV");
+      expect(env.PATH).toBe("/fallback/bin");
     });
   });
 });
