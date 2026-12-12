@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   completedItems,
   connectMachine,
+  FAST_ECHO,
   installBbHarness,
   lastAnswer,
   listen,
@@ -20,6 +21,7 @@ import {
   toolLine,
   type ItemRow,
   type Machine,
+  type TestSeam,
   type ToolMode,
 } from "../helpers/bb-harness.js";
 import {
@@ -132,7 +134,8 @@ describe("bb harness reads a picture on a machine", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  async function setUp(mode: ToolMode): Promise<void> {
+  async function setUp(mode: ToolMode, seam: TestSeam = {}): Promise<void> {
+    setSeam(seam);
     await installBbHarness(harness, mode);
     machine = connectMachine(harness, "bee", { dataDir: daemonData });
   }
@@ -241,7 +244,7 @@ describe("bb harness reads a picture on a machine", () => {
 
   for (const mode of MODES) {
     it(`R1 ${mode}: a small picture reaches the model byte for byte, as a picture told by its bytes and not its name, and its row holds no picture data`, async () => {
-      await setUp(mode);
+      await setUp(mode, FAST_ECHO);
       const bytes = flat(64, 48);
       const path = await file("shot.txt", bytes);
       const threadId = await ask(`${reading(mode, [path])}\n/pictures`);
@@ -306,7 +309,7 @@ describe("bb harness reads a picture on a machine", () => {
     }, 60_000);
 
     it(`R2 ${mode}: a large picture arrives within the limits, made smaller on the machine, with a note`, async () => {
-      await setUp(mode);
+      await setUp(mode, FAST_ECHO);
       const bytes = noisy(2400, 1800);
       expect(bytes.length).toBeGreaterThan(PICTURE_MAX_BYTES);
       const path = await file("large.png", bytes);
@@ -325,7 +328,7 @@ describe("bb harness reads a picture on a machine", () => {
     }, 60_000);
 
     it(`R3 ${mode}: a model that cannot see pictures is told in words, and no picture is sent`, async () => {
-      await setUp(mode);
+      await setUp(mode, FAST_ECHO);
       const bytes = flat(64, 48);
       const path = await file("shot.png", bytes);
       const threadId = await ask(`${reading(mode, [path])}\n/pictures`, {
@@ -348,7 +351,7 @@ describe("bb harness reads a picture on a machine", () => {
   }
 
   it("R4 direct: a conversation of read pictures sends its newest within the request rule, and says where older ones were left out", async () => {
-    await setUp("direct");
+    await setUp("direct", FAST_ECHO);
     const bytes = [gif(3_400_000, 1), gif(3_400_000, 2), gif(3_400_000, 3)];
     const paths = await Promise.all(
       bytes.map((picture, index) => file(`shot-${index + 1}.gif`, picture)),
@@ -381,7 +384,7 @@ describe("bb harness reads a picture on a machine", () => {
   }, 120_000);
 
   it("R4 code-only: a script shows at most eight pictures, and the request rule bounds what it read", async () => {
-    await setUp("code-only");
+    await setUp("code-only", FAST_ECHO);
     const small = Array.from({ length: 10 }, (_, index) =>
       png(16 + index, 16, () => [index * 20, 40, 90]),
     );
@@ -422,7 +425,7 @@ describe("bb harness reads a picture on a machine", () => {
   }, 120_000);
 
   it("R6: a picture a script shows with image() reaches the person as well as the model, before those it read", async () => {
-    await setUp("code-only");
+    await setUp("code-only", FAST_ECHO);
     const drawn = flat(40, 30);
     const read = png(24, 24, () => [200, 30, 30]);
     const path = await file("read.png", read);

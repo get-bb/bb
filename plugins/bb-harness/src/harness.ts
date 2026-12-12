@@ -37,6 +37,7 @@ interface TestSeam {
 }
 
 export interface EchoSeam {
+  tokensPerSecond?: number;
   contextWindow?: number;
   longCacheSeconds?: number;
   answer?: (asked: EchoAsked) => EchoReply | undefined;
