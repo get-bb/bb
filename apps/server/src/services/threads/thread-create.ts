@@ -159,6 +159,60 @@ async function resolveSessionOptionDefaultModel(
   return replacement.model;
 }
 
+async function discoverExplicitSpawnReasoning(
+  deps: ThreadCreateDeps,
+  args: {
+    hostId: string | null;
+    model: string | null;
+    cwd: string | undefined;
+    request: ThreadCreateServiceRequest;
+  },
+): Promise<void> {
+  const { hostId, model, request } = args;
+  const level = request.reasoningLevel;
+  if (
+    hostId === null ||
+    model === null ||
+    level === undefined ||
+    (request.executionInputSources !== undefined &&
+      request.executionInputSources.reasoningLevel !== "explicit")
+  ) {
+    return;
+  }
+  const provider = deps.providerRegistry.get(request.providerId)?.info;
+  if (provider === undefined || !provider.available) return;
+
+  const catalogs = deps.lifecycleDedupers.providerModelCatalogs;
+  const checkoutPath = projectCheckoutPathOnHost(
+    deps,
+    request.projectId,
+    hostId,
+  );
+  for (const cwd of [args.cwd, checkoutPath]) {
+    const cachedModel = catalogs.getCachedModel(deps, {
+      hostId,
+      providerId: provider.id,
+      workspacePaths: cwd === undefined ? [] : [cwd],
+      model,
+    });
+    if (cachedModel === null) continue;
+    if (
+      cachedModel.reasoningDiscovery === "unknown" &&
+      !cachedModel.supportedReasoningEfforts.some(
+        (effort) => effort.reasoningEffort === level,
+      )
+    ) {
+      await catalogs.read(deps, {
+        cwd: cwd ?? null,
+        hostId,
+        provider,
+        access: { kind: "picker", selectedModel: model },
+      });
+    }
+    return;
+  }
+}
+
 function resolveForkPoint(
   deps: Pick<ThreadCreateDeps, "db" | "providerRegistry">,
   args: ResolveForkPointArgs,
@@ -919,6 +973,12 @@ export async function createThreadFromRequest(
     providerId: request.providerId,
     requestedModel,
     selections: request.sessionOptions ?? {},
+  });
+  await discoverExplicitSpawnReasoning(deps, {
+    cwd: modelCatalogCwd,
+    hostId: childHostId,
+    model: requestedModel ?? defaultModel,
+    request,
   });
 
   const { environmentId, environmentIntent } =
