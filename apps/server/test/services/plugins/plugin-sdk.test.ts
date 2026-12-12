@@ -379,12 +379,13 @@ describe("plugin bb.sdk bind gate", () => {
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
+          terminals: "@bb/terminals";
           files: "@bb/files";
           hosts: "@bb/hosts";
           projects: "@bb/projects";
           environments: "@bb/environments";
         }>,
-        "files" | "hosts" | "environments" | "projects"
+        "terminals" | "files" | "hosts" | "environments" | "projects"
       >;
       let bound: Resources | undefined;
       vi.stubGlobal("__captureResources", (ctx: Resources) => {
@@ -394,9 +395,9 @@ describe("plugin bb.sdk bind gate", () => {
         await install(
           "resources",
           `
-        import {definePlugin,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
+        import {definePlugin,terminals,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
         export default definePlugin({
-          inject:{files,hosts,environments,projects},
+          inject:{terminals,files,hosts,environments,projects},
           apply(ctx){globalThis.__captureResources(ctx)}
         });
       `,
@@ -443,13 +444,22 @@ describe("plugin bb.sdk bind gate", () => {
       ).rejects.toThrow();
       await expect(fs.read(read)).rejects.toThrow();
       expect(requests[6]).toEqual(requests[7]);
-      expect(requests).toHaveLength(8);
+      const terminal = bound.terminals.byId("term_1");
+      await stable.terminals.output({
+        terminalId: "term_1",
+        sinceSeq: 42,
+        limitChunks: 8,
+      });
+      await terminal.output({ sinceSeq: 42, limitChunks: 8 });
+      expect(requests[8]).toEqual(requests[9]);
+      expect(requests).toHaveLength(10);
       expect(requests[1]).toEqual(requests[0]);
       await service.setEnabled("resources", false);
       await expect(host.get()).rejects.toThrow();
       await expect(project.get()).rejects.toThrow();
       await expect(fs.read(read)).rejects.toThrow();
-      expect(requests).toHaveLength(8);
+      await expect(terminal.restart()).rejects.toThrow();
+      expect(requests).toHaveLength(10);
     });
 
     it("injects lazy thread access and sends the same requests as the stable SDK", async () => {

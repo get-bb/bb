@@ -160,6 +160,7 @@ function inspectEntry(path, runtime) {
           "interactions",
           "mentions",
           "files",
+          "terminals",
           "agents",
           "environments",
           "logger",

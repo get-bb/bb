@@ -105,11 +105,10 @@ export class experimental_PluginRpcCallError extends Error {
           : typeof error === "string"
             ? error
             : "Plugin RPC request failed",
-      ...(issues.length === 0 ? {} : { issues }),
-      ...(typeof status === "number" ? { status } : {}),
-      ...(typeof rawCode === "string" && code === undefined
-        ? { serverCode: rawCode }
-        : {}),
+      issues: issues.length ? issues : undefined,
+      status: typeof status === "number" ? status : undefined,
+      serverCode:
+        typeof rawCode === "string" && code === undefined ? rawCode : undefined,
     });
   }
 }

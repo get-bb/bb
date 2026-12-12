@@ -34,6 +34,8 @@ export type {
 } from "./workspace.js";
 import type { Files } from "./files.js";
 export type { Files, HostFiles } from "./files.js";
+import type { Terminals } from "./terminals.js";
+export type { Terminals, Terminal, CreatedTerminal } from "./terminals.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -67,6 +69,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  terminals,
   files,
   workspace,
   providers,
@@ -98,6 +101,7 @@ export {
   providers,
   workspace,
   files,
+  terminals,
   slots,
   paths,
 } from "./injection.js";
@@ -223,6 +227,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [terminals]: Terminals;
   readonly [files]: Files;
   readonly "@bb/mentions": import("./mentions.js").Mentions;
   readonly "@bb/interactions": import("./interactions.js").Interactions;

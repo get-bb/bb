@@ -102,3 +102,9 @@ Pass signal to cancel an individual read. Disposing the Context cancels all of i
 A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
 
 Require SDK 0.6.295 when using these methods. Doctor detects the files import, not individual handle members. Disposal prevents new writes but does not undo a mutation already sent.
+
+## Terminal sessions (SDK 0.6.296)
+
+Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }).
+
+Pass start.mode as shell, command or argv. Use nextSeq from output as the next cursor; truncated means the saved buffer could not return the entire range. Closing is explicit. Unloading a plugin cancels reads but does not terminate a user session.
