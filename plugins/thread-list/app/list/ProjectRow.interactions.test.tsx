@@ -133,6 +133,7 @@ function renderTree(
         projects: [makeSidebarProject()],
       },
       sidebarDraftThreadIds: draftThreadIds,
+      openUrl: (url) => url === "/settings/projects/proj_test",
       sdk,
     },
   );
@@ -454,7 +455,34 @@ describe("ProjectRow interactions", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("links project settings and confirms removal through the SDK", async () => {
+  it.each(["dropdown", "context"])(
+    "lets the plugin route Project settings from the %s menu",
+    async (surface) => {
+      const { navigateCalls, onToggleProjectCollapsed } = renderProjectRow();
+      if (surface === "dropdown") {
+        fireEvent.pointerDown(
+          screen.getByRole("button", { name: "Test project actions" }),
+          { button: 0 },
+        );
+      } else {
+        fireEvent.contextMenu(screen.getByText("Test project"));
+      }
+      const settings = await screen.findByRole("menuitem", {
+        name: "Project settings",
+      });
+      expect(settings.getAttribute("href")).toBe(
+        "/settings/projects/proj_test",
+      );
+      expect(fireEvent.click(settings)).toBe(false);
+      expect(navigateCalls).toEqual([
+        { method: "openUrl", url: "/settings/projects/proj_test" },
+      ]);
+      expect(onToggleProjectCollapsed).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    },
+  );
+
+  it("confirms project removal through the SDK", async () => {
     const remove = vi.fn(sdkResult({ ok: true }));
     const { sdkCalls } = renderProjectRow(
       vi.fn(),
@@ -468,11 +496,7 @@ describe("ProjectRow interactions", () => {
       screen.getByRole("button", { name: "Test project actions" }),
       { button: 0 },
     );
-    const settings = await screen.findByRole("menuitem", {
-      name: "Project settings",
-    });
-    expect(settings.getAttribute("href")).toBe("/settings/projects/proj_test");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Remove project" }),
