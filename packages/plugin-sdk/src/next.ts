@@ -129,7 +129,6 @@ export {
 import {
   mountServices,
   type StreamKey,
-  projectService,
   type Clients,
   type Namespaces,
   type ServiceDefinition,
@@ -139,6 +138,9 @@ import {
 } from "./service.js";
 export {
   defineService,
+  state,
+  observable,
+  type Published,
   stream,
   local,
   remote,
@@ -353,7 +355,7 @@ interface ServerContext<I extends Imports> {
   provide<S extends ServiceDefinition>(
     service: S,
     implementation: ServiceImplementation<NoInfer<S>>,
-  ): void;
+  ): import("./service.js").Published<S>;
   provide<K extends ServiceKey>(
     key: K,
     methods: Services[K] & Methods<Services[K]>,
@@ -486,15 +488,21 @@ export function definePlugin<
         invalidate(service, method, input) {
           runtime().invalidate(service, method, input);
         },
-        provide(key: ServiceKey | ServiceDefinition, methods: object) {
+        provide: ((key: ServiceKey | ServiceDefinition, methods: object) => {
           signal.throwIfAborted();
           if (typeof key === "string") return binding.provide(key, methods);
           if (!binding.publish)
             throw new Error("Requires bb Plugin SDK >=0.6.269");
-          const { methods: local, publication } = projectService(key, methods);
+          if (!binding.runtime?.prepare)
+            throw new Error("Requires bb Plugin SDK >=0.6.311");
+          const {
+            methods: local,
+            publication,
+            commit,
+          } = binding.runtime.prepare(key, methods);
           binding.publish(key.key, local, publication);
-          binding.runtime?.register(key);
-        },
+          return commit();
+        }) as Context["provide"],
         get: ((key: ServiceKey | ServiceDefinition) => {
           signal.throwIfAborted();
           return binding.get(typeof key === "string" ? key : key.key);

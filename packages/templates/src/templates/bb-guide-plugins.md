@@ -510,6 +510,8 @@ SDK 0.6.309+: Import defineChannel and realtime from /next/realtime. Share a cha
 
 SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
 
+SDK 0.6.311+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
+
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
 Each attempt or cron invocation gets a fresh run.signal, run.effect and

@@ -24,6 +24,10 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
   if (
+    next.some((name) => ["defineService", "state", "observable"].includes(name))
+  )
+    return "0.6.311";
+  if (
     next.includes("defineChannel") ||
     imports.some(
       (i) => i.entry === "app" && i.nextHelpers?.includes("realtime"),

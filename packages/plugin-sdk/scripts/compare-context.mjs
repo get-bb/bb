@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createFakePluginHost } from "../dist/testing/index.js";
+import { createContextRuntime } from "../dist/internal/host-policy.js";
 import { definePlugin } from "../dist/next.js";
 
 const file = process.argv[2];
@@ -104,6 +105,12 @@ function cordis() {
         scope.effect(() => () => p.close());
         await entry.apply(p.handle.api, {
           signal,
+          runtime: createContextRuntime(
+            p.handle.api,
+            signal,
+            p.handle.products(),
+            entry.inject,
+          ),
           products: p.handle.products(),
           get: (key) => scope.get(key),
           publish(key, methods, { contract, handlers, options }) {
