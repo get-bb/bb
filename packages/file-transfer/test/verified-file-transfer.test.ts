@@ -1,8 +1,31 @@
-import { access, readFile, writeFile } from "node:fs/promises";
+import fs, { access, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { makeTempDir } from "@bb/test-helpers";
-import { describe, expect, it } from "vitest";
-import { copyVerifiedFile } from "../src/index.js";
+import { describe, expect, it, vi } from "vitest";
+import { copyVerifiedFile, publishFileWithoutReplacing } from "../src/index.js";
+
+describe("publishFileWithoutReplacing", () => {
+  it("preserves an existing destination when the source disappears before the fallback copy", async () => {
+    const root = await makeTempDir();
+    const source = path.join(root, "staged.bin");
+    const destination = path.join(root, "existing.bin");
+    await writeFile(destination, "keep");
+    const link = vi
+      .spyOn(fs, "link")
+      .mockRejectedValueOnce(
+        Object.assign(new Error("cross-device link"), { code: "EXDEV" }),
+      );
+
+    try {
+      await expect(
+        publishFileWithoutReplacing(source, destination),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      link.mockRestore();
+    }
+    await expect(readFile(destination, "utf8")).resolves.toBe("keep");
+  });
+});
 
 describe("copyVerifiedFile", () => {
   it("rejects a missing source without leaving a destination file", async () => {

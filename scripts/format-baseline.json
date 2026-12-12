@@ -76,7 +76,6 @@
   "packages/environment-provider-host/src/branch-options.ts",
   "packages/environment-provider-host/test/workspace-git-admission.test.ts",
   "packages/environment-provider-host/test/workspace-git-retry.test.ts",
-  "packages/file-transfer/src/verified-file-transfer.ts",
   "packages/hono-typed-routes/src/route-descriptor.ts",
   "packages/hono-typed-routes/src/typed-routes.ts",
   "packages/plugin-build/src/builtin-server-artifacts.test.ts",
