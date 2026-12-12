@@ -166,6 +166,7 @@ function inspectEntry(path, runtime) {
           "system",
           "preferences",
           "systemSettings",
+          "platform",
           "agents",
           "environments",
           "logger",

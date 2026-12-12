@@ -383,6 +383,7 @@ describe("Next packaging", () => {
     ["preferences", "0.6.301", ""],
     ["systemSettings", "0.6.302", "/system"],
     ["*", "0.6.302", "/system"],
+    ["platform", "0.6.303", "/system"],
     ["navigation", "0.6.273", "/app"],
   ])(
     "requires the SDK for a shared %s declaration",

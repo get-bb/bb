@@ -120,3 +120,9 @@ These reads use the caller SDK and end with the plugin. attention returns a bool
 On the server inject systemSettings from /next/system separately from system reads. Use updateGeneral with a complete settings object, replaceKeyboard with the full override list, updateExperiments with a patch, or reload() to reload configuration. These commands change bb, not plugin-owned settings.
 
 Only make changes the user requested. Read the latest generalSettings via system.config() before constructing a replacement. General and keyboard settings do not have UI preference revision guards. Aborting the owner prevents new writes; it cannot roll back dispatched changes.
+
+## Platform operations (SDK 0.6.303)
+
+Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.
+
+An update may interrupt running threads. Pass the user's explicit confirmation to apply({ confirmInterruptingThreads }); never infer it from a status read. Pass explicit hostIds to installSkills. Calling mobile.downloads() is synchronous. Commands are not rolled back on disposal.
