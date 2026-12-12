@@ -35,10 +35,16 @@ Messaging:
   queue for non-urgent follow-ups that can wait until the agent is free;
   --mode auto steers a live turn and starts a new one on an idle thread. Input sent while a turn is starting stays in the queue with
   `waitingOn: turn-starting`; `turn/started` wakes it and steers it into that
-  turn. A target that is awaiting user interaction (an open question or
-  approval) cannot take a prompt; tell then adds the message to the thread's
-  queue and dispatches it once the interaction settles. That outcome is not a
-  failure, so do not resend. `--json` reports `delivery` as `sent` or `queued`.
+  turn. A target whose turn is paused on an interaction (an open question,
+  an approval, or a request the agent raised through a provider) cannot take
+  a prompt, and a message is not an answer: tell queues the message, prints
+  the interaction's id with the command that answers it, and bb delivers the
+  message as a new turn only after the interaction is answered. To unblock
+  the thread, answer the interaction (see Interactions below) or ask the user
+  to; do not resend the message. `--json` reports the interaction as
+  `experimental_blockedBy` (`{ id, kind }`, null when the message waits on
+  anything else), and `bb thread show` prints it as "Waiting on".
+  `--json` reports `delivery` as `sent` or `queued`.
   A sent answer carries `messageSequence`, the thread event sequence of the
   delivered message (a timeline whose `maxSeq` reaches it already shows the
   message), or null when nothing was recorded, such as `/clear`. A queued answer
@@ -111,6 +117,13 @@ Interactions:
     --self                                 Target current thread (every subcommand)
     --json                                 Machine-readable output (every subcommand)
 
+  `--choice` takes an option's value, not its label; `show` lists both.
+  SDK: `threads.interactions.resolve({ threadId, interactionId, resolution:
+  { kind: "user_answer", answers: { [questionId]: { selected: [optionValue],
+  freeText? } } } })`; `selected` may be empty when `freeText` answers.
+  A child blocked on an interaction notifies its parent with the
+  interaction id and these commands. Ask the user before approving or
+  denying on their behalf.
   `answer` may skip questions that `show` marks Optional.
   `show` prints a plugin form's `Data` so you can shape the `--value` JSON.
   A provider's plugin-defined request cannot be cancelled; stop the thread to

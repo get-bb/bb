@@ -333,6 +333,32 @@ export type SendMessageRequest = z.infer<typeof sendMessageRequestSchema>;
 export const sendMessageDeliverySchema = z.enum(["sent", "queued"]);
 export type SendMessageDelivery = z.infer<typeof sendMessageDeliverySchema>;
 
+export const threadPendingInteractionKindSchema = z.enum([
+  "user_question",
+  "approval",
+  "plugin_request",
+  "plugin",
+]);
+export type ThreadPendingInteractionKind = z.infer<
+  typeof threadPendingInteractionKindSchema
+>;
+
+/**
+ * A pending interaction on a thread, by id and kind. `user_question` is
+ * answered with `threads.interactions.resolve` (`kind: "user_answer"`),
+ * `approval` with a decision, and `plugin_request` / `plugin` with
+ * `threads.interactions.respond`.
+ */
+export const threadPendingInteractionRefSchema = z
+  .object({
+    id: z.string().min(1),
+    kind: threadPendingInteractionKindSchema,
+  })
+  .strict();
+export type ThreadPendingInteractionRef = z.infer<
+  typeof threadPendingInteractionRefSchema
+>;
+
 /**
  * A discriminated union rather than a flat record with nullable extras: a
  * `sent` message has no queued row and no wait, and modelling those as "null
@@ -354,6 +380,13 @@ export const sendMessageResponseSchema = z.discriminatedUnion("delivery", [
     ok: z.literal(true),
     delivery: z.literal("queued"),
     queuedMessage: threadQueuedMessageSchema,
+    /**
+     * The pending interaction the message is held behind, when the thread's
+     * turn is paused on one. The message does not answer it: it is delivered
+     * as a new turn only after the interaction is answered. Null when the
+     * message waits on anything else.
+     */
+    experimental_blockedBy: threadPendingInteractionRefSchema.nullable(),
   }),
 ]);
 export type SendMessageResponse = z.infer<typeof sendMessageResponseSchema>;
@@ -663,6 +696,12 @@ export const threadResponseSchema = threadWithRuntimeSchema.extend({
   // `GET /threads/:id/queued-messages` supplies the reasons once a surface
   // actually renders them.
   queuedMessageCount: z.number().int().nonnegative(),
+  /**
+   * The oldest interaction on this thread still waiting for an answer, or null.
+   * A `user_question`, `approval` or `plugin_request` pauses the thread's
+   * turn: messages sent to the thread wait until it is answered.
+   */
+  experimental_pendingInteraction: threadPendingInteractionRefSchema.nullable(),
   workEnvironmentIds: threadWorkEnvironmentIdsSchema,
 });
 export type ThreadResponse = z.infer<typeof threadResponseSchema>;

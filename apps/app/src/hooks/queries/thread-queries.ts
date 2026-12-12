@@ -655,6 +655,7 @@ function liftThreadListPlaceholder(
     canSpawnChild: false,
     failedTurn: null,
     queuedMessageCount: 0,
+    experimental_pendingInteraction: null,
   };
 }
 

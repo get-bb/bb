@@ -101,6 +101,7 @@ describe("bb thread tell command output", () => {
         waitingOn: { kind: "interaction" },
         sendAt: null,
       },
+      experimental_blockedBy: null,
     }));
     stubServerApi({ "v1.threads.:id.send.$post": post });
 
@@ -108,6 +109,50 @@ describe("bb thread tell command output", () => {
 
     expect(vi.mocked(console.log).mock.calls[0]?.[0]).toBe(
       "Thread thread-blocked message queued (waiting for a pending interaction); it dispatches when that clears",
+    );
+  });
+
+  it("bb thread tell says how to answer the question a message is held behind", async () => {
+    const post = vi.fn(async () => ({
+      ok: true,
+      delivery: "queued",
+      queuedMessage: {
+        id: "qm_1",
+        waitingOn: { kind: "interaction" },
+        sendAt: null,
+      },
+      experimental_blockedBy: { id: "pint_1", kind: "user_question" },
+    }));
+    stubServerApi({ "v1.threads.:id.send.$post": post });
+
+    await runCommand(["thread", "tell", "thread-blocked", "red"], register);
+
+    expect(vi.mocked(console.log).mock.calls[0]?.[0]).toBe(
+      [
+        "Thread thread-blocked message queued: its turn is paused on user question pint_1.",
+        "The message does not answer it; bb delivers the message as a new turn only after it is answered.",
+        "Read it with `bb thread interactions show pint_1 thread-blocked`, then answer it with `bb thread interactions answer pint_1 thread-blocked --choice <questionId>=<option value>` (or `--text <questionId>=<text>`), or ask the user.",
+      ].join("\n"),
+    );
+  });
+
+  it("bb thread tell does not suggest deciding an approval for the user", async () => {
+    const post = vi.fn(async () => ({
+      ok: true,
+      delivery: "queued",
+      queuedMessage: {
+        id: "qm_1",
+        waitingOn: { kind: "interaction" },
+        sendAt: null,
+      },
+      experimental_blockedBy: { id: "pint_2", kind: "approval" },
+    }));
+    stubServerApi({ "v1.threads.:id.send.$post": post });
+
+    await runCommand(["thread", "tell", "thread-blocked", "yes"], register);
+
+    expect(vi.mocked(console.log).mock.calls[0]?.[0]).toContain(
+      "Ask the user to decide it in bb; only if they delegated the decision to you, use `bb thread interactions approve|grant|deny pint_2 thread-blocked`.",
     );
   });
 

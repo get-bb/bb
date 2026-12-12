@@ -56,7 +56,7 @@ type RuntimeInputSource = InputSource | "none" | "form";
 
 type TypedRegister<Schema, MKey extends MethodKey> = <
   Path extends string & keyof Schema,
-  E extends MKey extends keyof Schema[Path] ? Schema[Path][MKey] : never,
+  E extends (MKey extends keyof Schema[Path] ? Schema[Path][MKey] : never),
   Input extends RouteInputForMethod<MKey, EndpointInput<E>>,
 >(
   ...args: [Input] extends [never]
@@ -100,6 +100,15 @@ type ValidationMessageFromZodError = (error: ZodError) => string;
 const zodV4MissingInputMessagePrefix = "Invalid input: expected ";
 const zodV4MissingInputMessageSuffix = ", received undefined";
 
+function formatIssuePath(path: readonly PropertyKey[]): string {
+  return path
+    .map((segment, index) => {
+      if (typeof segment === "number") return `[${segment}]`;
+      return index === 0 ? String(segment) : `.${String(segment)}`;
+    })
+    .join("");
+}
+
 const validationMessageFromZodError: ValidationMessageFromZodError = (
   error,
 ) => {
@@ -107,16 +116,23 @@ const validationMessageFromZodError: ValidationMessageFromZodError = (
   if (!issue) {
     return "Invalid request";
   }
-  if (
+  const message =
     issue.code === "invalid_type" &&
     issue.input === undefined &&
     issue.message.startsWith(zodV4MissingInputMessagePrefix) &&
     issue.message.endsWith(zodV4MissingInputMessageSuffix)
-  ) {
-    return "Required";
+      ? "Required"
+      : issue.message;
+  const field = issue.path.at(-1);
+  if (field === undefined || mentionsField(message, String(field))) {
+    return message;
   }
-  return issue.message;
+  return `${formatIssuePath(issue.path)}: ${message}`;
 };
+
+function mentionsField(message: string, field: string): boolean {
+  return message.split(/[^\w$]+/u).some((word) => word === field);
+}
 
 export function typedRoutes<Schema>(
   app: Hono<any, any, any>,

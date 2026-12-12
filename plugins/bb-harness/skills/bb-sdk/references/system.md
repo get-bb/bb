@@ -175,7 +175,7 @@ Returns: `{ installedPath: string | null; onPath: boolean; shadowedBy: { path: s
   properties: {
     agent_installed: boolean | null;
     agent_ready: boolean | null;
-    agent_statuses?: { [key: string]: unknown };
+    agent_statuses?: { [key: string]: "expired" | "not_installed" | "ready" | "unauthenticated" | "unknown" | "unsupported_version" };
     entry: "first_run" | "replay";
   };
 } | {
@@ -507,7 +507,7 @@ Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagno
   machineServerUrl: string | null;
   managedBranchPrefix: string;
   onboardingCompletedAt?: string | null;
-  providerCompletedTurnDisplay: { [key: string]: unknown };
+  providerCompletedTurnDisplay: { [key: string]: "collapse" | "flat" };
   providerOrder: string[];
   resumeThreadsAfterRestart?: boolean;
   serverAccessOrder: string[];
@@ -532,7 +532,7 @@ Returns: `{ compactExpiredCache: boolean; serverMove: boolean; performanceDiagno
   machineServerUrl: string | null;
   managedBranchPrefix: string;
   onboardingCompletedAt?: string | null;
-  providerCompletedTurnDisplay: { [key: string]: unknown };
+  providerCompletedTurnDisplay: { [key: string]: "collapse" | "flat" };
   providerOrder: string[];
   resumeThreadsAfterRestart?: boolean;
   serverAccessOrder: string[];

@@ -19,6 +19,8 @@ Returns: `{ id: string; threadId: string; status: "pending" | "resolved" | "inte
 
 ## threads.interactions.get
 
+One interaction, with its questions and their option values for a user question, or the request for an approval.
+
 `args`:
 
 ```ts
@@ -44,6 +46,8 @@ Returns: `({ id: string; threadId: string; status: "pending" | "resolved" | "int
 
 ## threads.interactions.resolve
 
+Answers a user question or decides an approval. A thread paused on one cannot take a message until it is answered. Answer a question with `{ kind: "user_answer", answers: { [questionId]: { selected: [optionValue], freeText?: string } } }`: `selected` takes option values, not labels, and may be empty when `freeText` answers. Decide an approval with `{ decision: "deny" }` or `{ decision: "allow_once" | "allow_for_session", grantedPermissions }`.
+
 `args`:
 
 ```ts
@@ -58,7 +62,7 @@ Returns: `({ id: string; threadId: string; status: "pending" | "resolved" | "int
   } | {
     decision: "deny";
   } | {
-    answers: { [key: string]: unknown };
+    answers: { [key: string]: { freeText?, selected } };
     kind: "user_answer";
   } | {
     description?: { detail?, payload?, title? };
@@ -76,6 +80,8 @@ Deeper fields are named only. The whole shape: `references/full/threads.interact
 Returns: `{ id: string; threadId: string; status: "pending" | "resolved" | "interrupted" | "resolving"; statusReason: string | null; createdAt: number; resolvedAt: number | null; turnId: string; providerId: string; providerThreadId: string; providerRequestId: string; payload: { kind: "approval"; subject: { k…`
 
 ## threads.interactions.respond
+
+Answers a plugin form or a request an agent raised through a provider (kind `<pluginId>/<name>`) with a JSON value in the shape it defines.
 
 `args`:
 

@@ -810,7 +810,7 @@ Start a thread with its first message. `environment` says where it works. A prov
   sendAt?: number;
   senderThreadId?: string;
   serviceTier?: string;
-  sessionOptions?: { [key: string]: unknown };
+  sessionOptions?: { [key: string]: string | boolean };
   sourceSeqEnd?: number;
   sourceThreadId?: string;
   startedOnBehalfOf?: {
@@ -864,7 +864,7 @@ Start a thread with its first message. `environment` says where it works. A prov
   sendAt?: number;
   senderThreadId?: string;
   serviceTier?: string;
-  sessionOptions?: { [key: string]: unknown };
+  sessionOptions?: { [key: string]: string | boolean };
   sourceSeqEnd?: number;
   sourceThreadId?: string;
   startedOnBehalfOf?: {
@@ -1009,7 +1009,7 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
   parentThreadId?: string | null;
   reasoningLevel?: string | null;
   sectionId?: string | null;
-  sessionOptions?: { [key: string]: unknown };
+  sessionOptions?: { [key: string]: string | boolean | null };
   threadId: string;
   title?: string | null;
   visibility?: "hidden" | "visible";

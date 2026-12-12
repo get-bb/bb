@@ -289,9 +289,16 @@ const parentChildSystemMessageFixtures = [
     message: buildMessage(
       renderTemplate("systemMessageChildThreadNeedsAttention", {
         blockerSummary: [
-          "Blocked on command approval:",
+          "Blocked on a command approval (interaction pint_deploy):",
           "Command: git push origin bb/child-thread-parent-message-plan",
         ].join("\n"),
+        approveCommand:
+          "bb thread interactions approve pint_deploy thr_deployer",
+        denyCommand: "bb thread interactions deny pint_deploy thr_deployer",
+        approveSdkCall:
+          'threads.interactions.resolve({ threadId: "thr_deployer", interactionId: "pint_deploy", resolution: {"decision":"allow_once","grantedPermissions":null} })',
+        denySdkCall:
+          'threads.interactions.resolve({ threadId: "thr_deployer", interactionId: "pint_deploy", resolution: {"decision":"deny"} })',
         threadMention: "@thread:thr_deployer",
       }),
       [

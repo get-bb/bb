@@ -1,3 +1,4 @@
+import { createUserQuestionPayload } from "../helpers/pending-interactions.js";
 import {
   createPendingInteraction,
   createThread,
@@ -70,7 +71,7 @@ it("loads one page of visible roots plus all pinned trees without cutting apart 
       .where(eq(threads.id, olderUnreadId))
       .run();
     createPendingInteraction(db, {
-      payload: "{}",
+      payload: JSON.stringify(createUserQuestionPayload()),
       providerId: "codex",
       providerRequestId: "test-sidebar-request",
       providerThreadId: "test-sidebar-provider-thread",

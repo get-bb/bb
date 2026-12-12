@@ -44,6 +44,7 @@ import { listOpenTurnRequestRows } from "./thread-head-state.js";
 import { toThreadEventWithMeta } from "./timeline.js";
 import { intendedThreadHostId } from "./dispatch-attempt.js";
 import { loadThreadFailedTurn } from "./turn-retry.js";
+import { getThreadPendingInteractionRef } from "../interactions/pending-interaction-ref.js";
 
 type ThreadRuntimeDisplayHub = Pick<
   NotificationHub,
@@ -369,6 +370,10 @@ export function toThreadResponseFromThread(
       listQueuedThreadMessageCountsByThreadIds(deps.db, {
         threadIds: [args.thread.id],
       })[0]?.queuedMessageCount ?? 0,
+    experimental_pendingInteraction: getThreadPendingInteractionRef(
+      deps.db,
+      args.thread.id,
+    ),
     workEnvironmentIds:
       listWorkEnvironmentIdsByThreadIds(deps.db, {
         threadIds: [args.thread.id],
