@@ -8,7 +8,7 @@ import type {
   PluginRpcCallArgs,
   PluginRpcResult,
 } from "@get-bb/plugin-sdk";
-import { remoteMethod, type Transport } from "./service.js";
+import { remoteMethod, scoped, type Transport } from "./service.js";
 
 type Descriptor = Readonly<
   Record<
@@ -102,13 +102,6 @@ export function serverTransport(
 }
 
 export function createRemote(bb: BbPluginApi, lifetime: AbortSignal): Remote {
-  function scope(options?: Options) {
-    const signal = options?.signal
-      ? AbortSignal.any([lifetime, options.signal])
-      : lifetime;
-    signal.throwIfAborted();
-    return signal;
-  }
   function connect<D extends Descriptor>(
     pluginId: string,
     service: D,
@@ -148,7 +141,7 @@ export function createRemote(bb: BbPluginApi, lifetime: AbortSignal): Remote {
           input: StandardSchemaV1InferInput<C[typeof method]["input"]>,
           options: ExperimentalHostCallOptions,
         ) => {
-          const signal = scope(options);
+          const signal = scoped(lifetime, options);
           const output = await client.call(method, input, {
             ...options,
             signal,
@@ -168,7 +161,7 @@ export function createRemote(bb: BbPluginApi, lifetime: AbortSignal): Remote {
     host,
     connect,
     async discover(service, by, options) {
-      const signal = scope(options);
+      const signal = scoped(lifetime, options);
       const sources = await bb.sdk.plugins.experimental_discoverRpc({
         method: service[by].method,
         signal,

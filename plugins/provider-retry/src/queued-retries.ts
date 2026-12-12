@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { ThreadQueue } from "@get-bb/plugin-sdk/next";
 
 export interface QueuedRetry {
   id: string;
@@ -7,12 +7,10 @@ export interface QueuedRetry {
 }
 
 export async function listQueuedRetries(
-  bb: BbPluginApi,
+  queue: ThreadQueue,
   threadId?: string,
 ): Promise<QueuedRetry[]> {
-  const rows = await bb.sdk.threads.queue.list(
-    threadId === undefined ? {} : { threadId },
-  );
+  const rows = await queue.list(threadId === undefined ? {} : { threadId });
   return rows
     .filter((row) => row.payload.kind === "retry")
     .map((row) => ({
@@ -23,9 +21,9 @@ export async function listQueuedRetries(
 }
 
 export async function findQueuedRetry(
-  bb: BbPluginApi,
+  queue: ThreadQueue,
   threadId: string,
 ): Promise<QueuedRetry | null> {
-  const rows = await listQueuedRetries(bb, threadId);
+  const rows = await listQueuedRetries(queue, threadId);
   return rows[0] ?? null;
 }

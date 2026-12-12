@@ -1,7 +1,19 @@
+import { setupEffect } from "./effects.js";
+import type { Threads } from "./threads.js";
+export type {
+  Threads,
+  ThreadQueue,
+  QueueRow,
+  QueueTarget,
+  QueueSendMode,
+  RetryOptions,
+} from "./threads.js";
 import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  threads,
+  testProducts,
   background,
   legacy,
   storage,
@@ -16,6 +28,7 @@ export {
   settings,
   cli,
   background,
+  threads,
   slots,
   paths,
 } from "./injection.js";
@@ -85,34 +98,32 @@ type Methods<T> = { [K in keyof T]: (...args: never[]) => Promise<unknown> };
 type PlainName<K> = K extends `experimental_${infer Name}` ? Name : K;
 type Plain<T> = { [K in keyof T as PlainName<K>]: T[K] };
 type Renamed<K extends string> = {
-  [P in Extract<K, `experimental_${string}`> as PlainName<P>]: P;
+  [P in Extract<K, `experimental_${string}`> as PlainName<P>]: true;
 };
 
 const events: Renamed<PluginThreadEventName> = {
-  "environment.removed": "experimental_environment.removed",
-  "thread.events": "experimental_thread.events",
-  "thread.parentChanged": "experimental_thread.parentChanged",
-  "thread.read": "experimental_thread.read",
-  "terminal.input": "experimental_terminal.input",
-  "host.deleted": "experimental_host.deleted",
-  "thread.settled": "experimental_thread.settled",
+  "environment.removed": true,
+  "thread.events": true,
+  "thread.parentChanged": true,
+  "thread.read": true,
+  "terminal.input": true,
+  "host.deleted": true,
+  "thread.settled": true,
 };
 type EventName = PlainName<PluginThreadEventName>;
 type LegacyEvent<E extends EventName> = E extends keyof typeof events
-  ? (typeof events)[E]
+  ? `experimental_${E}`
   : E;
 
-function legacyEvent<E extends EventName>(event: E): LegacyEvent<E> {
-  return (
-    event in events ? events[event as keyof typeof events] : event
-  ) as LegacyEvent<E>;
+function legacyName(table: object, key: string) {
+  return Object.hasOwn(table, key) ? `experimental_${key}` : key;
 }
 
 type DescriptorKeys<T> = T extends unknown ? keyof T : never;
 const fields: Renamed<DescriptorKeys<PluginSettingDescriptor>> = {
-  multiline: "experimental_multiline",
-  schema: "experimental_schema",
-  optionLabels: "experimental_optionLabels",
+  multiline: true,
+  schema: true,
+  optionLabels: true,
 };
 type Descriptors = Record<string, Plain<PluginSettingDescriptor>>;
 
@@ -125,9 +136,7 @@ function defineSettings<D extends Descriptors>(
       key,
       Object.fromEntries(
         Object.entries(descriptor).map(([name, value]) => [
-          Object.hasOwn(fields, name)
-            ? fields[name as keyof typeof fields]
-            : name,
+          legacyName(fields, name),
           value,
         ]),
       ),
@@ -141,7 +150,11 @@ function defineSettings<D extends Descriptors>(
   };
 }
 
-interface ServerServices {
+interface Products {
+  readonly [threads]: Threads;
+}
+type ServerServices = Products & Capabilities;
+interface Capabilities {
   readonly [logger]: BbPluginApi["log"];
   readonly [settings]: {
     define<D extends Descriptors>(
@@ -185,6 +198,7 @@ interface ServerContext {
 }
 
 interface Binding {
+  products?: Products | undefined;
   signal: AbortSignal;
   get(key: string): unknown;
   provide(key: string, methods: object): void;
@@ -233,9 +247,6 @@ export function definePlugin<
       let registering = true;
       const { signal } = binding;
       const published = new Map<string, ServiceDefinition>();
-      function assertLive() {
-        signal.throwIfAborted();
-      }
       const ctx: Context = {
         signal,
         remote: Object.freeze({
@@ -243,18 +254,17 @@ export function definePlugin<
           ...mountServices(options.remotes, serverTransport(bb, signal)),
         }),
         on(event, handler) {
-          assertLive();
-          bb.events.on(legacyEvent(event), handler);
+          signal.throwIfAborted();
+          bb.events.on(
+            legacyName(events, event) as LegacyEvent<typeof event>,
+            handler,
+          );
         },
         effect(setup) {
-          assertLive();
-          const cleanup = setup();
-          if (typeof cleanup !== "function")
-            throw new TypeError("effect must return a cleanup function");
-          bb.onDispose(cleanup);
+          bb.onDispose(setupEffect(signal, setup));
         },
         invalidate(service, method) {
-          assertLive();
+          signal.throwIfAborted();
           const member = published.get(service.key)?.methods[method];
           if (member?.kind !== "remote" || !member.live)
             throw new Error("Expected an owned stream");
@@ -263,7 +273,7 @@ export function definePlugin<
           ]);
         },
         provide(key: ServiceKey | ServiceDefinition, methods: object) {
-          assertLive();
+          signal.throwIfAborted();
           if (typeof key === "string") return binding.provide(key, methods);
           if (!binding.publish)
             throw new Error(
@@ -274,11 +284,12 @@ export function definePlugin<
           published.set(key.key, key);
         },
         get: ((key: ServiceKey | ServiceDefinition) => {
-          assertLive();
+          signal.throwIfAborted();
           return binding.get(typeof key === "string" ? key : key.key);
         }) as Context["get"],
       };
-      const services: ServerServices = {
+      const services: Capabilities & Partial<Products> = {
+        ...binding.products,
         [legacy]: bb,
         get [background]() {
           return bindBackground(bb.background, signal, () => registering);
@@ -325,13 +336,19 @@ export function testFactory(
     const abort = () => controller.abort();
     bb.onDispose(abort);
     const provided = new Map<string, object>();
+    function check(key: string) {
+      if (provided.has(key)) throw new Error("Duplicate service: " + key);
+    }
     await entry.apply(bb, {
+      products: (bb as BbPluginApi & { [testProducts]?: Products })[
+        testProducts
+      ],
       signal: controller.signal,
       get: (key) => provided.get(key) ?? services[key as ServiceKey],
       publish(key, methods, { contract, handlers, options }) {
         if (key.split(":")[0] !== bb.pluginId)
           throw new Error("Cannot provide another plugin's service: " + key);
-        if (provided.has(key)) throw new Error("Duplicate service: " + key);
+        check(key);
         const local = Object.fromEntries(
           Object.entries(methods).map(([name, fn]) => [
             name,
@@ -343,7 +360,7 @@ export function testFactory(
         provided.set(key, Object.freeze(local));
       },
       provide: (key, value) => {
-        if (provided.has(key)) throw new Error("Duplicate service: " + key);
+        check(key);
         provided.set(key, value);
       },
     });

@@ -4,7 +4,7 @@
 
 Keep the existing factory, or opt just `bb.server` into the preview. Install
 `@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
-`>=0.6.274` for all examples below. The build bundles the /next helper.
+`>=0.6.275` for all examples below. The build bundles the /next helper.
 App and host entries do not change. This is a server-local API, not an RPC
 transport or an install dependency.
 
@@ -13,11 +13,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                               |
-| ------ | -------------------------------------------------------------- |
-| Server | `logger`, `settings`, `storage`, `cli`, `background`, `legacy` |
-| App    | `slots`, `legacy`                                              |
-| Host   | `paths` on the worker; `legacy` on the individual call         |
+| Entry  | Available tokens                                                          |
+| ------ | ------------------------------------------------------------------------- |
+| Server | `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
+| App    | `slots`, `legacy`                                                         |
+| Host   | `paths` on the worker; `legacy` on the individual call                    |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -101,6 +101,69 @@ unmigrated APIs.
 For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
+
+### Threads and queued messages
+
+SDK 0.6.275 adds the server-only `threads` token. Inject it at setup;
+call it in handlers or workers once the server is listening. It uses
+the same plugin identity and requests as `bb.sdk.threads`. It exposes
+only the following operations, not the whole SDK.
+
+```ts
+import {
+  definePlugin,
+  threads,
+  type ThreadQueue,
+} from "@get-bb/plugin-sdk/next";
+
+export default definePlugin({
+  inject: { threads },
+  apply(ctx) {
+    ctx.on("turn.failed", async (event) => {
+      if (
+        event.attemptNumber !== 1 ||
+        event.errorInfo?.category !== "overloaded"
+      )
+        return;
+      await ctx.threads.retry(event.threadId, {
+        turnRequestId: event.requestId,
+        sendAt: Date.now() + 60_000,
+        reason: "Provider overloaded",
+      });
+    });
+  },
+});
+
+export async function manageRetry(
+  queue: ThreadQueue,
+  threadId: string,
+  action: "send" | "cancel",
+) {
+  const rows = await queue.list({ threadId });
+  const pending = rows.find((row) => row.payload.kind === "retry");
+  if (!pending) return;
+  if (action === "cancel") return queue.cancel(pending);
+  return queue.send(pending);
+}
+```
+
+- `threads.retry(threadId, options?)` retries the latest failed turn.
+  `RetryOptions` accepts `turnRequestId` (reject a stale decision),
+  `sendAt` (epoch milliseconds) and `reason`. Omit `sendAt` to attempt
+  now. Check `result.delivery` for `"sent"` or `"queued"`; only the
+  queued result has `queuedMessageId`. Bound retries in your own policy.
+- `threads.queue.list(filters?)` returns `QueueRow[]` for the workspace.
+  Filter by `threadId` or `waitHolder` (`plugin:<id>`), or both. Pass
+  `signal` to cancel a read. Unloading the entry also cancels it.
+- `threads.queue.send(row, mode?)` attempts delivery now. `QueueSendMode`
+  is `"auto"` (default) or `"steer"`. Check `delivery`: a row may stay
+  queued. `threads.queue.cancel(row)` deletes a pending row without sending.
+  Both accept a full row or a `QueueTarget` with just `{ threadId, id }`.
+
+A queue can change between listing and acting. Handle a rejected command;
+do not automatically replay it. A retired `Threads` handle rejects new
+operations. Cancellation does not undo submitted commands. Inject `legacy`
+separately if you need other SDK methods.
 
 ### Background work
 

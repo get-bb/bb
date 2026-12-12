@@ -182,7 +182,10 @@ function fail(error: ConstructorParameters<typeof RpcError>[0]): never {
   throw new RpcError(error);
 }
 
-function scoped(signal: AbortSignal, options?: { signal?: AbortSignal }) {
+export function scoped(
+  signal: AbortSignal,
+  options?: { signal?: AbortSignal },
+) {
   const scope = options?.signal
     ? AbortSignal.any([signal, options.signal])
     : signal;

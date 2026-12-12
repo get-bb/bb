@@ -427,6 +427,15 @@ describe("provider retry policy", () => {
 });
 
 describe("provider retry plugin", () => {
+  it("declares thread access and CLI without legacy", () => {
+    expect(entry.inject).toEqual({
+      threads: "@bb/threads",
+      cli: "@bb/cli",
+      logger: "@bb/logger",
+      storage: "@bb/storage",
+      settings: "@bb/settings",
+    });
+  });
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW_MS);
@@ -712,7 +721,7 @@ describe("provider retry plugin", () => {
     });
     expect(
       host.harness.inspection.sdk.callsTo("threads.queue.list")[0]?.[0],
-    ).toEqual({ threadId: THREAD_ID });
+    ).toEqual({ threadId: THREAD_ID, signal: expect.any(AbortSignal) });
     await host.harness.dispose();
   });
 

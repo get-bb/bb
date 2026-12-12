@@ -273,6 +273,72 @@ describe("plugin bb.sdk bind gate", () => {
       vi.unstubAllGlobals();
     });
 
+    it("injects lazy thread access and sends the same requests as the stable SDK", async () => {
+      let work: import("@get-bb/plugin-sdk/next").Threads | undefined;
+      vi.stubGlobal(
+        "__captureThreads",
+        (value: import("@get-bb/plugin-sdk/next").Threads) => {
+          work = value;
+        },
+      );
+      expect(
+        await install(
+          "retry-service",
+          `
+        import {definePlugin,threads} from "@get-bb/plugin-sdk/next";
+        export default definePlugin({
+          inject:{work:threads},
+          apply(ctx){globalThis.__captureThreads(ctx.work)}
+        });
+      `,
+        ),
+      ).toMatchObject({ status: "running" });
+      if (!work) throw new Error("not bound");
+      const api = work;
+      expect(
+        service.list().find((p) => p.id === "retry-service")?.context,
+      ).toMatchObject({
+        requires: ["@bb/threads"],
+        missing: [],
+        state: "active",
+      });
+      await expect(api.queue.list()).rejects.toThrow(
+        /not available until the server is listening/,
+      );
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      const stable = requireApi(service, "retry-service").sdk.threads;
+      const requests: unknown[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        requests.push([String(input), init?.method, init?.body]);
+        return Response.json(
+          init?.method === "GET" ? [] : { ok: true, delivery: "sent" },
+        );
+      });
+      const threadId = "thread";
+      const options = {
+        turnRequestId: "creq_aaaaaaaaaa",
+        sendAt: 123,
+        reason: "reset",
+      };
+      const target = { threadId, queuedMessageId: "row" };
+      const row = { threadId, id: "row" };
+      await stable.retry({ threadId, ...options });
+      await stable.queue.list({ threadId });
+      await stable.queuedMessages.send({ ...target, mode: "auto" });
+      await stable.queuedMessages.delete(target);
+      await api.retry(threadId, options);
+      await api.queue.list({ threadId });
+      await api.queue.send(row);
+      await api.queue.cancel(row);
+      expect(requests).toHaveLength(8);
+      expect(requests.slice(4)).toEqual(requests.slice(0, 4));
+      await service.setEnabled("retry-service", false);
+      await expect(api.retry(threadId)).rejects.toMatchObject({
+        name: "AbortError",
+      });
+      expect(requests).toHaveLength(8);
+    });
+
     it("waits without blocking boot, unwinds transitively, and remounts once per generation", async () => {
       expect(await install("reader", reader)).toMatchObject({
         status: "degraded",

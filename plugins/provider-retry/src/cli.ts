@@ -1,9 +1,10 @@
-import { readRetryDiagnostic } from "./diagnostics.js";
+import type { RetryDiagnostic } from "./diagnostics.js";
+import type { ThreadQueue } from "@get-bb/plugin-sdk/next";
 import {
   PluginCliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
+  type PluginCli,
   type PluginCliContext,
   type PluginCliResult,
 } from "@get-bb/plugin-sdk";
@@ -47,12 +48,12 @@ function requiredThreadId(
 }
 
 async function act(
-  bb: BbPluginApi,
+  queue: ThreadQueue,
   threadId: string,
   json: boolean,
   command: "cancel" | "retry",
 ): Promise<PluginCliResult> {
-  const queued = await findQueuedRetry(bb, threadId);
+  const queued = await findQueuedRetry(queue, threadId);
   if (queued === null) {
     throw new PluginCliError(
       `No pending provider retry exists for ${threadId}.`,
@@ -62,18 +63,8 @@ async function act(
       },
     );
   }
-  if (command === "cancel") {
-    await bb.sdk.threads.queuedMessages.delete({
-      threadId: queued.threadId,
-      queuedMessageId: queued.id,
-    });
-  } else {
-    await bb.sdk.threads.queuedMessages.send({
-      threadId: queued.threadId,
-      queuedMessageId: queued.id,
-      mode: "auto",
-    });
-  }
+  if (command === "cancel") await queue.cancel(queued);
+  else await queue.send(queued);
   if (json) {
     return {
       exitCode: 0,
@@ -89,8 +80,12 @@ async function act(
   };
 }
 
-export function registerProviderRetryCli(bb: BbPluginApi): void {
-  bb.cli.register(
+export function registerProviderRetryCli(
+  cli: PluginCli,
+  queue: ThreadQueue,
+  getDecision: (threadId: string) => Promise<RetryDiagnostic | null>,
+): void {
+  cli.register(
     defineCli({
       name: "provider-retry",
       summary: "Manage pending automatic provider retries",
@@ -112,7 +107,7 @@ export function registerProviderRetryCli(bb: BbPluginApi): void {
             const threadId =
               input.positionals["thread-id"] ?? context.threadId ?? null;
             const queued = await listQueuedRetries(
-              bb,
+              queue,
               threadId === null ? undefined : threadId,
             );
             if (input.options.json) {
@@ -140,7 +135,7 @@ export function registerProviderRetryCli(bb: BbPluginApi): void {
               context,
               "explain",
             );
-            const diagnostic = await readRetryDiagnostic(bb, threadId);
+            const diagnostic = await getDecision(threadId);
             if (input.options.json)
               return {
                 exitCode: 0,
@@ -164,7 +159,7 @@ export function registerProviderRetryCli(bb: BbPluginApi): void {
           options: { json: JSON_OPTION },
           run: (input, context) =>
             act(
-              bb,
+              queue,
               requiredThreadId(
                 input.positionals["thread-id"],
                 context,
@@ -180,7 +175,7 @@ export function registerProviderRetryCli(bb: BbPluginApi): void {
           options: { json: JSON_OPTION },
           run: (input, context) =>
             act(
-              bb,
+              queue,
               requiredThreadId(
                 input.positionals["thread-id"],
                 context,

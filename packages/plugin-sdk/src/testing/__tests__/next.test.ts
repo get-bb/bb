@@ -48,6 +48,7 @@ it("does not expose undeclared capabilities, even to untyped plugins", async () 
         expectTypeOf(ctx).not.toHaveProperty("legacy");
         expectTypeOf(ctx).not.toHaveProperty("storage");
         expectTypeOf(ctx).not.toHaveProperty("background");
+        expectTypeOf(ctx).not.toHaveProperty("threads");
         for (const key of [
           "legacy",
           "settings",
@@ -55,6 +56,7 @@ it("does not expose undeclared capabilities, even to untyped plugins", async () 
           "logger",
           "cli",
           "background",
+          "threads",
         ])
           expect(ctx).not.toHaveProperty(key);
       },

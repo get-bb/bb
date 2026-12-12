@@ -61,11 +61,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                               |
-| ------ | -------------------------------------------------------------- |
-| Server | `logger`, `settings`, `storage`, `cli`, `background`, `legacy` |
-| App    | `slots`, `legacy`                                              |
-| Host   | `paths` on the worker; `legacy` on the individual call         |
+| Entry  | Available tokens                                                          |
+| ------ | ------------------------------------------------------------------------- |
+| Server | `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
+| App    | `slots`, `legacy`                                                         |
+| Host   | `paths` on the worker; `legacy` on the individual call                    |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -76,6 +76,12 @@ From SDK 0.6.274, inject `background` on the server. Register
 `ctx.background.service(name, start)` or `ctx.background.schedule(name, cron, work)`
 during setup. Each attempt or scheduled invocation gets its own `run.signal`,
 `run.effect` and abortable `run.sleep(ms)`. See [background work](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#background-work).
+
+From SDK 0.6.275, inject `threads` on the server to call
+`ctx.threads.retry(threadId, options?)` and `ctx.threads.queue.list(filters?)`.
+Pass a queued row straight to `queue.send(row, mode?)` or `queue.cancel(row)`.
+See [threads and queued messages](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#threads-and-queued-messages).
+Provider Retry uses these operations without injecting `legacy`.
 
 `bb plugin new hello` still creates a stable plugin. To try the preview,
 add `--next` or migrate one entry at a time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check

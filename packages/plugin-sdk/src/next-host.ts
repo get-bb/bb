@@ -1,3 +1,4 @@
+import { createEffects } from "./effects.js";
 import { bind, legacy, paths, type Bound } from "./injection.js";
 import type {
   ExperimentalHostEntry,
@@ -63,20 +64,9 @@ export function defineHostPlugin<
   const inject = Object.freeze({ ...options.inject }) as Readonly<I>;
   let mounted: HostHandlers<C, S, I> | undefined;
   let closing: Promise<void> | undefined;
-  const lifetime = new AbortController();
-  const cleanups: Cleanup[] = [];
-
+  const lifetime = createEffects();
   async function release() {
-    lifetime.abort();
-    const errors: unknown[] = [];
-    for (const cleanup of cleanups.reverse()) {
-      try {
-        await cleanup();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    cleanups.length = 0;
+    const errors = await lifetime.release();
     if (errors.length) throw new AggregateError(errors, "Host cleanup failed");
   }
 
@@ -100,13 +90,7 @@ export function defineHostPlugin<
         try {
           const ctx: WorkerContext = {
             signal,
-            effect(setup) {
-              signal.throwIfAborted();
-              const cleanup = setup();
-              if (typeof cleanup !== "function")
-                throw new TypeError("effect must return a cleanup function");
-              cleanups.push(cleanup);
-            },
+            effect: lifetime.bind(signal),
           };
           mounted = options.apply(
             bind(

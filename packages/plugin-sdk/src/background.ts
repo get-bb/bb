@@ -1,3 +1,4 @@
+import { createEffects } from "./effects.js";
 import type { PluginBackground } from "@get-bb/plugin-sdk";
 
 type Cleanup = () => void | Promise<void>;
@@ -18,23 +19,16 @@ export interface Background {
 }
 
 async function execute(work: Work, parent: AbortSignal, attempt?: AbortSignal) {
-  const lifetime = new AbortController();
+  const lifetime = createEffects();
   const signal = AbortSignal.any(
     attempt ? [parent, attempt, lifetime.signal] : [parent, lifetime.signal],
   );
   signal.throwIfAborted();
-  const cleanups: Cleanup[] = [];
-  const errors: unknown[] = [];
+  let errors: unknown[];
   try {
     await work({
       signal,
-      effect(setup) {
-        signal.throwIfAborted();
-        const cleanup = setup();
-        if (typeof cleanup !== "function")
-          throw new TypeError("effect must return a cleanup function");
-        cleanups.push(cleanup);
-      },
+      effect: lifetime.bind(signal),
       sleep(ms) {
         if (
           ms !== undefined &&
@@ -54,14 +48,7 @@ async function execute(work: Work, parent: AbortSignal, attempt?: AbortSignal) {
       },
     });
   } finally {
-    lifetime.abort();
-    for (const cleanup of cleanups.splice(0).reverse()) {
-      try {
-        await cleanup();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
+    errors = await lifetime.release();
   }
   if (errors.length)
     throw new AggregateError(errors, "Background cleanup failed");
