@@ -1735,16 +1735,18 @@ export function QueuedMessagesList({
 
   if (queuedMessages.length === 0 && !inlineEditor) return null;
 
+  const attached = attachedToComposer && !inlineEditor;
   return (
     <PromptStackCard
       rootRef={surfaceRef}
       ariaLabel="Queued messages"
+      collapsedHeight={attached ? QUEUED_MESSAGES_COLLAPSED_HEIGHT : undefined}
       style={{ height: surfaceHeight }}
       className={cn(
         "relative z-10 flex min-h-0 flex-col overflow-hidden bg-surface-raised-solid shadow-lift",
-        inlineEditor || !attachedToComposer
-          ? "mb-0 rounded-xl pb-4"
-          : "-mb-5 rounded-xl rounded-b-none border-b-0 pb-3",
+        attached
+          ? "-mb-5 rounded-xl rounded-b-none border-b-0 pb-3"
+          : "mb-0 rounded-xl pb-4",
         "transition-[height,margin,border-radius,padding] duration-[260ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
       )}
     >
@@ -1832,10 +1834,7 @@ export function QueuedMessagesList({
         <div className="shrink-0">
           <PromptStackCollapseRow
             buttonRef={collapseRef}
-            className={cn(
-              "rounded-none",
-              attachedToComposer && !inlineEditor && "-mb-3 min-h-7.5 pb-3",
-            )}
+            className={cn("rounded-none", attached && "-mb-3 min-h-7.5 pb-3")}
             controlsId={listId}
             label="Collapse queued messages"
             onCollapse={onCollapseClick}
