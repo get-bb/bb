@@ -1,22 +1,34 @@
 import { threadSchema } from "@bb/domain";
-import { describe, expect, it } from "vitest";
+import { createDeferredPromise } from "@bb/test-helpers";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
 import { textInput } from "../helpers/prompt-input.js";
 import { seedQueuedMessage, seedThreadFixture } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { type TestAppHarness, withTestHarness } from "../helpers/test-app.js";
 import { moveThreadStatus } from "../helpers/thread-status.js";
 
-async function settledWithin(
-  response: Promise<Response> | Response,
-  ms: number,
-): Promise<boolean> {
-  return Promise.race([
-    Promise.resolve(response).then(() => true),
-    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
-  ]);
+function observeStatusWait(harness: TestAppHarness, threadId: string) {
+  const register = harness.hub.registerThreadEventWaiter.bind(harness.hub);
+  const spy = vi.spyOn(harness.hub, "registerThreadEventWaiter");
+  return async () => {
+    const registered = createDeferredPromise<{
+      id: string;
+      cancel: () => void;
+    }>();
+    spy.mockImplementationOnce((id, timeoutMs) => {
+      const waiter = register(id, timeoutMs);
+      registered.resolve({ id, cancel: vi.spyOn(waiter, "cancel") });
+      return waiter;
+    });
+    const waiter = await registered.promise;
+    expect(waiter.id).toBe(threadId);
+    return waiter;
+  };
 }
 
 describe("GET /threads/:id/status/wait", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("returns the thread at once when its status is already not notStatus", async () => {
     await withTestHarness(async (harness) => {
       const { thread } = seedThreadFixture(harness, {
@@ -33,17 +45,21 @@ describe("GET /threads/:id/status/wait", () => {
     });
   });
 
-  it("returns the thread when its status changes after the request starts", async () => {
+  it("ignores appended events and returns the thread when its status changes", async () => {
     await withTestHarness(async (harness) => {
       const { thread } = seedThreadFixture(harness, {
         thread: { status: "active" },
       });
 
+      const nextWaiter = observeStatusWait(harness, thread.id);
+      const first = nextWaiter();
       const pending = harness.app.request(
         `/api/v1/threads/${thread.id}/status/wait?notStatus=active&waitMs=60000`,
       );
+      expect((await first).cancel).not.toHaveBeenCalled();
+      const rearmed = nextWaiter();
       harness.hub.notifyThread(thread.id, ["events-appended"]);
-      expect(await settledWithin(pending, 50)).toBe(false);
+      expect((await rearmed).cancel).not.toHaveBeenCalled();
 
       moveThreadStatus(harness.deps, {
         move: "run.succeeded",
@@ -63,10 +79,12 @@ describe("GET /threads/:id/status/wait", () => {
         thread: { status: "error" },
       });
 
+      const nextWaiter = observeStatusWait(harness, thread.id);
+      const first = nextWaiter();
       const pending = harness.app.request(
         `/api/v1/threads/${thread.id}/status/wait?notStatus=error&waitMs=60000`,
       );
-      expect(await settledWithin(pending, 50)).toBe(false);
+      expect((await first).cancel).not.toHaveBeenCalled();
 
       seedQueuedMessage(harness.deps, {
         content: textInput("Follow up"),
@@ -86,11 +104,21 @@ describe("GET /threads/:id/status/wait", () => {
         thread: { status: "active" },
       });
 
-      const response = await harness.app.request(
-        `/api/v1/threads/${thread.id}/status/wait?notStatus=active&waitMs=50`,
-      );
-
-      expect(response.status).toBe(204);
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      try {
+        const nextWaiter = observeStatusWait(harness, thread.id);
+        const first = nextWaiter();
+        const pending = harness.app.request(
+          `/api/v1/threads/${thread.id}/status/wait?notStatus=active&waitMs=50`,
+        );
+        const waiter = await first;
+        await vi.advanceTimersByTimeAsync(49);
+        expect(waiter.cancel).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect((await pending).status).toBe(204);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
