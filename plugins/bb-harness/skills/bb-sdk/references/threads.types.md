@@ -306,7 +306,7 @@
   } | {
     decision: "deny";
   } | {
-    answers: { [key: string]: unknown };
+    answers: { [key: string]: { freeText?, selected } };
     kind: "user_answer";
   } | {
     description?: { detail?, payload?, title? };
@@ -812,7 +812,7 @@
   parentThreadId?: string | null;
   reasoningLevel?: string | null;
   sectionId?: string | null;
-  sessionOptions?: { [key: string]: unknown };
+  sessionOptions?: { [key: string]: string | boolean | null };
   threadId: string;
   title?: string | null;
   visibility?: "hidden" | "visible";

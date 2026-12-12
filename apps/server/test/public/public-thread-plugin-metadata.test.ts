@@ -12,7 +12,7 @@ import {
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 
 const PLUGIN_ID_MESSAGE =
-  "Invalid string: must match pattern /^[a-z0-9][a-z0-9-]*$/u";
+  "pluginId: Invalid string: must match pattern /^[a-z0-9][a-z0-9-]*$/u";
 const TOO_LARGE_MESSAGE = "pluginMetadata exceeds 256 KiB";
 
 function seedMetadataThread(harness: TestAppHarness) {
@@ -136,7 +136,7 @@ describe("public thread plugin metadata routes", () => {
         }),
       ).toEqual({
         status: 400,
-        body: { code: "invalid_request", message: TOO_LARGE_MESSAGE },
+        body: { code: "invalid_request", message: `set: ${TOO_LARGE_MESSAGE}` },
       });
       expect(readStoredMetadataJson(harness, thread.id, "linear")).toBe(
         undefined,

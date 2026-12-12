@@ -61,7 +61,9 @@ interface InvalidUserQuestionResolutionCase {
   expectedMessage: string;
   id: string;
   name: string;
-  resolution: PendingInteractionResolution;
+  resolution:
+    | PendingInteractionResolution
+    | { kind: "user_answer"; answers: Record<string, string> };
 }
 
 const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
@@ -145,7 +147,20 @@ const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
         },
       },
       expectedMessage:
-        "Answer for question 'question-1' selected an unavailable option",
+        "Answer for question 'question-1' selected an unavailable option 'qa'; selected takes option values, not labels. Values: 'staging', 'production'",
+    },
+    {
+      id: "answer-not-an-object",
+      name: "answer given as a bare string",
+      createPayload: () => createUserQuestionPayload(),
+      resolution: {
+        kind: "user_answer",
+        answers: {
+          "question-1": "staging",
+        },
+      },
+      expectedMessage:
+        "answers.question-1: expected an answer object { selected: string[]; freeText?: string }, where selected holds option values (not labels), received string",
     },
     {
       id: "more-selections-than-options",
@@ -183,7 +198,7 @@ const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
           },
         },
       },
-      expectedMessage: `User question selected choices cannot exceed ${USER_QUESTION_MAX_SELECTED}`,
+      expectedMessage: `answers.question-1.selected: User question selected choices cannot exceed ${USER_QUESTION_MAX_SELECTED}`,
     },
     {
       id: "free-text-disallowed",
@@ -229,7 +244,8 @@ const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
           },
         },
       },
-      expectedMessage: "User question free text cannot be blank",
+      expectedMessage:
+        "answers.question-1.freeText: User question free text cannot be blank",
     },
     {
       id: "oversized-free-text",
@@ -244,13 +260,73 @@ const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
           },
         },
       },
-      expectedMessage: `User question free text cannot exceed ${USER_QUESTION_MAX_FREE_TEXT_LENGTH} characters`,
+      expectedMessage: `answers.question-1.freeText: User question free text cannot exceed ${USER_QUESTION_MAX_FREE_TEXT_LENGTH} characters`,
     },
   ];
 
 describe("public thread interaction routes", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("shows an unanswered interaction on the thread until it is answered", async () => {
+    await withTestHarness(async (harness) => {
+      const { project, environment, thread } = seedThreadFixture(harness, {
+        session: { id: "host-public-thread-pending-ref" },
+      });
+      const otherThread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+      });
+      const readThread = async (threadId: string) =>
+        readJson(await harness.app.request(`/api/v1/threads/${threadId}`));
+
+      await expect(readThread(thread.id)).resolves.toMatchObject({
+        experimental_pendingInteraction: null,
+      });
+
+      const registered = registerPendingInteraction(
+        harness.deps,
+        harness.deps.pendingInteractions,
+        {
+          threadId: thread.id,
+          turnId: "turn-pending-ref",
+          providerId: "codex",
+          providerThreadId: "provider-thread-1",
+          providerRequestId: "request-pending-ref",
+          payload: createUserQuestionPayload(),
+        },
+      );
+      if (registered.outcome === "rejected") {
+        throw new Error(registered.reason);
+      }
+
+      await expect(readThread(thread.id)).resolves.toMatchObject({
+        experimental_pendingInteraction: {
+          id: registered.interaction.id,
+          kind: "user_question",
+        },
+      });
+      await expect(readThread(otherThread.id)).resolves.toMatchObject({
+        experimental_pendingInteraction: null,
+      });
+
+      const resolveResponse = await harness.app.request(
+        `/api/v1/threads/${thread.id}/interactions/${registered.interaction.id}/resolve`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "user_answer",
+            answers: { "question-1": { selected: ["staging"] } },
+          }),
+        },
+      );
+      expect(resolveResponse.status).toBe(200);
+      await expect(readThread(thread.id)).resolves.toMatchObject({
+        experimental_pendingInteraction: null,
+      });
+    });
   });
 
   it("lists, gets, and resolves thread-owned interactions", async () => {
@@ -986,6 +1062,19 @@ describe("public thread interaction routes", () => {
           id: expect.any(String),
           waitingOn: { kind: "interaction" },
           sendAt: null,
+        },
+        experimental_blockedBy: {
+          id: pending.interaction.id,
+          kind: "approval",
+        },
+      });
+      const blockedThreadResponse = await harness.app.request(
+        `/api/v1/threads/${thread.id}`,
+      );
+      await expect(readJson(blockedThreadResponse)).resolves.toMatchObject({
+        experimental_pendingInteraction: {
+          id: pending.interaction.id,
+          kind: "approval",
         },
       });
       expect(
