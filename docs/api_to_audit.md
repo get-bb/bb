@@ -144,6 +144,10 @@ Server-only tokens from /next/system: aiServices has list, select, test and tran
 
 Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
 
+## Connection lifecycle (SDK 0.6.306)
+
+Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
+
 ## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
 
 The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`

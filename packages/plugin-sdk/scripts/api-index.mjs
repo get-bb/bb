@@ -30,6 +30,7 @@ export const API_INDEX_FILES = [
     entries: [
       { subpath: "." },
       { subpath: "./next" },
+      { subpath: "./next/realtime" },
       { subpath: "./next/system" },
       { subpath: "./environment-provider" },
       { subpath: "./machine-provider" },

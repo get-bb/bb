@@ -1,11 +1,20 @@
+import {
+  definePlugin,
+  hosts,
+  legacy,
+  type Context,
+} from "@get-bb/plugin-sdk/next";
 import { createStorage } from "./storage.js";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+
 import { storageRpc, type Policy } from "./contract.js";
 import { createColdStorage } from "./cold-storage.js";
 import { createService } from "./service.js";
 import { registerCli } from "./cli.js";
 
-export default function plugin(bb: BbPluginApi) {
+const inject = { legacy, hosts } as const;
+export default definePlugin({ inject, apply: register });
+function register(ctx: Context<typeof inject>) {
+  const bb = ctx.legacy;
   const coldStorage = createColdStorage(bb);
   const service = createService(bb, coldStorage);
   bb.experimental_hooks.on(
@@ -37,9 +46,12 @@ export default function plugin(bb: BbPluginApi) {
   bb.background.service("development-storage-recovery", {
     async start(signal) {
       if (signal.aborted) return;
-      const unsubscribe = bb.sdk.subscribe({
-        event: "host:changed",
-        callback: (event) => {
+      const unsubscribe = ctx.hosts.onChange(
+        (event) => {
+          if (event.type === "reconnected") {
+            void storage.reconcileDevelopmentStorage();
+            return;
+          }
           if (event.changes.includes("host-connected"))
             void (event.id === undefined
               ? storage.reconcileDevelopmentStorage()
@@ -50,14 +62,8 @@ export default function plugin(bb: BbPluginApi) {
           )
             bb.realtime.publish("changed", null);
         },
-      });
-      const unsubscribeConnection = bb.sdk.subscribe({
-        event: "realtime:connection",
-        callback: (event) => {
-          if (event.state === "connected" && event.reconnected)
-            void storage.reconcileDevelopmentStorage();
-        },
-      });
+        { signal },
+      );
       try {
         await storage.reconcileDevelopmentStorage();
         await new Promise<void>((resolve) => {
@@ -67,7 +73,6 @@ export default function plugin(bb: BbPluginApi) {
         });
       } finally {
         unsubscribe();
-        unsubscribeConnection();
       }
     },
   });

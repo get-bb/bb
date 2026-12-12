@@ -70,6 +70,7 @@ export async function findPluginSdkInstallImports(
         if (
           sdkSpecifier === "@get-bb/plugin-sdk/next" ||
           sdkSpecifier === "@get-bb/plugin-sdk/next/app" ||
+          sdkSpecifier === "@get-bb/plugin-sdk/next/realtime" ||
           sdkSpecifier === "@get-bb/plugin-sdk/next/system"
         ) {
           item.nextHelpers = [
