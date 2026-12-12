@@ -4,10 +4,9 @@ import path from "node:path";
 import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
 import {
   experimental_filterResolvedNativeRoots,
-  experimental_resolveVendorPluginRoots,
   type ExperimentalNativeRootsResolveAnswer,
-  type ExperimentalVendorPlugin,
 } from "@get-bb/plugin-sdk/host";
+import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
 import { resolveCodexHome } from "./codex-home.js";
 
@@ -31,23 +30,48 @@ export interface ResolveCodexNativeRootsArgs {
   env: Readonly<Record<string, string | undefined>>;
 }
 
-const CODEX_PLUGIN_DIR_NAME = ".codex-plugin";
-const CODEX_PLUGIN_MANIFEST_FILE_NAME = "plugin.json";
+const PLUGIN_MANIFEST_FILE_NAME = "plugin.json";
+const PLUGIN_MANIFEST_DIRECTORIES = [".codex-plugin", ".claude-plugin"];
+const AGENT_PLUGINS_SCHEMA_URL =
+  "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
 const CODEX_CONFIG_FILE_NAME = "config.toml";
 
 const pluginPathListSchema = z.union([z.string(), z.array(z.string())]);
 
-const codexPluginManifestSchema = z
+const pluginManifestSchema = z
   .object({
+    $schema: z.string().optional(),
     name: z.string().min(1).optional(),
     skills: pluginPathListSchema.optional(),
   })
   .passthrough();
-type CodexPluginManifest = z.infer<typeof codexPluginManifestSchema>;
 
-interface PluginCacheCandidate {
-  modifiedAtMs: number;
+const codexConfigSchema = z
+  .object({
+    plugins: z
+      .record(
+        z.string(),
+        z.unknown().transform((value) => {
+          const parsed = z
+            .object({ enabled: z.boolean().optional() })
+            .passthrough()
+            .safeParse(value);
+          return parsed.success ? parsed.data : null;
+        }),
+      )
+      .optional(),
+  })
+  .passthrough();
+
+interface CodexPluginManifest {
+  name: string | undefined;
+  skills: readonly string[] | null;
+}
+
+interface CodexPluginInstall {
   rootPath: string;
+  modifiedAtMs: number;
+  manifest: CodexPluginManifest;
 }
 
 export async function resolveCodexNativeRoots(
@@ -72,112 +96,44 @@ export async function resolveCodexNativeRoots(
   };
 }
 
-function decodeTomlBasicString(value: string): string {
-  let decoded = "";
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index];
-    if (character !== "\\" || index === value.length - 1) {
-      decoded += character;
-      continue;
-    }
-    index += 1;
-    const escaped = value[index];
-    if (escaped === "n") {
-      decoded += "\n";
-      continue;
-    }
-    if (escaped === "r") {
-      decoded += "\r";
-      continue;
-    }
-    if (escaped === "t") {
-      decoded += "\t";
-      continue;
-    }
-    decoded += escaped;
-  }
-  return decoded;
-}
-
-export function readCodexEnabledPluginSettingsFromToml(
+export function readCodexEnabledPluginIds(
   content: string,
-): ReadonlyMap<string, boolean> {
-  const enabledPlugins = new Map<string, boolean>();
-  let currentPluginId: string | null = null;
-
-  for (const line of content.split(/\r?\n/u)) {
-    const sectionMatch = line.match(
-      /^\s*\[plugins\.(?:"((?:\\.|[^"\\])*)"|([^\]\s]+))\]\s*(?:#.*)?$/u,
-    );
-    if (sectionMatch) {
-      currentPluginId =
-        sectionMatch[1] !== undefined
-          ? decodeTomlBasicString(sectionMatch[1])
-          : (sectionMatch[2] ?? null);
-      continue;
-    }
-
-    if (/^\s*\[/u.test(line)) {
-      currentPluginId = null;
-      continue;
-    }
-
-    if (currentPluginId === null) {
-      continue;
-    }
-    const enabledMatch = line.match(
-      /^\s*enabled\s*=\s*(true|false)\s*(?:#.*)?$/u,
-    );
-    if (enabledMatch) {
-      enabledPlugins.set(currentPluginId, enabledMatch[1] === "true");
-    }
+): ReadonlySet<string> {
+  let value: unknown;
+  try {
+    value = parseToml(content);
+  } catch {
+    return new Set();
   }
-
-  return enabledPlugins;
+  const parsed = codexConfigSchema.safeParse(value);
+  if (!parsed.success) {
+    return new Set();
+  }
+  return new Set(
+    Object.entries(parsed.data.plugins ?? {})
+      .filter(([, table]) => table !== null && table.enabled !== false)
+      .map(([pluginId]) => pluginId),
+  );
 }
 
-async function readCodexEnabledPluginSettings(
+async function readCodexEnabledPlugins(
   codexHome: string,
-): Promise<ReadonlyMap<string, boolean>> {
+): Promise<ReadonlySet<string>> {
   try {
-    return readCodexEnabledPluginSettingsFromToml(
+    return readCodexEnabledPluginIds(
       await fs.readFile(path.join(codexHome, CODEX_CONFIG_FILE_NAME), "utf8"),
     );
   } catch {
-    return new Map<string, boolean>();
+    return new Set();
   }
 }
 
-async function directoryHasCodexPluginManifest(
-  directoryPath: string,
-): Promise<boolean> {
-  try {
-    const stat = await fs.lstat(
-      path.join(
-        directoryPath,
-        CODEX_PLUGIN_DIR_NAME,
-        CODEX_PLUGIN_MANIFEST_FILE_NAME,
-      ),
-    );
-    return stat.isFile();
-  } catch {
-    return false;
-  }
-}
-
-async function readCodexPluginManifest(
-  pluginRootPath: string,
-): Promise<CodexPluginManifest | null> {
+async function readPluginManifestFile(
+  filePath: string,
+): Promise<z.infer<typeof pluginManifestSchema> | null> {
   let content: string;
   try {
-    content = await fs.readFile(
-      path.join(
-        pluginRootPath,
-        CODEX_PLUGIN_DIR_NAME,
-        CODEX_PLUGIN_MANIFEST_FILE_NAME,
-      ),
-      "utf8",
-    );
+    content = await fs.readFile(filePath, "utf8");
   } catch {
     return null;
   }
@@ -187,51 +143,69 @@ async function readCodexPluginManifest(
   } catch {
     return null;
   }
-  const parsed = codexPluginManifestSchema.safeParse(parsedJson);
+  const parsed = pluginManifestSchema.safeParse(parsedJson);
   return parsed.success ? parsed.data : null;
 }
 
-async function statCodexPluginCacheCandidate(
+async function readCodexPluginManifest(
+  pluginRootPath: string,
+): Promise<CodexPluginManifest | null> {
+  const rootManifest = await readPluginManifestFile(
+    path.join(pluginRootPath, PLUGIN_MANIFEST_FILE_NAME),
+  );
+  if (rootManifest?.$schema === AGENT_PLUGINS_SCHEMA_URL) {
+    return { name: rootManifest.name, skills: null };
+  }
+  for (const directory of PLUGIN_MANIFEST_DIRECTORIES) {
+    const manifest = await readPluginManifestFile(
+      path.join(pluginRootPath, directory, PLUGIN_MANIFEST_FILE_NAME),
+    );
+    if (manifest !== null) {
+      return {
+        name: manifest.name,
+        skills:
+          manifest.skills === undefined
+            ? null
+            : typeof manifest.skills === "string"
+              ? [manifest.skills]
+              : manifest.skills,
+      };
+    }
+  }
+  return null;
+}
+
+async function readCodexPluginInstall(
   rootPath: string,
-): Promise<PluginCacheCandidate | null> {
-  if (!(await directoryHasCodexPluginManifest(rootPath))) {
+): Promise<CodexPluginInstall | null> {
+  const manifest = await readCodexPluginManifest(rootPath);
+  if (manifest === null) {
     return null;
   }
   try {
     const stat = await fs.stat(rootPath);
-    return { rootPath, modifiedAtMs: stat.mtimeMs };
+    return { rootPath, modifiedAtMs: stat.mtimeMs, manifest };
   } catch {
     return null;
   }
 }
 
-async function resolveLatestPluginCacheRoot(
+async function resolveLatestPluginInstall(
   pluginCacheRootPath: string,
-): Promise<string | null> {
-  let entries: Dirent[];
-  try {
-    entries = await fs.readdir(pluginCacheRootPath, { withFileTypes: true });
-  } catch {
-    return null;
-  }
-
-  const candidates: PluginCacheCandidate[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
-    const candidate = await statCodexPluginCacheCandidate(
+): Promise<CodexPluginInstall | null> {
+  let latest: CodexPluginInstall | null = null;
+  for (const entry of await readDirectoryEntries(pluginCacheRootPath)) {
+    const install = await readCodexPluginInstall(
       path.join(pluginCacheRootPath, entry.name),
     );
-    if (candidate) {
-      candidates.push(candidate);
+    if (
+      install !== null &&
+      (latest === null || install.modifiedAtMs > latest.modifiedAtMs)
+    ) {
+      latest = install;
     }
   }
-
-  return (
-    candidates.sort((left, right) => right.modifiedAtMs - left.modifiedAtMs)[0]
-      ?.rootPath ?? null
-  );
+  return latest;
 }
 
 async function readDirectoryEntries(directoryPath: string): Promise<Dirent[]> {
@@ -245,47 +219,86 @@ async function readDirectoryEntries(directoryPath: string): Promise<Dirent[]> {
   }
 }
 
-async function resolveEnabledCodexPlugins(
-  codexHome: string,
-): Promise<ExperimentalVendorPlugin[]> {
-  const enabledPlugins = await readCodexEnabledPluginSettings(codexHome);
-  const cacheRootPath = path.join(codexHome, "plugins", "cache");
-  const plugins: ExperimentalVendorPlugin[] = [];
+async function statOrNull(filePath: string) {
+  return fs.stat(filePath).catch(() => null);
+}
 
-  for (const marketplaceEntry of await readDirectoryEntries(cacheRootPath)) {
-    const marketplacePath = path.join(cacheRootPath, marketplaceEntry.name);
-    for (const pluginEntry of await readDirectoryEntries(marketplacePath)) {
-      const pluginId = `${pluginEntry.name}@${marketplaceEntry.name}`;
-      if (enabledPlugins.get(pluginId) === false) {
-        continue;
-      }
-      const rootPath = await resolveLatestPluginCacheRoot(
-        path.join(marketplacePath, pluginEntry.name),
-      );
-      if (rootPath === null) {
-        continue;
-      }
-      const manifest = await readCodexPluginManifest(rootPath);
-      if (!manifest) {
-        continue;
-      }
-      plugins.push({
-        rootPath,
-        name: manifest.name ?? pluginEntry.name,
-        origin: "user",
-        skills: manifest.skills,
-      });
+function manifestEntryPath(rootPath: string, entry: string): string | null {
+  if (!entry.startsWith("./")) {
+    return null;
+  }
+  const relative = entry.slice(2);
+  if (relative === "" || relative.split(/[\\/]/u).includes("..")) {
+    return null;
+  }
+  return path.resolve(rootPath, relative);
+}
+
+async function manifestEntryRoot(
+  entryPath: string,
+  namePrefix: string,
+): Promise<CodexResolvedSkillRoot | null> {
+  if (!(await statOrNull(entryPath))?.isDirectory()) {
+    return null;
+  }
+  const skillFile = await statOrNull(path.join(entryPath, "SKILL.md"));
+  return {
+    path: entryPath,
+    origin: "user",
+    namePrefix,
+    shape: skillFile?.isFile() ? "skill" : "skills",
+  };
+}
+
+async function pluginSkillRoots(
+  install: CodexPluginInstall,
+  namePrefix: string,
+): Promise<CodexResolvedSkillRoot[]> {
+  const entryPaths = (install.manifest.skills ?? []).flatMap((entry) => {
+    const entryPath = manifestEntryPath(install.rootPath, entry);
+    return entryPath === null ? [] : [entryPath];
+  });
+  if (entryPaths.length === 0) {
+    const skillsPath = path.join(install.rootPath, "skills");
+    return (await statOrNull(skillsPath))?.isDirectory()
+      ? [{ path: skillsPath, origin: "user", namePrefix, shape: "skills" }]
+      : [];
+  }
+  const roots: CodexResolvedSkillRoot[] = [];
+  for (const entryPath of entryPaths) {
+    const root = await manifestEntryRoot(entryPath, namePrefix);
+    if (root !== null && !roots.some((other) => other.path === root.path)) {
+      roots.push(root);
     }
   }
-  return plugins;
+  return roots;
 }
 
 async function resolveCodexPluginSkillRoots(
   codexHome: string,
 ): Promise<CodexResolvedSkillRoot[]> {
-  const roots = await experimental_resolveVendorPluginRoots({
-    plugins: await resolveEnabledCodexPlugins(codexHome),
-    layout: "claude",
-  });
-  return roots.skills;
+  const enabledPlugins = await readCodexEnabledPlugins(codexHome);
+  const cacheRootPath = path.join(codexHome, "plugins", "cache");
+  const roots: CodexResolvedSkillRoot[] = [];
+  for (const marketplaceEntry of await readDirectoryEntries(cacheRootPath)) {
+    const marketplacePath = path.join(cacheRootPath, marketplaceEntry.name);
+    for (const pluginEntry of await readDirectoryEntries(marketplacePath)) {
+      if (!enabledPlugins.has(`${pluginEntry.name}@${marketplaceEntry.name}`)) {
+        continue;
+      }
+      const install = await resolveLatestPluginInstall(
+        path.join(marketplacePath, pluginEntry.name),
+      );
+      if (install === null) {
+        continue;
+      }
+      const name = install.manifest.name ?? pluginEntry.name;
+      for (const root of await pluginSkillRoots(install, `${name}:`)) {
+        if (!roots.some((other) => other.path === root.path)) {
+          roots.push(root);
+        }
+      }
+    }
+  }
+  return roots;
 }
