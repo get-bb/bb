@@ -1,3 +1,12 @@
+import { defineAppPlugin, legacy, slots } from "@get-bb/plugin-sdk/next";
+import {
+  fileOpener,
+  type FileOpenerProps,
+  navigate,
+  navigation,
+  tab,
+} from "@get-bb/plugin-sdk/next/app";
+import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 import {
   useCallback,
   useEffect,
@@ -11,15 +20,12 @@ import {
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import {
   experimental_useAppPanel,
-  definePluginApp,
   experimental_FileLink as FileLink,
   experimental_copyToClipboard,
   experimental_useRpcMutation as useRpcMutation,
   experimental_useRpcQuery as useRpcQuery,
-  useBbNavigate,
   useComposer,
   useRpc,
-  type PluginFileOpenerProps,
   type PluginMessageDirectiveProps,
   type PluginNavPanelProps,
   type ExperimentalThreadActionTabProps,
@@ -466,7 +472,7 @@ function TiptapEditor(props: {
   disabled?: boolean;
   active?: boolean;
 }) {
-  const navigate = useBbNavigate();
+  const { navigate } = useEntry();
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   const {
@@ -1059,7 +1065,7 @@ function InlineDocument({
     (state.loaded ? documentHeading(state.draft) : null) ?? document.title;
   const rpc = useRpc<typeof docsRpcContract>();
   const composer = useComposer();
-  const navigate = useBbNavigate();
+  const { navigate } = useEntry();
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -1314,7 +1320,7 @@ function InlineDocument({
 }
 
 function DocsDirectiveCard({ attributes }: PluginMessageDirectiveProps) {
-  const navigate = useBbNavigate();
+  const { navigate } = useEntry();
   const panel = experimental_useAppPanel();
   const document = parseDocumentRef(attributes);
   if (!document) {
@@ -1406,7 +1412,7 @@ function HtmlPreview({
 
 function DocumentPicker() {
   const [subPath, setSubPath] = useState("");
-  const navigate = useBbNavigate();
+  const { navigate } = useEntry();
   const panel = experimental_useAppPanel();
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-4">
@@ -1442,7 +1448,7 @@ function DocumentPicker() {
 
 function DocumentPanel({ params }: ExperimentalThreadActionTabProps) {
   const document = parseDocumentRef(params);
-  const navigate = useBbNavigate();
+  const { navigate } = useEntry();
   if (!document) return <DocumentPicker />;
   if (!/\.html?$/i.test(document.path))
     return <InlineDocument document={document} panel />;
@@ -1636,8 +1642,8 @@ function NoteSwitcher({
   });
 }
 
-function DocsFileOpener({ path: filePath, source }: PluginFileOpenerProps) {
-  const navigate = useBbNavigate();
+function DocsFileOpener({ path: filePath, source }: FileOpenerProps) {
+  const { navigate } = useEntry();
   const liveFileTarget = useMemo<ExperimentalLiveFileTarget | null>(() => {
     switch (source.kind) {
       case "workspace":
@@ -1649,11 +1655,11 @@ function DocsFileOpener({ path: filePath, source }: PluginFileOpenerProps) {
               path: filePath,
             };
       case "host":
-        return source.experimental_hostId === undefined
+        return source.hostId === undefined
           ? null
           : {
               kind: source.kind,
-              hostId: source.experimental_hostId,
+              hostId: source.hostId,
               path: filePath,
             };
       case "thread-storage":
@@ -1668,13 +1674,13 @@ function DocsFileOpener({ path: filePath, source }: PluginFileOpenerProps) {
       threadId: source.threadId,
       environmentId: source.environmentId,
       projectId: source.projectId,
-      ...(source.experimental_hostId === undefined
+      ...(source.hostId === undefined
         ? {}
-        : { experimental_hostId: source.experimental_hostId }),
+        : { experimental_hostId: source.hostId }),
     }),
     [
       source.environmentId,
-      source.experimental_hostId,
+      source.hostId,
       source.kind,
       source.projectId,
       source.threadId,
@@ -1738,7 +1744,7 @@ function DocsFileOpener({ path: filePath, source }: PluginFileOpenerProps) {
             className="size-7 shrink-0"
             aria-label="Open file externally"
             onClick={() =>
-              navigate.experimental_openFileExternally({
+              navigate.openFileExternally({
                 target: liveFileTarget,
                 location: null,
               })
@@ -2290,7 +2296,7 @@ function NotesWorkspace({
   navigationOnly: boolean;
   onNavigate?(subPath: string, replace?: boolean): void;
 }) {
-  const navigate = useBbNavigate();
+  const { navigate } = useEntry();
   const createNoteMutation = useRpcMutation({
     contract: docsRpcContract,
     method: "createNote",
@@ -2691,37 +2697,43 @@ function NotesNavigationPanel(props: PluginNavPanelProps) {
   return <NotesWorkspace {...props} navigationOnly />;
 }
 
-export default definePluginApp((app) => {
-  app.slots.navPanel({
-    id: "docs",
-    title: "Docs",
-    icon: "FileText",
-    path: "docs",
-    component: NotesPanel,
-  });
-  app.slots.experimental_tab({
-    context: { kind: "nav-panel", panelId: "docs" },
-    availability: "fixed",
-    id: "navigation",
-    title: "Navigation",
-    icon: "FileText",
-    component: NotesNavigationPanel,
-    layout: "flush",
-  });
-  app.slots.experimental_tab({
-    context: { kind: "thread" },
-    availability: "action",
-    id: "document",
-    title: "Document",
-    icon: "FileText",
-    component: DocumentPanel,
-    layout: "flush",
-  });
-  app.slots.fileOpener({
-    id: "docs",
-    title: "Markdown",
-    extensions: ["md", "mdx", "markdown"],
-    component: DocsFileOpener,
-  });
-  app.slots.messageDirective({ id: "docs", component: DocsDirectiveCard });
+const entry = defineAppPlugin({
+  inject: { legacy, slots, navigate },
+  apply(ctx) {
+    const app = ctx.legacy;
+    ctx.slots.register(navigation, {
+      id: "docs",
+      title: "Docs",
+      icon: "FileText",
+      path: "docs",
+      component: NotesPanel,
+    });
+    ctx.slots.register(tab, {
+      context: { kind: "nav-panel", panelId: "docs" },
+      availability: "fixed",
+      id: "navigation",
+      title: "Navigation",
+      icon: "FileText",
+      component: NotesNavigationPanel,
+      layout: "flush",
+    });
+    ctx.slots.register(tab, {
+      context: { kind: "thread" },
+      availability: "action",
+      id: "document",
+      title: "Document",
+      icon: "FileText",
+      component: DocumentPanel,
+      layout: "flush",
+    });
+    ctx.slots.register(fileOpener, {
+      id: "docs",
+      title: "Markdown",
+      extensions: ["md", "mdx", "markdown"],
+      component: DocsFileOpener,
+    });
+    app.slots.messageDirective({ id: "docs", component: DocsDirectiveCard });
+  },
 });
+const useEntry = createContextHook<typeof entry>();
+export default entry;

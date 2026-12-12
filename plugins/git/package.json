@@ -6,7 +6,7 @@
   "description": "Git status, changed files and the Diff tab for each environment",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.294"
+    "bbPluginSdk": ">=0.6.298"
   },
   "bb": {
     "name": "Git",

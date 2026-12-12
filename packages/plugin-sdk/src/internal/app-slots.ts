@@ -1,7 +1,7 @@
 import type { PluginAppBuilder } from "../app-contract.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
-import type { ComponentType } from "react";
+import { createElement, useMemo, type ComponentType } from "react";
 import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
   requireSlotId,
@@ -105,6 +105,36 @@ export function collectAppSlots(
       },
     ) {
       const kind = "slots.register";
+      if (target === targets.fileOpener) {
+        const { filenames, component, ...fields } =
+          registration as targets.FileOpenerRegistration;
+        const Opener = requireComponent<ComponentType<targets.FileOpenerProps>>(
+          kind,
+          component,
+        );
+        core.fileOpener({
+          ...fields,
+          experimental_filenames: filenames,
+          component: function FileOpener({
+            source,
+            experimental_lineRange,
+            ...props
+          }) {
+            const plain = useMemo(() => {
+              const { experimental_hostId, ...rest } = source;
+              return experimental_hostId === undefined
+                ? rest
+                : { ...rest, hostId: experimental_hostId };
+            }, [source]);
+            return createElement(Opener, {
+              ...props,
+              source: plain,
+              lineRange: experimental_lineRange,
+            });
+          },
+        });
+        return;
+      }
       if (typeof target === "string" && Object.hasOwn(builtins, target)) {
         const key = target as keyof typeof builtins;
         if (!registration || typeof registration !== "object")

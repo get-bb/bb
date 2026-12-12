@@ -1,6 +1,17 @@
 import type { BbNavigate } from "@get-bb/plugin-sdk";
 
+type Preview = Parameters<BbNavigate["experimental_openFilePreview"]>[0];
+type PlainTarget<T> = T extends { kind: "workspace" }
+  ? Omit<T, "experimental_ref"> & { ref?: string }
+  : T;
+export type LiveFileTarget = PlainTarget<Preview["target"]>;
+export type FilePreviewOptions = Omit<Preview, "target"> & {
+  target: LiveFileTarget;
+};
 export interface Navigation {
+  openFilePreview(options: FilePreviewOptions): boolean;
+  openFileExternally(options: Omit<FilePreviewOptions, "opener">): boolean;
+  openTerminal: BbNavigate["experimental_openTerminal"];
   toThread: BbNavigate["toThread"];
   toProject: BbNavigate["toProject"];
   toPluginPanel(

@@ -9,7 +9,13 @@ export type {
   AgentSession,
   AgentConfiguration,
 } from "./agents.js";
-export type { Navigation, Composer, ComposeOptions } from "./surface.js";
+export type {
+  Navigation,
+  Composer,
+  ComposeOptions,
+  LiveFileTarget,
+  FilePreviewOptions,
+} from "./surface.js";
 import type { Providers } from "./providers.js";
 export type {
   Providers,

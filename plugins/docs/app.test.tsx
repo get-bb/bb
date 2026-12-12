@@ -11,6 +11,17 @@ import {
   type RenderSlotOptions,
 } from "@get-bb/plugin-sdk/testing/app";
 
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { navigate } from "@get-bb/plugin-sdk/next/app";
+let combinedSurface: object | undefined;
+await loadPluginApp(
+  defineAppPlugin({
+    inject: { navigate },
+    apply(ctx) {
+      combinedSurface = ctx;
+    },
+  }),
+);
 const app = await loadPluginApp(() => import("./app"));
 const docsRegistration = app.navPanels[0]!;
 const navigationView = app.tabs.find(
@@ -24,10 +35,6 @@ const navigationView = app.tabs.find(
     tab.availability === "fixed" &&
     tab.id === "navigation",
 )!;
-const navigationRegistration = {
-  ...docsRegistration,
-  component: navigationView.component,
-};
 const rangeGetBoundingClientRectDescriptor = Object.getOwnPropertyDescriptor(
   Range.prototype,
   "getBoundingClientRect",
@@ -300,9 +307,10 @@ describe("Docs nav panel", () => {
       </StrictMode>
     );
     const slot = renderSlot(
-      { ...navigationRegistration, component: StrictDocsSurfaces },
+      { ...docsRegistration, component: StrictDocsSurfaces },
       { subPath: "personal" },
       {
+        appContext: combinedSurface,
         rpc: {
           listNotes: () => {
             requests += 1;
@@ -320,7 +328,7 @@ describe("Docs nav panel", () => {
   it("shows an initial notebook error and lets the user retry", async () => {
     let requests = 0;
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal" },
       {
         rpc: {
@@ -341,7 +349,7 @@ describe("Docs nav panel", () => {
 
   it("keeps folder children together in the native navigation view", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal" },
       {
         rpc: {
@@ -383,7 +391,7 @@ describe("Docs nav panel", () => {
 
   it("passes note paths with spaces to host navigation without pre-encoding", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal" },
       {
         rpc: {
@@ -491,9 +499,10 @@ describe("Docs nav panel", () => {
       </>
     );
     const slot = renderSlot(
-      { ...navigationRegistration, component: Surfaces },
+      { ...docsRegistration, component: Surfaces },
       { subPath: "personal/personal.md" },
       {
+        appContext: combinedSurface,
         rpc: {
           listNotes: (rawInput: unknown) => {
             const input = rawInput as { vaultId?: string } | undefined;
@@ -788,7 +797,7 @@ describe("Docs nav panel", () => {
       deferred<ReturnType<typeof listNotesResultForVault>>();
     let workNotebookRequested = false;
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal/personal.md" },
       {
         rpc: {
@@ -1175,7 +1184,7 @@ describe("Docs nav panel", () => {
 
   it("creates a note inside the currently selected folder", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal/projects/existing.md" },
       {
         rpc: {
@@ -1223,7 +1232,7 @@ describe("Docs nav panel", () => {
 
   it("deletes a file directly from its context menu", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal/projects/old.md" },
       {
         rpc: {
@@ -1273,7 +1282,7 @@ describe("Docs nav panel", () => {
 
   it("reorders files by dragging within a folder", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal" },
       {
         rpc: {
@@ -1319,7 +1328,7 @@ describe("Docs nav panel", () => {
 
   it("moves a file when it is dropped onto a folder", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal/old.md" },
       {
         rpc: {
@@ -1378,7 +1387,7 @@ describe("Docs nav panel", () => {
 
   it("moves a nested file back to the top level", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal/projects/old.md" },
       {
         rpc: {
@@ -1852,7 +1861,7 @@ describe("Docs nav panel", () => {
   it("searches the latest note previews when search opens", async () => {
     let preview = "Old body";
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal" },
       {
         rpc: {
@@ -1877,7 +1886,7 @@ describe("Docs nav panel", () => {
 
   it("filters the vault tree by note title", async () => {
     const slot = renderSlot(
-      navigationRegistration,
+      navigationView,
       { subPath: "personal" },
       {
         rpc: {

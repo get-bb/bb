@@ -1,4 +1,5 @@
 import {
+  navigate,
   defineSlot,
   type AppSlots,
   threadContextItem,
@@ -62,7 +63,7 @@ const diffActions = defineSlot<{ environmentId: string }>(
 );
 
 export default defineAppPlugin({
-  inject: { legacy, slots, threads, environments },
+  inject: { navigation: navigate, legacy, slots, threads, environments },
   apply(ctx) {
     registerGit(ctx.legacy, ctx.slots, ctx.slots.declare(diffActions));
   },

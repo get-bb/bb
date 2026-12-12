@@ -103,7 +103,7 @@ describe("resolveGitFileTargetAtRef", () => {
       kind: "workspace",
       environmentId: "env-1",
       path: "src/Removed.vue",
-      experimental_ref: "HEAD",
+      ref: "HEAD",
     });
   });
 
