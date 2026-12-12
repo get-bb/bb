@@ -1,5 +1,8 @@
 # Cordis as the engine: second trial
 
+Follow-up: the [server loader experiment](cordis-loader.md) tests a
+multi-plugin handoff without writing to the isolation map.
+
 **Verdict:** use upstream Cordis for the next integration experiment. Do
 not expose a shared root to plugin code or replace the live bb graph yet.
 The first [comparison](runtime.md) hosted a bb entry on two registries.
