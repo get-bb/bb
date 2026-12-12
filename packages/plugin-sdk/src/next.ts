@@ -9,6 +9,7 @@ export type {
   AgentSession,
   AgentConfiguration,
 } from "./agents.js";
+export type { Navigation } from "./surface.js";
 import type { Providers } from "./providers.js";
 export type {
   Providers,

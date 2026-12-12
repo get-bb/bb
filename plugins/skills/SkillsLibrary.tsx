@@ -149,6 +149,7 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   const providerRoster = useProviderRoster();
   const queryClient = useQueryClient();
   const navigate = useBbNavigate();
+  const navigation = useSkillsContext().navigation;
   const routeSkillId = page.kind === "skill" ? page.id : undefined;
   const routeRegistrySkillId = page.kind === "registry" ? page.id : undefined;
   const [libraryQuery, setLibraryQuery] = useState("");
@@ -406,9 +407,9 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   );
   const openSkill = useCallback(
     (skill: SkillSummary) => {
-      navigate.toPluginPanel(PANEL_PATH, { subPath: `skill/${skill.id}` });
+      navigation.toPluginPanel(PANEL_PATH, { subPath: `skill/${skill.id}` });
     },
-    [navigate],
+    [navigation],
   );
   const editSkillViaThread = useCallback(
     (skill: SkillSummary) => {
@@ -428,7 +429,7 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
     (skill: RegistrySkill) => {
       const localSkill = findLocalRegistrySkill(skill);
       if (localSkill !== null) {
-        navigate.toPluginPanel(PANEL_PATH, {
+        navigation.toPluginPanel(PANEL_PATH, {
           subPath: `skill/${localSkill.id}`,
         });
         return;
@@ -438,17 +439,23 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
         skill,
       );
       if (!isRegistryBrowseRoute) setRegistryPage(0);
-      navigate.toPluginPanel(PANEL_PATH, { subPath: `registry/${skill.id}` });
+      navigation.toPluginPanel(PANEL_PATH, { subPath: `registry/${skill.id}` });
     },
-    [findLocalRegistrySkill, isRegistryBrowseRoute, navigate, queryClient, sdk],
+    [
+      findLocalRegistrySkill,
+      isRegistryBrowseRoute,
+      navigation,
+      queryClient,
+      sdk,
+    ],
   );
   const handleRegistryQueryChange = useCallback((nextQuery: string) => {
     setRegistrySearch(nextQuery);
     setRegistryPage(0);
   }, []);
   const closeSkillDetail = useCallback(() => {
-    navigate.toPluginPanel(PANEL_PATH, { subPath: MY_SKILLS });
-  }, [navigate]);
+    navigation.toPluginPanel(PANEL_PATH, { subPath: MY_SKILLS });
+  }, [navigation]);
   const handleCreateSkill = useCallback(
     (prompt?: string) => {
       navigate.toCompose({

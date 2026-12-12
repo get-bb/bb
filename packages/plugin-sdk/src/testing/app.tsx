@@ -222,6 +222,8 @@ import {
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "../thread-info-groups.js";
 import {
+  appActions,
+  scopeAppActions,
   createClientRegistry,
   collectPluginAppRegistrations,
   type CollectedPluginCommandRegistration,
@@ -2585,6 +2587,7 @@ export type PluginAppSource =
   | (() => Promise<PluginAppDefinition | PluginAppModule>);
 
 export interface LoadPluginAppOptions {
+  navigate?: BbNavigate;
   /** Injected host snapshots for app tests. */
   hosts?: import("../resources.js").AppHosts;
   providers?: import("../providers.js").AppProviders;
@@ -2671,6 +2674,10 @@ export async function loadPluginApp(
       },
     },
     {
+      ...appActions(remote?.signal ?? new AbortController().signal, () => {
+        if (!options.navigate) throw new Error("Missing test navigation");
+        return { navigate: options.navigate };
+      }),
       ...(options.environments
         ? { "@bb/environments": options.environments }
         : {}),
@@ -4037,7 +4044,10 @@ export function renderSlot<
     call: (_pluginId, method, input) => callRpc(method, input),
   };
   const env: SlotEnv = {
-    appContext: appContexts.get(registration) ?? options.appContext,
+    appContext: scopeAppActions(
+      appContexts.get(registration) ?? options.appContext,
+      () => ({ navigate }),
+    ),
     rpcQueryHost,
     rpcClient,
     rpcCalls,

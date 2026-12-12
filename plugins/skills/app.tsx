@@ -1,5 +1,5 @@
 import { defineAppPlugin, providers, slots } from "@get-bb/plugin-sdk/next";
-import { navigation } from "@get-bb/plugin-sdk/next/app";
+import { navigate, navigation } from "@get-bb/plugin-sdk/next/app";
 import { Button } from "@bb/shared-ui/button";
 import { PROJECT_LIST_ACTION_BUTTON_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -56,7 +56,7 @@ function SkillsSidebar({ subPath }: PluginNavPanelProps) {
 }
 
 export default defineAppPlugin({
-  inject: { providers, slots },
+  inject: { providers, slots, navigation: navigate },
   apply(ctx) {
     ctx.slots.register(navigation, {
       id: "library",
