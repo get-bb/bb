@@ -53,6 +53,35 @@ const enableResponse = (
     { status: status === "error" ? 422 : 200 },
   );
 
+describe("bb plugin graph", () => {
+  setupCommandOutputTestEnvironment();
+  it("shows waiting services without leaking other installed plugin fields or legacy entries", async () => {
+    const { plugin } = (await enableResponse("degraded", null).json()) as {
+      plugin: Record<string, unknown>;
+    };
+    const context = {
+      state: "waiting",
+      requires: ["provider:todos"],
+      missing: ["provider:todos"],
+      provides: [],
+    };
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        plugins: [
+          { ...plugin, context },
+          { ...plugin, id: "legacy" },
+        ],
+      }),
+    );
+    await runCommand(["plugin", "graph", "--json"], (program) =>
+      registerPluginCommands(program, () => "http://server"),
+    );
+    expect(
+      JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
+    ).toEqual({ nodes: [{ id: "boom", ...context }] });
+  });
+});
+
 describe("bb plugin enable", () => {
   setupCommandOutputTestEnvironment();
 

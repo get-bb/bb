@@ -1,5 +1,43 @@
 # Exact API lookup and distribution
 
+## Migrating one entry to Next
+
+1. Start with a working build. If the plugin vendors declarations, run
+   `bb plugin migrate` and review the diff. This changes packaging, not
+   entry style. For a new project, `bb plugin new hello --next` opts both
+   the server and app into Context; omitting the flag keeps legacy defaults.
+2. Pick one entry. Use `definePlugin` on the server, `defineHostPlugin` for
+   a worker or `defineAppPlugin` in the app. See backend-context.md and
+   frontend-registration.md. Keep the other entries unchanged. Keep RPC
+   method names and stored data compatible. Test server definitions with
+   `testFactory(entry)` and the usual fake host; use `loadPluginApp` for UI.
+3. Run `bb plugin doctor --json` from the plugin root. It reads declared
+   entries and follows relative source imports without loading the plugin.
+   Value imports of `@get-bb/plugin-sdk/next` require the SDK in
+   `dependencies`, not just `devDependencies`. Local builds can use installed `workspace:*` or
+   `file:` packages; neither is a release pin. Type-only imports need no runtime package.
+4. Run `bb plugin types`, inspect the package.json diff, reinstall and
+   commit the lockfile. This updates the pin and raises a missing or low
+   `engines.bbPluginSdk` floor to the detected minimum, never lowers it.
+   The baseline is 0.6.263, `defineRemote` needs 0.6.264,
+   `defineHostPlugin` 0.6.265 and `defineAppPlugin` 0.6.266. This is a
+   lower bound. Review namespace imports, path aliases, computed imports,
+   indirect calls and unscanned dependencies yourself. For example,
+   `ctx.remote.host` requires 0.6.265 even without a host entry.
+5. Run `bb plugin types --check`, typecheck and test, then run
+   `bb plugin build`. Build and `bb plugin publish --check` reject low
+   floors or misplaced pins for detected Next imports. Test a clean copy
+   outside the workspace with the same SDK version before releasing.
+   The CLI checks declarations, not whether that version is on npm.
+6. Install or reload. `bb plugin graph --json` shows live server entries,
+   not a prediction from source. In the SDK use
+   `(await bb.sdk.plugins.list()).plugins` and read each optional
+   `context` (SDK 0.6.267). A waiting entry has no published services:
+   check `missing` against providers' `provides`, then enable or reload
+   the provider. Only required injections appear in `requires`; optional
+   lookups, remote RPC and app slots do not. Older servers, disabled and
+   legacy entries omit the snapshot. Use `bb plugin list` for errors.
+
 ## Looking up the exact API
 
 This skill is a guide, not the contract. For an exact signature or a symbol it
@@ -14,12 +52,10 @@ does not cover:
    imports an SDK subpath that the build bundles from the plugin's own
    install (see the host-entry dependency rule in backend-foundation.md);
    then it goes in `dependencies`, because Git installs omit dev
-   dependencies. For an older plugin that still vendors `types/*.d.ts` it
-   rewrites those declarations instead. `--check` compares declared files
-   and package pins without writing, and fails when the SDK is in the wrong
-   field. Build
-   and dev refresh vendored declarations and warn about stale package pins;
-   they do not repin installed packages or lockfiles.
+   dependencies. For an older plugin that still vendors `types/*.d.ts`,
+   run `bb plugin migrate` first. `types --check` reports pending changes
+   without writing. Build and dev warn about stale package pins; they do
+   not repin installed packages or lockfiles.
 2. **Read the bundled declarations** — the authoritative surface, with doc
    comments:
    - a plugin that depends on the npm package (every current scaffold) has

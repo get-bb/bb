@@ -615,6 +615,7 @@ describe("setPluginSdkPin", () => {
       pin: { from: "0.2.0", to: SDK_VERSION },
       sdkField: "devDependencies",
       sdkRelocation: "none",
+      enginesFloor: null,
       shimmedTypePins: [],
     });
     const manifest = await readJson(join(rootDir, "package.json"));
@@ -659,6 +660,7 @@ describe("setPluginSdkPin", () => {
       pin: null,
       sdkField: "devDependencies",
       sdkRelocation: "moved",
+      enginesFloor: null,
       shimmedTypePins: [],
     });
     const manifest = await readJson(join(rootDir, "package.json"));
@@ -703,6 +705,7 @@ describe("setPluginSdkPin", () => {
       pin: null,
       sdkField: "dependencies",
       sdkRelocation: "deduplicated",
+      enginesFloor: null,
       shimmedTypePins: [],
     });
     const manifest = await readJson(join(rootDir, "package.json"));

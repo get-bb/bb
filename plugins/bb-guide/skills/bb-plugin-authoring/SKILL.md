@@ -22,6 +22,7 @@ To find where a plugin can extend the app, open the Plugin Guide in bb or
 at https://getbb.app/plugin-guide.
 
 Use bb plugin new <name> for a new plugin. The scaffold includes frontend files.
+Use bb plugin new <name> --next to opt in to server and app Context.
 Remove `bb.app` and those files when the plugin is headless.
 
 New public Plugin SDK surfaces use the experimental\_ prefix except on
@@ -35,7 +36,8 @@ the API inventory in the same change.
 
 - Read references/quickstart.md for the first plugin, manifest fields,
   branding, plugin ids, builds, installs, and dependencies.
-- Read references/distribution.md for exact API lookup, updates, Git or npm
+- Read references/distribution.md for per-entry Next migration, doctor, graph,
+  exact API lookup, updates, Git or npm
   release, multi-plugin repositories, getting listed on the public
   marketplace, custom marketplaces, and store text.
 

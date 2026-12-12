@@ -70,6 +70,18 @@ Frontend Context preview. Audit prop contract distribution and version skew,
 exclusion and single-winner policy, recursive composition, and behavior of
 nested CSS roots before stabilization.
 
+## Context diagnostics and distribution
+
+`PluginBbSdk.plugins.list()` can return a `context` snapshot per installed
+server entry: state, published keys, required keys and missing keys. No
+values, service methods, arguments or optional lookups. Older servers and
+legacy entries omit it. This is diagnostic metadata, not a liveness guarantee.
+
+Docs: distribution.md → Migrating one entry to Next; Plugin Guide → Server
+Context preview. Audit visibility and lifetime of service names, indirect
+imports, minimum SDK detection and release checks for independently shipped
+packages. Keep the legacy scaffold the default until stabilization.
+
 ## Navigation panel query (`experimental_search`)
 
 `BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`

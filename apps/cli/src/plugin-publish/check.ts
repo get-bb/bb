@@ -1,6 +1,7 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
+import { inspectNextContract } from "../plugin-doctor.js";
 import {
   CORE_PLUGIN_DIRECTORIES,
   derivePluginId,
@@ -41,6 +42,7 @@ export type PublishCheckCode =
   | "no-release-tag"
   | "no-manifest"
   | "invalid-manifest"
+  | "next-sdk"
   | "missing-category"
   | "unknown-category"
   | "invalid-screenshot"
@@ -399,6 +401,14 @@ export async function runPublishCheck(
         `package.json ${path.length === 0 ? "" : `${path}: `}${issue.message}`,
       );
     }
+  }
+  if (packageResult.success) {
+    const { problems } = await inspectNextContract(
+      directory,
+      packageResult.data,
+      "distribution",
+    );
+    for (const problem of problems) findings.error("next-sdk", problem);
   }
   const packageName =
     typeof manifest.name === "string" ? manifest.name.trim() : "";
