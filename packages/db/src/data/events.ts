@@ -3499,6 +3499,21 @@ export function listStoredRootConversationOutlineEventRows(
   return selectStoredConversationOutlineEventRows(db, args, true);
 }
 
+const prepareParentedEventLookup = (db: DbQueryConnection) =>
+  db
+    .select({ found: sql<number>`1` })
+    .from(
+      sql`${events} INDEXED BY events_parent_tool_call_thread_parent_sequence_idx`,
+    )
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        isNotNull(events.parentToolCallId),
+      ),
+    )
+    .limit(1)
+    .prepare();
+
 export function getStoredConversationOutlineProjectionState(
   db: DbConnection,
   args: ListStoredConversationOutlineEventRowsArgs & {
@@ -3526,6 +3541,31 @@ export function getStoredConversationOutlineProjectionState(
     )
     .limit(1)
     .get();
+  const compactionDelta = db
+    .select({ sequence: events.sequence })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, args.threadId),
+        gte(events.sequence, args.sequenceStart),
+        eq(events.type, "item/agentMessage/delta"),
+      ),
+    )
+    .offset(args.summaryCompactionDeltaThreshold - 1)
+    .limit(1)
+    .get();
+  const summaryCompactionEnabled = compactionDelta !== undefined;
+  if (crossTurnState !== undefined) {
+    return { includeNestedEvents: true, summaryCompactionEnabled };
+  }
+
+  const parented = prepareCachedQuery(db, prepareParentedEventLookup).get({
+    threadId: args.threadId,
+  });
+  if (parented === undefined) {
+    return { includeNestedEvents: false, summaryCompactionEnabled };
+  }
+
   const acceptedNestedRoot = db
     .select({ found: sql<number>`1` })
     .from(sql`${events} INDEXED BY events_thread_type_sequence_idx`)
@@ -3562,23 +3602,9 @@ export function getStoredConversationOutlineProjectionState(
     )
     .limit(1)
     .get();
-  const compactionDelta = db
-    .select({ sequence: events.sequence })
-    .from(events)
-    .where(
-      and(
-        eq(events.threadId, args.threadId),
-        gte(events.sequence, args.sequenceStart),
-        eq(events.type, "item/agentMessage/delta"),
-      ),
-    )
-    .offset(args.summaryCompactionDeltaThreshold - 1)
-    .limit(1)
-    .get();
   return {
-    includeNestedEvents:
-      crossTurnState !== undefined || acceptedNestedRoot !== undefined,
-    summaryCompactionEnabled: compactionDelta !== undefined,
+    includeNestedEvents: acceptedNestedRoot !== undefined,
+    summaryCompactionEnabled,
   };
 }
 

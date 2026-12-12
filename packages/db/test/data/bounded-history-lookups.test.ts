@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { threadScope, turnScope, type ThreadEventType } from "@bb/domain";
+import type { CreateConnectionOptions } from "../../src/connection.js";
 import { noopNotifier } from "../../src/notifier.js";
 import {
   getLastStoredTurnRequestEvent,
@@ -26,8 +27,8 @@ import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 import { getOwnerUserId } from "../../src/data/users.js";
-function setup() {
-  const db = createMigratedConnection();
+function setup(options?: CreateConnectionOptions) {
+  const db = createMigratedConnection(options);
   const host = upsertHost(db, noopNotifier, { name: "test-host" });
   const { project } = createProject(db, noopNotifier, {
     name: "test-project",
@@ -231,6 +232,66 @@ describe("history lookups bounded by existing indexes", () => {
 
     expect(sequences("newest")).toEqual([5, 4]);
     expect(sequences("oldest")).toEqual([1, 4]);
+  });
+
+  it("checks individual turns only when the outline may need a nested root", () => {
+    let checkedTurns = false;
+    const { db, thread } = setup({
+      queryPlanObserver: () => ({
+        observeFirstExecution(sql) {
+          if (sql.includes("nested_start")) checkedTurns = true;
+        },
+      }),
+    });
+    const classify = (classificationSequenceStart: number) => {
+      checkedTurns = false;
+      const state = getStoredConversationOutlineProjectionState(db, {
+        classificationSequenceStart,
+        sequenceStart: 0,
+        summaryCompactionDeltaThreshold: 1,
+        threadId: thread.id,
+      });
+      return { ...state, checkedTurns };
+    };
+    insertEvents(db, noopNotifier, [
+      event(thread.id, 1, "turn/started", { turnId: "root" }),
+      event(thread.id, 2, "item/agentMessage/delta", { turnId: "root" }),
+    ]);
+    expect(classify(0)).toEqual({
+      checkedTurns: false,
+      includeNestedEvents: false,
+      summaryCompactionEnabled: true,
+    });
+
+    insertEvents(db, noopNotifier, [
+      event(thread.id, 3, "item/started", {
+        itemId: "delegate",
+        itemKind: "delegation",
+        turnId: "root",
+      }),
+      event(thread.id, 4, "client/turn/requested", {
+        data: request("creq_23456789aa"),
+      }),
+      event(thread.id, 5, "turn/started", {
+        parentToolCallId: "delegate",
+        turnId: "child",
+      }),
+      event(thread.id, 6, "turn/input/accepted", {
+        data: { clientRequestId: "creq_23456789aa" },
+        turnId: "child",
+      }),
+    ]);
+    expect(classify(0)).toEqual({
+      checkedTurns: false,
+      includeNestedEvents: true,
+      summaryCompactionEnabled: true,
+    });
+    expect(classify(6)).toEqual({
+      checkedTurns: true,
+      includeNestedEvents: true,
+      summaryCompactionEnabled: true,
+    });
+    db.$client.close();
   });
 
   it("includes nested events only for a nested turn whose root request started a turn", () => {
