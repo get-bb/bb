@@ -167,6 +167,8 @@ function inspectEntry(path, runtime) {
           "preferences",
           "systemSettings",
           "platform",
+          "aiServices",
+          "machineEnvironment",
           "agents",
           "environments",
           "logger",
@@ -196,7 +198,7 @@ function inspectEntry(path, runtime) {
 for (const dir of readdirSync(join(root, "plugins"), {
   withFileTypes: true,
 }).sort((a, b) => a.name.localeCompare(b.name))) {
-  if (!dir.isDirectory()) continue;
+  if (!dir.isDirectory() || dir.name.startsWith(".bundled-stage-")) continue;
   const manifest = join("plugins", dir.name, "package.json");
   let pkg;
   try {

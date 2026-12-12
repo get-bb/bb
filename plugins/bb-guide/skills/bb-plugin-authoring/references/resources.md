@@ -126,3 +126,9 @@ Only make changes the user requested. Read the latest generalSettings via system
 Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.
 
 An update may interrupt running threads. Pass the user's explicit confirmation to apply({ confirmInterruptingThreads }); never infer it from a status read. Pass explicit hostIds to installSkills. Calling mobile.downloads() is synchronous. Commands are not rolled back on disposal.
+
+## AI services and machine configuration (SDK 0.6.304)
+
+Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
+
+AI selection affects bb-wide task routing. Test only supports text tasks. Do not log environment inputs; a null replacement value preserves an existing variable. Replacement is a complete set, not a patch. These APIs are independent of plugin settings.

@@ -1,5 +1,10 @@
 import { scopedRequest, type ResolveSdk } from "./resources.js";
-import type { Platform, SystemSettings } from "../next-system.js";
+import type {
+  AiServices,
+  MachineEnvironment,
+  Platform,
+  SystemSettings,
+} from "../next-system.js";
 function scopedSystem(resolve: ResolveSdk, signal: AbortSignal) {
   return () => {
     signal.throwIfAborted();
@@ -81,6 +86,48 @@ export function platformService(
     },
     async quitStatus() {
       return api().quitStatus();
+    },
+  };
+}
+
+export function aiServiceClient(
+  resolve: ResolveSdk,
+  signal: AbortSignal,
+): AiServices {
+  const api = scopedSystem(resolve, signal),
+    read = scopedRequest(signal);
+  return {
+    async list(options) {
+      return api().aiServices(read(options));
+    },
+    async select(input) {
+      return api().setAiServiceSelection(input);
+    },
+    async test(input) {
+      return api().testAiService(input);
+    },
+    async transcribe(input) {
+      return api().transcribeVoice(read(input));
+    },
+  };
+}
+export function machineEnvironmentService(
+  resolve: ResolveSdk,
+  signal: AbortSignal,
+): MachineEnvironment {
+  const api = scopedSystem(resolve, signal);
+  return {
+    async list() {
+      return api().machineEnvironment();
+    },
+    async set(input) {
+      return api().setMachineEnvironmentVariable(input);
+    },
+    async remove(input) {
+      return api().deleteMachineEnvironmentVariable(input);
+    },
+    async replace(input) {
+      return api().replaceMachineEnvironment(input);
     },
   };
 }

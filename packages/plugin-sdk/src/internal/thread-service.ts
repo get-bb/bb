@@ -1,8 +1,13 @@
+import {
+  systemSettingsService,
+  platformService,
+  aiServiceClient,
+  machineEnvironmentService,
+} from "./next-system.js";
 import type { Sidebar, Dialogs } from "../sidebar.js";
 import { scopedRequest } from "./resources.js";
 import { mentionService, interactionService } from "./interactions.js";
 import { preferenceService, systemService } from "./system.js";
-import { platformService, systemSettingsService } from "./next-system.js";
 import { terminalService } from "./terminals.js";
 import { fileService } from "./files.js";
 import { workspaceService } from "./workspace.js";
@@ -483,6 +488,8 @@ export function createProducts(
         [preferences]: preferenceService(sdk, signal),
         "@bb/systemSettings": systemSettingsService(sdk, signal),
         "@bb/platform": platformService(sdk, signal),
+        "@bb/aiServices": aiServiceClient(sdk, signal),
+        "@bb/machineEnvironment": machineEnvironmentService(sdk, signal),
         [system]: systemService(sdk, signal),
         [terminals]: terminalService(sdk, signal),
         [files]: fileService(sdk, signal),

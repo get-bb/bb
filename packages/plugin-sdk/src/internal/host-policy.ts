@@ -4467,6 +4467,8 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  "@bb/machineEnvironment",
+  "@bb/aiServices",
   "@bb/platform",
   "@bb/systemSettings",
   preferences,

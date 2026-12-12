@@ -1009,46 +1009,6 @@
     "entries": ["method bb.sdk.subscribe"]
   },
   {
-    "area": "bb.sdk.system",
-    "disposition": "expose",
-    "availability": "planned",
-    "entries": [
-      "method bb.sdk.system.acknowledgeAppUpdate",
-      "method bb.sdk.system.aiServices",
-      "method bb.sdk.system.appUpdate",
-      "method bb.sdk.system.applyAppUpdate",
-      "method bb.sdk.system.attention",
-      "method bb.sdk.system.cliSkillsStatus",
-      "method bb.sdk.system.config",
-      "method bb.sdk.system.deleteMachineEnvironmentVariable",
-      "method bb.sdk.system.experimental_cancelScheduledAppUpdate",
-      "method bb.sdk.system.experimental_cliCommand",
-      "method bb.sdk.system.experimental_installCliCommand",
-      "method bb.sdk.system.experimental_recordTelemetryEvent",
-      "method bb.sdk.system.experimental_removeCliCommand",
-      "method bb.sdk.system.experimental_scheduleAppUpdate",
-      "method bb.sdk.system.experimental_setAppUpdateAuto",
-      "method bb.sdk.system.installCliSkills",
-      "method bb.sdk.system.machineEnvironment",
-      "method bb.sdk.system.mobileAppDownloads",
-      "method bb.sdk.system.mobileAppReleases",
-      "method bb.sdk.system.quitStatus",
-      "method bb.sdk.system.reloadConfig",
-      "method bb.sdk.system.replaceMachineEnvironment",
-      "method bb.sdk.system.setAiServiceSelection",
-      "method bb.sdk.system.setMachineEnvironmentVariable",
-      "method bb.sdk.system.testAiService",
-      "method bb.sdk.system.transcribeVoice",
-      "method bb.sdk.system.uiPreferences.list",
-      "method bb.sdk.system.uiPreferences.reset",
-      "method bb.sdk.system.uiPreferences.set",
-      "method bb.sdk.system.updateExperiments",
-      "method bb.sdk.system.updateGeneralSettings",
-      "method bb.sdk.system.updateKeyboardSettings",
-      "method bb.sdk.system.version"
-    ]
-  },
-  {
     "area": "bb.sdk.theme",
     "disposition": "review",
     "availability": "unmapped",
@@ -4463,5 +4423,155 @@
         "appCtx.navigate.openTerminal"
       ]
     ]
+  },
+  {
+    "area": "System reads",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-system.test.ts"],
+    "note": "Configuration, version and attention use the caller SDK. The app config projection observes the existing cache.",
+    "entries": [
+      ["method bb.sdk.system.config", "ctx.system.config"],
+      ["method bb.sdk.system.version", "ctx.system.version"],
+      ["method bb.sdk.system.attention", "ctx.system.attention"]
+    ]
+  },
+  {
+    "area": "Shared UI preferences",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-preferences.test.ts"],
+    "note": "Explicit revision on writes; reset is unconditional. App snapshots contain saved values.",
+    "entries": [
+      ["method bb.sdk.system.uiPreferences.list", "ctx.preferences.list"],
+      ["method bb.sdk.system.uiPreferences.set", "ctx.preferences.set"],
+      ["method bb.sdk.system.uiPreferences.reset", "ctx.preferences.reset"]
+    ]
+  },
+  {
+    "area": "System settings",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-system-settings.test.ts"],
+    "note": "Require server administration injection separate from plugin-owned settings.",
+    "entries": [
+      [
+        "method bb.sdk.system.updateGeneralSettings",
+        "ctx.systemSettings.updateGeneral"
+      ],
+      [
+        "method bb.sdk.system.updateKeyboardSettings",
+        "ctx.systemSettings.replaceKeyboard"
+      ],
+      [
+        "method bb.sdk.system.updateExperiments",
+        "ctx.systemSettings.updateExperiments"
+      ],
+      ["method bb.sdk.system.reloadConfig", "ctx.systemSettings.reload"]
+    ]
+  },
+  {
+    "area": "Platform administration",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-platform.test.ts"],
+    "note": "Preserve update confirmation, installation targets and the synchronous download catalog.",
+    "entries": [
+      ["method bb.sdk.system.appUpdate", "ctx.platform.updates.status"],
+      ["method bb.sdk.system.applyAppUpdate", "ctx.platform.updates.apply"],
+      [
+        "method bb.sdk.system.acknowledgeAppUpdate",
+        "ctx.platform.updates.acknowledge"
+      ],
+      [
+        "method bb.sdk.system.experimental_scheduleAppUpdate",
+        "ctx.platform.updates.schedule"
+      ],
+      [
+        "method bb.sdk.system.experimental_cancelScheduledAppUpdate",
+        "ctx.platform.updates.cancel"
+      ],
+      [
+        "method bb.sdk.system.experimental_setAppUpdateAuto",
+        "ctx.platform.updates.setAuto"
+      ],
+      [
+        "method bb.sdk.system.experimental_cliCommand",
+        "ctx.platform.cli.status"
+      ],
+      [
+        "method bb.sdk.system.experimental_installCliCommand",
+        "ctx.platform.cli.install"
+      ],
+      [
+        "method bb.sdk.system.experimental_removeCliCommand",
+        "ctx.platform.cli.remove"
+      ],
+      ["method bb.sdk.system.cliSkillsStatus", "ctx.platform.cli.skillsStatus"],
+      [
+        "method bb.sdk.system.installCliSkills",
+        "ctx.platform.cli.installSkills"
+      ],
+      [
+        "method bb.sdk.system.mobileAppDownloads",
+        "ctx.platform.mobile.downloads"
+      ],
+      [
+        "method bb.sdk.system.mobileAppReleases",
+        "ctx.platform.mobile.releases"
+      ],
+      ["method bb.sdk.system.quitStatus", "ctx.platform.quitStatus"]
+    ]
+  },
+  {
+    "area": "AI service selection",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-ai-services.test.ts"],
+    "note": "Task selection and tests use existing BB services, separate from provider authoring.",
+    "entries": [
+      ["method bb.sdk.system.aiServices", "ctx.aiServices.list"],
+      ["method bb.sdk.system.setAiServiceSelection", "ctx.aiServices.select"],
+      ["method bb.sdk.system.testAiService", "ctx.aiServices.test"],
+      ["method bb.sdk.system.transcribeVoice", "ctx.aiServices.transcribe"]
+    ]
+  },
+  {
+    "area": "Machine environment administration",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-machine-environment.test.ts"],
+    "note": "Existing machine environment contracts, including redacted reads and nullable retained values.",
+    "entries": [
+      [
+        "method bb.sdk.system.machineEnvironment",
+        "ctx.machineEnvironment.list"
+      ],
+      [
+        "method bb.sdk.system.setMachineEnvironmentVariable",
+        "ctx.machineEnvironment.set"
+      ],
+      [
+        "method bb.sdk.system.deleteMachineEnvironmentVariable",
+        "ctx.machineEnvironment.remove"
+      ],
+      [
+        "method bb.sdk.system.replaceMachineEnvironment",
+        "ctx.machineEnvironment.replace"
+      ]
+    ]
+  },
+  {
+    "area": "Core product telemetry",
+    "disposition": "omit",
+    "availability": "not-applicable",
+    "note": "Core analytics event attribution belongs to bb, not a plugin-facing event publisher. The existing SDK transport remains unchanged.",
+    "entries": ["method bb.sdk.system.experimental_recordTelemetryEvent"]
   }
 ]

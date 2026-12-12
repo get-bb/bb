@@ -277,3 +277,39 @@ primitive to migrate. This milestone does not add a parallel shell API.
 App terminal observers consume metadata updates from the core cache and
 use a foreground refresh while subscribed for changes outside this app.
 They do not attach a terminal socket, collect output or send input.
+
+## System configuration and administration
+
+SDK 0.6.304 accounts for all 36 `bb.sdk.system` methods. Of those,
+35 use the shared caller SDK, including the three provider reads already
+mapped above. The remaining telemetry method records bb product events;
+it is intentionally absent from Next rather than a general plugin event API.
+Stable clients are unchanged.
+
+| Import         | Server token         | Operations                                                              |
+| -------------- | -------------------- | ----------------------------------------------------------------------- |
+| `/next`        | `system`             | Config, version and attention (3)                                       |
+| `/next`        | `preferences`        | Saved UI list, revision-guarded set and unconditional reset (3)         |
+| `/next/system` | `systemSettings`     | General settings, keyboard replacement, experiment patch and reload (4) |
+| `/next/system` | `platform`           | Updates (6), CLI and skills (5), mobile metadata (2), quit status (1)   |
+| `/next/system` | `aiServices`         | List, select, test and transcribe (4)                                   |
+| `/next/system` | `machineEnvironment` | Redacted list, set, remove and full replacement (4)                     |
+
+App entries can observe config, the host directory and saved UI preferences
+through shared query caches. They do not receive these administration
+commands. Injection declares dependencies, not a security sandbox. Server
+validation remains authoritative; unloading stops future commands, not
+side effects already dispatched.
+
+Automations, Provider Usage and Docs read config to resolve placement or
+host order. Skills observes config and hosts; Thread List reads saved UI
+preferences during migration. The static scanner may not count calls
+through helper parameters. These are scoped migrations, not claims that
+their whole entries are legacy-free. Administrative commands have contract
+tests, not production plugin adoption.
+
+Across the SDK, 244 of 391 runtime paths are available, 4 partial, 1 planned
+(`bb.sdk.subscribe`), 139 unmapped and 3 not applicable. The available
+and partial paths include 200 shared implementations and 48 adapters.
+Excluding temporary build directories, 15 of 54 server, 10 of 49 app and
+1 of 15 host entries use Context.

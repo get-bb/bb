@@ -23,6 +23,8 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (next.includes("machineEnvironment")) return "0.6.304";
+  if (next.includes("aiServices")) return "0.6.304";
   if (next.includes("platform")) return "0.6.303";
   if (
     imports.some(({ specifier }) =>
