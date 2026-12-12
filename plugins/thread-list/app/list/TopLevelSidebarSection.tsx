@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useRef,
   type CSSProperties,
   type KeyboardEventHandler,
   type MouseEvent,
@@ -7,11 +8,16 @@ import {
   type PointerEventHandler,
   type ReactNode,
 } from "react";
+import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import { LIST_HOVER_TRANSITION } from "@/components/ui/motion";
 import { CHROME_SECTION_LABEL_CLASS } from "@/components/ui/chrome-style-tokens";
-import { SidebarStickyGroup, SidebarStickyTier } from "../ui/sidebar.js";
+import {
+  SidebarStickyGroup,
+  SidebarStickyTier,
+  useSidebarScrollArea,
+} from "../ui/sidebar.js";
 import {
   SIDEBAR_HOVER_ACTIONS_CLASS,
   SIDEBAR_HOVER_ACTIONS_FADE_CLASS,
@@ -94,6 +100,12 @@ export function TopLevelSidebarSection({
   consumeClickSuppression,
   isDropTargetActive = false,
 }: TopLevelSidebarSectionProps) {
+  const scrollArea = useSidebarScrollArea();
+  const headerRef = useRef<HTMLDivElement>(null);
+  const composedHeaderRef = useComposedRefs<HTMLDivElement>(
+    headerRef,
+    dragBindings?.setActivatorNodeRef,
+  );
   const threadDropState = useSectionDropTargetState(dropParentKey);
   const isCollapsed = collapseControl?.isCollapsed === true;
   const rollupThreads = collapsedThreads ?? NO_HIDDEN_THREADS;
@@ -148,9 +160,15 @@ export function TopLevelSidebarSection({
     (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (!isCollapsed && stickyHeader && scrollArea.kind === "sidebar") {
+        const stickyOffset = headerRef.current?.offsetTop ?? 0;
+        if (stickyOffset > 0) {
+          scrollArea.element.scrollBy(0, -stickyOffset);
+        }
+      }
       collapseControl?.onToggleCollapsed();
     },
-    [collapseControl],
+    [collapseControl, isCollapsed, scrollArea, stickyHeader],
   );
   const stopCollapseControlPointerDown = useCallback<
     PointerEventHandler<HTMLButtonElement>
@@ -183,7 +201,7 @@ export function TopLevelSidebarSection({
         <SectionDropTargetOverlay state={threadDropState} />
       ) : null}
       <SidebarStickyTier
-        ref={dragBindings?.setActivatorNodeRef}
+        ref={composedHeaderRef}
         tier="label"
         className={cn(
           SIDEBAR_HOVER_ACTIONS_ROW_CLASS,
