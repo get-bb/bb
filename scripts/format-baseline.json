@@ -63,7 +63,6 @@
   "apps/web/src/landing/content-links.ts",
   "apps/web/src/landing/cta.tsx",
   "apps/web/src/landing/hero-window.css",
-  "apps/web/src/landing/landing.css",
   "apps/web/src/marketplace/marketplace-theme.test.ts",
   "apps/web/src/plugin-guide/builtin-plugin-destination.test.ts",
   "apps/web/src/server/acp-registry.ts",

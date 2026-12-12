@@ -1,3 +1,6 @@
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
+import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import BubbleChatAddIcon from "@hugeicons/core-free-icons/BubbleChatAddIcon";
@@ -68,9 +71,6 @@ import {
   MOCK_MUTE_AFTER_S,
   MOCK_PACE_S,
   MOCK_SIDEBAR_LAG_S,
-  MOCK_SLIDE_FIRST_HOLD_MS,
-  MOCK_SLIDE_HOLD_MS,
-  MOCK_SLIDE_MS,
   MOCK_STATUS_LEAD_S,
   MOCK_TEST_RUN_S,
   MOCK_TIMER_AFTER_S,
@@ -98,7 +98,11 @@ import {
 } from "./icons";
 import type { CtaPlacement } from "./site";
 import { CLI_COMMAND } from "./site";
-import { useActiveWhileVisible, usePageHidden } from "./visibility";
+import {
+  useActiveWhileVisible,
+  usePageHidden,
+  useReducedMotion,
+} from "./visibility";
 
 export function InstallOptions({ placement }: { placement: CtaPlacement }) {
   const platform = useDesktopPlatform();
@@ -607,10 +611,10 @@ function at(seconds: number): CSSProperties {
   return { "--fw-at": `${seconds}s` } as CSSProperties;
 }
 
-function useMockWindow() {
+function useMockWindow(margin = "0px") {
   const fitRef = useRef<HTMLDivElement | null>(null);
   useFitMock(fitRef, { shrinkOnly: true });
-  const { ref: watch, active } = useActiveWhileVisible<HTMLDivElement>();
+  const { ref: watch, active } = useActiveWhileVisible<HTMLDivElement>(margin);
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       fitRef.current = el;
@@ -662,16 +666,14 @@ function Reveal({
 function WindowBar({
   title,
   panelOpen = false,
-  menuInTitle = false,
 }: {
   title: ReactNode;
   panelOpen?: boolean;
-  menuInTitle?: boolean;
 }) {
   return (
     <MockBar>
       <span className="bar-title">{title}</span>
-      {menuInTitle ? null : <MoreIcon className="bar-kebab" />}
+      <MoreIcon className="bar-kebab" />
       <span className="bar-actions" aria-hidden>
         <span className={panelOpen ? "bar-toggle active" : "bar-toggle"}>
           <PanelRightIcon className="ri" />
@@ -828,9 +830,6 @@ const MORPH_SCENES: readonly MorphScene[] = [
   "taskboard",
   "shelves",
 ];
-const MORPH_FIRST_HOLD_MS = MOCK_SLIDE_FIRST_HOLD_MS;
-const MORPH_SLIDE_MS = MOCK_SLIDE_MS;
-const MORPH_HOLD_MS = MOCK_SLIDE_HOLD_MS;
 
 type MorphCenter = "thread" | "files" | "taskboard";
 type MorphSide = "threads" | "shelves" | null;
@@ -853,87 +852,29 @@ const MORPH_SIDE: Record<MorphScene, MorphSide> = {
 
 const MORPH_THREAD = "Fix the checkout bug";
 
-const MORPH_TITLES: Record<MorphCenter, string> = {
-  thread: MORPH_THREAD,
+const MORPH_TITLES: Record<MorphScene, string> = {
+  stock: "Team invites",
   files: "Files",
+  graph: MORPH_THREAD,
   taskboard: "Taskboard",
+  shelves: MORPH_THREAD,
 };
 
-type MorphState = {
-  scene: number;
-  previous: number | null;
-  title: number;
-  key: number;
+const SCENE_LABELS: Record<MorphScene, string> = {
+  stock: "Threads",
+  files: "Files editor",
+  graph: "Agent graph",
+  taskboard: "Taskboard",
+  shelves: "Project shelves",
 };
 
-function useMorphTimeline(active: boolean) {
-  const [state, setState] = useState<MorphState>({
-    scene: 0,
-    previous: null,
-    title: 0,
-    key: 0,
-  });
-  useEffect(() => {
-    if (!active) return;
-    let timer = 0;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const cut = () => {
-        timer = window.setTimeout(() => {
-          setState((current) => {
-            const scene = (current.scene + 1) % MORPH_SCENES.length;
-            return {
-              scene,
-              previous: null,
-              title: scene,
-              key: current.key + 1,
-            };
-          });
-          cut();
-        }, MORPH_HOLD_MS);
-      };
-      cut();
-      return () => window.clearTimeout(timer);
-    }
-    let first = true;
-    const hold = () => {
-      const wait = first ? MORPH_FIRST_HOLD_MS : MORPH_HOLD_MS;
-      first = false;
-      timer = window.setTimeout(() => {
-        setState((current) => ({
-          scene: (current.scene + 1) % MORPH_SCENES.length,
-          previous: current.scene,
-          title: current.scene,
-          key: current.key + 1,
-        }));
-        timer = window.setTimeout(() => {
-          setState((current) => ({ ...current, title: current.scene }));
-          timer = window.setTimeout(() => {
-            setState((current) => ({ ...current, previous: null }));
-            hold();
-          }, MORPH_SLIDE_MS / 2);
-        }, MORPH_SLIDE_MS / 2);
-      }, wait);
-    };
-    hold();
-    return () => window.clearTimeout(timer);
-  }, [active]);
-  return {
-    scene: MORPH_SCENES[state.scene]!,
-    previous: state.previous === null ? null : MORPH_SCENES[state.previous]!,
-    title: MORPH_SCENES[state.title]!,
-    key: state.key,
-    paused: !active,
-  };
-}
-
-function MorphTitle({ scene, role }: { scene: MorphScene; role: string }) {
-  return (
-    <span className={`mx-title${role}`}>
-      <span className="mx-title-text">{MORPH_TITLES[MORPH_CENTER[scene]]}</span>
-      <MoreIcon className="bar-kebab" />
-    </span>
-  );
-}
+const EDITOR_THEMES = [
+  "Default",
+  "Dracula",
+  "Solarized",
+  "Gruvbox",
+  "Nord",
+] as const;
 
 function MorphPane({
   scene,
@@ -948,34 +889,22 @@ function MorphPane({
     <div
       className={`mx-pane mx-${scene}${side === null ? " mx-collapsed" : ""}${role}`}
     >
-      <NavRail active={center === "thread" ? "Home" : null}>
-        {(["files-editor", "taskboard"] as const).map((id) => (
-          <span
-            key={id}
-            className={
-              center === (id === "files-editor" ? "files" : id)
-                ? "rail-btn mx-rail-plugin is-on"
-                : "rail-btn mx-rail-plugin"
-            }
-          >
-            <PluginMark id={id} className="rail-ic" />
-          </span>
-        ))}
-      </NavRail>
       <div className="mx-side-slot">
         {side === "threads" ? (
-          <aside className="side mx-side-threads mx-fill">
+          <aside className="rhb-side mx-side-threads mx-fill">
             <MorphThreads />
           </aside>
         ) : side === "shelves" ? (
-          <aside className="side mx-side-shelves mx-fill">
+          <aside className="rhb-side mx-side-shelves mx-fill">
             <MorphShelves />
           </aside>
         ) : null}
       </div>
       <div className="mx-center">
         <div className="main mx-fill">
-          {center === "thread" ? (
+          {scene === "stock" ? (
+            <InviteThread />
+          ) : center === "thread" ? (
             <MorphThread />
           ) : center === "files" ? (
             <MorphFiles />
@@ -1021,23 +950,61 @@ function PluginMark({
   );
 }
 
+const DESKTOP_THREADS = [
+  [MORPH_TITLES.stock, "running"],
+  ["Sentry errors", "running"],
+  ["Triage the Sentry spike", "running"],
+  ["Nightly changelog", "unread"],
+  ["Refactor the timeline cache", "waiting"],
+] as const;
+
 function MorphThreads() {
   return (
     <>
-      <div className="side-act">
-        <NewThreadIcon className="sa-ic" />
+      <div className="rhb-row">
+        <NewThreadIcon className="rhb-ic" />
         New thread
       </div>
-      <div className="side-label">Threads</div>
-      <ThreadRow title={MORPH_THREAD} icon={ClaudeIcon} active />
-      <ThreadRow title="Signups by plan" icon={OpenAiIcon} />
-      <ThreadRow title="Bump the SDK" icon={ClaudeIcon} />
-      <ThreadRow title="Refactor auth" icon={CursorIcon} status="waiting" />
-      <ThreadRow title="Weekly changelog" icon={OpenAiIcon} />
-      <div className="side-foot bw-side-foot" aria-hidden>
-        <PhoneIcon className="bw-foot-ic" />
-        <BugIcon className="bw-foot-ic" />
+      <div className="rhb-label">
+        Pinned <ChevronDown className="rhb-chev" />
       </div>
+      <div className="rhb-row">Chief</div>
+      <div className="rhb-label">
+        Threads <ChevronDown className="rhb-chev" />
+      </div>
+      {DESKTOP_THREADS.map(([title, status], i) => (
+        <div className={i === 0 ? "rhb-row is-active" : "rhb-row"} key={title}>
+          <ClaudeIcon className="rhb-kid-ic" />
+          <span className="rhb-row-title">{title}</span>
+          <MockThreadStatus status={status} />
+        </div>
+      ))}
+      <div className="rhb-foot" aria-hidden>
+        <PhoneIcon className="rhb-ic" />
+        <BugIcon className="rhb-ic" />
+      </div>
+    </>
+  );
+}
+
+function InviteThread() {
+  return (
+    <>
+      <div className="rhb-scroll">
+        <div className="rhb-feed">
+          <MockUserBubble className="mx-invite">
+            Add team invites to checkout-web. You build the invite screen, have
+            Codex build the invite API and emails.
+          </MockUserBubble>
+          <MockStepRow step={{ kind: "work", verb: "Explored 4 files" }} />
+          <MockWorkingRow />
+        </div>
+      </div>
+      <MockComposer
+        project="checkout-web"
+        running
+        input={<span className="rhb-placeholder">{FOLLOW_UP_PLACEHOLDER}</span>}
+      />
     </>
   );
 }
@@ -1317,14 +1284,14 @@ const FILE_TREE: readonly {
   { name: "src", kind: "folder", depth: 0, open: true },
   { name: "components", kind: "folder", depth: 1 },
   { name: "pay", kind: "folder", depth: 1, open: true },
-  { name: "client.ts", kind: "ts", depth: 2 },
+  { name: "client.ts", kind: "ts", depth: 2, active: true },
   { name: "retry.ts", kind: "ts", depth: 2 },
   { name: "app.tsx", kind: "ts", depth: 1 },
   { name: "tests", kind: "folder", depth: 0 },
   { name: ".gitignore", kind: "plain", depth: 0 },
   { name: "CONTRIBUTING.md", kind: "md", depth: 0 },
   { name: "package.json", kind: "json", depth: 0 },
-  { name: "README.md", kind: "md", depth: 0, active: true },
+  { name: "README.md", kind: "md", depth: 0 },
 ];
 
 const FILE_TABS = ["client.ts", "README.md", "CONTRIBUTING.md"] as const;
@@ -1372,16 +1339,14 @@ function MorphFiles() {
             </span>
           ))}
         </div>
-        <span className="mx-fe-foot">
-          1,284 files · excluding .git, node_modules
-        </span>
+        <span className="mx-fe-foot">1,284 files · 12 folders</span>
       </div>
       <div className="mx-fe-editor">
         <div className="mx-fe-tabs">
           {FILE_TABS.map((tab) => (
             <span
               key={tab}
-              className={tab === "README.md" ? "mx-fe-tab is-on" : "mx-fe-tab"}
+              className={tab === "client.ts" ? "mx-fe-tab is-on" : "mx-fe-tab"}
             >
               <FileReadIcon
                 className={`mx-fe-ic mx-fe-file is-${tab.endsWith(".md") ? "md" : "ts"}`}
@@ -1393,37 +1358,63 @@ function MorphFiles() {
         </div>
         <div className="mx-fe-crumbs">
           <span className="mx-fe-path">
-            checkout-web
+            src
             <ChevronRight className="mx-fe-sep" />
-            <span className="mx-fe-here">README.md</span>
+            pay
+            <ChevronRight className="mx-fe-sep" />
+            <span className="mx-fe-here">client.ts</span>
           </span>
-          <span className="mx-fe-meta">Markdown · 42 lines</span>
+          <span className="mx-fe-meta">TypeScript</span>
           <span className="mx-seg">
-            <span className="is-on">Preview</span>
             <span>Read</span>
-            <span>Edit</span>
+            <span className="is-on">Edit</span>
           </span>
         </div>
-        <div className="mx-fe-doc">
-          <span className="mx-fe-h1">checkout-web</span>
-          <span className="mx-fe-p">
-            The storefront checkout. Payment calls live in <code>src/pay</code>;
-            the UI is in <code>src/components</code>.
-          </span>
-          <span className="mx-fe-h2">Getting started</span>
-          <span className="mx-fe-pre">
-            <span>
-              <em>npm</em> install
-            </span>
-            <span>
-              <em>npm</em> run dev
-            </span>
-          </span>
-          <span className="mx-fe-h2">Timeouts</span>
-          <span className="mx-fe-p">
-            Payment requests wait 30 seconds and retry once before checkout
-            shows an error.
-          </span>
+        <div className="mx-fe-code">
+          <code>
+            <b>import</b> {"{ retry }"} <b>from</b> <em>"./retry"</em>;
+          </code>
+          <code>
+            <b>import type</b> {"{ Order }"} <b>from</b> <em>"../types"</em>;
+          </code>
+          <code />
+          <code>
+            <b>const</b> TIMEOUT = <i>30_000</i>;
+          </code>
+          <code />
+          <code>
+            <b>export async function</b> <strong>checkout</strong>(order:{" "}
+            <u>Order</u>) {"{"}
+          </code>
+          <code>
+            {"  "}
+            <b>const</b> body = JSON.<strong>stringify</strong>(order);
+          </code>
+          <code>
+            {"  "}
+            <b>const</b> headers = {"{"} <em>"Idempotency-Key"</em>: order.id{" "}
+            {"}"};
+          </code>
+          <code />
+          <code>
+            {"  "}
+            <b>return</b> <strong>retry</strong>(() {"=>"}{" "}
+            <strong>fetch</strong>(<em>"/api/pay"</em>, {"{"}
+          </code>
+          <code>
+            {"    "}method: <em>"POST"</em>,
+          </code>
+          <code>{"    "}headers,</code>
+          <code>{"    "}body,</code>
+          <code>
+            {"    "}signal: AbortSignal.<strong>timeout</strong>(TIMEOUT),
+          </code>
+          <code>
+            {"  }), { retries: "}
+            <i>1</i>
+            {" });"}
+          </code>
+          <code>{"}"}</code>
         </div>
       </div>
     </div>
@@ -1590,43 +1581,135 @@ function MorphAgentGraph() {
 }
 
 export function PluginMorph() {
-  const { ref, active } = useMockWindow();
-  const { scene, previous, title, key, paused } = useMorphTimeline(active);
-  const side = MORPH_SIDE[scene];
+  const { ref, active } = useMockWindow("-64px 0px -120px");
+  const reduced = useReducedMotion();
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "lifting" | "landing">("idle");
+  const morphing = phase !== "idle";
+  const [themeIndex, setThemeIndex] = useState(0);
+  const theme = EDITOR_THEMES[themeIndex]!;
+  const nextTheme = (themeIndex + 1) % EDITOR_THEMES.length;
+  const nextIndex = (index + 1) % MORPH_SCENES.length;
+  const scene = MORPH_SCENES[index]!;
+  const next = MORPH_SCENES[nextIndex]!;
+  const visibleScene = phase === "landing" ? next : scene;
+  const center = MORPH_CENTER[visibleScene];
+
+  useEffect(() => {
+    if (!active || paused || reduced || morphing) return;
+    const timer = window.setTimeout(() => setPhase("lifting"), 3600);
+    return () => window.clearTimeout(timer);
+  }, [active, paused, reduced, morphing]);
+
+  function advance() {
+    setIndex(nextIndex);
+    setPhase("idle");
+  }
+
+  function remix() {
+    if (reduced) {
+      setThemeIndex(nextTheme);
+      advance();
+    } else {
+      setPaused(false);
+      setPhase("lifting");
+    }
+  }
+
   return (
     <div
-      ref={ref}
-      className={`bw bw-morph mx-${scene}${side === null ? " mx-collapsed" : ""}${paused ? " fw-paused" : ""}`}
-      data-scene={scene}
-      role="img"
-      aria-label="One bb window that keeps rearranging itself as plugins and themes change it. It starts as a plain thread with the thread list in bb's default theme. The thread list folds away to the icon rail and the Files plugin opens its own file tree and a README preview in Tokyo Night. Then the window splits: the thread on the left and the Agent Graph plugin's node graph on the right, in bb Monokai. The split closes into the Taskboard plugin's full-width kanban board in Ayu Light. Then the sidebar comes back wider as BB Sidebar, with project shelves and child threads, in Ayu Mirage, before it starts over."
+      className={`morph-studio${!active || (paused && !reduced) ? " fw-paused" : ""}`}
     >
-      <div className="mock bw-window mx-window mock-ui">
-        <WindowBar
-          panelOpen={title === "graph"}
-          menuInTitle
-          title={
-            <span className="mx-titles">
-              {previous === null ? null : (
-                <MorphTitle key={key - 1} scene={previous} role=" is-leaving" />
-              )}
-              <MorphTitle
-                key={key}
+      <div className="morph-stage">
+        <div
+          ref={ref}
+          className={`bw bw-morph rhb${morphing ? " is-morphing" : ""}`}
+          data-scene={visibleScene}
+          data-phase={phase}
+          data-theme={theme}
+          role="img"
+          aria-label={`The same bb project with different plugins. Currently showing ${SCENE_LABELS[visibleScene]} in the ${theme} theme.`}
+        >
+          <div
+            className="mock bw-window mx-window mock-ui"
+            onAnimationEnd={(e) => {
+              if (e.animationName === "mx-old-title") {
+                setPhase("landing");
+                setThemeIndex(nextTheme);
+              }
+              if (
+                e.target === e.currentTarget &&
+                e.animationName === "mx-orbit"
+              )
+                advance();
+            }}
+          >
+            <WindowBar
+              panelOpen={visibleScene === "graph"}
+              title={MORPH_TITLES[visibleScene]}
+            />
+            <div className="mock-body bw-body mx-body" aria-hidden>
+              <NavRail active={center === "thread" ? "Home" : null}>
+                {(["files-editor", "taskboard"] as const).map((id) => (
+                  <span
+                    key={id}
+                    className={
+                      center === (id === "files-editor" ? "files" : id)
+                        ? "rail-btn is-on"
+                        : "rail-btn"
+                    }
+                  >
+                    <PluginMark id={id} className="rail-ic" />
+                  </span>
+                ))}
+              </NavRail>
+              <MorphPane
+                key={scene}
                 scene={scene}
-                role={previous === null ? "" : " is-entering"}
+                role={morphing ? " is-leaving" : ""}
               />
-            </span>
-          }
-        />
-        <div className="mock-body bw-body mx-body" aria-hidden>
-          {previous === null ? null : (
-            <MorphPane key={key - 1} scene={previous} role=" is-leaving" />
+              {morphing && (
+                <MorphPane key={next} scene={next} role=" is-entering" />
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="morph-toolbar">
+        <button
+          type="button"
+          className="morph-theme"
+          title={`Try ${EDITOR_THEMES[nextTheme]} theme`}
+          aria-label={`${theme} theme. Switch to ${EDITOR_THEMES[nextTheme]}`}
+          disabled={morphing}
+          onClick={() => setThemeIndex(nextTheme)}
+        >
+          <span className="mx-swatch" data-theme={theme} aria-hidden />
+          {theme} theme
+        </button>
+        <div className="morph-actions">
+          <button type="button" onClick={remix} disabled={morphing}>
+            <HugeiconsIcon icon={Layers01Icon} size={16} aria-hidden />
+            Remix
+          </button>
+          {!reduced && (
+            <button
+              type="button"
+              aria-label={
+                paused
+                  ? "Play workspace animation"
+                  : "Pause workspace animation"
+              }
+              onClick={() => setPaused((p) => !p)}
+            >
+              <HugeiconsIcon
+                icon={paused ? PlayIcon : PauseIcon}
+                size={16}
+                aria-hidden
+              />
+            </button>
           )}
-          <MorphPane
-            key={key}
-            scene={scene}
-            role={previous === null ? "" : " is-entering"}
-          />
         </div>
       </div>
     </div>

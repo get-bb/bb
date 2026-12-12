@@ -38,3 +38,18 @@ export function useActiveWhileVisible<T extends Element>(rootMargin = "0px") {
   const hidden = usePageHidden();
   return { ...view, active: view.inView && !hidden };
 }
+
+const motionQuery = "(prefers-reduced-motion: reduce)";
+function watchMotionPreference(notify: () => void) {
+  const media = window.matchMedia(motionQuery);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+}
+
+export function useReducedMotion() {
+  return useSyncExternalStore(
+    watchMotionPreference,
+    () => window.matchMedia(motionQuery).matches,
+    () => true,
+  );
+}
