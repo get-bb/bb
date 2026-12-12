@@ -15,6 +15,8 @@ import { addSidebarThreads } from "@/test/fixtures/related-threads";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { makeSidebarBootstrapResponse } from "@/test/fixtures/projects";
 import { useSidebarThreadEntries } from "./sidebar-thread-entries";
+import { createAppThreads } from "./app-threads";
+import { wsManager } from "./ws";
 import { useThreadState } from "./thread-state";
 
 afterEach(() => {
@@ -262,5 +264,115 @@ describe("useThreadState", () => {
     const { seen } = renderStates(createQueryClient(), [""]);
     expect(seen.get("")).toEqual({ status: "notFound", thread: null });
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe("observable app thread handles", () => {
+  it("cancels pending detail reads and rejects future subscriptions on unload", async () => {
+    const client = createQueryClient();
+    const controller = new AbortController();
+    const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+    const unwatch = vi
+      .spyOn(wsManager, "unsubscribe")
+      .mockImplementation(() => {});
+    const get = vi
+      .spyOn(sdk.threads, "get")
+      .mockImplementation(() => new Promise(() => {}));
+    const source = createAppThreads(client, controller.signal)
+      .byId("thr_waiting")
+      .observe();
+    const release = source.subscribe(vi.fn());
+    const signal = get.mock.calls[0]?.[0].signal;
+    expect(signal?.aborted).toBe(false);
+    controller.abort();
+    expect(signal?.aborted).toBe(true);
+    release();
+    source.subscribe(vi.fn())();
+    expect(watch).toHaveBeenCalledOnce();
+    expect(unwatch).toHaveBeenCalledOnce();
+    client.clear();
+  });
+  it("shares detail reads and subscriptions, switches to sidebar state, and stops on unload", async () => {
+    const client = createQueryClient();
+    const controller = new AbortController();
+    const service = createAppThreads(client, controller.signal);
+    const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+    const unwatch = vi
+      .spyOn(wsManager, "unsubscribe")
+      .mockImplementation(() => {});
+    const id = "thr_scope";
+    const target = { kind: "thread-detail", threadId: id };
+    const get = vi
+      .spyOn(sdk.threads, "get")
+      .mockResolvedValue(makeThreadResponse({ id, title: "Detail" }));
+    const ref = service.byId(id);
+    expect(ref.id).toBe(id);
+    const first = ref.observe();
+    const second = service.byId(id).observe();
+    expect(first.getSnapshot().status).toBe("loading");
+    expect(get).not.toHaveBeenCalled();
+    expect(watch).not.toHaveBeenCalled();
+    const onChange = vi.fn();
+    const off = first.subscribe(onChange);
+    const other = second.subscribe(onChange);
+    expect(service.byId(id).observe()).toBe(first);
+    await waitFor(() =>
+      expect(second.getSnapshot().thread?.title).toBe("Detail"),
+    );
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(watch).toHaveBeenCalledExactlyOnceWith(target);
+    off();
+    expect(unwatch).not.toHaveBeenCalled();
+    addSidebarThreads(client, "proj_1", [
+      makeThreadListEntry({ id, title: "Held" }),
+    ]);
+    await waitFor(() =>
+      expect(unwatch).toHaveBeenCalledExactlyOnceWith(target),
+    );
+    expect(second.getSnapshot().thread?.title).toBe("Held");
+    expect(second.getSnapshot()).toBe(first.getSnapshot());
+    client.setQueryData(
+      sidebarNavigationQueryKey(),
+      makeSidebarBootstrapResponse(),
+    );
+    await waitFor(() => expect(watch).toHaveBeenCalledTimes(2));
+    controller.abort();
+    expect(unwatch).toHaveBeenCalledTimes(2);
+    expect(second.getSnapshot()).toMatchObject({ status: "loading" });
+    onChange.mockClear();
+    client.setQueryData(
+      threadQueryKey(id),
+      makeThreadResponse({ id, title: "late" }),
+    );
+    other();
+    first.subscribe(onChange)();
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(onChange).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it("uses held entries without a fetch and cleans up a deleted thread on final release", async () => {
+    const client = createQueryClient();
+    const service = createAppThreads(client, new AbortController().signal);
+    const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+    const unwatch = vi
+      .spyOn(wsManager, "unsubscribe")
+      .mockImplementation(() => {});
+    const get = vi.spyOn(sdk.threads, "get").mockRejectedValue(httpError(404));
+    addSidebarThreads(client, "proj_1", [
+      makeThreadListEntry({ id: "thr_held", title: "Held" }),
+    ]);
+    const held = service.byId("thr_held").observe();
+    const off = held.subscribe(vi.fn());
+    expect(held.getSnapshot().thread?.title).toBe("Held");
+    expect(get).not.toHaveBeenCalled();
+    expect(watch).not.toHaveBeenCalled();
+    off();
+    const missing = service.byId("thr_removed").observe();
+    const release = missing.subscribe(vi.fn());
+    await waitFor(() => expect(missing.getSnapshot().status).toBe("notFound"));
+    release();
+    release();
+    expect(unwatch).toHaveBeenCalledTimes(1);
+    client.clear();
   });
 });

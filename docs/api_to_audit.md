@@ -36,6 +36,15 @@ cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
 This does not promise compatibility across preview revisions.
 
+## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
+
+The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`
+returning an `Observable<ThreadSnapshot>`. Git and GitHub PR Status use
+this instead of `experimental_useThread`. Audit sidebar-to-detail transitions,
+stable snapshots, subscription sharing and cleanup on app replacement.
+Test doubles: `LoadPluginAppOptions.threads` and `RenderSlotOptions.appContext`.
+See client-context.md and the frontend Context section in Plugin Guide.
+
 ## Thread resources (@get-bb/plugin-sdk/next, SDK 0.6.276)
 
 `Threads.byId` binds a synchronous `Thread`; `spawn` and `fork` return a

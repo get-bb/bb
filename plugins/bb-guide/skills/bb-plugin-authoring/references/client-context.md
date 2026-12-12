@@ -6,6 +6,49 @@ call it once or observe changes. It is not an event log or a sequence of
 chunks. Use the existing realtime API for individual events. For keyed
 batch reads keep the keyed RPC hooks.
 
+## Observable thread handles (SDK 0.6.277+)
+
+Inject `threads` on the app entry. The read-only app service is not the
+server command API. A handle is synchronous, does not fetch in render,
+and returns an observable of the latest sidebar or detail state.
+
+```tsx
+import { defineAppPlugin, slots, threads } from "@get-bb/plugin-sdk/next";
+import { navigation } from "@get-bb/plugin-sdk/next/app";
+import { useObserve, usePluginContext } from "@get-bb/plugin-sdk/next/react";
+
+const app = defineAppPlugin({
+  inject: { slots, work: threads },
+  apply(ctx) {
+    ctx.slots.register(navigation, {
+      id: "watch",
+      title: "Watch",
+      icon: "ListTodo",
+      path: "watch",
+      component: Watch,
+    });
+  },
+});
+export default app;
+
+function Watch({ subPath }: { subPath: string }) {
+  const ctx = usePluginContext<typeof app>();
+  const state = useObserve(
+    subPath ? ctx.work.byId(subPath).observe() : undefined,
+  );
+  if (!state) return <span>Select a thread</span>;
+  if (state.status !== "ready") return <span>{state.status}</span>;
+  return <span>{state.thread.title ?? state.thread.id}</span>;
+}
+```
+
+Outside React, subscribe to the same store and read `getSnapshot()` after
+each notification. The first listener starts observation. The last release
+or app unload detaches the watch. Snapshots distinguish `loading`, `ready`,
+`notFound` and `error`; only ready has a non-null thread. No event replay.
+Tests can provide `loadPluginApp(entry, { threads })` with an `AppThreads`
+double, or `renderSlot`'s `appContext` for a standalone component.
+
 ## React components and typed slots (SDK 0.6.273+)
 
 Start with a remote stream, not a model. For example, this page observes a

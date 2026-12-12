@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import type app from "../app";
+import { usePluginContext, useObserve } from "@get-bb/plugin-sdk/next/react";
 import { toast } from "sonner";
 import {
   githubPrStatusRpcContract,
@@ -9,7 +11,6 @@ import { useRefetchOnShowAndFocus } from "./refetch-on-show";
 import {
   experimental_useRpcKeyedQuery as useRpcKeyedQuery,
   experimental_useRpcMutation as useRpcMutation,
-  experimental_useThread as useThread,
 } from "@get-bb/plugin-sdk/app";
 
 export interface EnvironmentPullRequestState {
@@ -104,9 +105,14 @@ export function useThreadPullRequests(
   const enabled = options.enabled ?? true;
   const ownId = enabled ? (thread.environment?.id ?? null) : null;
   const own = useEnvironmentPullRequest(ownId).pullRequest;
+  const ctx = usePluginContext<typeof app>();
+  const state = useObserve(
+    enabled && thread.environment === null && thread.threadId
+      ? ctx.threads.byId(thread.threadId).observe()
+      : undefined,
+  );
   const made = useEnvironmentPullRequests(
-    useThread(enabled && thread.environment === null ? thread.threadId : "")
-      .thread?.workEnvironmentIds ?? NO_ENVIRONMENTS,
+    state?.thread?.workEnvironmentIds ?? NO_ENVIRONMENTS,
   );
   return useMemo(() => {
     if (thread.environment === null) return made;

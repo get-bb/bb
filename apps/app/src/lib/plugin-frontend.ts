@@ -29,6 +29,7 @@ import { toast as pluginToast } from "@/lib/plugin-sonner";
 import { isOfficialPlugin } from "@/lib/official-plugins";
 import { createClientRegistry } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { appQueryClient } from "./app-query-client";
+import { createAppThreads } from "./app-threads";
 import {
   setServerPluginsStarting,
   setPluginFrontendReconcilePending,
@@ -986,6 +987,7 @@ async function reconcileCandidate(
         publish,
       );
     },
+    createAppThreads(appQueryClient, controller.signal),
   );
   let appContext: object | undefined;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;

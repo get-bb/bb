@@ -438,7 +438,7 @@ lookups, remote calls and app slots are not required service edges.
 In SDK 0.6.272+, import core tokens from @get-bb/plugin-sdk/next and
 declare them in each entry. For example, inject: { cli, storage, bb: legacy }
 provides ctx.cli, ctx.storage and ctx.bb. Server tokens are cli, logger,
-settings, storage and legacy. Apps can request slots and legacy. Hosts
+settings, storage and legacy. Apps can request slots, threads (0.6.277+) and legacy. Hosts
 can request paths on the worker and legacy on each invocation. The
 legacy token is never implicit. Look for @bb/legacy in the server graph;
 older built helpers may have implicit access without declaring it.
@@ -462,6 +462,11 @@ ctx.threads.spawn(options) and thread.fork(options) return handles with
 an initial snapshot. Iterate thread.events.follow({ afterSeq, signal })
 for ordered events. Use thread.queue for one thread, ctx.threads.queue
 for workspace actions. Calls use the plugin's identity and lifetime.
+
+SDK 0.6.277 lets app entries inject threads for read-only snapshots.
+In an owned slot use useObserve(ctx.threads.byId(id).observe()) from
+@get-bb/plugin-sdk/next/react. Only status "ready" has a non-null thread.
+The last unsubscribe or app unload releases the watch.
 
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use

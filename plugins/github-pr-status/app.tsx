@@ -6,7 +6,7 @@ import {
   threadInfoSection,
   threadRowMetadata,
 } from "@get-bb/plugin-sdk/next/app";
-import { slots, defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { slots, threads, defineAppPlugin } from "@get-bb/plugin-sdk/next";
 import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
   experimental_THREAD_INFO_ROW_GROUPS,
@@ -33,7 +33,7 @@ const diffActions = defineSlot<{ environmentId: string }>(
 );
 
 export default defineAppPlugin({
-  inject: { slots },
+  inject: { slots, threads },
   apply(ctx) {
     registerPullRequests(ctx.slots);
     ctx.slots.register(diffActions, {

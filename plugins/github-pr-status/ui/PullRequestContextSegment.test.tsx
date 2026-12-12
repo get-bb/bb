@@ -36,6 +36,18 @@ const sdk = vi.hoisted(() => ({
   isPending: false,
 }));
 
+vi.mock("@get-bb/plugin-sdk/next/react", () => ({
+  usePluginContext: () => ({
+    threads: { byId: (id: string) => ({ observe: () => id }) },
+  }),
+  useObserve: (id?: string) =>
+    id
+      ? {
+          status: "ready",
+          thread: { workEnvironmentIds: sdk.workEnvironmentIds },
+        }
+      : undefined,
+}));
 vi.mock("@get-bb/plugin-sdk/app", () => {
   return {
     experimental_Icon: () => null,
@@ -50,13 +62,6 @@ vi.mock("@get-bb/plugin-sdk/app", () => {
       mutate: sdk.mutate,
       isPending: sdk.isPending,
     }),
-    experimental_useThread: (threadId: string) =>
-      threadId === ""
-        ? { status: "notFound", thread: null }
-        : {
-            status: "ready",
-            thread: { workEnvironmentIds: sdk.workEnvironmentIds },
-          },
     useBbNavigate: () => ({ openUrl: sdk.openUrl }),
     useSettings: () => ({ values: sdk.settings, isLoading: false }),
     experimental_copyToClipboard: async () => true,

@@ -1,3 +1,4 @@
+import type { ExperimentalThreadState } from "@get-bb/plugin-sdk";
 import type {
   PluginRpcCallArgs,
   PluginRpcMethodContract,
@@ -54,6 +55,19 @@ export interface ClientContext {
   ): Observable<StreamSnapshot<PluginRpcResult<T>>>;
 }
 
+/** App thread reads share the same state as the sidebar and the thread detail view. */
+export type ThreadSnapshot = ExperimentalThreadState;
+export interface AppThread {
+  readonly id: string;
+  /** Subscribe to the latest state, not a history of events. */
+  observe(): Observable<ThreadSnapshot>;
+}
+export interface AppThreads {
+  /** Make a reference without fetching or subscribing. */
+  byId(id: string): AppThread;
+}
+
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
+  readonly threads: AppThreads;
   observe(read: StreamRead): Observable<StreamSnapshot<unknown>>;
 };
