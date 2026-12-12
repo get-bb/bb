@@ -102,6 +102,7 @@ const MOBILE_SLIDES: GuideSlide[] = DESKTOP_SLIDES.flatMap((group) => {
             "message-directives",
             "code-fence-renderers",
             "message-actions",
+            "reference-actions",
             "message-metadata",
             "pending-interaction",
             "app-overlay",

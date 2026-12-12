@@ -747,6 +747,63 @@ Before stabilizing, audit compact and embedded placement, variable-height
 metadata and scroll anchoring, unmount cleanup, asynchronous updates,
 origin filtering, and render isolation during streaming and across messages.
 
+## Reference actions (`slots.experimental_referenceAction`, `@get-bb/plugin-sdk/app`)
+
+Requires SDK 0.6.275.
+
+`app.slots.experimental_referenceAction({ id, title, icon?, group?, order?, item })`
+adds an item to the menu bb opens on a reference. `item(input)` is pure and
+synchronous; its input is the callback context plus `reference`, `surface`,
+`threadId` and `messageId`. `reference` is `{ kind: "url", url }` or
+`{ kind: "file", hostId, path, lineRange? }` (`ExperimentalReference`);
+`surface` is `"chat-link"` (right-click or long-press on a link or an
+inline-code file path in a thread's messages) or `"file-preview"` (the File
+actions menu of a file previewed in a thread's side panel);
+`messageId` is the assistant message holding the link, else null. It
+returns null or `ExperimentalReferenceAction` (`{ label, icon?, disabled?,
+run() }`). Items sort by group, order, then registration order with bb's own
+first, the rule message actions use; a separator divides groups.
+`experimental_REFERENCE_ACTION_GROUPS` exports bb's groups: `open` (Open link
+10), `copy` (Copy link 10) and `save`.
+
+A file reference's `hostId` and absolute `path` come from the resolution
+core opens the link with (`resolveThreadLocalFileReference` in
+`apps/app/src/lib/thread-local-file-links.ts`, returned by
+`useLocalFileLinkOpener` as `resolveFileReference`, and
+`resolveWorktreeFileReference` in `thread-worktrees.ts` for work
+environments): the thread's environment machine, a work environment's
+machine, or `systemConfig.primaryHostId` for a thread without an
+environment. Links core would not open as a file (app routes, unresolvable
+paths, a thread whose environment is still loading) get no plugin items.
+File previews use the preview tab's machine: the environment's for working-tree
+workspace files (not git-ref views), the storage machine for thread storage,
+and the tab's machine for host files.
+
+`resolveReferenceActions` (`apps/app/src/lib/reference-actions.tsx`)
+evaluates, sorts and groups items and contains errors: a throw or a
+malformed result hides the item and is logged once per registration, and a
+throwing or rejecting `run` is logged. `ReferenceActionsProvider` binds a
+thread (mounted by `ThreadDetailView` and `PluginThreadChat`);
+`ChatLinkReferenceActions` feeds `MarkdownLinkActionsContext` for the
+timeline and, with the message id, for each assistant message; the file
+preview header calls `useFilePreviewReferenceActions`. Markdown outside a
+thread timeline, file previews outside a thread and Markdown files in the
+side panel have no reference menu.
+
+bb's Open link and Copy link are registrations of this slot
+(`apps/app/src/core-contributions/reference-actions.ts`). File links keep
+bb's file items (Open in, Open with, Copy file path, Copy file name) from
+`MarkdownLocalFileContextMenuContext` above the slot's items, and the file
+preview keeps its own Copy file path, Download, Refresh and Open in editor.
+Caller: the bundled Sources plugin's Add to Sources and Pin (next PR).
+
+Docs: `frontend-renderer-slots.md`. Before stabilizing, move bb's file-link
+and file-preview items onto this slot so core uses one path for these menus,
+decide whether items need a `useData` hook (an "Already in Sources" state
+needs one), whether the reference should carry the link's visible text,
+whether user messages should report their message id, and whether
+references in plugin documents, project file previews and thread chips join.
+
 ## `PluginMessageActionRegistration.experimental_surfaces` (`@get-bb/plugin-sdk/app`)
 
 Requires SDK 0.6.161.
