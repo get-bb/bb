@@ -14,6 +14,7 @@ import {
   getPluginSafeMode,
   getRequireSignIn,
   getServerAccessOrigins,
+  getServerDataDir,
   getSkippedAppUpdate,
   isAppUpdateSendHoldSet,
   setAiServiceSelection,
@@ -27,6 +28,7 @@ import {
   setPluginSafeMode,
   setRequireSignIn,
   setServerAccessOrigins,
+  setServerDataDir,
   setSkippedAppUpdate,
 } from "../../src/data/app-settings.js";
 import {
@@ -403,6 +405,14 @@ const SETTINGS_CASES: readonly Case[] = [
   {
     name: `${APP_SETTINGS}#getOrCreateServerId`,
     run: (db) => getOrCreateServerId(db),
+  },
+  {
+    name: `${APP_SETTINGS}#setServerDataDir`,
+    run: (db) => setServerDataDir(db, "/Users/bee/.bb"),
+  },
+  {
+    name: `${APP_SETTINGS}#getServerDataDir`,
+    run: (db) => getServerDataDir(db),
   },
   {
     name: `${APP_SETTINGS}#setServerAccessOrigins`,

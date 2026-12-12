@@ -91,7 +91,10 @@ import {
   isLocalNetworkOn,
   refreshServerAccessOrigins,
 } from "./services/machines/server-access.js";
-import { createConnectHold } from "./services/server-move/connect-hold.js";
+import {
+  createConnectHold,
+  holdConnectForCopiedDataDir,
+} from "./services/server-move/connect-hold.js";
 import { isServerMoveFrozen } from "./services/server-move/freeze-state.js";
 import { reconcileServerMoveRunAtBoot } from "./services/server-move/reconcile.js";
 import {
@@ -168,6 +171,12 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     logger,
   });
   const serverImport = await applyServerImportAtBoot({
+    dataDir: serverConfig.BB_DATA_DIR,
+    db,
+    logger,
+    now: Date.now(),
+  });
+  await holdConnectForCopiedDataDir({
     dataDir: serverConfig.BB_DATA_DIR,
     db,
     logger,

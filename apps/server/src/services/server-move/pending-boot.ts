@@ -27,6 +27,7 @@ import {
 import { z } from "zod";
 import type { AppDeps, ServerLogger } from "../../types.js";
 import { readPrimaryHostIdFromDataDir } from "../hosts/primary-host.js";
+import { recordServerDataDir } from "./connect-hold.js";
 import {
   oldServerAddress,
   readServerManagedFiles,
@@ -378,6 +379,7 @@ export async function applyServerImportAtBoot(
       db: args.db,
       marker,
     });
+    recordServerDataDir(args.db, args.dataDir);
     const hostRoles =
       marker.kind === "move" && targetHostId !== null
         ? swapImportedHostRoles({
