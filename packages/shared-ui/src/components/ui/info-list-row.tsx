@@ -1,4 +1,10 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  type LiHTMLAttributes,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { Icon, type IconName } from "./icon";
 import {
   DropdownMenu,
@@ -19,6 +25,12 @@ const INFO_LIST_ROW_CLASS =
 
 const INFO_LIST_PRIMARY_CLASS =
   "min-w-0 cursor-pointer truncate text-left text-xs leading-5 text-foreground no-underline after:absolute after:inset-0 after:rounded after:content-[''] focus-visible:outline-none";
+
+const INFO_LIST_ROW_ACTION_REVEAL_CLASS =
+  "hover:[&_[data-info-list-row-trailing]]:invisible has-[:focus-visible]:[&_[data-info-list-row-trailing]]:invisible has-[[data-state=open]]:[&_[data-info-list-row-trailing]]:invisible hover:[&_[data-info-list-row-action]]:opacity-100 has-[:focus-visible]:[&_[data-info-list-row-action]]:opacity-100 has-[[data-state=open]]:[&_[data-info-list-row-action]]:opacity-100";
+
+export const INFO_LIST_ROW_MENU_TRIGGER_CLASS =
+  "relative z-10 flex size-5 shrink-0 items-center justify-center rounded text-subtle-foreground transition-colors hover:bg-state-active hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-state-active data-[state=open]:text-foreground max-md:pointer-coarse:size-7 max-md:pointer-coarse:rounded-md [&_[data-icon-root]]:size-3";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -74,6 +86,9 @@ export interface InfoListRowProps {
   context?: string | null;
   actions?: readonly InfoRowActionItem[];
   trailing?: ReactNode;
+  action?: ReactNode;
+  rowRef?: Ref<HTMLLIElement>;
+  rowProps?: Omit<LiHTMLAttributes<HTMLLIElement>, "children" | "className">;
   selected?: boolean;
   depth?: number;
   expanded?: boolean;
@@ -109,6 +124,9 @@ export function InfoListRow({
   context,
   actions = [],
   trailing,
+  action,
+  rowRef,
+  rowProps,
   selected = false,
   depth = 0,
   expanded,
@@ -140,8 +158,14 @@ export function InfoListRow({
     );
   return (
     <li
-      className={cn(INFO_LIST_ROW_CLASS, selected && "bg-state-active")}
-      style={infoListIndentStyle(depth)}
+      {...rowProps}
+      ref={rowRef}
+      className={cn(
+        INFO_LIST_ROW_CLASS,
+        selected && "bg-state-active",
+        action !== undefined && INFO_LIST_ROW_ACTION_REVEAL_CLASS,
+      )}
+      style={{ ...infoListIndentStyle(depth), ...rowProps?.style }}
       aria-current={selected ? "true" : undefined}
     >
       <InfoListIndentGuides depth={depth} />
@@ -174,7 +198,26 @@ export function InfoListRow({
         actions={actions}
         menuTitle={title ?? "Actions"}
       />
-      {trailing}
+      {action === undefined ? (
+        trailing
+      ) : (
+        <>
+          {trailing === undefined ? null : (
+            <span
+              data-info-list-row-trailing=""
+              className="flex shrink-0 items-center"
+            >
+              {trailing}
+            </span>
+          )}
+          <span
+            data-info-list-row-action=""
+            className="absolute inset-y-0 right-1 z-10 flex items-center opacity-0 pointer-coarse:static pointer-coarse:opacity-100"
+          >
+            {action}
+          </span>
+        </>
+      )}
     </li>
   );
 }
