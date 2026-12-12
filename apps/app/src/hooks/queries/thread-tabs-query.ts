@@ -1,4 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { ThreadTabsResponse } from "@bb/server-contract";
 import { resolveFetchedThreadTabs } from "@/hooks/cache-owners/thread-tabs-cache-owner";
 import { sdk } from "@/lib/sdk";
@@ -16,7 +21,14 @@ export function useThreadTabs(
   const queryClient = useQueryClient();
   const enabled = (options?.enabled ?? true) && threadId.length > 0;
 
-  return useQuery<ThreadTabsResponse>({
+  return useQuery(threadTabsQueryOptions(queryClient, threadId, enabled));
+}
+export function threadTabsQueryOptions(
+  queryClient: QueryClient,
+  threadId: string,
+  enabled = true,
+) {
+  return queryOptions<ThreadTabsResponse>({
     queryKey: threadTabsQueryKey(threadId),
     queryFn: async ({ signal }) =>
       resolveFetchedThreadTabs(

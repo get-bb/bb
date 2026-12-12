@@ -265,7 +265,7 @@ function StateBadge({ kind, state }: { kind: "issue" | "pr"; state: string }) {
 }
 
 function ThreadPills({ links }: { links: ThreadLink[] | undefined }) {
-  const navigate = useGitHubContext().navigation;
+  const workspace = useGitHubContext().workspace;
   if (links === undefined || links.length === 0) return null;
   return (
     <span className="flex shrink-0 items-center gap-1">
@@ -275,7 +275,7 @@ function ThreadPills({ links }: { links: ThreadLink[] | undefined }) {
           title={`Open BB thread ${link.threadId}`}
           onClick={(event) => {
             event.stopPropagation();
-            navigate.toThread(link.threadId);
+            workspace.thread(link.threadId).open();
           }}
           variant="secondary"
           className="cursor-pointer whitespace-nowrap hover:bg-accent"
@@ -2348,7 +2348,7 @@ function GithubPanelBody({
   );
 }
 
-import { defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
+import { workspace, defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
 import {
   navigate as navigationService,
   navigation,
@@ -2356,7 +2356,7 @@ import {
 } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 const entry = defineAppPlugin({
-  inject: { slots, navigation: navigationService },
+  inject: { workspace, slots, navigation: navigationService },
   apply(ctx) {
     ctx.slots.register(navigation, {
       id: "github",

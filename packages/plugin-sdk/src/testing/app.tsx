@@ -2587,6 +2587,7 @@ export type PluginAppSource =
   | (() => Promise<PluginAppDefinition | PluginAppModule>);
 
 export interface LoadPluginAppOptions {
+  workspace?: import("../internal/app-actions.js").WorkspaceSources;
   navigate?: BbNavigate;
   composer?: PluginComposerApi;
   /** Injected host snapshots for app tests. */
@@ -2675,10 +2676,14 @@ export async function loadPluginApp(
       },
     },
     {
-      ...appActions(remote?.signal ?? new AbortController().signal, () => {
-        if (!options.navigate) throw new Error("Missing test navigation");
-        return { navigate: options.navigate, composer: options.composer };
-      }),
+      ...appActions(
+        remote?.signal ?? new AbortController().signal,
+        () => {
+          if (!options.navigate) throw new Error("Missing test navigation");
+          return { navigate: options.navigate, composer: options.composer };
+        },
+        options.workspace,
+      ),
       ...(options.environments
         ? { "@bb/environments": options.environments }
         : {}),

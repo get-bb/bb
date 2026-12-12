@@ -6,6 +6,7 @@ export const environments = "@bb/environments";
 export const projects = "@bb/projects";
 export const agents = "@bb/agents";
 export const providers = "@bb/providers";
+export const workspace = "@bb/workspace";
 export const hosts = "@bb/hosts";
 export const threads = "@bb/threads";
 export const testProducts = Symbol.for("@get-bb/plugin-sdk/test-products");
