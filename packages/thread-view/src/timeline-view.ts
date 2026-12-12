@@ -906,11 +906,12 @@ function closeOpenStepAtBoundary(
     cache?.closedStepWork.set(only, closed);
     return [closed];
   }
-  return [buildStepSummaryRow(work)];
+  return [getOrBuildSummary(cache?.stepSummaries, work, buildStepSummaryRow)];
 }
 
 function flushOpenStepAsBundles(
   work: TimelineWorkSummaryChild[],
+  cache?: TimelineViewRowsCache,
 ): ThreadTimelineViewRow[] {
   if (work.length === 0) return [];
 
@@ -942,7 +943,13 @@ function flushOpenStepAsBundles(
     if (group.rows.length === 1) {
       out.push(group.rows[0]!);
     } else {
-      out.push(buildBundleSummaryRow(group.rows));
+      out.push(
+        getOrBuildSummary(
+          cache?.bundleSummaries,
+          group.rows,
+          buildBundleSummaryRow,
+        ),
+      );
     }
   }
   return out;
@@ -950,9 +957,15 @@ function flushOpenStepAsBundles(
 
 function rollUpOpenStep(
   work: TimelineWorkSummaryChild[],
+  cache?: TimelineViewRowsCache,
 ): ThreadTimelineViewRow[] {
   if (!work.some((row) => row.kind === "work")) return work;
-  return [{ ...buildBundleSummaryRow(work), rollUp: true }];
+  return [
+    getOrBuildSummary(cache?.rollUpBundles, work, (children) => ({
+      ...buildBundleSummaryRow(children),
+      rollUp: true,
+    })),
+  ];
 }
 
 export function currentRollUpChild(
@@ -968,12 +981,56 @@ export function currentRollUpChild(
   return pending ?? last;
 }
 
+interface CachedSummaryEntry<T> {
+  children: readonly TimelineWorkSummaryChild[];
+  row: T;
+}
+
+function sameChildSequence(
+  a: readonly TimelineWorkSummaryChild[],
+  b: readonly TimelineWorkSummaryChild[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function getOrBuildSummary<T>(
+  map: WeakMap<TimelineWorkSummaryChild, CachedSummaryEntry<T>> | undefined,
+  children: TimelineWorkSummaryChild[],
+  build: (children: TimelineWorkSummaryChild[]) => T,
+): T {
+  const first = children[0];
+  if (!map || !first) return build(children);
+  const cached = map.get(first);
+  if (cached && sameChildSequence(cached.children, children)) {
+    return cached.row;
+  }
+  const row = build(children);
+  map.set(first, { children: [...children], row });
+  return row;
+}
+
 interface TimelineViewRowsCache {
   plain: WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>;
   closed: WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>;
   rollUp: WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>;
   byRow: WeakMap<TimelineRow, ThreadTimelineViewRow>;
   closedStepWork: WeakMap<TimelineViewWorkRow, TimelineViewWorkRow>;
+  stepSummaries: WeakMap<
+    TimelineWorkSummaryChild,
+    CachedSummaryEntry<TimelineStepSummaryRow>
+  >;
+  bundleSummaries: WeakMap<
+    TimelineWorkSummaryChild,
+    CachedSummaryEntry<TimelineBundleSummaryRow>
+  >;
+  rollUpBundles: WeakMap<
+    TimelineWorkSummaryChild,
+    CachedSummaryEntry<TimelineBundleSummaryRow>
+  >;
 }
 
 export function createTimelineViewRowsCache(): TimelineViewRowsCache {
@@ -983,6 +1040,9 @@ export function createTimelineViewRowsCache(): TimelineViewRowsCache {
     rollUp: new WeakMap(),
     byRow: new WeakMap(),
     closedStepWork: new WeakMap(),
+    stepSummaries: new WeakMap(),
+    bundleSummaries: new WeakMap(),
+    rollUpBundles: new WeakMap(),
   };
 }
 
@@ -1081,17 +1141,17 @@ export function buildTimelineViewRows(
       result.push(row);
       continue;
     }
-    result.push(...flushOpenStepAsBundles(openStep));
+    result.push(...flushOpenStepAsBundles(openStep, cache));
     openStep = [];
     result.push(row);
   }
   if (options.closedScope) {
     result.push(...closeOpenStepAtBoundary(openStep, cache));
   } else if (rollsUp) {
-    result.push(...rollUpOpenStep(openStep));
+    result.push(...rollUpOpenStep(openStep, cache));
     result.push(...viewRows.slice(stepEnd));
   } else {
-    result.push(...flushOpenStepAsBundles(openStep));
+    result.push(...flushOpenStepAsBundles(openStep, cache));
   }
   if (arrayCache) {
     arrayCache.set(rows, result);
