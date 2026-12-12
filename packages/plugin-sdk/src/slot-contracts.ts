@@ -4,6 +4,7 @@ import type {
   ExperimentalThreadRowMetadataRegistration,
 } from "@get-bb/plugin-sdk";
 
+export const navigate = "@bb/navigate";
 export const navigation = "@bb/navigation";
 export const settingsSection = "@bb/settingsSection";
 export const homepageSection = "@bb/homepageSection";

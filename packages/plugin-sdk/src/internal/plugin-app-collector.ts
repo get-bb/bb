@@ -1,3 +1,4 @@
+export { appActions, scopeAppActions } from "./app-actions.js";
 export { createClientRegistry } from "./client-services.js";
 export type {
   CollectedAppSlot,

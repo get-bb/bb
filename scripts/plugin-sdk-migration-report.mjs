@@ -33,7 +33,9 @@ function inspectEntry(path, runtime) {
     }
     if (
       !ts.isImportDeclaration(item) ||
-      item.moduleSpecifier.text !== "@get-bb/plugin-sdk/next" ||
+      !["@get-bb/plugin-sdk/next", "@get-bb/plugin-sdk/next/app"].includes(
+        item.moduleSpecifier.text,
+      ) ||
       item.importClause?.isTypeOnly
     )
       continue;
@@ -150,6 +152,7 @@ function inspectEntry(path, runtime) {
           "hosts",
           "projects",
           "providers",
+          "navigate",
           "agents",
           "environments",
           "logger",

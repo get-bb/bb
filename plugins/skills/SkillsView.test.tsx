@@ -61,7 +61,10 @@ function renderLibrary(subPath: string) {
   const empty = { status: "ready", data: [] };
   const store = { subscribe: () => () => {}, getSnapshot: () => empty };
   vi.stubGlobal("__bbPluginRuntime", {
-    useAppContext: () => ({ providers: { observe: () => store } }),
+    useAppContext: () => ({
+      navigation: navigate,
+      providers: { observe: () => store },
+    }),
   });
   return renderDom(<SkillsLibrary page={parseSkillsPage(subPath)} />, {
     wrapper: queryWrapper(),

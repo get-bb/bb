@@ -1,6 +1,12 @@
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  createContext,
+  useContext,
+  type ReactNode,
+} from "react";
 import type { ExperimentalPluginActionContext } from "@get-bb/plugin-sdk";
 import {
+  useAppNavigationHost,
   getFocusedAppNavigationSurface,
   type ResolvedAppNavigationHostCapabilities,
 } from "@/lib/app-navigation-host";
@@ -66,12 +72,25 @@ const bindPanelOnly: BindPluginActionContext = (pluginId, host) =>
 const PluginActionContextBinderContext =
   createContext<BindPluginActionContext>(bindPanelOnly);
 
+let focused: ((id: string) => ExperimentalPluginActionContext) | undefined;
+export function focusedPluginActions(id: string) {
+  if (!focused) throw new Error("No app navigation host");
+  return focused(id);
+}
 export function PluginActionContextProvider({
   children,
 }: {
   children: ReactNode;
 }) {
   const bind = usePluginActionContextBinder();
+  const host = useAppNavigationHost();
+  useLayoutEffect(() => {
+    const current = bindFocusedSurfaceActionContext(bind, host);
+    focused = current;
+    return () => {
+      if (focused === current) focused = undefined;
+    };
+  }, [bind, host]);
   return (
     <PluginActionContextBinderContext.Provider value={bind}>
       {children}

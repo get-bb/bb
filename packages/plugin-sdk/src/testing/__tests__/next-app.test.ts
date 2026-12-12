@@ -142,3 +142,30 @@ it("injects a read-only provider roster without leaking server controls", async 
     },
   });
 });
+
+it("routes aliased navigation to the owning surface and revokes retained commands", async () => {
+  const { appActions, scopeAppActions } =
+    await import("../../internal/app-actions.js");
+  const owner = new AbortController();
+  const root = vi.fn(),
+    panel = vi.fn();
+  const actions = appActions(owner.signal, () => ({
+    navigate: {
+      toPluginPanel: root,
+    } as unknown as import("@get-bb/plugin-sdk").BbNavigate,
+  }));
+  const context = { go: actions["@bb/navigate"] };
+  const current = scopeAppActions(context, () => ({
+    navigate: {
+      toPluginPanel: panel,
+    } as unknown as import("@get-bb/plugin-sdk").BbNavigate,
+  })) as typeof context;
+  current.go.toPluginPanel("list", { search: "one=1" });
+  expect(panel).toHaveBeenCalledWith("list", { experimental_search: "one=1" });
+  expect(root).not.toHaveBeenCalled();
+  context.go.toPluginPanel("list");
+  expect(root).toHaveBeenCalledOnce();
+  owner.abort();
+  expect(() => current.go.toPluginPanel("list")).toThrow();
+  expect(panel).toHaveBeenCalledOnce();
+});
