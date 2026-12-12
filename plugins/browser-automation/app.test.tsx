@@ -54,18 +54,25 @@ describe("inline browser preview", () => {
   it("streams frames by resuming from the last sequence", async () => {
     let polls = 0;
     let deliverFirst!: () => void;
-    const firstRequested = new Promise<void>((resolve) => {
+    const firstReady = new Promise<void>((resolve) => {
       deliverFirst = resolve;
+    });
+    let deliverSecond!: () => void;
+    const secondReady = new Promise<void>((resolve) => {
+      deliverSecond = resolve;
     });
     const slot = renderSlot(directive, props(), {
       rpc: {
         preview: async () => {
           polls += 1;
           if (polls === 1) {
-            await firstRequested;
+            await firstReady;
             return { session, frame: frame(4) };
           }
-          if (polls === 2) return { session, frame: frame(5, "Checkout") };
+          if (polls === 2) {
+            await secondReady;
+            return { session, frame: frame(5, "Checkout") };
+          }
           return hang();
         },
       },
@@ -77,6 +84,7 @@ describe("inline browser preview", () => {
     expect(first.getAttribute("src")).toBe("data:image/jpeg;base64,bytes4");
     expect(slot.getByText("shop.test/cart")).toBeTruthy();
     expect(slot.getByText("Live")).toBeTruthy();
+    deliverSecond();
     const second = await slot.findByAltText(
       "Live view of Checkout",
       {},
