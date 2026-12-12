@@ -9,7 +9,7 @@ import {
   type Hosts,
   type Environments,
 } from "../../next.js";
-import { createFakePluginHost } from "../index.js";
+import { createFakePluginHost, type FakeSdkHarness } from "../index.js";
 
 it("binds host reads and lifecycle commands to the owner and rejects stale work", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "machines" });
@@ -230,4 +230,228 @@ it("keeps nested source and attachment operations on the bound project, includin
   ]);
   await harness.dispose();
   await expect(project.files()).rejects.toMatchObject({ name: "AbortError" });
+});
+
+it("routes machine lifecycle, CLI installs and jobs through the same caller SDK", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "owner" });
+  const { sdk } = harness;
+  await testFactory(
+    definePlugin({
+      inject: { hosts, environments },
+      async apply(ctx) {
+        const host = ctx.hosts.byId("h");
+        const env = ctx.environments.byId("e");
+        const create = {
+          machineProviderId: "provider",
+          inputs: null,
+          ownerThreadId: "t",
+        };
+        const install = { provider: "codex", actionKind: "install" } as const;
+        const check = dispatch(sdk);
+        await check("hosts.experimental_create", create, () =>
+          ctx.hosts.create(create),
+        );
+        await check("hosts.experimental_listProviders", {}, () =>
+          ctx.hosts.listProviders(),
+        );
+        await check(
+          "environments.listProviders",
+          { projectId: "p", hostId: "h" },
+          () =>
+            ctx.environments.listProviders({ projectId: "p", hostId: host.id }),
+        );
+        await check("environments.get", { environmentId: "e" }, () =>
+          env.get(),
+        );
+        const machine = (
+          name: string,
+          run: () => Promise<unknown>,
+          input: object = {},
+        ) => check("hosts." + name, { hostId: "h", ...input }, run);
+        await machine(
+          "experimental_getEnrollmentCommand",
+          host.enrollmentCommand,
+        );
+        await machine("experimental_reconnect", host.reconnect);
+        await machine("experimental_reconcile", host.reconcile);
+        await machine("experimental_retryCleanup", host.retryCleanup);
+        await machine("retryUpdate", host.retryUpdate);
+        await machine(
+          "update",
+          () => host.update({ notifyWhenOffline: false }),
+          { notifyWhenOffline: false },
+        );
+        await machine("directory", () => host.directory({ path: "/repo" }), {
+          path: "/repo",
+        });
+        await machine("experimental_discoverRepos", host.discoverRepos);
+        await machine(
+          "pathsExist",
+          () => host.pathsExist({ paths: ["/repo"] }),
+          { paths: ["/repo"] },
+        );
+        await machine(
+          "cloneDefaultPath",
+          () => host.cloneDefaultPath({ projectId: "p" }),
+          { projectId: "p" },
+        );
+        const cli = host.providerCli;
+        await machine(
+          "providerCliStatus",
+          () => cli.status({ refresh: true }),
+          { refresh: true },
+        );
+        await machine(
+          "installProviderCli",
+          () => cli.install(install),
+          install,
+        );
+        await machine(
+          "experimental_startProviderCliInstall",
+          () => cli.start(install),
+          install,
+        );
+        await machine(
+          "experimental_providerCliInstallJobs.list",
+          cli.jobs.list,
+        );
+        await machine(
+          "experimental_providerCliInstallJobs.get",
+          () => cli.jobs.get({ jobId: "job" }),
+          { jobId: "job" },
+        );
+        await machine("delete", () => host.delete({ force: true }), {
+          force: true,
+        });
+      },
+    }),
+  )(bb);
+  await harness.dispose();
+});
+
+function dispatch(sdk: FakeSdkHarness) {
+  return async (
+    path: string,
+    expected: object,
+    run: () => Promise<unknown>,
+  ) => {
+    const response = { path };
+    sdk.stub(path, async () => response);
+    const before = sdk.calls.length;
+    expect(await run(), path).toBe(response);
+    expect(sdk.calls.slice(before), path).toMatchObject([
+      { path, args: [expected] },
+    ]);
+  };
+}
+
+it("keeps source, folder and configuration writes on the selected project", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "owner" });
+  await testFactory(
+    definePlugin({
+      inject: { projects },
+      async apply(ctx) {
+        const project = ctx.projects.byId("p");
+        const check = dispatch(harness.sdk);
+        const create = {
+          name: "Project",
+          source: { type: "local_path", hostId: "h", path: "/repo" },
+        } as const;
+        await check("projects.create", create, () =>
+          ctx.projects.create(create),
+        );
+        const bound = (
+          name: string,
+          input: object,
+          run: () => Promise<unknown>,
+        ) => check("projects." + name, { projectId: "p", ...input }, run);
+        const order = { previousProjectId: null, nextProjectId: "other" };
+        await bound("reorder", order, () => project.reorder(order));
+        const commands = { provider: "codex", environmentId: "e" };
+        await bound("commands", commands, () => project.commands(commands));
+        await bound("files", { hostId: "h" }, () =>
+          project.files({ hostId: "h" }),
+        );
+        const paths = { includeDirectories: true, includeFiles: false };
+        await bound("paths", paths, () => project.paths(paths));
+        await bound("promptHistory", { limit: 5 }, () =>
+          project.promptHistory({ limit: 5 }),
+        );
+        const copy = { sourceProjectId: "from", paths: ["note.md"] };
+        await bound("attachments.copy", copy, () =>
+          project.attachments.copy(copy),
+        );
+        const file = { filename: "note.md", clientFile: new Uint8Array([42]) };
+        await bound("attachments.upload", file, () =>
+          project.attachments.upload(file),
+        );
+        const source = {
+          type: "clone",
+          hostId: "h",
+          targetPath: "/clone",
+        } as const;
+        await bound("sources.add", source, () => project.sources.add(source));
+        const update = {
+          sourceId: "s",
+          type: "local_path",
+          isDefault: true,
+        } as const;
+        await bound("sources.update", update, () =>
+          project.sources.update(update),
+        );
+        const folders = project.sources.folders;
+        const add = { sourceId: "s", path: "/docs" };
+        const folder = { ...add, folderId: "f", path: "/notes" };
+        await bound("sources.experimental_folders.add", add, () =>
+          folders.add(add),
+        );
+        await bound("sources.experimental_folders.update", folder, () =>
+          folders.update(folder),
+        );
+        await bound(
+          "sources.experimental_folders.remove",
+          { sourceId: "s", folderId: "f" },
+          () => folders.remove({ sourceId: "s", folderId: "f" }),
+        );
+        const settings = project.machineEnvironment;
+        const setting = { name: "COLOR", value: "green", note: null };
+        await bound("setMachineEnvironmentVariable", setting, () =>
+          settings.set(setting),
+        );
+        await bound("deleteMachineEnvironmentVariable", { name: "COLOR" }, () =>
+          settings.delete({ name: "COLOR" }),
+        );
+        await bound("replaceMachineEnvironment", { variables: [] }, () =>
+          settings.replace({ variables: [] }),
+        );
+        await bound("delete", {}, project.delete);
+      },
+    }),
+  )(bb);
+  await harness.dispose();
+});
+
+it("releases the host change listener when reconnect registration fails", async () => {
+  const stop = vi.fn();
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "owner",
+    sdk: {
+      subscribe(input) {
+        if (input.event === "realtime:connection")
+          throw new Error("No connection");
+        return stop;
+      },
+    },
+  });
+  await testFactory(
+    definePlugin({
+      inject: { hosts },
+      apply(ctx) {
+        expect(() => ctx.hosts.onChange(vi.fn())).toThrow("No connection");
+        expect(stop).toHaveBeenCalledOnce();
+      },
+    }),
+  )(bb);
+  await harness.dispose();
+  expect(stop).toHaveBeenCalledOnce();
 });
