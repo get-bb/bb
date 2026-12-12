@@ -1,0 +1,108 @@
+import { parseArgs } from "node:util";
+import { inventory } from "./api-parity.mjs";
+
+const { values } = parseArgs({
+  options: {
+    json: { type: "boolean" },
+    check: { type: "boolean" },
+    prefix: { type: "string" },
+    help: { type: "boolean" },
+  },
+});
+if (values.help) {
+  console.log(
+    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check]\nCheck validates all decisions without scanning plugin consumers.",
+  );
+  process.exit(0);
+}
+const { rows, issues, preview } = inventory({ adoption: !values.check });
+const match = ({ name }) => !values.prefix || name.startsWith(values.prefix);
+const selected = rows.filter(match);
+const runtime = selected.filter(
+  (r) => r.kind === "method" || r.kind === "property",
+);
+function counts(items, field) {
+  return Object.fromEntries(
+    Object.entries(Object.groupBy(items, (r) => r[field])).map(
+      ([name, group]) => [name, group.length],
+    ),
+  );
+}
+const summary = {
+  kinds: counts(selected, "kind"),
+  runtime: {
+    total: runtime.length,
+    experimental: runtime.filter((row) => row.experimental).length,
+    availability: counts(runtime, "availability"),
+    implementation: counts(runtime, "implementation"),
+    compatibility: counts(runtime, "compatibility"),
+    ...(values.check
+      ? {}
+      : {
+          referenced: runtime.filter((row) => row.consumers.length).length,
+          targetsReferenced: runtime.filter((row) => row.targetConsumers.length)
+            .length,
+        }),
+  },
+};
+if (!selected.length && values.prefix)
+  issues.push("No matching API: " + values.prefix);
+if (values.json) {
+  console.log(
+    JSON.stringify(
+      {
+        summary,
+        issues,
+        adoptionScanned: !values.check,
+        rows: selected,
+        preview: preview.filter(match),
+      },
+      null,
+      2,
+    ),
+  );
+} else {
+  console.log("SDK parity:", summary.kinds);
+  console.log("Runtime paths:", summary.runtime);
+  if (values.prefix) {
+    console.log(
+      [
+        "API",
+        "Availability",
+        "Disposition",
+        "Next",
+        "Implementation",
+        "Compatibility",
+        "Area",
+        ...(values.check
+          ? []
+          : ["Source refs", "Target refs", "Ambiguous refs"]),
+      ].join("\t"),
+    );
+    for (const r of selected)
+      console.log(
+        [
+          r.key,
+          r.availability,
+          r.disposition,
+          r.target ?? "-",
+          r.implementation,
+          r.compatibility,
+          r.area,
+          ...(values.check
+            ? []
+            : [
+                r.consumers.join(",") || "-",
+                r.targetConsumers.join(",") || "-",
+                r.ambiguousConsumers.join(",") || "-",
+              ]),
+        ].join("\t"),
+      );
+  } else if (!values.check) {
+    console.log(
+      "Use --prefix bb.sdk.threads for method details or --json for all records. Consumers are static references, not proof of use.",
+    );
+  }
+  for (const issue of issues) console.error(issue);
+}
+if (issues.length) process.exitCode = 1;

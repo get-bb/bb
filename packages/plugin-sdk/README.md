@@ -109,6 +109,11 @@ may need review; inspect re-exports manually. `bb plugin graph --legacy` lists
 live server Context entries declaring `@bb/legacy`. Older
 artifacts may have implicit access without declaring it. The report
 doesn't measure how much core functionality is implemented by services.
+For the SDK surface itself, build the portable declarations and run
+`pnpm plugin-sdk:parity --prefix bb.sdk.threads`. The [parity inventory](https://github.com/get-bb/bb/blob/main/docs/plugin-sdk-parity.md)
+distinguishes Next availability, implementation, test links and first-party
+references. Its decision check runs in the SDK test suite.
+
 Provider Retry owns the decision contract. Automations keeps a checked copy
 until that contract can be installed independently by both plugin forks.
 

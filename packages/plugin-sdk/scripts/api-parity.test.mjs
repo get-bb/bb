@@ -1,0 +1,195 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { expect, it } from "vitest";
+import { compare, inventory } from "./api-parity.mjs";
+import { inspectSdk } from "./parity-surface.mjs";
+
+it("requires a migration decision for every public SDK key and verifies mapped targets and evidence", () => {
+  const { issues, rows, preview } = inventory();
+  expect(issues).toEqual([]);
+  const keys = new Set(rows.map((row) => row.key));
+  for (const key of [
+    "method bb.sdk.threads.queue.list",
+    "method app.slots.navPanel",
+    "property host.lifecycle.signal",
+    "member .#PluginSettingsHandle.get",
+    "value ./app#definePluginApp",
+    "type .#BbPluginApi",
+  ])
+    expect(keys.has(key), key).toBe(true);
+  expect(preview.some((row) => row.name === "ctx.storage.directory")).toBe(
+    true,
+  );
+  expect(preview.some((row) => row.name.startsWith("ctx.legacy."))).toBe(false);
+}, 30000);
+
+it("detects new nested methods, exported handles and subpaths, and attributes typed references rather than matching names", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "bb-parity-"));
+  function write(name, text) {
+    const file = path.join(root, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  try {
+    const sdk = path.join(root, "packages/sdk");
+    const entries = { ".": "root", "./next": "next", "./new": "new" };
+    write(
+      "packages/sdk/package.json",
+      JSON.stringify({
+        exports: Object.fromEntries(
+          Object.entries(entries).map(([key, name]) => [
+            key,
+            { source: name + ".ts", types: name + ".d.ts" },
+          ]),
+        ),
+      }),
+    );
+    write(
+      "packages/sdk/root.d.ts",
+      `
+    interface Queue { list():void; experimental_newMethod?():void; internal_DO_NOT_USE_debug():void; }
+    interface Existing { sdk: { threads: { queue: Pick<Queue, keyof Queue> } & { stop():void } } }
+    export interface Jobs {start():void}
+    export interface BbPluginApi extends Existing { pluginId: string; jobs:Jobs; }
+    export interface PluginAppBuilder {}
+    export interface ExperimentalHostRpcContext {}
+  `,
+    );
+    write(
+      "packages/sdk/new.d.ts",
+      `
+   export interface Lease { release():void; }
+   export function open():Lease;
+  `,
+    );
+    write(
+      "packages/sdk/next.d.ts",
+      `
+    export function definePlugin(options:{inject?:Record<string,"@bb/jobs"|"@bb/legacy">}):void;
+    import type {Jobs} from "@get-bb/plugin-sdk";
+    export type Context<I> = { signal:AbortSignal } & {[K in keyof I]: I[K] extends "@bb/jobs" ? Jobs : {hidden():void}};
+    export type AppContext<R,I> = {};
+    export type HostContext<I> = {};
+    export type HostCall = {};
+    export const slots: "@bb/slots", paths: "@bb/paths";
+  `,
+    );
+    for (const plugin of ["reader", "unrelated", "preview"])
+      write(
+        "plugins/" + plugin + "/package.json",
+        JSON.stringify({ bb: { server: "index.ts" } }),
+      );
+    write("plugins/reader/index.ts", 'export { run } from "./run.js";');
+    write(
+      "plugins/reader/run.ts",
+      `
+   import type {BbPluginApi} from "@get-bb/plugin-sdk";
+   export function run(bb:BbPluginApi){const queue=bb.sdk.threads.queue;queue.list();bb.jobs.start()}
+  `,
+    );
+    write(
+      "plugins/preview/index.ts",
+      `import type {Context} from "@get-bb/plugin-sdk/next";
+      export function run(ctx:Context<{alias:"@bb/jobs"}>){ctx.alias.start();const jobs=ctx.alias;jobs.start()}`,
+    );
+    write("plugins/unrelated/index.ts", "const queue={list(){}};queue.list();");
+    const surface = inspectSdk(sdk, { adoption: true });
+    const { issues } = compare(surface, []);
+    expect(issues).toContain(
+      "Unclassified: method bb.sdk.threads.queue.experimental_newMethod",
+    );
+    expect(issues).toContain("Unclassified: method bb.sdk.threads.stop");
+    expect(issues).toContain("Unclassified: member ./new#Lease.release");
+    expect(issues).toContain("Unclassified: value ./new#open");
+    expect(
+      surface.find((r) => r.name === "bb.sdk.threads.queue.list")?.consumers,
+    ).toEqual(["reader"]);
+    expect(surface.find((r) => r.name === "ctx.jobs.start")).toMatchObject({
+      consumers: ["preview"],
+      ambiguousConsumers: ["preview"],
+    });
+    expect(surface.find((r) => r.name === "bb.jobs.start")?.consumers).toEqual([
+      "reader",
+    ]);
+    expect(surface.some((r) => /legacy|debug|toString/u.test(r.name))).toBe(
+      false,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 30000);
+
+const name = "bb.sdk.threads.experimental_queue.list";
+const key = "method " + name;
+const target = "ctx.jobs.list";
+const surface = [
+  { kind: "method", name, key, preview: false, consumers: ["old"] },
+  {
+    kind: "method",
+    name: target,
+    key: "method " + target,
+    preview: true,
+    consumers: ["new"],
+  },
+];
+const plan = {
+  area: "Queue",
+  disposition: "redesign",
+  availability: "planned",
+  entries: [key],
+};
+it("rejects duplicates, stale decisions, wildcards and malformed or contradictory policy", () => {
+  expect(
+    compare(surface, [plan, plan, { ...plan, entries: ["method missing"] }])
+      .issues,
+  ).toEqual(["Duplicate decision: " + key, "Stale decision: method missing"]);
+  expect(
+    compare(surface, [{ ...plan, entries: ["method bb.*"] }]).issues,
+  ).toContain("Unclassified: " + key);
+  expect(() => compare(surface, [{ ...plan, availability: "ok" }])).toThrow(
+    /Invalid parity decision/u,
+  );
+  expect(compare(surface, [{ ...plan, disposition: "omit" }]).issues).toContain(
+    "Missing reason: " + key,
+  );
+  expect(
+    compare(surface, [{ ...plan, disposition: "retain" }]).issues,
+  ).toContain("Inconsistent disposition: " + key);
+});
+it("does not credit proposed mappings, even if a target has landed", () => {
+  const proposal = {
+    ...plan,
+    availability: "in-review",
+    note: "Review pending",
+    entries: [[key, target]],
+  };
+  for (const current of [surface, surface.slice(0, 1)]) {
+    const { rows, issues } = compare(current, [proposal]);
+    expect(issues).toEqual([]);
+    expect(rows[0]).toMatchObject({
+      availability: "in-review",
+      implementation: "unknown",
+      compatibility: "unknown",
+      experimental: true,
+      consumers: ["old"],
+      targetConsumers: current.length === 2 ? ["new"] : [],
+      targetDeclared: current.length === 2,
+    });
+  }
+});
+it("requires a real Next target and evidence for available and partial mappings", () => {
+  for (const availability of ["available", "partial"]) {
+    const item = { ...plan, availability, entries: [[key, "ctx.missing"]] };
+    expect(compare(surface, [item]).issues).toEqual([
+      "Missing Next target for " + key + ": ctx.missing",
+      "Missing implementation or test evidence: " + key,
+    ]);
+    const tests = ["src/testing/__tests__/missing.test.ts"];
+    expect(
+      compare(surface, [
+        { ...item, implementation: "adapter", entries: [[key, target]], tests },
+      ]).issues,
+    ).toEqual(["Missing compatibility test: " + tests[0]]);
+  }
+});
