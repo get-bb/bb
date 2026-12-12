@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, renderHook } from "@testing-library/react";
-import type { EnvironmentPullRequest, PullRequest } from "../contract";
+import type { z } from "zod";
+import type {
+  EnvironmentPullRequest,
+  githubPrStatusRpcContract,
+  PullRequest,
+} from "../contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEnvironmentPullRequest } from "./queries";
+
+type RefreshInput = z.input<typeof githubPrStatusRpcContract.refresh.input>;
 
 const keyedQuery = vi.hoisted(() => ({
   data: {} as Record<string, EnvironmentPullRequest>,
   refetch: vi.fn(async (_keys: readonly string[]) => {}),
-  refresh: vi.fn(async (_input: { environmentId: string }) => ({
+  refresh: vi.fn(async (_input: RefreshInput) => ({
     ok: true as const,
   })),
 }));
@@ -24,7 +31,7 @@ vi.mock("@get-bb/plugin-sdk/app", () => ({
   experimental_useRpcMutation: (options: { method: string }) => ({
     mutate:
       options.method === "refresh"
-        ? (input: { environmentId: string }) => keyedQuery.refresh(input)
+        ? (input: RefreshInput) => keyedQuery.refresh(input)
         : vi.fn(),
     isPending: false,
   }),
@@ -82,7 +89,7 @@ describe("useEnvironmentPullRequest refreshes", () => {
     renderHook(() => useEnvironmentPullRequest("env-new"));
     await settle();
     expect(keyedQuery.refresh.mock.calls).toEqual([
-      [{ environmentId: "env-new" }],
+      [{ environmentId: "env-new", background: true }],
     ]);
     expect(keyedQuery.refetch).not.toHaveBeenCalled();
   });

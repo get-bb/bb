@@ -10,6 +10,7 @@ import type {
   GitHubPullRequestView,
   HostPullRequestLookup,
 } from "./contract.js";
+import { environmentPullRequestTag } from "./read-contract.js";
 import plugin, { environmentChangeEffect } from "./server.js";
 
 type Environment = Awaited<
@@ -149,6 +150,119 @@ async function setup(options: {
 
 describe("GitHub PR Status server", () => {
   afterEach(() => vi.useRealTimers());
+
+  it("acknowledges background refresh while the host read is pending and publishes the result without a watch", async () => {
+    vi.useFakeTimers();
+    let finishHostRead!: () => void;
+    const pendingHostRead = new Promise<void>((resolve) => {
+      finishHostRead = resolve;
+    });
+    const fake = await setup({
+      callHost: async (call) => {
+        await pendingHostRead;
+        return viewResults(call);
+      },
+    });
+    const input = { environmentId: "env-1", background: true };
+    const acknowledged = vi.fn();
+    const refresh = fake.harness.callRpc("refresh", input).then(acknowledged);
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(fake.harness.experimental_hostRpcCalls).toHaveLength(1);
+    expect(acknowledged).toHaveBeenCalledWith({ ok: true });
+    expect(fake.harness.experimental_rpcInvalidations).toEqual([]);
+
+    await expect(fake.harness.callRpc("refresh", input)).resolves.toEqual({
+      ok: true,
+    });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(fake.harness.experimental_hostRpcCalls).toHaveLength(1);
+
+    finishHostRead();
+    await refresh;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.harness.experimental_rpcInvalidations).toEqual([
+      [environmentPullRequestTag("env-1")],
+    ]);
+    await expect(
+      fake.harness.callRpc("pullRequests", { keys: ["env-1"] }),
+    ).resolves.toMatchObject({
+      "env-1": { outcome: "available", pullRequest: { number: 7 } },
+    });
+    await fake.harness.dispose();
+  });
+
+  it("skips a background refresh until the cached result is 15 seconds old", async () => {
+    vi.useFakeTimers();
+    const fake = await setup({});
+    const initialRead = fake.harness.callRpc("pullRequests", {
+      keys: ["env-1"],
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    await initialRead;
+    const fetchedAt = Date.now();
+    const input = { environmentId: "env-1", background: true };
+
+    vi.setSystemTime(fetchedAt + 14_999);
+    await expect(fake.harness.callRpc("refresh", input)).resolves.toEqual({
+      ok: true,
+    });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(fake.harness.experimental_hostRpcCalls).toHaveLength(1);
+
+    vi.setSystemTime(fetchedAt + 15_000);
+    await fake.harness.callRpc("refresh", input);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(fake.harness.experimental_hostRpcCalls).toHaveLength(2);
+    expect(fake.harness.experimental_rpcInvalidations).toEqual([]);
+    await fake.harness.dispose();
+  });
+
+  it.each([
+    { environmentId: "env-1" },
+    { environmentId: "env-1", background: false },
+  ])("awaits a fresh host read for explicit refresh %j", async (input) => {
+    vi.useFakeTimers();
+    let finishHostRead!: () => void;
+    const pendingHostRead = new Promise<void>((resolve) => {
+      finishHostRead = resolve;
+    });
+    const callHost = vi.fn(async (call: ExperimentalFakeHostRpcCall) =>
+      viewResults(call),
+    );
+    const fake = await setup({ callHost });
+    const initialRead = fake.harness.callRpc("pullRequests", {
+      keys: ["env-1"],
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    await initialRead;
+    callHost.mockImplementationOnce(async (call) => {
+      await pendingHostRead;
+      return viewResults(call, () => ({
+        outcome: "found",
+        pullRequest: view({ title: "Updated title" }),
+      }));
+    });
+    const acknowledged = vi.fn();
+    const refresh = fake.harness.callRpc("refresh", input).then(acknowledged);
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(callHost).toHaveBeenCalledTimes(2);
+    expect(acknowledged).not.toHaveBeenCalled();
+
+    finishHostRead();
+    await refresh;
+    expect(acknowledged).toHaveBeenCalledWith({ ok: true });
+    await expect(
+      fake.harness.callRpc("pullRequests", { keys: ["env-1"] }),
+    ).resolves.toMatchObject({
+      "env-1": {
+        outcome: "available",
+        pullRequest: { title: "Updated title" },
+      },
+    });
+    await fake.harness.dispose();
+  });
 
   it("keeps identical snapshots unchanged across a real plugin database reload", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
