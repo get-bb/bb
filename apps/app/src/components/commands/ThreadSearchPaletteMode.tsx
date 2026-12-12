@@ -618,15 +618,30 @@ function PaletteMatchText({
     if (shouldWindowMatch || highlightRanges.length === 0) return;
     const container = ref.current;
     if (container === null) return;
-    const firstMatch = container.querySelector("mark");
-    if (firstMatch === null) return;
+    const matches = container.querySelectorAll("mark");
+    const firstMatch = matches[0];
+    if (firstMatch === undefined) return;
+    const line = firstMatch.parentElement;
+    const ellipsisWidth =
+      line !== null && line.scrollWidth > line.clientWidth
+        ? Number.parseFloat(getComputedStyle(line).fontSize)
+        : 0;
     const containerRect = container.getBoundingClientRect();
-    const matchRect = firstMatch.getBoundingClientRect();
-    if (
-      matchRect.left < containerRect.left ||
-      matchRect.right > containerRect.right
-    ) {
-      setWindowedMatchKey(matchKey);
+    for (const mark of matches) {
+      if (
+        mark !== firstMatch &&
+        (mark.parentElement !== line ||
+          mark.previousSibling?.textContent?.trim())
+      )
+        break;
+      const matchRect = mark.getBoundingClientRect();
+      if (
+        matchRect.left < containerRect.left ||
+        matchRect.right > containerRect.right - ellipsisWidth
+      ) {
+        setWindowedMatchKey(matchKey);
+        break;
+      }
     }
   }, [highlightRanges.length, matchKey, shouldWindowMatch]);
 
