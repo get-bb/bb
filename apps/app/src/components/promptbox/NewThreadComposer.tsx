@@ -127,7 +127,10 @@ import {
   usePromptMentionTriggers,
   type PromptMentionSource,
 } from "@/hooks/usePromptMentions";
-import { usePromptBoxMachinePreference } from "@/hooks/thread-creation-options/persisted-selection-fields";
+import {
+  useApplyPromptBoxProjectDefaults,
+  usePromptBoxMachinePreference,
+} from "@/hooks/thread-creation-options/persisted-selection-fields";
 import type { ProviderRouting } from "@/hooks/thread-creation-options/selection-state";
 import { useThreadCreationOptions } from "@/hooks/useThreadCreationOptions";
 import { useComposerTextEffects } from "@/lib/composer-text-effects";
@@ -698,6 +701,7 @@ async function moveDraftToProject({
   setIsCopyingAttachments,
   setAttachmentError,
   snapshotDraftBeforeOptionChange,
+  applyProjectDefaults,
   onProjectChange,
 }: {
   nextProjectId: string;
@@ -707,6 +711,7 @@ async function moveDraftToProject({
   setIsCopyingAttachments: (isCopying: boolean) => void;
   setAttachmentError: (error: string | null) => void;
   snapshotDraftBeforeOptionChange: () => void;
+  applyProjectDefaults: (projectId: string) => void;
   onProjectChange: (projectId: string) => void | Promise<void>;
 }): Promise<ProjectChangeOutcome> {
   isCopyingAttachmentsRef.current = true;
@@ -732,6 +737,7 @@ async function moveDraftToProject({
       }
     }
     snapshotDraftBeforeOptionChange();
+    applyProjectDefaults(nextProjectId);
     await onProjectChange(nextProjectId);
     return "changed";
   } finally {
@@ -1830,6 +1836,35 @@ export function NewThreadComposer({
       setAttachmentError,
     ],
   );
+  const applyPromptBoxProjectDefaults = useApplyPromptBoxProjectDefaults();
+  const projectDefaultsAppliedForRef = useRef(projectId);
+  const applyProjectDefaults = useCallback(
+    (targetProjectId: string) => {
+      projectDefaultsAppliedForRef.current = targetProjectId;
+      if (selectionScope !== "new-thread") return;
+      const target = projects?.find(
+        (project) => project.id === targetProjectId,
+      );
+      if (target === undefined) return;
+      applyPromptBoxProjectDefaults({
+        projectId: targetProjectId,
+        model: target.defaultModel,
+        permissionMode: target.defaultPermissionMode,
+        environmentSelectionValue:
+          target.defaultEnvironment === null
+            ? null
+            : encodeProviderValue(
+                target.defaultEnvironment.environmentProviderId,
+              ),
+      });
+    },
+    [applyPromptBoxProjectDefaults, projects, selectionScope],
+  );
+  useEffect(() => {
+    if (projectDefaultsAppliedForRef.current === projectId) return;
+    if (!isProjectless && currentProject === undefined) return;
+    applyProjectDefaults(projectId);
+  }, [applyProjectDefaults, currentProject, isProjectless, projectId]);
   const changeProject = useCallback(
     async (nextProjectId: string | null): Promise<ProjectChangeOutcome> => {
       const nextValue = nextProjectId ?? PERSONAL_PROJECT_ID;
@@ -1855,10 +1890,12 @@ export function NewThreadComposer({
         setIsCopyingAttachments,
         setAttachmentError,
         snapshotDraftBeforeOptionChange,
+        applyProjectDefaults,
         onProjectChange,
       });
     },
     [
+      applyProjectDefaults,
       onProjectChange,
       projectId,
       promptDraft,
