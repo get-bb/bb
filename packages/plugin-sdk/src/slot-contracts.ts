@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from "react";
 import type {
   PluginAppBuilder,
   ExperimentalThreadRowMetadataRegistration,
-} from "./app-contract.js";
+} from "@get-bb/plugin-sdk";
 
 export const navigation = "@bb/navigation";
 export const settingsSection = "@bb/settingsSection";
