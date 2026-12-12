@@ -472,19 +472,6 @@
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
-    "area": "Threads: workspace and navigation",
-    "disposition": "redesign",
-    "availability": "planned",
-    "note": "Assign view, pane, sidebar and tab operations to workspace/navigation rather than the thread model.",
-    "entries": [
-      "method bb.sdk.threads.open",
-      "method bb.sdk.threads.paneAction",
-      "method bb.sdk.threads.sidebarPage",
-      "method bb.sdk.threads.tabs.get",
-      "method bb.sdk.threads.tabs.update"
-    ]
-  },
-  {
     "area": "Threads: other experimental",
     "disposition": "redesign",
     "availability": "available",
@@ -586,7 +573,6 @@
       "method app.slots.fileOpener",
       "method app.slots.messageAction",
       "method app.slots.messageDirective",
-      "method app.slots.pendingInteraction",
       "method app.slots.sidebarFooterAction"
     ]
   },
@@ -883,13 +869,6 @@
     "entries": ["method bb.sdk.hosts.experimental_deleteOldServerCopy"]
   },
   {
-    "area": "hosts: pickFolder",
-    "disposition": "redesign",
-    "availability": "planned",
-    "note": "A native folder picker needs the workspace UI, not a server machine handle.",
-    "entries": ["method bb.sdk.hosts.pickFolder"]
-  },
-  {
     "area": "bb.sdk.plugins",
     "disposition": "review",
     "availability": "unmapped",
@@ -1014,13 +993,6 @@
       ],
       ["method bb.sdk.projects.update", "ctx.projects.byId().update"]
     ]
-  },
-  {
-    "area": "projects: sidebarBootstrap",
-    "disposition": "redesign",
-    "availability": "planned",
-    "note": "This presentation payload belongs to workspace navigation, not project state.",
-    "entries": ["method bb.sdk.projects.sidebarBootstrap"]
   },
   {
     "area": "bb.sdk.skills",
@@ -1149,15 +1121,6 @@
     "entries": ["method bb.status.needsConfiguration"]
   },
   {
-    "area": "bb.ui",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method bb.ui.registerMentionProvider",
-      "method bb.ui.requestInput"
-    ]
-  },
-  {
     "area": ". members",
     "disposition": "review",
     "availability": "unmapped",
@@ -1166,15 +1129,6 @@
       "member .#BbNavigate.experimental_openFileExternally",
       "member .#BbNavigate.experimental_openFilePreview",
       "member .#BbNavigate.experimental_openTerminal",
-      "member .#BbNavigate.experimental_settingsHref",
-      "member .#BbNavigate.experimental_threadHref",
-      "member .#BbNavigate.experimental_toPluginManagement",
-      "member .#BbNavigate.experimental_toSettings",
-      "member .#BbNavigate.openUrl",
-      "member .#BbNavigate.toCompose",
-      "member .#BbNavigate.toPluginPanel",
-      "member .#BbNavigate.toProject",
-      "member .#BbNavigate.toThread",
       "member .#BbPluginApi.experimental_experiment",
       "member .#BbPluginApi.onDispose",
       "member .#BbPluginApi.onInstall",
@@ -1376,7 +1330,6 @@
       "member .#PluginAppSlots.messageAction",
       "member .#PluginAppSlots.messageDirective",
       "member .#PluginAppSlots.navPanel",
-      "member .#PluginAppSlots.pendingInteraction",
       "member .#PluginAppSlots.settingsSection",
       "member .#PluginAppSlots.sidebarFooterAction",
       "member .#PluginBackground.schedule",
@@ -1444,8 +1397,6 @@
       "member .#PluginCommandRegistration.run",
       "member .#PluginComposerApi.experimental_closePopup",
       "member .#PluginComposerApi.experimental_openPopup",
-      "member .#PluginComposerApi.focus",
-      "member .#PluginComposerApi.insert",
       "member .#PluginComposerApi.onSubmitted",
       "member .#PluginComposerApi.replace",
       "member .#PluginComposerApi.setInputLock",
@@ -1573,8 +1524,6 @@
       "member .#PluginSdkApp.experimental_useTimelineViewport",
       "member .#PluginSdkApp.experimental_validateMcpFormContent",
       "member .#PluginSdkApp.useBbContext",
-      "member .#PluginSdkApp.useBbNavigate",
-      "member .#PluginSdkApp.useComposer",
       "member .#PluginSdkApp.useComposers",
       "member .#PluginSdkApp.useEnvironmentProviders",
       "member .#PluginSdkApp.useRealtime",
@@ -1616,8 +1565,6 @@
       "member .#PluginThreadActionsOptions.requestRename",
       "member .#PluginThreadListProps.onNavigate",
       "member .#PluginTimelineRendererRegistration.ownsTool",
-      "member .#PluginUi.registerMentionProvider",
-      "member .#PluginUi.requestInput",
       "member .#ServerAccessProviderDeclaration.acquire",
       "member .#ServerAccessProviderDeclaration.availability",
       "member .#ServerAccessProviderDeclaration.release",
@@ -2246,15 +2193,6 @@
       "member ./app#BbNavigate.experimental_openFileExternally",
       "member ./app#BbNavigate.experimental_openFilePreview",
       "member ./app#BbNavigate.experimental_openTerminal",
-      "member ./app#BbNavigate.experimental_settingsHref",
-      "member ./app#BbNavigate.experimental_threadHref",
-      "member ./app#BbNavigate.experimental_toPluginManagement",
-      "member ./app#BbNavigate.experimental_toSettings",
-      "member ./app#BbNavigate.openUrl",
-      "member ./app#BbNavigate.toCompose",
-      "member ./app#BbNavigate.toPluginPanel",
-      "member ./app#BbNavigate.toProject",
-      "member ./app#BbNavigate.toThread",
       "member ./app#BranchPickerProps.onChange",
       "member ./app#BranchesState.refresh",
       "member ./app#ComposerPlusMenuItem.run",
@@ -2417,7 +2355,6 @@
       "member ./app#PluginAppSlots.messageAction",
       "member ./app#PluginAppSlots.messageDirective",
       "member ./app#PluginAppSlots.navPanel",
-      "member ./app#PluginAppSlots.pendingInteraction",
       "member ./app#PluginAppSlots.settingsSection",
       "member ./app#PluginAppSlots.sidebarFooterAction",
       "member ./app#PluginBoundThreadAction.run",
@@ -2479,8 +2416,6 @@
       "member ./app#PluginCommandRegistration.run",
       "member ./app#PluginComposerApi.experimental_closePopup",
       "member ./app#PluginComposerApi.experimental_openPopup",
-      "member ./app#PluginComposerApi.focus",
-      "member ./app#PluginComposerApi.insert",
       "member ./app#PluginComposerApi.onSubmitted",
       "member ./app#PluginComposerApi.replace",
       "member ./app#PluginComposerApi.setInputLock",
@@ -2563,8 +2498,6 @@
       "member ./app#PluginSdkApp.experimental_useTimelineViewport",
       "member ./app#PluginSdkApp.experimental_validateMcpFormContent",
       "member ./app#PluginSdkApp.useBbContext",
-      "member ./app#PluginSdkApp.useBbNavigate",
-      "member ./app#PluginSdkApp.useComposer",
       "member ./app#PluginSdkApp.useComposers",
       "member ./app#PluginSdkApp.useEnvironmentProviders",
       "member ./app#PluginSdkApp.useRealtime",
@@ -3093,8 +3026,6 @@
       "value ./app#experimental_useTimelineViewport",
       "value ./app#experimental_validateMcpFormContent",
       "value ./app#useBbContext",
-      "value ./app#useBbNavigate",
-      "value ./app#useComposer",
       "value ./app#useComposers",
       "value ./app#useEnvironmentProviders",
       "value ./app#useRealtime",
@@ -4342,6 +4273,151 @@
         "appCtx.providers.observe"
       ],
       ["value ./app#experimental_useProviders", "appCtx.providers.observe"]
+    ]
+  },
+  {
+    "area": "Workspace presentation",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-workspace.test.ts"],
+    "note": "Handles use existing thread signals, tab revision checks and caller identity.",
+    "entries": [
+      ["method bb.sdk.threads.open", "ctx.workspace.thread().open"],
+      ["method bb.sdk.threads.paneAction", "ctx.workspace.thread().pane"],
+      ["method bb.sdk.threads.tabs.get", "ctx.workspace.thread().tabs.get"],
+      [
+        "method bb.sdk.threads.tabs.update",
+        "ctx.workspace.thread().tabs.update"
+      ]
+    ]
+  },
+  {
+    "area": "Sidebar and folder selection",
+    "disposition": "consolidate",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-workspace.test.ts"],
+    "note": "Read explicit pages, request full or compact navigation and target a picker with a client host id.",
+    "entries": [
+      ["method bb.sdk.threads.sidebarPage", "ctx.sidebar.page"],
+      ["method bb.sdk.hosts.pickFolder", "ctx.dialogs.pickFolder"],
+      ["method bb.sdk.projects.sidebarBootstrap", "ctx.sidebar.bootstrap"]
+    ]
+  },
+  {
+    "area": "Questions and mentions",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-interactions.test.ts"],
+    "note": "Use schema pairs for submission and cancellation. Mention searches use the scoped signal, with plain images on resolution.",
+    "entries": [
+      ["method bb.ui.requestInput", "ctx.interactions.request"],
+      ["method bb.ui.registerMentionProvider", "ctx.mentions.register"],
+      ["member .#PluginUi.requestInput", "ctx.interactions.request"],
+      ["member .#PluginUi.registerMentionProvider", "ctx.mentions.register"]
+    ]
+  },
+  {
+    "area": "Question renderer",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-interaction-slots.test.tsx"],
+    "note": "Register a typed contract with slots. The native interaction id, cancellation and validation fallback are preserved.",
+    "entries": [
+      ["method app.slots.pendingInteraction", "appCtx.slots.register"],
+      ["member .#PluginAppSlots.pendingInteraction", "appCtx.slots.register"],
+      [
+        "member ./app#PluginAppSlots.pendingInteraction",
+        "appCtx.slots.register"
+      ]
+    ]
+  },
+  {
+    "area": "Surface actions",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-app.test.ts"],
+    "note": "Commands bind to the slot or focused surface. Draft edits do not submit a turn.",
+    "entries": [
+      [
+        "member .#BbNavigate.experimental_settingsHref",
+        "appCtx.navigate.settingsHref"
+      ],
+      [
+        "member .#BbNavigate.experimental_threadHref",
+        "appCtx.navigate.threadHref"
+      ],
+      [
+        "member .#BbNavigate.experimental_toPluginManagement",
+        "appCtx.navigate.toPluginManagement"
+      ],
+      [
+        "member .#BbNavigate.experimental_toSettings",
+        "appCtx.navigate.toSettings"
+      ],
+      ["member .#BbNavigate.openUrl", "appCtx.navigate.openUrl"],
+      ["member .#BbNavigate.toPluginPanel", "appCtx.navigate.toPluginPanel"],
+      ["member .#BbNavigate.toProject", "appCtx.navigate.toProject"],
+      ["member .#BbNavigate.toThread", "appCtx.navigate.toThread"],
+      ["member .#BbNavigate.toCompose", "appCtx.composer.open"],
+      ["member .#PluginComposerApi.insert", "appCtx.composer.insert"],
+      ["member .#PluginComposerApi.focus", "appCtx.composer.focus"],
+      [
+        "member ./app#BbNavigate.experimental_settingsHref",
+        "appCtx.navigate.settingsHref"
+      ],
+      [
+        "member ./app#BbNavigate.experimental_threadHref",
+        "appCtx.navigate.threadHref"
+      ],
+      [
+        "member ./app#BbNavigate.experimental_toPluginManagement",
+        "appCtx.navigate.toPluginManagement"
+      ],
+      [
+        "member ./app#BbNavigate.experimental_toSettings",
+        "appCtx.navigate.toSettings"
+      ],
+      ["member ./app#BbNavigate.openUrl", "appCtx.navigate.openUrl"],
+      [
+        "member ./app#BbNavigate.toPluginPanel",
+        "appCtx.navigate.toPluginPanel"
+      ],
+      ["member ./app#BbNavigate.toProject", "appCtx.navigate.toProject"],
+      ["member ./app#BbNavigate.toThread", "appCtx.navigate.toThread"],
+      ["member ./app#BbNavigate.toCompose", "appCtx.composer.open"],
+      ["member ./app#PluginComposerApi.insert", "appCtx.composer.insert"],
+      ["member ./app#PluginComposerApi.focus", "appCtx.composer.focus"]
+    ]
+  },
+  {
+    "area": "Navigation hook",
+    "disposition": "redesign",
+    "availability": "partial",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-app.test.ts"],
+    "note": "File, preview and terminal destinations remain outside this group.",
+    "entries": [
+      ["value ./app#useBbNavigate", "./next/app#navigate"],
+      ["member .#PluginSdkApp.useBbNavigate", "./next/app#navigate"],
+      ["member ./app#PluginSdkApp.useBbNavigate", "./next/app#navigate"]
+    ]
+  },
+  {
+    "area": "Composer hook",
+    "disposition": "redesign",
+    "availability": "partial",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-app.test.ts"],
+    "note": "Focus and insert use the active composer. Replacement, locks, submission, popups and selection remain on stable.",
+    "entries": [
+      ["value ./app#useComposer", "./next/app#composer"],
+      ["member .#PluginSdkApp.useComposer", "./next/app#composer"],
+      ["member ./app#PluginSdkApp.useComposer", "./next/app#composer"]
     ]
   }
 ]
