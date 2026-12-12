@@ -1,5 +1,4 @@
 import type {
-  TimelineActivityIntent,
   TimelineCommandWorkRow,
   TimelineConversationRow,
   TimelineDelegationWorkRow,
@@ -16,11 +15,16 @@ import { parseSentThreadMessage } from "./tool-call-parsing.js";
 import { getFileChangeAction, type FileChangeAction } from "@bb/text-utils";
 import { plural } from "./format-helpers.js";
 import {
-  getTimelineActivityIntentDetailDedupeKey,
   hasTimelineExplorationIntent,
   timelineRowActivityIntents,
   type TimelineExplorationWorkRow,
 } from "./timeline-activity-intents.js";
+import {
+  applyTimelineTransforms,
+  type TimelineTransform,
+  type TimelineTransformErrorHandler,
+  type TimelineTransformListContext,
+} from "./timeline-transforms.js";
 
 export interface TimelineViewDelegationWorkRow extends Omit<
   TimelineDelegationWorkRow,
@@ -55,27 +59,22 @@ type TimelineViewSourceRow =
   | TimelineViewWorkRow
   | TimelineSystemRow;
 
-type TimelineReasoningSummaryChild = Extract<
-  TimelineSystemRow,
-  { systemKind: "operation" }
-> & {
-  operationKind: "reasoning";
-  status: "completed";
-};
-
-export type TimelineWorkSummaryChild =
-  | TimelineViewWorkRow
-  | TimelineReasoningSummaryChild;
+export type TimelineWorkSummaryChild = Exclude<
+  ThreadTimelineViewRow,
+  TimelineConversationRow
+>;
 
 export interface TimelineStepSummaryRow extends TimelineRowBase {
   kind: "step-summary";
   status: TimelineRowStatus;
+  label: string | null;
   children: TimelineWorkSummaryChild[];
 }
 
 export interface TimelineBundleSummaryRow extends TimelineRowBase {
   kind: "bundle-summary";
   status: TimelineRowStatus;
+  label: string | null;
   children: TimelineWorkSummaryChild[];
   rollUp?: true;
 }
@@ -88,19 +87,10 @@ export interface TimelineViewTurnRow extends Omit<TimelineTurnRow, "children"> {
   children: ThreadTimelineViewRow[] | null;
 }
 
-export interface TimelineGroupRow extends TimelineRowBase {
-  kind: "group";
-  status: TimelineRowStatus;
-  owner: string;
-  label: string;
-  children: ThreadTimelineViewRow[];
-}
-
 export type ThreadTimelineViewRow =
   | TimelineViewSourceRow
   | TimelineWorkSummaryRow
-  | TimelineViewTurnRow
-  | TimelineGroupRow;
+  | TimelineViewTurnRow;
 
 type TimelineExplorationKind = "files" | "searches" | "lists";
 
@@ -138,10 +128,6 @@ type TimelineWorkSummaryCategory =
   | "webResearch";
 
 type TimelineWorkSummaryPhraseList = readonly string[];
-
-interface TimelineWorkSummaryRange extends TimelineRowBase {
-  status: TimelineRowStatus;
-}
 
 function lowerFirst(value: string): string {
   return value.length === 0
@@ -641,7 +627,12 @@ export function buildTimelineWorkSummaryLabelParts(
   row: TimelineWorkSummaryRow,
   options: { active: boolean } = { active: false },
 ): TimelineWorkSummaryLabelParts {
-  const work = row.children.filter((child) => child.kind === "work");
+  if (row.label !== null) {
+    return splitVerbAndRest(row.label);
+  }
+  const work = row.children.filter(
+    (child): child is TimelineViewWorkRow => child.kind === "work",
+  );
   const approvalSummaryLabel = approvalStatusSummaryLabel(work);
   if (approvalSummaryLabel !== null) {
     return splitVerbAndRest(approvalSummaryLabel);
@@ -685,71 +676,7 @@ function splitVerbAndRest(label: string): TimelineWorkSummaryLabelParts {
   };
 }
 
-function mergeTimelineStatus(
-  left: TimelineRowStatus,
-  right: TimelineRowStatus,
-): TimelineRowStatus {
-  if (left === "error" || right === "error") {
-    return "error";
-  }
-  if (left === "pending" || right === "pending") {
-    return "pending";
-  }
-  if (left === "interrupted" || right === "interrupted") {
-    return "interrupted";
-  }
-  return "completed";
-}
-
-function summarizeRange(
-  children: readonly TimelineWorkSummaryChild[],
-): TimelineWorkSummaryRange {
-  const first = children[0];
-  if (!first) {
-    throw new Error("Cannot summarize an empty timeline activity run");
-  }
-
-  let sourceSeqStart = first.sourceSeqStart;
-  let sourceSeqEnd = first.sourceSeqEnd;
-  let startedAt = first.startedAt;
-  let createdAt = first.createdAt;
-  let turnId = first.turnId;
-  let status = first.status;
-
-  for (const child of children) {
-    sourceSeqStart = Math.min(sourceSeqStart, child.sourceSeqStart);
-    sourceSeqEnd = Math.max(sourceSeqEnd, child.sourceSeqEnd);
-    startedAt = Math.min(startedAt, child.startedAt);
-    createdAt = Math.max(createdAt, child.createdAt);
-    status = mergeTimelineStatus(status, child.status);
-    if (turnId !== child.turnId) {
-      turnId = null;
-    }
-  }
-
-  return {
-    id: [first.threadId, turnId ?? "thread", "work-summary", first.id].join(
-      ":",
-    ),
-    threadId: first.threadId,
-    turnId,
-    sourceSeqStart,
-    sourceSeqEnd,
-    startedAt,
-    createdAt,
-    status,
-  };
-}
-
-function isSummarizableActivityRow(
-  row: ThreadTimelineViewRow,
-): row is TimelineWorkSummaryChild {
-  return isSummarizableActivity(row);
-}
-
-function isSummarizableActivity(
-  row: TimelineRow | ThreadTimelineViewRow,
-): boolean {
+function isSummarizableActivity(row: TimelineRow): boolean {
   if (
     row.kind === "system" &&
     row.systemKind === "operation" &&
@@ -767,12 +694,7 @@ function isSummarizableActivity(
   );
 }
 
-function isTimelineStepBoundary(row: ThreadTimelineViewRow): boolean {
-  if (row.kind !== "conversation") return false;
-  return !isPendingUserRow(row);
-}
-
-function isPendingUserRow(row: TimelineRow | ThreadTimelineViewRow): boolean {
+function isPendingUserRow(row: TimelineRow): boolean {
   return (
     row.kind === "conversation" &&
     row.role === "user" &&
@@ -780,20 +702,11 @@ function isPendingUserRow(row: TimelineRow | ThreadTimelineViewRow): boolean {
   );
 }
 
-function countTrailingPendingUserRows(
-  rows: readonly (TimelineRow | ThreadTimelineViewRow)[],
-): number {
-  let count = 0;
-  for (let i = rows.length - 1; i >= 0; i -= 1) {
-    const row = rows[i];
-    if (row === undefined || !isPendingUserRow(row)) break;
-    count += 1;
-  }
-  return count;
-}
-
 export function endsInRollUpStep(rows: readonly TimelineRow[]): boolean {
-  const end = rows.length - countTrailingPendingUserRows(rows);
+  let end = rows.length;
+  while (end > 0 && isPendingUserRow(rows[end - 1]!)) {
+    end -= 1;
+  }
   for (let i = end - 1; i >= 0; i -= 1) {
     const row = rows[i];
     if (row === undefined || !isSummarizableActivity(row)) return false;
@@ -821,149 +734,6 @@ export function trailingRollUpReasoningRow(rows: readonly TimelineRow[]):
   return endsInRollUpStep(rows) ? last : null;
 }
 
-function dedupeBundleChildIntents(
-  children: TimelineWorkSummaryChild[],
-): TimelineWorkSummaryChild[] {
-  let lastEmittedKey: string | null = null;
-  const out: TimelineWorkSummaryChild[] = [];
-  for (const child of children) {
-    if (child.kind === "system") {
-      lastEmittedKey = null;
-      out.push(child);
-      continue;
-    }
-    if (child.workKind === "file-read" || child.workKind === "search") {
-      const [intent] = timelineRowActivityIntents(child);
-      const key = intent
-        ? getTimelineActivityIntentDetailDedupeKey(intent)
-        : null;
-      if (key !== null && key === lastEmittedKey) {
-        continue;
-      }
-      lastEmittedKey = key;
-      out.push(child);
-      continue;
-    }
-    if (child.workKind !== "command" || child.activityIntents.length === 0) {
-      lastEmittedKey = null;
-      out.push(child);
-      continue;
-    }
-    const wasExploration = hasTimelineExplorationIntent(child);
-    const filtered: TimelineActivityIntent[] = [];
-    for (const intent of child.activityIntents) {
-      if (intent.type === "unknown") {
-        filtered.push(intent);
-        continue;
-      }
-      const key = getTimelineActivityIntentDetailDedupeKey(intent);
-      if (key !== null && key === lastEmittedKey) {
-        continue;
-      }
-      filtered.push(intent);
-      lastEmittedKey = key;
-    }
-    if (filtered.length === child.activityIntents.length) {
-      out.push(child);
-      continue;
-    }
-    if (
-      wasExploration &&
-      !filtered.some((intent) => intent.type !== "unknown")
-    ) {
-      continue;
-    }
-    out.push({ ...child, activityIntents: filtered });
-  }
-  return out;
-}
-
-function buildStepSummaryRow(
-  children: TimelineWorkSummaryChild[],
-): TimelineStepSummaryRow {
-  const dedupedChildren = dedupeBundleChildIntents(children);
-  return {
-    ...summarizeRange(dedupedChildren),
-    kind: "step-summary",
-    children: dedupedChildren,
-  };
-}
-
-function buildBundleSummaryRow(
-  children: TimelineWorkSummaryChild[],
-): TimelineBundleSummaryRow {
-  const dedupedChildren = dedupeBundleChildIntents(children);
-  return {
-    ...summarizeRange(dedupedChildren),
-    kind: "bundle-summary",
-    children: dedupedChildren,
-  };
-}
-
-function closeOpenStepAtBoundary(
-  work: TimelineWorkSummaryChild[],
-  cache?: TimelineViewRowsCache,
-): ThreadTimelineViewRow[] {
-  if (work.length === 0) return [];
-  if (!work.some((row) => row.kind === "work")) return work;
-  if (work.length === 1) {
-    const only = work[0]!;
-    if (only.kind !== "work") return work;
-    const cached = cache?.closedStepWork.get(only);
-    if (cached) return [cached];
-    const closed: TimelineViewWorkRow = { ...only, inClosedStep: true };
-    cache?.closedStepWork.set(only, closed);
-    return [closed];
-  }
-  return [buildStepSummaryRow(work)];
-}
-
-function flushOpenStepAsBundles(
-  work: TimelineWorkSummaryChild[],
-): ThreadTimelineViewRow[] {
-  if (work.length === 0) return [];
-
-  interface Group {
-    concept: TimelineWorkSummaryCategory;
-    rows: TimelineWorkSummaryChild[];
-  }
-
-  const groups: Group[] = [];
-  const leadingThoughts: TimelineWorkSummaryChild[] = [];
-  for (const row of work) {
-    if (row.kind === "system") {
-      const last = groups[groups.length - 1];
-      if (last) last.rows.push(row);
-      else leadingThoughts.push(row);
-      continue;
-    }
-    const concept = getTimelineWorkSummaryCategory(row) ?? "tools";
-    const last = groups[groups.length - 1];
-    if (last && last.concept === concept) {
-      last.rows.push(row);
-    } else {
-      groups.push({ concept, rows: [...leadingThoughts.splice(0), row] });
-    }
-  }
-
-  const out: ThreadTimelineViewRow[] = [...leadingThoughts];
-  for (const group of groups) {
-    if (group.rows.length === 1) {
-      out.push(group.rows[0]!);
-    } else {
-      out.push(buildBundleSummaryRow(group.rows));
-    }
-  }
-  return out;
-}
-
-function rollUpOpenStep(
-  work: TimelineWorkSummaryChild[],
-): ThreadTimelineViewRow[] {
-  if (!work.some((row) => row.kind === "work")) return work;
-  return [{ ...buildBundleSummaryRow(work), rollUp: true }];
-}
-
 export function currentRollUpChild(
   row: TimelineBundleSummaryRow,
 ): TimelineViewWorkRow | null {
@@ -977,69 +747,72 @@ export function currentRollUpChild(
   return pending ?? last;
 }
 
-interface TimelineViewRowsCache {
-  plain: WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>;
-  closed: WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>;
-  rollUp: WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>;
-  byRow: WeakMap<TimelineRow, ThreadTimelineViewRow>;
-  closedStepWork: WeakMap<TimelineViewWorkRow, TimelineViewWorkRow>;
+export interface TimelineViewSettings {
+  transforms: readonly TimelineTransform[];
+  thread: { id: string; providerId: string | null };
+  activeTurnDisplay: TimelineTransformListContext["activeTurnDisplay"];
+  onTransformError: TimelineTransformErrorHandler;
 }
 
-export function createTimelineViewRowsCache(): TimelineViewRowsCache {
-  return {
-    plain: new WeakMap(),
-    closed: new WeakMap(),
-    rollUp: new WeakMap(),
-    byRow: new WeakMap(),
-    closedStepWork: new WeakMap(),
-  };
+export interface TimelineView {
+  settings: TimelineViewSettings;
+  lists: Map<string, WeakMap<readonly TimelineRow[], ThreadTimelineViewRow[]>>;
+  byRow: WeakMap<TimelineRow, ThreadTimelineViewRow>;
+}
+
+export function createTimelineView(
+  settings: TimelineViewSettings,
+): TimelineView {
+  return { settings, lists: new Map(), byRow: new WeakMap() };
 }
 
 function toTimelineViewWorkRow(
+  view: TimelineView,
   row: TimelineWorkRow,
-  cache: TimelineViewRowsCache,
 ): TimelineViewWorkRow {
   if (row.workKind !== "delegation") {
     return row;
   }
 
-  const cached = cache.byRow.get(row);
+  const cached = view.byRow.get(row);
   if (cached && cached.kind === "work") return cached;
-  const closedScope = row.status !== "pending";
   const viewRow: TimelineViewWorkRow = {
     ...row,
     childRows:
       row.childRows === null
         ? null
-        : buildTimelineViewRows(row.childRows, { cache, closedScope }),
+        : buildTimelineViewRows(view, row.childRows, {
+            scope: "delegation",
+            running: row.status === "pending",
+          }),
   };
-  cache.byRow.set(row, viewRow);
+  view.byRow.set(row, viewRow);
   return viewRow;
 }
 
 function toTimelineViewRow(
+  view: TimelineView,
   row: TimelineRow,
-  cache: TimelineViewRowsCache,
 ): ThreadTimelineViewRow {
   switch (row.kind) {
     case "conversation":
     case "system":
       return row;
     case "work":
-      return toTimelineViewWorkRow(row, cache);
+      return toTimelineViewWorkRow(view, row);
     case "turn": {
-      const cached = cache.byRow.get(row);
+      const cached = view.byRow.get(row);
       if (cached) return cached;
       const viewRow: ThreadTimelineViewRow = {
         ...row,
         children: row.children
-          ? buildTimelineViewRows(row.children, {
-              cache,
-              closedScope: true,
+          ? buildTimelineViewRows(view, row.children, {
+              scope: "turn",
+              running: false,
             })
           : null,
       };
-      cache.byRow.set(row, viewRow);
+      view.byRow.set(row, viewRow);
       return viewRow;
     }
     default:
@@ -1048,62 +821,32 @@ function toTimelineViewRow(
 }
 
 export interface BuildTimelineViewRowsOptions {
-  closedScope?: boolean;
-  cache?: TimelineViewRowsCache;
-  rollUpOpenStep?: boolean;
+  scope: TimelineTransformListContext["scope"];
+  running: boolean;
 }
 
 export function buildTimelineViewRows(
+  view: TimelineView,
   rows: readonly TimelineRow[],
-  options: BuildTimelineViewRowsOptions = {},
+  { scope, running }: BuildTimelineViewRowsOptions,
 ): ThreadTimelineViewRow[] {
-  const cache = options.cache;
-  const rollsUp =
-    options.closedScope !== true && options.rollUpOpenStep === true;
-  const arrayCache = cache
-    ? options.closedScope
-      ? cache.closed
-      : rollsUp
-        ? cache.rollUp
-        : cache.plain
-    : undefined;
-  if (arrayCache) {
-    const cached = arrayCache.get(rows);
-    if (cached) return cached;
+  const listKey = `${scope}:${running}`;
+  let lists = view.lists.get(listKey);
+  if (lists === undefined) {
+    lists = new WeakMap();
+    view.lists.set(listKey, lists);
   }
-  const childCache = cache ?? createTimelineViewRowsCache();
-  const viewRows = rows.map((row) => toTimelineViewRow(row, childCache));
-  const result: ThreadTimelineViewRow[] = [];
-  let openStep: TimelineWorkSummaryChild[] = [];
-  const stepEnd = rollsUp
-    ? viewRows.length - countTrailingPendingUserRows(viewRows)
-    : viewRows.length;
-
-  for (const row of viewRows.slice(0, stepEnd)) {
-    if (isSummarizableActivityRow(row)) {
-      openStep.push(row);
-      continue;
-    }
-    if (isTimelineStepBoundary(row)) {
-      result.push(...closeOpenStepAtBoundary(openStep, cache));
-      openStep = [];
-      result.push(row);
-      continue;
-    }
-    result.push(...flushOpenStepAsBundles(openStep));
-    openStep = [];
-    result.push(row);
-  }
-  if (options.closedScope) {
-    result.push(...closeOpenStepAtBoundary(openStep, cache));
-  } else if (rollsUp) {
-    result.push(...rollUpOpenStep(openStep));
-    result.push(...viewRows.slice(stepEnd));
-  } else {
-    result.push(...flushOpenStepAsBundles(openStep));
-  }
-  if (arrayCache) {
-    arrayCache.set(rows, result);
-  }
+  const cached = lists.get(rows);
+  if (cached) return cached;
+  const { activeTurnDisplay, onTransformError, thread, transforms } =
+    view.settings;
+  const viewRows = rows.map((row) => toTimelineViewRow(view, row));
+  const result = applyTimelineTransforms(
+    viewRows,
+    transforms,
+    { thread, scope, running, activeTurnDisplay },
+    onTransformError,
+  );
+  lists.set(rows, result);
   return result;
 }

@@ -1,21 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type {
-  TimelineActivityIntent,
-  TimelineCommandWorkRow,
-  TimelineConversationRow,
-  TimelineDelegationWorkRow,
-  TimelineFileChangeWorkRow,
-  TimelineRowBase,
-  TimelineRowStatus,
-  TimelineToolWorkRow,
-  TimelineTurnRow,
-  TimelineSystemRow,
-} from "@bb/server-contract";
+import type { TimelineTurnRow, TimelineSystemRow } from "@bb/server-contract";
 import { buildTimelineRowTitle } from "../src/timeline-row-title.js";
 import {
   buildTimelineWorkSummaryLabel,
-  buildTimelineViewRows,
-  createTimelineViewRowsCache,
   endsInRollUpStep,
   trailingRollUpReasoningRow,
   type ThreadTimelineViewRow,
@@ -23,254 +10,21 @@ import {
   type TimelineStepSummaryRow,
   type TimelineViewDelegationWorkRow,
 } from "../src/timeline-view.js";
-
-interface WorkRowOverrides {
-  createdAt?: number;
-  id?: string;
-  sourceSeqEnd?: number;
-  sourceSeqStart?: number;
-  startedAt?: number;
-  status?: TimelineRowStatus;
-  turnId?: string | null;
-}
-
-function baseRow(
-  id: string,
-  overrides: WorkRowOverrides = {},
-): TimelineRowBase {
-  return {
-    id,
-    threadId: "thread-1",
-    turnId: overrides.turnId ?? "turn-1",
-    sourceSeqStart: overrides.sourceSeqStart ?? 1,
-    sourceSeqEnd: overrides.sourceSeqEnd ?? 1,
-    startedAt: overrides.startedAt ?? 1,
-    createdAt: overrides.createdAt ?? 1,
-  };
-}
-
-function assistantRow({
-  id,
-  text = "",
-  ...overrides
-}: WorkRowOverrides & { id: string; text?: string }): TimelineConversationRow {
-  return {
-    ...baseRow(id, overrides),
-    kind: "conversation",
-    messageSeq: overrides.sourceSeqEnd ?? 1,
-    role: "assistant",
-    text,
-    attachments: null,
-    turnRequest: null,
-  };
-}
-
-function userRow({
-  id,
-  request,
-  ...overrides
-}: WorkRowOverrides & {
-  id: string;
-  request: "pending" | "accepted";
-}): TimelineConversationRow {
-  return {
-    ...baseRow(id, overrides),
-    kind: "conversation",
-    messageSeq: overrides.sourceSeqEnd ?? 1,
-    role: "user",
-    text: "also check the tests",
-    attachments: null,
-    initiator: "user",
-    senderThreadId: null,
-    systemMessageKind: "unlabeled",
-    systemMessageSubject: null,
-    turnRequest: { isGrouped: false, kind: "steer", status: request },
-    mentions: [],
-  };
-}
-
-interface CommandRowOverrides extends WorkRowOverrides {
-  activityIntents?: TimelineActivityIntent[];
-  callId?: string;
-  command?: string;
-  durationMs?: number | null;
-}
-
-function commandRow({
-  activityIntents = [],
-  callId = "call-1",
-  command = "pnpm test",
-  durationMs = 200,
-  id = "command-1",
-  sourceSeqEnd = 1,
-  sourceSeqStart = 1,
-  status = "completed",
-  ...baseOverrides
-}: CommandRowOverrides = {}): TimelineCommandWorkRow {
-  return {
-    ...baseRow(id, { ...baseOverrides, sourceSeqEnd, sourceSeqStart }),
-    kind: "work",
-    workKind: "command",
-    status,
-    callId,
-    command,
-    cwd: null,
-    description: null,
-    source: null,
-    output: "",
-    exitCode: 0,
-    completedAt:
-      durationMs === null ? null : (baseOverrides.startedAt ?? 1) + durationMs,
-    approvalStatus: null,
-    activityIntents,
-  };
-}
-
-function readIntent(path: string): TimelineActivityIntent {
-  return {
-    type: "read",
-    command: `cat ${path}`,
-    name: path.split("/").pop() ?? path,
-    path,
-  };
-}
-
-function listIntent(path: string | null): TimelineActivityIntent {
-  return {
-    type: "list_files",
-    command: path ? `ls ${path}` : "ls",
-    path,
-  };
-}
-
-function searchIntent(
-  query: string,
-  path: string | null,
-): TimelineActivityIntent {
-  return {
-    type: "search",
-    command: `rg ${query}${path ? ` ${path}` : ""}`,
-    query,
-    path,
-  };
-}
-
-function commandRowReadingPaths(paths: readonly string[], seq: number) {
-  return commandRow({
-    activityIntents: paths.map(readIntent),
-    callId: `read-call-${seq}`,
-    id: `read-${seq}`,
-    sourceSeqEnd: seq,
-    sourceSeqStart: seq,
-  });
-}
-
-function explorationIntents(
-  row: ThreadTimelineViewRow,
-): TimelineActivityIntent[] {
-  if (row.kind !== "work" || row.workKind !== "command") return [];
-  return [...row.activityIntents];
-}
-
-interface FileChangeRowOverrides extends WorkRowOverrides {
-  callId?: string;
-  path?: string;
-}
-
-function fileChangeRow({
-  callId = "file-edit-1",
-  id = "file-change-1",
-  path = "src/app.ts",
-  status = "completed",
-  ...baseOverrides
-}: FileChangeRowOverrides = {}): TimelineFileChangeWorkRow {
-  return {
-    ...baseRow(id, baseOverrides),
-    kind: "work",
-    workKind: "file-change",
-    status,
-    callId,
-    change: {
-      path,
-      kind: "update",
-      movePath: null,
-      diff: "@@ -1 +1 @@\n-before\n+after",
-      diffStats: {
-        added: 1,
-        removed: 1,
-      },
-    },
-    stdout: null,
-    stderr: null,
-    approvalStatus: null,
-  };
-}
-
-interface ToolRowOverrides extends WorkRowOverrides {
-  callId?: string;
-  durationMs?: number | null;
-  output?: string;
-  presentation?: TimelineToolWorkRow["presentation"];
-  toolArgs?: TimelineToolWorkRow["toolArgs"];
-  toolName?: string;
-}
-
-function toolRow({
-  callId = "tool-call-1",
-  durationMs = 200,
-  id = "tool-1",
-  output = "",
-  status = "completed",
-  toolArgs = { query: "select:TodoWrite" },
-  toolName = "LookupTool",
-  presentation,
-  ...baseOverrides
-}: ToolRowOverrides = {}): TimelineToolWorkRow {
-  return {
-    ...baseRow(id, baseOverrides),
-    ...(presentation === undefined ? {} : { presentation }),
-    kind: "work",
-    workKind: "tool",
-    status,
-    callId,
-    toolName,
-    toolArgs,
-    output,
-    completedAt:
-      durationMs === null ? null : (baseOverrides.startedAt ?? 1) + durationMs,
-    approvalStatus: null,
-  };
-}
-
-interface DelegationRowOverrides extends WorkRowOverrides {
-  callId?: string;
-  childRows?: TimelineDelegationWorkRow["childRows"];
-}
-
-function delegationRow({
-  callId = "delegation-call-1",
-  childRows = [],
-  id = "delegation-1",
-  status = "completed",
-  ...baseOverrides
-}: DelegationRowOverrides = {}): TimelineDelegationWorkRow {
-  return {
-    ...baseRow(id, baseOverrides),
-    kind: "work",
-    workKind: "delegation",
-    status,
-    callId,
-    toolName: "spawnAgent",
-    childRef: null,
-    background: false,
-    subagentType: "reviewer",
-    description: "Review timeline grouping",
-    output: "",
-    completedAt: (baseOverrides.startedAt ?? 1) + 500,
-    backgroundScript: null,
-    childRows,
-  };
-}
+import { viewRows, createTestTimelineView } from "./timeline-view-rows.js";
+import {
+  baseRow,
+  assistantRow,
+  userRow,
+  commandRow,
+  readIntent,
+  listIntent,
+  searchIntent,
+  commandRowReadingPaths,
+  fileChangeRow,
+  toolRow,
+  delegationRow,
+  explorationIntents,
+} from "./timeline-row-fixtures.js";
 
 function expectStepSummaryRow(
   row: ThreadTimelineViewRow | undefined,
@@ -301,7 +55,7 @@ function expectDelegationWorkRow(
 
 describe("buildTimelineViewRows", () => {
   it("keeps a single completed command work run visible as a leaf", () => {
-    const rows = buildTimelineViewRows([commandRow()]);
+    const rows = viewRows([commandRow()]);
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -343,19 +97,19 @@ describe("buildTimelineViewRows", () => {
     ] as const;
 
     for (const inputRow of cases) {
-      expect(buildTimelineViewRows([inputRow])).toEqual([inputRow]);
+      expect(viewRows([inputRow])).toEqual([inputRow]);
     }
   });
 
   it("keeps activity summary identity stable as a run grows", () => {
-    const firstRows = buildTimelineViewRows([
+    const firstRows = viewRows([
       commandRow({
         id: "command-1",
         sourceSeqStart: 1,
         sourceSeqEnd: 1,
       }),
     ]);
-    const nextRows = buildTimelineViewRows([
+    const nextRows = viewRows([
       commandRow({
         id: "command-1",
         sourceSeqStart: 1,
@@ -374,7 +128,7 @@ describe("buildTimelineViewRows", () => {
       workKind: "command",
       id: "command-1",
     });
-    expect(nextSummary.id).toBe("thread-1:turn-1:work-summary:command-1");
+    expect(nextSummary.id).toBe("bb--core/fold-work:command-1");
     expect(nextSummary.status).toBe("completed");
     expect(nextSummary.sourceSeqStart).toBe(1);
     expect(nextSummary.sourceSeqEnd).toBe(2);
@@ -386,7 +140,7 @@ describe("buildTimelineViewRows", () => {
   });
 
   it("keeps bundle row identity stable across activity transitions", () => {
-    const pendingRows = buildTimelineViewRows([
+    const pendingRows = viewRows([
       commandRow({
         id: "command-1",
         sourceSeqStart: 1,
@@ -398,7 +152,7 @@ describe("buildTimelineViewRows", () => {
         status: "pending",
       }),
     ]);
-    const completedRows = buildTimelineViewRows([
+    const completedRows = viewRows([
       commandRow({
         id: "command-1",
         sourceSeqStart: 1,
@@ -414,7 +168,7 @@ describe("buildTimelineViewRows", () => {
     const pendingSummary = expectBundleSummaryRow(pendingRows[0]);
     const completedSummary = expectBundleSummaryRow(completedRows[0]);
 
-    expect(pendingSummary.id).toBe("thread-1:turn-1:work-summary:command-1");
+    expect(pendingSummary.id).toBe("bb--core/fold-work:command-1");
     expect(completedSummary.id).toBe(pendingSummary.id);
     expect(
       buildTimelineWorkSummaryLabel(pendingSummary, { active: true }),
@@ -425,10 +179,10 @@ describe("buildTimelineViewRows", () => {
   });
 
   it("keeps single non-terminal work rows visible as leaves", () => {
-    const pendingRows = buildTimelineViewRows([
+    const pendingRows = viewRows([
       commandRow({ id: "command-pending", status: "pending" }),
     ]);
-    const waitingRows = buildTimelineViewRows([
+    const waitingRows = viewRows([
       {
         ...commandRow({ id: "command-waiting" }),
         approvalStatus: "waiting_for_approval",
@@ -452,7 +206,7 @@ describe("buildTimelineViewRows", () => {
   });
 
   it("groups same-concept consecutive work into a bundle regardless of status mix", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRow({ id: "command-completed", sourceSeqStart: 1 }),
       commandRow({
         id: "command-pending",
@@ -485,7 +239,7 @@ describe("buildTimelineViewRows", () => {
 
   it("uses active labels for command, subagent, and file-edit runs", () => {
     const commandSummary = expectBundleSummaryRow(
-      buildTimelineViewRows([
+      viewRows([
         commandRow({
           id: "command-pending-1",
           sourceSeqStart: 1,
@@ -499,7 +253,7 @@ describe("buildTimelineViewRows", () => {
       ])[0],
     );
     const delegationSummary = expectBundleSummaryRow(
-      buildTimelineViewRows([
+      viewRows([
         delegationRow({
           id: "delegation-pending-1",
           sourceSeqStart: 1,
@@ -513,7 +267,7 @@ describe("buildTimelineViewRows", () => {
       ])[0],
     );
     const fileEditSummary = expectBundleSummaryRow(
-      buildTimelineViewRows([
+      viewRows([
         fileChangeRow({
           id: "file-change-pending-1",
           path: "src/app.ts",
@@ -553,7 +307,7 @@ describe("buildTimelineViewRows", () => {
   });
 
   it("emits multi-concept step-summary phrasing once an assistant boundary closes the step", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRow({
         activityIntents: [readIntent("src/app.ts")],
         id: "read-1",
@@ -574,7 +328,7 @@ describe("buildTimelineViewRows", () => {
   });
 
   it("collapses completed delegation children into a step-summary", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       delegationRow({
         childRows: [
           commandRow({
@@ -640,7 +394,7 @@ describe("buildTimelineViewRows", () => {
 
 describe("bundle activity intent dedupe", () => {
   it("collapses consecutive duplicate read intents across bundle children", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRowReadingPaths(["a/b/c"], 1),
       commandRowReadingPaths(["a/b/c"], 2),
       commandRowReadingPaths(["a/b/d"], 3),
@@ -655,7 +409,7 @@ describe("bundle activity intent dedupe", () => {
   });
 
   it("collapses consecutive duplicate list_files and search intents too", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRow({
         activityIntents: [listIntent("src")],
         callId: "list-call-1",
@@ -694,7 +448,7 @@ describe("bundle activity intent dedupe", () => {
   });
 
   it("dedupes consecutive duplicates within a single row's intents", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRow({
         activityIntents: [
           readIntent("a"),
@@ -718,7 +472,7 @@ describe("bundle activity intent dedupe", () => {
   });
 
   it("non-exploration siblings break the dedupe chain inside step-summary children", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRowReadingPaths(["a"], 1),
       fileChangeRow({ id: "edit-1", sourceSeqStart: 2, sourceSeqEnd: 2 }),
       commandRowReadingPaths(["a"], 3),
@@ -733,7 +487,7 @@ describe("bundle activity intent dedupe", () => {
   });
 
   it("does not modify activityIntents on standalone (non-bundled) rows", () => {
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRow({
         activityIntents: [readIntent("a"), readIntent("a")],
         callId: "solo-call",
@@ -788,7 +542,7 @@ describe("reasoning within activity groups", () => {
       fileChangeRow({ id: "edit", sourceSeqStart: 4 }),
       thought("after", 5),
     ];
-    const liveRows = buildTimelineViewRows(input);
+    const liveRows = viewRows(input);
     expect(liveRows.map((row) => row.kind)).toEqual([
       "bundle-summary",
       "bundle-summary",
@@ -799,7 +553,7 @@ describe("reasoning within activity groups", () => {
     expect(
       buildTimelineWorkSummaryLabel(expectBundleSummaryRow(liveRows[1])),
     ).toBe("Edited 1 file");
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       ...input,
       assistantRow({ id: "response", sourceSeqStart: 6 }),
     ]);
@@ -821,7 +575,7 @@ describe("reasoning within activity groups", () => {
       commandRowReadingPaths(["b.ts"], 4),
       thought("after", 5),
     ];
-    const rows = buildTimelineViewRows(input);
+    const rows = viewRows(input);
     expect(rows).toHaveLength(1);
     const summary = expectBundleSummaryRow(rows[0]);
     expect(summary.children.map((row) => row.id)).toEqual(
@@ -833,17 +587,18 @@ describe("reasoning within activity groups", () => {
   it("leaves thought-only sequences visible and does not cross warnings or messages", () => {
     const first = thought("first", 1);
     const second = thought("second", 2);
-    expect(
-      buildTimelineViewRows([first, second], { closedScope: true }),
-    ).toEqual([first, second]);
-    expect(buildTimelineViewRows([first, second])).toEqual([first, second]);
+    expect(viewRows([first, second], { scope: "turn" })).toEqual([
+      first,
+      second,
+    ]);
+    expect(viewRows([first, second])).toEqual([first, second]);
     const warning: TimelineSystemRow = {
       ...first,
       id: "warning",
       systemKind: "operation",
       operationKind: "warning",
     };
-    const rows = buildTimelineViewRows([
+    const rows = viewRows([
       commandRowReadingPaths(["a.ts"], 0),
       first,
       warning,
@@ -895,7 +650,7 @@ describe("rolling up the open step of a running turn", () => {
         }).segments.map((segment) => segment.text);
 
   it("folds every kind of work since the agent last spoke into one row titled with the row in progress", () => {
-    const rows = buildTimelineViewRows(ROWS, { rollUpOpenStep: true });
+    const rows = viewRows(ROWS, { running: true, activeTurnDisplay: "rollup" });
     expect(rows.map((row) => row.kind)).toEqual([
       "conversation",
       "bundle-summary",
@@ -913,27 +668,33 @@ describe("rolling up the open step of a running turn", () => {
 
   it("keeps the same row as the agent moves on, and titles it with the newest row once nothing runs", () => {
     const first = expectBundleSummaryRow(
-      buildTimelineViewRows(ROWS.slice(0, 2), { rollUpOpenStep: true })[1],
+      viewRows(ROWS.slice(0, 2), {
+        running: true,
+        activeTurnDisplay: "rollup",
+      })[1],
     );
     const later = expectBundleSummaryRow(
-      buildTimelineViewRows(ROWS, { rollUpOpenStep: true })[1],
+      viewRows(ROWS, { running: true, activeTurnDisplay: "rollup" })[1],
     );
     expect(later.id).toBe(first.id);
     expect(titleOf(first)).toEqual(["Reading the config files"]);
     const settled = expectBundleSummaryRow(
-      buildTimelineViewRows(ROWS.slice(0, 4), { rollUpOpenStep: true })[1],
+      viewRows(ROWS.slice(0, 4), {
+        running: true,
+        activeTurnDisplay: "rollup",
+      })[1],
     );
     expect(titleOf(settled)[0]).toMatch(/^Edited/u);
   });
 
   it("rolls up a single row too, and leaves thoughts alone and steps the agent closed by speaking", () => {
-    const rows = buildTimelineViewRows(
+    const rows = viewRows(
       [
         toolRow({ id: "before", sourceSeqStart: 1 }),
         assistantRow({ id: "said", sourceSeqStart: 2 }),
         toolRow({ id: "only", sourceSeqStart: 3, status: "pending" }),
       ],
-      { rollUpOpenStep: true },
+      { running: true, activeTurnDisplay: "rollup" },
     );
     expect(rows.map((row) => row.kind)).toEqual([
       "work",
@@ -947,8 +708,9 @@ describe("rolling up the open step of a running turn", () => {
 
   it("keeps the line whole while a steer waits for the agent, and closes it once the agent takes it", () => {
     const steer = userRow({ id: "steer", request: "pending" });
-    const waiting = buildTimelineViewRows([...ROWS, steer], {
-      rollUpOpenStep: true,
+    const waiting = viewRows([...ROWS, steer], {
+      running: true,
+      activeTurnDisplay: "rollup",
     });
     expect(waiting.map((row) => row.kind)).toEqual([
       "conversation",
@@ -961,13 +723,13 @@ describe("rolling up the open step of a running turn", () => {
     expect(titleOf(rollUp)).toEqual(["Changing the port"]);
     expect(waiting[2]?.id).toBe("steer");
 
-    const taken = buildTimelineViewRows(
+    const taken = viewRows(
       [
         ...ROWS.slice(0, 4),
         userRow({ id: "steer", request: "accepted", sourceSeqStart: 6 }),
         toolRow({ id: "after", sourceSeqStart: 7, status: "pending" }),
       ],
-      { rollUpOpenStep: true },
+      { running: true, activeTurnDisplay: "rollup" },
     );
     expect(taken.map((row) => row.kind)).toEqual([
       "conversation",
@@ -980,7 +742,7 @@ describe("rolling up the open step of a running turn", () => {
   it("reads the idle label between calls when given one, and the running call otherwise", () => {
     const titleWithIdle = (rows: typeof ROWS) =>
       buildTimelineRowTitle(
-        buildTimelineViewRows(rows, { rollUpOpenStep: true })[1]!,
+        viewRows(rows, { running: true, activeTurnDisplay: "rollup" })[1]!,
         {
           summaryStyle: "bundle",
           workStyle: "default",
@@ -1041,7 +803,7 @@ describe("rolling up the open step of a running turn", () => {
   });
 
   it("does nothing without the option, and nothing to a closed scope", () => {
-    const plain = buildTimelineViewRows(ROWS);
+    const plain = viewRows(ROWS);
     expect(plain.map((row) => row.kind)).toEqual([
       "conversation",
       "work",
@@ -1049,10 +811,7 @@ describe("rolling up the open step of a running turn", () => {
       "work",
       "work",
     ]);
-    const closed = buildTimelineViewRows(ROWS, {
-      rollUpOpenStep: true,
-      closedScope: true,
-    });
+    const closed = viewRows(ROWS, { scope: "turn" });
     expect(closed.map((row) => row.kind)).toEqual([
       "conversation",
       "step-summary",
@@ -1062,7 +821,7 @@ describe("rolling up the open step of a running turn", () => {
 
 describe("buildTimelineViewRows caching", () => {
   it("preserves view row identity for unchanged turn, delegation, and closed-step work rows across deltas", () => {
-    const cache = createTimelineViewRowsCache();
+    const view = createTestTimelineView();
     const turnChild = commandRow({ id: "turn-cmd", sourceSeqStart: 1 });
     const turn: TimelineTurnRow = {
       ...baseRow("turn-row-1", { sourceSeqStart: 1, sourceSeqEnd: 2 }),
@@ -1109,13 +868,13 @@ describe("buildTimelineViewRows caching", () => {
       text: "hello world",
     });
 
-    const first = buildTimelineViewRows(
+    const first = viewRows(
       [turn, delegation, boundary1, closedWork, boundary2, streaming1],
-      { cache },
+      { view },
     );
-    const second = buildTimelineViewRows(
+    const second = viewRows(
       [turn, delegation, boundary1, closedWork, boundary2, streaming2],
-      { cache },
+      { view },
     );
 
     expect(second[0]).toBe(first[0]);
@@ -1127,7 +886,7 @@ describe("buildTimelineViewRows caching", () => {
   });
 
   it("does not reuse open-scope cached children when a delegation completes with the same childRows array", () => {
-    const cache = createTimelineViewRowsCache();
+    const view = createTestTimelineView();
     const sharedChildRows = [
       commandRow({ id: "del-cmd-1", sourceSeqStart: 1 }),
       commandRow({ id: "del-cmd-2", sourceSeqStart: 2 }),
@@ -1144,10 +903,10 @@ describe("buildTimelineViewRows caching", () => {
     });
 
     const first = expectDelegationWorkRow(
-      buildTimelineViewRows([pendingDelegation], { cache })[0],
+      viewRows([pendingDelegation], { view })[0],
     );
     const second = expectDelegationWorkRow(
-      buildTimelineViewRows([completedDelegation], { cache })[0],
+      viewRows([completedDelegation], { view })[0],
     );
 
     expect(first.childRows?.map((row) => row.kind)).toEqual(["bundle-summary"]);

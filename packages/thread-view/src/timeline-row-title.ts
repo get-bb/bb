@@ -56,7 +56,6 @@ import {
   type TimelineWorkSummaryRow,
   type TimelineViewDelegationWorkRow,
   type TimelineQuestionViewWorkRow,
-  type TimelineGroupRow,
   type TimelineViewTurnRow,
   type TimelineViewWorkRow,
   type TimelineViewWorkflowWorkRow,
@@ -1891,32 +1890,7 @@ export function buildTimelineRowTitle(
       return mapWorkSummaryTitle(row, options);
     case "turn":
       return mapTurnTitle(row);
-    case "group":
-      return mapGroupTitle(row);
     default:
       return assertNever(row);
   }
-}
-
-function mapGroupTitle(row: TimelineGroupRow): TimelineTitle {
-  let errorCount = 0;
-  let interruptedCount = 0;
-  for (const child of row.children) {
-    if (child.kind === "conversation") continue;
-    if (child.status === "error") errorCount += 1;
-    if (child.status === "interrupted") interruptedCount += 1;
-  }
-  return makeTitle({
-    segments: [
-      segment(row.label, {
-        shimmer: row.status === "pending",
-        truncate: true,
-      }),
-    ],
-    decorations:
-      errorCount === 0 && interruptedCount === 0
-        ? []
-        : [{ kind: "summary-status", errorCount, interruptedCount }],
-    tone: "summary",
-  });
 }

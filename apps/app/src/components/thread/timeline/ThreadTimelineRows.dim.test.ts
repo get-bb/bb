@@ -1,5 +1,5 @@
 import type { ThreadTimelineViewRow } from "@bb/thread-view";
-import { buildTimelineViewRows } from "@bb/thread-view";
+import { buildTestViewRows } from "@/test/timeline-view-rows";
 import { describe, expect, it } from "vitest";
 import { commandRow } from "@/test/fixtures/thread-timeline-rows";
 import {
@@ -8,9 +8,9 @@ import {
 } from "./ThreadTimelineRows";
 
 function viewRow(
-  rows: Parameters<typeof buildTimelineViewRows>[0],
+  rows: Parameters<typeof buildTestViewRows>[0],
 ): ThreadTimelineViewRow {
-  const built = buildTimelineViewRows(rows);
+  const built = buildTestViewRows(rows);
   const first = built[0];
   if (!first) {
     throw new Error("expected at least one view row");

@@ -9,7 +9,7 @@ import {
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { buildTimelineViewRows } from "@bb/thread-view";
+import { buildTestViewRows } from "@/test/timeline-view-rows";
 import {
   BottomAnchorContext,
   type BottomAnchorContextValue,
@@ -314,7 +314,7 @@ describe("ThreadTimelineRows windowing", () => {
     const queryClient = new QueryClient();
     expect(
       collectSearchedMessageAncestorRowIds(
-        buildTimelineViewRows(rows),
+        buildTestViewRows(rows),
         21,
         "sequence",
       ),

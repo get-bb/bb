@@ -5,10 +5,13 @@ import type {
 } from "@bb/server-contract";
 import { displayWidth, terminalOutputToPlainText } from "@bb/text-utils";
 import { assertNever } from "./assert-never.js";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 import {
   buildTimelineWorkSummaryLabel,
   buildTimelineViewRows,
+  createTimelineView,
 } from "./timeline-view.js";
+import { foldTimelineWork } from "./timeline-fold-work.js";
 import {
   formatTimelineActivityIntentDetail,
   getTimelineActivityIntentDetailDedupeKey,
@@ -31,6 +34,7 @@ import type {
 export type ThreadTimelineTextFormat = "json" | "minimal" | "verbose";
 
 interface ThreadTimelineTextOptions {
+  thread: { id: string; providerId: string | null };
   verbose?: boolean;
   color?: boolean;
 }
@@ -320,7 +324,7 @@ function formatWorkSummaryDetails(
   const lines: string[] = [];
   const childContext = nestedContext(context, null);
   for (const child of row.children) {
-    if (child.kind === "system") {
+    if (child.kind !== "work") {
       lines.push(formatRow(child, childContext));
       continue;
     }
@@ -428,14 +432,6 @@ function formatRow(
     case "bundle-summary":
     case "step-summary":
       return formatWorkSummary(row, context);
-    case "group":
-      return [
-        rowHeader(row.label, context),
-        indentBlock(
-          formatRows(row.children, nestedContext(context, null)),
-          "  ",
-        ),
-      ].join("\n");
     case "turn": {
       const label = formatTurnTitle(row, context);
       if (!row.children || row.children.length === 0) {
@@ -463,12 +459,29 @@ function formatRows(
 
 export function formatThreadTimelineText(
   rows: readonly TimelineRow[],
-  options?: ThreadTimelineTextOptions,
+  options: ThreadTimelineTextOptions,
 ): string {
-  const viewRows = buildTimelineViewRows(rows);
+  const view = createTimelineView({
+    transforms: [
+      {
+        pluginId: CORE_PLUGIN_ID,
+        id: "fold-work",
+        transform: foldTimelineWork,
+      },
+    ],
+    thread: options.thread,
+    activeTurnDisplay: "rows",
+    onTransformError: (_transform, error) => {
+      throw error;
+    },
+  });
+  const viewRows = buildTimelineViewRows(view, rows, {
+    scope: "top-level",
+    running: false,
+  });
   return formatRows(viewRows, {
-    verbose: options?.verbose ?? false,
-    color: options?.color ?? false,
+    verbose: options.verbose ?? false,
+    color: options.color ?? false,
     depth: 0,
     activeLatestBundleId: findActiveLatestBundleId(viewRows),
   });

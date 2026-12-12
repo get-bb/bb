@@ -266,6 +266,9 @@ const registrySourceFiles = new Set(
     )
     .map((file) => path.join(sharedUiDir, "src", file.target)),
 );
+const pluginApiOnlyWorkspaceModules = new Set([
+  "@bb/thread-view/timeline-fold-work",
+]);
 const registrySharedUiSpecifiers = new Set(
   Object.entries(
     JSON.parse(readFileSync(path.join(sharedUiDir, "package.json"), "utf8"))
@@ -300,7 +303,7 @@ const coreContributionImports = {
     const filename = path.resolve(context.filename);
     if (!filename.startsWith(coreContributionRoot)) return {};
     const boundary =
-      "Core contributions use only what a plugin gets: @get-bb/plugin-sdk public entry points, registry components (@bb/shared-ui subpaths that packages/plugin-registry publishes), React, npm packages, and other files in apps/app/src/core-contributions.";
+      "Core contributions use only what a plugin gets: @get-bb/plugin-sdk public entry points, registry components (@bb/shared-ui subpaths that packages/plugin-registry publishes), React, npm packages, other files in apps/app/src/core-contributions, and the workspace modules core shares with the CLI that are written only against @get-bb/plugin-sdk (@bb/thread-view/timeline-fold-work).";
 
     function check(node) {
       if (node?.type !== "Literal" || typeof node.value !== "string") return;
@@ -314,6 +317,7 @@ const coreContributionImports = {
       }
       if (packageName(specifier) === "@get-bb/plugin-sdk") return;
       if (registrySharedUiSpecifiers.has(specifier)) return;
+      if (pluginApiOnlyWorkspaceModules.has(specifier)) return;
       if (specifier.startsWith("@/")) {
         context.report({
           node,

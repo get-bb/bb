@@ -352,6 +352,7 @@ function workSummaryRow(
     ...baseRow("summary-1"),
     kind,
     status: "completed",
+    label: null,
     children,
   };
 }

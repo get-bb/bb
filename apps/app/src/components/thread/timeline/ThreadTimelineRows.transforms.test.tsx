@@ -13,7 +13,6 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type {
   PluginTimelineTransformEntry,
-  PluginTimelineTransformRow,
   PluginTimelineTransformRegistration,
 } from "@get-bb/plugin-sdk";
 import {
@@ -55,7 +54,7 @@ const foldTools: PluginTimelineTransformRegistration = {
   id: "fold-tools",
   transform({ rows }) {
     const out: PluginTimelineTransformEntry[] = [];
-    let run: PluginTimelineTransformRow[] = [];
+    let run: PluginTimelineTransformEntry[] = [];
     const flush = () => {
       if (run.length > 0) {
         out.push({
