@@ -48,6 +48,8 @@ import {
   getActivePendingInteractionForThread,
   getPendingInteraction,
   getPendingInteractionByProviderRequest,
+  getOldestPendingInteractionForThread,
+  getOldestTurnBoundPendingInteractionForThread,
   hasTurnBoundActivePendingInteractionForThread,
   interruptPendingInteractionsForPlugin,
   interruptPendingInteractionsForThreadIds,
@@ -861,6 +863,16 @@ const INTERACTION_CASES: readonly Case[] = [
     name: `${PENDING_INTERACTIONS}#hasTurnBoundActivePendingInteractionForThread`,
     run: (db, fixture) =>
       hasTurnBoundActivePendingInteractionForThread(db, fixture.threadId),
+  },
+  {
+    name: `${PENDING_INTERACTIONS}#getOldestPendingInteractionForThread`,
+    run: (db, fixture) =>
+      getOldestPendingInteractionForThread(db, fixture.threadId),
+  },
+  {
+    name: `${PENDING_INTERACTIONS}#getOldestTurnBoundPendingInteractionForThread`,
+    run: (db, fixture) =>
+      getOldestTurnBoundPendingInteractionForThread(db, fixture.threadId),
   },
   {
     name: `${PENDING_INTERACTIONS}#listPendingInteractionsByThread`,
