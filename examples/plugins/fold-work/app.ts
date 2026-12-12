@@ -4,8 +4,16 @@ import {
   type PluginTimelineTransformRow,
 } from "@get-bb/plugin-sdk/app";
 
-function isMessage(row: PluginTimelineTransformRow): boolean {
-  return row.kind === "user-message" || row.kind === "assistant-message";
+function isMessage(
+  entry: PluginTimelineTransformEntry,
+): entry is PluginTimelineTransformRow {
+  return entry.kind === "user-message" || entry.kind === "assistant-message";
+}
+
+function unfold(
+  entry: PluginTimelineTransformEntry,
+): PluginTimelineTransformRow[] {
+  return entry.kind === "group" ? entry.rows.flatMap(unfold) : [entry];
 }
 
 export default definePluginApp((app) => {
@@ -29,13 +37,13 @@ export default definePluginApp((app) => {
         }
         run = [];
       };
-      for (const row of rows) {
-        if (isMessage(row)) {
+      for (const entry of rows) {
+        if (isMessage(entry)) {
           flush();
-          out.push(row);
-          after = row.id;
+          out.push(entry);
+          after = entry.id;
         } else {
-          run.push(row);
+          run.push(...unfold(entry));
         }
       }
       flush();
