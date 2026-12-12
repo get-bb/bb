@@ -1421,7 +1421,10 @@ function createFakePluginHostInternal(
         if (!pending) return;
         clearTimeout(pending.timer);
         pendingInteractions.delete(id);
-        resolve({ outcome: "cancelled", reason: "request-aborted" });
+        resolve({
+          outcome: "cancelled",
+          reason: disposed ? "plugin-disposed" : "request-aborted",
+        });
       };
       requestOptions?.signal?.addEventListener("abort", settleAborted, {
         once: true,

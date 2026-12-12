@@ -301,6 +301,45 @@ describe("plugin bb.sdk bind gate", () => {
       expect(service.listInstructionContributions()).toHaveLength(0);
     });
 
+    it("publishes a typed tool and refuses old handles after disable", async () => {
+      expect(
+        await install(
+          "typed",
+          next(
+            `
+        const schema=()=>({type:"object",properties:{id:{type:"number"}}});
+        ctx.agents.tool({name:"lookup",description:"Lookup",
+          input:{"~standard":{version:1,vendor:"fixture",jsonSchema:{input:schema,output:schema},
+            validate(value){return typeof value.id==="number"?{value:value.id}:{issues:[{message:"missing id"}]}}}},
+          execute(value,call){trace.push(value+":"+call.callId);return "ok";}
+        });
+      `,
+            '{agents:"@bb/agents"}',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      const found = service.findAgentTool("lookup");
+      if (!found) throw new Error("Missing tool");
+      expect(found.record.inputSchema).toMatchObject({
+        properties: { id: { type: "number" } },
+      });
+      const invoke = (input: unknown) =>
+        service.invokeAgentTool({
+          ...found,
+          input,
+          ctx: {
+            threadId: "t",
+            projectId: "p",
+            callId: "call",
+            signal: new AbortController().signal,
+          },
+        });
+      expect((await invoke({})).success).toBe(false);
+      expect((await invoke({ id: 7 })).success).toBe(true);
+      await service.setEnabled("typed", false);
+      expect((await invoke({ id: 9 })).success).toBe(false);
+      expect(trace).toEqual(["7:call"]);
+    });
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{

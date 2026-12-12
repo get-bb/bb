@@ -1,5 +1,12 @@
 import type { Agents } from "./agents.js";
-export type { Agents, AgentSession, AgentConfiguration } from "./agents.js";
+export type {
+  Agents,
+  AgentTool,
+  AgentCall,
+  AgentToolResult,
+  AgentSession,
+  AgentConfiguration,
+} from "./agents.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
