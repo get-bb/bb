@@ -28,11 +28,16 @@ import {
   getExperiments,
   getPluginKvValue,
   getHost,
+  instrumentSqliteClient,
   listPluginKvKeys,
   setPluginKvValue,
   type DbConnection,
   type WalCheckpointer,
 } from "@bb/db";
+import {
+  recordCompletedEventLoopWork,
+  runEventLoopWorkSync,
+} from "../system/event-loop-work.js";
 import type { ThreadEventItemPresentation } from "@bb/domain";
 import type {
   BbPluginApi,
@@ -833,6 +838,12 @@ export function createPluginApi(options: {
       database.pragma("auto_vacuum = INCREMENTAL");
       database.pragma("journal_mode = WAL");
       database.pragma("busy_timeout = 5000");
+      instrumentSqliteClient(database, {
+        synchronousWorkTracker: {
+          run: runEventLoopWorkSync,
+          record: recordCompletedEventLoopWork,
+        },
+      });
       walCheckpointer?.attach(database);
       databaseHandle = database;
       databaseHandles.push(database);

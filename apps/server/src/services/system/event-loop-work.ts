@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { performance } from "node:perf_hooks";
+import { promiseHooks } from "node:v8";
 import { roundDurationMs } from "@bb/process-utils";
 
 type EventLoopWorkLabel = string | (() => string);
@@ -15,10 +16,17 @@ interface EventLoopWorkFrame {
 interface CompletedEventLoopWork {
   callerDescription: string | null;
   contextSwitches: MainThreadContextSwitches | null;
-  cpuMs: number;
+  cpuMs: number | null;
   dominantChild: CompletedEventLoopWork | null;
   durationMs: number;
   label: EventLoopWorkLabel;
+}
+
+interface ContinuationEntry {
+  asyncFrame: EventLoopWorkFrame;
+  caller: EventLoopWorkFrame | null;
+  childMaxDurationMs: number;
+  startedAt: number;
 }
 
 interface MainThreadContextSwitches {
@@ -54,12 +62,14 @@ interface EventLoopWorkSnapshot {
 const DOMINANT_CHILD_SHARE = 0.5;
 
 const activeFrames = new Map<number, EventLoopWorkFrame>();
+const continuationStack: Array<ContinuationEntry | null> = [];
 const currentAsyncFrame = new AsyncLocalStorage<EventLoopWorkFrame>();
 let currentSyncFrame: EventLoopWorkFrame | null = null;
 let longestInWindow: CompletedEventLoopWork | null = null;
 let nextFrameId = 1;
 let lastCompleted: { label: EventLoopWorkLabel; durationMs: number } | null =
   null;
+let stopPromiseHook: ReturnType<typeof promiseHooks.createHook> | null = null;
 
 function currentFrame(): EventLoopWorkFrame | null {
   return currentSyncFrame ?? currentAsyncFrame.getStore() ?? null;
@@ -111,6 +121,14 @@ function recordSynchronousWork(
       caller.dominantChild = completed;
     }
     return;
+  }
+  const activeContinuation = continuationStack[continuationStack.length - 1];
+  if (
+    activeContinuation !== undefined &&
+    activeContinuation !== null &&
+    completed.durationMs > activeContinuation.childMaxDurationMs
+  ) {
+    activeContinuation.childMaxDurationMs = completed.durationMs;
   }
   if (
     longestInWindow === null ||
@@ -296,6 +314,66 @@ export function recordCompletedEventLoopWork(
   );
 }
 
+function onPromiseBefore(): void {
+  if (currentSyncFrame !== null) {
+    continuationStack.push(null);
+    return;
+  }
+  const asyncFrame = currentAsyncFrame.getStore();
+  if (asyncFrame === undefined) {
+    continuationStack.push(null);
+    return;
+  }
+  continuationStack.push({
+    asyncFrame,
+    caller: asyncFrame.parent,
+    childMaxDurationMs: 0,
+    startedAt: performance.now(),
+  });
+}
+
+function onPromiseAfter(): void {
+  const entry = continuationStack.pop();
+  if (entry === undefined || entry === null) {
+    return;
+  }
+  const durationMs = performance.now() - entry.startedAt;
+  if (entry.childMaxDurationMs >= durationMs * DOMINANT_CHILD_SHARE) {
+    return;
+  }
+  if (longestInWindow !== null && durationMs <= longestInWindow.durationMs) {
+    return;
+  }
+  recordSynchronousWork(
+    {
+      callerDescription: null,
+      contextSwitches: null,
+      cpuMs: null,
+      dominantChild: null,
+      durationMs,
+      label: `${describeLabel(entry.asyncFrame.label)} (after await)`,
+    },
+    entry.caller,
+  );
+}
+
+function ensurePromiseHook(): void {
+  if (stopPromiseHook === null && activeFrames.size > 0) {
+    stopPromiseHook = promiseHooks.createHook({
+      before: onPromiseBefore,
+      after: onPromiseAfter,
+    });
+  }
+}
+
+function maybeStopPromiseHook(): void {
+  if (activeFrames.size === 0 && stopPromiseHook !== null) {
+    stopPromiseHook();
+    stopPromiseHook = null;
+    continuationStack.length = 0;
+  }
+}
+
 export async function runEventLoopWork<T>(
   label: string,
   work: () => Promise<T> | T,
@@ -305,6 +383,7 @@ export async function runEventLoopWork<T>(
   activeFrames.set(frame.id, frame);
   const segmentCaller = currentSyncFrame ?? frame.parent;
   return currentAsyncFrame.run(frame, async () => {
+    ensurePromiseHook();
     try {
       return await runSynchronousWorkFrame(
         `${label} (until first await)`,
@@ -315,11 +394,15 @@ export async function runEventLoopWork<T>(
     } finally {
       activeFrames.delete(frame.id);
       completeFrame(frame, performance.now() - startedAt);
+      maybeStopPromiseHook();
     }
   });
 }
 
 export function resetEventLoopWorkForTests(): void {
+  stopPromiseHook?.();
+  stopPromiseHook = null;
+  continuationStack.length = 0;
   activeFrames.clear();
   currentSyncFrame = null;
   longestInWindow = null;

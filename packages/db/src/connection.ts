@@ -300,7 +300,7 @@ function instrumentStatement(
   return statement;
 }
 
-function instrumentSqliteClient(
+export function instrumentSqliteClient(
   sqlite: Database.Database,
   options: CreateConnectionOptions,
 ): void {
