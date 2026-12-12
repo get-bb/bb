@@ -56,6 +56,36 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       expect(row.implementation, row.key).toBe("shared");
     }
   }
+  const methods = rows.filter(
+    (row) =>
+      row.kind === "method" &&
+      /^bb\.(agents\.|providers\.|sdk\.(providers\.|system\.(executionOptions|providerStates|usageLimits)$))/u.test(
+        row.name,
+      ),
+  );
+  expect(methods).toHaveLength(15);
+  for (const row of methods) {
+    expect(row.targetDeclared, row.key).toBe(true);
+    expect(row.availability, row.key).toBe("available");
+    expect(row.implementation, row.key).toBe(
+      row.name.startsWith("bb.sdk.") ? "shared" : "adapter",
+    );
+    expect(
+      row.target?.startsWith(
+        row.name.startsWith("bb.agents.") ? "ctx.agents." : "ctx.providers.",
+      ),
+      row.key,
+    ).toBe(true);
+  }
+  expect(
+    rows.filter((row) => row.target === "ctx.providers.models"),
+  ).toHaveLength(2);
+  expect(
+    rows.filter((row) => row.target === "appCtx.providers.observe"),
+  ).toHaveLength(3);
+  for (const name of ["models", "usage", "state"])
+    expect(declared.has("appCtx.providers.byId()." + name), name).toBe(true);
+  expect(declared.has("appCtx.providers.byId().setEnabled")).toBe(false);
   if (declared.has("./next#AppThread"))
     expect(declared.has("appCtx.threads.byId().observe")).toBe(true);
 }, 30000);

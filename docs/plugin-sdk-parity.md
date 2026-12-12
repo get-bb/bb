@@ -88,6 +88,45 @@ A new nested method, handle method, or public export has no implicit default.
    stale keys, missing targets for credited mappings, invalid evidence paths
    and unclassified APIs fail the test.
 
+## Agents and providers
+
+All 15 server paths in this group are available without `legacy`. They map
+to 14 distinct Next methods: `bb.sdk.system.executionOptions` and
+`bb.sdk.providers.models` already shared the same underlying request.
+The report also maps eight duplicate authoring members and three public
+views of the app directory hook. These **do not** add runtime paths.
+
+| Source                               | Next                                                                               | Implementation and adoption                                                                                                                                  |
+| ------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bb.agents` (5)                      | `ctx.agents.configure`, `instructions`, `tool`, `toolSource`, `mcpServers`         | Adapters on the owner registrar. BB Guide configures sessions, Ask User Question registers a validated tool, MCP Gateway supplies dynamic tools and servers. |
+| `bb.providers` (3)                   | `ctx.providers.register`, `byId(id).contributeEnv`, `byId(id).contributeEnvHealth` | Adapters on the existing provider registrar. Pi declares a provider, Account Pool supplies environment and health.                                           |
+| `bb.sdk.providers` (4)               | `ctx.providers.catalog`, `list`, `models`, `byId(id).setEnabled`                   | Shared caller SDK. Provider Usage reads the catalog, Automations and Workflows read availability, Workflows reads models.                                    |
+| `bb.sdk.system` (3)                  | `ctx.providers.models`, `states`, `usage`                                          | Shared caller SDK. Health and usage also have ID-bound reads.                                                                                                |
+| `experimental_useProviders` (1 hook) | `appCtx.providers.observe()`                                                       | Shared directory query and selector. Skills reads the roster with `useObserve`.                                                                              |
+
+The catalog includes disabled entries; `list` is routed availability.
+Use `byId(id).models(route)` for one provider. The app has read-only
+`models(route).observe()`, `state(route).observe()` and
+`usage({ hostId }).observe()` on that handle. Usage observes a cached
+read, not a metering stream. Server controls have no app counterpart.
+
+A mapped path is not proof of migration. At M6.8, eight first-party
+plugins reference 11 of the 14 server targets. The inventory finds no
+first-party Next calls to `setEnabled`, `states` or `usage` yet. Account Pool needs
+the stable state reader during disable inspection **after** its Context
+has been cancelled. MCP Gateway and Workflows still register other tools
+through the stable API. Provider icons and interaction cards belong to
+the UI work, not this group. Thread execution stays on `ctx.threads`.
+
+Server compatibility tests compare all three model request paths in
+`apps/server/test/services/plugins/plugin-sdk.test.ts`. The built Pi
+entry is checked alongside three stable provider factories in
+`packages/plugin-build/src/builtin-server-artifacts.test.ts`.
+`apps/app/src/lib/app-resources.test.ts` exercises route separation,
+subscription sharing, missing health records and cancellation. The
+entry report recognizes a local factory that directly returns the
+definition; more complex wrappers still need manual review.
+
 ## Hosts, environments and projects
 
 Of 66 existing SDK methods, 62 are available without `legacy` on the server.

@@ -591,18 +591,6 @@
     ]
   },
   {
-    "area": "bb.agents",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method bb.agents.configure",
-      "method bb.agents.contributeInstructions",
-      "method bb.agents.experimental_contributeMcpServers",
-      "method bb.agents.experimental_registerToolSource",
-      "method bb.agents.registerTool"
-    ]
-  },
-  {
     "area": "bb.experimental_aiServices",
     "disposition": "review",
     "availability": "unmapped",
@@ -681,16 +669,6 @@
     "disposition": "review",
     "availability": "unmapped",
     "entries": ["property bb.pluginId"]
-  },
-  {
-    "area": "bb.providers",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method bb.providers.experimental_contributeEnv",
-      "method bb.providers.experimental_contributeEnvHealth",
-      "method bb.providers.register"
-    ]
   },
   {
     "area": "bb.realtime",
@@ -1045,17 +1023,6 @@
     "entries": ["method bb.sdk.projects.sidebarBootstrap"]
   },
   {
-    "area": "bb.sdk.providers",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method bb.sdk.providers.catalog",
-      "method bb.sdk.providers.list",
-      "method bb.sdk.providers.models",
-      "method bb.sdk.providers.setEnabled"
-    ]
-  },
-  {
     "area": "bb.sdk.skills",
     "disposition": "review",
     "availability": "unmapped",
@@ -1098,7 +1065,6 @@
       "method bb.sdk.system.cliSkillsStatus",
       "method bb.sdk.system.config",
       "method bb.sdk.system.deleteMachineEnvironmentVariable",
-      "method bb.sdk.system.executionOptions",
       "method bb.sdk.system.experimental_cancelScheduledAppUpdate",
       "method bb.sdk.system.experimental_cliCommand",
       "method bb.sdk.system.experimental_installCliCommand",
@@ -1110,7 +1076,6 @@
       "method bb.sdk.system.machineEnvironment",
       "method bb.sdk.system.mobileAppDownloads",
       "method bb.sdk.system.mobileAppReleases",
-      "method bb.sdk.system.providerStates",
       "method bb.sdk.system.quitStatus",
       "method bb.sdk.system.reloadConfig",
       "method bb.sdk.system.replaceMachineEnvironment",
@@ -1124,7 +1089,6 @@
       "method bb.sdk.system.updateExperiments",
       "method bb.sdk.system.updateGeneralSettings",
       "method bb.sdk.system.updateKeyboardSettings",
-      "method bb.sdk.system.usageLimits",
       "method bb.sdk.system.version"
     ]
   },
@@ -1370,11 +1334,6 @@
       "member .#MachineExecutor.exec",
       "member .#MachineExecutorRequest.onOutput",
       "member .#NewThreadComposerProps.onSubmit",
-      "member .#PluginAgents.configure",
-      "member .#PluginAgents.contributeInstructions",
-      "member .#PluginAgents.experimental_contributeMcpServers",
-      "member .#PluginAgents.experimental_registerToolSource",
-      "member .#PluginAgents.registerTool",
       "member .#PluginAiServiceDeclaration.complete",
       "member .#PluginAiServiceDeclaration.status",
       "member .#PluginAiServiceDeclaration.transcribe",
@@ -1547,9 +1506,6 @@
       "member .#PluginPendingInteractionProps.submit",
       "member .#PluginProviderDeclaration.deriveProviderOptions",
       "member .#PluginProviderDeclaration.experimental_serverBridge",
-      "member .#PluginProviders.experimental_contributeEnv",
-      "member .#PluginProviders.experimental_contributeEnvHealth",
-      "member .#PluginProviders.register",
       "member .#PluginRealtime.publish",
       "member .#PluginRpc.experimental_invalidate",
       "member .#PluginRpc.experimental_invalidateAll",
@@ -1597,7 +1553,6 @@
       "member .#PluginSdkApp.experimental_useFixedTabTarget",
       "member .#PluginSdkApp.experimental_usePanelTabs",
       "member .#PluginSdkApp.experimental_usePluginId",
-      "member .#PluginSdkApp.experimental_useProviders",
       "member .#PluginSdkApp.experimental_useQuestionFormHost",
       "member .#PluginSdkApp.experimental_useRpcKeyedQuery",
       "member .#PluginSdkApp.experimental_useRpcMutation",
@@ -2588,7 +2543,6 @@
       "member ./app#PluginSdkApp.experimental_useFixedTabTarget",
       "member ./app#PluginSdkApp.experimental_usePanelTabs",
       "member ./app#PluginSdkApp.experimental_usePluginId",
-      "member ./app#PluginSdkApp.experimental_useProviders",
       "member ./app#PluginSdkApp.experimental_useQuestionFormHost",
       "member ./app#PluginSdkApp.experimental_useRpcKeyedQuery",
       "member ./app#PluginSdkApp.experimental_useRpcMutation",
@@ -3119,7 +3073,6 @@
       "value ./app#experimental_useFixedTabTarget",
       "value ./app#experimental_usePanelTabs",
       "value ./app#experimental_usePluginId",
-      "value ./app#experimental_useProviders",
       "value ./app#experimental_useQuestionFormHost",
       "value ./app#experimental_useRpcKeyedQuery",
       "value ./app#experimental_useRpcMutation",
@@ -4280,6 +4233,115 @@
     "entries": [
       "value ./testing/vitest-global-setup#default",
       "value ./testing/vitest-global-setup#experimental_sandboxTempDir"
+    ]
+  },
+  {
+    "area": "Agent session contributions",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-agents.test.ts"],
+    "note": "The session and call projections use the existing owner registrar. Standard Schema input is validated before tool execution.",
+    "entries": [
+      ["method bb.agents.configure", "ctx.agents.configure"],
+      ["method bb.agents.contributeInstructions", "ctx.agents.instructions"],
+      [
+        "method bb.agents.experimental_contributeMcpServers",
+        "ctx.agents.mcpServers"
+      ],
+      [
+        "method bb.agents.experimental_registerToolSource",
+        "ctx.agents.toolSource"
+      ],
+      ["method bb.agents.registerTool", "ctx.agents.tool"],
+      ["member .#PluginAgents.configure", "ctx.agents.configure"],
+      [
+        "member .#PluginAgents.contributeInstructions",
+        "ctx.agents.instructions"
+      ],
+      [
+        "member .#PluginAgents.experimental_contributeMcpServers",
+        "ctx.agents.mcpServers"
+      ],
+      [
+        "member .#PluginAgents.experimental_registerToolSource",
+        "ctx.agents.toolSource"
+      ],
+      ["member .#PluginAgents.registerTool", "ctx.agents.tool"]
+    ]
+  },
+  {
+    "area": "Provider declarations",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-providers.test.ts"],
+    "note": "Plain authoring keys are translated at registration. Bind the provider ID before contributing environment or health resolvers.",
+    "entries": [
+      ["method bb.providers.register", "ctx.providers.register"],
+      [
+        "method bb.providers.experimental_contributeEnv",
+        "ctx.providers.byId().contributeEnv"
+      ],
+      [
+        "method bb.providers.experimental_contributeEnvHealth",
+        "ctx.providers.byId().contributeEnvHealth"
+      ],
+      ["member .#PluginProviders.register", "ctx.providers.register"],
+      [
+        "member .#PluginProviders.experimental_contributeEnv",
+        "ctx.providers.byId().contributeEnv"
+      ],
+      [
+        "member .#PluginProviders.experimental_contributeEnvHealth",
+        "ctx.providers.byId().contributeEnvHealth"
+      ]
+    ]
+  },
+  {
+    "area": "Provider discovery",
+    "disposition": "expose",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-providers.test.ts"],
+    "note": "The same caller-scoped SDK serves routed discovery and provider settings.",
+    "entries": [
+      ["method bb.sdk.providers.catalog", "ctx.providers.catalog"],
+      ["method bb.sdk.providers.list", "ctx.providers.list"],
+      ["method bb.sdk.providers.models", "ctx.providers.models"],
+      ["method bb.sdk.providers.setEnabled", "ctx.providers.byId().setEnabled"]
+    ]
+  },
+  {
+    "area": "Provider system calls",
+    "disposition": "consolidate",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-providers.test.ts"],
+    "note": "Both model paths share execution options; state and usage are aggregate reads with additional bound selectors.",
+    "entries": [
+      ["method bb.sdk.system.executionOptions", "ctx.providers.models"],
+      ["method bb.sdk.system.providerStates", "ctx.providers.states"],
+      ["method bb.sdk.system.usageLimits", "ctx.providers.usage"]
+    ]
+  },
+  {
+    "area": "Provider directory",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-app.test.ts"],
+    "note": "Three views of one hook. The app uses the catalog query and directory selector, not the routed list.",
+    "entries": [
+      [
+        "member .#PluginSdkApp.experimental_useProviders",
+        "appCtx.providers.observe"
+      ],
+      [
+        "member ./app#PluginSdkApp.experimental_useProviders",
+        "appCtx.providers.observe"
+      ],
+      ["value ./app#experimental_useProviders", "appCtx.providers.observe"]
     ]
   }
 ]

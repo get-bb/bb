@@ -187,7 +187,7 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       if (callable) record("method", name, child, preview, type);
       if (
         preview &&
-        /^(ctx|appCtx)\.(threads|hosts|environments|projects)\.byId$/u.test(
+        /^(ctx|appCtx)\.(threads|hosts|environments|projects|providers)\.byId$/u.test(
           name,
         )
       ) {
