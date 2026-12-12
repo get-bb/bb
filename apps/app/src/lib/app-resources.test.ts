@@ -201,3 +201,60 @@ it("isolates selected models and health by route and releases usage reads", asyn
   expect(request?.signal?.aborted).toBe(true);
   client.clear();
 });
+
+it("observes split layout changes and one revision-aware thread tabs subscription", async () => {
+  const { createAppWorkspace } = await import("./app-resources");
+  const { createStore } = await import("jotai");
+  const { splitLayoutAtom } = await import("./split-layout/atoms");
+  const { threadTabsQueryKey } = await import("@/hooks/queries/query-keys");
+  const store = createStore(),
+    client = new QueryClient(),
+    scope = new AbortController();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const release = vi
+    .spyOn(wsManager, "unsubscribe")
+    .mockImplementation(() => {});
+  const workspace = createAppWorkspace(client, scope.signal, store);
+  const view = workspace.observe(),
+    update = vi.fn();
+  view.subscribe(update);
+  store.set(splitLayoutAtom, {
+    focusedPaneId: "p",
+    root: {
+      type: "pane",
+      paneId: "p",
+      content: { kind: "thread", threadId: "t", projectId: "project" },
+    },
+  });
+  expect(update).toHaveBeenCalled();
+  expect(view.getSnapshot()).toMatchObject({
+    focusedPaneId: "p",
+    panes: [{ id: "p", threadId: "t" }],
+  });
+  expect(view.getSnapshot()).toBe(view.getSnapshot());
+  const fetch = vi
+    .spyOn(sdk.threads.tabs, "get")
+    .mockResolvedValue({ revision: 1, tabs: [] });
+  client.setQueryData(threadTabsQueryKey("t"), { revision: 4, tabs: [] });
+  const tabs = workspace.tabs("t").observe();
+  tabs.subscribe(() => {});
+  workspace
+    .tabs("t")
+    .observe()
+    .subscribe(() => {});
+  await vi.waitFor(() => expect(tabs.getSnapshot().data?.revision).toBe(4));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(watch).toHaveBeenCalledExactlyOnceWith({
+    kind: "thread-detail",
+    threadId: "t",
+  });
+  scope.abort();
+  update.mockClear();
+  store.set(splitLayoutAtom, null);
+  expect(update).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledExactlyOnceWith({
+    kind: "thread-detail",
+    threadId: "t",
+  });
+  client.clear();
+});

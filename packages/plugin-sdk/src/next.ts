@@ -23,6 +23,14 @@ export type {
   AppProviderRoute,
   ProviderDeclaration,
 } from "./providers.js";
+import type { Workspace } from "./workspace.js";
+export type {
+  Workspace,
+  WorkspaceThread,
+  AppWorkspace,
+  AppWorkspaceThread,
+  WorkspaceSnapshot,
+} from "./workspace.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -56,6 +64,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  workspace,
   providers,
   agents,
   projects,
@@ -83,6 +92,7 @@ export {
   projects,
   agents,
   providers,
+  workspace,
   slots,
   paths,
 } from "./injection.js";
@@ -208,6 +218,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [workspace]: Workspace;
   readonly [providers]: Providers;
   readonly [agents]: Agents;
   readonly [projects]: Projects;

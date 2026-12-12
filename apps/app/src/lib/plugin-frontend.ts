@@ -38,7 +38,7 @@ import {
   createClientRegistry,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { appQueryClient } from "./app-query-client";
-import { createAppResources } from "./app-resources";
+import { createAppWorkspace, createAppResources } from "./app-resources";
 import { createAppThreads } from "./app-threads";
 import {
   setServerPluginsStarting,
@@ -1007,7 +1007,11 @@ async function reconcileCandidate(
     createAppThreads(appQueryClient, controller.signal),
     {
       ...createAppResources(appQueryClient, controller.signal),
-      ...appActions(controller.signal, () => focusedPluginActions(pluginId)),
+      ...appActions(
+        controller.signal,
+        () => focusedPluginActions(pluginId),
+        createAppWorkspace(appQueryClient, controller.signal),
+      ),
     },
   );
   let appContext: object | undefined;

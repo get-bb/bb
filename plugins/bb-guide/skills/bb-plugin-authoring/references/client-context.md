@@ -241,3 +241,9 @@ Call commands from handlers or effects, not during registration. Slot contexts t
 ## Composer commands (SDK 0.6.289)
 
 Inject composer from /next/app. ctx.composer.open({ initialPrompt, focusPrompt: true }) opens a draft without sending a turn. Use replacePrompt only to intentionally replace an existing draft. insert(parts) and focus() return false when there is no active composer.
+
+## Workspace panes and tabs (SDK 0.6.290)
+
+Inject workspace from /next. On the server, workspace.thread(id) binds open, pane and tabs.get/update. In the app, use workspace.observe() for the split layout, and thread(id).open(), focus() or tabs.observe() for local UI.
+
+An empty pane list means there is no split layout. Focus uses split placement: focus a visible thread or open it if absent. App tab snapshots use the shared thread-detail subscription.

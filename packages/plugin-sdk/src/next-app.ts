@@ -118,13 +118,13 @@ export function defineAppPlugin<
           },
           observe: ((method: object, input?: unknown) => {
             const read = streams.get(method);
-            if (!read) throw new Error("Expected an app remote stream");
+            if (!read) throw new Error("Expected an owned stream");
             return binding().observe(read(input));
           }) as ClientContext["observe"],
           effect(id, mount) {
             check();
             if (typeof mount !== "function")
-              throw new TypeError("effect requires a mount function");
+              throw new TypeError("Expected effect callback");
             app.contentScripts.register({
               id,
               async mount({ pluginId, generation, signal }) {
@@ -144,9 +144,7 @@ export function defineAppPlugin<
         const result: unknown = options.apply(context);
         if (result instanceof Promise) {
           void result.catch(() => {});
-          throw new TypeError(
-            "App Context apply must be synchronous; use effect for async work",
-          );
+          throw new TypeError("App apply must be synchronous");
         }
         capture?.(context);
       } finally {

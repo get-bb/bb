@@ -1,3 +1,4 @@
+import { workspaceService } from "./workspace.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
 import type {
@@ -17,6 +18,7 @@ import {
   hostResources,
 } from "./resources.js";
 import {
+  workspace,
   providers,
   agents,
   threads,
@@ -449,6 +451,7 @@ export function createProducts(
   return {
     bind(signal: AbortSignal) {
       return {
+        [workspace]: workspaceService(sdk, signal),
         [providers]: providerService(registrars.providers, sdk, signal),
         [agents]: agentService(registrars.agents, signal),
         [threads]: scope(signal),

@@ -204,3 +204,20 @@ it("opens a draft without sending and resolves the active composer on every edit
   controller.abort();
   expect(() => composer.open()).toThrow();
 });
+
+it("uses local split placement for workspace focus without stale actions", async () => {
+  const { appActions } = await import("../../internal/app-actions.js");
+  const controller = new AbortController(),
+    toThread = vi.fn();
+  const workspace = appActions(controller.signal, () => ({
+    navigate: {
+      toThread,
+    } as unknown as import("@get-bb/plugin-sdk").BbNavigate,
+  }))["@bb/workspace"];
+  const ref = workspace.thread("t");
+  ref.open();
+  ref.focus();
+  expect(toThread.mock.calls).toEqual([["t"], ["t", { split: true }]]);
+  controller.abort();
+  expect(() => ref.focus()).toThrow();
+});

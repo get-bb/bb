@@ -7,6 +7,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import type {
+  WorkspaceSnapshot,
   AppProviders,
   AppHosts,
   AppProjects,
@@ -26,6 +27,10 @@ import {
   systemProviderStatesQueryOptions,
 } from "@/hooks/queries/system-queries";
 import { BbHttpError, sdk } from "./sdk";
+import { threadTabsQueryOptions } from "@/hooks/queries/thread-tabs-query";
+import { getDefaultStore } from "jotai";
+import { splitLayoutAtom } from "./split-layout/atoms";
+import { listPanes } from "./split-layout/ops";
 import { wsManager } from "./ws";
 
 type Listener = () => void;
@@ -242,4 +247,55 @@ export function createAppResources(client: QueryClient, signal: AbortSignal) {
       (hosts, id) => hosts.find((host) => host.id === id),
     ) satisfies AppHosts,
   };
+}
+
+export function createAppWorkspace(
+  client: QueryClient,
+  signal: AbortSignal,
+  store = getDefaultStore(),
+) {
+  const tabs = resources(
+    client,
+    signal,
+    (id) => threadTabsQueryOptions(client, id),
+    (threadId) => ({ kind: "thread-detail", threadId }),
+    (data) => data,
+  );
+  const empty: WorkspaceSnapshot = { focusedPaneId: null, panes: [] };
+  let previous: ReturnType<typeof layout> | undefined;
+  function layout() {
+    return store.get(splitLayoutAtom);
+  }
+  let snapshot = empty;
+  const view: Observable<WorkspaceSnapshot> = {
+    getSnapshot() {
+      if (signal.aborted) return empty;
+      const current = layout();
+      if (current !== previous) {
+        previous = current;
+        snapshot = current
+          ? {
+              focusedPaneId: current.focusedPaneId,
+              panes: listPanes(current.root).map(({ paneId, content }) => ({
+                id: paneId,
+                kind: content.kind,
+                threadId: content.kind === "thread" ? content.threadId : null,
+              })),
+            }
+          : empty;
+      }
+      return snapshot;
+    },
+    subscribe(listener) {
+      if (signal.aborted) return () => {};
+      const off = store.sub(splitLayoutAtom, listener);
+      function stop() {
+        signal.removeEventListener("abort", stop);
+        off();
+      }
+      signal.addEventListener("abort", stop, { once: true });
+      return stop;
+    },
+  };
+  return { observe: () => view, tabs: tabs.byId };
 }

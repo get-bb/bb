@@ -1,3 +1,4 @@
+import type { AppWorkspace, AppWorkspaceThread } from "../workspace.js";
 import type { BbNavigate } from "@get-bb/plugin-sdk";
 import type { Composer, Navigation } from "../surface.js";
 export type Surface = {
@@ -11,8 +12,41 @@ function command<T extends object>(read: Resolve, make: (read: Resolve) => T) {
   bindings.set(service, make);
   return service;
 }
-export function appActions(signal: AbortSignal, read: Resolve) {
+export type WorkspaceSources = {
+  observe: AppWorkspace["observe"];
+  tabs(id: string): AppWorkspaceThread["tabs"];
+};
+export function appActions(
+  signal: AbortSignal,
+  read: Resolve,
+  sources?: WorkspaceSources,
+) {
   return {
+    "@bb/workspace": command(read, (current): AppWorkspace => {
+      function state() {
+        if (!sources) throw new Error("Missing workspace snapshots");
+        return sources;
+      }
+      return {
+        observe: () => state().observe(),
+        thread(id) {
+          if (typeof id !== "string" || !id.trim())
+            throw new TypeError("Expected a thread id");
+          const open: AppWorkspaceThread["open"] = (options) => {
+            signal.throwIfAborted();
+            const nav = current().navigate;
+            if (options === undefined) nav.toThread(id);
+            else nav.toThread(id, options);
+          };
+          return {
+            id,
+            open,
+            focus: () => open({ split: true }),
+            tabs: { observe: () => state().tabs(id).observe() },
+          };
+        },
+      };
+    }),
     "@bb/composer": command(read, (current): Composer => {
       const active = () => {
         signal.throwIfAborted();
