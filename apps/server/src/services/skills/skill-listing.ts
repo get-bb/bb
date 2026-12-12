@@ -390,32 +390,30 @@ async function buildProjectSkillIndex(
       ...skill,
       realPath: identities.get(skill.id)?.realPath ?? skill.filePath,
     }));
-  const readersByFile = new Map<string, Set<SkillProvider>>();
+  const copyKey = (skill: { id: string; name: string }, realPath: string) =>
+    `${skill.name}\0${identities.get(skill.id)?.contentSha256 ?? realPath}`;
+  const readersByCopy = new Map<string, Set<SkillProvider>>();
   for (const { provider, skills } of perProvider) {
     for (const skill of skills) {
       const mapped = mapSkillScope(provider, skill.rootKind, skill.filePath);
       if (mapped.provider !== null) {
-        const key = `${skill.name}\0${skill.realPath}`;
-        const readers = readersByFile.get(key) ?? new Set();
+        const key = `${skill.name}\0${skill.contentSha256}`;
+        const readers = readersByCopy.get(key) ?? new Set();
         readers.add(provider);
-        readersByFile.set(key, readers);
+        readersByCopy.set(key, readers);
       }
     }
   }
   return {
     registrations,
-    entries: firstPerIdentity(
-      registrations,
-      (skill) =>
-        `${skill.name}\0${identities.get(skill.id)?.contentSha256 ?? skill.realPath}`,
+    entries: firstPerIdentity(registrations, (skill) =>
+      copyKey(skill, skill.realPath),
     ).map(({ provider, realPath, ...skill }): ListedSkillWithLegacyProvider => {
       const providers =
         provider === null
           ? []
           : [
-              ...(readersByFile.get(`${skill.name}\0${realPath}`) ?? [
-                provider,
-              ]),
+              ...(readersByCopy.get(copyKey(skill, realPath)) ?? [provider]),
             ].sort((left, right) => left.localeCompare(right));
       const [soleReader, ...otherReaders] = providers;
       return {

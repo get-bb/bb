@@ -942,12 +942,14 @@ Grok and Claude-compatible plugin skills.
 
 Only providers that are enabled and installed on the host are indexed, the
 same set `bb provider list` shows. Each listed skill's `providers` names every
-one of them that reads its file. Several providers can read the same file, for
-example one under `~/.agents/skills` or `~/.claude/skills`, or a Claude Code
-plugin skill that Grok also loads. The Skills page lists such a skill once as
-Shared, and under each of those providers in the Provider filter; `bb skill
-list` prints `shared`. bb skills and configured shared roots have an empty
-`providers` list and are listed as bb.
+one of them that reads its file or a byte-identical copy of it. Several
+providers can read the same file, for example one under `~/.agents/skills` or
+`~/.claude/skills`, or a Claude Code plugin skill that Grok also loads; the same
+skill copied into several providers' folders is listed once too. The Skills page
+lists such a skill once as Shared, and under each of those providers in the
+Provider filter; `bb skill list` prints `shared`. Its `filePath` is one of the
+copies, and editing or deleting it changes only that copy. bb skills and
+configured shared roots have an empty `providers` list and are listed as bb.
 
 ## Multi-machine
 
