@@ -1042,6 +1042,29 @@ describe("thread search data", () => {
     }
   });
 
+  it("maps highlights across ASCII runs, combining marks and surrogate pairs", () => {
+    const { db, project } = setup();
+    try {
+      const title = "Build 🧪 Cafe\u0301 and RESTART";
+      createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: project.id,
+        providerId: "codex",
+        title,
+      });
+      const results = searchThreadsWithPendingInteractionState(db, {
+        query: "build cafe restart",
+        limitPerGroup: 20,
+      });
+      const match = results.active.results[0]?.matches[0];
+      expect(
+        match?.highlightRanges.map(({ start, end }) => title.slice(start, end)),
+      ).toEqual(["Build", "Cafe", "RESTART"]);
+    } finally {
+      closeConnection(db);
+    }
+  });
+
   it("highlights unicode61 accent-folded matches", () => {
     const { db, project } = setup();
     try {

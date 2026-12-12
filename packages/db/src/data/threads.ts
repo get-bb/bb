@@ -1000,8 +1000,8 @@ function findHighlightRanges(args: {
       }
       const end = start + token.length;
       ranges.push({
-        start: normalizedText.originalStarts[start] ?? 0,
-        end: normalizedText.originalEnds[end - 1] ?? args.text.length,
+        start: normalizedText.originalStarts?.[start] ?? start,
+        end: normalizedText.originalEnds?.[end - 1] ?? end,
       });
       offset = start + token.length;
     }
@@ -1021,29 +1021,46 @@ function normalizeThreadSearchText(value: string): string {
     .toLocaleLowerCase();
 }
 
+const asciiLowercaseI = normalizeThreadSearchText("I");
+
+function lowercaseAsciiRun(text: string): string {
+  return asciiLowercaseI === "i" ? text.toLowerCase() : text.toLocaleLowerCase();
+}
+
 function normalizeThreadSearchHighlightText(text: string): {
-  originalEnds: number[];
-  originalStarts: number[];
+  originalEnds: number[] | null;
+  originalStarts: number[] | null;
   text: string;
 } {
+  if (!/\P{ASCII}/u.test(text)) {
+    return {
+      text: lowercaseAsciiRun(text),
+      originalStarts: null,
+      originalEnds: null,
+    };
+  }
   let normalizedText = "";
   const originalStarts: number[] = [];
   const originalEnds: number[] = [];
 
   for (let index = 0; index < text.length;) {
     const codePoint = text.codePointAt(index);
-    if (codePoint === undefined) {
-      break;
+    if (codePoint === undefined) break;
+    if (codePoint < 128) {
+      const start = index;
+      do {
+        originalStarts.push(index);
+        originalEnds.push(index + 1);
+        index += 1;
+      } while (text.charCodeAt(index) < 128);
+      normalizedText += lowercaseAsciiRun(text.slice(start, index));
+      continue;
     }
     const value = String.fromCodePoint(codePoint);
     const end = index + value.length;
     const normalizedValue = normalizeThreadSearchText(value);
-    for (
-      let normalizedIndex = 0;
-      normalizedIndex < normalizedValue.length;
-      normalizedIndex += 1
-    ) {
-      normalizedText += normalizedValue[normalizedIndex];
+    normalizedText += normalizedValue;
+    for (let i = 0; i < normalizedValue.length; i += 1) {
       originalStarts.push(index);
       originalEnds.push(end);
     }
