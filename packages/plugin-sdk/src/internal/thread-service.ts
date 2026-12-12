@@ -1,6 +1,7 @@
 import type { Sidebar, Dialogs } from "../sidebar.js";
 import { scopedRequest } from "./resources.js";
 import { mentionService, interactionService } from "./interactions.js";
+import { fileService } from "./files.js";
 import { workspaceService } from "./workspace.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
@@ -21,6 +22,7 @@ import {
   hostResources,
 } from "./resources.js";
 import {
+  files,
   workspace,
   providers,
   agents,
@@ -472,6 +474,7 @@ export function createProducts(
         } satisfies Dialogs,
         "@bb/mentions": mentionService(registrars.ui, signal),
         "@bb/interactions": interactionService(registrars.ui, signal),
+        [files]: fileService(sdk, signal),
         [workspace]: workspaceService(sdk, signal),
         [providers]: providerService(registrars.providers, sdk, signal),
         [agents]: agentService(registrars.agents, signal),

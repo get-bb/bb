@@ -33,6 +33,10 @@ const rpcErrorCodes = [
 /** RPC categories may grow. Handle unknown_error as a fallback for newer server codes. */
 export type PluginRpcErrorCode = (typeof rpcErrorCodes)[number];
 
+function isRecord(value: unknown): value is Record<PropertyKey, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 const callErrorBrand = Symbol.for("@get-bb/plugin-sdk/rpc-call-error");
 
 /** A client RPC failure. Unknown server codes become unknown_error and remain in serverCode. */
@@ -40,11 +44,10 @@ export class experimental_PluginRpcCallError extends Error {
   /** Recognizes errors across the packed SDK's separately bundled entries. */
   static [Symbol.hasInstance](value: unknown): boolean {
     return (
-      typeof value === "object" &&
-      value !== null &&
-      Reflect.get(value, callErrorBrand) === true &&
-      rpcErrorCodes.some((code) => code === Reflect.get(value, "code")) &&
-      typeof Reflect.get(value, "message") === "string"
+      isRecord(value) &&
+      value[callErrorBrand] === true &&
+      rpcErrorCodes.some((code) => code === value.code) &&
+      typeof value.message === "string"
     );
   }
   readonly code: PluginRpcErrorCode;
@@ -68,22 +71,17 @@ export class experimental_PluginRpcCallError extends Error {
     fallback: PluginRpcErrorCode = "transport_error",
   ): experimental_PluginRpcCallError {
     if (error instanceof experimental_PluginRpcCallError) return error;
-    const record = typeof error === "object" && error !== null ? error : {};
-    const rawCode = Reflect.get(record, "code");
+    const record = isRecord(error) ? error : {};
+    const rawCode = record.code;
     const code = rpcErrorCodes.find((value) => value === rawCode);
-    const message = Reflect.get(record, "message");
-    const status = Reflect.get(record, "status");
-    const rawIssues = Reflect.get(record, "issues");
+    const message = record.message;
+    const status = record.status;
+    const rawIssues = record.issues;
     const issues: PluginRpcValidationIssue[] = [];
     if (Array.isArray(rawIssues))
       for (const issue of rawIssues) {
-        if (
-          typeof issue !== "object" ||
-          issue === null ||
-          typeof Reflect.get(issue, "message") !== "string"
-        )
-          continue;
-        const path = Reflect.get(issue, "path");
+        if (!isRecord(issue) || typeof issue.message !== "string") continue;
+        const path = issue.path;
         if (
           path !== undefined &&
           (!Array.isArray(path) ||
@@ -95,7 +93,7 @@ export class experimental_PluginRpcCallError extends Error {
         )
           continue;
         issues.push({
-          message: Reflect.get(issue, "message"),
+          message: issue.message,
           ...(path === undefined ? {} : { path }),
         });
       }

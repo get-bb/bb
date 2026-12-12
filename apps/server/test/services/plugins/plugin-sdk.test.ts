@@ -379,11 +379,12 @@ describe("plugin bb.sdk bind gate", () => {
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
+          files: "@bb/files";
           hosts: "@bb/hosts";
           projects: "@bb/projects";
           environments: "@bb/environments";
         }>,
-        "hosts" | "environments" | "projects"
+        "files" | "hosts" | "environments" | "projects"
       >;
       let bound: Resources | undefined;
       vi.stubGlobal("__captureResources", (ctx: Resources) => {
@@ -393,9 +394,9 @@ describe("plugin bb.sdk bind gate", () => {
         await install(
           "resources",
           `
-        import {definePlugin,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
+        import {definePlugin,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
         export default definePlugin({
-          inject:{hosts,environments,projects},
+          inject:{files,hosts,environments,projects},
           apply(ctx){globalThis.__captureResources(ctx)}
         });
       `,
@@ -435,12 +436,20 @@ describe("plugin bb.sdk bind gate", () => {
       });
       await project.branches({ hostId: "host_test" });
       expect(requests[4]).toEqual(requests[5]);
-      expect(requests).toHaveLength(6);
+      const fs = bound.files.onHost("host_test");
+      const read = { path: "/repo/a", rootPath: "/repo", ref: "HEAD" };
+      await expect(
+        stable.files.read({ ...read, hostId: "host_test" }),
+      ).rejects.toThrow();
+      await expect(fs.read(read)).rejects.toThrow();
+      expect(requests[6]).toEqual(requests[7]);
+      expect(requests).toHaveLength(8);
       expect(requests[1]).toEqual(requests[0]);
       await service.setEnabled("resources", false);
       await expect(host.get()).rejects.toThrow();
       await expect(project.get()).rejects.toThrow();
-      expect(requests).toHaveLength(6);
+      await expect(fs.read(read)).rejects.toThrow();
+      expect(requests).toHaveLength(8);
     });
 
     it("injects lazy thread access and sends the same requests as the stable SDK", async () => {

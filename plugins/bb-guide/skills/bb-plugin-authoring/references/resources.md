@@ -90,3 +90,9 @@ Register providers in the server entry with ctx.providers.register(declaration).
 Share defineInteraction({ id, input, output }) from /next/app. Inject interactions from the same React-free entry on the server; request(contract, payload, { threadId, title, signal }) validates Standard Schema v1 wire data and returns a submitted value or a cancellation reason. An invalid submission rejects rather than reporting dismissal.
 
 Use timeoutMs, presentation and describeSubmission for the existing request lifecycle. Keep schemas deterministic: both endpoints validate wire values independently. Only the receiving end consumes transformed output.
+
+## File reads (SDK 0.6.294)
+
+Inject files from /next on the server. ctx.files.onHost(hostId) binds a host without looking it up; defaultHost() explicitly requests normal SDK routing. Use read({ path, rootPath, ref }), list or listPaths. A revision needs the repository root and absolute working-tree path.
+
+Pass signal to cancel an individual read. Disposing the Context cancels all of its outstanding reads.
