@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { threadContext } from "./test-thread-context.js";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -271,7 +272,7 @@ function options(workEnvironmentIds: readonly string[]) {
       environments: { get: async () => ({ path: "/work/app" }) },
       hosts: { experimental_resume: resume },
     } as never,
-    threads: threads(workEnvironmentIds),
+    appContext: threadContext(threads(workEnvironmentIds)),
     environments: environments(),
   };
 }

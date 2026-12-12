@@ -8,10 +8,11 @@ import {
 import {
   experimental_useAppPanel as useAppPanel,
   experimental_useEnvironment as useEnvironment,
-  experimental_useThread as useThread,
   useSdk,
   type ExperimentalEnvironmentState,
 } from "@get-bb/plugin-sdk/app";
+import type { AppContext, threads } from "@get-bb/plugin-sdk/next";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import { Button } from "@bb/shared-ui/button";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { Icon } from "@bb/shared-ui/icon";
@@ -68,13 +69,19 @@ export function usePickedWorktree(threadId: string): string | null {
   );
 }
 
+const useGitContext = createContextHook<{
+  contextType: AppContext<{}, { threads: typeof threads }>;
+}>();
+
 export function useThreadWorktreeIds(
   threadId: string,
   enabled: boolean,
 ): readonly string[] {
-  return (
-    useThread(enabled ? threadId : "").thread?.workEnvironmentIds ?? NO_IDS
+  const ctx = useGitContext();
+  const state = useObserve(
+    enabled && threadId ? ctx.threads.byId(threadId).observe() : undefined,
   );
+  return state?.thread?.workEnvironmentIds ?? NO_IDS;
 }
 
 const MANAGED_BRANCH_SUFFIX = /-(?:thr|env)_[a-z0-9]{10}$/;

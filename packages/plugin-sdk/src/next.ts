@@ -62,6 +62,9 @@ export {
 export {
   defineClientService,
   type ClientService,
+  type AppThread,
+  type AppThreads,
+  type ThreadSnapshot,
   type Observable,
   type StreamSnapshot,
 } from "./client.js";

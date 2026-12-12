@@ -394,6 +394,35 @@ describe("Next packaging", () => {
       ).toMatchObject({ minimumNextSdk });
     },
   );
+  it("checks the app thread service separately from server handles", async () => {
+    await writeManifest({
+      name: "bb-plugin-notes",
+      version: "1.0.0",
+      engines: { bbPluginSdk: ">=0.6.276" },
+      bb: {
+        name: "Notes",
+        description: "Notes plugin",
+        branding: { icon: "Zap" },
+        server: "server.ts",
+        app: "app.tsx",
+      },
+      dependencies: { "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION },
+    });
+    await writeFile(
+      join(rootDir, "server.ts"),
+      "export default function plugin() {}",
+    );
+    await writeFile(
+      join(rootDir, "app.tsx"),
+      'import {threads as work} from "@get-bb/plugin-sdk/next";',
+    );
+    await expect(
+      runCommand(["plugin", "doctor", rootDir, "--json"], register),
+    ).rejects.toThrow("process.exit:1");
+    expect(
+      JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
+    ).toMatchObject({ minimumNextSdk: "0.6.277" });
+  });
   it("checks the installed version behind local links and diagnoses missing entry files", async () => {
     await writeManifest({
       name: "bb-plugin-worker",

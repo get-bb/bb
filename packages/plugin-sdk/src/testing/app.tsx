@@ -2585,6 +2585,8 @@ export type PluginAppSource =
   | (() => Promise<PluginAppDefinition | PluginAppModule>);
 
 export interface LoadPluginAppOptions {
+  /** Thread service double for an entry injecting threads. Omitted IDs report notFound. */
+  threads?: import("../client.js").AppThreads;
   /** Owner for Context app service declarations. */
   pluginId?: string;
   /** Transport double for declared Context namespaces, scoped to this app generation. */
@@ -2653,6 +2655,15 @@ export async function loadPluginApp(
         signal,
         publish,
       );
+    },
+    options.threads ?? {
+      byId(id) {
+        const source = {
+          getSnapshot: () => NOT_FOUND_THREAD,
+          subscribe: () => () => {},
+        };
+        return { id, observe: () => source };
+      },
     },
   );
   loadingWithServers = options.hasServers ?? false;
@@ -2884,6 +2895,8 @@ export interface RenderSlotOptions<
    * message (what the real rpc client surfaces).
    */
   rpc?: PluginRpcTestHandlers<Contract>;
+  /** Explicit Context double when testing a standalone component rather than a captured registration. */
+  appContext?: object;
   experimental_rpcContract?: NoInfer<Contract>;
   /** `useSettings()` values; omitted → `{ values: undefined, isLoading: false }`. */
   settings?: Record<string, string | number | boolean>;
@@ -4011,7 +4024,7 @@ export function renderSlot<
     call: (_pluginId, method, input) => callRpc(method, input),
   };
   const env: SlotEnv = {
-    appContext: appContexts.get(registration),
+    appContext: appContexts.get(registration) ?? options.appContext,
     rpcQueryHost,
     rpcClient,
     rpcCalls,

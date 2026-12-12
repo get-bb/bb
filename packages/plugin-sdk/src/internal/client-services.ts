@@ -1,5 +1,6 @@
 import type {
   ClientBinding,
+  AppThreads,
   ClientService,
   Observable,
   StreamRead,
@@ -71,9 +72,18 @@ export function createClientRegistry() {
   const models = new Map<string, { model: object; signal: AbortSignal }>();
   const listeners = new Map<string, Set<Listener>>();
   return {
-    stage(pluginId: string, signal: AbortSignal, watch: Watch) {
+    stage(
+      pluginId: string,
+      signal: AbortSignal,
+      watch: Watch,
+      threads?: AppThreads,
+    ) {
       const staged = new Map<string, object>();
       const binding: ClientBinding = {
+        get threads() {
+          if (!threads) throw new Error("Missing app threads service");
+          return threads;
+        },
         provide({ key }, model) {
           signal.throwIfAborted();
           if (

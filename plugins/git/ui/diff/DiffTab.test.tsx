@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { threadContext } from "../test-thread-context.js";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -108,6 +109,7 @@ function renderTab(
       experimental_rpcContract: gitRpcContract,
       pluginId: "bb--git",
       sdk: sdk as never,
+      appContext: threadContext(),
       ...slotOptions,
     },
   );
@@ -157,6 +159,7 @@ describe("useDiffTabVisible", () => {
         >,
         experimental_rpcContract: gitRpcContract,
         pluginId: "bb--git",
+        appContext: threadContext(),
       },
     );
     await waitFor(() =>
@@ -225,7 +228,7 @@ function serverThreadOptions(
     experimental_rpcContract: gitRpcContract,
     pluginId: "bb--git",
     sdk: SDK as never,
-    threads: serverThread(workEnvironmentIds),
+    appContext: threadContext(serverThread(workEnvironmentIds)),
     environments: worktrees(),
   };
 }

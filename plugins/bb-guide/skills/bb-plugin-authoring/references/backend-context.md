@@ -155,7 +155,7 @@ async function follow(thread: Thread, afterSeq: number, signal: AbortSignal) {
 
 ## Threads and queued messages
 
-SDK 0.6.275 adds the server-only `threads` token. Inject it at setup;
+SDK 0.6.275 adds the server `threads` token. Inject it at setup;
 call it in handlers or workers once the server is listening. It uses
 the same plugin identity and requests as `bb.sdk.threads`. The original
 retry and workspace queue methods remain available.

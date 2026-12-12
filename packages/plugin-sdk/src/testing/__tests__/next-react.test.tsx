@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import * as v from "valibot";
 import {
   defineAppPlugin,
+  threads,
+  type ThreadSnapshot,
   defineService,
   slots,
   legacy,
@@ -166,4 +168,55 @@ it("reuses native field validation and does not give a slot another entry's depe
   expect(
     renderSlot(captured.settingsSections[0]!, {}).getByText("function"),
   ).toBeTruthy();
+});
+
+it("observes only declared app handles and releases on unmount", async () => {
+  const entry = defineAppPlugin({
+    inject: { work: threads, slots },
+    apply(ctx) {
+      expect(ctx).not.toHaveProperty("threads");
+      expect(ctx).not.toHaveProperty("legacy");
+      expectTypeOf(ctx.work).not.toHaveProperty("spawn");
+      ctx.slots.register(navigation, {
+        id: "live",
+        title: "Live",
+        icon: "ListTodo",
+        path: "live",
+        component: Live,
+      });
+    },
+  });
+  function Live() {
+    const ctx = usePluginContext<typeof entry>();
+    const state = useObserve(ctx.work.byId("thread").observe());
+    expectTypeOf(state).toEqualTypeOf<ThreadSnapshot>();
+    return <span>{state.status}</span>;
+  }
+  let snapshot: ThreadSnapshot = { status: "loading", thread: null };
+  const release = vi.fn();
+  let update = () => {};
+  const source = {
+    getSnapshot: () => snapshot,
+    subscribe(notify: () => void) {
+      update = notify;
+      return release;
+    },
+  };
+  const app = await loadPluginApp(entry, {
+    threads: {
+      byId(id) {
+        expect(id).toBe("thread");
+        return { id, observe: () => source };
+      },
+    },
+  });
+  const view = renderSlot(app.navPanels[0]!, { subPath: "" });
+  expect(view.getByText("loading")).toBeDefined();
+  act(() => {
+    snapshot = { status: "notFound", thread: null };
+    update();
+  });
+  expect(view.getByText("notFound")).toBeDefined();
+  view.unmount();
+  expect(release).toHaveBeenCalledOnce();
 });

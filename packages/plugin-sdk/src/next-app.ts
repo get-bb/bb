@@ -1,4 +1,10 @@
-import { bind, legacy, slots as slotToken, type Bound } from "./injection.js";
+import {
+  bind,
+  legacy,
+  threads,
+  slots as slotToken,
+  type Bound,
+} from "./injection.js";
 import {
   mountServices,
   type Namespaces,
@@ -17,6 +23,7 @@ import type {
 
 interface AppServices {
   readonly [legacy]: PluginAppBuilder;
+  readonly [threads]: ClientBinding["threads"];
   readonly [slotToken]: AppSlots;
 }
 type Imports = Readonly<Record<string, keyof AppServices>>;
@@ -79,6 +86,9 @@ export function defineAppPlugin<
       try {
         const services: AppServices = {
           [legacy]: app,
+          get [threads]() {
+            return binding().threads;
+          },
           [slotToken]: {
             declare(id, options) {
               check();

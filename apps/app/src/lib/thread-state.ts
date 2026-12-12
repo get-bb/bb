@@ -181,7 +181,10 @@ export function useThreadState(threadId: string): ExperimentalThreadState {
   const tracked = useTrackedSidebarEntry(threadId);
   const held = tracked?.held === true ? tracked.entry : null;
   const query = useThread(held === null ? threadId : "");
-  const read = readThread(threadId, tracked, query);
+  return threadSnapshot(readThread(threadId, tracked, query));
+}
+
+export function threadSnapshot(read: ThreadRead): ExperimentalThreadState {
   switch (read.status) {
     case "ready":
       return stateOf(read.thread);

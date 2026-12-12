@@ -2190,6 +2190,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Use defineAppPlugin from @get-bb/plugin-sdk/next to opt in just the app entry. A plugin can:",
         bullets: [
           "Register navigation, settings, tabs and thread UI with typed targets from @get-bb/plugin-sdk/next/app",
+          "SDK 0.6.277+: inject threads in the app and useObserve(ctx.threads.byId(id).observe()) for the latest thread snapshot. The server token provides commands instead.",
           "Read the contributor's Context with usePluginContext or createContextHook, observe live values with useObserve and resolve optional models with useService from @get-bb/plugin-sdk/next/react",
           "Share an app model and subscribe to live remote snapshots without a UI framework",
           "Inject slots to declare a child slot in a panel, tab or other component it owns",
@@ -2206,6 +2207,11 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         apiSymbols: [
           "defineAppPlugin",
           "AppContext",
+          "AppThreads",
+          "AppThreads.byId",
+          "AppThread",
+          "AppThread.observe",
+          "ThreadSnapshot",
           "AppContext.observe",
           "defineSlot",
           "Slot",
