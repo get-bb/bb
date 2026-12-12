@@ -48,6 +48,8 @@ export type {
   AppTerminal,
   AppTerminals,
 } from "./terminals.js";
+import type { System } from "./system.js";
+export type { System } from "./system.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -81,6 +83,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  system,
   terminals,
   files,
   workspace,
@@ -114,6 +117,7 @@ export {
   workspace,
   files,
   terminals,
+  system,
   slots,
   paths,
 } from "./injection.js";
@@ -239,6 +243,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [system]: System;
   readonly [terminals]: Terminals;
   readonly [files]: Files;
   readonly "@bb/mentions": import("./mentions.js").Mentions;

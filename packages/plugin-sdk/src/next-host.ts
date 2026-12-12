@@ -11,7 +11,6 @@ import type {
   StandardSchemaV1InferInput,
   StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk";
-import { experimental_defineHostEntry } from "./host-contract.js";
 
 type Cleanup = () => void | Promise<void>;
 export type HostWorkerLease = ExperimentalHostWorkerLease;
@@ -124,13 +123,12 @@ export function defineHostPlugin<
   ) as ExperimentalHostRpcHandlers<C, S>;
   return {
     inject,
-    ...experimental_defineHostEntry<C, S>({
-      contract: options.contract,
-      ...(options.signals === undefined
-        ? {}
-        : { experimental_signals: options.signals }),
-      handlers,
-      dispose,
-    }),
+    experimental_apiVersion: 1,
+    contract: options.contract,
+    ...(options.signals === undefined
+      ? {}
+      : { experimental_signals: options.signals }),
+    handlers,
+    dispose,
   };
 }

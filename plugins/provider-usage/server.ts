@@ -1,5 +1,6 @@
 import {
   providers,
+  system,
   hosts,
   legacy,
   definePlugin,
@@ -163,7 +164,7 @@ function resourceProvider(
   };
 }
 
-const inject = { providers, hosts, legacy } as const;
+const inject = { providers, hosts, legacy, system } as const;
 export default definePlugin({ inject, apply: providerUsagePlugin });
 
 function providerUsagePlugin(ctx: Context<typeof inject>): void {
@@ -225,7 +226,7 @@ function providerUsagePlugin(ctx: Context<typeof inject>): void {
         .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
       ctx.remote.discover(usageSource, "listResources", { signal }),
       ctx.providers.catalog().catch(() => []),
-      bb.sdk.system.config().catch(() => null),
+      ctx.system.config({ signal }).catch(() => null),
     ]);
     const providers: ProviderMetadata[] = catalog.map(
       (entry) =>

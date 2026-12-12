@@ -7,6 +7,7 @@ import {
   projects,
   providers,
   files,
+  system,
   definePlugin,
 } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
@@ -26,6 +27,7 @@ import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 export default definePlugin({
   inject: {
     files,
+    system,
     background,
     legacy,
     logger,
@@ -44,6 +46,7 @@ export default definePlugin({
     ctx.effect(() => () => scriptRuns.stop());
 
     const service = createAutomationService({
+      system: ctx.system,
       projects: ctx.projects,
       providers: ctx.providers,
       bb,
@@ -55,6 +58,7 @@ export default definePlugin({
 
     bb.rpc.register(automationRpcContract, createRpcHandlers(service));
     registerAutomationCli({
+      system: ctx.system,
       bb,
       service,
       providers: ctx.providers,
@@ -83,7 +87,7 @@ export default definePlugin({
               uncheckedRuns,
             );
           }
-          serverHostId ??= (await bb.sdk.system.config()).primaryHostId;
+          serverHostId ??= (await ctx.system.config()).primaryHostId;
           await sweepDueAutomations(bb, db, {
             threads: ctx.threads,
             getRetryDecisions: () => ctx.get("provider-retry:decisions"),

@@ -9,6 +9,7 @@ export const providers = "@bb/providers";
 export const workspace = "@bb/workspace";
 export const files = "@bb/files";
 export const terminals = "@bb/terminals";
+export const system = "@bb/system";
 export const hosts = "@bb/hosts";
 export const threads = "@bb/threads";
 export const testProducts = Symbol.for("@get-bb/plugin-sdk/test-products");

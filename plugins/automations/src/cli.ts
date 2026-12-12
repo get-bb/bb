@@ -441,8 +441,11 @@ function looksLikePath(value: string): boolean {
   );
 }
 
+type PlacementReads = Pick<BbPluginApi, "sdk"> & {
+  system: import("./service.js").SystemReads;
+};
 async function resolveAgentHostId(
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   ctx: Pick<PluginCliContext, "threadId">,
   override: string | undefined,
 ): Promise<string> {
@@ -458,7 +461,7 @@ async function resolveAgentHostId(
       "This thread has no environment for automation placement; pass --host <machine>.",
       "missing_host",
     );
-  const { primaryHostId } = await bb.sdk.system.config();
+  const { primaryHostId } = await bb.system.config();
   if (primaryHostId === null) {
     throw cliError("No primary host is available.", "no_connected_host");
   }
@@ -466,7 +469,7 @@ async function resolveAgentHostId(
 }
 
 async function buildAgentEnvironment(
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   options: AgentOptionValues & { host: string | undefined },
   ctx: Pick<PluginCliContext, "threadId">,
 ): Promise<AgentEnvironment> {
@@ -660,7 +663,7 @@ async function resolveAgentExecutionSelection(
 async function buildExecution(
   readScript: ReadScript,
   providers: ProviderReads,
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   options: ExecutionOptionValues,
   ctx: Pick<PluginCliContext, "cwd" | "threadId">,
   projectId: string,
@@ -843,7 +846,7 @@ async function buildScriptExecutionUpdate(
 }
 
 async function buildAgentExecutionUpdate(
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   options: AgentOptionValues & { host: string | undefined },
   ctx: Pick<PluginCliContext, "threadId">,
 ): Promise<AgentExecutionUpdate | undefined> {
@@ -892,7 +895,7 @@ async function buildAgentExecutionUpdate(
 async function buildUpdateRequest(
   readScript: ReadScript,
   providers: ProviderReads,
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   service: Pick<AutomationService, "get">,
   options: UpdateOptionValues,
   automationId: string,
@@ -1163,12 +1166,19 @@ function printRunTable(runs: AutomationRunResponse[]): string {
 }
 
 export function registerAutomationCli(args: {
+  system: PlacementReads["system"];
   readScript: ReadScript;
   providers: ProviderReads;
   bb: Pick<BbPluginApi, "cli" | "sdk">;
   service: AutomationService;
 }): void {
   const { bb, service } = args;
+  const placement = {
+    get sdk() {
+      return bb.sdk;
+    },
+    system: args.system,
+  };
   bb.cli.register(
     defineCli({
       name: "automation",
@@ -1254,7 +1264,7 @@ export function registerAutomationCli(args: {
             const { execution, scriptSource } = await buildExecution(
               args.readScript,
               args.providers,
-              bb,
+              placement,
               input.options,
               ctx,
               projectId,
@@ -1322,7 +1332,7 @@ export function registerAutomationCli(args: {
             const { request, scriptSource } = await buildUpdateRequest(
               args.readScript,
               args.providers,
-              bb,
+              placement,
               service,
               input.options,
               input.positionals.automationId,
