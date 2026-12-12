@@ -1288,6 +1288,43 @@ async function buildAntigravity(paths: FixturePaths): Promise<void> {
     path.join(userPlugins, "no-manifest", "skills"),
     "no-manifest-plugin-skill",
   );
+  const declared = path.join(userPlugins, "declared");
+  await writeJson(path.join(declared, "plugin.json"), {
+    skills: [
+      "./skills/engineering/declared-nested-skill",
+      "./group",
+      "./removed-skill",
+    ],
+  });
+  await writeSkill(path.join(declared, "skills"), "declared-top-skill");
+  await writeSkill(
+    path.join(declared, "skills", "declared-top-skill"),
+    "declared-upstream-skill",
+  );
+  await writeSkill(
+    path.join(declared, "skills", "engineering"),
+    "declared-nested-skill",
+  );
+  await writeSkill(
+    path.join(declared, "skills", "misc"),
+    "undeclared-nested-skill",
+  );
+  await writeSkill(path.join(declared, "group"), "group-child-skill");
+  await writeSkill(path.join(declared, "group", "deeper"), "group-deep-skill");
+  await writeJson(path.join(userPlugins, "stale-entries", "plugin.json"), {
+    skills: Array.from({ length: 256 }, (_, index) => `./removed-${index}`),
+  });
+  await writeSkill(
+    path.join(userPlugins, "stale-entries", "skills"),
+    "stale-entries-skill",
+  );
+  await writeJson(path.join(userPlugins, "declared-string", "plugin.json"), {
+    skills: "./more/",
+  });
+  await writeSkill(
+    path.join(userPlugins, "declared-string", "more"),
+    "string-listed-skill",
+  );
   await writeJson(path.join(home, ".gemini", "config", "config.json"), {
     plugins: { "switched-off": { enabled: false } },
   });
@@ -1340,6 +1377,11 @@ const ANTIGRAVITY_USER_NAMES = [
   "plugin-skill",
   "dotted-plugin-skill",
   "legacy-plugin-skill",
+  "declared-top-skill",
+  "declared-nested-skill",
+  "group-child-skill",
+  "string-listed-skill",
+  "stale-entries-skill",
 ];
 const ANTIGRAVITY_ABSENT = [
   "nested-agents-skill",
@@ -1350,6 +1392,9 @@ const ANTIGRAVITY_ABSENT = [
   "ships-off-plugin-skill",
   "no-manifest-plugin-skill",
   "home-agents-plugin-skill",
+  "declared-upstream-skill",
+  "undeclared-nested-skill",
+  "group-deep-skill",
 ];
 
 const ANTIGRAVITY_VARIANT: FixtureVariant = {
