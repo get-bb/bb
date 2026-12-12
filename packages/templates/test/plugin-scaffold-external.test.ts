@@ -72,10 +72,17 @@ const EXTERNAL_DEPENDENCIES = [
   "zod",
 ] as const;
 
-const BACKEND_TEST = `
+function backendTest(next = false) {
+  return `
 import { describe, expect, it } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import plugin from "./server";
+${
+  next
+    ? `import entry from "./server";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+const plugin=testFactory(entry);`
+    : 'import plugin from "./server";'
+}
 
 describe("scaffold backend", () => {
   it("loads, inspects, and atomically reloads through the packed harness", async () => {
@@ -104,6 +111,7 @@ describe("scaffold backend", () => {
   });
 });
 `;
+}
 
 const FRONTEND_TEST = `
 // @vitest-environment jsdom
@@ -181,6 +189,8 @@ async function verifyFullSdk(bb: BbPluginApi) {
     prompt: "Verify the portable SDK contract",
   });
   const threadId: string = thread.id;
+  const {plugins}=await bb.sdk.plugins.list();
+  const missing: string[] | undefined=plugins[0]?.context?.missing;
 
   const file = await bb.sdk.files.read({ path: "/tmp/fixture.txt" });
   const sha256: string = file.sha256;
@@ -202,7 +212,7 @@ async function verifyFullSdk(bb: BbPluginApi) {
   const outcome: "creating" | "provisioning" | "ready" | "error" | "destroyed" =
     environment.status;
 
-  return { attachmentPath, outcome, projectName, sha256, sourceId, threadId };
+  return { attachmentPath, missing, outcome, projectName, sha256, sourceId, threadId };
 }
 
 export default function plugin(bb: BbPluginApi) {
@@ -453,6 +463,23 @@ describe("external plugin scaffold types", () => {
     await runTypecheck(targetDir);
   }, 300_000);
 
+  it("typechecks and runs both Next entries against the packed SDK outside the workspace", async () => {
+    const dir = join(workDir, "bb-plugin-external-next");
+    await scaffoldPlugin({
+      targetDir: dir,
+      packageName: "bb-plugin-external-next",
+      bbVersion: "0.9.0",
+      next: true,
+    });
+    await useInstalledNodeModules(dir);
+    await writeFile(join(dir, "server.test.ts"), backendTest(true));
+    await writeFile(join(dir, "app.test.tsx"), FRONTEND_TEST);
+    await writeFile(join(dir, "vitest.config.ts"), VITEST_CONFIG);
+    await includeTestsInTypecheck(dir);
+    await runTypecheck(dir);
+    await runVitest(dir);
+  }, 180_000);
+
   it("installs the packed testing runtimes and executes scaffold backend and frontend tests", async () => {
     const packedListing = (
       await execFileAsync("tar", ["-tzf", tarball])
@@ -479,7 +506,7 @@ describe("external plugin scaffold types", () => {
       bbVersion: "0.9.0",
     });
     await useInstalledNodeModules(backendDir);
-    await writeFile(join(backendDir, "server.test.ts"), BACKEND_TEST);
+    await writeFile(join(backendDir, "server.test.ts"), backendTest());
     await includeTestsInTypecheck(backendDir);
 
     expect(await readdir(join(backendDir, "node_modules", "@get-bb"))).toEqual([

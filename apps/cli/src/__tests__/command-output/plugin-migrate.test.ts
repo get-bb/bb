@@ -350,6 +350,107 @@ describe("legacy vendored SDK layout", () => {
   });
 });
 
+describe("Next packaging", () => {
+  it("checks the installed version behind local links and diagnoses missing entry files", async () => {
+    await writeManifest({
+      name: "bb-plugin-worker",
+      version: "1.0.0",
+      engines: { bbPluginSdk: ">=0.6.265" },
+      bb: {
+        name: "Worker",
+        description: "Worker plugin",
+        branding: { icon: "Zap" },
+        server: "server.ts",
+        host: "worker.ts",
+      },
+      devDependencies: { "@get-bb/plugin-sdk": "file:../sdk.tgz" },
+    });
+    await writeFile(
+      join(rootDir, "worker.ts"),
+      'import {defineHostPlugin} from "@get-bb/plugin-sdk/next";',
+    );
+    const sdk = join(rootDir, "node_modules", "@get-bb", "plugin-sdk");
+    await mkdir(sdk, { recursive: true });
+    await writeFile(
+      join(sdk, "package.json"),
+      JSON.stringify({ version: "0.6.264" }),
+    );
+    await expect(
+      runCommand(["plugin", "doctor", rootDir, "--json"], register),
+    ).rejects.toThrow("process.exit:1");
+    const [payload] = collectLogPayloads(vi.mocked(console.log));
+    expect(JSON.parse(payload ?? "")).toMatchObject({
+      ok: false,
+      minimumNextSdk: "0.6.265",
+      linkedVersion: "0.6.264",
+      problems: [
+        expect.stringContaining("0.6.265"),
+        expect.stringContaining("bb.server"),
+      ],
+    });
+    await writeFile(join(rootDir, "server.ts"), "export default () => {};");
+    await writeFile(
+      join(sdk, "package.json"),
+      JSON.stringify({ version: "0.6.265" }),
+    );
+    await runCommand(["plugin", "doctor", rootDir], register);
+    expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).toContain(
+      "Local SDK 0.6.265",
+    );
+  });
+  it("explains and repairs a mixed package without changing either entry", async () => {
+    const source =
+      'export { defineAppPlugin as app } from "@get-bb/plugin-sdk/next";';
+    await writeManifest({
+      name: "bb-plugin-mixed",
+      version: "1.0.0",
+      engines: { bbPluginSdk: ">=0.6.263" },
+      bb: {
+        name: "Mixed",
+        description: "Mixed API",
+        branding: { icon: "Zap" },
+        server: "server.ts",
+        app: "app.tsx",
+      },
+      devDependencies: { "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION },
+    });
+    await writeFile(join(rootDir, "app.tsx"), source);
+    await writeFile(join(rootDir, "server.ts"), "export default () => {};");
+    const before = await readFile(join(rootDir, "package.json"), "utf8");
+    await expect(
+      runCommand(["plugin", "doctor", rootDir, "--json"], register),
+    ).rejects.toThrow("process.exit:1");
+    const report = JSON.parse(
+      collectLogPayloads(vi.mocked(console.log))[0] ?? "",
+    );
+    expect(report).toMatchObject({
+      ok: false,
+      minimumNextSdk: "0.6.266",
+      problems: [
+        expect.stringContaining("engines.bbPluginSdk"),
+        expect.stringContaining("dependencies"),
+      ],
+    });
+    await expect(
+      runCommand(["plugin", "build", rootDir], register),
+    ).rejects.toThrow("process.exit:1");
+    await expect(
+      runCommand(["plugin", "types", rootDir, "--check"], register),
+    ).rejects.toThrow("process.exit:1");
+    expect(await readFile(join(rootDir, "package.json"), "utf8")).toBe(before);
+    await runCommand(["plugin", "types", rootDir], register);
+    await runCommand(["plugin", "doctor", rootDir], register);
+    await runCommand(["plugin", "types", rootDir, "--check"], register);
+    expect(
+      JSON.parse(await readFile(join(rootDir, "package.json"), "utf8")),
+    ).toMatchObject({
+      engines: { bbPluginSdk: ">=0.6.266" },
+      dependencies: { "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION },
+    });
+    expect(await readFile(join(rootDir, "app.tsx"), "utf8")).toBe(source);
+  });
+});
+
 describe("bb plugin types on a package-layout plugin", () => {
   async function writeHostPlugin(
     field: "dependencies" | "devDependencies",

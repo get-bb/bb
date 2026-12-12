@@ -33,6 +33,12 @@ import {
   setPluginSdkPin,
   type PluginPackageLayoutMigration,
 } from "@bb/templates/plugin-scaffold";
+import {
+  diagnosePlugin,
+  inspectNextContract,
+  minimumNextSdk,
+  readAuthorManifest,
+} from "../plugin-doctor.js";
 import { action, CliExitError } from "../action.js";
 import {
   outputJson,
@@ -1155,6 +1161,74 @@ export function registerPluginCommands(
     );
 
   plugin
+    .command("graph")
+    .description(
+      "Show active and waiting server Context entries and required services",
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(async (opts: JsonOutputOptions) => {
+        const { plugins } = await createCliBbSdk(getUrl()).plugins.list();
+        const nodes = plugins
+          .flatMap(({ id, context }) => (context ? [{ id, ...context }] : []))
+          .sort((a, b) => a.id.localeCompare(b.id));
+        if (outputJson(opts, { nodes })) return;
+        if (!nodes.length) console.log("No server Context entries reported.");
+        for (const node of nodes) {
+          console.log(node.id + " (" + node.state + ")");
+          for (const field of ["provides", "requires", "missing"] as const) {
+            if (node[field].length)
+              console.log("  " + field + ": " + node[field].join(", "));
+          }
+        }
+      }),
+    );
+
+  plugin
+    .command("doctor [path]")
+    .description(
+      "Check local plugin entries, SDK imports, dependency placement and Next floors without running plugin code",
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(async (path: string | undefined, opts: JsonOutputOptions) => {
+        const report = await diagnosePlugin(
+          resolve(process.cwd(), path ?? "."),
+        );
+        reportCommandResult(opts, report, {
+          text: [
+            `SDK: ${report.pin ?? "not declared"} (${report.layout}), bb: ${report.sdkVersion}`,
+            ...(report.linkedVersion
+              ? [
+                  `Local SDK ${report.linkedVersion}; use a registry pin in dependencies before release.`,
+                ]
+              : []),
+            ...report.entries.flatMap(({ entry, file, imports }) => [
+              `${entry}: ${file}`,
+              ...imports.map(
+                ({ file, specifier, nextHelpers }) =>
+                  `  ${file}: ${specifier}${nextHelpers ? " (" + nextHelpers.join(", ") + ")" : ""}`,
+              ),
+            ]),
+            ...(report.minimumNextSdk
+              ? ["Minimum detected Next SDK: " + report.minimumNextSdk]
+              : []),
+            ...(report.ok
+              ? ["No SDK packaging problems found."]
+              : report.problems),
+          ],
+          failure: report.ok
+            ? null
+            : {
+                code: "plugin-doctor",
+                message: "Plugin SDK checks failed.",
+                hint: null,
+              },
+        });
+      }),
+    );
+
+  plugin
     .command("list")
     .description("List installed plugins and their status")
     .option("--json", "Output JSON")
@@ -1692,8 +1766,9 @@ export function registerPluginCommands(
     .description(
       "Scaffold a plugin in ./bb-plugin-<name>; accepts @scope/bb-plugin-<name>",
     )
+    .option("--next", "Use the opt-in Plugin SDK Next server and app Contexts")
     .action(
-      action(async (name: string) => {
+      action(async (name: string, opts: { next?: boolean }) => {
         const target = resolveNewPluginTarget(name);
         if (target === null) {
           throw new CliExitError(
@@ -1708,6 +1783,7 @@ export function registerPluginCommands(
           targetDir,
           packageName,
           bbVersion: resolveBbCliVersion(),
+          next: opts.next ?? false,
         });
         console.log(`Created ${directoryName}/ (${packageName}).`);
         await warnIfSdkVersionUnpublished();
@@ -1741,7 +1817,9 @@ export function registerPluginCommands(
           throw new CliExitError(LEGACY_PLUGIN_SDK_LAYOUT_MESSAGE, 1);
         }
         if (layout.kind === "package") {
-          const [installImport] = await findPluginSdkInstallImports(rootDir);
+          const imports = await findPluginSdkInstallImports(rootDir);
+          const [installImport] = imports;
+          const minimumSdk = minimumNextSdk(imports) ?? undefined;
           const sdkInDependencies = installImport !== undefined;
           if (opts.check) {
             console.log(
@@ -1751,6 +1829,7 @@ export function registerPluginCommands(
               rootDir,
               sdkVersion: PLUGIN_SDK_VERSION,
               sdkInDependencies,
+              minimumSdk,
               dryRun: true,
             });
             if (pending === null) {
@@ -1763,6 +1842,13 @@ export function registerPluginCommands(
             throw new CliExitError(
               [
                 ...(sdkPinFix === null ? [] : [sdkPinFix]),
+                ...(pending.enginesFloor
+                  ? [
+                      "Set engines.bbPluginSdk to " +
+                        pending.enginesFloor.to +
+                        " for Next imports (bb plugin types does it for you).",
+                    ]
+                  : []),
                 ...pending.shimmedTypePins.map((shim) =>
                   shim.movedFromDependencies
                     ? `Move "${shim.name}" from dependencies to devDependencies at ${shim.to} — bb shims it at runtime and never bundles it (\`bb plugin types\` does it for you).`
@@ -1776,6 +1862,7 @@ export function registerPluginCommands(
             rootDir,
             sdkVersion: PLUGIN_SDK_VERSION,
             sdkInDependencies,
+            minimumSdk,
           });
           if (changed === null) {
             console.log(
@@ -1786,6 +1873,12 @@ export function registerPluginCommands(
             );
             return;
           }
+          if (changed.enginesFloor)
+            console.log(
+              "engines.bbPluginSdk: " +
+                changed.enginesFloor.to +
+                " for Next imports.",
+            );
           if (changed.pin !== null) {
             console.log(
               `@get-bb/plugin-sdk: ${changed.pin.from ?? "(not declared)"} → ${changed.pin.to} in ${changed.sdkField}.`,
@@ -1891,10 +1984,16 @@ export function registerPluginCommands(
       action(async (path: string | undefined) => {
         const rootDir = resolve(process.cwd(), path ?? ".");
         const bbVersion = resolveBbCliVersion();
-        const manifest = await readPluginManifest(rootDir);
-        const hasApp = typeof manifest?.bb?.app === "string";
-        const hasHost = typeof manifest?.bb?.host === "string";
+        const manifest = await readAuthorManifest(rootDir);
+        const hasApp = manifest.bb.app !== undefined;
+        const hasHost = manifest.bb.host !== undefined;
         await checkPluginSdkLayout(rootDir);
+        const { problems } = await inspectNextContract(
+          rootDir,
+          manifest,
+          "local",
+        );
+        if (problems.length) throw new CliExitError(problems.join("\n"), 1);
         const toolchain = await cliBuildToolchain();
         const server = await buildPluginServer(rootDir, bbVersion, toolchain);
         for (const warning of server.migrationWarnings)

@@ -1,0 +1,143 @@
+import { join } from "node:path";
+import { z } from "zod";
+import {
+  PLUGIN_SDK_VERSION,
+  pluginPackageJsonSchema,
+  type PluginPackageJson,
+} from "@bb/domain";
+import {
+  findPluginSdkInstallImports,
+  installedPluginSdkDirectory,
+  readPluginPackageJsonFile,
+  resolveManifestAssetFile,
+  resolveManifestPath,
+  type PluginSdkInstallImport,
+} from "@bb/plugin-build";
+import {
+  pluginSdkFloorAtLeast,
+  resolvePluginSdkLayout,
+} from "@bb/templates/plugin-scaffold";
+
+const sdk = "@get-bb/plugin-sdk";
+const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
+
+export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
+  const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (!next.length) return null;
+  if (next.includes("defineAppPlugin")) return "0.6.266";
+  if (next.includes("defineHostPlugin")) return "0.6.265";
+  if (next.includes("defineRemote")) return "0.6.264";
+  return "0.6.263";
+}
+
+export async function readAuthorManifest(rootDir: string) {
+  const parsed = pluginPackageJsonSchema.safeParse(
+    await readPluginPackageJsonFile(join(rootDir, "package.json")),
+  );
+  if (!parsed.success) {
+    throw new Error(
+      "Invalid plugin package.json: " +
+        parsed.error.issues
+          .map((issue) => issue.path.join(".") + ": " + issue.message)
+          .join("; "),
+    );
+  }
+  return parsed.data;
+}
+
+export async function inspectNextContract(
+  rootDir: string,
+  manifest: PluginPackageJson,
+  target: "local" | "distribution",
+) {
+  const imports = await findPluginSdkInstallImports(rootDir, manifest.bb);
+  const minimum = minimumNextSdk(imports);
+  const problems: string[] = [];
+  const pin = sdkDeclaration.safeParse(manifest.dependencies).data?.[sdk];
+  const devPin = sdkDeclaration.safeParse(manifest.devDependencies).data?.[sdk];
+  const specifier = pin ?? devPin;
+  const localLink =
+    target === "local" &&
+    (specifier === "workspace:*" || specifier?.startsWith("file:"));
+  let linkedVersion: string | undefined;
+  if (minimum && localLink) {
+    const installed = await installedPluginSdkDirectory(rootDir);
+    if (installed) {
+      const pkg = await readPluginPackageJsonFile(
+        join(installed, "package.json"),
+      );
+      linkedVersion = z.object({ version: z.string() }).safeParse(pkg)
+        .data?.version;
+    }
+  }
+  if (minimum) {
+    const range = manifest.engines?.bbPluginSdk;
+    if (!range || !pluginSdkFloorAtLeast(range, minimum))
+      problems.push(
+        `Set engines.bbPluginSdk to >=${minimum} or a higher required SDK floor.`,
+      );
+    if (localLink) {
+      if (!linkedVersion || !pluginSdkFloorAtLeast(linkedVersion, minimum))
+        problems.push(
+          `Local SDK is ${linkedVersion ?? "not installed"}; install ${sdk} >=${minimum}.`,
+        );
+    } else if (
+      !pin ||
+      !pluginSdkFloorAtLeast(pin, minimum) ||
+      devPin !== undefined
+    )
+      problems.push(
+        `Declare ${sdk} >=${minimum} in dependencies only; Git builds omit devDependencies. Run bb plugin types and reinstall.`,
+      );
+  }
+  return {
+    imports,
+    minimum,
+    problems,
+    hasRuntimeSdk: Boolean(linkedVersion || pin),
+    linkedVersion,
+  };
+}
+
+export async function diagnosePlugin(rootDir: string) {
+  const manifest = await readAuthorManifest(rootDir);
+  const { imports, minimum, problems, hasRuntimeSdk, linkedVersion } =
+    await inspectNextContract(rootDir, manifest, "local");
+  const layout = await resolvePluginSdkLayout(rootDir);
+  const entries = [];
+  for (const entry of ["server", "app", "host"] as const) {
+    const file = manifest.bb[entry];
+    if (file === undefined) continue;
+    try {
+      const label = "bb." + entry;
+      await resolveManifestAssetFile(
+        rootDir,
+        resolveManifestPath(rootDir, file, label),
+        label,
+      );
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
+    entries.push({
+      entry,
+      file,
+      imports: imports.filter((item) => item.entry === entry),
+    });
+  }
+  if (layout.kind === "vendored")
+    problems.push("Vendored SDK declarations: run bb plugin migrate first.");
+  if (!minimum && imports.length && !hasRuntimeSdk)
+    problems.push(
+      `Runtime SDK imports require ${sdk} in dependencies. Run bb plugin types and reinstall.`,
+    );
+  return {
+    ok: problems.length === 0,
+    sdkVersion: PLUGIN_SDK_VERSION,
+    layout: layout.kind,
+    pin: layout.pin,
+    linkedVersion: linkedVersion ?? null,
+    minimumNextSdk: minimum,
+    entries,
+    problems,
+  };
+}

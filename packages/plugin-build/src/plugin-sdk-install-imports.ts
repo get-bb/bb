@@ -12,6 +12,7 @@ export interface PluginSdkInstallImport {
   entry: PluginEntryKind;
   file: string;
   specifier: string;
+  nextHelpers?: string[];
 }
 
 const SOURCE_FILE_PATTERN = /\.[cm]?[jt]sx?$/u;
@@ -26,13 +27,18 @@ const SOURCE_EXTENSIONS = [
   ".cjs",
 ];
 
-export async function findPluginSdkInstallImports(
-  rootDir: string,
-): Promise<PluginSdkInstallImport[]> {
+async function readEntries(rootDir: string) {
   const manifest = await readPluginPackageJsonFile(
     join(rootDir, "package.json"),
   );
-  const bb = isRecord(manifest) && isRecord(manifest.bb) ? manifest.bb : {};
+  return isRecord(manifest) && isRecord(manifest.bb) ? manifest.bb : {};
+}
+
+export async function findPluginSdkInstallImports(
+  rootDir: string,
+  entries?: Partial<Record<PluginEntryKind, string | undefined>>,
+): Promise<PluginSdkInstallImport[]> {
+  const bb = entries ?? (await readEntries(rootDir));
   const pluginRoot = await realpath(rootDir);
   const found: PluginSdkInstallImport[] = [];
   for (const entry of ["server", "host", "app"] as const) {
@@ -45,7 +51,7 @@ export async function findPluginSdkInstallImports(
       if (file === null || visited.has(file.path)) continue;
       visited.add(file.path);
       const relativeFile = relative(pluginRoot, file.path).split(sep).join("/");
-      const reported = new Set<string>();
+      const reported = new Map<string, PluginSdkInstallImport>();
       for (const { specifier, names } of sourceImports(file.source)) {
         if (names.length === 0) continue;
         if (specifier.startsWith("./") || specifier.startsWith("../")) {
@@ -54,12 +60,17 @@ export async function findPluginSdkInstallImports(
         }
         if (!/^@(?:get-)?bb\/plugin-sdk(?:\/|$)/u.test(specifier)) continue;
         const sdkSpecifier = specifier.replace(/^@bb\//u, "@get-bb/");
-        if (
-          !isPluginSdkImportProvided(entry, sdkSpecifier, names) &&
-          !reported.has(specifier)
-        ) {
-          reported.add(specifier);
-          found.push({ entry, file: relativeFile, specifier });
+        if (isPluginSdkImportProvided(entry, sdkSpecifier, names)) continue;
+        let item = reported.get(specifier);
+        if (!item) {
+          item = { entry, file: relativeFile, specifier };
+          reported.set(specifier, item);
+          found.push(item);
+        }
+        if (sdkSpecifier === "@get-bb/plugin-sdk/next") {
+          item.nextHelpers = [
+            ...new Set([...(item.nextHelpers ?? []), ...names]),
+          ].sort();
         }
       }
     }
