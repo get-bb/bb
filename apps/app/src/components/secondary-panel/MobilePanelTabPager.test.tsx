@@ -37,6 +37,37 @@ function createFixedTabs() {
   }));
 }
 
+function createTouch(
+  clientX: number,
+  clientY: number,
+  identifier: number,
+): Touch {
+  return { identifier, clientX, clientY } as Touch;
+}
+
+function createTouchList(...touches: Touch[]): TouchList {
+  return Object.assign(touches, {
+    item: (index: number) => touches[index] ?? null,
+    length: touches.length,
+  }) as unknown as TouchList;
+}
+
+function fireMultiTouch(
+  target: Element | Window,
+  type: "touchstart" | "touchmove" | "touchend",
+  touches: Touch[],
+  changedTouches: Touch[],
+  timeStamp?: number,
+) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, {
+    touches: { value: createTouchList(...touches) },
+    changedTouches: { value: createTouchList(...changedTouches) },
+    ...(timeStamp === undefined ? {} : { timeStamp: { value: timeStamp } }),
+  });
+  fireEvent(target, event);
+}
+
 describe("MobilePanelTabPager", () => {
   it("shows the fixed buttons and one content tab while navigating a narrow header", () => {
     const tabs = createTabs();
@@ -279,30 +310,6 @@ describe("MobilePanelTabPager", () => {
   });
 
   it("swipes tabs with a stuck ghost touch after resize while still ignoring a real second finger", () => {
-    const createTouch = (
-      clientX: number,
-      clientY: number,
-      identifier: number,
-    ): Touch => ({ identifier, clientX, clientY }) as Touch;
-    const createTouchList = (...touches: Touch[]): TouchList =>
-      Object.assign(touches, {
-        item: (index: number) => touches[index] ?? null,
-        length: touches.length,
-      }) as unknown as TouchList;
-    const fireMultiTouch = (
-      target: Element | Window,
-      type: "touchstart" | "touchend",
-      touches: Touch[],
-      changedTouches: Touch[],
-    ) => {
-      const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperties(event, {
-        touches: { value: createTouchList(...touches) },
-        changedTouches: { value: createTouchList(...changedTouches) },
-      });
-      fireEvent(target, event);
-    };
-
     const tabs = createTabs();
     render(
       <MobilePanelTabPager
@@ -392,6 +399,28 @@ describe("MobilePanelTabPager paging physics", () => {
 
     expect(tabs[2].onSelect).toHaveBeenCalledOnce();
     expect(tabs[0].onSelect).not.toHaveBeenCalled();
+  });
+
+  it("recentres the strip when a new finger replaces a paging touch orphaned by resize", () => {
+    const { tabs, viewport, strip } = renderPager("package.json");
+    const rest = strip.style.transform;
+    const orphanStart = createTouch(160, 20, 1);
+    const orphanMoved = createTouch(125, 20, 1);
+    fireMultiTouch(viewport, "touchstart", [orphanStart], [orphanStart], 1000);
+    fireMultiTouch(viewport, "touchmove", [orphanMoved], [orphanMoved], 1020);
+    expect(strip.style.transform).not.toBe(rest);
+    fireEvent(window, new Event("resize"));
+
+    const tap = createTouch(165, 20, 2);
+    fireMultiTouch(viewport, "touchstart", [orphanMoved, tap], [tap], 1050);
+    fireMultiTouch(viewport, "touchend", [orphanMoved], [tap], 1150);
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+
+    expect(strip.style.transform).toBe(rest);
+    expect(tabs[0].onSelect).not.toHaveBeenCalled();
+    expect(tabs[2].onSelect).not.toHaveBeenCalled();
   });
 
   it("settles the strip back when a second finger interrupts a drag", () => {

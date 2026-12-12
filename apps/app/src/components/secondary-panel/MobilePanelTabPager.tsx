@@ -374,6 +374,7 @@ export function MobilePanelTabPager({
               abandonDrag();
               return;
             }
+            abandonDrag();
             beginDrag(touch, event.timeStamp);
           }}
           onTouchMoveCapture={(event) => {
