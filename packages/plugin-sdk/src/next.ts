@@ -1,10 +1,21 @@
-import { bind, legacy, storage, logger, settings, cli } from "./injection.js";
+import { bindBackground, type Background } from "./background.js";
+export type { Background, BackgroundRun } from "./background.js";
+import {
+  bind,
+  background,
+  legacy,
+  storage,
+  logger,
+  settings,
+  cli,
+} from "./injection.js";
 export {
   legacy,
   logger,
   storage,
   settings,
   cli,
+  background,
   slots,
   paths,
 } from "./injection.js";
@@ -141,6 +152,7 @@ interface ServerServices {
   /** Entry-only escape hatch for APIs not yet migrated. */
   readonly [legacy]: BbPluginApi;
   readonly [cli]: BbPluginApi["cli"];
+  readonly [background]: Background;
 }
 
 /** Framework primitives plus exactly the services declared by this entry. */
@@ -217,7 +229,8 @@ export function definePlugin<
   return Object.freeze({
     apiVersion: "context-preview.1",
     inject,
-    apply(bb: BbPluginApi, binding: Binding) {
+    async apply(bb: BbPluginApi, binding: Binding) {
+      let registering = true;
       const { signal } = binding;
       const published = new Map<string, ServiceDefinition>();
       function assertLive() {
@@ -267,6 +280,9 @@ export function definePlugin<
       };
       const services: ServerServices = {
         [legacy]: bb,
+        get [background]() {
+          return bindBackground(bb.background, signal, () => registering);
+        },
         get [logger]() {
           return bb.log;
         },
@@ -285,11 +301,15 @@ export function definePlugin<
           define: (descriptors) => defineSettings(bb, descriptors),
         },
       };
-      return options.apply(
-        bind(ctx, inject, services, binding.get) as Context<I> & {
-          readonly remote: Remote & Clients<R>;
-        },
-      );
+      try {
+        await options.apply(
+          bind(ctx, inject, services, binding.get) as Context<I> & {
+            readonly remote: Remote & Clients<R>;
+          },
+        );
+      } finally {
+        registering = false;
+      }
     },
   });
 }
@@ -302,7 +322,8 @@ export function testFactory(
 ) {
   return async (bb: BbPluginApi) => {
     const controller = new AbortController();
-    bb.onDispose(() => controller.abort());
+    const abort = () => controller.abort();
+    bb.onDispose(abort);
     const provided = new Map<string, object>();
     await entry.apply(bb, {
       signal: controller.signal,
@@ -326,5 +347,6 @@ export function testFactory(
         provided.set(key, value);
       },
     });
+    if (!controller.signal.aborted) bb.onDispose(abort);
   };
 }

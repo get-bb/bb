@@ -1,4 +1,10 @@
-import { legacy, logger, storage, definePlugin } from "@get-bb/plugin-sdk/next";
+import {
+  background,
+  legacy,
+  logger,
+  storage,
+  definePlugin,
+} from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -11,10 +17,10 @@ import {
 import { registerAutomationCli } from "./cli.js";
 import { createScriptRunScope } from "./script-runner.js";
 import { createAutomationService } from "./service.js";
-import { sleep, sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
+import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
-  inject: { legacy, logger, storage },
+  inject: { background, legacy, logger, storage },
   async apply(ctx) {
     const bb = ctx.legacy;
     const db = ctx.storage.database();
@@ -38,34 +44,32 @@ export default definePlugin({
       settleAutomationRunsForThread(bb, db, event);
     });
 
-    bb.background.service("automation-sweep", {
-      async start(signal) {
-        let uncheckedRuns: ReadonlySet<string> = new Set(
-          listRunningAutomationRuns(db).map((run) => run.id),
-        );
-        let serverHostId: string | null = null;
-        while (!signal.aborted) {
-          try {
-            if (uncheckedRuns.size > 0) {
-              uncheckedRuns = await reconcileRunningAutomationRuns(
-                bb,
-                db,
-                uncheckedRuns,
-              );
-            }
-            serverHostId ??= (await bb.sdk.system.config()).primaryHostId;
-            await sweepDueAutomations(bb, db, {
-              getRetryDecisions: () => ctx.get("provider-retry:decisions"),
-              pluginDataDir,
-              serverHostId,
-              scriptRuns,
-            });
-          } catch (error) {
-            ctx.logger.error(`Automation sweep failed: ${errorMessage(error)}`);
+    ctx.background.service("automation-sweep", async (run) => {
+      let uncheckedRuns: ReadonlySet<string> = new Set(
+        listRunningAutomationRuns(db).map((run) => run.id),
+      );
+      let serverHostId: string | null = null;
+      while (!run.signal.aborted) {
+        try {
+          if (uncheckedRuns.size > 0) {
+            uncheckedRuns = await reconcileRunningAutomationRuns(
+              bb,
+              db,
+              uncheckedRuns,
+            );
           }
-          await sleep(SWEEP_INTERVAL_MS, signal);
+          serverHostId ??= (await bb.sdk.system.config()).primaryHostId;
+          await sweepDueAutomations(bb, db, {
+            getRetryDecisions: () => ctx.get("provider-retry:decisions"),
+            pluginDataDir,
+            serverHostId,
+            scriptRuns,
+          });
+        } catch (error) {
+          ctx.logger.error(`Automation sweep failed: ${errorMessage(error)}`);
         }
-      },
+        await run.sleep(SWEEP_INTERVAL_MS);
+      }
     });
   },
 });

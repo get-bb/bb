@@ -1298,7 +1298,22 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Run jobs on a cron schedule",
           "Set things up once, right after install",
         ],
-        apiSymbols: ["PluginBackground", "BbPluginApi.onInstall"],
+        reference: [
+          "In the server Context preview (SDK 0.6.274+), inject background and register ctx.background.service(name, start) or ctx.background.schedule(name, cron, work) during apply.",
+          "Each worker attempt or scheduled invocation has its own run.signal, run.effect and run.sleep(ms). A cancelled sleep resolves. Return promptly on abort. The runner awaits cleanup in reverse order before retrying.",
+        ],
+        apiSymbols: [
+          "PluginBackground",
+          "BbPluginApi.onInstall",
+          "background",
+          "Background",
+          "Background.service",
+          "Background.schedule",
+          "BackgroundRun",
+          "BackgroundRun.signal",
+          "BackgroundRun.effect",
+          "BackgroundRun.sleep",
+        ],
         firstParty: [
           "Account Pooler [Experimental]",
           "ACP providers",
@@ -1426,7 +1441,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Wait for required services or look up optional integrations at the point of use",
           "Inspect active providers and missing requirements with bb plugin graph or the context field from bb.sdk.plugins.list()",
           "Discover typed RPC clients, or address a known plugin and reuse the same descriptors in app queries",
-          "Inject logger, storage, settings or cli by token. Inject legacy only for APIs you still need; bb plugin graph --legacy finds @bb/legacy even under an alias.",
+          "Inject logger, storage, settings, cli or background by token. Inject legacy only for APIs you still need; bb plugin graph --legacy finds @bb/legacy even under an alias.",
         ],
         reference: [
           "With SDK 0.6.272+, inject: { cli, storage, settings } binds ctx.cli.register, ctx.storage.directory and ctx.settings.define to this plugin. The original API is available as ctx.bb only if you also declare bb: legacy.",
@@ -1466,6 +1481,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         firstParty: [
           "Provider retry",
           "Automations",
+          "Push notifications",
           "Provider usage",
           "Git",
           "Keep Awake",

@@ -1059,7 +1059,16 @@ export default async function plugin(bb: BbPluginApi) {
   });`
   }
 
-  // Long-lived background work: starts after load, gets an AbortSignal on
+  ${
+    next
+      ? `// For a worker, also import and inject background (SDK 0.6.274+).
+  // ctx.background.service("worker", async (run) => {
+  //   while (!run.signal.aborted) {
+  //     ctx.logger.info("worker running");
+  //     await run.sleep(60_000);
+  //   }
+  // });`
+      : `// Long-lived background work: starts after load, gets an AbortSignal on
   // reload/disable/shutdown, and restarts with backoff if it crashes. Sleeps
   // must wake on abort — a plain setTimeout sleeps through the stop window
   // and the plugin reports "degraded (service did not stop)" on reload.
@@ -1076,7 +1085,8 @@ export default async function plugin(bb: BbPluginApi) {
   //       });
   //     }
   //   },
-  // });
+  // });`
+  }
 }
 `;
 }

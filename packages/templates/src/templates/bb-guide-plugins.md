@@ -443,6 +443,12 @@ can request paths on the worker and legacy on each invocation. The
 legacy token is never implicit. Look for @bb/legacy in the server graph;
 older built helpers may have implicit access without declaring it.
 
+SDK 0.6.274 adds the server token background. During apply register
+ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
+Each attempt or cron invocation gets a fresh run.signal, run.effect and
+run.sleep(ms). Sleep resolves on cancellation; check run.signal.aborted
+before doing more work. Use ctx.effect for activation-wide resources.
+
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use
 `inject: { service }` for required local access or `remotes: { service }`

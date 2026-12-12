@@ -6328,6 +6328,9 @@ importers:
 
   plugins/push-notifications:
     dependencies:
+      '@get-bb/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
       undici:
         specifier: ^7.30.2
         version: 7.30.2
@@ -6338,9 +6341,6 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
-      '@get-bb/plugin-sdk':
-        specifier: workspace:*
-        version: link:../../packages/plugin-sdk
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2

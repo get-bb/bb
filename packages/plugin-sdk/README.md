@@ -61,19 +61,24 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                       |
-| ------ | ------------------------------------------------------ |
-| Server | `logger`, `settings`, `storage`, `cli`, `legacy`       |
-| App    | `slots`, `legacy`                                      |
-| Host   | `paths` on the worker; `legacy` on the individual call |
+| Entry  | Available tokens                                               |
+| ------ | -------------------------------------------------------------- |
+| Server | `logger`, `settings`, `storage`, `cli`, `background`, `legacy` |
+| App    | `slots`, `legacy`                                              |
+| Host   | `paths` on the worker; `legacy` on the individual call         |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
 Service registration, lifecycle, remote namespaces and observation remain
 framework operations, not core dependencies.
 
-Start both entries with `bb plugin new hello --next`, or migrate one at a
-time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
+From SDK 0.6.274, inject `background` on the server. Register
+`ctx.background.service(name, start)` or `ctx.background.schedule(name, cron, work)`
+during setup. Each attempt or scheduled invocation gets its own `run.signal`,
+`run.effect` and abortable `run.sleep(ms)`. See [background work](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#background-work).
+
+`bb plugin new hello` still creates a stable plugin. To try the preview,
+add `--next` or migrate one entry at a time. The SDK belongs in `dependencies` for bundled `/next` helpers. Check
 declared floors with `bb plugin doctor` and inspect required services after
 install with `bb plugin graph` or `(await bb.sdk.plugins.list()).plugins`
 (optional `context` field since SDK 0.6.267). See the

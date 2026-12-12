@@ -2,6 +2,7 @@ export const legacy = "@bb/legacy";
 export const logger = "@bb/logger";
 export const storage = "@bb/storage";
 export const settings = "@bb/settings";
+export const background = "@bb/background";
 export const cli = "@bb/cli";
 export const slots = "@bb/slots";
 export const paths = "@bb/paths";

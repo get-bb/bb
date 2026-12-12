@@ -251,19 +251,3 @@ export async function sweepDueAutomations(
     }
   }
 }
-
-export function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const settle = () => {
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", settle);
-      resolve();
-    };
-    const timeout = setTimeout(settle, ms);
-    signal.addEventListener("abort", settle, { once: true });
-  });
-}

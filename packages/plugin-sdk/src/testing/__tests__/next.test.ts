@@ -47,7 +47,15 @@ it("does not expose undeclared capabilities, even to untyped plugins", async () 
       apply(ctx) {
         expectTypeOf(ctx).not.toHaveProperty("legacy");
         expectTypeOf(ctx).not.toHaveProperty("storage");
-        for (const key of ["legacy", "settings", "storage", "logger", "cli"])
+        expectTypeOf(ctx).not.toHaveProperty("background");
+        for (const key of [
+          "legacy",
+          "settings",
+          "storage",
+          "logger",
+          "cli",
+          "background",
+        ])
           expect(ctx).not.toHaveProperty(key);
       },
     }),

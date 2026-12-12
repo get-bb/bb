@@ -4,7 +4,7 @@
 
 Keep the existing factory, or opt just `bb.server` into the preview. Install
 `@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
-`>=0.6.272` for the current examples. The build bundles the /next helper.
+`>=0.6.274` for all examples below. The build bundles the /next helper.
 App and host entries do not change. This is a server-local API, not an RPC
 transport or an install dependency.
 
@@ -13,11 +13,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                       |
-| ------ | ------------------------------------------------------ |
-| Server | `logger`, `settings`, `storage`, `cli`, `legacy`       |
-| App    | `slots`, `legacy`                                      |
-| Host   | `paths` on the worker; `legacy` on the individual call |
+| Entry  | Available tokens                                               |
+| ------ | -------------------------------------------------------------- |
+| Server | `logger`, `settings`, `storage`, `cli`, `background`, `legacy` |
+| App    | `slots`, `legacy`                                              |
+| Host   | `paths` on the worker; `legacy` on the individual call         |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -96,11 +96,62 @@ synchronously. Return a disposer (which may be async); cleanup runs in reverse
 registration order on failed load, reload, disable or shutdown. Listen to
 `ctx.signal` for cancellation. Setup may overlap the old generation: defer
 irreversible work to a handler or background service. Use `ctx.legacy` for
-unmigrated APIs, including background registration.
+unmigrated APIs.
 
 For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
+
+### Background work
+
+From SDK 0.6.274, inject `background` from `@get-bb/plugin-sdk/next`.
+Register during `apply`. Use `ctx.effect` for resources shared by the
+whole activation and `run.effect` for resources owned by one attempt.
+
+```ts
+import {
+  background,
+  definePlugin,
+  logger,
+  storage,
+} from "@get-bb/plugin-sdk/next";
+
+export default definePlugin({
+  inject: { background, logger, storage },
+  apply(ctx) {
+    ctx.background.service("monitor", async (run) => {
+      run.effect(() => {
+        ctx.logger.info("monitor started");
+        return () => ctx.logger.info("monitor stopped");
+      });
+      while (!run.signal.aborted) {
+        const keys = await ctx.storage.kv.list("pending:");
+        ctx.logger.info(`Pending: ${keys.length}`);
+        await run.sleep(30_000);
+      }
+    });
+    ctx.background.schedule("daily", "0 8 * * *", async (run) => {
+      const keys = await ctx.storage.kv.list("pending:");
+      if (!run.signal.aborted) ctx.logger.info(`Daily count: ${keys.length}`);
+    });
+  },
+});
+```
+
+Workers start after successful activation. A crash triggers the existing
+backoff policy with a fresh `BackgroundRun` each time. A normal return
+ends the worker. A schedule uses the existing durable, non-overlapping
+cron runner (server-local time). Keep its name and expression stable
+across reloads to preserve the next due time. See `bb plugin list`.
+
+Pass `run.signal` to cancellable I/O. `run.sleep(ms)` resolves on timeout
+or cancellation; `run.sleep()` waits only for cancellation. Cancellation
+is cooperative: return promptly rather than starting another iteration.
+The signal aborts on cancellation, failure or return. Synchronous setup
+returns a disposer; disposers run in reverse order and are awaited before
+the attempt settles. A callback failure takes precedence over cleanup
+errors. In a fake host use `harness.runService(name)` (abort the returned
+controller and await `done`) or `await harness.runSchedule(name)`.
 
 ### Declared services and remote namespaces
 

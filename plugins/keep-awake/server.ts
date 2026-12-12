@@ -1,4 +1,5 @@
 import {
+  background,
   cli,
   legacy,
   logger,
@@ -50,7 +51,7 @@ function normalizeConfiguration(
   };
 }
 
-const inject = { cli, legacy, logger, storage } as const;
+const inject = { background, cli, legacy, logger, storage } as const;
 export default definePlugin({ inject, apply: keepAwakePlugin });
 
 async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
@@ -308,16 +309,23 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
     });
   }
 
-  bb.background.service("desired-state-reconciler", {
-    async start(signal) {
-      const unsubscribeHost = bb.sdk.subscribe({
+  ctx.background.service("desired-state-reconciler", async (run) => {
+    const { signal } = run;
+    run.effect(() => () => {
+      wakeWaiter?.();
+      wakeWaiter = null;
+    });
+    run.effect(() =>
+      bb.sdk.subscribe({
         event: "host:changed",
         callback: (event) => {
           ctx.invalidate(keepAwake, "getConfiguration");
           if (event.changes.includes("host-connected")) requestReconcile();
         },
-      });
-      const unsubscribeRealtime = bb.sdk.subscribe({
+      }),
+    );
+    run.effect(() =>
+      bb.sdk.subscribe({
         event: "realtime:connection",
         callback: (event) => {
           if (event.state === "connected" && event.reconnected) {
@@ -325,31 +333,24 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
             requestReconcile();
           }
         },
+      }),
+    );
+    let retryMs = RETRY_MIN_MS;
+    while (!signal.aborted) {
+      reconcileRequested = false;
+      retryRequested = false;
+      const outcome = await reconcile(signal);
+      if (signal.aborted) break;
+      if (reconcileRequested) continue;
+      const retryPending = outcome === "retry" || retryRequested;
+      if (!retryPending) retryMs = RETRY_MIN_MS;
+      await waitForReconcile(signal, {
+        retryDelayMs: retryMs,
+        retryPending,
       });
-      let retryMs = RETRY_MIN_MS;
-      try {
-        while (!signal.aborted) {
-          reconcileRequested = false;
-          retryRequested = false;
-          const outcome = await reconcile(signal);
-          if (signal.aborted) break;
-          if (reconcileRequested) continue;
-          const retryPending = outcome === "retry" || retryRequested;
-          if (!retryPending) retryMs = RETRY_MIN_MS;
-          await waitForReconcile(signal, {
-            retryDelayMs: retryMs,
-            retryPending,
-          });
-          if (retryPending || retryRequested) {
-            retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
-          }
-        }
-      } finally {
-        unsubscribeRealtime();
-        unsubscribeHost();
-        wakeWaiter?.();
-        wakeWaiter = null;
+      if (retryPending || retryRequested) {
+        retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
       }
-    },
+    }
   });
 }

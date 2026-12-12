@@ -1,4 +1,11 @@
-import { cli, legacy, logger, settings, storage } from "../injection.js";
+import {
+  background,
+  cli,
+  legacy,
+  logger,
+  settings,
+  storage,
+} from "../injection.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
@@ -34,6 +41,7 @@ import {
 } from "@bb/domain";
 import { PLUGIN_CLI_OUTPUT_MAX_BYTES } from "../backend-contract.js";
 import type {
+  PluginBackground,
   PluginAgentConfigurationContext,
   PluginAgentToolContext,
   PluginRowPresentation,
@@ -3352,6 +3360,28 @@ export function normalizeRealtimePayload(
   return JSON.parse(json);
 }
 
+export function createBackgroundRegistrar(
+  assertLive: () => void,
+  services: ReturnType<typeof validateBackgroundServiceRegistration>[],
+  schedules: ReturnType<typeof validateScheduleRegistration>[],
+  parseCron: (expression: string) => void,
+): PluginBackground {
+  return {
+    service(name, service) {
+      assertLive();
+      services.push(
+        validateBackgroundServiceRegistration(name, service, services),
+      );
+    },
+    schedule(name, cron, fn) {
+      assertLive();
+      schedules.push(
+        validateScheduleRegistration(name, cron, fn, schedules, parseCron),
+      );
+    },
+  };
+}
+
 export function validateBackgroundServiceRegistration(
   name: string,
   service: { start(signal: AbortSignal): void | Promise<void> },
@@ -4487,6 +4517,7 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  background,
   cli,
   legacy,
   logger,
