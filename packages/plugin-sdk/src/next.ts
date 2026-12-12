@@ -1,5 +1,12 @@
 import { createRemote, type Remote } from "./remote.js";
 export { defineRemote, type Remote } from "./remote.js";
+export {
+  defineHostPlugin,
+  type HostContext,
+  type HostCall,
+  type HostHandlers,
+  type HostWorkerLease,
+} from "./next-host.js";
 import type {
   BbPluginApi,
   PluginSettingDescriptor,

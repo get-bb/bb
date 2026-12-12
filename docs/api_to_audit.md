@@ -26,7 +26,7 @@ effect, get, provide and legacy. Plugins augment `Services`;
 `testFactory` adapts the entry for the backend test host.
 Provider Retry and Automations exercise the local service and RPC fallback.
 
-Docs: backend-foundation.md → Server Context preview; Plugin Guide →
+Docs: backend-context.md → Server Context preview; Plugin Guide →
 Server Context preview. Before stabilization settle service versioning,
 cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
@@ -40,10 +40,22 @@ SDK. Provider Usage consumes v1 sources without requiring their migration.
 Git and the thread checkout display reuse one descriptor with the existing
 keyed query owner. No new RPC routes or automatic service publication.
 
-Docs: backend-foundation.md → Typed remote calls; Plugin Guide → Server
+Docs: backend-context.md → Typed remote calls; Plugin Guide → Server
 Context preview. Before stabilization audit reserved aliases, compatibility
 of independently shipped schemas, error normalization, and cancellation
 of shared reads.
+
+## Host Context preview (@get-bb/plugin-sdk/next)
+
+`defineHostPlugin` exposes `HostContext`, `HostHandlers`, `HostCall` and
+`HostWorkerLease` on top of the existing v1 entry. `Remote.host` binds the
+server to its own host contract. Keep Awake adopts these independently.
+No changes to daemon protocols, artifact format or registration defaults.
+
+Docs: backend-context.md → Host Context preview; Plugin Guide → Host
+workers. Before stabilization audit synchronous first-call setup, recovery
+after setup failure, lease ownership, reserved client method names, and
+the support window for older worker runtimes.
 
 ## Navigation panel query (`experimental_search`)
 

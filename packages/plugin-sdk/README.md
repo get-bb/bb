@@ -15,11 +15,14 @@ The `/next` path marks the preview; its APIs use plain names without an
 `experimental_` prefix. Opt in per server entry with `definePlugin` from
 `@get-bb/plugin-sdk/next` (minimum SDK 0.6.263). Existing server factories,
 app bundles and host entries do not need to change. See the
-[authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-foundation.md#server-context-preview)
+[authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#server-context-preview)
 for required and optional dependencies, cleanup, and test doubles.
 From SDK 0.6.264, `defineRemote` names existing RPC methods for
 `ctx.remote.connect`, `ctx.remote.discover` and app query hooks. Remote calls
 do not expose or depend on the local service registry.
+From SDK 0.6.265, `defineHostPlugin` provides worker-scoped effects on
+`bb.host`. The server can use `ctx.remote.host(contract)` with either a
+legacy or a Context host entry. The worker still receives a v1 artifact.
 
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries
