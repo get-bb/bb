@@ -914,10 +914,10 @@ function MarkdownCode({
   "data-code-fence-closed": codeFenceClosed,
   ...props
 }: MarkdownCodeRendererProps) {
-  const codeText =
-    typeof children === "string" ? children.replace(/\n$/, "") : "";
+  const rawCodeText = typeof children === "string" ? children : "";
   const language = getMarkdownCodeLanguage({ className: codeClassName });
-  const isBlock = isMarkdownCodeBlock({ codeText, language });
+  const isBlock = isMarkdownCodeBlock({ codeText: rawCodeText, language });
+  const codeText = rawCodeText.replace(/\n$/, "");
   if (isBlock) {
     const original = (
       <MarkdownCodeBlock

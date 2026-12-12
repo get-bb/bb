@@ -194,7 +194,7 @@ describe("MarkdownPreview message directives", () => {
       [slot({ id: "inline-vis", pluginId: "demo", component: InlineVis })],
       LITERAL_OPTIONS,
     );
-    render(
+    const { container } = render(
       <MarkdownPreview
         content={[
           'Inline `::inline-vis{file="x.html"}` stays code.',
@@ -214,7 +214,9 @@ describe("MarkdownPreview message directives", () => {
 
     expect(screen.queryByTestId("inline-vis")).toBeNull();
     expect(screen.getByText('::inline-vis{file="x.html"}')).toBeTruthy();
-    expect(screen.getByText('::inline-vis{file="y.html"}')).toBeTruthy();
+    expect(container.querySelector("pre code")?.textContent).toBe(
+      '::inline-vis{file="y.html"}',
+    );
   });
 
   it("renders unknown and incomplete directives as exact source text", () => {

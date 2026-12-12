@@ -453,6 +453,22 @@ describe("MarkdownPreview", () => {
     expect(container.querySelector("ol")?.getAttribute("start")).toBe("2");
   });
 
+  it("keeps single-line fences without a language separate from inline code", () => {
+    const content =
+      "`pnpm` commands\n\n```\npnpm install\n```\n\n```\npnpm test\n```";
+    const { container } = render(<MarkdownPreview content={content} />);
+    const blocks = container.querySelectorAll("pre code");
+
+    expect(requireElement(container, "p code").textContent).toBe("pnpm");
+    expect(Array.from(blocks, (code) => code.textContent)).toEqual([
+      "pnpm install",
+      "pnpm test",
+    ]);
+    for (const name of ["Copy code", "Wrap lines"]) {
+      expect(screen.getAllByRole("button", { name })).toHaveLength(2);
+    }
+  });
+
   it("HTML-escapes fenced code so it cannot inject markup", () => {
     const { container } = render(
       <MarkdownPreview
