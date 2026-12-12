@@ -10,6 +10,46 @@ export interface PastedThreadLink extends ExperimentalComposerThreadLinkTarget {
   text: string;
 }
 
+export function pastedThreadLinkAt({
+  text,
+  from,
+  to,
+  parseLink,
+  allowMarkdownSuffix,
+}: {
+  text: string;
+  from: number;
+  to: number;
+  parseLink: ThreadLinkParser;
+  allowMarkdownSuffix: boolean;
+}): PastedThreadLink | null {
+  const previous = text[from - 1];
+  if (
+    previous !== undefined &&
+    /[\p{Letter}\p{Number}_/@\\=+%:.-]/u.test(previous)
+  ) {
+    return null;
+  }
+  const value = text
+    .slice(from, to)
+    .replace(
+      allowMarkdownSuffix
+        ? /[.,;:!)\]}*_~’”…。，！；：？]+$/u
+        : /[.,;:!)\]}’”…。，！；：？]+$/u,
+      "",
+    );
+  const identity = parseLink(value);
+  return identity === null
+    ? null
+    : {
+        from,
+        to: from + value.length,
+        text: value,
+        threadId: identity.threadId,
+        projectId: identity.projectId,
+      };
+}
+
 export function findPastedThreadLinkCandidates({
   text,
   parseLink,
@@ -23,28 +63,20 @@ export function findPastedThreadLinkCandidates({
 }): PastedThreadLink[] {
   const links: PastedThreadLink[] = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/giu)) {
-    const previous = text[match.index - 1];
-    if (
-      previous !== undefined &&
-      /[\p{Letter}\p{Number}_/@\\=+%:.-]/u.test(previous)
-    ) {
-      continue;
-    }
-    const value = match[0].replace(
-      allowMarkdownSuffix
-        ? /[.,;:!)\]}*_~\u2019\u201d\u2026\u3002\uff0c\uff01\uff1b\uff1a\uff1f]+$/u
-        : /[.,;:!)\]}\u2019\u201d\u2026\u3002\uff0c\uff01\uff1b\uff1a\uff1f]+$/u,
-      "",
-    );
-    const identity = parseLink(value);
-    if (identity === null) continue;
-    links.push({
-      from: offset + match.index,
-      to: offset + match.index + value.length,
-      text: value,
-      threadId: identity.threadId,
-      projectId: identity.projectId,
+    const link = pastedThreadLinkAt({
+      text,
+      from: match.index,
+      to: match.index + match[0].length,
+      parseLink,
+      allowMarkdownSuffix,
     });
+    if (link !== null) {
+      links.push({
+        ...link,
+        from: offset + link.from,
+        to: offset + link.to,
+      });
+    }
   }
   return links;
 }
