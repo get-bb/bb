@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import { SOURCES_PLUGIN_ID, threadSourceSchema } from "../contract";
 import { sourceTitle } from "../titles";
+import { requestAdd } from "./add-requests";
 
 const addResultSchema = z.object({ source: threadSourceSchema });
 
@@ -19,23 +20,30 @@ async function addReference(
   { sdk, threadId, reference, label }: ExperimentalReferenceActionItemInput,
   pinned: boolean,
 ): Promise<void> {
+  const target = referenceTarget(reference);
   try {
-    await sdk.plugins.callRpc({
-      pluginId: SOURCES_PLUGIN_ID,
-      method: "add",
-      input: {
+    await requestAdd(
+      {
         threadId,
-        target: referenceTarget(reference),
+        target,
         title: sourceTitle(
           label,
           reference.kind === "url" ? "link" : "file",
-          referenceTarget(reference),
+          target,
         ),
         hostId: reference.kind === "file" ? reference.hostId : null,
         pinned,
       },
-      outputSchema: addResultSchema,
-    });
+      async (input) =>
+        (
+          await sdk.plugins.callRpc({
+            pluginId: SOURCES_PLUGIN_ID,
+            method: "add",
+            input,
+            outputSchema: addResultSchema,
+          })
+        ).source,
+    );
     toast.success(pinned ? "Pinned in Sources" : "Added to Sources");
   } catch (error) {
     toast.error(

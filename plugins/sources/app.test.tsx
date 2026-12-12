@@ -333,6 +333,41 @@ describe("Add to Sources and Pin in Sources", () => {
     ]);
   });
 
+  it("shows a menu add in the thread's open Sources list before the server answers", async () => {
+    const added: unknown[] = [];
+    const slot = renderSlot({ component: SourcesInfoSection }, SLOT_PROPS, {
+      experimental_rpcContract: sourcesRpcContract,
+      rpc: {
+        list: () => ({
+          sources: [link({ url: "https://a.dev/", title: "A" })],
+        }),
+        add: (input: unknown) => {
+          added.push(input);
+          return never();
+        },
+      },
+      settings: { [SHOW_SITE_ICONS_SETTING]: false },
+    });
+    await waitFor(() => expect(rowNames(slot)).toEqual(["A"]));
+    const { evaluated, calls } = await items({
+      reference: { kind: "url", url: "https://react.dev/learn" },
+      surface: "chat-link",
+      label: "B",
+    });
+    void evaluated[1]?.run();
+    await waitFor(() => expect(rowNames(slot)).toEqual(["B", "A"]));
+    expect(added).toEqual([
+      {
+        threadId: "thr_1",
+        target: "https://react.dev/learn",
+        title: "B",
+        hostId: null,
+        pinned: true,
+      },
+    ]);
+    expect(calls).toEqual([]);
+  });
+
   it("uses no title when an inline-code path names the file", async () => {
     const { evaluated, calls } = await items({
       reference: { kind: "file", hostId: "host_a", path: "/r/src/app.ts" },

@@ -44,6 +44,7 @@ import {
 } from "@dnd-kit/sortable";
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type MouseEventHandler,
@@ -58,6 +59,7 @@ import {
   type SourceRef,
   type ThreadSource,
 } from "../contract";
+import { handleAddRequests } from "./add-requests";
 import {
   siteIconUrl,
   sourceDetail,
@@ -169,6 +171,15 @@ function useSourcesMutations(threadId: string) {
       }));
     },
   });
+  const addSource = add.mutate;
+  useEffect(
+    () =>
+      handleAddRequests(
+        threadId,
+        async (request) => (await addSource(request)).source,
+      ),
+    [addSource, threadId],
+  );
   return {
     add(target: string, title: string | null): void {
       add
