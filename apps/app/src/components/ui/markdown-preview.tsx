@@ -1099,8 +1099,8 @@ function MarkdownOrderedList({
   );
 }
 
-function MarkdownListItem({ children }: MarkdownListItemProps) {
-  return <li className="mb-1">{children}</li>;
+function MarkdownListItem({ children, className }: MarkdownListItemProps) {
+  return <li className={cn("mb-1", className)}>{children}</li>;
 }
 
 function MarkdownBlockquote({ children }: MarkdownBlockquoteProps) {
