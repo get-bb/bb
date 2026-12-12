@@ -63,13 +63,15 @@ export type { AcceptedClientRequestContext } from "./accepted-client-request-con
 export { extractThinkingStatusLine } from "./thinking-status-line.js";
 export {
   buildTimelineViewRows,
-  createTimelineViewRowsCache,
+  createTimelineView,
   endsInRollUpStep,
   trailingRollUpReasoningRow,
 } from "./timeline-view.js";
 export type {
   BuildTimelineViewRowsOptions,
   ThreadTimelineViewRow,
+  TimelineView,
+  TimelineViewSettings,
   TimelineQuestionViewWorkRow,
   TimelineViewDelegationWorkRow,
   TimelineViewTurnRow,
@@ -77,6 +79,10 @@ export type {
   TimelineViewWorkRow,
   TimelineWorkSummaryChild,
 } from "./timeline-view.js";
+export type {
+  TimelineTransform,
+  TimelineTransformErrorHandler,
+} from "./timeline-transforms.js";
 export {
   compactThreadTimelineSummaryEvents,
   MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION,

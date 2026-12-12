@@ -29,6 +29,7 @@ import {
   fileChangeTimelineService,
   fileChangeToViewMessages,
 } from "./projection-refactor-story-rows";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 
 export default {
   title: "thread/timeline/rows/Bundle Summary",
@@ -48,12 +49,7 @@ function bundleId(children: readonly TimelineRow[]): string {
   if (!first) {
     throw new Error("Cannot compute bundle id for empty children");
   }
-  return [
-    first.threadId,
-    first.turnId ?? "thread",
-    "work-summary",
-    first.id,
-  ].join(":");
+  return `${CORE_PLUGIN_ID}/fold-work:${first.id}`;
 }
 
 type ExplorationRowArgs = { id: string; seq: number } & (

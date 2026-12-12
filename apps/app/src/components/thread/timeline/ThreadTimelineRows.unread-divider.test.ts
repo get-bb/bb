@@ -1,20 +1,23 @@
 // @vitest-environment jsdom
 
 import { renderHook } from "@testing-library/react";
-import { buildTimelineViewRows } from "@bb/thread-view";
 import { describe, expect, it } from "vitest";
 import type { TimelineRow } from "@bb/server-contract";
+import type { PluginTimelineTransformEntry } from "@get-bb/plugin-sdk";
+import type { TimelineTransform } from "@bb/thread-view";
 import {
   commandRow,
   conversationRow,
   systemRow,
   turnRow,
 } from "@/test/fixtures/thread-timeline-rows";
+import { buildTestViewRows } from "@/test/timeline-view-rows";
 import type { ThreadTimelineUnreadDividerPlacement } from "./types";
 import {
   buildTimelineRowsListItems,
   useLoadedUnreadDividerPlacement,
 } from "./ThreadTimelineRows";
+import { CORE_TIMELINE_TRANSFORMS } from "./timeline-transforms";
 
 const DIVIDER = "__divider__";
 
@@ -22,13 +25,44 @@ function readUntil(cutoffAt: number): ThreadTimelineUnreadDividerPlacement {
   return { cutoffAt };
 }
 
+const FOLD_WORK: TimelineTransform = {
+  pluginId: "fold-work",
+  id: "fold-work",
+  transform({ rows }) {
+    const out: PluginTimelineTransformEntry[] = [];
+    let run: PluginTimelineTransformEntry[] = [];
+    const flush = () => {
+      if (run.length > 0) {
+        out.push({ kind: "group", id: run[0]!.id, label: "Worked", rows: run });
+      }
+      run = [];
+    };
+    for (const entry of rows) {
+      if (entry.kind === "user-message" || entry.kind === "assistant-message") {
+        flush();
+        out.push(entry);
+      } else if (entry.kind === "group") {
+        run.push(...entry.rows);
+      } else {
+        run.push(entry);
+      }
+    }
+    flush();
+    return out;
+  },
+};
+
 function renderTopLevelSequence(
   timelineRows: TimelineRow[],
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null,
   scopeActive = false,
+  transforms: readonly TimelineTransform[] = CORE_TIMELINE_TRANSFORMS,
 ): string[] {
   return buildTimelineRowsListItems({
-    rows: buildTimelineViewRows(timelineRows),
+    rows: buildTestViewRows(timelineRows, {
+      running: scopeActive,
+      transforms,
+    }),
     scopeActive,
     unreadDividerPlacement,
   }).map((item) => {
@@ -121,6 +155,30 @@ describe("unread divider placement", () => {
     );
 
     expect(sequence).toEqual(["user", "system", "work", DIVIDER, "assistant"]);
+  });
+
+  it("lands on the final answer when a plugin folds the setup row into the turn's work", () => {
+    const timelineRows = [
+      userMessage(100),
+      systemRow({ id: "provisioned", seq: 150, startedAt: 150 }),
+      command(200),
+      command(250),
+      assistantMessage(300),
+    ];
+
+    expect(renderTopLevelSequence(timelineRows, readUntil(100))).toEqual([
+      "user",
+      "system",
+      "step-summary",
+      DIVIDER,
+      "assistant",
+    ]);
+    expect(
+      renderTopLevelSequence(timelineRows, readUntil(100), false, [
+        ...CORE_TIMELINE_TRANSFORMS,
+        FOLD_WORK,
+      ]),
+    ).toEqual(["user", "step-summary", DIVIDER, "assistant"]);
   });
 
   it("lands on the final answer of a collapsed turn the same way", () => {
@@ -261,10 +319,7 @@ describe("unread divider placement", () => {
 describe("loaded unread divider placement", () => {
   it("drops a divider whose cutoff is older than the loaded rows, and keeps it dropped after older rows load", () => {
     const placement = readUntil(350);
-    const latestPage = buildTimelineViewRows([
-      command(400),
-      assistantMessage(500),
-    ]);
+    const latestPage = buildTestViewRows([command(400), assistantMessage(500)]);
     const { result, rerender } = renderHook(
       (props: Parameters<typeof useLoadedUnreadDividerPlacement>[0]) =>
         useLoadedUnreadDividerPlacement(props),
@@ -280,7 +335,7 @@ describe("loaded unread divider placement", () => {
 
     rerender({
       hasOlderRows: false,
-      rows: buildTimelineViewRows([
+      rows: buildTestViewRows([
         userMessage(100),
         command(200),
         command(400),
@@ -296,7 +351,7 @@ describe("loaded unread divider placement", () => {
     const { result } = renderHook(() =>
       useLoadedUnreadDividerPlacement({
         hasOlderRows: true,
-        rows: buildTimelineViewRows([
+        rows: buildTestViewRows([
           userMessage(300),
           command(400),
           assistantMessage(500),

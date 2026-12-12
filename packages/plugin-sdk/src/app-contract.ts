@@ -62,7 +62,10 @@ export type {
   McpFormField,
   McpFormValidation,
 } from "./internal/mcp-elicitation.js";
-import type { PluginMentionTrigger } from "./backend-contract.js";
+import type {
+  PluginMentionTrigger,
+  PluginProviderActiveTurnDisplay,
+} from "./backend-contract.js";
 
 /**
  * The `@get-bb/plugin-sdk/app` contract — pure types with no
@@ -4740,6 +4743,179 @@ export interface PluginTimelineRendererRegistration {
 }
 
 /**
+ * What a row in the timeline is, as a timeline transform sees it.
+ *
+ * - `user-message` / `assistant-message`: a message, with its `text`.
+ * - `work`: one thing the agent did; `workKind` says what.
+ * - `reasoning`: the agent's thinking.
+ * - `system`: a status line (an error, a compaction, a provisioning step, …).
+ * - `turn`: a finished turn's "Worked for …" disclosure. Its inside is a
+ *   separate list (`scope: "turn"`).
+ */
+export type PluginTimelineTransformRowKind =
+  | "user-message"
+  | "assistant-message"
+  | "work"
+  | "reasoning"
+  | "system"
+  | "turn";
+
+/**
+ * One thing a command, file read or search looked at, as bb reads it from
+ * the call: a file read, a directory listing, a content search, or `other`
+ * for a command bb could not read that way.
+ */
+export type PluginTimelineActivityIntent =
+  | { readonly type: "read"; readonly path: string | null }
+  | { readonly type: "list"; readonly path: string | null }
+  | {
+      readonly type: "search";
+      readonly query: string | null;
+      readonly path: string | null;
+    }
+  | { readonly type: "other" };
+
+/**
+ * One timeline row as an `experimental_timelineTransform` sees it: a frozen,
+ * read-only description. Return the same object to keep the row; bb keeps
+ * drawing its own row for it. An unchanged row is the same object on every
+ * run.
+ */
+export interface PluginTimelineTransformRow {
+  readonly id: string;
+  readonly turnId: string | null;
+  readonly kind: PluginTimelineTransformRowKind;
+  /**
+   * For a `work` row, what kind of work: `command`, `tool` (a generic tool
+   * call, including one that ran nested calls), `file-change`, `file-read`,
+   * `search`, `web-search`, `web-fetch`, `plan-steps`, `delegation` (a
+   * subagent), `approval`, `question`, `form`, `workflow`, `extension`,
+   * `image-generation`, `image-view`, or `thread-message` (a message the
+   * agent sent another bb thread). Null for every other kind.
+   */
+  readonly workKind: string | null;
+  /** For a `tool` work row, the tool's name; null otherwise. */
+  readonly toolName: string | null;
+  /** Null for messages and status lines, which have no running state. */
+  readonly status: PluginTimelineRowStatus | null;
+  /** A user message still waiting for its turn to start; false otherwise. */
+  readonly queued: boolean;
+  /** A message's text; null for everything else. */
+  readonly text: string | null;
+  /**
+   * What a `command`, `file-read` or `search` work row looked at, in order;
+   * empty for every other row.
+   */
+  readonly intents: readonly PluginTimelineActivityIntent[];
+  readonly startedAt: number;
+}
+
+/**
+ * How bb draws a {@link PluginTimelineTransformGroup}, as in its own folds:
+ *
+ * - `step`: a settled fold with a quiet header, as bb folds a finished step's
+ *   work. A `step` group of a single `work` row does not fold: bb draws that
+ *   row with the quiet header.
+ * - `bundle`: a fold with the header's verb stressed, as bb folds a run of
+ *   like work. When it is the last row of a running list its header
+ *   shimmers and it opens to stream its rows.
+ * - `rollup`: a `bundle` whose header, while it is the last row of a running
+ *   list, shows the call running now instead of a summary.
+ */
+export type PluginTimelineTransformGroupStyle = "step" | "bundle" | "rollup";
+
+/**
+ * A fold: one collapsed row that opens to `rows`. bb draws the header (with
+ * error and interruption counts) and the rows, and drops a file read or
+ * search that repeats the one right before it, exactly as in its own folds;
+ * bb's own folds are groups too. `rows` are entries of the transform's input,
+ * or entries inside an input group, at least one, and no messages: a message
+ * always stays in the reading order.
+ *
+ * Input groups are frozen like rows. Return one as is to keep it, or build a
+ * new group from its `rows` to change it.
+ */
+export interface PluginTimelineTransformGroup {
+  readonly kind: "group";
+  /**
+   * Stable across runs for the same fold, so its open state survives updates:
+   * the id of the fold's first row, or of the message it follows, works. In
+   * an input group this is the id bb drew it with.
+   */
+  readonly id: string;
+  /**
+   * The header text. Omit it, or pass null, for bb's own summary of the rows
+   * ("Ran 2 commands, explored 3 files").
+   */
+  readonly label?: string | null;
+  /** Defaults to `step`. */
+  readonly style?: PluginTimelineTransformGroupStyle;
+  readonly rows: readonly PluginTimelineTransformEntry[];
+}
+
+export type PluginTimelineTransformEntry =
+  | PluginTimelineTransformRow
+  | PluginTimelineTransformGroup;
+
+/** What bb passes to an `experimental_timelineTransform`'s `transform`. */
+export interface PluginTimelineTransformContext {
+  /**
+   * The list bb is about to draw, in order, after every earlier transform:
+   * bb's own folding runs first, so its folds arrive as groups.
+   */
+  rows: readonly PluginTimelineTransformEntry[];
+  /** The thread the rows belong to, as a timeline renderer receives it. */
+  thread: { id: string; providerId: string | null };
+  /**
+   * `top-level` is the thread's own list; `turn` is the inside of a finished
+   * turn's "Worked for …" disclosure; `delegation` is the inside of a
+   * subagent's row.
+   */
+  scope: "top-level" | "turn" | "delegation";
+  /**
+   * Whether the list can still grow: the thread is running (`top-level`) or
+   * the subagent is (`delegation`). Always false for `turn`.
+   */
+  running: boolean;
+  /**
+   * How the thread's provider shows a running turn (its
+   * `experimental_activeTurnDisplay`): `rollup` keeps the running step's work
+   * under one header.
+   */
+  activeTurnDisplay: PluginProviderActiveTurnDisplay;
+}
+
+/**
+ * Hide or fold the rows of a thread's timeline before bb draws them.
+ * `transform` is a pure, synchronous function from the list bb is about to
+ * draw (`context.rows`) to the list it should draw instead: return
+ * `undefined` to leave the list alone, leave an entry out to hide it, or wrap
+ * entries in a {@link PluginTimelineTransformGroup} to fold them. Each row
+ * may appear once, either on its own or inside one group.
+ *
+ * bb's own folding of work into "Ran 3 commands" rows is a transform
+ * registered through this slot, and it runs first. A later transform can
+ * keep its groups, take them apart (`group.rows`), or refold everything.
+ *
+ * Transforms are additive: every registered transform runs, bb's first and
+ * then in plugin-id order and registration order within a plugin, each on
+ * the previous one's output. bb calls them whenever the list changes,
+ * including on every streamed token, so keep them linear and deterministic.
+ *
+ * A transform that throws, or returns rows it was not given, a row twice, an
+ * empty group or a group holding a message, is treated as a crashed slot: bb
+ * draws the list without it, warns once, and skips it until the plugin
+ * reloads. The `bb` CLI loads no plugin code and prints bb's own folding.
+ */
+export interface PluginTimelineTransformRegistration {
+  /** Unique among this plugin's transforms. */
+  id: string;
+  transform(
+    context: PluginTimelineTransformContext,
+  ): readonly PluginTimelineTransformEntry[] | undefined;
+}
+
+/**
  * Props passed to an `experimental_environmentProviderInputs` component — the
  * control the New Thread environment picker renders beside this plugin's
  * selected environment provider, for the provider's declared `inputs`.
@@ -5021,6 +5197,14 @@ export interface PluginAppSlots {
    */
   experimental_timelineRenderer(
     registration: PluginTimelineRendererRegistration,
+  ): void;
+  /**
+   * Hide or fold the rows of a thread's timeline before bb draws them (see
+   * {@link PluginTimelineTransformRegistration}). Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_timelineTransform(
+    registration: PluginTimelineTransformRegistration,
   ): void;
   /**
    * Supply the inputs control the New Thread environment picker renders

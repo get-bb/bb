@@ -30,7 +30,7 @@ import {
   buildTimelineActivityIntentTitles,
   buildTimelineRowTitle,
   buildTimelineViewRows,
-  createTimelineViewRowsCache,
+  createTimelineView,
   findActiveLatestBundleId,
   parseSentThreadMessage,
   workRowGlyph,
@@ -102,6 +102,11 @@ import { TimelineDetailScroll } from "./TimelineDetailScroll.js";
 import { Button } from "@bb/shared-ui/button";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { presentationTintStyle } from "./presentation-display.js";
+import {
+  reportTimelineTransformError,
+  useTimelineTransforms,
+} from "./timeline-transforms.js";
+import { useThreadProvider } from "../thread-provider-context.js";
 import { usePluginIconUrl } from "@/lib/plugin-logos";
 import {
   PluginTimelineRendererBody,
@@ -335,7 +340,7 @@ type TimelineRowsListSpacing = "top-level" | "nested" | "bundle";
 type TimelineRawRows = readonly TimelineRow[];
 type GetTimelineViewRows = (
   rows: TimelineRawRows,
-  options?: BuildTimelineViewRowsOptions,
+  options: BuildTimelineViewRowsOptions,
 ) => ThreadTimelineViewRow[];
 type TimelineRowsListItem =
   | {
@@ -557,17 +562,25 @@ function useTimelineSearchExpansionRowIds(
   }, [inheritedRowIds, rows, target, threadId]);
 }
 
-function useTimelineViewRowsCache(
-  rollUpOpenStep: boolean,
+function useTimelineView(
+  threadId: string,
+  activeTurnDisplay: ActiveTurnDisplay,
 ): GetTimelineViewRows {
-  const cache = useMemo(
-    () => ({ rollUpOpenStep, rows: createTimelineViewRowsCache() }),
-    [rollUpOpenStep],
+  const transforms = useTimelineTransforms();
+  const { providerId } = useThreadProvider();
+  const view = useMemo(
+    () =>
+      createTimelineView({
+        transforms,
+        thread: { id: threadId, providerId },
+        activeTurnDisplay,
+        onTransformError: reportTimelineTransformError,
+      }),
+    [activeTurnDisplay, providerId, threadId, transforms],
   );
   return useCallback<GetTimelineViewRows>(
-    (rawRows, options) =>
-      buildTimelineViewRows(rawRows, { ...options, cache: cache.rows }),
-    [cache],
+    (rawRows, options) => buildTimelineViewRows(view, rawRows, options),
+    [view],
   );
 }
 
@@ -1307,7 +1320,7 @@ function LazyTurnRowBody({
     true,
   );
   const rows = detail.rows
-    ? getViewRows(detail.rows, { closedScope: true })
+    ? getViewRows(detail.rows, { scope: "turn", running: false })
     : null;
 
   return (
@@ -1382,7 +1395,7 @@ function DeferredDelegationChildRows({
   );
   const loadedRows = detail.rows
     ? (findDelegationViewRow(
-        getViewRows(detail.rows, { closedScope: true }),
+        getViewRows(detail.rows, { scope: "turn", running: false }),
         row.callId,
       )?.childRows ?? [])
     : null;
@@ -2369,12 +2382,18 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const scopeActive = isRunningThreadRuntimeDisplayStatus(
     props.threadRuntimeDisplayStatus,
   );
-  const rollUpOpenStep = scopeActive && props.activeTurnDisplay === "rollup";
-  const getViewRows = useTimelineViewRowsCache(rollUpOpenStep);
+  const getViewRows = useTimelineView(
+    props.threadId ?? props.timelineRows[0]?.threadId ?? "",
+    props.activeTurnDisplay ?? "rows",
+  );
   const [windowingMeasurements] = useState(() => new Map<string, number>());
   const rows = useMemo(
-    () => getViewRows(props.timelineRows, { rollUpOpenStep }),
-    [getViewRows, props.timelineRows, rollUpOpenStep],
+    () =>
+      getViewRows(props.timelineRows, {
+        scope: "top-level",
+        running: scopeActive,
+      }),
+    [getViewRows, props.timelineRows, scopeActive],
   );
   const latestActionableAssistantMessageId = useMemo(
     () => findLastActionableAssistantMessageId(rows),
@@ -2606,9 +2625,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                       value={windowingMeasurements}
                     >
                       <TimelineRollUpIdleLabelContext.Provider
-                        value={
-                          rollUpOpenStep ? props.rollUpIdleLabel : undefined
-                        }
+                        value={props.rollUpIdleLabel}
                       >
                         <div className="relative">
                           <TimelineRowsList

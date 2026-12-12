@@ -1,0 +1,28 @@
+{
+  "name": "bb-plugin-fold-work-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "bbPluginSdk": ">=0.6.279"
+  },
+  "bb": {
+    "name": "Fold Work Example",
+    "description": "Folds the work between two messages under one timeline row.",
+    "branding": {
+      "icon": "ChevronDown"
+    },
+    "server": "./server.ts",
+    "app": "./app.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../../.oxlintrc.type-aware.json"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "workspace:*",
+    "@bb/tsconfig": "workspace:*",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929"
+  }
+}

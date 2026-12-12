@@ -4013,6 +4013,67 @@ Docs: `frontend-renderer-slots.md`, `backend-cli-agents.md` (form rows),
    (the first plugin by id wins). Decide whether rows should carry their
    owning plugin from the server before stabilizing.
 
+## `app.slots.experimental_timelineTransform` (`@get-bb/plugin-sdk/app`)
+
+Registers `{ id, transform }`: a pure, synchronous function from the list a
+thread's timeline is about to draw (`context.rows`: frozen
+`PluginTimelineTransformRow` descriptors and `PluginTimelineTransformGroup`s,
+beside `thread`, `scope`, `running` and `activeTurnDisplay`) to the list it
+should draw instead. A transform hides an entry by leaving it out and folds
+entries by returning `{ kind: "group", id, label?, style?, rows }`, which bb
+draws as one collapsed row with bb's header and opens to bb's own rows. It
+runs on a thread's top-level list, inside finished turns and inside
+subagents. A transform that throws or breaks the contract (a foreign row, a
+row twice, an empty group, a message in a group) is marked crashed in the
+shared crashed-slot registry, like a component slot that throws, so bb draws
+the list without it until core clears that plugin's crashed slots on reload.
+
+Core callers: bb's own folding of work into step, bundle and rollup rows is
+`foldTimelineWork` (`packages/thread-view/src/timeline-fold-work.ts`), written
+against the public descriptors and registered through this slot by
+`apps/app/src/core-contributions/timeline-folding.ts`. It runs first; plugin
+transforms follow in plugin-id order and receive its folds as groups they can
+keep, take apart or refold. The engine (`applyTimelineTransforms`,
+`packages/thread-view/src/timeline-transforms.ts`) runs inside
+`buildTimelineViewRows`, which the app and `bb thread log` share; the CLI runs
+bb's transform only. Example: `examples/plugins/fold-work`, which replaces
+bb's folding.
+
+What bb's folding needed from the API, and got: `intents` (exploration vs.
+other commands), `queued` (a queued message doesn't end a step),
+`thread-message` and tool-call delegations described as their own work kinds,
+groups with a `style` and an optional `label` (omitted: bb's summary label),
+input groups with their rows, `activeTurnDisplay`, and `turn` and
+`delegation` scopes.
+
+**Audit before stabilizing.**
+
+1. **One-row step rule.** A `step` group of a single work row draws that row
+   with a quiet header instead of folding (bb's rule for a step of one call).
+   Decide whether that belongs to the style or to bb's transform alone, which
+   would need a way to restyle a row.
+2. **Tidying inside groups.** bb drops a read or search that repeats the one
+   right before it inside every group, the transform's choice or not. Decide
+   whether a transform should be able to opt out or do it itself (it would
+   need to edit a command's intents).
+3. **Messages in groups.** Groups may not contain messages, because the
+   latest-message actions, the streaming message and search walk only turns.
+   Decide whether to teach those walkers about groups instead.
+4. **Turn rows.** "Worked for …" turn rows are built by the event projection
+   before any transform runs; a transform sees them as rows and their inside
+   as a `turn` list. Decide whether completed-turn grouping should become a
+   transform too.
+5. **Working line.** `endsInRollUpStep` mirrors bb's rollup rule on raw rows
+   to hide the separate working line. A plugin that replaces bb's folding
+   doesn't move it. Derive it from the transformed list instead.
+6. **Cost on the send path.** Every transform reruns on every streamed token
+   (the list array changes). Decide whether to run per settled list plus the
+   live tail only.
+7. **Descriptor fields.** Decide which row facts are public (today id,
+   turnId, kind, workKind, toolName, status, queued, text, intents,
+   startedAt), whether status lines need a subtype, and whether a transform
+   may relabel or reorder rows.
+
 ## `experimental_NewThreadComposer` (`@get-bb/plugin-sdk/app`)
 
 **Kept experimental (2026-08-22).** Items 1 (a newly required create-thread
