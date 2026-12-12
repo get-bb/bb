@@ -610,6 +610,32 @@ describe("ThreadTimelineRows actions", () => {
     },
   );
 
+  it("keeps the selection menu dismissed after releasing Escape", async () => {
+    const text = "Run both checks from the project root.";
+    renderWithRouter(
+      <PluginComposerHostProvider value={testComposer().host}>
+        <ThreadTimelineRows
+          timelineRows={[conversationRow({ role: "assistant", text })]}
+          threadRuntimeDisplayStatus="idle"
+        />
+      </PluginComposerHostProvider>,
+    );
+    mockWindowSelection({ node: screen.getByText(text).firstChild!, text });
+    fireEvent(document, new Event("selectionchange"));
+    const menu = { name: "Selection actions" };
+    await screen.findByRole("group", menu);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyUp(document, { key: "Escape" });
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+    });
+
+    expect(screen.queryByRole("group", menu)).toBeNull();
+  });
+
   it("does not let the previously selected row clear a new row selection", async () => {
     const composer = testComposer();
     const frameCallbacks: FrameRequestCallback[] = [];

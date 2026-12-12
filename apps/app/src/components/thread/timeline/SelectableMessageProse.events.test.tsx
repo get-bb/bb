@@ -127,7 +127,6 @@ const SHARED_DOCUMENT_EVENT_TYPES = [
   "pointercancel",
   "mouseup",
   "selectionchange",
-  "keyup",
   "copy",
 ];
 
@@ -292,7 +291,6 @@ describe("SelectableMessageProse", () => {
     onSelect.mockClear();
     fireEvent.pointerDown(target, { pointerType: "mouse" });
     fireEvent.pointerCancel(document, { pointerType: "mouse" });
-    fireEvent.keyUp(document);
 
     await waitFor(() => expect(onSelect).toHaveBeenCalled());
     expect(onSelect.mock.lastCall?.[0]).not.toHaveProperty("anchorSide");

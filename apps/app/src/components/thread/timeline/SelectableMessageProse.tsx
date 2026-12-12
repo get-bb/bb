@@ -539,10 +539,6 @@ function handleSharedPointerCancel(): void {
   scheduleSharedReport();
 }
 
-function handleSharedKeyUp(): void {
-  scheduleSharedReport();
-}
-
 export function readSelectedMessageMarkdown(): string | null {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1)
@@ -638,7 +634,6 @@ function attachSharedDocumentListeners(): void {
   });
   document.addEventListener("mouseup", handleSharedPointerRelease);
   document.addEventListener("selectionchange", handleSharedSelectionChange);
-  document.addEventListener("keyup", handleSharedKeyUp);
   document.addEventListener("copy", handleSharedCopy);
 }
 
@@ -648,7 +643,6 @@ function detachSharedDocumentListeners(): void {
   document.removeEventListener("pointercancel", handleSharedPointerCancel);
   document.removeEventListener("mouseup", handleSharedPointerRelease);
   document.removeEventListener("selectionchange", handleSharedSelectionChange);
-  document.removeEventListener("keyup", handleSharedKeyUp);
   document.removeEventListener("copy", handleSharedCopy);
 }
 
