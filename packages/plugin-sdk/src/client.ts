@@ -71,6 +71,7 @@ export interface AppThreads {
 }
 
 export interface AppProducts {
+  readonly "@bb/composer": import("./surface.js").Composer;
   readonly "@bb/navigate": import("./surface.js").Navigation;
   readonly [providers]: AppProviders;
   readonly [projects]: AppProjects;

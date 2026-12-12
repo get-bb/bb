@@ -237,3 +237,7 @@ Pass `provider.models({environmentId}).observe()` to `useObserve` from `/next/re
 Inject { navigation: navigate } with navigate from /next/app. Use ctx.navigation.toThread(id), toProject, toPluginPanel, toSettings, toPluginManagement, openUrl, threadHref or settingsHref. The navigation token remains the panel registration target.
 
 Call commands from handlers or effects, not during registration. Slot contexts target their own surface; entry commands use the focused surface. Panel options use search, not experimental_search.
+
+## Composer commands (SDK 0.6.289)
+
+Inject composer from /next/app. ctx.composer.open({ initialPrompt, focusPrompt: true }) opens a draft without sending a turn. Use replacePrompt only to intentionally replace an existing draft. insert(parts) and focus() return false when there is no active composer.

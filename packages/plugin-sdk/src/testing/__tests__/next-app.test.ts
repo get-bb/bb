@@ -169,3 +169,38 @@ it("routes aliased navigation to the owning surface and revokes retained command
   expect(() => current.go.toPluginPanel("list")).toThrow();
   expect(panel).toHaveBeenCalledOnce();
 });
+
+it("opens a draft without sending and resolves the active composer on every edit", async () => {
+  const { appActions } = await import("../../internal/app-actions.js");
+  const controller = new AbortController();
+  const toCompose = vi.fn(),
+    focus = vi.fn(),
+    insert = vi.fn();
+  let mounted = false;
+  const composer = appActions(controller.signal, () => ({
+    navigate: {
+      toCompose,
+    } as unknown as import("@get-bb/plugin-sdk").BbNavigate,
+    composer: mounted
+      ? ({
+          focus,
+          insert,
+        } as unknown as import("@get-bb/plugin-sdk").PluginComposerApi)
+      : null,
+  }))["@bb/composer"];
+  expect(composer.focus()).toBe(false);
+  composer.open({ initialPrompt: "draft", replacePrompt: true });
+  expect(toCompose).toHaveBeenCalledWith({
+    initialPrompt: "draft",
+    experimental_replacePrompt: true,
+  });
+  mounted = true;
+  expect(composer.focus()).toBe(true);
+  expect(focus).toHaveBeenCalledOnce();
+  expect(composer.insert([])).toBe(true);
+  expect(insert).toHaveBeenCalledWith([]);
+  mounted = false;
+  expect(composer.insert([])).toBe(false);
+  controller.abort();
+  expect(() => composer.open()).toThrow();
+});

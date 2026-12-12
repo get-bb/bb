@@ -369,6 +369,7 @@ describe("Next packaging", () => {
     ["environments", "0.6.280"],
     ["useObserve", "0.6.273", "/react"],
     ["navigate", "0.6.288", "/app"],
+    ["composer", "0.6.289", "/app"],
     ["navigation", "0.6.273", "/app"],
   ])(
     "requires the SDK for a shared %s declaration",

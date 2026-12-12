@@ -1,3 +1,6 @@
+import type entry from "./app";
+import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+const useAutomationContext = createContextHook<typeof entry>();
 import { useQuery } from "@tanstack/react-query";
 import { CREATE_AUTOMATION_PROMPT } from "./composer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,7 +9,6 @@ import {
   experimental_InfoList as InfoList,
   experimental_InfoListRow as InfoListRow,
   experimental_InfoSection as InfoSection,
-  useBbNavigate,
   useRealtime,
   useRpc,
   type ExperimentalThreadInfoProps,
@@ -176,7 +178,7 @@ function AutomationThreadInfoRow({
 }: {
   automation: AutomationReadResult;
 }) {
-  const navigate = useBbNavigate();
+  const { navigate } = useAutomationContext();
   const problem = "problem" in automation;
   const repairable = problem && automation.problem === "missing-agent-prompt";
   const status = problem
@@ -423,7 +425,7 @@ function OverviewView({
   activeMode: AutomationCollectionMode;
   onModeChange: (mode: AutomationCollectionMode) => void;
 }) {
-  const navigate = useBbNavigate();
+  const { composer } = useAutomationContext();
   const { entries, error, refetch } = useOverview();
   const mutations = useMutations();
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -480,13 +482,13 @@ function OverviewView({
 
   const createViaChat = useCallback(
     (prompt?: string) => {
-      navigate.toCompose({
+      composer.open({
         focusPrompt: true,
         initialPrompt: prompt ?? CREATE_AUTOMATION_PROMPT,
-        experimental_replacePrompt: true,
+        replacePrompt: true,
       });
     },
-    [navigate],
+    [composer],
   );
 
   return (
@@ -526,7 +528,7 @@ function DetailView({
   initialEditing: boolean;
   onBack: () => void;
 }) {
-  const navigate = useBbNavigate();
+  const { navigate, composer } = useAutomationContext();
   const { automation, error, refetch } = useAutomation(route);
   const [editingRequested, setEditingRequested] = useState(initialEditing);
   const overviewState = useOverview();
@@ -543,17 +545,17 @@ function DetailView({
 
   const editViaThread = useCallback(
     (target: AutomationResponse) => {
-      navigate.toCompose({
+      composer.open({
         focusPrompt: true,
         initialPrompt: buildAutomationEditThreadPrompt({
           name: target.name,
           projectId: route.projectId,
           automationId: route.automationId,
         }),
-        experimental_replacePrompt: true,
+        replacePrompt: true,
       });
     },
-    [navigate, route],
+    [composer, route],
   );
 
   const runAction = useCallback(
@@ -735,7 +737,7 @@ function AutomationsPageFrame({
 }
 
 export function AutomationsPanel({ subPath }: PluginNavPanelProps) {
-  const navigate = useBbNavigate();
+  const { navigate } = useAutomationContext();
   const parsedRoute = useMemo(() => parseSubPath(subPath), [subPath]);
   const collectionMode: AutomationCollectionMode =
     subPath === "browse" ? "browse" : "installed";

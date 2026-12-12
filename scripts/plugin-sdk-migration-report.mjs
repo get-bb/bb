@@ -153,6 +153,7 @@ function inspectEntry(path, runtime) {
           "projects",
           "providers",
           "navigate",
+          "composer",
           "agents",
           "environments",
           "logger",
