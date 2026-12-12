@@ -977,6 +977,7 @@ describe("warm worktree reconcile", () => {
             inputs: { branch: { kind: "default" }, folders: [] },
           },
           hold: "plugin",
+          pluginId: PLUGIN_ID,
         },
       ]);
     await fixture.harness.lifecycle.dispose();
