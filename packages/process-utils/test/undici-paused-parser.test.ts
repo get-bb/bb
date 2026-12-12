@@ -28,17 +28,19 @@ const PREDICATE_URL = new URL("../src/undici-paused-parser.ts", import.meta.url)
 const CONNECTION_CLOSE_SLOW_READER_SOURCE = `
 const net = require("node:net");
 const guarded = process.argv[1] === "guarded";
-let contained = 0;
 async function main() {
+  const { isUndiciPausedParserFinishAssertion } = await import(process.argv[2]);
   if (guarded) {
-    const { isUndiciPausedParserFinishAssertion } = await import(process.argv[2]);
     process.on("uncaughtException", (error) => {
-      if (isUndiciPausedParserFinishAssertion(error)) {
-        contained += 1;
-        return;
-      }
+      if (isUndiciPausedParserFinishAssertion(error)) return;
       process.stderr.write(String(error && error.stack) + "\\n");
       process.exit(1);
+    });
+  } else {
+    process.on("uncaughtExceptionMonitor", (error) => {
+      if (isUndiciPausedParserFinishAssertion(error)) {
+        require("node:fs").writeSync(1, "matched");
+      }
     });
   }
   const size = 1024 * 1024;
@@ -61,7 +63,7 @@ async function main() {
     }
   }));
   server.close();
-  process.stdout.write(JSON.stringify({ complete: reads.every((bytes) => bytes === size), contained }));
+  process.stdout.write(JSON.stringify({ complete: reads.every((bytes) => bytes === size) }));
 }
 main();
 `;
@@ -76,7 +78,7 @@ async function runSlowReader(mode: "guarded" | "unguarded") {
   let stderr = "";
   child.stdout.on("data", (chunk) => (stdout += String(chunk)));
   child.stderr.on("data", (chunk) => (stderr += String(chunk)));
-  const [exitCode] = await once(child, "exit");
+  const [exitCode] = await once(child, "close");
   return { exitCode, stdout, stderr };
 }
 
@@ -130,7 +132,7 @@ describe("isUndiciPausedParserFinishAssertion", () => {
     expect(isUndiciPausedParserFinishAssertion(undefined)).toBe(false);
   });
 
-  it("contains the runtime's assertion so slow fetch readers still get the whole body", async () => {
+  it("matches any unguarded parser crash and delivers every guarded slow fetch body", async () => {
     const [unguarded, guarded] = await Promise.all([
       runSlowReader("unguarded"),
       runSlowReader("guarded"),
@@ -138,15 +140,13 @@ describe("isUndiciPausedParserFinishAssertion", () => {
 
     expect(guarded.stderr).toBe("");
     expect(guarded.exitCode).toBe(0);
-    const result: unknown = JSON.parse(guarded.stdout);
-    expect(result).toMatchObject({ complete: true });
+    expect(JSON.parse(guarded.stdout)).toMatchObject({ complete: true });
 
     const runtimeAsserts = unguarded.exitCode !== 0;
     if (runtimeAsserts) {
       expect(unguarded.stderr).toContain("assert(!this.paused)");
       expect(unguarded.stderr).toContain("at Parser.finish (");
-      expect(result).toMatchObject({ contained: expect.any(Number) });
-      expect((result as { contained: number }).contained).toBeGreaterThan(0);
+      expect(unguarded.stdout).toBe("matched");
     } else {
       expect(JSON.parse(unguarded.stdout)).toMatchObject({ complete: true });
     }
