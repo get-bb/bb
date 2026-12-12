@@ -1634,6 +1634,7 @@ describe("injected skill staging", () => {
             namePrefix: "",
             rootKind: "shared-user",
             identitySeed: "shared",
+            pluginId: null,
           },
         ],
       });

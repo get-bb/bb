@@ -122,13 +122,16 @@ async function pluginSkillRoots(
     if (manifest === null || !pluginEnabled(pluginRootPath, manifest, config)) {
       continue;
     }
+    const plugin = path.basename(pluginRootPath);
     roots.push(
-      skillsRoot({
-        origin,
-        path: path.join(pluginRootPath, "skills"),
-        recursive: false,
-      }),
-      ...(await declaredSkillRoots(pluginRootPath, manifest, origin)),
+      ...[
+        skillsRoot({
+          origin,
+          path: path.join(pluginRootPath, "skills"),
+          recursive: false,
+        }),
+        ...(await declaredSkillRoots(pluginRootPath, manifest, origin)),
+      ].map((root) => ({ ...root, plugin })),
     );
   }
   return roots;

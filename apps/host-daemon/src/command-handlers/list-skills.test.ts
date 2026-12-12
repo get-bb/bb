@@ -613,6 +613,7 @@ describe("discoverSkills marks the linked flag per root shape", () => {
     origin: "user",
     identitySeed: "provider-user",
     rootKind: "provider-user",
+    pluginId: null,
   } as const;
 
   async function writeSkillTarget(name: string): Promise<string> {

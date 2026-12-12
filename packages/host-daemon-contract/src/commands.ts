@@ -846,6 +846,7 @@ const discoveredSkillSchema = z.object({
   realPath: z.string(),
   contentSha256: z.string().regex(/^[a-f0-9]{64}$/u),
   rootKind: skillRootKindSchema,
+  pluginId: z.string().min(1).nullable(),
   linked: z.boolean(),
 });
 export type DiscoveredSkill = z.infer<typeof discoveredSkillSchema>;

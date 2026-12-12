@@ -189,7 +189,10 @@ Still experimental on the declaration (see api_to_audit.md):
   `resolveNativeRoots({ providerId, cwd })` with the roots only that host
   and folder know: a moved config directory, installed vendor plugins,
   config-file entries. A host-absolute directory is always the resolver's
-  answer. An answer lists each path once per side, and the
+  answer. A vendor plugin's root carries `namePrefix: "<plugin>:"`, or, when
+  the agent keeps the plugin's skill names bare, `plugin: "<plugin>"` (skill
+  roots only, SDK 0.6.282+); either way bb lists its skills as that plugin's
+  and does not edit or delete them. An answer lists each path once per side, and the
   `@get-bb/plugin-sdk/host` vendor-plugin readers keep the first root per path
   in answer order. bb scans each absolute path once per provider across the
   declared and resolved roots: the first root in declaration order wins —

@@ -108,6 +108,7 @@ describe("assembleSkillList", () => {
       filePath,
       realPath: filePath,
       contentSha256: createHash("sha256").update(filePath).digest("hex"),
+      pluginId: rootKind === "plugin" ? (name.split(":", 1)[0] ?? name) : null,
       linked: false,
     };
   }

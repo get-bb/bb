@@ -28,6 +28,10 @@ export const PROVIDER_NATIVE_ROOTS_MAX = 32;
 const PROVIDER_NATIVE_ROOT_NAME_PREFIX_PATTERN =
   /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}:$/u;
 
+const nativeRootPluginSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/u);
+
 const nativeRootNamePrefixSchema = z
   .string()
   .refine(
@@ -166,8 +170,12 @@ export const providerNativeRootsSchema = z
 export type ProviderNativeRoots = z.infer<typeof providerNativeRootsSchema>;
 
 export const EMPTY_PROVIDER_NATIVE_ROOTS: ProviderNativeRoots = Object.freeze({
-  user: Object.freeze([]) as readonly ProviderNativeRoot[] as ProviderNativeRoot[],
-  project: Object.freeze([]) as readonly ProviderNativeRoot[] as ProviderNativeRoot[],
+  user: Object.freeze(
+    [],
+  ) as readonly ProviderNativeRoot[] as ProviderNativeRoot[],
+  project: Object.freeze(
+    [],
+  ) as readonly ProviderNativeRoot[] as ProviderNativeRoot[],
 });
 
 /** Fill an input-form entry's defaults. */
@@ -249,6 +257,12 @@ const resolvedNativeRootFieldsSchema = z
     /** Only with origin `project`, for a path inside the workspace. */
     ancestors: z.boolean(),
     namePrefix: nativeRootNamePrefixSchema,
+    /**
+     * Skill roots only: the vendor plugin that owns a root whose names carry
+     * no prefix. Its skills are listed as that plugin's and are read-only,
+     * like a prefixed root's. Absent for a root no plugin owns.
+     */
+    plugin: nativeRootPluginSchema.optional(),
     shape: providerResolvedNativeRootShapeSchema,
     /**
      * `skill-file` only: the skill name when the file's frontmatter names
@@ -278,6 +292,21 @@ export const providerResolvedNativeRootSchema =
       context.addIssue({
         code: "custom",
         message: "Only project roots may walk ancestors",
+      });
+    }
+    if (
+      root.plugin !== undefined &&
+      (root.shape === "commands" || root.shape === "command-file")
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Only a skill root names its plugin",
+      });
+    }
+    if (root.plugin !== undefined && root.namePrefix !== "") {
+      context.addIssue({
+        code: "custom",
+        message: "A prefixed root's prefix already names its plugin",
       });
     }
     if (root.fallbackName !== undefined && root.shape !== "skill-file") {
@@ -320,6 +349,7 @@ export function normalizeProviderResolvedNativeRoot(
     recursive: root.recursive ?? false,
     ancestors: root.ancestors ?? false,
     namePrefix: root.namePrefix ?? "",
+    ...(root.plugin === undefined ? {} : { plugin: root.plugin }),
     shape: root.shape ?? (side === "skills" ? "skills" : "commands"),
     ...(root.fallbackName === undefined
       ? {}
@@ -369,8 +399,12 @@ export type ProviderResolvedNativeRoots = z.infer<
 
 export const EMPTY_PROVIDER_RESOLVED_NATIVE_ROOTS: ProviderResolvedNativeRoots =
   Object.freeze({
-    skills: Object.freeze([]) as readonly ProviderResolvedNativeRoot[] as ProviderResolvedNativeRoot[],
-    commands: Object.freeze([]) as readonly ProviderResolvedNativeRoot[] as ProviderResolvedNativeRoot[],
+    skills: Object.freeze(
+      [],
+    ) as readonly ProviderResolvedNativeRoot[] as ProviderResolvedNativeRoot[],
+    commands: Object.freeze(
+      [],
+    ) as readonly ProviderResolvedNativeRoot[] as ProviderResolvedNativeRoot[],
   });
 
 /**

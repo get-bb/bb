@@ -191,6 +191,7 @@ describe("public project command typeahead route", () => {
               realPath:
                 "/tmp/shared-skills/.agents/skills/portable-review/SKILL.md",
               contentSha256: "a".repeat(64),
+              pluginId: null,
               linked: false,
             },
           ],

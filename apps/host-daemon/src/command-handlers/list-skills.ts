@@ -45,21 +45,25 @@ function createBbSkillScanRoot(rootPath: string): SkillScanRoot {
     origin: "project",
     identitySeed: "bb-project",
     rootKind: "bb-project",
+    pluginId: null,
   };
 }
 
 function classifySkillRoot(
   root: CommandScanRoot,
   resolution: SkillRootResolution,
-): Pick<SkillScanRoot, "identitySeed" | "rootKind"> | null {
+): Pick<SkillScanRoot, "identitySeed" | "rootKind" | "pluginId"> | null {
   if (root.source !== "skill") {
     return null;
   }
-  if (root.namePrefix !== "") {
+  const pluginId =
+    root.namePrefix === "" ? root.plugin : root.namePrefix.slice(0, -1);
+  if (pluginId !== undefined) {
     const rootPath = "rootPath" in root ? root.rootPath : root.filePath;
     return {
-      identitySeed: `plugin:${resolution.providerId}:${root.namePrefix}:${rootPath}`,
+      identitySeed: `plugin:${resolution.providerId}:${pluginId}::${rootPath}`,
       rootKind: "plugin",
+      pluginId,
     };
   }
   if (root.skillIdentitySeed === undefined) {
@@ -68,6 +72,7 @@ function classifySkillRoot(
   const shared = resolution.providerId === SHARED_SKILLS_PROVIDER_ID;
   return {
     identitySeed: root.skillIdentitySeed,
+    pluginId: null,
     rootKind: shared
       ? root.origin === "project"
         ? "shared-project"

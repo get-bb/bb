@@ -21,6 +21,7 @@ export { SKILL_FILE_NAME } from "@bb/skill-index";
 interface CommandScanRootBase {
   boundaryPath?: string;
   namePrefix: string;
+  plugin?: string;
   skipIfManifest?: string;
   source: HostCommandSource;
   origin: HostCommandOrigin;
@@ -102,6 +103,7 @@ export async function discoverProviderCommands(args: {
 export type SkillScanRoot = CommandScanRoot & {
   identitySeed: string;
   rootKind: SkillRootKind;
+  pluginId: string | null;
 };
 
 export async function discoverSkills(args: {
@@ -125,6 +127,7 @@ export async function discoverSkills(args: {
         realPath: match.realPath,
         contentSha256: match.contentSha256,
         rootKind: root.rootKind,
+        pluginId: root.pluginId,
         linked: match.linked,
       });
     }

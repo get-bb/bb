@@ -1542,6 +1542,7 @@ describe("thread runtime config", () => {
               rootKind: "shared-project",
               realPath: skillFilePath,
               contentSha256: "a".repeat(64),
+              pluginId: null,
               linked: false,
             },
           ],

@@ -316,15 +316,17 @@ async function resolvedScanRoots(args: {
 }): Promise<CommandScanRoot[]> {
   const roots: CommandScanRoot[] = [];
   for (const root of args.roots) {
+    const owned = root.plugin === undefined ? {} : { plugin: root.plugin };
     const single = resolvedSingleScanRoot(root, args.providerId);
     if (single !== null) {
       roots.push(
         root.origin === "project" && args.workspace !== null
           ? {
               ...single,
+              ...owned,
               boundaryPath: (await args.workspace.ancestors()).projectRootPath,
             }
-          : single,
+          : { ...single, ...owned },
       );
       continue;
     }
@@ -335,20 +337,22 @@ async function resolvedScanRoots(args: {
       isPathWithinDirectory(workspace.cwd, root.path)
     ) {
       roots.push(
-        ...(await ancestorScanRoots({
-          namePrefix: root.namePrefix,
-          providerId: args.providerId,
-          recursive: root.recursive,
-          skipIfManifest: root.skipIfManifest,
-          relativePath: toPosixRelativePath(workspace.cwd, root.path),
-          side: args.side,
-          workspace,
-        })),
+        ...(
+          await ancestorScanRoots({
+            namePrefix: root.namePrefix,
+            providerId: args.providerId,
+            recursive: root.recursive,
+            skipIfManifest: root.skipIfManifest,
+            relativePath: toPosixRelativePath(workspace.cwd, root.path),
+            side: args.side,
+            workspace,
+          })
+        ).map((ancestor) => ({ ...ancestor, ...owned })),
       );
       continue;
     }
-    roots.push(
-      directoryScanRoot({
+    roots.push({
+      ...directoryScanRoot({
         boundaryPath:
           workspace === null || root.origin !== "project"
             ? null
@@ -362,7 +366,8 @@ async function resolvedScanRoots(args: {
         rootPath: root.path,
         side: args.side,
       }),
-    );
+      ...owned,
+    });
   }
   return roots;
 }

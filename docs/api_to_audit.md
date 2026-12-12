@@ -1903,7 +1903,10 @@ resolvers.
 The one-method host RPC contract (`resolveNativeRoots`). Input is
 `{ providerId, cwd: string | null }`. Output is `{ skills, commands }`, each a
 list of host-absolute roots with `origin`, `recursive`, `ancestors`,
-`namePrefix`, and a `shape` that tells the daemon how to read the root.
+`namePrefix`, an optional `plugin` (skill roots only, SDK 0.6.282+), and a `shape` that tells the daemon how to
+read the root. A root with a `namePrefix`, or with `plugin` naming the vendor
+plugin that owns it when its names carry no prefix, lists its skills as that
+plugin's, read-only.
 The two Zod schemas are exported too
 (`experimental_nativeRootsResolveInputSchema`,
 `experimental_nativeRootsResolveOutputSchema`); the first-party providers'

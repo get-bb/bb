@@ -147,10 +147,7 @@ export function assembleSkillList(
         description: skill.description,
         provider: mapped.provider,
         scope: mapped.scope,
-        pluginId:
-          skill.rootKind === "plugin"
-            ? (skill.name.split(":", 1)[0] ?? skill.name)
-            : null,
+        pluginId: skill.pluginId,
         filePath: skill.filePath,
         manageable: mapped.manageable && !skill.linked,
         registrySkillId: null,
