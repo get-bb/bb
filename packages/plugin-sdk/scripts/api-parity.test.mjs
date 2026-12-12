@@ -21,7 +21,22 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(preview.some((row) => row.name === "ctx.storage.directory")).toBe(
     true,
   );
-  expect(preview.some((row) => row.name.startsWith("ctx.legacy."))).toBe(false);
+  const declared = new Set(preview.map((row) => row.name));
+  expect(preview.some((row) => /^(ctx|appCtx)\.legacy\./u.test(row.name))).toBe(
+    false,
+  );
+  if (declared.has("./next#Thread")) {
+    expect(declared.has("ctx.threads.byId().events.follow")).toBe(true);
+    for (const row of rows) {
+      if (
+        row.name.startsWith("bb.sdk.threads.") &&
+        row.target?.startsWith("ctx.threads.")
+      )
+        expect(row.targetDeclared, row.key + " -> " + row.target).toBe(true);
+    }
+  }
+  if (declared.has("./next#AppThread"))
+    expect(declared.has("appCtx.threads.byId().observe")).toBe(true);
 }, 30000);
 
 it("detects new nested methods, exported handles and subpaths, and attributes typed references rather than matching names", () => {
@@ -66,10 +81,11 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
     write(
       "packages/sdk/next.d.ts",
       `
-    export function definePlugin(options:{inject?:Record<string,"@bb/jobs"|"@bb/legacy">}):void;
+    export function definePlugin(options:{inject?:Record<string,"@bb/jobs"|"@bb/legacy"|"@bb/threads">}):void;
     import type {Jobs} from "@get-bb/plugin-sdk";
-    export type Context<I> = { signal:AbortSignal } & {[K in keyof I]: I[K] extends "@bb/jobs" ? Jobs : {hidden():void}};
-    export type AppContext<R,I> = {};
+    export type Context<I> = { signal:AbortSignal } & {[K in keyof I]: I[K] extends "@bb/jobs" ? Jobs : I[K] extends "@bb/threads" ? {byId(id:string):{events:{follow():void}};get():{ignore():void}} : {hidden():void}};
+    export function defineAppPlugin(options:{inject?:Record<string,"@bb/threads"|"@bb/legacy">}):void;
+    export type AppContext<R,I> = {[K in keyof I]: I[K] extends "@bb/threads" ? {byId(id:string):{observe():void}} : {hidden():void}};
     export type HostContext<I> = {};
     export type HostCall = {};
     export const slots: "@bb/slots", paths: "@bb/paths";
@@ -90,12 +106,28 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
     );
     write(
       "plugins/preview/index.ts",
-      `import type {Context} from "@get-bb/plugin-sdk/next";
-      export function run(ctx:Context<{alias:"@bb/jobs"}>){ctx.alias.start();const jobs=ctx.alias;jobs.start()}`,
+      `import type {Context,AppContext} from "@get-bb/plugin-sdk/next";
+      export function run(ctx:Context<{alias:"@bb/jobs",work:"@bb/threads"}>){
+        ctx.alias.start();const jobs=ctx.alias;jobs.start();ctx.work.byId("t").events.follow()
+      }
+      export function read(ctx:AppContext<{}, {work:"@bb/threads"}>){ctx.work.byId("t").observe()}`,
     );
     write("plugins/unrelated/index.ts", "const queue={list(){}};queue.list();");
     const surface = inspectSdk(sdk, { adoption: true });
     const { issues } = compare(surface, []);
+    const next = surface.filter((r) => r.preview).map((r) => r.name);
+    expect(next).toContain("ctx.threads.byId().events.follow");
+    expect(next).toContain("appCtx.threads.byId().observe");
+    expect(next).not.toContain("ctx.threads.byId().observe");
+    expect(next).not.toContain("appCtx.threads.byId().events.follow");
+    expect(next).not.toContain("ctx.threads.get().ignore");
+    for (const path of [
+      "ctx.threads.byId().events.follow",
+      "appCtx.threads.byId().observe",
+    ])
+      expect(surface.find((row) => row.name === path)?.consumers, path).toEqual(
+        ["preview"],
+      );
     expect(issues).toContain(
       "Unclassified: method bb.sdk.threads.queue.experimental_newMethod",
     );

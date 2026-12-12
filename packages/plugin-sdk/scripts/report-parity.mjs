@@ -45,7 +45,7 @@ const summary = {
         }),
   },
 };
-if (!selected.length && values.prefix)
+if (!selected.length && values.prefix && !(values.json && preview.some(match)))
   issues.push("No matching API: " + values.prefix);
 if (values.json) {
   console.log(

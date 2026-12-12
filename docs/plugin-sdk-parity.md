@@ -88,21 +88,34 @@ A new nested method, handle method, or public export has no implicit default.
    stale keys, missing targets for credited mappings, invalid evidence paths
    and unclassified APIs fail the test.
 
-## Thread service plan
+## Thread handles
 
-Read the entire namespace with `--prefix bb.sdk.threads` before adding a group.
-The initial review covered 77 methods (62 unprefixed, 15 experimental):
+Use `--prefix bb.sdk.threads` to review all 77 methods (15 experimental).
+The server and app probes derive their own injection tokens. For these
+services the scanner also visits the actual return type of `byId`. It doesn't
+infer a usable path from an exported interface alone. The parentheses in
+`ctx.threads.byId().send` stand for a call with the thread ID.
 
-- Four retry and queue operations are proposed in [#9516](https://github.com/get-bb/bb/pull/9516):
-  `retry`, `queue.list`, `queuedMessages.send`, and `queuedMessages.delete`
-  (proposed as `queue.cancel`). Do not treat the proposal as shipped.
-- Start the rest with lifecycle and messaging. Compare thread-scoped operations
-  against real consumers before deciding on a handle versus ID-based methods.
-- Review queue editing and interactions together. Check the two list contracts
-  before consolidating them. Treat edit holds separately.
-- Design event waiting and timeline reads around cancellation and ordering.
-  Then handle metadata, organization, context and storage.
-- Decide ownership of relationship, environment, background task, presentation
-  and import/export operations rather than copying experimental names.
+| Review                                          | Source paths                     | Proposed destination                                                                                        |
+| ----------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [#9516](https://github.com/get-bb/bb/pull/9516) | 4 retry and queue operations     | `ctx.threads.retry` and workspace `ctx.threads.queue`                                                       |
+| [#9527](https://github.com/get-bb/bb/pull/9527) | 68 additional thread operations  | Collections and `ctx.threads.byId(id)`                                                                      |
+| Workspace/navigation design                     | 5 presentation operations        | `open`, `paneAction`, `sidebarPage`, `tabs.get`, `tabs.update` stay on the existing API pending that design |
+| [#9534](https://github.com/get-bb/bb/pull/9534) | App hook, separate from those 77 | `appCtx.threads.byId(id).observe()` with `useObserve` in React                                              |
 
-The decision file and report, not these initial counts, track current status.
+`archiveAll` and `archive` share a target: both archive one thread with
+cascade semantics. The two queue list contracts do **not** share a target.
+Use the workspace list for filters across threads, or the bound queue for
+one thread. Ordered `events.follow` is new; it does not replace a snapshot.
+
+Each source has one canonical destination. For alternate spellings, inspect
+`preview` in JSON. For example, Provider Retry can use the handle's
+`ctx.threads.byId().retry` rather than the collection's `ctx.threads.retry`.
+Use `--prefix ctx.threads` or `--prefix appCtx.threads` with `--json` to see
+those references on the implementation branch with this report applied.
+
+An in-review implementation label describes the proposed code, not what
+has landed. After merge, verify the linked changes against the server
+`plugin-sdk.test.ts` and SDK `next-threads.test.ts`, or app
+`thread-state.test.tsx` and SDK `next-react.test.tsx`. Link the SDK test
+paths and update availability only after that check.
