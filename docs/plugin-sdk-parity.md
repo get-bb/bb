@@ -96,7 +96,7 @@ services the scanner also visits the actual return type of `byId`. It doesn't
 infer a usable path from an exported interface alone. The parentheses in
 `ctx.threads.byId().send` stand for a call with the thread ID.
 
-| Review                                          | Source paths                     | Proposed destination                                                                                        |
+| Review                                          | Source paths                     | Destination                                                                                                 |
 | ----------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | [#9516](https://github.com/get-bb/bb/pull/9516) | 4 retry and queue operations     | `ctx.threads.retry` and workspace `ctx.threads.queue`                                                       |
 | [#9527](https://github.com/get-bb/bb/pull/9527) | 68 additional thread operations  | Collections and `ctx.threads.byId(id)`                                                                      |
@@ -112,10 +112,11 @@ Each source has one canonical destination. For alternate spellings, inspect
 `preview` in JSON. For example, Provider Retry can use the handle's
 `ctx.threads.byId().retry` rather than the collection's `ctx.threads.retry`.
 Use `--prefix ctx.threads` or `--prefix appCtx.threads` with `--json` to see
-those references on the implementation branch with this report applied.
+those references.
 
-An in-review implementation label describes the proposed code, not what
-has landed. After merge, verify the linked changes against the server
-`plugin-sdk.test.ts` and SDK `next-threads.test.ts`, or app
-`thread-state.test.tsx` and SDK `next-react.test.tsx`. Link the SDK test
-paths and update availability only after that check.
+The 72 thread methods and the separate app snapshot mappings are now
+available without legacy. The SDK tests linked by the inventory cover
+contract families, not every individual option. The server's
+`apps/server/test/services/plugins/plugin-sdk.test.ts` compares requests
+and caller identity. The app's `apps/app/src/lib/thread-state.test.tsx`
+checks cache handoff, watch sharing and cancellation.
