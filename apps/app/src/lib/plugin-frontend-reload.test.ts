@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { usePluginId } from "@/components/plugin/plugin-context";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type {
   PluginComposerThreadRowStatus,
@@ -314,6 +316,167 @@ function reconcileHarness(
   };
   return { state, deps, reconcile };
 }
+
+describe("Context child slots", () => {
+  it("rebinds late owners and hot contributions with their own identity, effects and cleanup", async () => {
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const trace: string[] = [];
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    const owner = candidate("owner", "1");
+    const child = candidate("child", "1");
+    const legacy = candidate("legacy", "1");
+    deps.importModule.mockImplementation(async (url) => {
+      if (url.includes("/legacy/")) return pluginModule("old");
+      if (url.includes("/owner/"))
+        return {
+          default: defineAppPlugin({
+            apply(ctx) {
+              const Actions = ctx.slots.declare<{ message: string }>("actions");
+              ctx.legacy.slots.homepageSection({
+                id: "root",
+                title: "Root",
+                component: () =>
+                  createElement(
+                    Actions,
+                    { input: { message: "hello" } },
+                    "empty",
+                  ),
+              });
+            },
+          }),
+        };
+      const version = url.split("?h=")[1];
+      return {
+        default: defineAppPlugin({
+          apply(ctx) {
+            ctx.effect("first", ({ pluginId, signal }) => {
+              trace.push(pluginId + version);
+              return () => {
+                trace.push("first:" + signal.aborted);
+              };
+            });
+            ctx.effect("second", () => {
+              if (version === "3") throw new Error("no mount");
+              return () => {
+                trace.push("second");
+              };
+            });
+            ctx.slots.register("owner:actions", {
+              id: "child",
+              component: function Action({ message }: { message: string }) {
+                return createElement(
+                  "span",
+                  null,
+                  message + ":" + usePluginId() + version,
+                );
+              },
+            });
+          },
+        }),
+      };
+    });
+    const update = async (...next: PluginFrontendCandidate[]) => {
+      await act(async () => {
+        await reconcile(next);
+      });
+    };
+    await update(child, legacy);
+    expect(root.textContent).toBe("");
+    await update(child, owner, legacy);
+    expect(root.textContent).toBe("hello:child1");
+    expect(
+      root
+        .querySelector("span")
+        ?.closest("[data-bb-plugin]")
+        ?.getAttribute("data-bb-plugin"),
+    ).toBe("child");
+    await update(child, legacy);
+    expect(root.textContent).toBe("");
+    await update(child, candidate("owner", "2"), legacy);
+    expect(root.textContent).toBe("hello:child1");
+    expect(trace).toEqual(["child1"]);
+    await update(candidate("child", "2"), candidate("owner", "2"), legacy);
+    expect(root.textContent).toBe("hello:child2");
+    expect(trace).toEqual(["child1", "second", "first:true", "child2"]);
+    await update(candidate("child", "3"), candidate("owner", "2"), legacy);
+    expect(root.textContent).toBe("empty");
+    expect(trace.slice(-4)).toEqual([
+      "second",
+      "first:true",
+      "child3",
+      "first:true",
+    ]);
+    expect(
+      getPluginSlotSnapshot().homepageSections.map((slot) => slot.pluginId),
+    ).toEqual(["legacy", "owner"]);
+    await update();
+    expect(getPluginSlotSnapshot().appSlots).toHaveLength(0);
+  });
+
+  it("orders ties by plugin then registration, excludes before single selection and blocks cycles", async () => {
+    const { deps, reconcile } = reconcileHarness([], { realSlots: true });
+    const root = renderIntoBody(createElement(MountedHomepageSections));
+    deps.importModule.mockImplementation(async (url) => {
+      const id = url.split("/plugins/")[1].split("/")[0];
+      return {
+        default: defineAppPlugin({
+          apply(ctx) {
+            if (id === "owner") {
+              const List = ctx.slots.declare("list");
+              const Single = ctx.slots.declare("single", { mode: "single" });
+              ctx.legacy.slots.homepageSection({
+                id: "root",
+                title: "Root",
+                component: () =>
+                  createElement(
+                    "div",
+                    null,
+                    createElement(List, { input: {} }),
+                    "/",
+                    createElement(Single, { input: {}, exclude: ["a"] }),
+                  ),
+              });
+              ctx.slots.register("owner:list", {
+                id: "self",
+                component: () => createElement(List, { input: {} }),
+              });
+              return;
+            }
+            for (const suffix of ["z", "a"]) {
+              ctx.slots.register("owner:list", {
+                id: suffix,
+                component: () => id + ":" + suffix + " ",
+              });
+            }
+            ctx.slots.register("owner:list", {
+              id: "early",
+              order: -1,
+              component: () => id + ":early ",
+            });
+            ctx.slots.register("owner:single", {
+              id: "pick",
+              component: () => id,
+            });
+          },
+        }),
+      };
+    });
+    const a = candidate("a", "v1"),
+      b = candidate("b", "v1"),
+      owner = candidate("owner", "v1");
+    await act(async () => {
+      await reconcile([owner, b, a]);
+    });
+    expect(root.textContent).toBe("a:early b:early a:z a:a b:z b:a /b");
+    await act(async () => {
+      await reconcile([owner, a]);
+    });
+    expect(root.textContent).toBe("a:early a:z a:a /");
+    await act(async () => {
+      await reconcile([]);
+    });
+  });
+});
 
 async function loadHelloThenFetchInventory(
   fetchInventory: () => Promise<Response>,
