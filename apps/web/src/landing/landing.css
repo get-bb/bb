@@ -43,7 +43,8 @@
   --gap-md: 12px;
   --text-meta: 13px;
   --z-site-header: 30;
-  --site-header-height: 82px;
+  --site-width: 1180px;
+  --site-header-height: 80px;
   --site-header-offset: 0px;
   /* Display type sits a step darker than the body ink (and a step lighter in
      dark) so headings lead without a weight change; --ink-strong is the same
@@ -186,6 +187,7 @@ body {
 }
 
 .wrap {
+  --rule: color-mix(in oklab, var(--ink) 12%, var(--bg));
   max-width: 980px;
   margin: 0 auto;
   padding: 0 var(--wrap-gutter);
@@ -194,12 +196,11 @@ body {
 /* ── Nav ────────────────────────────────────────────────────────── */
 
 .nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 30px;
   align-items: center;
-  justify-content: space-between;
-  padding: 22px 0;
-  position: relative;
-  z-index: 10;
+  padding-block: 22px;
   animation: hdr-down 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -208,7 +209,10 @@ body {
   top: 0;
   z-index: var(--z-site-header);
   margin-inline: calc(50% - 50vw);
-  padding-inline: calc(50vw - 50%);
+  /* Match the homepage width even inside narrower article and marketplace wraps. */
+  padding-inline: calc(
+    var(--wrap-gutter) + max(0px, (100vw - var(--site-width)) / 2)
+  );
   background-color: var(--bg);
 }
 
@@ -251,23 +255,8 @@ body:has(.nav-sticky)::before {
   position: absolute;
   inset: auto calc(50% - 50vw) 0;
   height: 1px;
-  background: var(--border-soft);
-  opacity: 0;
+  background: var(--rule);
   pointer-events: none;
-}
-
-@supports (animation-timeline: scroll()) {
-  .nav-sticky::after {
-    animation: nav-hairline linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0 48px;
-  }
-}
-
-@keyframes nav-hairline {
-  to {
-    opacity: 1;
-  }
 }
 
 html:has(.nav-sticky) {
@@ -304,10 +293,10 @@ html:has(.nav-sticky) {
   background-image: url("../assets/bb-icon-dark.png");
 }
 
-.nav-centered {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  column-gap: var(--gap-md);
+.bb-mark.logo-mark,
+.home .bb-mark {
+  background: var(--heading);
+  mask: url("/brand/bb-logo-flat-black.svg") center / contain no-repeat;
 }
 
 .logo {
@@ -321,16 +310,24 @@ html:has(.nav-sticky) {
 
 .nav-actions {
   display: flex;
-  gap: var(--gap-sm);
+  gap: 18px;
   align-items: center;
-  justify-self: end;
 }
 
 .nav-links {
   display: flex;
-  gap: 26px;
+  gap: 30px;
   align-items: center;
-  font-size: 14.5px;
+  font-size: 14px;
+  font-weight: 460;
+}
+
+.nav-mobile {
+  display: none;
+}
+
+.nav-sign-in {
+  margin-left: auto;
 }
 
 .nav-links a:not(.btn) {
@@ -341,8 +338,7 @@ html:has(.nav-sticky) {
   color: var(--ink);
 }
 
-.nav-links .nav-current,
-.nav-links a.nav-current {
+.nav-links a[aria-current="page"] {
   color: var(--ink);
 }
 
@@ -495,14 +491,12 @@ html:has(.nav-sticky) {
   height: 17px;
 }
 
-@media (min-width: 481px) {
-  .nav-github-stars {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    width: auto;
-    padding: 0 var(--gap-sm);
-  }
+.nav-github-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  padding: 0 var(--gap-sm);
 }
 
 .nav-star-count {
@@ -603,16 +597,26 @@ html:has(.nav-sticky) {
   line-height: 1.5;
 }
 
-.nav-download,
+:is(.home, .nav) .btn {
+  border-radius: 9px;
+}
+
+:is(.home, .nav) .btn-primary {
+  background: var(--heading);
+}
+
+:is(.home, .nav) .btn-primary:hover {
+  background: var(--ink);
+}
+
+.nav-download {
+  padding: 6px 16px;
+}
+
 .dl-row-action .btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-}
-
-.nav-download .btn-ic {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
 }
 
 .btn-ic {
@@ -3543,38 +3547,6 @@ html:has(.nav-sticky) {
   }
 }
 
-@media (max-width: 980px) {
-  .nav-centered {
-    grid-template-columns: auto 1fr auto;
-  }
-
-  .nav-centered .nav-links {
-    justify-self: center;
-  }
-}
-
-@media (min-width: 768px) {
-  .nav-centered {
-    grid-template-columns: 1fr auto auto;
-    column-gap: var(--gap-sm);
-  }
-
-  .nav-centered .nav-links {
-    justify-self: end;
-  }
-}
-
-@media (max-width: 860px) {
-  .nav-links {
-    gap: 16px;
-  }
-
-  .nav-links a,
-  .nav-menu summary {
-    white-space: nowrap;
-  }
-}
-
 @media (max-width: 720px) {
   /* Eight logos wrap into a dense two-row strip on narrow phones; keep the
      first three and collapse the rest into "+N more". Desktop still shows all. */
@@ -3792,12 +3764,6 @@ html:has(.nav-sticky) {
     width: var(--mock-desktop-width);
     zoom: var(--mock-scale, 0.62);
   }
-
-  /* The full download CTA is repeated immediately below in the hero. Hide the
-     nav copy on mobile so the three utility links retain comfortable spacing. */
-  .nav-actions .btn {
-    display: none;
-  }
 }
 
 @media (max-width: 600px) {
@@ -3815,66 +3781,32 @@ html:has(.nav-sticky) {
   }
 }
 
-@media (max-width: 500px) {
-  .nav-links .nav-wide {
-    display: none;
+@media (max-width: 960px) {
+  .nav-actions {
+    gap: 8px;
   }
 }
 
-@media (max-width: 480px) {
-  .nav-star-count {
-    display: none;
-  }
-}
-
-@media (min-width: 360px) and (max-width: 480px) {
-  .nav-centered .nav-star-count {
-    display: inline;
-  }
-
-  .nav.nav-centered {
-    display: flex;
-    justify-content: space-between;
-    column-gap: 0;
-  }
-
-  .nav-centered .nav-links,
-  .nav-centered .nav-actions {
-    display: contents;
-  }
-
-  .nav-centered .nav-github-stars {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    width: auto;
-    padding: 0 2px;
-  }
-}
-
-/* Give the remaining utility links a little more room on narrow phones. */
-@media (max-width: 430px) {
-  .nav-centered {
-    column-gap: 0;
+@media (width < 860px) {
+  .nav {
+    grid-template-columns: 1fr auto auto;
+    gap: var(--gap-sm);
   }
 
   .nav-links {
-    gap: 12px;
-    font-size: 13px;
+    gap: 16px;
+    white-space: nowrap;
+  }
+}
+
+@media (width < 768px) {
+  .nav {
+    grid-template-columns: auto 1fr auto;
+    gap: var(--gap-md);
   }
 
-  .nav-menu {
-    position: static;
-  }
-
-  .nav-menu-panel {
-    right: 0;
-    left: auto;
-    max-width: 100%;
-  }
-
-  .nav-links .nav-menu-panel a {
-    white-space: normal;
+  .nav-desktop {
+    justify-self: center;
   }
 }
 
@@ -3913,17 +3845,80 @@ html:has(.nav-sticky) {
   }
 }
 
-@media (max-width: 359px) {
-  .nav-links {
-    gap: 10px;
+@media (max-width: 720px) {
+  :root {
+    --site-header-height: 68px;
   }
 
-  .nav-centered {
+  .nav {
     display: flex;
-    justify-content: space-between;
+    gap: 16px;
+    padding-block: 14px;
+  }
+
+  .nav-desktop {
+    display: none;
+  }
+
+  .nav-mobile {
+    display: flex;
+  }
+
+  .nav-mobile .nav-menu {
+    position: static;
+  }
+
+  .nav-mobile summary {
+    min-height: 40px;
+  }
+
+  .nav-mobile .nav-menu-panel {
+    top: 94%;
+    left: auto;
+    right: var(--wrap-gutter);
+    max-width: calc(100% - var(--wrap-gutter) * 2);
+  }
+
+  .nav-mobile hr {
+    border: 0;
+    border-top: 1px solid var(--rule);
+    margin: 5px 10px;
   }
 
   .nav-actions {
+    margin-left: auto;
+    gap: 16px;
+  }
+
+  .nav-download {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .nav-github-stars {
+    gap: 4px;
+    padding: 0 2px;
+  }
+}
+
+@media (max-width: 430px) {
+  .logo-mark {
+    width: 27px;
+  }
+
+  .nav-links .nav-menu-panel a {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 370px) {
+  .home,
+  .nav {
+    --wrap-gutter: 20px;
+  }
+
+  .nav-github-stars {
     display: none;
   }
 }
