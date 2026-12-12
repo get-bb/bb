@@ -700,10 +700,17 @@ function titleSectionOrPathTokens(
   return tokens;
 }
 
+function mayHaveTitleTokens(title: string): boolean {
+  return title.includes("@") || title.includes("thr_");
+}
+
 function threadTitleTokens(
   title: string,
   resources: ThreadTitleMentionResources,
 ): ThreadTitleToken[] {
+  if (!mayHaveTitleTokens(title)) {
+    return [];
+  }
   const candidates = [
     ...referencesInText(title).flatMap((label) => {
       const token = titleReferenceToken(label, resources);
