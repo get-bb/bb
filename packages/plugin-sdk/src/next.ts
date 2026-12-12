@@ -1,3 +1,13 @@
+import { bind, legacy, storage, logger, settings, cli } from "./injection.js";
+export {
+  legacy,
+  logger,
+  storage,
+  settings,
+  cli,
+  slots,
+  paths,
+} from "./injection.js";
 import {
   mountServices,
   streamTag,
@@ -53,7 +63,9 @@ import type {
 export interface Services {}
 
 type ServiceKey = keyof Services & `${string}:${string}`;
-type Imports = Readonly<Record<string, ServiceKey | ServiceDefinition>>;
+type Imports = Readonly<
+  Record<string, ServiceKey | ServiceDefinition | keyof ServerServices>
+>;
 type Cleanup = () => void | Promise<void>;
 
 /** Local services are records of asynchronous methods, never the provider's bound API. */
@@ -118,18 +130,24 @@ function defineSettings<D extends Descriptors>(
   };
 }
 
-export interface Context {
-  readonly signal: AbortSignal;
-  readonly remote: Remote;
-  readonly logger: BbPluginApi["log"];
-  readonly settings: {
+interface ServerServices {
+  readonly [logger]: BbPluginApi["log"];
+  readonly [settings]: {
     define<D extends Descriptors>(
       descriptors: D,
     ): Plain<PluginSettingsHandle<D>>;
   };
-  readonly storage: Plain<BbPluginApi["storage"]>;
+  readonly [storage]: Plain<BbPluginApi["storage"]>;
   /** Entry-only escape hatch for APIs not yet migrated. */
-  readonly legacy: BbPluginApi;
+  readonly [legacy]: BbPluginApi;
+  readonly [cli]: BbPluginApi["cli"];
+}
+
+/** Framework primitives plus exactly the services declared by this entry. */
+export type Context<I extends Imports = {}> = ServerContext & Injected<I>;
+interface ServerContext {
+  readonly signal: AbortSignal;
+  readonly remote: Remote;
   on<E extends EventName>(
     event: E,
     handler: PluginThreadEventHandler<LegacyEvent<E>>,
@@ -170,9 +188,11 @@ interface Definition {
 type Injected<I extends Imports> = {
   readonly [K in keyof I]: I[K] extends ServiceDefinition
     ? ServiceInstance<I[K]>
-    : I[K] extends ServiceKey
-      ? Services[I[K]]
-      : never;
+    : I[K] extends keyof ServerServices
+      ? ServerServices[I[K]]
+      : I[K] extends ServiceKey
+        ? Services[I[K]]
+        : never;
 };
 
 /** Opt a server entry into the context preview. Required services are bound by alias. */
@@ -183,7 +203,7 @@ export function definePlugin<
   inject?: I;
   remotes?: R;
   apply(
-    ctx: Context & Injected<I> & { readonly remote: Remote & Clients<R> },
+    ctx: Context<I> & { readonly remote: Remote & Clients<R> },
   ): void | Promise<void>;
 }): Definition {
   const inject = Object.freeze(
@@ -205,19 +225,10 @@ export function definePlugin<
       }
       const ctx: Context = {
         signal,
-        logger: bb.log,
         remote: Object.freeze({
           ...createRemote(bb, signal),
           ...mountServices(options.remotes, serverTransport(bb, signal)),
         }),
-        storage: {
-          kv: bb.storage.kv,
-          database: () => bb.storage.database(),
-          migrate: (db, statements) => bb.storage.migrate(db, statements),
-          directory: () => bb.storage.experimental_directory(),
-        },
-        settings: { define: (descriptors) => defineSettings(bb, descriptors) },
-        legacy: bb,
         on(event, handler) {
           assertLive();
           bb.events.on(legacyEvent(event), handler);
@@ -254,14 +265,30 @@ export function definePlugin<
           return binding.get(typeof key === "string" ? key : key.key);
         }) as Context["get"],
       };
-      for (const [alias, key] of Object.entries(inject)) {
-        if (alias in ctx) throw new Error("Reserved Context alias: " + alias);
-        const value = binding.get(key);
-        if (value === undefined) throw new Error("Missing service: " + key);
-        Object.defineProperty(ctx, alias, { value, enumerable: true });
-      }
+      const services: ServerServices = {
+        [legacy]: bb,
+        get [logger]() {
+          return bb.log;
+        },
+        get [cli]() {
+          return bb.cli;
+        },
+        get [storage](): ServerServices[typeof storage] {
+          return {
+            kv: bb.storage.kv,
+            database: () => bb.storage.database(),
+            migrate: (db, statements) => bb.storage.migrate(db, statements),
+            directory: () => bb.storage.experimental_directory(),
+          };
+        },
+        [settings]: {
+          define: (descriptors) => defineSettings(bb, descriptors),
+        },
+      };
       return options.apply(
-        ctx as Context & Injected<I> & { readonly remote: Remote & Clients<R> },
+        bind(ctx, inject, services, binding.get) as Context<I> & {
+          readonly remote: Remote & Clients<R>;
+        },
       );
     },
   });

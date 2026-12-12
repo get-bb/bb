@@ -1,4 +1,11 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import {
+  cli,
+  legacy,
+  logger,
+  storage,
+  definePlugin,
+  type Context,
+} from "@get-bb/plugin-sdk/next";
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
 import * as v from "valibot";
 import {
@@ -43,9 +50,10 @@ function normalizeConfiguration(
   };
 }
 
-export default definePlugin({ apply: keepAwakePlugin });
+const inject = { cli, legacy, logger, storage } as const;
+export default definePlugin({ inject, apply: keepAwakePlugin });
 
-async function keepAwakePlugin(ctx: Context): Promise<void> {
+async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
   const bb = ctx.legacy;
   const host = ctx.remote.host(keepAwakeHostContract);
 
@@ -113,7 +121,7 @@ async function keepAwakePlugin(ctx: Context): Promise<void> {
     };
   }
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "keep-awake",
       summary: "Configure idle-sleep prevention",

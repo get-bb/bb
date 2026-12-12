@@ -1,3 +1,4 @@
+import { isServerCapability } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
@@ -72,11 +73,12 @@ export class ContextServices {
     return this.active.get(provider(key))?.services.get(key);
   }
 
+  private available(key: string) {
+    return isServerCapability(key) || this.lookup(key) !== undefined;
+  }
+
   ready(id: string) {
-    return (
-      this.pending.get(id)?.every((key) => this.lookup(key) !== undefined) ??
-      false
-    );
+    return this.pending.get(id)?.every((key) => this.available(key)) ?? false;
   }
 
   describe(id: string) {
@@ -88,7 +90,7 @@ export class ContextServices {
       state: mount ? ("active" as const) : ("waiting" as const),
       provides: mount ? [...mount.services.keys()].sort() : [],
       requires,
-      missing: requires.filter((key) => this.lookup(key) === undefined),
+      missing: requires.filter((key) => !this.available(key)),
     };
   }
 
@@ -99,6 +101,7 @@ export class ContextServices {
   private checkCycle(id: string, required: string[]) {
     const seen = new Set<string>();
     const visit = (key: string) => {
+      if (isServerCapability(key)) return;
       const owner = provider(key);
       if (owner === id)
         throw new Error("Cyclic Context dependency: " + id + " via " + key);
@@ -114,7 +117,7 @@ export class ContextServices {
     const id = plugin.pluginId;
     const required: string[] = Object.values(entry.inject);
     this.checkCycle(id, required);
-    const missing = required.filter((key) => this.lookup(key) === undefined);
+    const missing = required.filter((key) => !this.available(key));
     if (missing.length) {
       const message = "Waiting for Context services: " + missing.join(", ");
       if (this.active.has(id)) throw new Error(message);
@@ -202,7 +205,9 @@ export class ContextServices {
   ) {
     if (!this.active.has(id)) return;
     for (const [child, { required }] of this.active) {
-      const lost = required.find((key) => provider(key) === id);
+      const lost = required.find(
+        (key) => !isServerCapability(key) && provider(key) === id,
+      );
       if (!lost) continue;
       await this.withdraw(child, suspend);
       this.pending.set(child, required);

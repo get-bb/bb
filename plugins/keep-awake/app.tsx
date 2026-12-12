@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { legacy, defineAppPlugin } from "@get-bb/plugin-sdk/next";
 import { createSettingsModel, settingsModel } from "./model.js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -179,6 +179,7 @@ function KeepAwakeSettings({
 }
 
 export default defineAppPlugin({
+  inject: { legacy },
   remotes: { keepAwake },
   apply(ctx) {
     const service = ctx.remote.keepAwake;

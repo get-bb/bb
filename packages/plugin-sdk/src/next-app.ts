@@ -1,3 +1,4 @@
+import { bind, legacy, slots as slotToken, type Bound } from "./injection.js";
 import {
   mountServices,
   type Namespaces,
@@ -20,20 +21,10 @@ export type AppOutlet<Props extends object> = (props: {
   children?: ReactNode;
 }) => ReactNode;
 
-export interface AppContext<R extends Namespaces = {}> extends ClientContext {
-  readonly remote: Clients<R>;
-  readonly legacy: PluginAppBuilder;
-  /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
-  effect(
-    id: string,
-    mount: (
-      scope: Pick<
-        PluginContentScriptContext,
-        "pluginId" | "generation" | "signal"
-      >,
-    ) => PluginContentScriptDisposer | Promise<PluginContentScriptDisposer>,
-  ): void;
-  readonly slots: {
+export type AppSlots = AppServices[typeof slotToken];
+interface AppServices {
+  readonly [legacy]: PluginAppBuilder;
+  readonly [slotToken]: {
     /** The host namespaces this local id under the owning plugin. */
     declare<Props extends object>(
       id: string,
@@ -50,18 +41,42 @@ export interface AppContext<R extends Namespaces = {}> extends ClientContext {
     ): void;
   };
 }
+type Imports = Readonly<Record<string, keyof AppServices>>;
+export type AppContext<
+  R extends Namespaces = {},
+  I extends Imports = {},
+> = BaseAppContext<R> & Bound<I, AppServices>;
+interface BaseAppContext<R extends Namespaces> extends ClientContext {
+  readonly remote: Clients<R>;
+  /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
+  effect(
+    id: string,
+    mount: (
+      scope: Pick<
+        PluginContentScriptContext,
+        "pluginId" | "generation" | "signal"
+      >,
+    ) => PluginContentScriptDisposer | Promise<PluginContentScriptDisposer>,
+  ): void;
+}
 
 /** Opt one bb.app entry into Context without changing its bundle ABI. */
-export function defineAppPlugin<const R extends Namespaces = {}>(options: {
+export function defineAppPlugin<
+  const R extends Namespaces = {},
+  const I extends Imports = {},
+>(options: {
+  inject?: I;
   remotes?: R;
-  apply(ctx: AppContext<R>): void;
-}): PluginAppDefinition {
+  apply(ctx: AppContext<R, I>): void;
+}): PluginAppDefinition & { readonly inject: Readonly<I> } {
+  const inject = Object.freeze({ ...options.inject }) as Readonly<I>;
   return Object.freeze({
+    inject,
     __bbPluginApp: true as const,
     apiVersion: "context-preview.1",
     setup(
       app: PluginAppBuilder,
-      slots?: AppContext["slots"],
+      slots?: AppServices[typeof slotToken],
       transport?: Transport,
       client?: ClientBinding,
     ) {
@@ -80,8 +95,20 @@ export function defineAppPlugin<const R extends Namespaces = {}>(options: {
         return client;
       }
       try {
-        const result: unknown = options.apply({
-          legacy: app,
+        const services: AppServices = {
+          [legacy]: app,
+          [slotToken]: {
+            declare(id, options) {
+              check();
+              return slots.declare(id, options);
+            },
+            register(target, registration) {
+              check();
+              slots.register(target, registration);
+            },
+          },
+        };
+        const ctx: BaseAppContext<R> = {
           remote: mountServices(
             options.remotes,
             transport,
@@ -103,16 +130,6 @@ export function defineAppPlugin<const R extends Namespaces = {}>(options: {
               );
             return binding().observe(read(input));
           }) as ClientContext["observe"],
-          slots: {
-            declare(id, options) {
-              check();
-              return slots.declare(id, options);
-            },
-            register(target, registration) {
-              check();
-              slots.register(target, registration);
-            },
-          },
           effect(id, mount) {
             check();
             if (typeof mount !== "function")
@@ -127,7 +144,8 @@ export function defineAppPlugin<const R extends Namespaces = {}>(options: {
               },
             });
           },
-        });
+        };
+        const result: unknown = options.apply(bind(ctx, inject, services));
         if (result instanceof Promise) {
           void result.catch(() => {});
           throw new TypeError(

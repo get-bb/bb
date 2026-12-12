@@ -1,4 +1,9 @@
-import { defineAppPlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
+import {
+  legacy,
+  slots,
+  defineAppPlugin,
+  type AppOutlet,
+} from "@get-bb/plugin-sdk/next";
 import { useState } from "react";
 import {
   type PluginAppBuilder,
@@ -42,6 +47,7 @@ function CommitDialogOverlay() {
 const TOGGLE_DIFF_COMMAND_ID = "toggle-diff";
 
 export default defineAppPlugin({
+  inject: { legacy, slots },
   apply(ctx) {
     registerGit(
       ctx.legacy,

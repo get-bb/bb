@@ -21,8 +21,12 @@ stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 ## Server Context preview (@get-bb/plugin-sdk/next)
 
 `definePlugin` opts one server entry into `apiVersion: "context-preview.1"`.
-`Context` provides signal, logger, storage, settings, on,
-effect, get, provide and legacy. Plugins augment `Services`;
+As of SDK 0.6.272, `Context` provides signal, on, effect, get and provide
+plus declared dependencies. The core tokens are `logger`, `storage`,
+`settings`, `cli` and `legacy` on server; `slots` and `legacy` on app;
+`paths` on host workers and `legacy` on host invocations. Audit alias
+collisions, consumer isolation, graph visibility of `@bb/legacy`, old
+bundles with implicit access, and static report coverage. Plugins augment `Services`;
 `testFactory` adapts the entry for the backend test host.
 Provider Retry and Automations exercise the local service and RPC fallback.
 

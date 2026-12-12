@@ -1,4 +1,4 @@
-import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { legacy, slots, defineAppPlugin } from "@get-bb/plugin-sdk/next";
 import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
   type PluginAppBuilder,
@@ -22,6 +22,7 @@ import {
 } from "./ui/PullRequestRowMetadata";
 
 export default defineAppPlugin({
+  inject: { legacy, slots },
   apply(ctx) {
     registerPullRequests(ctx.legacy);
     ctx.slots.register("bb--git:diff-actions", {

@@ -402,6 +402,7 @@ Authoring a plugin
                                  placement and detected Next minimum
   bb plugin graph [--json]       Show active and waiting server Contexts,
                                  services they provide, require and lack
+  bb plugin graph --legacy       Filter to explicit @bb/legacy dependencies
   bb plugin install .            Register the directory in place
   bb plugin dev [path]           Watch sources, rebuild, and reload the
                                  installed plugin on every save
@@ -433,6 +434,14 @@ against detected helpers, not every API call. Review the floor for indirect
 uses. After install, read the same graph from (await sdk.plugins.list()).plugins:
 each optional context has state, provides, requires and missing. Optional
 lookups, remote calls and app slots are not required service edges.
+
+In SDK 0.6.272+, import core tokens from @get-bb/plugin-sdk/next and
+declare them in each entry. For example, inject: { cli, storage, bb: legacy }
+provides ctx.cli, ctx.storage and ctx.bb. Server tokens are cli, logger,
+settings, storage and legacy. Apps can request slots and legacy. Hosts
+can request paths on the worker and legacy on each invocation. The
+legacy token is never implicit. Look for @bb/legacy in the server graph;
+older built helpers may have implicit access without declaring it.
 
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use

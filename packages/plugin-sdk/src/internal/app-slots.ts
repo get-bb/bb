@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { AppContext, AppOutlet } from "../next-app.js";
+import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
   requireSlotId,
   requireComponent,
@@ -30,7 +30,7 @@ export type CreateAppOutlet = (
 export function collectAppSlots(
   collected: CollectedAppSlot[],
   createOutlet: CreateAppOutlet,
-): AppContext["slots"] {
+): AppSlots {
   const outlets = new Set<string>();
   const contributions = new Set<string>();
   return {

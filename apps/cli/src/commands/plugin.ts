@@ -1165,15 +1165,28 @@ export function registerPluginCommands(
     .description(
       "Show active and waiting server Context entries and required services",
     )
+    .option(
+      "--legacy",
+      "Only server Context entries that explicitly require @bb/legacy",
+    )
     .option("--json", "Output JSON")
     .action(
-      action(async (opts: JsonOutputOptions) => {
+      action(async (opts: JsonOutputOptions & { legacy?: boolean }) => {
         const { plugins } = await createCliBbSdk(getUrl()).plugins.list();
         const nodes = plugins
-          .flatMap(({ id, context }) => (context ? [{ id, ...context }] : []))
+          .flatMap(({ id, context }) =>
+            context && (!opts.legacy || context.requires.includes("@bb/legacy"))
+              ? [{ id, ...context }]
+              : [],
+          )
           .sort((a, b) => a.id.localeCompare(b.id));
         if (outputJson(opts, { nodes })) return;
-        if (!nodes.length) console.log("No server Context entries reported.");
+        if (!nodes.length)
+          console.log(
+            opts.legacy
+              ? "No server Context entries declare @bb/legacy."
+              : "No server Context entries reported.",
+          );
         for (const node of nodes) {
           console.log(node.id + " (" + node.state + ")");
           for (const field of ["provides", "requires", "missing"] as const) {

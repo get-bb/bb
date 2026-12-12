@@ -1,0 +1,38 @@
+export const legacy = "@bb/legacy";
+export const logger = "@bb/logger";
+export const storage = "@bb/storage";
+export const settings = "@bb/settings";
+export const cli = "@bb/cli";
+export const slots = "@bb/slots";
+export const paths = "@bb/paths";
+
+export type Dependencies = Readonly<Record<string, string>>;
+export type Bound<I extends Dependencies, Services> = {
+  readonly [
+    K in keyof I as I[K] extends keyof Services ? K : never
+  ]: Services[I[K] & keyof Services];
+};
+
+export function bind<
+  T extends object,
+  I extends Dependencies,
+  S extends object,
+>(
+  ctx: T,
+  inject: I,
+  services: S,
+  lookup?: (key: string) => unknown,
+  skip?: string,
+): T & Bound<I, S> {
+  for (const [alias, key] of Object.entries(inject)) {
+    if (key === skip && skip !== undefined) continue;
+    if (!alias.trim() || alias === "then" || alias in ctx)
+      throw new Error("Reserved Context alias: " + alias);
+    const value: unknown = Object.hasOwn(services, key)
+      ? Reflect.get(services, key)
+      : lookup?.(key);
+    if (value === undefined) throw new Error("Missing service: " + key);
+    Object.defineProperty(ctx, alias, { value, enumerable: true });
+  }
+  return ctx as T & Bound<I, S>;
+}

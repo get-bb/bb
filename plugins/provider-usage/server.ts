@@ -1,4 +1,4 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import { legacy, definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import {
   normalizeUsageMeasurement,
   selectUsageResources,
@@ -157,9 +157,10 @@ function resourceProvider(
   };
 }
 
-export default definePlugin({ apply: providerUsagePlugin });
+const inject = { legacy } as const;
+export default definePlugin({ inject, apply: providerUsagePlugin });
 
-function providerUsagePlugin(ctx: Context): void {
+function providerUsagePlugin(ctx: Context<typeof inject>): void {
   const bb = ctx.legacy;
   const inventories = new Map<string, SourceResult>();
   const measurements = new Map<

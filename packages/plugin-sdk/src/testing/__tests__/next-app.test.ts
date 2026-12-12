@@ -1,6 +1,8 @@
 import { it, expect, expectTypeOf, vi } from "vitest";
 import {
   defineAppPlugin,
+  slots,
+  legacy,
   type AppContext,
   type AppOutlet,
 } from "../../next.js";
@@ -11,10 +13,29 @@ import {
 import { loadPluginApp } from "../app.js";
 import { experimental_lazy } from "../../app.js";
 
+it("exposes the builder only under its declared alias and reports the token", () => {
+  const entry = defineAppPlugin({
+    inject: { builder: legacy },
+    apply(ctx) {
+      expectTypeOf(ctx).not.toHaveProperty("legacy");
+      expectTypeOf(ctx).not.toHaveProperty("slots");
+      expect(ctx).not.toHaveProperty("legacy");
+      expect(ctx).not.toHaveProperty("slots");
+      expect(ctx.builder.slots).toBeDefined();
+    },
+  });
+  expect(entry.inject).toEqual({ builder: "@bb/legacy" });
+  collect(entry);
+  expect(() =>
+    collect(defineAppPlugin({ inject: { remote: legacy }, apply() {} })),
+  ).toThrow(/Reserved/);
+});
+
 it("waits for lazy parts that close over an outlet during collection", async () => {
   const loaded = vi.fn();
   await loadPluginApp(
     defineAppPlugin({
+      inject: { slots, legacy },
       apply(ctx) {
         const Items = ctx.slots.declare("items");
         ctx.legacy.slots.settingsSection({
@@ -34,8 +55,9 @@ it("waits for lazy parts that close over an outlet during collection", async () 
 it("collects fresh child outlets and legacy slots without running effects", async () => {
   const component = ({ value }: { value: number }) => String(value);
   const mount = vi.fn(() => vi.fn());
-  let late: AppContext | undefined;
+  let late: AppContext<{}, { slots: typeof slots }> | undefined;
   const entry = defineAppPlugin({
+    inject: { slots, legacy },
     apply(ctx) {
       late = ctx;
       const Extra = ctx.slots.declare<{ value: number }>("extras");
@@ -62,8 +84,9 @@ it("collects fresh child outlets and legacy slots without running effects", asyn
 });
 
 it("rejects duplicate slots, invalid targets, invalid orders and async registration", () => {
-  const run = (apply: (ctx: AppContext) => unknown) => () =>
-    collect(defineAppPlugin({ apply }));
+  const run =
+    (apply: (ctx: AppContext<{}, { slots: typeof slots }>) => unknown) => () =>
+      collect(defineAppPlugin({ inject: { slots }, apply }));
   const registration = { id: "one", component: () => null };
   expect(
     run(({ slots }) => {

@@ -24,6 +24,20 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
   if (!next.length) return null;
+  if (
+    next.some((name) =>
+      [
+        "legacy",
+        "settings",
+        "logger",
+        "storage",
+        "slots",
+        "paths",
+        "cli",
+      ].includes(name),
+    )
+  )
+    return "0.6.272";
   if (next.some((name) => name === "stream" || name === "defineClientService"))
     return "0.6.271";
   if (next.some((name) => ["defineService", "remote", "local"].includes(name)))

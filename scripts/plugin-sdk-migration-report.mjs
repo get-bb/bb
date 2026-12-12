@@ -18,36 +18,127 @@ function inspectEntry(path, runtime) {
     readFileSync(path, "utf8"),
     ts.ScriptTarget.Latest,
   );
-  const aliases = new Set();
+  const imports = new Map();
+  const constants = new Map();
+  const namespaces = new Set();
   for (const item of source.statements) {
     if (
+      ts.isVariableStatement(item) &&
+      item.declarationList.flags & ts.NodeFlags.Const
+    ) {
+      for (const decl of item.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name))
+          constants.set(decl.name.text, decl.initializer);
+      }
+    }
+    if (
       !ts.isImportDeclaration(item) ||
-      item.moduleSpecifier.text !== "@get-bb/plugin-sdk/next"
+      item.moduleSpecifier.text !== "@get-bb/plugin-sdk/next" ||
+      item.importClause?.isTypeOnly
     )
       continue;
     const bindings = item.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) continue;
-    for (const spec of bindings.elements) {
-      if ((spec.propertyName ?? spec.name).text === helper)
-        aliases.add(spec.name.text);
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
+    else
+      for (const spec of bindings.elements) {
+        if (!spec.isTypeOnly)
+          imports.set(spec.name.text, (spec.propertyName ?? spec.name).text);
+      }
+  }
+  function resolveLocal(node) {
+    const seen = new Set();
+    while (node && !seen.has(node)) {
+      seen.add(node);
+      if (
+        ts.isAsExpression(node) ||
+        ts.isSatisfiesExpression(node) ||
+        ts.isParenthesizedExpression(node)
+      )
+        node = node.expression;
+      else if (ts.isIdentifier(node) && constants.has(node.text))
+        node = constants.get(node.text);
+      else return node;
     }
   }
-  if (!aliases.size) return { kind: "legacy" };
-  let usesLegacy = false;
-  function visit(node) {
-    if (ts.isPropertyAccessExpression(node) && node.name.text === "legacy")
-      usesLegacy = true;
-    ts.forEachChild(node, visit);
+  function symbol(node) {
+    if (!node) return;
+    if (ts.isIdentifier(node)) return imports.get(node.text);
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      namespaces.has(node.expression.text)
+    )
+      return node.name.text;
   }
-  visit(source);
-  const direct = source.statements.some(
-    (stmt) =>
-      ts.isExportAssignment(stmt) &&
-      ts.isCallExpression(stmt.expression) &&
-      ts.isIdentifier(stmt.expression.expression) &&
-      aliases.has(stmt.expression.expression.text),
+  const entry = resolveLocal(
+    source.statements.find(
+      (stmt) => ts.isExportAssignment(stmt) && !stmt.isExportEquals,
+    )?.expression,
   );
-  return { kind: direct ? "context-preview.1" : "review", usesLegacy };
+  if (
+    !entry ||
+    !ts.isCallExpression(entry) ||
+    symbol(entry.expression) !== helper
+  ) {
+    return [...imports.values()].includes(helper) || namespaces.size
+      ? { kind: "review", usesLegacy: null }
+      : { kind: "legacy" };
+  }
+  const capabilities = new Set();
+  let review = false;
+  function properties(node, visit) {
+    node = resolveLocal(node);
+    if (!node || !ts.isObjectLiteralExpression(node)) {
+      review = true;
+      return;
+    }
+    for (const prop of node.properties) {
+      if (!prop.name || ts.isComputedPropertyName(prop.name)) {
+        review = true;
+        continue;
+      }
+      visit(
+        prop.name.text,
+        ts.isShorthandPropertyAssignment(prop) ? prop.name : prop.initializer,
+      );
+    }
+  }
+  properties(entry.arguments[0], (name, value) => {
+    if (name !== "inject") return;
+    properties(value, (_alias, token) => {
+      const resolved = resolveLocal(token);
+      if (resolved && ts.isStringLiteral(resolved)) {
+        if (resolved.text.startsWith("@bb/")) capabilities.add(resolved.text);
+        return;
+      }
+      const id = symbol(resolved);
+      if (
+        id &&
+        [
+          "cli",
+          "logger",
+          "settings",
+          "storage",
+          "legacy",
+          "slots",
+          "paths",
+        ].includes(id)
+      )
+        capabilities.add("@bb/" + id);
+      else if (
+        !resolved ||
+        !ts.isCallExpression(resolved) ||
+        symbol(resolved.expression) !== "defineService"
+      )
+        review = true;
+    });
+  });
+  return {
+    kind: "context-preview.1",
+    capabilities: [...capabilities].sort(),
+    usesLegacy: capabilities.has("@bb/legacy") ? true : review ? null : false,
+  };
 }
 
 for (const dir of readdirSync(join(root, "plugins"), {
@@ -84,7 +175,22 @@ const surfaces = SURFACE_GROUPS.flatMap((group) =>
     examples: firstParty ?? [],
   })),
 );
-if (process.argv.includes("--json")) {
+if (process.argv.includes("--legacy")) {
+  const matches = entries.filter(
+    (entry) => entry.kind !== "legacy" && entry.usesLegacy !== false,
+  );
+  if (process.argv.includes("--json"))
+    console.log(JSON.stringify(matches, null, 2));
+  else
+    for (const entry of matches)
+      console.log(
+        entry.runtime +
+          " " +
+          entry.path +
+          " " +
+          (entry.usesLegacy ? "@bb/legacy" : "review"),
+      );
+} else if (process.argv.includes("--json")) {
   console.log(JSON.stringify({ entries, surfaces }, null, 2));
 } else {
   for (const runtime of runtimes) {
@@ -101,7 +207,11 @@ if (process.argv.includes("--json")) {
       console.log(
         "  " +
           entry.kind +
-          (entry.usesLegacy ? " + legacy" : "") +
+          (entry.usesLegacy
+            ? " + legacy"
+            : entry.usesLegacy === null
+              ? " (review dependencies)"
+              : "") +
           "  " +
           entry.path,
       );

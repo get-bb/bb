@@ -1,7 +1,13 @@
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import { defineRpcContract } from "../../rpc-contract.js";
-import { defineHostPlugin, definePlugin, testFactory } from "../../next.js";
+import {
+  defineHostPlugin,
+  definePlugin,
+  testFactory,
+  paths,
+  legacy,
+} from "../../next.js";
 import { experimental_createHostEntryHarness as worker } from "../host.js";
 import { createFakePluginHost } from "../index.js";
 
@@ -14,6 +20,7 @@ it("owns effects and paths per generation but uses each live call's lease and ca
   const trace: string[] = [];
   const entry = defineHostPlugin({
     contract,
+    inject: { paths, raw: legacy },
     signals,
     apply(ctx) {
       trace.push(ctx.paths.dataDir);
@@ -26,6 +33,8 @@ it("owns effects and paths per generation but uses each live call's lease and ca
       let count = 0;
       return {
         async run(input, call) {
+          expect(call.raw.signal).toBe(call.signal);
+          expect(call).not.toHaveProperty("legacy");
           const n = ++count;
           const lease = call.retainWorker();
           try {
@@ -76,6 +85,26 @@ it("owns effects and paths per generation but uses each live call's lease and ca
   await entry.dispose?.();
   expect(await last).toBe(-1);
   expect(trace).toEqual(["data", "aborted", "last"]);
+});
+
+it("has no implicit paths or legacy on the worker or the invocation", async () => {
+  const entry = defineHostPlugin({
+    contract,
+    apply(ctx) {
+      expectTypeOf(ctx).not.toHaveProperty("paths");
+      expect(ctx).not.toHaveProperty("paths");
+      return {
+        run(_input, call) {
+          expectTypeOf(call).not.toHaveProperty("legacy");
+          expect(call).not.toHaveProperty("legacy");
+          return 1;
+        },
+      };
+    },
+  });
+  const harness = worker(entry);
+  expect(await harness.experimental_call("run", "a")).toBe(1);
+  await harness.experimental_dispose();
 });
 
 it("rolls back failed activation once and never serves partially mounted handlers", async () => {

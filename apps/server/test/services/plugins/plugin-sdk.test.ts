@@ -226,7 +226,7 @@ describe("plugin bb.sdk bind gate", () => {
   describe("server Context preview", () => {
     const trace: string[] = [];
     const next = (body: string, inject = "{}") => `
-      import { definePlugin } from "@get-bb/plugin-sdk/next";
+      import { definePlugin,legacy,storage,cli } from "@get-bb/plugin-sdk/next";
       export default definePlugin({
         inject: ${inject},
         async apply(ctx) {
@@ -403,10 +403,13 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual(["legacy initial"]);
       await writeFile(
         path,
-        next(`
+        next(
+          `
         ctx.provide("writer:text", { async read() {return ctx.storage.kv.get("value")} });
         ctx.effect(() => () => trace.push("stop preview"));
-      `),
+      `,
+          "{storage}",
+        ),
       );
       expect(await service.reload("writer")).toMatchObject({ ok: true });
       await vi.waitFor(() =>
@@ -431,14 +434,17 @@ describe("plugin bb.sdk bind gate", () => {
       await install("reader", reader);
       const observer = await install(
         "observer",
-        next(`
+        next(
+          `
         const first = ctx.get("writer:text");
-        ctx.legacy.cli.register({name:"observe",summary:"Observe changes",async run() {
+        ctx.cli.register({name:"observe",summary:"Observe changes",async run() {
           let before;
           try { before = await first.read() } catch { before = "stale" }
           return {exitCode:0,stdout:before+":"+(await ctx.get("writer:text")?.read() ?? "missing")};
         }});
-      `),
+      `,
+          "{cli}",
+        ),
       );
       expect(observer.status).toBe("running");
       const run = () => service.runCliCommand("observer", ["observe"], {});
@@ -465,7 +471,7 @@ describe("plugin bb.sdk bind gate", () => {
       const server = await startTestServer();
       const plugins = server.pluginService;
       const declaration = `
-        import { definePlugin,defineService,local,remote } from "@get-bb/plugin-sdk/next";
+        import { definePlugin,defineService,local,remote,legacy } from "@get-bb/plugin-sdk/next";
         const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
         const docs=defineService("author:docs",{
           secret:local(), read:remote({input:schema,output:schema,method:"v1.read"})
@@ -474,7 +480,7 @@ describe("plugin bb.sdk bind gate", () => {
       const writerSource =
         declaration +
         `
-        export default definePlugin({apply(ctx){
+        export default definePlugin({inject:{legacy},apply(ctx){
           ctx.provide(docs,{
             async secret(){return "private"},
             async read(input,call){
@@ -494,8 +500,8 @@ describe("plugin bb.sdk bind gate", () => {
           serverSource:
             declaration +
             `
-          export default definePlugin({inject:{docs},remotes:{records:docs},apply(ctx){
-            ctx.legacy.rpc.register({both:{input:schema,output:schema}},{
+          export default definePlugin({inject:{docs,bb:legacy},remotes:{records:docs},apply(ctx){
+            ctx.bb.rpc.register({both:{input:schema,output:schema}},{
               async both(){
                 return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.remote.records.read("b")];
               }
@@ -506,12 +512,22 @@ describe("plugin bb.sdk bind gate", () => {
         expect(await plugins.installPath(readerDir)).toMatchObject({
           status: "degraded",
         });
+        const graph = () =>
+          plugins.list().find((row) => row.id === "consumer")?.context;
+        expect(graph()).toMatchObject({
+          requires: ["@bb/legacy", "author:docs"],
+          missing: ["author:docs"],
+        });
         expect(await plugins.installPath(writerDir)).toMatchObject({
           status: "running",
         });
         await vi.waitFor(() =>
           expect(plugins.getApi("consumer")).toBeDefined(),
         );
+        expect(graph()).toMatchObject({
+          requires: ["@bb/legacy", "author:docs"],
+          missing: [],
+        });
         const call = () =>
           requireApi(plugins, "consumer").sdk.plugins.callRpc({
             pluginId: "consumer",
