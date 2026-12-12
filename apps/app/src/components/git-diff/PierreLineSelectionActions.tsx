@@ -148,11 +148,18 @@ function anchorPointFromSelectedLine(
 function resolveSelectedLineAnchorPoint({
   anchorSide,
   containerElement,
+  selectionSide,
 }: {
   anchorSide: SelectionAnchorSide;
   containerElement: HTMLElement | null;
+  selectionSide: SelectedLineRange["side"];
 }): SelectionAnchorPoint | null {
-  for (const root of getDiffShadowRoots(containerElement)) {
+  const selectionRoots = getDiffShadowRoots(containerElement).map((root) =>
+    selectionSide === undefined
+      ? root
+      : (root.querySelector(`[data-${selectionSide}]`) ?? root),
+  );
+  for (const root of selectionRoots) {
     const selectedLine = getBoundarySelectedLine(
       Array.from(
         root.querySelectorAll<HTMLElement>("[data-selected-line][data-line]"),
@@ -164,7 +171,7 @@ function resolveSelectedLineAnchorPoint({
     }
   }
 
-  for (const root of getDiffShadowRoots(containerElement)) {
+  for (const root of selectionRoots) {
     const selectedNumber = getBoundarySelectedLine(
       Array.from(
         root.querySelectorAll<HTMLElement>(
@@ -461,6 +468,7 @@ export function usePierreLineSelectionActions({
         resolveSelectedLineAnchorPoint({
           anchorSide,
           containerElement,
+          selectionSide: range.endSide ?? range.side,
         }) ??
         resolveUtilityButtonAnchorPoint({
           anchorSide,
