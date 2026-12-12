@@ -205,7 +205,7 @@ export async function resolveServerPlacedRuntimeConfig(
       },
     },
     skillIdsByPlugin: await discoverPluginSkillIds(deps.logger, {
-      pluginSkillRoots: getPluginSkillRootContributions(),
+      pluginSkillRoots: getPluginSkillRootContributions("agent-configuration"),
       skillTreeRegistry: deps.skillTreeRegistry,
     }),
   });
@@ -296,9 +296,8 @@ export async function resolveThreadRuntimeCommandConfig(
       .map((folder) => folder.path),
     threadId: args.thread.id,
   });
-  const pluginSkillRoots = getPluginSkillRootContributions();
   const skillIdsByPlugin = await discoverPluginSkillIds(deps.logger, {
-    pluginSkillRoots,
+    pluginSkillRoots: getPluginSkillRootContributions("agent-configuration"),
     skillTreeRegistry: deps.skillTreeRegistry,
   });
   const pluginContext = {

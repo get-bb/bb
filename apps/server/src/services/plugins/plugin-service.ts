@@ -497,7 +497,9 @@ export interface PluginService {
     argv: string[],
     ctx: PluginCliContext,
   ): Promise<PluginCliExecutionResult>;
-  listSkillRootContributions(): PluginSkillRootContribution[];
+  listSkillRootContributions(
+    scope?: "all" | "agent-configuration",
+  ): PluginSkillRootContribution[];
   listAgentTools(): PluginAgentToolContribution[];
   resolveAgentConfiguration(args: {
     context: Omit<PluginAgentConfigurationContext, "pluginMetadata">;
@@ -2625,15 +2627,21 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
     },
 
-    listSkillRootContributions() {
+    listSkillRootContributions(scope = "all") {
       return [...loaded.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
-        .flatMap(([pluginId, plugin]) =>
-          plugin.manifest.skillsRootPaths.map((rootPath) => ({
+        .flatMap(([pluginId, plugin]) => {
+          if (
+            scope === "agent-configuration" &&
+            plugin.handle.agentConfigurationProvider === null
+          ) {
+            return [];
+          }
+          return plugin.manifest.skillsRootPaths.map((rootPath) => ({
             pluginId,
             rootPath,
-          })),
-        );
+          }));
+        });
     },
 
     listAgentTools() {
