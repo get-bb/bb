@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { useContext, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import { TimelineWindowedItems } from "@/components/thread/timeline/TimelineWind
 import { scrollPageToTop } from "@/lib/page-scroll-to-top";
 import { threadTimelineScrollAnchorAtomFamily } from "@/lib/thread-timeline-scroll-anchor";
 import { installFakeFlowLayout } from "@/test/fake-flow-layout";
+import { MarkdownPreview } from "./markdown-preview";
 
 const VIEWPORT_HEIGHT = 600;
 const FOOTER_HEIGHT = 80;
@@ -422,6 +423,47 @@ describe("BottomAnchoredScrollBody", () => {
 
     expect(topOf(reader)).toBe(before);
     expect(handles.bottomAnchor?.isAtBottom).toBe(false);
+  });
+
+  it("keeps the code header in place when wrapping a partially visible reply above another row", () => {
+    const layout = installFakeFlowLayout({
+      scrollElement: () =>
+        document.querySelector<HTMLElement>("[data-page-scroll-viewport]"),
+      viewportHeight: 300,
+      heightOf: (element) => {
+        if (element.tagName !== "PRE") return null;
+        return element.classList.contains("whitespace-pre-wrap") ? 120 : 60;
+      },
+    });
+    restoreLayout = layout.restore;
+    const view = render(
+      <BottomAnchoredScrollBody footer={null} maxWidthClassName="max-w-none">
+        <div data-timeline-row-id="reply">
+          <div data-fake-height="100" />
+          <MarkdownPreview
+            content={
+              "```sh\npnpm exec playwright test tests/checkout.spec.ts --project=chromium\n```"
+            }
+          />
+        </div>
+        <div data-timeline-row-id="next" data-fake-height="400">
+          Next message
+        </div>
+      </BottomAnchoredScrollBody>,
+    );
+    act(() => layout.frame());
+    act(() => layout.userScrollTo(70));
+    const wrap = view.getByRole("button", { name: "Wrap lines" });
+    const next = view.getByText("Next message");
+    const nextTop = layout.topOf(next);
+    expect(layout.topOf(wrap)).toBe(30);
+
+    fireEvent.click(wrap);
+    act(() => layout.frame());
+
+    expect(wrap.getAttribute("aria-pressed")).toBe("true");
+    expect(layout.topOf(wrap)).toBe(30);
+    expect(layout.topOf(next)).toBe(nextTop + 60);
   });
 
   it("keeps the end and the composer still while an attached row expands", () => {

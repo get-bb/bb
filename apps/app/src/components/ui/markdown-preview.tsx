@@ -56,6 +56,7 @@ import {
 import { CopyButton } from "./copy-button.js";
 import { Icon } from "@bb/shared-ui/icon";
 import { LINE_WRAP_LABEL } from "@/lib/code-overflow-mode";
+import { useContentHoldingToggle } from "@/components/thread/timeline/conversation-message-overflow";
 import {
   Tooltip,
   TooltipContent,
@@ -817,6 +818,9 @@ function MarkdownCodeBlock({
   preferredTheme: Theme;
 }) {
   const [softWrap, setSoftWrap] = useState(false);
+  const toggleWrap = useContentHoldingToggle("top", () => {
+    setSoftWrap((value) => !value);
+  });
   const highlightedHtml = useMemo(
     () =>
       language !== "mermaid"
@@ -854,9 +858,7 @@ function MarkdownCodeBlock({
                   type="button"
                   aria-pressed={softWrap}
                   aria-label={LINE_WRAP_LABEL}
-                  onClick={() => {
-                    setSoftWrap((value) => !value);
-                  }}
+                  onClick={toggleWrap}
                   className={cn(
                     "inline-flex size-5 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground aria-pressed:text-foreground",
                     COARSE_POINTER_INLINE_ICON_ACTION_CLASS,

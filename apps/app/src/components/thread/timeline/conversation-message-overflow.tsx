@@ -72,8 +72,8 @@ export function useIsOverflowing({
   return enabled && overflowing;
 }
 
-function useContentHoldingToggle(
-  expanding: boolean,
+export function useContentHoldingToggle(
+  edge: "top" | "visible",
   onToggle: () => void,
 ): (event: MouseEvent<HTMLButtonElement>) => void {
   const bottomAnchor = useBottomAnchoredScroll();
@@ -86,10 +86,11 @@ function useContentHoldingToggle(
       onToggle();
       return;
     }
-    const rowTopVisible =
+    const holdTop =
+      edge === "top" ||
       row.getBoundingClientRect().top >= scrollArea.getBoundingClientRect().top;
     bottomAnchor.holdContentPosition({
-      edge: expanding || rowTopVisible ? "top" : "bottom",
+      edge: holdTop ? "top" : "bottom",
       element: row,
       update: onToggle,
     });
@@ -100,7 +101,10 @@ export function ConversationMessageOverflowToggle({
   expanded,
   onToggle,
 }: ConversationMessageOverflowToggleProps) {
-  const handleClick = useContentHoldingToggle(!expanded, onToggle);
+  const handleClick = useContentHoldingToggle(
+    expanded ? "visible" : "top",
+    onToggle,
+  );
   return (
     <div className="mt-1 flex justify-end">
       <button
@@ -121,7 +125,7 @@ export function ConversationMessageInlineOverflowToggle({
   label,
   onToggle,
 }: ConversationMessageInlineOverflowToggleProps) {
-  const handleClick = useContentHoldingToggle(true, onToggle);
+  const handleClick = useContentHoldingToggle("top", onToggle);
   return (
     <span className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[1lh] items-stretch justify-end">
       <span
