@@ -17,11 +17,13 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@bb/shared-ui/dropdown-menu";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
+import { useCompactPointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useCompilerSafeVirtualizer } from "@/hooks/useCompilerSafeVirtualizer";
 import { SourceCodeHost } from "@/components/code/SourceCodeHost";
@@ -116,6 +118,10 @@ interface FilePreviewDownload {
   fileName: string;
 }
 
+export type FilePreviewHeaderAccessory = (
+  placement: "header" | "menu",
+) => ReactNode;
+
 interface FilePreviewProps {
   download?: FilePreviewDownload | null;
   state: FilePreviewState;
@@ -128,7 +134,7 @@ interface FilePreviewProps {
   isRefreshing?: boolean;
   markdownLinkRouting?: MarkdownLinkRouting;
   statusLabel?: string | null;
-  headerAccessory?: ReactNode;
+  headerAccessory?: FilePreviewHeaderAccessory | null;
   notFoundMessage?: string;
 }
 
@@ -152,7 +158,7 @@ interface HtmlFilePreviewBodyProps {
 }
 
 interface FilePreviewHeaderProps {
-  accessory: ReactNode;
+  accessory: FilePreviewHeaderAccessory | null;
   download: FilePreviewDownload | null;
   previewIcon: ReactNode;
   path: string;
@@ -705,6 +711,11 @@ function FilePreviewBody({
   );
 }
 
+const HEADER_MIN_WIDTH = {
+  desktop: { actions: 560, browser: 480, machine: 440, viewMode: 320 },
+  touch: { actions: 672, browser: 560, machine: 512, viewMode: 352 },
+};
+
 function FilePreviewHeader({
   accessory,
   download,
@@ -727,7 +738,18 @@ function FilePreviewHeader({
   const openShortcut = useAppCommandShortcut("workspace.openPreferred");
   const { ref: headerRef, width } = useElementWidth();
   const isCompactViewport = useIsCompactViewport();
-  const isNarrow = width > 0 ? width < 560 : isCompactViewport;
+  const minWidth = useCompactPointerCoarse()
+    ? HEADER_MIN_WIDTH.touch
+    : HEADER_MIN_WIDTH.desktop;
+  const panelWidth = width || (isCompactViewport ? 0 : Infinity);
+  const isNarrow = panelWidth < minWidth.actions;
+  const browserInMenu = panelWidth < minWidth.browser;
+  const machineInMenu = panelWidth < minWidth.machine;
+  const viewModeInMenu = panelWidth < minWidth.viewMode;
+  const openExternal =
+    externalUrl === null
+      ? null
+      : () => openUrlInExternalBrowser(toAbsolutePreviewUrl(externalUrl));
   const showHeaderControls = showLineOverflowToggle || toggleKind !== null;
   const copyFileContentsLabel = getFileContentsCopyLabel(toggleKind);
 
@@ -739,9 +761,10 @@ function FilePreviewHeader({
         {statusLabel === null ? null : (
           <span
             className={cn(
-              "shrink-0 leading-5 text-muted-foreground",
+              "max-w-[30%] shrink-0 truncate leading-5 text-muted-foreground",
               COARSE_POINTER_TEXT_SM_CLASS,
             )}
+            title={statusLabel}
           >
             ({statusLabel})
           </span>
@@ -810,7 +833,7 @@ function FilePreviewHeader({
               )}
             </>
           ) : null}
-          {externalUrl === null ? null : (
+          {openExternal === null || browserInMenu ? null : (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -821,9 +844,7 @@ function FilePreviewHeader({
                     FILE_PREVIEW_HEADER_ICON_BUTTON_CLASS,
                     "shrink-0 text-muted-foreground hover:bg-state-hover hover:text-foreground",
                   )}
-                  onClick={() => {
-                    openUrlInExternalBrowser(toAbsolutePreviewUrl(externalUrl));
-                  }}
+                  onClick={openExternal}
                   aria-label="Open in external browser"
                 >
                   <Icon name="Globe" aria-hidden />
@@ -862,13 +883,13 @@ function FilePreviewHeader({
       </div>
       {showHeaderControls || isNarrow || accessory !== null ? (
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {accessory}
+          {machineInMenu ? null : accessory?.("header")}
           <FilePreviewLineWrapButton
             showLineOverflowToggle={showLineOverflowToggle && !isNarrow}
             lineOverflowMode={lineOverflowMode}
             onLineOverflowModeChange={onLineOverflowModeChange}
           />
-          {toggleKind !== null ? (
+          {toggleKind !== null && !viewModeInMenu ? (
             <div
               className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border p-0.5"
               role="tablist"
@@ -920,12 +941,39 @@ function FilePreviewHeader({
               <DropdownMenuContent
                 align="end"
                 mobileTitle="File actions"
-                className="max-md:pointer-coarse:[&_[role=menuitem]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitem]]:text-sm max-md:pointer-coarse:[&_[role=menuitemcheckbox]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitemcheckbox]]:text-sm"
+                className="max-md:pointer-coarse:[&_[role=menuitem]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitem]]:text-sm max-md:pointer-coarse:[&_[role=menuitemcheckbox]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitemcheckbox]]:text-sm max-md:pointer-coarse:[&_[role=menuitemradio]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitemradio]]:text-sm"
               >
                 <DropdownMenuLabel className="max-w-80 break-all font-mono">
                   {path}
+                  {statusLabel !== null ? ` (${statusLabel})` : null}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                {viewModeInMenu && toggleKind !== null ? (
+                  <>
+                    <DropdownMenuGroup
+                      aria-label={getToggleAriaLabel(toggleKind)}
+                    >
+                      {(["preview", "source"] as const).map((mode) => (
+                        <DropdownMenuItem
+                          key={mode}
+                          role="menuitemradio"
+                          aria-checked={viewMode === mode}
+                          onSelect={() => onViewModeChange(mode)}
+                        >
+                          {mode === "preview" ? "Preview" : "Raw"}
+                          {viewMode === mode ? (
+                            <Icon
+                              name="Check"
+                              aria-hidden
+                              className="ml-auto"
+                            />
+                          ) : null}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
                 <DropdownMenuItem
                   onSelect={() => {
                     void copyToClipboardWithToast(copyPath ?? path, {
@@ -962,6 +1010,11 @@ function FilePreviewHeader({
                     {isRefreshing ? "Refreshing file" : "Refresh file"}
                   </DropdownMenuItem>
                 ) : null}
+                {browserInMenu && openExternal !== null ? (
+                  <DropdownMenuItem onSelect={openExternal}>
+                    <Icon name="Globe" aria-hidden /> Open in external browser
+                  </DropdownMenuItem>
+                ) : null}
                 {onOpenInEditor ? (
                   <DropdownMenuItem onSelect={() => onOpenInEditor(path)}>
                     <Icon name="ExternalLink" aria-hidden /> Open in editor
@@ -980,6 +1033,12 @@ function FilePreviewHeader({
                       <Icon name="TextWrap" aria-hidden />
                       {LINE_WRAP_LABEL}
                     </DropdownMenuCheckboxItem>
+                  </>
+                ) : null}
+                {machineInMenu && accessory !== null ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    {accessory("menu")}
                   </>
                 ) : null}
               </DropdownMenuContent>
