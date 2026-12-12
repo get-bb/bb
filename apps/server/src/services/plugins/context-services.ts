@@ -1,3 +1,4 @@
+import { Context, type Fiber } from "cordis";
 import {
   readTags,
   createContextRuntime,
@@ -50,60 +51,88 @@ export function parseContextEntry(value: unknown): Entry {
   };
 }
 
+type Binding = (consumer: AbortSignal) => object;
 interface Mount {
-  required: string[];
-  services: Map<string, (consumer: AbortSignal) => object>;
+  plugin: LoadedPlugin;
+  draft?: Context;
+  services: Map<string, Binding>;
+}
+interface Source {
+  entry: Entry;
+  create(): LoadedPlugin;
+  publish(plugin: LoadedPlugin): void;
+}
+interface Node {
+  source: Source;
+  fiber: Fiber;
+  mount?: Mount;
+}
+interface Host {
+  invoke: Invoke;
+  run(plugin: LoadedPlugin, factory: () => Promise<void>): Promise<void>;
+  discard(plugin: LoadedPlugin): Promise<void>;
+  retire(plugin: LoadedPlugin): Promise<void>;
+  suspend(id: string, detail: string): Promise<void>;
+  wake(id: string): void;
+}
+
+function snapshot(root = new Context()) {
+  return { root, nodes: new Map<string, Node>() };
+}
+
+function provide(ctx: Context, mount: Mount) {
+  for (const [key, bind] of mount.services) ctx.provide(key, bind);
+}
+type Snapshot = ReturnType<typeof snapshot>;
+
+async function close(graph: Snapshot) {
+  await Promise.all(
+    Array.from(graph.nodes.values(), (node) => node.fiber.dispose()),
+  );
+}
+
+function describe(graph: Snapshot, id: string) {
+  const node = graph.nodes.get(id);
+  if (!node) return;
+  const requires = [...new Set(Object.values(node.source.entry.inject))].sort();
+  return {
+    state: node.mount ? ("active" as const) : ("waiting" as const),
+    provides: node.mount ? [...node.mount.services.keys()].sort() : [],
+    requires,
+    missing: requires.filter(
+      (key) => !isServerCapability(key) && !graph.root.get(key),
+    ),
+  };
 }
 
 export class ContextServices {
-  private readonly active = new Map<string, Mount>();
-  private readonly pending = new Map<string, string[]>();
+  private live = snapshot();
   private readonly lock = createKeyedLock<string>();
 
-  constructor(private readonly invoke: Invoke) {}
+  constructor(private readonly host: Host) {}
 
   transition<T>(run: () => Promise<T>) {
     return this.lock("graph", run);
   }
 
   has(id: string) {
-    return this.active.has(id) || this.pending.has(id);
+    return this.live.nodes.has(id);
   }
 
-  forget(id: string) {
-    this.pending.delete(id);
-  }
-
-  private lookup(key: string) {
-    return this.active.get(provider(key))?.services.get(key);
-  }
-
-  private available(key: string) {
-    return isServerCapability(key) || this.lookup(key) !== undefined;
-  }
-
-  ready(id: string) {
-    return this.pending.get(id)?.every((key) => this.available(key)) ?? false;
+  ids() {
+    return this.live.nodes.keys();
   }
 
   describe(id: string) {
-    const mount = this.active.get(id);
-    const dependencies = mount?.required ?? this.pending.get(id);
-    if (!dependencies) return undefined;
-    const requires = [...new Set(dependencies)].sort();
-    return {
-      state: mount ? ("active" as const) : ("waiting" as const),
-      provides: mount ? [...mount.services.keys()].sort() : [],
-      requires,
-      missing: requires.filter((key) => !this.available(key)),
-    };
+    return describe(this.live, id);
   }
 
-  waiting() {
-    return [...this.pending.keys()];
+  ready(id: string) {
+    const node = this.live.nodes.get(id);
+    return !node?.mount && !!node?.fiber.isRunning;
   }
 
-  private checkCycle(id: string, required: string[]) {
+  private checkCycle(id: string, entry: Entry) {
     const seen = new Set<string>();
     const visit = (key: string) => {
       if (isServerCapability(key)) return;
@@ -112,26 +141,175 @@ export class ContextServices {
         throw new Error("Cyclic Context dependency: " + id + " via " + key);
       if (seen.has(owner)) return;
       seen.add(owner);
-      const deps = this.active.get(owner)?.required ?? this.pending.get(owner);
-      deps?.forEach(visit);
+      const source = this.live.nodes.get(owner)?.source;
+      if (source) Object.values(source.entry.inject).forEach(visit);
     };
-    required.forEach(visit);
+    Object.values(entry.inject).forEach(visit);
   }
 
-  prepare(plugin: LoadedPlugin, entry: Entry) {
-    const id = plugin.pluginId;
-    const required: string[] = Object.values(entry.inject);
-    this.checkCycle(id, required);
-    const missing = required.filter((key) => !this.available(key));
-    if (missing.length) {
-      const message = "Waiting for Context services: " + missing.join(", ");
-      if (this.active.has(id)) throw new Error(message);
-      this.pending.set(id, required);
-      return { pending: message };
-    }
+  async remove(id: string) {
+    const node = this.live.nodes.get(id);
+    this.live.nodes.delete(id);
+    await node?.fiber.dispose();
+  }
 
+  private attach(
+    graph: Snapshot,
+    id: string,
+    source: Source,
+    prepare: (node: Node, scope: Context, previous?: Mount) => Promise<void>,
+  ) {
+    const inject = Object.values(source.entry.inject).filter(
+      (key) => !isServerCapability(key),
+    );
+    const node: Node = {
+      source,
+      fiber: graph.root.use({
+        name: id,
+        inject,
+        apply: async (ctx) => {
+          const current = this.live.nodes.get(id);
+          if (current === node) {
+            this.host.wake(id);
+            return;
+          }
+          await prepare(node, ctx, current?.mount);
+        },
+      }),
+    };
+    graph.nodes.set(id, node);
+    return node;
+  }
+
+  async stage(target: string, request: Source) {
+    this.checkCycle(target, request.entry);
+    const rebuild = !!this.live.nodes.get(target)?.mount?.services.size;
+    const next = snapshot(rebuild ? undefined : this.live.root);
+    const changes: Mount[] = [];
+    const wake: string[] = [];
+    let failure: Error | undefined;
+    const register = (id: string, source: Source) =>
+      this.attach(next, id, source, async (node, ctx, previous) => {
+        if (id !== target && !previous) {
+          wake.push(id);
+          return;
+        }
+        const reuse =
+          id !== target &&
+          previous &&
+          Object.values(source.entry.inject).every(
+            (key) =>
+              isServerCapability(key) ||
+              ctx.get(key) === this.live.root.get(key),
+          );
+        try {
+          const mount = reuse
+            ? previous
+            : {
+                plugin: source.create(),
+                services: new Map<string, Binding>(),
+                draft: ctx,
+              };
+          node.mount = mount;
+          ctx.effect(() => () => this.release(node, mount));
+          if (!reuse) {
+            await this.host.run(mount.plugin, () =>
+              this.apply(mount, source.entry),
+            );
+            changes.push(mount);
+          }
+          if (rebuild) provide(ctx, mount);
+        } catch (error) {
+          failure ??= new Error(
+            id +
+              ": " +
+              (error instanceof Error ? error.message : String(error)),
+            { cause: error },
+          );
+        }
+      });
+    const targetNode = register(target, request);
+    try {
+      if (rebuild) {
+        for (const [id, node] of this.live.nodes) {
+          if (id !== target) register(id, node.source);
+        }
+      }
+      const fibers = Array.from(next.nodes.values(), (node) => node.fiber);
+      while (fibers.some((f) => f.isRunning && !f.isReady))
+        await Promise.all(fibers);
+      if (failure) throw failure;
+      for (const [id, node] of next.nodes) {
+        if (this.live.nodes.get(id)?.mount && !node.mount) {
+          throw new Error(
+            id +
+              " waiting for Context services: " +
+              describe(next, id)?.missing.join(", "),
+          );
+        }
+      }
+    } catch (error) {
+      await close(next);
+      throw error;
+    }
+    const candidate = targetNode.mount?.plugin;
+    return {
+      candidate,
+      changes: changes.map((m) => m.plugin),
+      pending: candidate
+        ? undefined
+        : "Waiting for Context services: " +
+          describe(next, target)?.missing.join(", "),
+      rollback: () => close(next),
+      commit: async () => {
+        const old = this.live;
+        const replaced = old.nodes.get(target);
+        if (rebuild) this.live = next;
+        else {
+          this.live.nodes.set(target, targetNode);
+          if (targetNode.mount) provide(targetNode.fiber.ctx, targetNode.mount);
+        }
+        for (const mount of changes) mount.draft = undefined;
+        try {
+          for (const mount of changes)
+            next.nodes.get(mount.plugin.pluginId)?.source.publish(mount.plugin);
+          for (const id of wake) this.host.wake(id);
+        } finally {
+          changes.length = 0;
+          if (rebuild) await close(old);
+          else await replaced?.fiber.dispose();
+        }
+      },
+    };
+  }
+
+  private async release(node: Node, mount: Mount) {
+    const { plugin } = mount;
+    const id = plugin.pluginId;
+    if (mount.draft) {
+      mount.draft = undefined;
+      return this.host.discard(plugin);
+    }
+    const current = this.live.nodes.get(id);
+    if (current === node) {
+      node.mount = undefined;
+      await this.host.suspend(
+        id,
+        "Waiting for Context service: " + this.describe(id)?.missing[0],
+      );
+    } else if (
+      current &&
+      current.mount !== mount &&
+      !plugin.released.signal.aborted
+    ) {
+      await this.host.retire(plugin);
+    }
+  }
+
+  private async apply(mount: Mount, entry: Entry) {
+    const { plugin } = mount;
+    const id = plugin.pluginId;
     const signal = plugin.stopping.signal;
-    const mount: Mount = { required, services: new Map() };
     let registering = true;
     const provide = (key: string, methods: unknown, scoped = false) => {
       if (!registering || signal.aborted)
@@ -148,16 +326,24 @@ export class ContextServices {
         return [
           name,
           async (consumer: AbortSignal, ...args: unknown[]) => {
-            consumer.throwIfAborted();
-            if (signal.aborted || this.active.get(id) !== mount)
-              throw new Error("Stale Context service: " + key);
-            return this.invoke(plugin, key + "." + name, () =>
+            const check = () => {
+              if (
+                signal.aborted ||
+                (!mount.draft && this.live.nodes.get(id)?.mount !== mount)
+              )
+                throw new Error("Stale Context service: " + key);
+              consumer.throwIfAborted();
+            };
+            check();
+            const value = await this.host.invoke(plugin, key + "." + name, () =>
               Reflect.apply(
                 method,
                 methods,
                 scoped ? [AbortSignal.any([consumer, signal]), ...args] : args,
               ),
             );
+            check();
+            return value;
           },
         ] as const;
       });
@@ -174,60 +360,43 @@ export class ContextServices {
     };
     const get = (key: string) => {
       signal.throwIfAborted();
-      return provider(key) === id ? undefined : this.lookup(key)?.(signal);
+      if (provider(key) === id) return undefined;
+      const root =
+        mount.draft && Object.values(entry.inject).includes(key)
+          ? mount.draft
+          : this.live.root;
+      const bind: Binding | undefined = root.get(key);
+      return bind?.(signal);
     };
-    return {
-      apply: async () => {
-        try {
-          const products = plugin.handle.products(signal);
-          await entry.apply(plugin.handle.api, {
-            signal,
-            products,
-            runtime: createContextRuntime(
-              plugin.handle.api,
-              signal,
-              products,
-              entry.inject,
-            ),
-            readTags,
-            watch: createWatch(plugin.handle.api.rpc, signal),
-            get,
-            provide,
-            publish(key, methods, { contract, handlers, options }) {
-              provide(key, methods, true);
-              try {
-                if (Object.keys(contract).length)
-                  plugin.handle.registerRpc(contract, handlers, options);
-              } catch (error) {
-                mount.services.delete(key);
-                throw error;
-              }
-            },
-          });
-        } finally {
-          registering = false;
-        }
-      },
-      commit: () => {
-        this.active.set(id, mount);
-      },
-    };
-  }
 
-  async withdraw(
-    id: string,
-    suspend: (id: string, detail: string) => Promise<void>,
-  ) {
-    if (!this.active.has(id)) return;
-    for (const [child, { required }] of this.active) {
-      const lost = required.find(
-        (key) => !isServerCapability(key) && provider(key) === id,
-      );
-      if (!lost) continue;
-      await this.withdraw(child, suspend);
-      this.pending.set(child, required);
-      await suspend(child, "Waiting for Context service: " + lost);
+    try {
+      const products = plugin.handle.products(signal);
+      await entry.apply(plugin.handle.api, {
+        signal,
+        products,
+        runtime: createContextRuntime(
+          plugin.handle.api,
+          signal,
+          products,
+          entry.inject,
+        ),
+        readTags,
+        watch: createWatch(plugin.handle.api.rpc, signal),
+        get,
+        provide,
+        publish(key, methods, { contract, handlers, options }) {
+          provide(key, methods, true);
+          try {
+            if (Object.keys(contract).length)
+              plugin.handle.registerRpc(contract, handlers, options);
+          } catch (error) {
+            mount.services.delete(key);
+            throw error;
+          }
+        },
+      });
+    } finally {
+      registering = false;
     }
-    this.active.delete(id);
   }
 }

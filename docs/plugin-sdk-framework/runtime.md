@@ -1,5 +1,9 @@
 # Runtime comparison: keep the native binding for now
 
+Historical probe: use the tree at `4f426f3540` to reproduce the two original
+adapters below. The [loader experiment](cordis-loader.md) replaces the
+server side of the comparison and uses the pinned rc.15 control.
+
 Tested upstream `cordis@4.0.0-rc.12` (the Harness vendor baseline,
 not its patches), and bb at #9636. Run from the root, with a disposable
 npm prefix and no change to workspace dependencies:

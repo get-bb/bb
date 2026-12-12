@@ -45,6 +45,7 @@
     "bb-plugin-bb--git": "workspace:*",
     "better-auth": "^1.7.29",
     "better-sqlite3": "13.0.3",
+    "cordis": "4.0.0-rc.15",
     "cron-parser": "^5.10.7",
     "drizzle-orm": "^0.45.4",
     "gray-matter": "^4.0.3",
