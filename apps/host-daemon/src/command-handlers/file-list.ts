@@ -60,7 +60,7 @@ interface FinalizedPathList<T extends ListedPath> {
 
 interface ListPathsRecursivelyArgs extends PathListInclusion {
   dir: string;
-  root: string;
+  relativePrefix: string;
   includeHidden: boolean;
   excludeNames: ReadonlySet<string>;
   ignoredPaths: ReadonlySet<string>;
@@ -260,7 +260,7 @@ async function discoverWorkspacePaths(
   const results: ListedPath[] = [];
   await listPathsRecursively({
     dir: args.root,
-    root: args.root,
+    relativePrefix: "",
     includeHidden: args.includeHidden,
     excludeNames: new Set(args.excludeNames),
     ignoredPaths,
@@ -435,10 +435,7 @@ async function listPathsRecursively(
     if (!args.includeHidden && entry.name.startsWith(".")) continue;
     if (entry.isSymbolicLink()) continue;
 
-    const fullPath = path.join(args.dir, entry.name);
-    const relativePath = normalizeListedPath(
-      path.relative(args.root, fullPath),
-    );
+    const relativePath = args.relativePrefix + normalizeListedPath(entry.name);
     if (
       args.excludeNames.has(relativePath) ||
       args.ignoredPaths.has(relativePath)
@@ -454,7 +451,8 @@ async function listPathsRecursively(
       }
       await listPathsRecursively({
         ...args,
-        dir: fullPath,
+        dir: path.join(args.dir, entry.name),
+        relativePrefix: `${relativePath}/`,
       });
       continue;
     }

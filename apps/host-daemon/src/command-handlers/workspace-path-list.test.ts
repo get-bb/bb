@@ -425,6 +425,24 @@ describe("workspace path discovery", () => {
     ]);
   });
 
+  it("keeps exclusions root-relative when nested directories share names", async () => {
+    const root = await createRoot();
+    await write(root, "app/src/ui/button.ts");
+    await write(root, "other/src/ui/button.ts");
+    await write(root, "other/src/ui/skip.ts");
+
+    const paths = await listWorkspacePaths({
+      ...listingArgs(root),
+      respectGitIgnore: false,
+      includeDirectories: false,
+      excludeNames: ["app/src/ui", "other/src/ui/skip.ts"],
+    });
+
+    expect(paths).toEqual([
+      { kind: "file", path: "other/src/ui/button.ts", name: "button.ts" },
+    ]);
+  });
+
   it("does not overflow the call stack merging a large subdirectory", async () => {
     const root = await createRoot();
     const nested = path.join(root, "many");
