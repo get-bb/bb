@@ -10,6 +10,11 @@ The provider requires Codex CLI 0.136.0 or newer. On Codex 0.145.0 and newer,
 `agents.enabled` and overrides `features.multi_agent_v2` to false for BB
 sessions. Older versions retain the legacy subagent settings.
 
+When the host's active Codex executable belongs to mise, `bb updates status`
+shows the version eligible under mise's settings, including its release-age
+policy. Applying an available update through bb runs `mise upgrade` for the
+configured tool. Mise can also update the same install on its own schedule.
+
 Codex supports structured plan requests, editing and rerunning eligible messages,
 and compaction through the corresponding core `bb thread` commands.
 Stopping a running Codex thread pauses its active Goal, as Codex's own client

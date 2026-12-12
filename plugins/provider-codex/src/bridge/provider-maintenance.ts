@@ -1,5 +1,6 @@
 import {
   type ProviderHealthResult,
+  type ProviderInstallationCommand,
   type ProviderInstallationRunResult,
   type ProviderInstallationStatus,
   type ProviderUsage,
@@ -24,6 +25,7 @@ import {
   readCodexAuthFile,
   type CodexAuthCredentials,
 } from "../ai/codex-auth.js";
+import { probeMiseCodex } from "./mise-installation.js";
 
 const CODEX_MINIMUM_SUPPORTED_VERSION = "0.136.0";
 const CODEX_REWIND_MINIMUM_SUPPORTED_VERSION = "0.143.0";
@@ -89,19 +91,38 @@ export async function getCodexProviderInstallationStatus(
   requirement: "thread_rewind" | undefined,
   checkUpdates: boolean,
 ): Promise<ProviderInstallationStatus> {
+  return (await resolveCodexInstallation(env, requirement, checkUpdates))
+    .status;
+}
+
+async function resolveCodexInstallation(
+  env: NodeJS.ProcessEnv,
+  requirement: "thread_rewind" | undefined,
+  checkUpdates: boolean,
+): Promise<{
+  status: ProviderInstallationStatus;
+  updateCommand: ProviderInstallationCommand;
+}> {
   const minimumSupportedVersion =
     minimumSupportedVersionForRequirement(requirement);
-  const [resolvedExecutable, versionOutput, latestVersion, npmGlobal] =
-    await Promise.all([
-      resolveExecutablePath("codex", env),
-      commandOutput("codex", ["--version"], env),
-      checkUpdates ? npmLatestVersion(CODEX_NPM_PACKAGE, env) : null,
-      checkUpdates
-        ? probeNpmGlobalPackage(CODEX_NPM_PACKAGE, env)
-        : { npmBin: null, npmGlobalPackageVersion: null },
-    ]);
+  const [resolvedExecutable, versionOutput, npmGlobal] = await Promise.all([
+    resolveExecutablePath("codex", env),
+    commandOutput("codex", ["--version"], env),
+    checkUpdates
+      ? probeNpmGlobalPackage(CODEX_NPM_PACKAGE, env)
+      : { npmBin: null, npmGlobalPackageVersion: null },
+  ]);
   const installed = resolvedExecutable !== null || versionOutput !== null;
   const currentVersion = versionFrom(versionOutput);
+  const mise = checkUpdates
+    ? await probeMiseCodex(env, resolvedExecutable, currentVersion)
+    : null;
+  const latestVersion = mise
+    ? mise.latestVersion
+    : checkUpdates
+      ? await npmLatestVersion(CODEX_NPM_PACKAGE, env)
+      : null;
+  const updateCommand = mise?.updateCommand ?? codexUpdateCommand();
   const needsUpdate =
     installed &&
     currentVersion !== null &&
@@ -114,19 +135,21 @@ export async function getCodexProviderInstallationStatus(
       : compareVersions(currentVersion, minimumSupportedVersion) < 0);
   const actionKind = !installed
     ? "install"
-    : needsUpdate || versionUnsupported
+    : needsUpdate || (versionUnsupported && mise === null)
       ? "update"
       : null;
 
-  return {
+  const status: ProviderInstallationStatus = {
     executableName: "codex",
     executablePath: resolvedExecutable,
     installed,
-    installSource: npmGlobalInstallSource({
-      installed,
-      executablePath: resolvedExecutable,
-      npmBin: npmGlobal.npmBin,
-    }),
+    installSource: mise
+      ? "external"
+      : npmGlobalInstallSource({
+          installed,
+          executablePath: resolvedExecutable,
+          npmBin: npmGlobal.npmBin,
+        }),
     currentVersion,
     latestVersion,
     minimumSupportedVersion,
@@ -141,25 +164,23 @@ export async function getCodexProviderInstallationStatus(
             command:
               actionKind === "install"
                 ? npmGlobalInstallCommand(CODEX_NPM_PACKAGE).displayCommand
-                : codexUpdateCommand().displayCommand,
+                : updateCommand.displayCommand,
           },
     needsUpdate,
     versionUnsupported,
   };
+  return { status, updateCommand };
 }
 
 export async function getCodexProviderInstallationRun(
   env: NodeJS.ProcessEnv,
   action: "install" | "update",
 ): Promise<ProviderInstallationRunResult> {
-  const status = await getCodexProviderInstallationStatus(env, undefined, true);
-  return buildCodexProviderInstallationRun(status, action);
-}
-
-function buildCodexProviderInstallationRun(
-  status: ProviderInstallationStatus,
-  action: "install" | "update",
-): ProviderInstallationRunResult {
+  const { status, updateCommand } = await resolveCodexInstallation(
+    env,
+    undefined,
+    true,
+  );
   if (status.installAction?.kind !== action) {
     return {
       available: false,
@@ -171,7 +192,7 @@ function buildCodexProviderInstallationRun(
     command:
       action === "install"
         ? npmGlobalInstallCommand(CODEX_NPM_PACKAGE)
-        : codexUpdateCommand(),
+        : updateCommand,
     verification: installationVerification(status, action),
   };
 }
@@ -415,7 +436,6 @@ export async function getCodexProviderUsage(
 }
 
 export const __testing = {
-  buildProviderInstallationRun: buildCodexProviderInstallationRun,
   minimumSupportedVersionForRequirement,
   normalizeUsage,
 };
