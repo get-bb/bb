@@ -309,6 +309,30 @@ describe("MobilePanelTabPager", () => {
     expect(tabs[2].onSelect).not.toHaveBeenCalled();
   });
 
+  it.each([5, 16, 80])(
+    "keeps the tab and delivers the close click for a short untracked touch released after %ims",
+    (releaseMs) => {
+      const tabs = createTabs();
+      render(
+        <MobilePanelTabPager
+          activeTabId="package.json"
+          fixedTabs={createFixedTabs()}
+          tabs={tabs}
+          newTabControl={null}
+        />,
+      );
+      const close = screen.getByRole("button", { name: "Close package.json" });
+      const start = createTouch(160, 20, 1);
+      const end = createTouch(140, 22, 1);
+      fireMultiTouch(close, "touchstart", [start], [start], 1000);
+      fireMultiTouch(close, "touchend", [], [end], 1000 + releaseMs);
+      fireEvent.click(close);
+      expect(tabs[0].onSelect).not.toHaveBeenCalled();
+      expect(tabs[2].onSelect).not.toHaveBeenCalled();
+      expect(tabs[1].onClose).toHaveBeenCalledOnce();
+    },
+  );
+
   it("swipes tabs with a stuck ghost touch after resize while still ignoring a real second finger", () => {
     const tabs = createTabs();
     render(

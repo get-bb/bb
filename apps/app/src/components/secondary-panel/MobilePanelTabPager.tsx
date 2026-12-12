@@ -29,6 +29,7 @@ import { PANEL_TAB_CONTROL_CLASS } from "./panelChromeClasses";
 const MAX_TAB_WIDTH_PX = 144;
 const TAB_GAP_PX = 4;
 const PAGE_INTENT_PX = 10;
+const UNTRACKED_PAGE_MIN_PX = 30;
 const PAGE_SETTLE_MS = 220;
 const CLICK_SUPPRESSION_MS = 500;
 
@@ -216,6 +217,15 @@ export function MobilePanelTabPager({
   };
 
   const finishDrag = (clientX: number, clientY: number, timeStamp: number) => {
+    const pending = pageDrag.current;
+    if (
+      pending !== null &&
+      !pending.paging &&
+      Math.abs(clientX - pending.startX) < UNTRACKED_PAGE_MIN_PX
+    ) {
+      abandonDrag();
+      return;
+    }
     moveDrag(clientX, clientY, timeStamp);
     const drag = pageDrag.current;
     if (drag === null || !drag.paging) {
