@@ -1,0 +1,108 @@
+# Plugin SDK parity inventory
+
+Use this report when changing the existing SDK or planning a Context service.
+A decision for every API is the goal. A duplicate of every method on `/next`
+is not. This is repository tooling, not a change to the default plugin starter.
+
+## Run it
+
+From the repository root, rebuild declarations after changing the SDK or
+switching branches. The report reads the **built** portable declarations,
+not the working tree's source files.
+
+```sh
+pnpm exec turbo run build:types --filter=@get-bb/plugin-sdk
+pnpm plugin-sdk:parity
+pnpm plugin-sdk:parity --prefix bb.sdk.threads
+pnpm --silent plugin-sdk:parity --json > parity.json
+pnpm plugin-sdk:parity --check
+```
+
+`--prefix` matches names, for example `app.slots`, `host`, or
+`./app#BbNavigate`. It only filters the display. `--check` skips plugin
+analysis (`adoptionScanned: false`); it does not mean zero references.
+For entry style and explicit legacy injection, use
+`pnpm plugin-sdk:migration-report --legacy` instead.
+
+## Read the results
+
+The runtime summary counts distinct callable and leaf property paths rooted
+at `BbPluginApi` (`bb`), `PluginAppBuilder` (`app`) and
+`ExperimentalHostRpcContext` (`host`). Nested SDK objects such as
+`bb.sdk.threads.queue` are traversed, not counted as one capability.
+The experimental count means a path contains an `experimental_` segment.
+
+JSON includes two other **overlapping** views: public type and value exports
+by subpath, and direct callable members of exported contracts, including
+handles such as `PluginSettingsHandle.get`. Don't sum the views. `preview`
+indexes Next separately, including Context paths with canonical injection
+aliases (`ctx`, `appCtx`, `worker`, `call`) and without the legacy bridge.
+New Next-only methods do not inflate migration coverage.
+
+For each source key:
+
+- **Availability**: only `available` means usable without injecting legacy.
+  `partial` covers a subset. `in-review`, `planned` and `unmapped` get no
+  credit, even if a proposed target now exists (`targetDeclared`).
+  `unchanged` covers retained imports; `not-applicable` records exclusions.
+- **Implementation**: `adapter` forwards through the existing API; `shared`
+  identifies a common implementation or registrar used by both paths.
+  For example, a typed slot can be available but still call the legacy
+  collector. `unknown` means not assessed, not a failed test.
+- **Compatibility**: `test-linked` points to relevant test files for review.
+  File existence is checked, not the adequacy of individual assertions.
+  The gate cannot prove behavior, matching signatures or implementation sharing.
+- **References**: `consumers` and `targetConsumers` list plugin directories
+  with static references to the respective declarations. For shared method
+  declarations, the scanner checks the receiver; uncertain references go in
+  `ambiguousConsumers`. The summary counts paths with references, not plugins.
+  A target like `ctx.provide` has multiple uses; a reference does not prove
+  that a particular source call migrated.
+
+The scanner follows manifest server, app and host entries and their relative
+imports, not arbitrary dependencies. Imports and type references can count;
+dynamic access, wrappers and code with incomplete types can be missed.
+Internal-only names/subpaths, payload fields, individual overloads, library
+methods, and arbitrary methods returned by functions are not separate keys.
+Keep the stable API audit, source/export checks and behavioral tests.
+
+## Update a decision
+
+The [decision file](../packages/plugin-sdk/scripts/parity-decisions.json)
+contains exact keys, grouped by area. The SDK test suite builds declarations
+and runs [the check](../packages/plugin-sdk/scripts/api-parity.test.mjs).
+A new nested method, handle method, or public export has no implicit default.
+
+1. Run the check and inspect unclassified or stale keys. Add or move each exact
+   key in the decision file. Don't regenerate an acceptance snapshot.
+2. Choose `expose`, `redesign`, `consolidate`, `retain`, `deprecate`, or
+   `omit`. Use `review` with `unmapped` for an explicit unresolved decision.
+   Explain deprecations and omissions. A declaration view can still need
+   review when a related runtime path has already migrated.
+3. For `available` or `partial`, use pairs such as
+   `["method bb.storage.experimental_directory", "ctx.storage.directory"]`,
+   specify the implementation and link SDK-relative compatibility tests.
+   For `in-review`, include a proposed target and review note. Revisit the
+   decision on landing. Update the Context probe for new injection families.
+4. Run `pnpm exec turbo run test --filter=@get-bb/plugin-sdk`. Duplicate and
+   stale keys, missing targets for credited mappings, invalid evidence paths
+   and unclassified APIs fail the test.
+
+## Thread service plan
+
+Read the entire namespace with `--prefix bb.sdk.threads` before adding a group.
+The initial review covered 77 methods (62 unprefixed, 15 experimental):
+
+- Four retry and queue operations are proposed in [#9516](https://github.com/get-bb/bb/pull/9516):
+  `retry`, `queue.list`, `queuedMessages.send`, and `queuedMessages.delete`
+  (proposed as `queue.cancel`). Do not treat the proposal as shipped.
+- Start the rest with lifecycle and messaging. Compare thread-scoped operations
+  against real consumers before deciding on a handle versus ID-based methods.
+- Review queue editing and interactions together. Check the two list contracts
+  before consolidating them. Treat edit holds separately.
+- Design event waiting and timeline reads around cancellation and ordering.
+  Then handle metadata, organization, context and storage.
+- Decide ownership of relationship, environment, background task, presentation
+  and import/export operations rather than copying experimental names.
+
+The decision file and report, not these initial counts, track current status.
