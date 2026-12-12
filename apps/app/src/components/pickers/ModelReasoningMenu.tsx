@@ -1,6 +1,7 @@
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useRef,
   type ReactNode,
   type RefObject,
@@ -46,12 +47,13 @@ import {
   ModelLoadErrorMessage,
 } from "./model-load-error-message";
 import type { ModelNavRow, MoreModelsOpenedBy } from "./ModelReasoningPicker";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { ReasoningSlider, reasoningSliderChoices } from "./ReasoningSlider";
+import { ReasoningPage, ReasoningRow } from "./ReasoningSelector";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 const MENU_ROW_FOCUS_VISIBLE_CLASS =
   "focus-visible:bg-state-hover focus-visible:text-foreground";
-
-const REASONING_PLACEHOLDER_KEYS = ["low", "medium", "high"] as const;
 
 export interface ModelReasoningMenuProps {
   listRef: RefObject<HTMLDivElement | null>;
@@ -77,6 +79,9 @@ export interface ModelReasoningMenuProps {
   modelValue: string;
   selectionBlocked: boolean;
   onModelSelect: (model: string) => void;
+  previousEffort: ReasoningLevel | undefined;
+  reasoningOpen: boolean;
+  onReasoningOpenChange: (open: boolean) => void;
   showReasoningSection: boolean;
   showReasoningPlaceholder: boolean;
   reasoningValue: ReasoningLevel | "";
@@ -114,6 +119,9 @@ export function ModelReasoningMenu({
   modelValue,
   selectionBlocked,
   onModelSelect,
+  previousEffort,
+  reasoningOpen,
+  onReasoningOpenChange,
   showReasoningSection,
   showReasoningPlaceholder,
   reasoningValue,
@@ -139,9 +147,41 @@ export function ModelReasoningMenu({
     ? serviceTierValue
     : DEFAULT_SERVICE_TIER;
 
+  const sliderEnabled =
+    useSystemConfig().data?.experiments?.reasoningSlider === true;
+  const slider =
+    sliderEnabled && showReasoningSection
+      ? reasoningSliderChoices(
+          reasoningOptions,
+          reasoningValue,
+          provider?.reasoningLevels,
+        )
+      : null;
+  const reasoningTrigger = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (wasOpen.current && !reasoningOpen) reasoningTrigger.current?.focus();
+    wasOpen.current = reasoningOpen;
+  }, [reasoningOpen]);
+
   return (
     <MenuHoverProvider>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {reasoningOpen ? (
+        <ReasoningPage
+          options={reasoningOptions}
+          value={reasoningValue}
+          disabled={selectionBlocked}
+          onBack={() => onReasoningOpenChange(false)}
+          onSelect={onReasoningSelect}
+        />
+      ) : null}
+      <div
+        hidden={reasoningOpen}
+        className={cn(
+          "min-h-0 flex-1 flex-col overflow-hidden",
+          reasoningOpen ? "hidden" : "flex",
+        )}
+      >
         <div
           ref={listRef}
           key={providerId || "no-provider"}
@@ -252,78 +292,44 @@ export function ModelReasoningMenu({
           )}
         </div>
 
-        {showReasoningSection ? (
-          <>
-            <div className="shrink-0 border-t border-border" />
-            <div className="shrink-0 px-2 py-2.5">
-              <MenuSectionLabel className="mb-2 px-1 py-0">
-                Reasoning
-              </MenuSectionLabel>
-              <ToggleGroup
-                type="single"
-                aria-label="Reasoning"
-                value={reasoningValue}
-                onValueChange={(value) => {
-                  const option = reasoningOptions.find(
-                    (candidate) => candidate.value === value,
-                  );
-                  if (option) onReasoningSelect(option.value);
-                }}
-                disabled={selectionBlocked}
-                className="flex flex-wrap gap-1"
-              >
-                {reasoningOptions.map((option) => (
-                  <ToggleGroupItem
-                    key={option.value}
-                    value={option.value}
-                    aria-label={option.label}
-                    aria-description={option.description}
-                    className={cn(
-                      "h-6 min-w-0 flex-auto shrink-0 whitespace-nowrap rounded-sm px-1 text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground data-[state=on]:bg-state-active data-[state=on]:text-foreground data-[state=on]:hover:bg-state-active",
-                      "max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm",
-                      LIST_HOVER_TRANSITION,
-                    )}
-                  >
-                    {option.label === "Medium" ||
-                    option.label === "Extra High" ? (
-                      <>
-                        <span className="max-[360px]:hidden">
-                          {option.label}
-                        </span>
-                        <span className="hidden max-[360px]:inline">
-                          {option.label === "Medium" ? "Med" : "XHigh"}
-                        </span>
-                      </>
-                    ) : (
-                      option.label
-                    )}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-          </>
+        {slider ? (
+          <ReasoningSlider
+            key={JSON.stringify([
+              providerId,
+              modelValue,
+              slider.steps.map((option) => option.value),
+            ])}
+            choices={slider}
+            value={reasoningValue}
+            previousEffort={previousEffort}
+            triggerRef={reasoningTrigger}
+            disabled={selectionBlocked}
+            onOpen={() => onReasoningOpenChange(true)}
+            onSelect={onReasoningSelect}
+          />
+        ) : showReasoningSection ? (
+          <ReasoningRow
+            triggerRef={reasoningTrigger}
+            label={
+              reasoningOptions.find((option) => option.value === reasoningValue)
+                ?.label ?? "Choose"
+            }
+            disabled={selectionBlocked}
+            onOpen={() => onReasoningOpenChange(true)}
+          />
         ) : showReasoningPlaceholder ? (
-          <>
-            <div className="shrink-0 border-t border-border" />
-            <div
-              role="status"
-              aria-label="Loading reasoning levels"
-              className="shrink-0 px-2 py-2.5"
-            >
-              <MenuSectionLabel className="mb-2 px-1 py-0">
-                Reasoning
-              </MenuSectionLabel>
-              <div aria-hidden className="flex gap-1">
-                {REASONING_PLACEHOLDER_KEYS.map((key) => (
-                  <Skeleton
-                    key={key}
-                    data-reasoning-loading-placeholder="menu"
-                    className="h-6 min-w-0 flex-auto rounded-sm max-md:pointer-coarse:h-9"
-                  />
-                ))}
-              </div>
-            </div>
-          </>
+          <div
+            role="status"
+            aria-label="Loading reasoning levels"
+            className="flex shrink-0 items-center justify-between border-t border-border px-3 py-2 text-xs"
+          >
+            Reasoning
+            <Skeleton
+              aria-hidden
+              data-reasoning-loading-placeholder="menu"
+              className="h-4 w-20 rounded-sm"
+            />
+          </div>
         ) : null}
 
         {singleServiceTier ? (

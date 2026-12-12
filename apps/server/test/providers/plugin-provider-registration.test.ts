@@ -124,6 +124,7 @@ describe("buildPluginProviderRegistration", () => {
         },
         reasoningLevels: [
           { id: "low", label: "Quick" },
+          { id: "focus", label: "Focus", experimental_icon: "Sparkles" },
           { id: "high", label: "Deep", description: "Slow but thorough." },
         ],
         serviceTiers: [
@@ -151,6 +152,7 @@ describe("buildPluginProviderRegistration", () => {
     });
     expect(registration.info.reasoningLevels).toStrictEqual([
       { id: "low", label: "Quick" },
+      { id: "focus", label: "Focus", icon: "Sparkles" },
       { id: "high", label: "Deep", description: "Slow but thorough." },
     ]);
     expect(registration.info.serviceTiers).toStrictEqual([
