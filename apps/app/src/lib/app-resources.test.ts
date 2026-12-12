@@ -418,3 +418,28 @@ it("observes core system and host directory changes until disposal", async () =>
   expect(off).toHaveBeenCalledExactlyOnceWith({ kind: "system" });
   client.clear();
 });
+
+it("shares the saved UI preference cache without allowing app writes", async () => {
+  const { uiPreferencesQueryKey } = await import("@/hooks/queries/query-keys");
+  const client = new QueryClient(),
+    owner = new AbortController();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const off = vi.spyOn(wsManager, "unsubscribe").mockImplementation(() => {});
+  const state = createAppResources(client, owner.signal)["@bb/preferences"];
+  expect(state).not.toHaveProperty("set");
+  const key = uiPreferencesQueryKey();
+  client.setQueryData(key, { preferences: {} });
+  const view = state.observe(),
+    notify = vi.fn();
+  const release = view.subscribe(notify);
+  expect(watch).toHaveBeenCalledExactlyOnceWith({ kind: "system" });
+  const data = {
+    preferences: { "sidebar.sectionOrder": { revision: 2, value: ["p"] } },
+  };
+  client.setQueryData(key, data);
+  expect(view.getSnapshot().data).toEqual(data);
+  expect(notify).toHaveBeenCalledOnce();
+  release();
+  expect(off).toHaveBeenCalledExactlyOnceWith({ kind: "system" });
+  client.clear();
+});

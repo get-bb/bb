@@ -14,6 +14,7 @@ import {
   files,
   terminals,
   system,
+  preferences,
   projects,
 } from "../injection.js";
 export { createProducts } from "./thread-service.js";
@@ -4466,6 +4467,7 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  preferences,
   system,
   terminals,
   files,

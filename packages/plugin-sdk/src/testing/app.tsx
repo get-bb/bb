@@ -2594,6 +2594,7 @@ export interface LoadPluginAppOptions {
   composer?: PluginComposerApi;
   /** Injected host snapshots for app tests. */
   terminals?: import("../terminals.js").AppTerminals;
+  preferences?: import("../preferences.js").AppPreferences;
   system?: import("../system.js").AppSystem;
   hosts?: import("../resources.js").AppHosts;
   providers?: import("../providers.js").AppProviders;
@@ -2696,6 +2697,9 @@ export async function loadPluginApp(
       ...(options.providers ? { "@bb/providers": options.providers } : {}),
       ...(options.projects ? { "@bb/projects": options.projects } : {}),
       ...(options.terminals ? { "@bb/terminals": options.terminals } : {}),
+      ...(options.preferences
+        ? { "@bb/preferences": options.preferences }
+        : {}),
       ...(options.system ? { "@bb/system": options.system } : {}),
       ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
     },

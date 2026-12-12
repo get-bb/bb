@@ -50,6 +50,8 @@ export type {
 } from "./terminals.js";
 import type { System } from "./system.js";
 export type { System, AppSystem } from "./system.js";
+import type { Preferences } from "./preferences.js";
+export type { Preferences, AppPreferences } from "./preferences.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -83,6 +85,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  preferences,
   system,
   terminals,
   files,
@@ -118,6 +121,7 @@ export {
   files,
   terminals,
   system,
+  preferences,
   slots,
   paths,
 } from "./injection.js";
@@ -243,6 +247,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [preferences]: Preferences;
   readonly [system]: System;
   readonly [terminals]: Terminals;
   readonly [files]: Files;
