@@ -159,6 +159,7 @@ function inspectEntry(path, runtime) {
           "dialogs",
           "interactions",
           "mentions",
+          "files",
           "agents",
           "environments",
           "logger",

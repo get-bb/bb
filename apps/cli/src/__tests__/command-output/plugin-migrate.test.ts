@@ -376,6 +376,7 @@ describe("Next packaging", () => {
     ["interactions", "0.6.292", "/app"],
     ["defineInteraction", "0.6.292", "/app"],
     ["mentions", "0.6.293", "/app"],
+    ["files", "0.6.294", ""],
     ["navigation", "0.6.273", "/app"],
   ])(
     "requires the SDK for a shared %s declaration",

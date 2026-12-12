@@ -32,6 +32,8 @@ export type {
   AppWorkspaceThread,
   WorkspaceSnapshot,
 } from "./workspace.js";
+import type { Files } from "./files.js";
+export type { Files, HostFiles } from "./files.js";
 import { setupEffect } from "./effects.js";
 import type { Projects, Environments, Hosts } from "./resources.js";
 export type {
@@ -65,6 +67,7 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  files,
   workspace,
   providers,
   agents,
@@ -94,6 +97,7 @@ export {
   agents,
   providers,
   workspace,
+  files,
   slots,
   paths,
 } from "./injection.js";
@@ -219,6 +223,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [files]: Files;
   readonly "@bb/mentions": import("./mentions.js").Mentions;
   readonly "@bb/interactions": import("./interactions.js").Interactions;
   readonly "@bb/sidebar": import("./sidebar.js").Sidebar;
