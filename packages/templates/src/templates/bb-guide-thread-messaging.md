@@ -200,6 +200,15 @@ Queued messages:
   worktree, no setup script) until it is due. The SDK takes `sendAt` in epoch
   milliseconds on `threads.spawn` and `threads.send`.
 
+File paths in messages:
+
+  Chat turns a local file into a link when the file exists on the thread's
+  host: Markdown links, paths in inline code, and bare paths in prose that
+  start with `/` or `~/` and end in a file name with an extension, such as
+  `Report: /path/to/REPORT.md` or `~/notes/todo.md:12`. `~/` resolves to the
+  host's home directory. `:line`, `:start-end` and `#Lline` suffixes open that
+  line. Paths in code blocks, inside URLs or containing spaces stay plain text.
+
 Application links in messages:
 
   Use an explicit Markdown link such as `[Review note](reflect://note/Project%20X)`
