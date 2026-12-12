@@ -6940,6 +6940,198 @@ describe("acp bridge: work the agent starts on its own", () => {
     }
   });
 
+  function eventsOfItemType(itemType: string): Record<string, unknown>[] {
+    return threadEvents().filter(
+      (event) =>
+        (event.item as { type?: unknown } | undefined)?.type === itemType,
+    );
+  }
+
+  function expectBackgroundCompletedTurn1(): void {
+    const events = threadEvents();
+    const turn1Id = (
+      events.find((event) => event.type === "turn/started") as {
+        scope: { turnId: string };
+      }
+    ).scope.turnId;
+    expect(
+      events.filter(
+        (event) =>
+          event.type === "item/completed" &&
+          (event.item as { type?: unknown } | undefined)?.type ===
+            "commandExecution",
+      ),
+    ).toMatchObject([
+      {
+        type: "item/completed",
+        scope: { kind: "turn", turnId: turn1Id },
+        item: {
+          type: "commandExecution",
+          status: "completed",
+          aggregatedOutput: "slept 90 seconds",
+          exitCode: 0,
+        },
+      },
+    ]);
+    const completedBackground = events.filter(
+      (event) =>
+        (event.item as { type?: unknown } | undefined)?.type ===
+        "backgroundTask",
+    )[1];
+    expect(completedBackground).toMatchObject({
+      type: "item/backgroundTask/completed",
+      item: {
+        familyId: "background-command",
+        status: "completed",
+        taskStatus: "completed",
+        summary: "slept 90 seconds (exit code 0)",
+      },
+    });
+    expect(
+      (completedBackground?.item as { stoppable?: unknown } | undefined)
+        ?.stoppable,
+    ).toBeUndefined();
+  }
+
+  function expectLatestBackgroundInterrupted(): void {
+    expect(eventsOfItemType("commandExecution").at(-1)).toMatchObject({
+      type: "item/completed",
+      item: { status: "interrupted" },
+    });
+    expect(eventsOfItemType("backgroundTask").at(-1)).toMatchObject({
+      type: "item/backgroundTask/completed",
+      item: {
+        status: "interrupted",
+        taskStatus: "stopped",
+      },
+    });
+  }
+
+  it("keeps an Antigravity command that outlives end_turn as a running background task until agy reports it", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    await runPromptedTurn(providerThreadId, "then-background-command");
+
+    expect(eventsOfItemType("commandExecution")).toMatchObject([
+      { type: "item/started" },
+    ]);
+    const startedBackground = eventsOfItemType("backgroundTask");
+    expect(startedBackground).toMatchObject([
+      {
+        type: "item/started",
+        item: {
+          familyId: "background-command",
+          taskType: "local_bash",
+          description: "sleep 90",
+          status: "pending",
+          taskStatus: "running",
+        },
+      },
+    ]);
+    expect(
+      (startedBackground[0]?.item as { stoppable?: unknown } | undefined)
+        ?.stoppable,
+    ).toBeUndefined();
+    await waitFor(
+      () =>
+        eventsOfItemType("backgroundTask").length === 2 ? true : undefined,
+      "background command completion",
+    );
+    expectBackgroundCompletedTurn1();
+    expect(threadEventsOfType("turn/started")).toHaveLength(1);
+    expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+  });
+
+  it("stops an Antigravity background command's task when the thread stops", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    await runPromptedTurn(providerThreadId, "then-background-command-running");
+    await stopThread(providerThreadId);
+    expectLatestBackgroundInterrupted();
+  });
+
+  it("closes a held Antigravity background command on release and exit", async () => {
+    const first = await startThread({ dialectId: "antigravity" });
+    await runPromptedTurn(
+      first.providerThreadId,
+      "then-background-command-running",
+    );
+    expect(
+      (
+        await waitForResponse(
+          sendRequest("thread/stop", {
+            threadId: first.bbThreadId,
+            providerThreadId: first.providerThreadId,
+            intent: "release",
+            activeTurnId: null,
+          }),
+        )
+      ).error,
+    ).toBeUndefined();
+    expectLatestBackgroundInterrupted();
+
+    const beforeExitCount = eventsOfItemType("backgroundTask").length;
+    const second = await startThread({ dialectId: "antigravity" });
+    await runPromptedTurn(
+      second.providerThreadId,
+      "then-background-command-exit",
+    );
+    await waitFor(
+      () =>
+        eventsOfItemType("backgroundTask").length >= beforeExitCount + 2
+          ? true
+          : undefined,
+      "background command closed on exit",
+    );
+    expectLatestBackgroundInterrupted();
+  });
+
+  it("closes a held Antigravity background command after a follow-up prompt without opening an empty agent turn", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    await runPromptedTurn(providerThreadId, "then-background-command-running");
+    await runPromptedTurn(
+      providerThreadId,
+      "after-turn-finish-background-command",
+    );
+
+    expect(turnStatuses()).toEqual(["completed", "completed"]);
+    await waitFor(
+      () =>
+        eventsOfItemType("backgroundTask").length === 2 ? true : undefined,
+      "background command completion after follow-up prompt",
+    );
+    expectBackgroundCompletedTurn1();
+    expect(threadEventsOfType("turn/started")).toHaveLength(2);
+    expect(turnStatuses()).toEqual(["completed", "completed"]);
+    expect(agentMessageTexts()).toEqual([
+      "echo:after-turn-finish-background-command",
+    ]);
+    expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+  });
+
+  it("routes a held Antigravity background command completion during a new prompt without counting it as turn output", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    await runPromptedTurn(providerThreadId, "then-background-command-running");
+    await runPromptedTurn(
+      providerThreadId,
+      "during-turn-finish-background-command",
+    );
+
+    expectBackgroundCompletedTurn1();
+    expect(threadEventsOfType("turn/started")).toHaveLength(2);
+    expect(turnStatuses()).toEqual(["completed", "completed"]);
+    expect(threadEventsOfType("provider/warning")).toMatchObject([
+      { summary: "The agent ended the turn without replying" },
+    ]);
+    expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+  });
+
   it("runs a steer that arrives during the agent's own turn as a prompt inside that turn", async () => {
     const { providerThreadId } = await startThread();
     await runPromptedTurn(providerThreadId, "then-unprompted-open-tool");

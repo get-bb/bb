@@ -2758,6 +2758,9 @@ async function startAgentSession(
     isSessionIdle: () => session.activePromptKind === null,
     onExit: (info) => {
       const wasCurrent = sessionsByBbThreadId.get(bbThreadId) === session;
+      if (wasCurrent) {
+        closeBackgroundToolCalls(session);
+      }
       cancelPendingPermissions(session);
       if (!wasCurrent || session.stopping || session.providerThreadId === "") {
         removeSession(session);
@@ -3137,9 +3140,17 @@ async function stopSession(
     }
   }
   settleInterruptedPrompt(session);
+  closeBackgroundToolCalls(session);
 
   await session.connection.kill();
   removeSession(session);
+}
+
+function closeBackgroundToolCalls(session: AcpThreadSession): void {
+  sendThreadDeltas(
+    session.bbThreadId,
+    session.translator.closeBackgroundToolCalls(session.bbThreadId),
+  );
 }
 
 function settleInterruptedPrompt(session: AcpThreadSession): void {
@@ -3403,6 +3414,13 @@ function emitSessionUpdate(
   update: unknown,
   rawUpdate: unknown,
 ): void {
+  if (session.translator.holdsBackgroundToolCall(session.bbThreadId, update)) {
+    emitForSession(session, ACP_UPDATE_METHOD, {
+      threadId: session.bbThreadId,
+      update,
+    });
+    return;
+  }
   const turnOutput = isTurnOutputUpdate(update);
   if (
     turnOutput &&
@@ -3439,6 +3457,7 @@ async function releaseSession(session: AcpThreadSession): Promise<void> {
     "ACP session released before the steer was sent",
   );
   cancelPendingPermissions(session);
+  closeBackgroundToolCalls(session);
   await session.connection.kill();
   removeSession(session);
 }

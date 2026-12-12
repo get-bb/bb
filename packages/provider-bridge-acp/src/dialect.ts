@@ -83,6 +83,7 @@ export interface AcpDialect {
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
   steering?(capabilities: AcpAgentCapabilities): AcpSessionSteering | undefined;
+  readonly keepsBackgroundToolCalls?: boolean;
 }
 
 export interface AcpNativeQuestion {
@@ -788,6 +789,7 @@ const antigravitySystemPromptAppendSchema = z.object({
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
   deferBridgeTools: true,
+  keepsBackgroundToolCalls: true,
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }

@@ -1124,6 +1124,60 @@ async function handlePrompt(message) {
       );
     }
     notifyUpdate(messageChunk(`elicitation:${JSON.stringify(result)}`));
+  } else if (
+    text.includes("then-background-command") ||
+    text.includes("after-turn-finish-background-command") ||
+    text.includes("during-turn-finish-background-command")
+  ) {
+    const command = {
+      toolCallId: "background-command",
+      title: "sleep 90",
+      kind: "execute",
+    };
+    const finishUpdate = {
+      sessionUpdate: "tool_call_update",
+      ...command,
+      status: "completed",
+      rawOutput: { stdout: "slept 90 seconds", exitCode: 0 },
+    };
+    if (text.includes("after-turn-finish-background-command")) {
+      notifyUpdate(messageChunk(`echo:${text}`));
+      setTimeout(() => notifyUpdate(finishUpdate), UNPROMPTED_DELAY_MS);
+    } else if (text.includes("during-turn-finish-background-command")) {
+      notifyUpdate({
+        sessionUpdate: "tool_call_update",
+        ...command,
+        status: "in_progress",
+      });
+      notifyUpdate(finishUpdate);
+    } else {
+      notifyUpdate({
+        sessionUpdate: "tool_call",
+        ...command,
+        status: "in_progress",
+        rawInput: { command: "sleep 90" },
+      });
+      if (text.includes("then-background-command-exit")) {
+        setTimeout(() => process.exit(1), UNPROMPTED_DELAY_MS);
+      } else if (!text.includes("then-background-command-running")) {
+        setTimeout(() => {
+          notifyUpdate({
+            sessionUpdate: "tool_call_update",
+            ...command,
+            status: "in_progress",
+          });
+          notifyUpdate({
+            sessionUpdate: "tool_call_content_chunk",
+            toolCallId: command.toolCallId,
+            content: {
+              type: "content",
+              content: { type: "text", text: "still running" },
+            },
+          });
+          setTimeout(() => notifyUpdate(finishUpdate), UNPROMPTED_DELAY_MS);
+        }, UNPROMPTED_DELAY_MS);
+      }
+    }
   } else if (text.includes("then-unprompted-open-tool")) {
     notifyUpdate(messageChunk("prompted reply"));
     setTimeout(() => {
