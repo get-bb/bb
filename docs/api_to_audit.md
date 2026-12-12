@@ -36,6 +36,19 @@ cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
 This does not promise compatibility across preview revisions.
 
+## Threads and queued messages (@get-bb/plugin-sdk/next, SDK 0.6.275)
+
+The server token `threads` injects `Threads.retry` (`RetryOptions`) and
+`Threads.queue` (`ThreadQueue.list`, `send`, `cancel`, `QueueRow`,
+`QueueTarget`, `QueueSendMode`). Provider Retry, including its CLI,
+uses these without `legacy`. Stable and injected callers share per-plugin
+operations and the existing transport, not a new set of routes.
+
+Docs: backend-context.md → Threads and queued messages; Plugin Guide →
+Server Context preview. Audit row identity across queue changes, cancellation
+of pending reads, startup availability, delivery modes and plugin attribution
+when extending the thread surface. Submitted commands are not rolled back.
+
 ## Background work (@get-bb/plugin-sdk/next, SDK 0.6.274)
 
 The server token `background` injects `Background.service` and

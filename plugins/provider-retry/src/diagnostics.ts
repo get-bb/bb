@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { PluginKvStorage } from "@get-bb/plugin-sdk";
 import { defineService, local, remote } from "@get-bb/plugin-sdk/next";
 import type { RetryDecisions } from "./service-contract.js";
 import * as v from "valibot";
@@ -35,11 +35,11 @@ export const decisions = defineService(
   },
 );
 export async function readRetryDiagnostic(
-  bb: BbPluginApi,
+  kv: PluginKvStorage,
   threadId: string,
 ): Promise<RetryDiagnostic | null> {
   return v.parse(
     v.nullable(retryDiagnosticSchema),
-    (await bb.storage.kv.get(`decision:${threadId}`)) ?? null,
+    (await kv.get(`decision:${threadId}`)) ?? null,
   );
 }

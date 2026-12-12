@@ -48,7 +48,7 @@ the API inventory in the same change.
   covers each `bb.*` member), logging, settings, storage, server information,
   and host entries.
 - Read references/backend-context.md for the opt-in `/next` server and host
-  Context APIs, injected background workers and cron schedules, service declarations,
+  Context APIs, thread retries and queue actions, background workers, cron schedules, service declarations,
   effects and typed remote namespaces.
 - Read references/client-context.md for React Context hooks, app services, live remote snapshots,
   subscriptions and server invalidation.

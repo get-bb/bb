@@ -5,7 +5,9 @@ import {
   logger,
   settings,
   storage,
+  threads,
 } from "../injection.js";
+export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
@@ -4517,6 +4519,7 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  threads,
   background,
   cli,
   legacy,

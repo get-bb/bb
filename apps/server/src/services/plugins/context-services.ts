@@ -176,6 +176,7 @@ export class ContextServices {
         try {
           await entry.apply(plugin.handle.api, {
             signal,
+            products: plugin.handle.products(signal),
             get,
             provide,
             publish(key, methods, { contract, handlers, options }) {

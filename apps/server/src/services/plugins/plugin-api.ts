@@ -109,6 +109,7 @@ import {
   pluginHookAlreadyRegisteredMessage,
   storePluginHook,
   createBackgroundRegistrar,
+  createProducts,
   validatePluginEnvironmentProviderDeclaration,
   type AnyPluginEnvironmentProviderDeclaration,
   validatePluginMachineProviderDeclaration,
@@ -273,6 +274,7 @@ type PluginSettingsListener = (
 
 export interface PluginApiHandle {
   api: BbPluginApi;
+  products: ReturnType<typeof createProducts>["bind"];
   disposeHooks: Array<() => void | Promise<void>>;
   /** Handlers recorded by `bb.onInstall`; run once after a fresh install. */
   installHandlers: Array<() => void | Promise<void>>;
@@ -380,6 +382,7 @@ function wrapSdkForPlugin(
   sdk: BbSdk,
   pluginId: string,
   threadEventGate: ThreadEventGate,
+  { threads }: ReturnType<typeof createProducts>["stable"],
 ): PluginBbSdk {
   return {
     ...sdk,
@@ -394,6 +397,11 @@ function wrapSdkForPlugin(
     },
     threads: {
       ...sdk.threads,
+      ...threads,
+      queuedMessages: {
+        ...sdk.threads.queuedMessages,
+        ...threads.queuedMessages,
+      },
       async getPluginMetadata(
         args: Omit<ThreadPluginMetadataArgs, "pluginId"> & {
           pluginId?: string;
@@ -638,6 +646,22 @@ export function createPluginApi(options: {
   let invalidated = false;
   let activated = false;
   let wrappedSdk: PluginBbSdk | undefined;
+  let caller: BbSdk | undefined;
+  function callerSdk() {
+    assertLive();
+    const loopbackBaseUrl = getLoopbackBaseUrl();
+    if (!getSdk() || loopbackBaseUrl === undefined) {
+      throw new Error(
+        "bb.sdk is not available until the server is listening — " +
+          "use it inside handlers, services, or timers, not at factory load time",
+      );
+    }
+    return (caller ??= createPluginRpcCallerSdk({
+      baseUrl: loopbackBaseUrl,
+      token: rpcCaller.token,
+    }));
+  }
+  const products = createProducts(callerSdk);
   let pendingNeedsConfiguration: string | null = null;
   const pendingRegistrationProblems: string[] = [];
   const pendingSharedPorts = new Map<string, readonly number[]>();
@@ -1481,21 +1505,12 @@ export function createPluginApi(options: {
     hosts,
     experimental_aiServices,
     get sdk(): PluginBbSdk {
-      assertLive();
-      const loopbackBaseUrl = getLoopbackBaseUrl();
-      if (!getSdk() || loopbackBaseUrl === undefined) {
-        throw new Error(
-          "bb.sdk is not available until the server is listening — " +
-            "use it inside handlers, services, or timers, not at factory load time",
-        );
-      }
+      const sdk = callerSdk();
       wrappedSdk ??= wrapSdkForPlugin(
-        createPluginRpcCallerSdk({
-          baseUrl: loopbackBaseUrl,
-          token: rpcCaller.token,
-        }),
+        sdk,
         pluginId,
         threadEventGate,
+        products.stable,
       );
       return wrappedSdk;
     },
@@ -1514,6 +1529,7 @@ export function createPluginApi(options: {
 
   return {
     api,
+    products: products.bind,
     disposeHooks,
     installHandlers,
     settings: settingsRecord,

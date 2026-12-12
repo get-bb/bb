@@ -1,3 +1,5 @@
+import { testProducts } from "../injection.js";
+import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import {
   rpcInvalidationTags,
@@ -1781,6 +1783,10 @@ function createFakePluginHostInternal(
   };
 
   const hostLifetime = new AbortController();
+  Object.defineProperty(bb, testProducts, {
+    value: createProducts(() => sdk).bind(hostLifetime.signal),
+  });
+
   async function disposeHost(cleanupStorage: boolean): Promise<void> {
     if (disposed) return;
     disposed = true;

@@ -5,7 +5,8 @@ import {
   type RetryAvailability,
 } from "./src/retry-contract.js";
 import {
-  legacy,
+  threads,
+  cli,
   logger,
   storage,
   settings,
@@ -42,9 +43,8 @@ function maximumWaitMs(value: string): number | null {
 }
 
 export default definePlugin({
-  inject: { legacy, logger, storage, settings },
+  inject: { threads, cli, logger, storage, settings },
   async apply(ctx) {
-    const bb = ctx.legacy;
     const settings = ctx.settings.define({
       maximumWait: {
         type: "select",
@@ -61,7 +61,8 @@ export default definePlugin({
       maximumWait = maximumWaitMs(next.maximumWait);
     });
 
-    const getDecision = (threadId: string) => readRetryDiagnostic(bb, threadId);
+    const getDecision = (threadId: string) =>
+      readRetryDiagnostic(ctx.storage.kv, threadId);
     ctx.provide(decisions, {
       getDecision,
       read: ({ threadId }) => getDecision(threadId),
@@ -112,8 +113,7 @@ export default definePlugin({
         );
         return;
       }
-      await bb.sdk.threads.retry({
-        threadId: event.threadId,
+      await ctx.threads.retry(event.threadId, {
         turnRequestId: event.requestId,
         sendAt: decision.sendAt,
         reason: decision.reason,
@@ -121,6 +121,6 @@ export default definePlugin({
       await recordDecision();
     });
 
-    registerProviderRetryCli(bb);
+    registerProviderRetryCli(ctx.cli, ctx.threads.queue, getDecision);
   },
 });

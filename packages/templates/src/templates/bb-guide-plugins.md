@@ -449,6 +449,13 @@ Each attempt or cron invocation gets a fresh run.signal, run.effect and
 run.sleep(ms). Sleep resolves on cancellation; check run.signal.aborted
 before doing more work. Use ctx.effect for activation-wide resources.
 
+SDK 0.6.275 adds the server token threads. In handlers or workers, call
+ctx.threads.retry(threadId, { turnRequestId, sendAt, reason }) to retry
+a failed turn. Pass a row from ctx.threads.queue.list({ threadId }) to
+ctx.threads.queue.send(row) or ctx.threads.queue.cancel(row). A send or
+retry can still return delivery: "queued". Other SDK methods still need
+an explicit legacy dependency.
+
 From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use
 `inject: { service }` for required local access or `remotes: { service }`
