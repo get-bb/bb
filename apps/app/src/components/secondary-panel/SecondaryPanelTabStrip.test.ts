@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe("secondary panel tab-strip edge fades", () => {
-  it("refreshes overflow on title changes and reveals the active tab when the strip narrows", () => {
+  it("keeps chevrons out of layout and reveals the active tab when the strip narrows", () => {
     const observed: Element[] = [];
     let resizeCallback: ResizeObserverCallback | undefined;
     let animationFrameCallback: FrameRequestCallback | undefined;
@@ -65,7 +65,7 @@ describe("secondary panel tab-strip edge fades", () => {
       }),
     );
 
-    const viewport = container.querySelector(".no-scrollbar");
+    const viewport = container.querySelector<HTMLDivElement>(".no-scrollbar");
     const content = container.querySelector(
       "[data-secondary-panel-tab-content]",
     );
@@ -78,7 +78,6 @@ describe("secondary panel tab-strip edge fades", () => {
     expect(observed).toContain(viewport);
     expect(observed).toContain(content);
     expect(resizeCallback).toBeDefined();
-    expect(container.querySelectorAll("[data-overflow-fade]")).toHaveLength(2);
     const leftButton = container.querySelector<HTMLButtonElement>(
       '[aria-label="Scroll tabs left"]',
     );
@@ -88,8 +87,7 @@ describe("secondary panel tab-strip edge fades", () => {
     expect(leftButton?.classList.contains("w-0")).toBe(true);
     expect(rightButton?.classList.contains("w-0")).toBe(true);
 
-    const rightFade = container.querySelector("[data-overflow-fade='right']");
-    expect(rightFade?.classList.contains("opacity-0")).toBe(true);
+    expect(viewport?.style.maskImage).toBe("");
     Object.defineProperties(viewport!, {
       clientWidth: { configurable: true, value: 160 },
       scrollWidth: { configurable: true, value: 240 },
@@ -106,18 +104,10 @@ describe("secondary panel tab-strip edge fades", () => {
     act(() => {
       resizeCallback?.([], {} as ResizeObserver);
     });
-    expect(rightFade?.classList.contains("opacity-100")).toBe(true);
-
-    const scrollRegion = container.querySelector(
-      "[data-secondary-panel-tab-scroll-region]",
-    );
-    expect(strip?.children[0]).toBe(leftButton);
-    expect(strip?.children[1]).toBe(scrollRegion);
-    expect(strip?.children[2]).toBe(rightButton);
-    expect(leftButton?.classList.contains("absolute")).toBe(false);
-    expect(rightButton?.classList.contains("absolute")).toBe(false);
-    expect(leftButton?.classList.contains("w-0")).toBe(true);
-    expect(rightButton?.classList.contains("w-5")).toBe(true);
+    expect(viewport?.style.maskImage).toContain("to left");
+    expect(viewport?.style.maskImage).not.toContain("to right");
+    expect(leftButton?.classList.contains("absolute")).toBe(true);
+    expect(rightButton?.classList.contains("absolute")).toBe(true);
     expect(leftButton?.classList.contains("opacity-0")).toBe(true);
     expect(leftButton?.tabIndex).toBe(-1);
     expect(rightButton?.classList.contains("opacity-100")).toBe(true);
@@ -143,11 +133,20 @@ describe("secondary panel tab-strip edge fades", () => {
 
     rightButton?.focus();
     expect(document.activeElement).toBe(rightButton);
+    viewport!.scrollLeft = 6;
+    fireEvent.scroll(viewport!);
+    act(() => animationFrameCallback?.(0));
+    expect(leftButton?.classList.contains("absolute")).toBe(true);
+    expect(rightButton?.classList.contains("absolute")).toBe(true);
+    expect(viewport?.style.maskImage).toContain("to right");
+    expect(viewport?.style.maskImage).toContain("to left");
+    expect(document.activeElement).toBe(rightButton);
+
     viewport!.scrollLeft = 120;
     fireEvent.scroll(viewport!);
     act(() => animationFrameCallback?.(0));
-    expect(rightButton?.classList.contains("w-0")).toBe(true);
-    expect(leftButton?.classList.contains("w-5")).toBe(true);
+    expect(viewport?.style.maskImage).toContain("to right");
+    expect(viewport?.style.maskImage).not.toContain("to left");
     expect(rightButton?.getAttribute("aria-hidden")).toBe("true");
     expect(leftButton?.getAttribute("aria-hidden")).toBe("false");
     expect(document.activeElement).toBe(leftButton);
@@ -161,6 +160,7 @@ describe("secondary panel tab-strip edge fades", () => {
     });
     expect(leftButton?.classList.contains("w-0")).toBe(true);
     expect(rightButton?.classList.contains("w-0")).toBe(true);
+    expect(viewport?.style.maskImage).toBe("");
     expect(document.activeElement).toBe(
       container.querySelector('button[aria-pressed="true"]'),
     );
