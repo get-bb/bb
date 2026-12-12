@@ -4302,15 +4302,17 @@ export type ExperimentalReferenceActionSurface = "chat-link" | "file-preview";
 /**
  * What a `slots.experimental_referenceAction` `item` receives for one
  * reference: the callback context, the reference, the surface its menu was
- * opened from, the thread it belongs to, and the message that holds the link
- * (null for links outside a message and for file previews). Experimental: see
- * docs/api_to_audit.md.
+ * opened from, the thread it belongs to, the message that holds the link
+ * (null for links outside a message and for file previews), and the link's
+ * visible text (null for file previews and for links without text).
+ * Experimental: see docs/api_to_audit.md.
  */
 export interface ExperimentalReferenceActionItemInput extends ExperimentalPluginActionContext {
   reference: ExperimentalReference;
   surface: ExperimentalReferenceActionSurface;
   threadId: string;
   messageId: string | null;
+  label: string | null;
 }
 
 /**

@@ -31,6 +31,7 @@ interface ReferenceActionTarget {
   surface: ExperimentalReferenceActionSurface;
   threadId: string;
   messageId: string | null;
+  label: string | null;
 }
 
 type ReferenceActionPhase = "item" | "run";
@@ -211,6 +212,7 @@ export function useFilePreviewReferenceActions(
             reference: toExperimentalReference(file),
             surface: "file-preview",
             messageId: null,
+            label: null,
           }),
     [file, resolve],
   );
@@ -234,6 +236,7 @@ export function ChatLinkReferenceActions({
           reference: { kind: "url", url: link.url },
           surface: "chat-link",
           messageId,
+          label: link.label,
         });
       }
       const file = resolveLocalFileReference?.(link.link) ?? null;
@@ -243,6 +246,7 @@ export function ChatLinkReferenceActions({
             reference: toExperimentalReference(file),
             surface: "chat-link",
             messageId,
+            label: link.label,
           });
     };
   }, [messageId, resolve, resolveLocalFileReference]);

@@ -23,12 +23,14 @@ const urlTarget = {
   surface: "chat-link" as const,
   threadId: "thr_1",
   messageId: "msg_1",
+  label: "A docs",
 };
 const fileTarget = {
   reference: { kind: "file" as const, hostId: "host_1", path: "/r/a.md" },
   surface: "file-preview" as const,
   threadId: "thr_1",
   messageId: null,
+  label: null,
 };
 
 function labels(groups: ReturnType<typeof resolveReferenceActions>) {

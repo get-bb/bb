@@ -934,33 +934,35 @@ const ConversationRowContent = memo(function ConversationRowContent({
     return (
       <>
         <MessageMetadata placement="above" {...metadata} />
-        <ConversationMessageContent
-          attachments={row.attachments}
-          initiator={row.initiator}
-          mentions={row.mentions}
-          mobileActionDisplay={mobileActionDisplay}
-          projectId={projectId}
-          resolveMentionLink={resolveMentionLink}
-          resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
-          role="user"
-          onTitleAction={onTitleAction}
-          senderThreadId={row.senderThreadId}
-          senderThreadProjectId={senderThreadMetadata?.projectId}
-          senderThreadTitle={senderThreadMetadata?.title ?? null}
-          senderIsPluginSideChat={isPluginSideChatSenderThread(
-            senderThreadMetadata,
-          )}
-          systemMessageKind={row.systemMessageKind}
-          systemMessageSubject={row.systemMessageSubject}
-          actions={actions}
-          actionMetadata={
-            <MessageMetadata placement="actionRow" {...metadata} />
-          }
-          text={row.text}
-          timestamp={row.startedAt}
-          threadId={row.threadId}
-          turnRequest={row.turnRequest}
-        />
+        <ChatLinkReferenceActions messageId={row.id}>
+          <ConversationMessageContent
+            attachments={row.attachments}
+            initiator={row.initiator}
+            mentions={row.mentions}
+            mobileActionDisplay={mobileActionDisplay}
+            projectId={projectId}
+            resolveMentionLink={resolveMentionLink}
+            resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
+            role="user"
+            onTitleAction={onTitleAction}
+            senderThreadId={row.senderThreadId}
+            senderThreadProjectId={senderThreadMetadata?.projectId}
+            senderThreadTitle={senderThreadMetadata?.title ?? null}
+            senderIsPluginSideChat={isPluginSideChatSenderThread(
+              senderThreadMetadata,
+            )}
+            systemMessageKind={row.systemMessageKind}
+            systemMessageSubject={row.systemMessageSubject}
+            actions={actions}
+            actionMetadata={
+              <MessageMetadata placement="actionRow" {...metadata} />
+            }
+            text={row.text}
+            timestamp={row.startedAt}
+            threadId={row.threadId}
+            turnRequest={row.turnRequest}
+          />
+        </ChatLinkReferenceActions>
       </>
     );
   }

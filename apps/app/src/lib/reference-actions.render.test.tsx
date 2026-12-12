@@ -34,8 +34,8 @@ function registerRecorder() {
           id: "keep",
           title: "Keep",
           group: "3_save",
-          item: ({ reference, surface, threadId, messageId }) => {
-            seen.push({ reference, surface, threadId, messageId });
+          item: ({ reference, surface, threadId, messageId, label }) => {
+            seen.push({ reference, surface, threadId, messageId, label });
             return { label: `Keep ${reference.kind}`, run };
           },
         },
@@ -95,6 +95,7 @@ describe("chat link reference actions", () => {
         surface: "chat-link",
         threadId: "thr_1",
         messageId: "msg_1",
+        label: "the docs",
       },
     ]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Keep url" }));
@@ -120,6 +121,7 @@ describe("chat link reference actions", () => {
         surface: "chat-link",
         threadId: "thr_1",
         messageId: null,
+        label: "notes",
       },
     ]);
   });

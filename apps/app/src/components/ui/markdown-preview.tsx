@@ -76,6 +76,7 @@ import { normalizeLocalFileMarkdownLinks } from "./markdown-local-file-link-norm
 import {
   buildLocalFileAnchorHref,
   type MarkdownAbsoluteLocalFileLinkRouting,
+  type MarkdownPreviewLocalFileLink,
   type MarkdownRelativeLocalFileLinkRouting,
 } from "./markdown-local-file-link.js";
 import {
@@ -773,7 +774,7 @@ function MarkdownAnchor({
         : children}
     </RouteAnchor>
   );
-  const linkActionTarget: MarkdownLinkActionLink | null =
+  const linkActionTarget: MarkdownLinkActionTarget | null =
     linkTarget.kind === "url"
       ? { kind: "url", url: linkTarget.href }
       : localFileLink === null
@@ -795,6 +796,7 @@ function MarkdownAnchor({
           : null}
         {resolveLinkActions === null || linkActionTarget === null ? null : (
           <MarkdownLinkActionMenuItems
+            label={children}
             resolve={resolveLinkActions}
             separatorBefore={hasFileItems}
             target={linkActionTarget}
@@ -805,30 +807,39 @@ function MarkdownAnchor({
   );
 }
 
+type MarkdownLinkActionTarget =
+  | { kind: "url"; url: string }
+  | { kind: "file"; link: MarkdownPreviewLocalFileLink };
+
 function MarkdownLinkActionMenuItems({
+  label,
   resolve,
   separatorBefore,
   target,
 }: {
+  label: ReactNode;
   resolve: (link: MarkdownLinkActionLink) => MarkdownLinkActionGroups;
   separatorBefore: boolean;
-  target: MarkdownLinkActionLink;
+  target: MarkdownLinkActionTarget;
 }) {
-  return resolve(target).map((group, index) => (
-    <Fragment key={group[0]?.key ?? index}>
-      {index > 0 || separatorBefore ? <ContextMenuSeparator /> : null}
-      {group.map((item) => (
-        <ContextMenuItem
-          key={item.key}
-          disabled={item.disabled}
-          onSelect={item.run}
-        >
-          {item.icon === null ? null : <Icon name={item.icon} aria-hidden />}
-          {item.label}
-        </ContextMenuItem>
-      ))}
-    </Fragment>
-  ));
+  const text = flattenMarkdownLinkLabel(label).text.trim();
+  return resolve({ ...target, label: text.length === 0 ? null : text }).map(
+    (group, index) => (
+      <Fragment key={group[0]?.key ?? index}>
+        {index > 0 || separatorBefore ? <ContextMenuSeparator /> : null}
+        {group.map((item) => (
+          <ContextMenuItem
+            key={item.key}
+            disabled={item.disabled}
+            onSelect={item.run}
+          >
+            {item.icon === null ? null : <Icon name={item.icon} aria-hidden />}
+            {item.label}
+          </ContextMenuItem>
+        ))}
+      </Fragment>
+    ),
+  );
 }
 
 function renderMarkdownLocalFileContextMenuItem(
@@ -840,7 +851,12 @@ function renderMarkdownLocalFileContextMenuItem(
   if (item.type === "submenu") {
     return (
       <ContextMenuSub key={item.id}>
-        <ContextMenuSubTrigger>{item.label}</ContextMenuSubTrigger>
+        <ContextMenuSubTrigger>
+          {item.icon === undefined ? null : (
+            <Icon name={item.icon} aria-hidden />
+          )}
+          {item.label}
+        </ContextMenuSubTrigger>
         <ContextMenuSubContent className="min-w-44">
           {item.items.map(renderMarkdownLocalFileContextMenuItem)}
         </ContextMenuSubContent>
@@ -849,6 +865,7 @@ function renderMarkdownLocalFileContextMenuItem(
   }
   return (
     <ContextMenuItem key={item.id} onSelect={item.onSelect}>
+      {item.icon === undefined ? null : <Icon name={item.icon} aria-hidden />}
       {item.label}
     </ContextMenuItem>
   );

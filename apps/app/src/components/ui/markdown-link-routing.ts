@@ -11,6 +11,7 @@ import type {
 
 interface MarkdownLocalFileContextMenuAction {
   id: string;
+  icon?: IconName;
   label: ReactNode;
   onSelect: () => void;
   type?: "action";
@@ -27,6 +28,7 @@ type MarkdownLocalFileContextMenuLeafItem =
 
 interface MarkdownLocalFileContextMenuSubmenu {
   id: string;
+  icon?: IconName;
   items: MarkdownLocalFileContextMenuLeafItem[];
   label: ReactNode;
   type: "submenu";
@@ -54,9 +56,10 @@ export interface MarkdownLinkActionItem {
 export type MarkdownLinkActionGroups =
   readonly (readonly MarkdownLinkActionItem[])[];
 
-export type MarkdownLinkActionLink =
+export type MarkdownLinkActionLink = (
   | { kind: "url"; url: string }
-  | { kind: "file"; link: MarkdownPreviewLocalFileLink };
+  | { kind: "file"; link: MarkdownPreviewLocalFileLink }
+) & { label: string | null };
 
 export const MarkdownLinkActionsContext = createContext<
   ((link: MarkdownLinkActionLink) => MarkdownLinkActionGroups) | null
