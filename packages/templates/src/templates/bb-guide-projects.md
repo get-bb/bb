@@ -45,9 +45,10 @@ A project maps to a code repository. All threads belong to a project.
   not choose: bb thread spawn without those flags, the SDK, agents and
   automations. An explicit choice for one thread (--provider, --model,
   --reasoning-level, --permission-mode, an environment flag or a composer
-  pick) never changes a default. The app's New thread composer keeps the
-  options you last picked in it and starts from the defaults only where it has
-  none.
+  pick) never changes a default. When you switch to a project in the app's
+  New thread composer, it starts from that project's defaults; a pick you then
+  make in the composer lasts until you switch project again. Fields a project
+  has no default for keep the composer's last pick.
 
   Set all three model flags together; bb checks them against the provider's
   model catalog. Without a default model or permission mode, or when the
