@@ -258,6 +258,20 @@
     }
   }
 
+  [data-markdown-preview] ul > .task-list-item {
+    position: relative;
+    list-style: none;
+
+    & > input[type="checkbox"]:first-child,
+    & > p:first-child > input[type="checkbox"]:first-child {
+      position: absolute;
+      inset-inline-start: calc(-5 * var(--spacing));
+      top: calc((1lh - 1em) / 2);
+      width: 1em;
+      height: 1em;
+    }
+  }
+
   [data-composer-box] {
     container: promptbox / inline-size;
   }

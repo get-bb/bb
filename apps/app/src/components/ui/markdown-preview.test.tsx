@@ -453,6 +453,22 @@ describe("MarkdownPreview", () => {
     expect(container.querySelector("ol")?.getAttribute("start")).toBe("2");
   });
 
+  it("preserves task markers only on checklist rows in a mixed list", () => {
+    const { container } = render(
+      <MarkdownPreview
+        content={"- Release\n  - [x] Build\n  - [ ] Test\n- Notes"}
+      />,
+    );
+    const tasks = container.querySelectorAll("li.task-list-item");
+    expect(Array.from(tasks, (item) => item.textContent?.trim())).toEqual([
+      "Build",
+      "Test",
+    ]);
+    expect(
+      container.querySelectorAll("li.task-list-item > input:checked"),
+    ).toHaveLength(1);
+  });
+
   it("keeps single-line fences without a language separate from inline code", () => {
     const content =
       "`pnpm` commands\n\n```\npnpm install\n```\n\n```\npnpm test\n```";
