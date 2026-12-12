@@ -74,10 +74,13 @@ export function createClaudeAdapter(options: {
         ALLOWED_REQUEST_HEADERS,
         ALLOWED_REQUEST_HEADER_PREFIXES,
       );
-      if (secret.kind === "oauth") {
-        headers.set("authorization", `Bearer ${secret.accessToken}`);
+      const credential =
+        secret.kind === "oauth" ? secret.accessToken : secret.apiKey;
+      const isSetupToken = credential.startsWith("sk-ant-oat");
+      if (secret.kind === "oauth" || isSetupToken) {
+        headers.set("authorization", `Bearer ${credential}`);
       } else {
-        headers.set("x-api-key", secret.apiKey);
+        headers.set("x-api-key", credential);
       }
       return headers;
     },
