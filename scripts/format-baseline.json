@@ -130,7 +130,6 @@
   "plugins/theme-preview/theme-utils.test.ts",
   "plugins/thread-list/app/dnd/sidebarTouchSensor.test.tsx",
   "plugins/thread-list/app/dnd/sidebarTouchSensor.ts",
-  "plugins/thread-list/app/list/ProjectActionsMenu.tsx",
   "plugins/thread-list/app/model/stored-order.ts",
   "qa/provider-permission-mode-runbook.md",
   "scripts/provider-recordings/package-cells.mjs",
