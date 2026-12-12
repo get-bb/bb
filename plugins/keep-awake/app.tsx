@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { defineAppPlugin, type ServiceClient } from "@get-bb/plugin-sdk/next";
+import { useSyncExternalStore } from "react";
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { createSettingsModel, settingsModel } from "./model.js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -9,90 +10,16 @@ import {
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { keepAwake } from "./configuration.js";
-type ConfigurationService = ServiceClient<typeof keepAwake>;
-type ConfigurationView = Awaited<
-  ReturnType<ConfigurationService["getConfiguration"]>
->;
-type PersistedConfiguration = Pick<ConfigurationView, "enabled" | "selection">;
-type SaveState = "idle" | "saving" | "saved" | "error";
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-function persistedConfiguration(
-  view: ConfigurationView,
-): PersistedConfiguration {
-  return { enabled: view.enabled, selection: view.selection };
-}
-
-function KeepAwakeSettings({ service }: { service: ConfigurationService }) {
-  const [view, setView] = useState<ConfigurationView | null>(null);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [error, setError] = useState<string | null>(null);
-  const activeRef = useRef(true);
-  const viewRef = useRef<ConfigurationView | null>(null);
-  const confirmedRef = useRef<ConfigurationView | null>(null);
-  const latestRevisionRef = useRef(0);
-  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
-
-  useEffect(() => {
-    let loading = true;
-    activeRef.current = true;
-    void service
-      .getConfiguration()
-      .then((configuration) => {
-        if (!loading || !activeRef.current) return;
-        viewRef.current = configuration;
-        confirmedRef.current = configuration;
-        setView(configuration);
-        setSaveState("saved");
-      })
-      .catch((loadError: unknown) => {
-        if (!loading || !activeRef.current) return;
-        setError(errorMessage(loadError));
-        setSaveState("error");
-      });
-    return () => {
-      loading = false;
-      activeRef.current = false;
-    };
-  }, [service]);
-
-  function updateConfiguration(
-    update: (current: ConfigurationView) => ConfigurationView,
-  ): void {
-    const current = viewRef.current;
-    if (current === null) return;
-    const next = update(current);
-    const revision = latestRevisionRef.current + 1;
-    latestRevisionRef.current = revision;
-    viewRef.current = next;
-    setView(next);
-    setError(null);
-    setSaveState("saving");
-
-    const operation = saveQueueRef.current.then(async () => {
-      const saved = await service.setConfiguration(
-        persistedConfiguration(next),
-      );
-      confirmedRef.current = saved;
-      if (!activeRef.current || latestRevisionRef.current !== revision) return;
-      viewRef.current = saved;
-      setView(saved);
-      setSaveState("saved");
-    });
-    saveQueueRef.current = operation.catch((saveError: unknown) => {
-      if (!activeRef.current || latestRevisionRef.current !== revision) return;
-      const confirmed = confirmedRef.current;
-      if (confirmed !== null) {
-        viewRef.current = confirmed;
-        setView(confirmed);
-      }
-      setError(errorMessage(saveError));
-      setSaveState("error");
-    });
-  }
+function KeepAwakeSettings({
+  model,
+}: {
+  model: ReturnType<typeof createSettingsModel>;
+}) {
+  const { view, saveState, error } = useSyncExternalStore(
+    model.subscribe,
+    model.getSnapshot,
+  );
+  const { updateConfiguration } = model;
 
   function selectMode(mode: "all" | "selected"): void {
     updateConfiguration((current) => {
@@ -254,9 +181,15 @@ function KeepAwakeSettings({ service }: { service: ConfigurationService }) {
 export default defineAppPlugin({
   remotes: { keepAwake },
   apply(ctx) {
+    const service = ctx.remote.keepAwake;
+    const model = createSettingsModel(
+      ctx.observe(service.getConfiguration),
+      service,
+    );
+    ctx.provide(settingsModel, model);
     ctx.legacy.slots.settingsSection({
       id: "configuration",
-      component: () => <KeepAwakeSettings service={ctx.remote.keepAwake} />,
+      component: () => <KeepAwakeSettings model={model} />,
     });
   },
 });

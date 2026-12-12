@@ -351,34 +351,41 @@ describe("legacy vendored SDK layout", () => {
 });
 
 describe("Next packaging", () => {
-  it("requires the projection-capable SDK for a shared service declaration", async () => {
-    await writeManifest({
-      name: "bb-plugin-notes",
-      version: "1.0.0",
-      engines: { bbPluginSdk: ">=0.6.266" },
-      bb: {
-        name: "Notes",
-        description: "Notes plugin",
-        branding: { icon: "Zap" },
-        server: "server.ts",
-      },
-      dependencies: { "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION },
-    });
-    await writeFile(
-      join(rootDir, "server.ts"),
-      'import {notes} from "./contract.js";',
-    );
-    await writeFile(
-      join(rootDir, "contract.ts"),
-      'import {defineService,remote} from "@get-bb/plugin-sdk/next";',
-    );
-    await expect(
-      runCommand(["plugin", "doctor", rootDir, "--json"], register),
-    ).rejects.toThrow("process.exit:1");
-    expect(
-      JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
-    ).toMatchObject({ minimumNextSdk: "0.6.269" });
-  });
+  it.each([
+    ["remote", "0.6.269"],
+    ["stream", "0.6.271"],
+    ["defineClientService", "0.6.271"],
+  ])(
+    "requires the SDK for a shared %s declaration",
+    async (helper, minimumNextSdk) => {
+      await writeManifest({
+        name: "bb-plugin-notes",
+        version: "1.0.0",
+        engines: { bbPluginSdk: ">=0.6.266" },
+        bb: {
+          name: "Notes",
+          description: "Notes plugin",
+          branding: { icon: "Zap" },
+          server: "server.ts",
+        },
+        dependencies: { "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION },
+      });
+      await writeFile(
+        join(rootDir, "server.ts"),
+        'import {notes} from "./contract.js";',
+      );
+      await writeFile(
+        join(rootDir, "contract.ts"),
+        "import {defineService," + helper + '} from "@get-bb/plugin-sdk/next";',
+      );
+      await expect(
+        runCommand(["plugin", "doctor", rootDir, "--json"], register),
+      ).rejects.toThrow("process.exit:1");
+      expect(
+        JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
+      ).toMatchObject({ minimumNextSdk });
+    },
+  );
   it("checks the installed version behind local links and diagnoses missing entry files", async () => {
     await writeManifest({
       name: "bb-plugin-worker",

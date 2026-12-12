@@ -1,3 +1,4 @@
+export { createClientRegistry } from "./client-services.js";
 export type {
   CollectedAppSlot,
   AppSlotDeclaration,

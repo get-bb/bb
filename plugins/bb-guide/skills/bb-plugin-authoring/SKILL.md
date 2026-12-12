@@ -48,6 +48,8 @@ the API inventory in the same change.
   and host entries.
 - Read references/backend-context.md for the opt-in `/next` server and host
   Context APIs, service declarations, effects and typed remote namespaces.
+- Read references/client-context.md for app services, live remote snapshots,
+  subscriptions and server invalidation.
 - Read references/backend-sdk.md for the `bb.sdk` area map, threads, plugin
   metadata, files, terminals, attachments, calls to another plugin's RPC, and
   thread files with the `thread.delete_finalize` hook.

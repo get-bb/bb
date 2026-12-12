@@ -83,6 +83,8 @@ one entry, not the runtime dependency graph.
 
 SDK 0.6.269 adds a shared declaration for a local service and the subset
 of methods callable over RPC. No decorators or code generation are required.
+For observable `stream` reads and `ctx.invalidate` (SDK 0.6.271+), see
+[client services](client-context.md).
 Keep this file safe to import from any runtime: no server entry or Node code.
 The Next starter uses Valibot. Install it in `dependencies` for bundled
 entries. Zod 4 and other Standard Schema v1 validators still work.

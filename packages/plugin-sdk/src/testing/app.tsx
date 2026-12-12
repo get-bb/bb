@@ -3,6 +3,7 @@ import { invalidateTags, pluginTagScope } from "@bb/query-tags";
 import { QueryClient } from "@tanstack/react-query";
 import {
   createRpcQueryHooks,
+  watchRpcStream,
   type RpcQueryHost,
 } from "../internal/rpc-query-host.js";
 import * as React from "react";
@@ -221,6 +222,7 @@ import {
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "../thread-info-groups.js";
 import {
+  createClientRegistry,
   collectPluginAppRegistrations,
   type CollectedPluginCommandRegistration,
   type CollectedPluginProviderIconRegistration,
@@ -2574,9 +2576,15 @@ export type PluginAppSource =
   | (() => Promise<PluginAppDefinition | PluginAppModule>);
 
 export interface LoadPluginAppOptions {
+  /** Owner for Context app service declarations. */
+  pluginId?: string;
   /** Transport double for declared Context namespaces, scoped to this app generation. */
   remote?: {
     signal: AbortSignal;
+    onInvalidate?(
+      pluginId: string,
+      listener: (tags: readonly string[] | null) => void,
+    ): () => void;
     call(
       pluginId: string,
       method: string,
@@ -2612,6 +2620,32 @@ export async function loadPluginApp(
       "the bundle's default export is not definePluginApp(...) from @get-bb/plugin-sdk/app",
     );
   }
+  const remote = options.remote;
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  const clients = createClientRegistry().stage(
+    options.pluginId ?? "test-plugin",
+    remote?.signal ?? new AbortController().signal,
+    async (read, signal, publish) => {
+      if (!remote) throw new Error("Missing test remote");
+      await watchRpcStream(
+        {
+          pluginId: read.pluginId,
+          queryClient,
+          call: (id, method, input, request) =>
+            remote.call(id, method, input, request ?? signal),
+          subscribe: (id) =>
+            remote.onInvalidate?.(id, (tags) => {
+              void invalidateTags(queryClient, pluginTagScope(id), tags);
+            }) ?? (() => {}),
+        },
+        read,
+        signal,
+        publish,
+      );
+    },
+  );
   loadingWithServers = options.hasServers ?? false;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
@@ -2620,7 +2654,9 @@ export async function loadPluginApp(
       undefined,
       undefined,
       options.remote,
+      clients.binding,
     );
+    clients.commit();
   } finally {
     loadingWithServers = false;
   }

@@ -4,6 +4,7 @@ import {
   type Clients,
   type Transport,
 } from "./service.js";
+import type { ClientBinding, ClientContext, StreamRead } from "./client.js";
 import type { ComponentType, ReactNode } from "react";
 import type {
   PluginAppBuilder,
@@ -19,7 +20,7 @@ export type AppOutlet<Props extends object> = (props: {
   children?: ReactNode;
 }) => ReactNode;
 
-export interface AppContext<R extends Namespaces = {}> {
+export interface AppContext<R extends Namespaces = {}> extends ClientContext {
   readonly remote: Clients<R>;
   readonly legacy: PluginAppBuilder;
   /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
@@ -62,6 +63,7 @@ export function defineAppPlugin<const R extends Namespaces = {}>(options: {
       app: PluginAppBuilder,
       slots?: AppContext["slots"],
       transport?: Transport,
+      client?: ClientBinding,
     ) {
       if (!slots)
         throw new Error("App Context requires bb Plugin SDK 0.6.266 or newer");
@@ -69,10 +71,38 @@ export function defineAppPlugin<const R extends Namespaces = {}>(options: {
       const check = () => {
         if (!collecting) throw new Error("App Context registration is closed");
       };
+      const streams = new WeakMap<object, (input: unknown) => StreamRead>();
+      function binding() {
+        if (!client)
+          throw new Error(
+            "Client services require bb Plugin SDK 0.6.271 or newer",
+          );
+        return client;
+      }
       try {
         const result: unknown = options.apply({
           legacy: app,
-          remote: mountServices(options.remotes, transport, () => !collecting),
+          remote: mountServices(
+            options.remotes,
+            transport,
+            () => !collecting,
+            streams,
+          ),
+          provide(service, model) {
+            check();
+            binding().provide(service, model);
+          },
+          service(service) {
+            return binding().service(service);
+          },
+          observe: ((method: object, input?: unknown) => {
+            const read = streams.get(method);
+            if (!read)
+              throw new Error(
+                "Expected a stream from this app's remote namespace",
+              );
+            return binding().observe(read(input));
+          }) as ClientContext["observe"],
           slots: {
             declare(id, options) {
               check();
