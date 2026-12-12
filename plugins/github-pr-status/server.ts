@@ -1,5 +1,7 @@
 import {
   definePlugin,
+  defineService,
+  stream,
   legacy,
   environments,
   type Context,
@@ -122,6 +124,24 @@ function describeEnvironmentPullRequest(
   }
 }
 
+const { pullRequests, ...actions } = githubPrStatusRpcContract;
+const statusService = defineService(
+  "bb--github-pr-status:status",
+  {
+    pullRequests: stream({
+      input: pullRequests.input,
+      output: pullRequests.output,
+      method: "pullRequests",
+      keyed: true,
+      tagsForKey: (key) => [environmentPullRequestTag(key)],
+      description: pullRequests.experimental_description,
+    }),
+  },
+  {
+    discoverable: true,
+    description: "GitHub pull request status and actions for bb environments.",
+  },
+);
 const dependencies = { legacy, environments } as const;
 export default definePlugin({
   inject: dependencies,
@@ -577,18 +597,21 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
     return { message: "Pull request merge started" };
   }
 
+  ctx.provide(statusService, {
+    async pullRequests({ keys }, context) {
+      const viewer =
+        context.kind === "remote" && context.caller.kind === "client";
+      const results = await Promise.all(
+        keys.map(
+          async (key) => [key, await store.read(key, { viewer })] as const,
+        ),
+      );
+      return Object.fromEntries(results);
+    },
+  });
   bb.rpc.register(
-    githubPrStatusRpcContract,
+    actions,
     {
-      async pullRequests({ keys }, context) {
-        const viewer = context.experimental_caller.kind === "client";
-        const results = await Promise.all(
-          keys.map(
-            async (key) => [key, await store.read(key, { viewer })] as const,
-          ),
-        );
-        return Object.fromEntries(results);
-      },
       async refresh({ environmentId }) {
         await store.reread(environmentId);
         return { ok: true } as const;
@@ -604,11 +627,9 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
     },
   );
 
-  bb.rpc.experimental_whileWatched("pullRequests", (read, signal) => {
-    if (!("key" in read)) return;
-    store.watch(read.key, signal);
-    const release = retainEnvironmentEvents();
-    signal.addEventListener("abort", release, { once: true });
+  ctx.whileObserved(statusService, "pullRequests", ({ key, signal }) => {
+    store.watch(key, signal);
+    return retainEnvironmentEvents();
   });
 
   async function turnRanGh(threadId: string): Promise<boolean> {
