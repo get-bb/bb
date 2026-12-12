@@ -2,18 +2,16 @@
 
 ## Pipeline by default
 
-DEFAULT TO `pipeline()`. Only reach for a barrier (`parallel` between stages)
-when you genuinely need ALL prior-stage results together.
-
-A barrier is correct ONLY when stage N needs cross-item context from all of
-stage N-1:
+Use `pipeline()` for multi-stage work. Use a barrier (`parallel` between
+stages) only when a stage needs all prior-stage results together, that is,
+when stage N needs cross-item context from all of stage N-1:
 
 - Dedup/merge across the full result set before expensive downstream work
 - Early-exit if the total count is zero ("0 bugs found → skip verification
   entirely")
 - Stage N's prompt references "the other findings" for comparison
 
-A barrier is NOT justified by:
+A barrier is not justified by:
 
 - "I need to flatten/map/filter first" — do it inside a pipeline stage:
   `pipeline(items, stageA, r => transform([r]).flat(), stageB)`

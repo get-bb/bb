@@ -31,7 +31,11 @@ export function pause(
   });
 }
 
-const waitParameters = obj({ seconds: num() });
+const waitParameters = obj({
+  seconds: num({
+    description: `How long to wait, in seconds. At most ${MAX_WAIT_SECONDS}: a longer wait is cut to ${MAX_WAIT_SECONDS} seconds, and the result says how long it waited.`,
+  }),
+});
 
 export const waitTool: AgentTool = {
   tool: defineTool<typeof waitParameters>({

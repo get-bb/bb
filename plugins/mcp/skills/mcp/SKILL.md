@@ -5,7 +5,7 @@ description: Connect ChatGPT, Claude or another MCP client to this bb, and list 
 
 # bb MCP server
 
-The MCP server plugin lets an MCP client control this bb. It is off by default. Turn it on in Settings → Plugins or with `bb plugin enable bb--mcp`.
+The MCP server plugin lets an MCP client control this bb. It is off by default. Turn on MCP server in Settings → Installed plugins, or run `bb plugin enable bb--mcp`.
 
 ## Addresses
 

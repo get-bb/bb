@@ -186,7 +186,7 @@ async function plugin(
       suppress: true,
     },
     description:
-      'Use this tool to return your final response in the requested structured format. You MUST call this tool exactly once at the end of your response with {"value": ...} to provide the structured output.',
+      'Use this tool to return your final response in the requested structured format. Call it once, as the last step of your response, with {"value": ...}.',
     parameters: resultInputSchema,
     async execute({ value }, ctx) {
       let parsed: JsonValue;

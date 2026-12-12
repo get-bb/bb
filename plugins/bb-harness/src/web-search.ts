@@ -249,6 +249,7 @@ interface ClaudeReply {
   }[];
   usage?: { input_tokens?: number; output_tokens?: number };
   error?: { message?: string };
+  stop_reason?: string;
 }
 
 function claudeRoute(
@@ -271,10 +272,14 @@ function claudeRoute(
         },
         body: JSON.stringify({
           model: CLAUDE_SEARCH_MODEL,
-          max_tokens: 2_000,
+          max_tokens: 8_000,
           system: [
             { type: "text", text: CLAUDE_CODE_IDENTITY },
             { type: "text", text: INSTRUCTIONS },
+            {
+              type: "text",
+              text: `The current date is ${new Date().toISOString().slice(0, 10)}.`,
+            },
           ],
           tools: [
             { type: "web_search_20250305", name: "web_search", max_uses: 3 },
@@ -286,6 +291,9 @@ function claudeRoute(
       const body = (await response.json().catch(() => ({}))) as ClaudeReply;
       if (!response.ok) {
         await failure(response, body.error?.message);
+      }
+      if (body.stop_reason === "max_tokens") {
+        throw new Error("the answer was cut off at max_tokens");
       }
       let text = "";
       const sources = new Map<string, string>();
