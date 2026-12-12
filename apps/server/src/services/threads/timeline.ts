@@ -361,16 +361,6 @@ interface TimelineWindowParentedRowsResult {
   rows: StoredEventRow[];
 }
 
-interface SelectClientRequestContextRowsArgs {
-  rows: readonly StoredEventRow[];
-  threadId: string;
-}
-
-interface SelectedClientRequestContextRows {
-  acceptedRows: StoredEventRow[];
-  rejectedRows: StoredEventRow[];
-}
-
 export function toThreadEventWithMeta(
   row: StoredEventRow,
 ): ThreadEventWithMeta {
@@ -479,55 +469,32 @@ function tryReadClientTurnRequestedRequestId(
   return event.requestId;
 }
 
-function tryReadSteerClientTurnRequestedRequestId(
-  row: StoredEventRow,
-): ClientTurnRequestId | null {
-  if (row.type !== "client/turn/requested") {
-    return null;
-  }
-  const event = parseStoredEvent(row);
-  if (event.type !== "client/turn/requested") {
-    return null;
-  }
-
-  switch (event.target.kind) {
-    case "auto":
-    case "steer":
-      return event.target.expectedTurnId === null ? null : event.requestId;
-    case "new-turn":
-    case "thread-start":
-      return null;
-  }
-}
-
 function collectSteerClientRequestIdsNeedingContext(
-  rows: readonly StoredEventRow[],
-): ClientTurnRequestId[] {
+  events: readonly ThreadEventWithMeta[],
+): Set<ClientTurnRequestId> {
   const terminalClientRequestIds = new Set<ClientTurnRequestId>();
   const clientRequestIds = new Set<ClientTurnRequestId>();
-  for (const row of rows) {
-    if (row.type === "turn/input/accepted") {
-      const clientRequestId = parseAcceptedInputClientRequestId(row);
-      terminalClientRequestIds.add(clientRequestId);
-      clientRequestIds.delete(clientRequestId);
-      continue;
-    }
-    if (row.type === "client/turn/rejected") {
-      const clientRequestId = parseRejectedClientRequestId(row);
-      terminalClientRequestIds.add(clientRequestId);
-      clientRequestIds.delete(clientRequestId);
-      continue;
-    }
-    const clientRequestId = tryReadSteerClientTurnRequestedRequestId(row);
+  for (const { event } of events) {
     if (
-      clientRequestId === null ||
-      terminalClientRequestIds.has(clientRequestId)
+      event.type === "turn/input/accepted" ||
+      event.type === "client/turn/rejected"
     ) {
-      continue;
+      const id =
+        event.type === "turn/input/accepted"
+          ? event.clientRequestId
+          : event.requestId;
+      terminalClientRequestIds.add(id);
+      clientRequestIds.delete(id);
+    } else if (
+      event.type === "client/turn/requested" &&
+      (event.target.kind === "auto" || event.target.kind === "steer") &&
+      event.target.expectedTurnId !== null &&
+      !terminalClientRequestIds.has(event.requestId)
+    ) {
+      clientRequestIds.add(event.requestId);
     }
-    clientRequestIds.add(clientRequestId);
   }
-  return [...clientRequestIds];
+  return clientRequestIds;
 }
 
 function mergeStoredEventRowsById(
@@ -726,48 +693,29 @@ function ensureTimelineAncestorRows(
   }
 }
 
-function minSequenceOfClientRequests(
-  rows: readonly StoredEventRow[],
-  clientRequestIds: ReadonlySet<ClientTurnRequestId>,
-): number {
-  let minSequence = Number.POSITIVE_INFINITY;
-  for (const row of rows) {
-    if (row.type !== "client/turn/requested") {
-      continue;
-    }
-    const requestId = tryReadClientTurnRequestedRequestId(row);
-    if (requestId !== null && clientRequestIds.has(requestId)) {
-      minSequence = Math.min(minSequence, row.sequence);
-    }
-  }
-  return Number.isFinite(minSequence) ? minSequence : 0;
-}
-
-function selectClientRequestContextRows(
+function selectClientRequestContext(
   db: DbConnection,
-  args: SelectClientRequestContextRowsArgs,
-): SelectedClientRequestContextRows {
-  const clientRequestIds = collectSteerClientRequestIdsNeedingContext(
-    args.rows,
-  );
-  if (clientRequestIds.length === 0) {
-    return { acceptedRows: [], rejectedRows: [] };
+  threadId: string,
+  events: readonly ThreadEventWithMeta[],
+): AcceptedClientRequestContext {
+  const pending = collectSteerClientRequestIdsNeedingContext(events);
+  if (pending.size === 0) {
+    return { acceptedClientRequestEvents: [], rejectedClientRequestEvents: [] };
   }
-  const afterSequence = minSequenceOfClientRequests(
-    args.rows,
-    new Set(clientRequestIds),
-  );
+  const afterSequence = events.find(
+    ({ event }) =>
+      event.type === "client/turn/requested" && pending.has(event.requestId),
+  )!.meta.seq;
+  const args = { afterSequence, clientRequestIds: [...pending], threadId };
   return {
-    acceptedRows: listStoredTurnInputAcceptedRowsByClientRequestIds(db, {
-      afterSequence,
-      clientRequestIds,
-      threadId: args.threadId,
-    }),
-    rejectedRows: listStoredTurnRejectedRowsByClientRequestIds(db, {
-      afterSequence,
-      clientRequestIds,
-      threadId: args.threadId,
-    }),
+    acceptedClientRequestEvents:
+      listStoredTurnInputAcceptedRowsByClientRequestIds(db, args).map(
+        toThreadEventWithMeta,
+      ),
+    rejectedClientRequestEvents: listStoredTurnRejectedRowsByClientRequestIds(
+      db,
+      args,
+    ).map(toThreadEventWithMeta),
   };
 }
 
@@ -1997,18 +1945,11 @@ function buildThreadConversationRows(
       toThreadEventWithMeta(row),
     );
     const decodedEvents = compactThreadTimelineSummaryEvents(decodedRawEvents);
-    const clientRequestContextRows = selectClientRequestContextRows(db, {
-      rows: rawEventRows,
-      threadId: thread.id,
-    });
-    const acceptedClientRequestContext: AcceptedClientRequestContext = {
-      acceptedClientRequestEvents: clientRequestContextRows.acceptedRows.map(
-        (row) => toThreadEventWithMeta(row),
-      ),
-      rejectedClientRequestEvents: clientRequestContextRows.rejectedRows.map(
-        (row) => toThreadEventWithMeta(row),
-      ),
-    };
+    const acceptedClientRequestContext = selectClientRequestContext(
+      db,
+      thread.id,
+      decodedRawEvents,
+    );
     const timeline = buildThreadTimelineFromEvents({
       acceptedClientRequestContext,
       contextWindowEvents: [],
@@ -2063,18 +2004,11 @@ function selectThreadConversationOutline(
         ? MIN_AGENT_MESSAGE_DELTAS_FOR_SUMMARY_COMPACTION
         : 0,
   );
-  const clientRequestContextRows = selectClientRequestContextRows(db, {
-    rows: rawEventRows,
-    threadId: thread.id,
-  });
-  const acceptedClientRequestContext: AcceptedClientRequestContext = {
-    acceptedClientRequestEvents: clientRequestContextRows.acceptedRows.map(
-      (row) => toThreadEventWithMeta(row),
-    ),
-    rejectedClientRequestEvents: clientRequestContextRows.rejectedRows.map(
-      (row) => toThreadEventWithMeta(row),
-    ),
-  };
+  const acceptedClientRequestContext = selectClientRequestContext(
+    db,
+    thread.id,
+    decodedRawEvents,
+  );
   return {
     events: decodedRawEvents,
     project: () => {
