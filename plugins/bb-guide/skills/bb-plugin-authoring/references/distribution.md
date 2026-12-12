@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   System settings commands requires 0.6.302 or later.
    Shared UI preferences requires 0.6.301 or later.
    Observable system configuration requires 0.6.300 or later.
    System reads requires 0.6.299 or later.

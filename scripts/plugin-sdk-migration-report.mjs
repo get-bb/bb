@@ -33,9 +33,11 @@ function inspectEntry(path, runtime) {
     }
     if (
       !ts.isImportDeclaration(item) ||
-      !["@get-bb/plugin-sdk/next", "@get-bb/plugin-sdk/next/app"].includes(
-        item.moduleSpecifier.text,
-      ) ||
+      ![
+        "@get-bb/plugin-sdk/next",
+        "@get-bb/plugin-sdk/next/app",
+        "@get-bb/plugin-sdk/next/system",
+      ].includes(item.moduleSpecifier.text) ||
       item.importClause?.isTypeOnly
     )
       continue;
@@ -163,6 +165,7 @@ function inspectEntry(path, runtime) {
           "terminals",
           "system",
           "preferences",
+          "systemSettings",
           "agents",
           "environments",
           "logger",

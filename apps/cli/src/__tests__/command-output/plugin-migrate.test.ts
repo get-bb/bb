@@ -381,6 +381,8 @@ describe("Next packaging", () => {
     ["fileOpener", "0.6.298", "/app"],
     ["system", "0.6.299", ""],
     ["preferences", "0.6.301", ""],
+    ["systemSettings", "0.6.302", "/system"],
+    ["*", "0.6.302", "/system"],
     ["navigation", "0.6.273", "/app"],
   ])(
     "requires the SDK for a shared %s declaration",
@@ -403,7 +405,7 @@ describe("Next packaging", () => {
       );
       await writeFile(
         join(rootDir, "contract.ts"),
-        `import {${helper}} from "@get-bb/plugin-sdk/next${subpath}";`,
+        `import ${helper === "*" ? "* as admin" : `{${helper}}`} from "@get-bb/plugin-sdk/next${subpath}";`,
       );
       await expect(
         runCommand(["plugin", "doctor", rootDir, "--json"], register),

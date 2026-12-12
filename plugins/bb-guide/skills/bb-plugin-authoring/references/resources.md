@@ -114,3 +114,9 @@ Pass start.mode as shell, command or argv. Use nextSeq from output as the next c
 Inject system from /next on the server. Read config(), version({ force: true }) or attention() with an optional signal. The primaryHostId in config may be null. Select the host explicitly before using files.onHost(id).
 
 These reads use the caller SDK and end with the plugin. attention returns a boolean flag, not a stream of notifications. System configuration belongs to bb, unlike plugin-owned settings.
+
+## System settings commands (SDK 0.6.302)
+
+On the server inject systemSettings from /next/system separately from system reads. Use updateGeneral with a complete settings object, replaceKeyboard with the full override list, updateExperiments with a patch, or reload() to reload configuration. These commands change bb, not plugin-owned settings.
+
+Only make changes the user requested. Read the latest generalSettings via system.config() before constructing a replacement. General and keyboard settings do not have UI preference revision guards. Aborting the owner prevents new writes; it cannot roll back dispatched changes.
