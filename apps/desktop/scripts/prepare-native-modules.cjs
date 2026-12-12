@@ -1,5 +1,12 @@
 const { execFileSync, spawn } = require("node:child_process");
-const { chmod, cp, readFile, readdir, writeFile } = require("node:fs/promises");
+const {
+  chmod,
+  cp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} = require("node:fs/promises");
 const { createRequire } = require("node:module");
 const path = require("node:path");
 
@@ -219,6 +226,87 @@ async function prepareBetterSqlite3PackageDirectory(packageDirectory, options) {
   if (canVerify) verify();
 }
 
+async function pruneDirectoryEntriesExcept(directoryPath, keptEntryNames) {
+  let entries;
+  try {
+    entries = await readdir(directoryPath, { withFileTypes: true });
+  } catch (error) {
+    if (error && error.code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+
+  const keptSet = new Set(keptEntryNames);
+  await Promise.all(
+    entries
+      .filter((entry) => !keptSet.has(entry.name))
+      .map((entry) =>
+        rm(path.join(directoryPath, entry.name), {
+          force: true,
+          recursive: true,
+        }),
+      ),
+  );
+}
+
+async function removeFilesWithExtension(directoryPath, extension) {
+  let entries;
+  try {
+    entries = await readdir(directoryPath, { withFileTypes: true });
+  } catch (error) {
+    if (error && error.code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+
+  await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith(extension))
+      .map((entry) =>
+        rm(path.join(directoryPath, entry.name), { force: true }),
+      ),
+  );
+}
+
+async function pruneBetterSqlite3PackageDirectory(
+  packageDirectory,
+  { arch, platform },
+) {
+  const targetPrebuild = `${platform}-${arch}.node`;
+  await Promise.all([
+    rm(path.join(packageDirectory, "deps"), { force: true, recursive: true }),
+    rm(path.join(packageDirectory, "src"), { force: true, recursive: true }),
+    pruneDirectoryEntriesExcept(path.join(packageDirectory, "prebuilds"), [
+      targetPrebuild,
+    ]),
+  ]);
+}
+
+async function pruneNodePtyPackageDirectory(
+  packageDirectory,
+  { arch, platform },
+) {
+  const targetPrebuildDirectory = `${platform}-${arch}`;
+  const targetPrebuildsPath = path.join(
+    packageDirectory,
+    "prebuilds",
+    targetPrebuildDirectory,
+  );
+  await Promise.all([
+    rm(path.join(packageDirectory, "third_party"), {
+      force: true,
+      recursive: true,
+    }),
+    rm(path.join(packageDirectory, "src"), { force: true, recursive: true }),
+    pruneDirectoryEntriesExcept(path.join(packageDirectory, "prebuilds"), [
+      targetPrebuildDirectory,
+    ]),
+  ]);
+  await removeFilesWithExtension(targetPrebuildsPath, ".pdb");
+}
+
 function parcelWatcherPlatformPackageName({ arch, platform }) {
   return platform === "linux"
     ? undefined
@@ -334,6 +422,21 @@ async function preparePackagedNativeModules(appOutDir, options = {}) {
       }),
     ),
   );
+
+  await Promise.all([
+    ...betterSqlite3Directories.map((packageDirectory) =>
+      pruneBetterSqlite3PackageDirectory(packageDirectory, {
+        arch: options.arch,
+        platform: options.platform,
+      }),
+    ),
+    ...nodePtyDirectories.map((packageDirectory) =>
+      pruneNodePtyPackageDirectory(packageDirectory, {
+        arch: options.arch,
+        platform: options.platform,
+      }),
+    ),
+  ]);
 
   return { betterSqlite3Directories, nodePtyDirectories };
 }
