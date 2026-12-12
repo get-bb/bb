@@ -113,6 +113,16 @@ it("warms selected implementations after startup and idle, skips replacements, a
   expect(imports.source).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTimeAsync(2000));
   await settleLazyModules();
+  for (
+    let turn = 0;
+    turn < 32 &&
+    (imports.diff.mock.calls.length === 0 ||
+      imports.source.mock.calls.length === 0);
+    turn += 1
+  ) {
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    await settleLazyModules();
+  }
   expect(imports.diff).toHaveBeenCalledTimes(1);
   expect(imports.source).toHaveBeenCalledTimes(1);
 

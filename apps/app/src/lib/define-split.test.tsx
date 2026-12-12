@@ -21,16 +21,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("downloads bytes without importing and shares an in-flight download with first use", async () => {
+it("preloads a module without delaying the first render", async () => {
   const manifest = document.createElement("script");
   manifest.id = "bb-prefetch-download-only";
   manifest.textContent = JSON.stringify(["/assets/download-only.js"]);
   document.head.append(manifest);
-  let finish!: () => void;
-  const body = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const fetch = vi.fn(async () => ({ ok: true, arrayBuffer: () => body }));
+  const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const load = vi.fn(async () => () => <p>Downloaded editor</p>);
   const Split = defineSplit({
@@ -41,21 +37,19 @@ it("downloads bytes without importing and shares an in-flight download with firs
   });
   try {
     const downloading = downloadSplit("download-only");
-    await act(async () => {});
-    expect(fetch).toHaveBeenCalledOnce();
+    const link = document.head.querySelector<HTMLLinkElement>(
+      'link[rel="modulepreload"][href$="/assets/download-only.js"]',
+    );
+    expect(link).not.toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();
     render(<Split />);
-    await act(async () => {});
-    expect(screen.getByText("Waiting for bytes")).toBeTruthy();
-    expect(load).not.toHaveBeenCalled();
-    await act(async () => {
-      finish();
-      await downloading;
-    });
     expect(await screen.findByText("Downloaded editor")).toBeTruthy();
-    await downloadSplit("download-only");
-    expect(fetch).toHaveBeenCalledOnce();
     expect(load).toHaveBeenCalledOnce();
+    expect(link?.isConnected).toBe(true);
+    link?.dispatchEvent(new Event("load"));
+    await downloading;
+    expect(link?.isConnected).toBe(false);
   } finally {
     manifest.remove();
   }
@@ -66,8 +60,6 @@ it("does not start a speculative download after an import has started", async ()
   manifest.id = "bb-prefetch-import-first";
   manifest.textContent = JSON.stringify(["/assets/import-first.js"]);
   document.head.append(manifest);
-  const fetch = vi.fn();
-  vi.stubGlobal("fetch", fetch);
   let finish!: () => void;
   const held = new Promise<void>((resolve) => {
     finish = resolve;
@@ -84,7 +76,9 @@ it("does not start a speculative download after an import has started", async ()
   try {
     const importing = Split.preload();
     await downloadSplit("import-first");
-    expect(fetch).not.toHaveBeenCalled();
+    expect(
+      document.head.querySelector('link[href$="/assets/import-first.js"]'),
+    ).toBeNull();
     finish();
     await importing;
   } finally {
