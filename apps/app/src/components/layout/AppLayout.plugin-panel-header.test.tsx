@@ -6,7 +6,6 @@ import {
   fireEvent,
   render as renderReact,
   screen,
-  waitFor,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
@@ -17,7 +16,9 @@ import {
   COMPACT_SHELF_HIDDEN_FIXED_CHROME_CLASS,
   setCompactSecondaryPanelPresentation,
 } from "@/components/ui/secondary-panel-shelf-visibility";
-
+import { preloadSidebarMobile } from "@/components/ui/sidebar";
+import { SIDEBAR_MOBILE_DRAG_SETTLE_MS } from "@/components/ui/sidebar-mobile-motion";
+import { settleLazyModules } from "@/test/lazy-modules";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 
 function render(ui: ReactNode) {
@@ -251,6 +252,7 @@ describe("AppLayout plugin panel header", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     setCompactSecondaryPanelPresentation("closed");
     vi.clearAllMocks();
   });
@@ -276,6 +278,7 @@ describe("AppLayout plugin panel header", () => {
   });
 
   it("keeps the fixed left trigger visible while the compact sidebar drawer is open", async () => {
+    vi.useFakeTimers();
     viewportState.compact = true;
     renderPluginPanelRoute();
 
@@ -283,9 +286,16 @@ describe("AppLayout plugin panel header", () => {
     act(() => setCompactSecondaryPanelPresentation("full"));
     expect(trigger.dataset.panelShelf).toBe("full");
 
-    fireEvent.click(screen.getByRole("button", { name: /^Toggle sidebar/ }));
+    const toggle = screen.getByRole("button", { name: /^Toggle sidebar/ });
+    fireEvent.click(toggle);
 
-    await waitFor(() => expect(trigger.dataset.panelShelf).toBeUndefined());
+    await settleLazyModules(preloadSidebarMobile());
+    act(() => {
+      vi.advanceTimersByTime(SIDEBAR_MOBILE_DRAG_SETTLE_MS);
+    });
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.dataset.panelShelf).toBeUndefined();
   });
 
   it("keeps the fixed left trigger visible on wide viewports while a compact panel is showing", () => {
