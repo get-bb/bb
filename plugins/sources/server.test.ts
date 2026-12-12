@@ -199,6 +199,19 @@ describe("sources server", () => {
     expect(await targets(harness)).toHaveLength(21);
   });
 
+  it("merges a localhost link added from the menu with the one found in chat", async () => {
+    const { harness } = setup([
+      agentReply(1, "Running at http://localhost:5173/app"),
+    ]);
+    await harness.callRpc("add", addInput("http://localhost:5173/app"));
+    expect(await list(harness)).toEqual([
+      expect.objectContaining({
+        url: "http://localhost:5173/app",
+        kinds: ["agent", "added"],
+      }),
+    ]);
+  });
+
   it("keeps a removed link removed when it is mentioned again", async () => {
     const { harness, events } = setup([userMessage(1, "https://a.dev")]);
     await harness.callRpc("remove", {
