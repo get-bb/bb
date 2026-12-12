@@ -1,6 +1,15 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, stat, utimes } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -8,6 +17,7 @@ import * as cacache from "cacache";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   compilerCacheMaxAge,
+  pruneCompilerCache,
   schedulePrune,
 } from "../../react-compiler-cache-prune.js";
 
@@ -23,6 +33,46 @@ async function temporaryCache() {
   await mkdir(temporary, { recursive: true });
   return mkdtemp(resolve(temporary, "react-compiler-prune-test-"));
 }
+
+function indexBucket(directory: string, key: string) {
+  const hash = createHash("sha256").update(key).digest("hex");
+  return resolve(
+    directory,
+    "index-v5",
+    hash.slice(0, 2),
+    hash.slice(2, 4),
+    hash.slice(4),
+  );
+}
+
+it("keeps a new index bucket open for its first append but prunes abandoned empty buckets", async () => {
+  const directory = await temporaryCache();
+  try {
+    await cacache.put(directory, "writing", "output");
+    const bucket = indexBucket(directory, "writing");
+    const entry = await readFile(bucket);
+    await rm(bucket);
+    const writer = await open(bucket, "a");
+    try {
+      await pruneCompilerCache(directory, Date.now());
+      await writer.appendFile(entry);
+    } finally {
+      await writer.close();
+    }
+    expect((await cacache.get(directory, "writing")).data.toString()).toBe(
+      "output",
+    );
+
+    await writeFile(bucket, "");
+    await pruneCompilerCache(
+      directory,
+      Date.now() + compilerCacheMaxAge + 60_000,
+    );
+    await expect(stat(bucket)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it("removes expired entries and their unreferenced content, keeping content a recent entry uses or a writer just stored", async () => {
   const directory = await temporaryCache();
@@ -43,16 +93,7 @@ it("removes expired entries and their unreferenced content, keeping content a re
     const expiredContent = await contentPath("expired");
     await cacache.put(directory, "unindexed", "unindexed output");
     const unindexedContent = await contentPath("unindexed");
-    const bucket = createHash("sha256").update("unindexed").digest("hex");
-    await rm(
-      resolve(
-        directory,
-        "index-v5",
-        bucket.slice(0, 2),
-        bucket.slice(2, 4),
-        bucket.slice(4),
-      ),
-    );
+    await rm(indexBucket(directory, "unindexed"));
     for (const path of [expiredContent, await contentPath("expired-shared")])
       await utimes(path, expired / 1000, expired / 1000);
 
