@@ -7,6 +7,7 @@ import type { FilePreviewLineRange } from "@bb/client-core";
 import { areHostPathsEqual, getRelativeHostPath } from "@bb/domain";
 import type { WorkspaceOpenTargetId } from "@bb/host-daemon-contract";
 import { normalizeAbsoluteFilePath } from "@bb/shared-ui/lib/absolute-file-path";
+import { resolveMachineHostId, type FileLinkMachine } from "./machine-host-ids";
 import { isRoutePath } from "./route-paths";
 
 const THREAD_LOCAL_FILE_LINK_UNAVAILABLE_DESCRIPTION =
@@ -14,9 +15,14 @@ const THREAD_LOCAL_FILE_LINK_UNAVAILABLE_DESCRIPTION =
 const THREAD_LOCAL_FILE_LINK_INVALID_PATH_DESCRIPTION =
   "Thread file links must use absolute file paths.";
 
-interface ResolveThreadLocalFileLinkArgs {
-  fileOpenTargetIds: readonly WorkspaceOpenTargetId[];
+interface ResolveFileLinkHostIdArgs {
   hostId: string | null;
+  hosts: readonly FileLinkMachine[];
+  link: Pick<ThreadTimelineLocalFileLink, "machine">;
+}
+
+interface ResolveThreadLocalFileLinkArgs extends ResolveFileLinkHostIdArgs {
+  fileOpenTargetIds: readonly WorkspaceOpenTargetId[];
   link: ThreadTimelineLocalFileLink;
   threadStorage: { rootPath: string; threadId: string } | null;
   workspace: {
@@ -86,14 +92,25 @@ export function resolveThreadLocalFilePath({
   return { source: "host", path };
 }
 
+export function resolveFileLinkHostId({
+  hostId,
+  hosts,
+  link,
+}: ResolveFileLinkHostIdArgs): string | null {
+  return link.machine === null
+    ? hostId
+    : resolveMachineHostId(hosts, link.machine);
+}
+
 export function resolveThreadLocalFileLink({
   fileOpenTargetIds,
   hostId,
+  hosts,
   link,
   threadStorage,
   workspace,
 }: ResolveThreadLocalFileLinkArgs): ThreadLocalFileLinkResolution {
-  if (isRoutePath({ path: link.path })) {
+  if (link.machine === null && isRoutePath({ path: link.path })) {
     return { kind: "app-route" };
   }
 
@@ -102,6 +119,23 @@ export function resolveThreadLocalFileLink({
     return {
       description: THREAD_LOCAL_FILE_LINK_INVALID_PATH_DESCRIPTION,
       kind: "error",
+    };
+  }
+
+  const linkHostId = resolveFileLinkHostId({ hostId, hosts, link });
+  if (linkHostId === null && link.machine !== null) {
+    return {
+      description: `No machine is named ${link.machine}.`,
+      kind: "error",
+    };
+  }
+  if (linkHostId !== null && linkHostId !== hostId) {
+    return {
+      kind: "preview",
+      options: {
+        target: { kind: "host", hostId: linkHostId, path },
+        location: toFileOpenLocation(link.lineRange),
+      },
     };
   }
 

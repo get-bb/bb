@@ -606,6 +606,7 @@ describe("ConversationMessageContent assistant directives", () => {
     );
     expect(onOpenLocalFileLink).toHaveBeenCalledWith({
       lineRange: null,
+      machine: null,
       openTargetId: null,
       path: "/workspace/project/charts/demo.html",
     });

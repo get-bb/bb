@@ -22,6 +22,7 @@ function link(path: string) {
     path,
     lineRange: { startLineNumber: 4, endLineNumber: 6 },
     openTargetId: null,
+    machine: null,
   };
 }
 

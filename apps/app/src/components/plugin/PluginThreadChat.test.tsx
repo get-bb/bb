@@ -262,16 +262,19 @@ describe("PluginThreadChat", () => {
     timelineHost.onOpenLocalFileLink({
       lineRange,
       openTargetId: null,
+      machine: null,
       path: "/workspace/docs/erd.mmd",
     });
     timelineHost.onOpenLocalFileLink({
       lineRange: null,
       openTargetId: null,
+      machine: null,
       path: "/workspace-sibling/notes.md",
     });
     timelineHost.onOpenLocalFileLink({
       lineRange: null,
       openTargetId: "cursor",
+      machine: null,
       path: "/workspace/src/index.ts",
     });
 

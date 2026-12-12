@@ -231,6 +231,7 @@ describe("assistant streaming Markdown rendering", () => {
     expect(onOpenLocalFileLink).toHaveBeenCalledWith({
       path: "/workspace/My File.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 12 },
+      machine: null,
       openTargetId: null,
     });
     expect(
