@@ -25,7 +25,10 @@ export const sharedViteConfig = {
     tailwindcss(),
     bundleStats(),
     fontPreload(),
-    routeModulePreload("src/views/SplitWorkspaceRoute.tsx"),
+    routeModulePreload(
+      "src/views/SplitWorkspaceRoute.tsx",
+      "src/views/thread-detail/ThreadDetailView.tsx",
+    ),
     splitPrefetch({
       "markdown-html": "src/components/ui/markdown-html.tsx",
       "queued-messages-list":
