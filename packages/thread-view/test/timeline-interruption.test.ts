@@ -250,6 +250,45 @@ describe("timeline interruption projection", () => {
     );
   });
 
+  it("keeps each interruption time separate from the live command", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const startCommand = (turnId: string) => [
+      event.turnStarted({ turnId }),
+      event.commandStarted({
+        turnId,
+        itemId: `cmd-${turnId}`,
+        command: "pnpm test",
+      }),
+    ];
+    const timeline = renderTimelineFixture({
+      events: [
+        ...startCommand("a"),
+        event.turnCompleted({
+          turnId: "a",
+          status: "interrupted",
+          createdAt: 3,
+        }),
+        ...startCommand("b"),
+        event.systemThreadInterrupted({ createdAt: 6 }),
+        ...startCommand("c"),
+      ],
+      projectionOptions: { threadStatus: "active", turnMessageDetail: "full" },
+    });
+
+    expect(getOnlyWorkRowByCallId(timeline.rows, "cmd-a")).toMatchObject({
+      status: "interrupted",
+      completedAt: 3,
+    });
+    expect(getOnlyWorkRowByCallId(timeline.rows, "cmd-b")).toMatchObject({
+      status: "interrupted",
+      completedAt: 6,
+    });
+    expect(getOnlyWorkRowByCallId(timeline.rows, "cmd-c")).toMatchObject({
+      status: "pending",
+      completedAt: null,
+    });
+  });
+
   it("uses interrupted turn completion time for pending command and tool rows", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const timeline = renderIdleTimeline([
