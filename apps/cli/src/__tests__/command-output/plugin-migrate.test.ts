@@ -362,6 +362,7 @@ describe("Next packaging", () => {
     ["background as jobs", "0.6.274"],
     ["threads as work", "0.6.276"],
     ["hosts as machines", "0.6.279"],
+    ["environments", "0.6.280"],
     ["useObserve", "0.6.273", "/react"],
     ["navigation", "0.6.273", "/app"],
   ])(

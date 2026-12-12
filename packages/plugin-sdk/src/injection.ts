@@ -2,6 +2,7 @@ export const legacy = "@bb/legacy";
 export const logger = "@bb/logger";
 export const storage = "@bb/storage";
 export const settings = "@bb/settings";
+export const environments = "@bb/environments";
 export const hosts = "@bb/hosts";
 export const threads = "@bb/threads";
 export const testProducts = Symbol.for("@get-bb/plugin-sdk/test-products");

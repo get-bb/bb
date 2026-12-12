@@ -120,6 +120,7 @@ function inspectEntry(path, runtime) {
           "background",
           "threads",
           "hosts",
+          "environments",
           "logger",
           "settings",
           "storage",

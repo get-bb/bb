@@ -81,26 +81,24 @@ function statusRows(row: GitStatusRow) {
     Object.fromEntries(keys.map((key) => [key, row]));
 }
 
-const SDK = {
-  environments: { get: async () => ({ path: "/work/env-1" }) },
-};
+const DETAILS = { path: "/work/env-1", hostId: "host-1" };
 
 function renderTab(
   rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {},
   options: {
     environmentId?: string;
-    sdk?: {
-      environments: {
-        get: () => Promise<{ path: string | null; hostId?: string }>;
-      };
-    };
+    details?: typeof DETAILS;
     canOpenFileExternally?: (target: ExperimentalLiveFileTarget) => boolean;
     experimental_copyToClipboard?: (args: { text: string }) => Promise<boolean>;
     experimental_fixedTabTarget?: { tabId: string; target: JsonValue };
     tabVisible?: boolean;
   } = {},
 ) {
-  const { environmentId = "env-1", sdk = SDK, ...slotOptions } = options;
+  const {
+    environmentId = "env-1",
+    details = DETAILS,
+    ...slotOptions
+  } = options;
   return renderSlot(
     { component: DiffTab },
     { ...PROPS, environment: { id: environmentId } },
@@ -108,8 +106,7 @@ function renderTab(
       rpc: { ...RPC, ...rpc } as PluginRpcTestHandlers<typeof gitRpcContract>,
       experimental_rpcContract: gitRpcContract,
       pluginId: "bb--git",
-      sdk: sdk as never,
-      appContext: threadContext(),
+      appContext: threadContext({}, details),
       ...slotOptions,
     },
   );
@@ -227,7 +224,7 @@ function serverThreadOptions(
     rpc: { ...RPC, ...rpc } as PluginRpcTestHandlers<typeof gitRpcContract>,
     experimental_rpcContract: gitRpcContract,
     pluginId: "bb--git",
-    sdk: SDK as never,
+
     appContext: threadContext(serverThread(workEnvironmentIds)),
     environments: worktrees(),
   };
@@ -592,14 +589,7 @@ describe("DiffTab", () => {
         },
         {
           environmentId: "env-sub",
-          sdk: {
-            environments: {
-              get: async () => ({
-                path: "/work/app/frontend",
-                hostId: "host-1",
-              }),
-            },
-          },
+          details: { path: "/work/app/frontend", hostId: "host-1" },
           experimental_copyToClipboard: async ({ text }) => {
             copiedPaths.push(text);
             return true;

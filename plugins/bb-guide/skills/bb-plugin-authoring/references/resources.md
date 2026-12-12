@@ -38,3 +38,22 @@ from plugin daemon calls via `ctx.remote.host(contract)`.
 `onChange` returns a disposer. On `reconnected`, reread authoritative
 state rather than assuming every change arrived. Keep Awake demonstrates
 per-attempt cleanup, invalidation and reconciliation.
+
+## Environments (SDK 0.6.280)
+
+```ts
+const rows = await ctx.environments.list({ projectId, limit: 20 });
+const env = ctx.environments.byId(id);
+const { repos } = await env.repos();
+await env.update({ name: "Development" });
+```
+
+Use `create({projectId, hold: "plugin", wait: true})` to create and wait
+for a plugin-held checkout. Use `hold: "user"` only for a checkout meant
+to outlive that owner. The server assigns plugin ownership. Do not supply a
+plugin ID. List is paged; pass `offset` for subsequent pages. A thread's
+`environments.attach` binds an existing environment; it doesn't create one.
+
+App snapshots expose raw records under `data` when ready. They use the app's
+detail cache. Keep using the existing presentation hook if you need computed
+workspace labels or machine icons.

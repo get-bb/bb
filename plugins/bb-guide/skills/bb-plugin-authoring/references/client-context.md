@@ -10,6 +10,10 @@ batch reads keep the keyed RPC hooks.
 
 In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
 
+## environments (SDK 0.6.280+)
+
+In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
+
 ## Observable thread handles (SDK 0.6.277+)
 
 Inject `threads` on the app entry. The read-only app service is not the

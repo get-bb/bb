@@ -6,11 +6,13 @@ import {
 } from "@tanstack/react-query";
 import type {
   AppHosts,
+  AppEnvironments,
   AppResource,
   Observable,
   ResourceSnapshot,
 } from "@get-bb/plugin-sdk/next";
 import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
+import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
 import { BbHttpError } from "./sdk";
 import { wsManager } from "./ws";
@@ -118,6 +120,13 @@ function resources<D, T extends object, K extends QueryKey>(
 
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   return {
+    "@bb/environments": resources(
+      client,
+      signal,
+      (id) => ({ ...environmentQueryOptions(id), staleTime: 5_000 }),
+      (environmentId) => ({ kind: "environment-detail", environmentId }),
+      (env) => env,
+    ) satisfies AppEnvironments,
     "@bb/hosts": resources(
       client,
       signal,

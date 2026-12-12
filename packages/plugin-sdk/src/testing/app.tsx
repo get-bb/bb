@@ -2587,6 +2587,7 @@ export type PluginAppSource =
 export interface LoadPluginAppOptions {
   /** Injected host snapshots for app tests. */
   hosts?: import("../resources.js").AppHosts;
+  environments?: import("../resources.js").AppEnvironments;
   /** Thread service double for an entry injecting threads. Omitted IDs report notFound. */
   threads?: import("../client.js").AppThreads;
   /** Owner for Context app service declarations. */
@@ -2667,7 +2668,12 @@ export async function loadPluginApp(
         return { id, observe: () => source };
       },
     },
-    { ...(options.hosts ? { "@bb/hosts": options.hosts } : {}) },
+    {
+      ...(options.environments
+        ? { "@bb/environments": options.environments }
+        : {}),
+      ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
+    },
   );
   loadingWithServers = options.hasServers ?? false;
   let appContext: object | undefined;

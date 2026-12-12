@@ -1445,6 +1445,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         ],
         reference: [
           "SDK 0.6.279+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect.",
+          'SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.',
           "SDK 0.6.276+ binds a thread without fetching it: const thread = ctx.threads.byId(id). Call thread.get(), send(text, options), wait(), output() or iterate thread.events.follow({ afterSeq, signal }). Spawn and fork return handles with an initial snapshot.",
           "SDK 0.6.275+ adds threads. Use ctx.threads.retry(threadId, options) to retry a failed turn. Pass a row from ctx.threads.queue.list({ threadId }) to queue.send(row) or queue.cancel(row). A retry or send can still be queued.",
           "With SDK 0.6.272+, inject: { cli, storage, settings } binds ctx.cli.register, ctx.storage.directory and ctx.settings.define to this plugin. The original API is available as ctx.bb only if you also declare bb: legacy.",
@@ -2192,6 +2193,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Register navigation, settings, tabs and thread UI with typed targets from @get-bb/plugin-sdk/next/app",
           "In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.",
+          "In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.",
           "SDK 0.6.277+: inject threads in the app and useObserve(ctx.threads.byId(id).observe()) for the latest thread snapshot. The server token provides commands instead.",
           "Read the contributor's Context with usePluginContext or createContextHook, observe live values with useObserve and resolve optional models with useService from @get-bb/plugin-sdk/next/react",
           "Share an app model and subscribe to live remote snapshots without a UI framework",
@@ -2218,6 +2220,12 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "AppHosts",
           "AppResource",
           "ResourceSnapshot",
+          "environments",
+          "Environments",
+          "Environments.byId",
+          "Environment",
+          "Environment.get",
+          "AppEnvironments",
           "AppThreads",
           "AppThreads.byId",
           "AppThread",

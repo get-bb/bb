@@ -269,7 +269,6 @@ function options(workEnvironmentIds: readonly string[]) {
     experimental_rpcContract: gitRpcContract,
     pluginId: "bb--git",
     sdk: {
-      environments: { get: async () => ({ path: "/work/app" }) },
       hosts: { experimental_resume: resume },
     } as never,
     appContext: threadContext(threads(workEnvironmentIds)),

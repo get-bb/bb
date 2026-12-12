@@ -1,5 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { definePlugin, hosts, testFactory, type Hosts } from "../../next.js";
+import {
+  definePlugin,
+  hosts,
+  environments,
+  testFactory,
+  type Hosts,
+  type Environments,
+} from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 
 it("binds host reads and lifecycle commands to the owner and rejects stale work", async () => {
@@ -99,4 +106,64 @@ it("folds reconnects into host invalidation and unsubscribes exactly once on unl
   callbacks.forEach((call) => call());
   expect(listen).toHaveBeenCalledTimes(2);
   expect(unsubscribe).toHaveBeenCalledTimes(2);
+});
+
+it("retains environment scope, ownership, paging and optimistic update inputs", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "consumer" });
+  let area: Environments | undefined;
+  await testFactory(
+    definePlugin({
+      inject: { environments },
+      apply(ctx) {
+        area = ctx.environments;
+      },
+    }),
+  )(bb);
+  if (!area) throw new Error("Missing environment service");
+  const sdk = harness.sdk;
+  for (const name of [
+    "experimental_create",
+    "list",
+    "update",
+    "get",
+    "experimental_repos",
+    "experimental_cleanup",
+    "delete",
+    "commit",
+    "archiveThreads",
+    "listProviders",
+    "paths",
+  ])
+    sdk.stub("environments." + name, async () => null);
+  await area.list({ limit: 5, offset: 10, heldBy: "plugin:consumer" });
+  await expect(
+    Reflect.apply(area.create, area, [
+      { projectId: "project", hold: "thread" },
+    ]),
+  ).rejects.toThrow("hold");
+  await area.create({ projectId: "project", hold: "plugin" });
+  await area.create({ projectId: "project", hold: "user" });
+  const env = area.byId("env");
+  await env.update({ name: "renamed" });
+  await env.repos();
+  await env.cleanup({ recover: true });
+  await env.archiveThreads();
+  await env.commit();
+  await env.paths({ includeFiles: true, includeDirectories: true });
+  await env.delete();
+  expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
+    { limit: 5, offset: 10, heldBy: "plugin:consumer" },
+    { hold: "plugin", pluginId: "consumer" },
+    { hold: "user" },
+    { environmentId: "env", name: "renamed" },
+    { environmentId: "env" },
+    { environmentId: "env", recover: true },
+    { environmentId: "env" },
+    { environmentId: "env" },
+    { environmentId: "env", includeFiles: true },
+    { environmentId: "env" },
+  ]);
+  expect(sdk.calls[2]?.args[0]).not.toHaveProperty("pluginId");
+  await harness.dispose();
+  await expect(env.get()).rejects.toMatchObject({ name: "AbortError" });
 });

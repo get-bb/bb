@@ -61,11 +61,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                   |
-| ------ | ---------------------------------------------------------------------------------- |
-| Server | `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `threads`, `legacy` |
-| App    | `slots`, `hosts`, `threads`, `legacy`                                              |
-| Host   | `paths` on the worker; `legacy` on the individual call                             |
+| Entry  | Available tokens                                                                                   |
+| ------ | -------------------------------------------------------------------------------------------------- |
+| Server | `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `threads`, `legacy` |
+| App    | `slots`, `hosts`, `environments`, `threads`, `legacy`                                              |
+| Host   | `paths` on the worker; `legacy` on the individual call                                             |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -91,6 +91,9 @@ See [thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/ski
 
 SDK 0.6.279+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect.
 In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
+
+SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
+In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

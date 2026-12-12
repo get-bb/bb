@@ -11,6 +11,7 @@ import {
   legacy,
   slots,
   threads,
+  environments,
   defineAppPlugin,
   type AppOutlet,
 } from "@get-bb/plugin-sdk/next";
@@ -61,7 +62,7 @@ const diffActions = defineSlot<{ environmentId: string }>(
 );
 
 export default defineAppPlugin({
-  inject: { legacy, slots, threads },
+  inject: { legacy, slots, threads, environments },
   apply(ctx) {
     registerGit(ctx.legacy, ctx.slots, ctx.slots.declare(diffActions));
   },

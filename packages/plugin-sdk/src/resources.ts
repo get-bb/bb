@@ -68,3 +68,26 @@ export interface AppResource<T> {
 export interface AppHosts {
   byId(id: string): AppResource<Awaited<ReturnType<Machines["list"]>>[number]>;
 }
+
+type EnvApi = PluginBbSdk["environments"];
+type EnvCall<K extends keyof EnvApi> = BoundCall<EnvApi[K], "environmentId">;
+export interface Environments {
+  byId(id: string): Environment;
+  list: EnvApi["list"];
+  listProviders: EnvApi["listProviders"];
+  create: EnvApi["experimental_create"];
+}
+export interface Environment {
+  readonly id: string;
+  get: EnvCall<"get">;
+  update: EnvCall<"update">;
+  repos: EnvCall<"experimental_repos">;
+  paths: EnvCall<"paths">;
+  commit: EnvCall<"commit">;
+  cleanup: EnvCall<"experimental_cleanup">;
+  archiveThreads: EnvCall<"archiveThreads">;
+  delete: EnvCall<"delete">;
+}
+export interface AppEnvironments {
+  byId(id: string): AppResource<Awaited<ReturnType<EnvApi["get"]>>>;
+}
