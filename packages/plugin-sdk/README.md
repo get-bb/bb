@@ -9,7 +9,7 @@ The authoritative contracts are the exported declarations in
 [`src/app-contract.ts`](src/app-contract.ts). Keep author-facing guidance in
 the built-in `bb-plugin-authoring` skill synchronized with those declarations.
 
-## Server Context preview
+## Context preview
 
 The `/next` path marks the preview; its APIs use plain names without an
 `experimental_` prefix. Opt in per server entry with `definePlugin` from
@@ -23,6 +23,8 @@ do not expose or depend on the local service registry.
 From SDK 0.6.265, `defineHostPlugin` provides worker-scoped effects on
 `bb.host`. The server can use `ctx.remote.host(contract)` with either a
 legacy or a Context host entry. The worker still receives a v1 artifact.
+From SDK 0.6.266, `defineAppPlugin` adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
+and activation effects. Keep using `/app` for shared hooks and components.
 
 From the bb repository, run `pnpm plugin-sdk:migration-report` or
 `pnpm --silent plugin-sdk:migration-report --json` for first-party entries

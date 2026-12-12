@@ -57,6 +57,19 @@ workers. Before stabilization audit synchronous first-call setup, recovery
 after setup failure, lease ownership, reserved client method names, and
 the support window for older worker runtimes.
 
+## Frontend Context preview (@get-bb/plugin-sdk/next)
+
+`defineAppPlugin` adapts one app entry to `AppContext`. `slots.declare`
+returns a typed `AppOutlet`; `slots.register` contributes to a namespaced
+target. `effect` defers work to the content script lifecycle. Git owns
+the Diff toolbar slot and GitHub PR Status contributes a worktree link.
+Existing builder, app runtime shims and bundle format stay supported.
+
+Docs: frontend-registration.md → Frontend Context preview; Plugin Guide →
+Frontend Context preview. Audit prop contract distribution and version skew,
+exclusion and single-winner policy, recursive composition, and behavior of
+nested CSS roots before stabilization.
+
 ## Navigation panel query (`experimental_search`)
 
 `BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`
