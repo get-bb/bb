@@ -64,6 +64,10 @@ function createSyncState(): SyncState {
 }
 
 const state = createSyncState();
+const mirrorReadyAtom = atom(false);
+export const preferencesDisplayReadyAtom = atom(
+  (get) => get(state.readyAtom) || get(mirrorReadyAtom),
+);
 
 function activeStore(): PreferencesStore {
   return state.store ?? getDefaultStore();
@@ -183,6 +187,17 @@ export function hydratePreferencesFromMirror(): boolean {
   const mirrored = readMirror(mirrorStorage());
   if (mirrored === null) return false;
   applyValues(mirrored);
+  if (PREFERENCE_KEYS.every((key) => mirrored[key] !== undefined)) {
+    const store = activeStore();
+    const pluginId = state.pluginId;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (store === state.store && pluginId === state.pluginId) {
+          store.set(mirrorReadyAtom, true);
+        }
+      });
+    });
+  }
   return true;
 }
 
@@ -295,6 +310,7 @@ export function resetPreferencesSyncForTest(): void {
     store.set(valueAtomFor(key), getPreferenceDefault(key));
   }
   store.set(state.readyAtom, false);
+  store.set(mirrorReadyAtom, false);
   state.store = null;
   state.pluginId = null;
 }

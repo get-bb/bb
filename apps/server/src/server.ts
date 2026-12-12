@@ -1,4 +1,5 @@
 import {
+  getExperiments,
   getOrCreateServerId,
   listThreadIdsWithProvisioningQueueWaitsForProvider,
 } from "@bb/db";
@@ -1176,12 +1177,14 @@ export function createApp(
       const accessState = renderJsonScriptElement(APP_SHELL_ACCESS_ELEMENT_ID, {
         authenticated,
       } satisfies AppShellAccessState);
-      return authenticated
-        ? `${accessState}${renderJsonScriptElement(
-            APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-            pluginService.shellSummary(),
-          )}`
-        : accessState;
+      if (!authenticated) return accessState;
+      const view = getExperiments(deps.db).sidebarPagination
+        ? "compact"
+        : "full";
+      return `${accessState}<meta name="bb-sidebar-view" content="${view}">${renderJsonScriptElement(
+        APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
+        pluginService.shellSummary(),
+      )}`;
     });
   } else {
     app.get("/", (context) => context.text("bb server"));

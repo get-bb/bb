@@ -96,6 +96,49 @@ describe("useSidebarNavigation", () => {
     };
   }
 
+  it.each([true, false])(
+    "starts the shell's sidebar view alongside config (compact: %s)",
+    async (compact) => {
+      const hint = document.createElement("meta");
+      hint.name = "bb-sidebar-view";
+      hint.content = compact ? "compact" : "full";
+      document.head.append(hint);
+      try {
+        vi.spyOn(sdk.system, "config").mockImplementation(pendingForever);
+        vi.mocked(request).mockResolvedValue(BOOTSTRAP);
+        const { queryClient, wrapper } = viewportHarness(false);
+        const { result } = renderHook(() => useSidebarNavigation(), {
+          wrapper,
+        });
+        const get = apiClient["sidebar-bootstrap"].$get;
+        expect(get).toHaveBeenCalledWith(
+          compact ? { query: { view: "compact" } } : undefined,
+          expect.anything(),
+        );
+        await waitFor(() => expect(result.current.data).toEqual(BOOTSTRAP));
+        const applyConfig = (sidebarPagination: boolean) =>
+          act(() => {
+            queryClient.setQueryData(
+              systemConfigQueryKey(),
+              makeSystemConfig({
+                experiments: { ...earlyAdopterExperiments, sidebarPagination },
+              }),
+            );
+          });
+        applyConfig(compact);
+        expect(get).toHaveBeenCalledTimes(1);
+        applyConfig(!compact);
+        await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+        expect(get).toHaveBeenLastCalledWith(
+          compact ? undefined : { query: { view: "compact" } },
+          expect.anything(),
+        );
+      } finally {
+        hint.remove();
+      }
+    },
+  );
+
   it.each([false, true])(
     "uses only the paginated bootstrap for early adopters (mobile: %s)",
     async (mobile) => {

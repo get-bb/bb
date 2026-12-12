@@ -126,6 +126,7 @@ describe("who may reach the API", () => {
     const html = await shell.text();
     expect(html).toContain('{"authenticated":false}');
     expect(html).not.toContain('id="bb-plugin-list"');
+    expect(html).not.toContain('name="bb-sidebar-view"');
   });
 
   it("treats Tailscale Serve and other proxies on loopback as remote", async () => {
@@ -320,6 +321,16 @@ describe("pairing", () => {
     const signedInHtml = await shell.text();
     expect(signedInHtml).toContain('{"authenticated":true}');
     expect(signedInHtml).toContain('id="bb-plugin-list"');
+    expect(signedInHtml).toContain('name="bb-sidebar-view" content="full"');
+    setExperiments(target.harness.deps.db, { sidebarPagination: true });
+    const paged = await send(target, "/", {
+      peer: LAN_PEER,
+      headers: { cookie },
+    });
+    expect(await paged.text()).toContain(
+      'name="bb-sidebar-view" content="compact"',
+    );
+    expect(paged.headers.get("etag")).not.toBe(shell.headers.get("etag"));
 
     const replay = await send(target, "/api/v1/access/pairings/redeem", {
       peer: LAN_PEER,
