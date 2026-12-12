@@ -259,6 +259,7 @@ export function ModelReasoningPicker({
   const toggleShortcut = commandShortcutsEnabled
     ? registeredToggleShortcut
     : null;
+  const [reasoningOpen, setReasoningOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const listRef = useResetPickerScroll<HTMLDivElement>(searchQuery);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -284,6 +285,7 @@ export function ModelReasoningPicker({
 
   if (trackedSelectedProviderId !== selectedProviderId) {
     setTrackedSelectedProviderId(selectedProviderId);
+    setReasoningOpen(false);
     setHandoffMode(
       open &&
         handoff !== undefined &&
@@ -591,6 +593,7 @@ export function ModelReasoningPicker({
     (isPreviewing
       ? hasActiveModelOptions && !activeModelIsLoading
       : hasSelectedModel && !modelIsLoading && !selectedModelLoadFailed);
+  const showingReasoning = reasoningOpen && showReasoningSection;
   const showReasoningPlaceholder =
     reasoningIsLoading &&
     !isPreviewing &&
@@ -600,6 +603,7 @@ export function ModelReasoningPicker({
     !selectedModelLoadFailed;
 
   const resetBrowseState = useCallback(() => {
+    setReasoningOpen(false);
     setHandoffMode(false);
     setHandoffReasoningLevel(null);
     setPreviewProviderId(null);
@@ -1097,23 +1101,44 @@ export function ModelReasoningPicker({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align={align}
-        mobileTitle={handoffMode ? "Handoff to new thread" : "Model"}
+        mobileTitle={
+          showingReasoning
+            ? "Reasoning"
+            : handoffMode
+              ? "Handoff to new thread"
+              : "Model"
+        }
         mobileClassName={cn(
           "h-[min(32rem,80dvh)]",
           handoffMode && HANDOFF_DRAWER_TOP_CLASS_NAME,
         )}
-        onKeyDown={handleReasoningArrowKeyDown}
+        onEscapeKeyDown={(event) => {
+          if (!showingReasoning) return;
+          event.preventDefault();
+          setReasoningOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (!showingReasoning) {
+            handleReasoningArrowKeyDown(event);
+          } else if (event.key === "ArrowLeft" && !event.defaultPrevented) {
+            event.preventDefault();
+            setReasoningOpen(false);
+          }
+        }}
         onMobileContentAnimationEnd={handleMobileContentAnimationEnd}
         autoFocusRef={showSearchInput ? searchInputRef : undefined}
         className={cn(
           "flex min-h-0 flex-col p-0",
           MODEL_PICKER_MENU_WIDTH_CLASS_NAME,
+          !isCompactViewport && showReasoningSection && "w-80",
           isCompactViewport ? "flex-1 overflow-y-hidden" : "overflow-hidden",
         )}
       >
         <ResetBrowseStateOnContentUnmount onReset={resetBrowseState} />
-        {handoffMode ? <HandoffModeHeader onBack={exitHandoffMode} /> : null}
-        {showProviderTabs ? (
+        {!showingReasoning && handoffMode ? (
+          <HandoffModeHeader onBack={exitHandoffMode} />
+        ) : null}
+        {!showingReasoning && showProviderTabs ? (
           <div
             role="group"
             aria-label="Providers"
@@ -1172,7 +1197,7 @@ export function ModelReasoningPicker({
           </div>
         ) : null}
 
-        {showSearchInput ? (
+        {!showingReasoning && showSearchInput ? (
           <ModelSearchInput
             inputRef={searchInputRef}
             query={searchQuery}
@@ -1211,6 +1236,8 @@ export function ModelReasoningPicker({
           modelValue={mixed ? "" : modelValue}
           selectionBlocked={previewSelectionBlocked}
           onModelSelect={handleModelSelect}
+          reasoningOpen={showingReasoning}
+          onReasoningOpenChange={setReasoningOpen}
           showReasoningSection={showReasoningSection}
           showReasoningPlaceholder={showReasoningPlaceholder}
           reasoningValue={activeReasoningValue}
