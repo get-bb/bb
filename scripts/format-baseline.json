@@ -34,7 +34,6 @@
   "apps/app/src/lib/thread-status.test.ts",
   "apps/app/src/test/fixtures/git-segment-plugin.tsx",
   "apps/app/src/views/thread-detail/useThreadDetailThread.ts",
-  "apps/app/src/vite-route-modulepreload.test.ts",
   "apps/desktop/src/desktop-browser-throttling.ts",
   "apps/desktop/src/desktop-dialog-window.ts",
   "apps/host-daemon/src/command-handlers/discover-repos.test.ts",
