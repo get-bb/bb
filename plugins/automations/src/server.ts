@@ -6,6 +6,7 @@ import {
   threads,
   projects,
   providers,
+  files,
   definePlugin,
 } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
@@ -23,7 +24,16 @@ import { createAutomationService } from "./service.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
-  inject: { background, legacy, logger, storage, threads, projects, providers },
+  inject: {
+    files,
+    background,
+    legacy,
+    logger,
+    storage,
+    threads,
+    projects,
+    providers,
+  },
   async apply(ctx) {
     const bb = ctx.legacy;
     const db = ctx.storage.database();
@@ -44,7 +54,16 @@ export default definePlugin({
     });
 
     bb.rpc.register(automationRpcContract, createRpcHandlers(service));
-    registerAutomationCli({ bb, service, providers: ctx.providers });
+    registerAutomationCli({
+      bb,
+      service,
+      providers: ctx.providers,
+      readScript: ({ hostId, path }) =>
+        (hostId === undefined
+          ? ctx.files.defaultHost()
+          : ctx.files.onHost(hostId)
+        ).read({ path }),
+    });
 
     ctx.on("thread.settled", (event) => {
       settleAutomationRunsForThread(bb, db, event);

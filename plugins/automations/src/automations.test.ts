@@ -1787,6 +1787,7 @@ describe("automation CLI --script-file", () => {
     };
     let cli: PluginCliRegistration | undefined;
     registerAutomationCli({
+      readScript: sdk.files.read,
       providers: sdk.providers,
       bb: {
         sdk: sdk as never,
@@ -3067,6 +3068,9 @@ describe("automation CLI agent provider and model defaults", () => {
     });
     let cli: PluginCliRegistration | undefined;
     registerAutomationCli({
+      readScript: async () => {
+        throw new Error("Unexpected script read");
+      },
       providers: sdk.providers,
       bb: {
         sdk: sdk as never,

@@ -1,8 +1,11 @@
-import { resolveEnvironmentMergeBaseBranch } from "@bb/domain";
 import {
-  experimental_PluginRpcRefusal,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  legacy,
+  files,
+  environments,
+} from "@get-bb/plugin-sdk/next";
+import { resolveEnvironmentMergeBaseBranch } from "@bb/domain";
+import { experimental_PluginRpcRefusal } from "@get-bb/plugin-sdk";
 import {
   GIT_SHOW_CHANGES_SETTING,
   GIT_SHOW_COMMIT_BUTTON_SETTING,
@@ -67,7 +70,12 @@ type WatchedMethod =
   | "branches"
   | "viewed";
 
-export default function gitPlugin(bb: BbPluginApi): void {
+const dependencies = { legacy, files, environments } as const;
+export default definePlugin({ inject: dependencies, apply: registerGit });
+function registerGit(
+  ctx: import("@get-bb/plugin-sdk/next").Context<typeof dependencies>,
+) {
+  const bb = ctx.legacy;
   bb.settings.define({
     [GIT_SHOW_CHANGES_SETTING]: {
       type: "boolean",
@@ -94,7 +102,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
   const generations = createReadGenerations((environmentId) =>
     watchedEnvironments.has(environmentId),
   );
-  const reads = createGitReads(bb, generations.freshness);
+  const reads = createGitReads(bb, ctx, generations.freshness);
   const invalidator = createCoalescedInvalidator(publish);
   const viewed = createGitViewed(bb, (environmentId) => {
     if (watchedEnvironments.has(environmentId))
