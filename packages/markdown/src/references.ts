@@ -2,7 +2,9 @@ import { splitRawThreadIdsInText } from "./raw-thread-ids.js";
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import type { Nodes, Parent, PhrasingContent, Root, Text } from "mdast";
 import type {} from "mdast-util-to-hast";
+import { bareFilePathOf, FILE_PATH_HAST_NAME } from "./file-paths.js";
 import {
+  parseWrittenHomeFilePath,
   parseWrittenLocalFilePath,
   type MarkdownLocalFilePath,
 } from "./local-file-link.js";
@@ -29,7 +31,7 @@ import {
 const SAFE_URL_PROTOCOL_PATTERN = /^(?:https?|ircs?|mailto|xmpp):/iu;
 const URI_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 const INLINE_CODE_PATH_PREFIX_PATTERN =
-  /^(?:[/\\]|\.{1,2}[/\\]|[a-zA-Z]:[/\\]|file:\/\/)/u;
+  /^(?:[/\\]|~\/|\.{1,2}[/\\]|[a-zA-Z]:[/\\]|file:\/\/)/u;
 const FILE_EXTENSION_PATTERN = /\.[\p{L}\p{N}_-]+$/u;
 
 export function referenceForInlineCode(code: string): MarkdownReference | null {
@@ -44,7 +46,9 @@ export function referenceForInlineCode(code: string): MarkdownReference | null {
   if (code.length === 0 || /\s/u.test(code)) {
     return null;
   }
-  const file = parseWrittenLocalFilePath(code);
+  const file = code.startsWith("~/")
+    ? parseWrittenHomeFilePath(code)
+    : parseWrittenLocalFilePath(code);
   return file !== null &&
     (INLINE_CODE_PATH_PREFIX_PATTERN.test(code) ||
       FILE_EXTENSION_PATTERN.test(file.path) ||
@@ -215,6 +219,19 @@ function labelText(node: Text, context: LabelContext, inQuote: boolean): void {
         syntax: "text",
       });
     }
+    return;
+  }
+  if (hName === FILE_PATH_HAST_NAME) {
+    const file = bareFilePathOf(node);
+    label(node, context, {
+      inQuote,
+      label: node.value,
+      reference:
+        file === null
+          ? null
+          : { kind: "file", path: file.path, lineRange: file.lineRange },
+      syntax: "text",
+    });
     return;
   }
   const reference = mentionReference(node);

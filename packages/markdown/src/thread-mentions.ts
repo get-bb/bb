@@ -179,7 +179,7 @@ function splitTextNodeOnMentions(
   });
 }
 
-interface ParsedTextDirective {
+export interface ParsedTextDirective {
   attributes: unknown;
   children: unknown;
   name: string;
@@ -187,7 +187,7 @@ interface ParsedTextDirective {
   type: "textDirective";
 }
 
-function parseTextDirective(node: unknown): ParsedTextDirective | null {
+export function parseTextDirective(node: unknown): ParsedTextDirective | null {
   if (typeof node !== "object" || node === null) {
     return null;
   }
@@ -210,7 +210,9 @@ function parseTextDirective(node: unknown): ParsedTextDirective | null {
     : null;
 }
 
-function isUndecoratedTextDirective(directive: ParsedTextDirective): boolean {
+export function isUndecoratedTextDirective(
+  directive: ParsedTextDirective,
+): boolean {
   return (
     Array.isArray(directive.children) &&
     directive.children.length === 0 &&

@@ -507,3 +507,15 @@ export function parseWrittenLocalFilePath(
   }
   return parsed;
 }
+
+export function parseWrittenHomeFilePath(
+  text: string,
+): MarkdownLocalFilePath | null {
+  if (!text.startsWith("~/")) {
+    return null;
+  }
+  const parsed = parseWrittenLocalFilePath(text.slice(1));
+  return parsed === null || !parsed.path.startsWith("/")
+    ? null
+    : { ...parsed, path: `~${parsed.path}` };
+}
