@@ -7,6 +7,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import type {
+  AppPreferences,
   AppSystem,
   AppTerminals,
   AppSidebar,
@@ -29,6 +30,7 @@ import {
   projectsQueryKey,
 } from "@/hooks/queries/query-keys";
 import {
+  uiPreferencesQueryOptions,
   systemConfigQueryOptions,
   systemProviderCatalogQueryOptions,
   selectProviderDirectory,
@@ -239,6 +241,9 @@ function directory<D extends object, K extends QueryKey>(
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   const hosts = { ...hostsQueryOptions(false), staleTime: 60000 };
   return {
+    "@bb/preferences": directory(client, signal, uiPreferencesQueryOptions(), {
+      kind: "system",
+    }) satisfies AppPreferences,
     "@bb/system": directory(client, signal, systemConfigQueryOptions(), {
       kind: "system",
     }) satisfies AppSystem,

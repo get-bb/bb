@@ -275,3 +275,9 @@ Use target.ref on workspace previews for a revision. Render Original to delegate
 Inject system and hosts from /next in an app. useObserve(ctx.system.observe()) reads the current config; useObserve(ctx.hosts.observe()) reads the host directory. Both use the existing app cache and release subscriptions on teardown.
 
 Read primaryHostId explicitly and handle a missing, offline or unknown host before opening a file. Import useObserve from /next/react. Require SDK 0.6.300 for the new hosts.observe method.
+
+## Shared UI preferences (SDK 0.6.301)
+
+Inject preferences from /next. On the server, list() returns saved UI preferences. Use set({ key, value, expectedRevision }) for a guarded write; reset({ key }) resets unconditionally. In an app, useObserve(ctx.preferences.observe()) reads the shared saved snapshot.
+
+These are bb UI preferences, not per-plugin settings. Handle a revision conflict by rereading and reconciling the intended change. The app snapshot does not include uncommitted local edits.

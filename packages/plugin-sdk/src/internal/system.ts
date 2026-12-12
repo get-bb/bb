@@ -21,3 +21,25 @@ export function systemService(
     },
   };
 }
+
+export function preferenceService(
+  resolve: ResolveSdk,
+  signal: AbortSignal,
+): import("../preferences.js").Preferences {
+  const read = scopedRequest(signal);
+  function api() {
+    signal.throwIfAborted();
+    return resolve().system.uiPreferences;
+  }
+  return {
+    async list(options) {
+      return api().list(read(options));
+    },
+    async set(input) {
+      return api().set(input);
+    },
+    async reset(input) {
+      return api().reset(input);
+    },
+  };
+}

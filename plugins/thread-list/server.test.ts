@@ -1,8 +1,10 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
-import plugin, { migrateFromUiPreferences } from "./server.js";
+import entry, { migrateFromUiPreferences } from "./server.js";
 import { defaultPreferences } from "./shared/preferences.js";
 
+const plugin = testFactory(entry);
 const PLUGIN_ID = "thread-list";
 
 function setup(
@@ -44,7 +46,7 @@ describe("thread-list preferences rpc", () => {
       key: "showProviderIcons",
       value: false,
     });
-    await migrateFromUiPreferences(bb);
+    await migrateFromUiPreferences(bb, bb.sdk.system.uiPreferences);
     await expect(
       harness.behavior.callRpc("listPreferences", null),
     ).resolves.toMatchObject({
@@ -226,7 +228,10 @@ describe("migration from bb's sidebar preferences", () => {
       },
     });
     await bb.storage.kv.set("preference:sectionOrder", ["proj_mine"]);
-    const first = await migrateFromUiPreferences(bb);
+    const first = await migrateFromUiPreferences(
+      bb,
+      bb.sdk.system.uiPreferences,
+    );
     expect(first.migrated).toEqual(["organizationMode"]);
     expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
     await expect(
@@ -243,7 +248,10 @@ describe("migration from bb's sidebar preferences", () => {
     ).resolves.toBeUndefined();
 
     await bb.storage.kv.delete("preference:organizationMode");
-    const second = await migrateFromUiPreferences(bb);
+    const second = await migrateFromUiPreferences(
+      bb,
+      bb.sdk.system.uiPreferences,
+    );
     expect(second.migrated).toEqual([]);
     expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
     await expect(
@@ -253,7 +261,10 @@ describe("migration from bb's sidebar preferences", () => {
 
   it("skips the migration without marking it done when bb cannot be read", async () => {
     const { bb } = setup({ uiPreferencesFail: true });
-    expect((await migrateFromUiPreferences(bb)).migrated).toEqual([]);
+    expect(
+      (await migrateFromUiPreferences(bb, bb.sdk.system.uiPreferences))
+        .migrated,
+    ).toEqual([]);
     await expect(
       bb.storage.kv.get("migration:ui-preferences:v1"),
     ).resolves.toBeUndefined();

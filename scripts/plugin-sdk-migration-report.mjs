@@ -162,6 +162,7 @@ function inspectEntry(path, runtime) {
           "files",
           "terminals",
           "system",
+          "preferences",
           "agents",
           "environments",
           "logger",

@@ -23,6 +23,7 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (next.includes("preferences")) return "0.6.301";
   if (
     imports.some(
       ({ entry, nextHelpers }) =>
