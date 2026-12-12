@@ -379,6 +379,8 @@ describe("plugin bb.sdk bind gate", () => {
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
+          edit: "@bb/systemSettings";
+          preferences: "@bb/preferences";
           system: "@bb/system";
           terminals: "@bb/terminals";
           files: "@bb/files";
@@ -386,7 +388,14 @@ describe("plugin bb.sdk bind gate", () => {
           projects: "@bb/projects";
           environments: "@bb/environments";
         }>,
-        "system" | "terminals" | "files" | "hosts" | "environments" | "projects"
+        | "edit"
+        | "preferences"
+        | "system"
+        | "terminals"
+        | "files"
+        | "hosts"
+        | "environments"
+        | "projects"
       >;
       let bound: Resources | undefined;
       vi.stubGlobal("__captureResources", (ctx: Resources) => {
@@ -396,9 +405,10 @@ describe("plugin bb.sdk bind gate", () => {
         await install(
           "resources",
           `
-        import {definePlugin,system,terminals,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
+        import {systemSettings} from "@get-bb/plugin-sdk/next/system";
+        import {definePlugin,preferences,system,terminals,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
         export default definePlugin({
-          inject:{system,terminals,files,hosts,environments,projects},
+          inject:{edit:systemSettings,preferences,system,terminals,files,hosts,environments,projects},
           apply(ctx){globalThis.__captureResources(ctx)}
         });
       `,
@@ -459,7 +469,18 @@ describe("plugin bb.sdk bind gate", () => {
       await bound.system.version({ force: true });
       expect(requests[10]).toEqual(requests[11]);
       expect(requests[12]).toEqual(requests[13]);
-      expect(requests).toHaveLength(14);
+      const update = {
+        key: "sidebar.sectionOrder" as const,
+        value: ["proj_a"],
+        expectedRevision: 4,
+      };
+      await stable.system.uiPreferences.set(update);
+      await bound.preferences.set(update);
+      await stable.system.updateExperiments({ sidebarPagination: false });
+      await bound.edit.updateExperiments({ sidebarPagination: false });
+      expect(requests[14]).toEqual(requests[15]);
+      expect(requests[16]).toEqual(requests[17]);
+      expect(requests).toHaveLength(18);
       expect(requests[1]).toEqual(requests[0]);
       await service.setEnabled("resources", false);
       await expect(host.get()).rejects.toThrow();
@@ -467,7 +488,8 @@ describe("plugin bb.sdk bind gate", () => {
       await expect(fs.read(read)).rejects.toThrow();
       await expect(terminal.restart()).rejects.toThrow();
       await expect(bound.system.config()).rejects.toThrow();
-      expect(requests).toHaveLength(14);
+      await expect(bound.edit.reload()).rejects.toThrow();
+      expect(requests).toHaveLength(18);
     });
 
     it("injects lazy thread access and sends the same requests as the stable SDK", async () => {

@@ -247,6 +247,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/systemSettings": import("./next-system.js").SystemSettings;
   readonly [preferences]: Preferences;
   readonly [system]: System;
   readonly [terminals]: Terminals;

@@ -9,7 +9,7 @@ interface PackageExport {
 }
 
 describe("packed plugin SDK exports", () => {
-  it.each(["next", "next-app", "next-react"])(
+  it.each(["next", "next-app", "next-react", "next-system"])(
     "reuses root app contracts instead of flattening another copy into %s",
     async (name) => {
       const types = await readFile(
@@ -48,6 +48,7 @@ describe("packed plugin SDK exports", () => {
       "./provider-bridge/acp-next",
       "./environment-provider",
       "./machine-provider",
+      "./next/system",
       "./next/app",
       "./next/react",
       "./next",
