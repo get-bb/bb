@@ -2219,6 +2219,11 @@ describe("automations server plugin harness", () => {
         ? []
         : [
             {
+              pluginId: "another-plugin",
+              displayName: "Other",
+              method: "decision.get",
+            },
+            {
               pluginId: "provider-retry",
               displayName: "Provider retry",
               method: "decision.get",
@@ -2399,7 +2404,15 @@ describe("automations server plugin harness", () => {
     await sweepAt(harness, "2026-01-01T01:00:50.000Z", async () => {
       expect(await listRuns(harness, automation.id)).toHaveLength(2);
     });
-    expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(1);
+    expect(harness.sdk.callsTo("plugins.callRpc")).toMatchObject([
+      [
+        {
+          pluginId: "provider-retry",
+          method: "decision.get",
+          input: { threadId: "thr_spawned" },
+        },
+      ],
+    ]);
     await harness.dispose();
   });
 

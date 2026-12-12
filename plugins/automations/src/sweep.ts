@@ -16,6 +16,7 @@ import {
   RETRY_DECISION_WAIT_MS,
   type RetryHandoff,
   type GetRetryDecisions,
+  type FindRetryDecision,
   type RetryHandoffApi,
 } from "./retry-handoff.js";
 import { publishAutomationChange } from "./realtime.js";
@@ -69,6 +70,7 @@ async function readFailedRunHandoff(
     automation: AutomationRow;
     now: number;
     getRetryDecisions?: GetRetryDecisions;
+    fallback: FindRetryDecision;
   },
 ): Promise<RetryHandoff> {
   const [latestRun] = listAutomationRuns(db, {
@@ -90,6 +92,7 @@ async function readFailedRunHandoff(
       threadId: latestRun.threadId,
       failedAt: latestRun.finishedAt,
       getRetryDecisions: args.getRetryDecisions,
+      fallback: args.fallback,
       now: args.now,
     });
   } catch (error) {
@@ -121,6 +124,7 @@ async function processDueAutomation(
     resolveWorkingDirectory: ScriptWorkingDirectoryResolver;
     scriptRuns: ScriptRunScope;
     getRetryDecisions?: GetRetryDecisions;
+    fallback: FindRetryDecision;
   },
 ): Promise<void> {
   if (args.automation.nextRunAt === null) return;
@@ -153,6 +157,7 @@ async function processDueAutomation(
     execution.mode === "agent"
       ? await readFailedRunHandoff(bb, db, {
           getRetryDecisions: args.getRetryDecisions,
+          fallback: args.fallback,
           automation: args.automation,
           now: args.now,
         })
@@ -225,6 +230,7 @@ export async function sweepDueAutomations(
     serverHostId: string | null;
     scriptRuns: ScriptRunScope;
     getRetryDecisions?: GetRetryDecisions;
+    fallback: FindRetryDecision;
     now?: number;
   },
 ): Promise<void> {
@@ -242,6 +248,7 @@ export async function sweepDueAutomations(
       await processDueAutomation(bb, db, {
         threads: args.threads,
         getRetryDecisions: args.getRetryDecisions,
+        fallback: args.fallback,
         pluginDataDir: args.pluginDataDir,
         automation,
         now,

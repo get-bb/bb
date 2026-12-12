@@ -945,14 +945,6 @@ describe("automation data access", () => {
               },
             },
           },
-          plugins: {
-            experimental_discoverRpc: async () => {
-              throw new Error("not expected");
-            },
-            callRpc: async () => {
-              throw new Error("not expected");
-            },
-          },
         },
         server: {
           loopbackBaseUrl: "http://127.0.0.1:38886",
@@ -968,6 +960,9 @@ describe("automation data access", () => {
       };
 
       await sweepDueAutomations(bb, db, {
+        fallback: async () => {
+          throw new Error("not expected");
+        },
         threads: unusedThreads,
         pluginDataDir: "/tmp",
         serverHostId: "host_server",
