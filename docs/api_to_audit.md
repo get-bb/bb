@@ -441,13 +441,16 @@ autolinks), `"code"` (inline code) or `"text"` (prose mentions and bare file
 paths: absolute or `~/` paths ending in a file name with an extension, with an
 optional `:line`, `:start-end`, `:line:col` or `#Lline` suffix; `~/` paths keep
 the `~` in `path`, and chat resolves them against the host's home directory).
+Link targets starting with `~/` are files too, read the same way.
 A file path may start with a machine name and a colon (`M4:/abs/REPORT.md`,
-`M4:~/notes.md` in inline code and prose; absolute paths only in link
-targets): `machine` is the name as written (letters, digits, `.`, `_`, `-`;
-starting with a letter or digit), or `null` without a prefix. A one-letter
-prefix is a Windows drive letter, and `file`, `http`, `https` and the editor
-URL schemes are never machines. Matching the name to an enrolled machine is
-the caller's job; chat matches host names ignoring case, or the host id.
+`M4:~/notes.md`) in link targets, inline code and prose: `machine` is the
+name as written (letters, digits, `.`, `_`, `-`; starting with a letter or
+digit), or `null` without a prefix. A one-letter prefix is a Windows drive
+letter, and `file`, `http`, `https` and the editor URL schemes are never
+machines. The name may match no enrolled machine (scp-style `host:~/path`
+reads the same way), so callers resolve it and skip unknown names; chat
+matches host names ignoring case, or the host id, and leaves unknown names
+as plain text.
 `label` is the visible text; `start`/`end` are UTF-16 offsets into the
 original `text`, not into the text after chat's repairs (prompt-mention
 substitution, local file link repair, frontmatter and math fences). Code

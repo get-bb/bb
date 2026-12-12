@@ -206,8 +206,8 @@ File paths in messages:
   host: Markdown links, paths in inline code, and bare paths in prose that
   start with `/` or `~/` and end in a file name with an extension, such as
   `Report: /path/to/REPORT.md` or `~/notes/todo.md:12`. `~/` resolves to the
-  host's home directory. `:line`, `:start-end` and `#Lline` suffixes open that
-  line. Paths in code blocks, inside URLs or containing spaces stay plain text.
+  host's home directory, in Markdown links too (`[notes](~/notes/todo.md)`).
+  `:line`, `:start-end` and `#Lline` suffixes open that line. Paths in code blocks, inside URLs or containing spaces stay plain text.
 
   A path without a prefix opens on the thread's machine; in a thread without
   an environment, on the server's machine. To point at a file on a different

@@ -80,12 +80,14 @@ export { sliceUtf16Head as experimental_sliceUtf16Head } from "@bb/text-utils";
  * project mentions, local file links) and returns a label for every
  * reference chat makes clickable: links, bare URLs and `<url>` autolinks,
  * images, inline-code file paths, bare `/` and `~/` file paths in prose
- * (`syntax: "text"`; `~/` paths keep the `~`), `@thread:`/`thr_` thread
- * mentions and `@project:` project mentions. A file path written with a
- * machine prefix (`M4:/abs/REPORT.md`, `M4:~/notes.md`) in a link target,
- * inline code or prose keeps the machine name as written in
- * `reference.machine`; a one-letter prefix is a Windows drive, not a machine.
- * Each label carries the reference, its syntax,
+ * (`syntax: "text"`), `@thread:`/`thr_` thread mentions and `@project:`
+ * project mentions. `~/` file paths, also in link targets, keep the `~`. A
+ * file path written with a machine prefix (`M4:/abs/REPORT.md`,
+ * `M4:~/notes.md`) in a link target, inline code or prose keeps the machine
+ * name as written in `reference.machine`; a one-letter prefix is a Windows
+ * drive, not a machine. The name may match no enrolled machine (for example
+ * an scp-style `host:~/path`), so resolve it against the machine list and
+ * skip unknown names, as chat does. Each label carries the reference, its syntax,
  * its visible label, its `start`/`end` offsets in the input string and whether
  * it sits inside a block quote. `options` defaults to an agent reply in chat:
  * local file links, thread mentions and directives on; heading ids and soft
@@ -128,7 +130,9 @@ export type { MarkdownParseOptions as experimental_MarkdownParseOptions } from "
  * written before the path or `null`, `thread` with an optional message
  * sequence, or `project`) and its label: syntax, visible text,
  * `start`/`end` offsets in the original input, and whether it sits in a block
- * quote. Experimental: see docs/api_to_audit.md.
+ * quote. A file's `machine` is the name as written and may match no
+ * enrolled machine; callers resolve it and skip unknown names. Experimental:
+ * see docs/api_to_audit.md.
  */
 export type {
   MarkdownReference as experimental_MarkdownReference,
