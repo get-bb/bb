@@ -468,13 +468,13 @@ function isRunningBrowserTerminalSession(
 
 function terminalRestartTarget(
   row: TerminalSessionRow,
-  threadRunsInEnvironment: boolean,
+  threadEnvironmentId: string | null,
 ): TerminalCreateTarget {
   if (row.threadId !== null) {
     if (row.environmentId === null) {
       return { kind: "thread", threadId: row.threadId, hostId: row.hostId };
     }
-    return threadRunsInEnvironment
+    return row.environmentId === threadEnvironmentId
       ? { kind: "thread", threadId: row.threadId }
       : {
           kind: "thread",
@@ -1042,16 +1042,16 @@ export class TerminalSessionLifecycle {
       );
     }
 
-    const threadRunsInEnvironment =
-      current.threadId !== null &&
-      requirePublicThread(this.options.db, current.threadId).environmentId !==
-        null;
+    const threadEnvironmentId =
+      current.threadId === null
+        ? null
+        : requirePublicThread(this.options.db, current.threadId).environmentId;
     const replacement = await this.createTerminal({
       payload: {
         cols: current.cols,
         rows: current.rows,
         start: { mode: "shell" },
-        target: terminalRestartTarget(current, threadRunsInEnvironment),
+        target: terminalRestartTarget(current, threadEnvironmentId),
         title: current.title,
       },
     });
