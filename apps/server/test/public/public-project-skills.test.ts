@@ -1529,7 +1529,7 @@ describe("public project skills route", () => {
         skills: [
           { name: "grok-only", provider: "acp-grok" },
           { name: "bb-cli", provider: null },
-          { name: "review", provider: "claude-code" },
+          { name: "review", provider: null },
           { name: "pstack:poteto", provider: null },
         ],
       });
@@ -1560,7 +1560,7 @@ describe("public project skills route", () => {
         {
           name: "review",
           scope: "provider-user",
-          providers: ["claude-code"],
+          providers: ["claude-code", "codex"],
           pluginId: null,
           manageable: true,
         },
@@ -1584,6 +1584,140 @@ describe("public project skills route", () => {
         expect.objectContaining({
           type: "host.read_file",
           path: claudePluginSkill.filePath,
+        }),
+      );
+    });
+  });
+
+  it("lists byte-identical copies under several provider roots once, with every provider that loads a copy", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-identical-skill-copies",
+      });
+      seedPrimaryHost(harness.deps, host.id);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/identical-skill-copies",
+      });
+      const copyOf = (
+        source: DiscoveredSkill,
+        filePath: string,
+      ): DiscoveredSkill => ({
+        ...discovered(source.name, source.rootKind, filePath),
+        contentSha256: source.contentSha256,
+      });
+      const claudeCopy = discovered(
+        "animations",
+        "provider-user",
+        "/home/.claude/skills/animations/SKILL.md",
+      );
+      const codexCopy = copyOf(
+        claudeCopy,
+        "/home/.codex/skills/animations/SKILL.md",
+      );
+      const grokCopy = copyOf(
+        claudeCopy,
+        "/home/.grok/skills/animations/SKILL.md",
+      );
+      const agentsCopy = copyOf(
+        claudeCopy,
+        "/home/.agents/skills/animations/SKILL.md",
+      );
+      const piVariant = discovered(
+        "animations",
+        "provider-user",
+        "/home/.pi/agent/skills/animations/SKILL.md",
+      );
+      const bbNotes = discovered(
+        "notes",
+        "bb-data-dir",
+        "/data/skills/notes/SKILL.md",
+      );
+      const claudeNotes = {
+        ...copyOf(bbNotes, "/home/.claude/skills/notes/SKILL.md"),
+        rootKind: "provider-user" as const,
+      };
+      const codexNotes = {
+        ...copyOf(bbNotes, "/home/.codex/skills/notes/SKILL.md"),
+        rootKind: "provider-user" as const,
+      };
+      const stub = registerSkillRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        skillsByProvider: {
+          "acp-grok": [grokCopy],
+          "claude-code": [bbNotes, claudeCopy, claudeNotes],
+          codex: [agentsCopy, codexCopy, codexNotes],
+          pi: [piVariant],
+        },
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills?environmentId=`,
+      );
+
+      expect(response.status).toBe(200);
+      const raw = await readJson(response);
+      const body = skillListResponseSchema.parse(raw);
+      expect(
+        body.skills.map((skill) => ({
+          id: skill.id,
+          scope: skill.scope,
+          providers: skill.providers,
+          manageable: skill.manageable,
+        })),
+      ).toEqual([
+        {
+          id: bbNotes.id,
+          scope: "bb-user",
+          providers: [],
+          manageable: true,
+        },
+        {
+          id: grokCopy.id,
+          scope: "provider-user",
+          providers: ["acp-grok", "claude-code", "codex"],
+          manageable: true,
+        },
+        {
+          id: piVariant.id,
+          scope: "provider-user",
+          providers: ["pi"],
+          manageable: true,
+        },
+      ]);
+      expect(raw).toMatchObject({
+        skills: [
+          { name: "notes", provider: null },
+          { name: "animations", provider: null },
+          { name: "animations", provider: "pi" },
+        ],
+      });
+
+      const read = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills/content?environmentId=&skillId=${codexCopy.id}&path=SKILL.md`,
+      );
+      expect(read.status).toBe(200);
+      expect(stub.requests.map((request) => request.command)).toContainEqual(
+        expect.objectContaining({
+          type: "host.read_file",
+          path: codexCopy.filePath,
+        }),
+      );
+      const remove = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills`,
+        {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ skillId: codexCopy.id, environmentId: null }),
+        },
+      );
+      expect(remove.status).toBe(200);
+      expect(stub.requests.map((request) => request.command)).toContainEqual(
+        expect.objectContaining({
+          type: "host.delete_skill",
+          rootPath: "/home/.codex/skills",
+          name: "animations",
         }),
       );
     });
