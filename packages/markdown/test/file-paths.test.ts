@@ -97,6 +97,7 @@ describe("findBareFilePaths", () => {
         {
           path: "/a/b.ts",
           lineRange: { startLineNumber: 12, endLineNumber: 12 },
+          machine: null,
         },
       ],
       [
@@ -104,6 +105,7 @@ describe("findBareFilePaths", () => {
         {
           path: "/a/b.ts",
           lineRange: { startLineNumber: 3, endLineNumber: 7 },
+          machine: null,
         },
       ],
       [
@@ -111,6 +113,7 @@ describe("findBareFilePaths", () => {
         {
           path: "/a/b.ts",
           lineRange: { startLineNumber: 4, endLineNumber: 4 },
+          machine: null,
         },
       ],
       [
@@ -118,6 +121,7 @@ describe("findBareFilePaths", () => {
         {
           path: "/a/b.ts",
           lineRange: { startLineNumber: 9, endLineNumber: 9 },
+          machine: null,
         },
       ],
       [
@@ -125,9 +129,10 @@ describe("findBareFilePaths", () => {
         {
           path: "/a/b.ts",
           lineRange: { startLineNumber: 2, endLineNumber: 5 },
+          machine: null,
         },
       ],
-      ["/a/b.md#usage", { path: "/a/b.md", lineRange: null }],
+      ["/a/b.md#usage", { path: "/a/b.md", lineRange: null, machine: null }],
     ]);
   });
 
@@ -153,6 +158,7 @@ describe("parseBareFilePath", () => {
     expect(parseBareFilePath("~/.bb/bb.db:3")).toEqual({
       path: "~/.bb/bb.db",
       lineRange: { startLineNumber: 3, endLineNumber: 3 },
+      machine: null,
     });
     expect(parseBareFilePath("~//a.md")).toBeNull();
     expect(parseBareFilePath("~user/a.md")).toBeNull();
@@ -296,11 +302,13 @@ describe("referenceForInlineCode with home paths", () => {
       kind: "file",
       path: "~/.bb/bb.db",
       lineRange: { startLineNumber: 4, endLineNumber: 4 },
+      machine: null,
     });
     expect(referenceForInlineCode("~/.claude")).toEqual({
       kind: "file",
       path: "~/.claude",
       lineRange: null,
+      machine: null,
     });
     expect(referenceForInlineCode("~user/a.md")).toBeNull();
   });

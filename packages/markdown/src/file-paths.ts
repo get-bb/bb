@@ -3,7 +3,8 @@ import type {} from "mdast-util-to-hast";
 import {
   parseWrittenHomeFilePath,
   parseWrittenLocalFilePath,
-  type MarkdownLocalFilePath,
+  splitMachinePrefix,
+  type MarkdownWrittenFilePath,
 } from "./local-file-link.js";
 import { positionBetween, valueOffsetResolver } from "./source-positions.js";
 import {
@@ -19,13 +20,16 @@ const FILE_PATH_PROPERTY = "dataFilePath";
 const PATH_START_PATTERN = /~?\//gu;
 const PATH_RUN_PATTERN = /[^\s"<>`|]+/uy;
 const PATH_BOUNDARY_PATTERN = /[\s([{"'“‘]/u;
-const TEXT_CANDIDATE_PATTERN = /(?:^|[\s([{"'“‘])~?\/(?!\/)[^\s"<>`|]*\.\p{L}/u;
+const MACHINE_CHARACTER_PATTERN = /[A-Za-z0-9._-]/u;
+const TEXT_CANDIDATE_PATTERN =
+  /(?:(?:^|[\s([{"'“‘])~?|:~?)\/(?!\/)[^\s"<>`|]*\.\p{L}/u;
 const PHRASING_CONTAINER_TYPES = new Set<string>([
   "heading",
   "paragraph",
   "tableCell",
 ]);
-const SOURCE_CANDIDATE_PATTERN = /(?:^|[\s([{"'“‘*_])~?\/(?!\/)\S*\.\p{L}/mu;
+const SOURCE_CANDIDATE_PATTERN =
+  /(?:(?:^|[\s([{"'“‘*_])~?|:~?)\/(?!\/)\S*\.\p{L}/mu;
 const TRAILING_PUNCTUATION_PATTERN = /[.,:;!?*_~'"’”]/u;
 const CLOSING_BRACKETS = new Map([
   [")", "("],
@@ -45,7 +49,7 @@ const UNLINKED_CONTAINER_TYPES = new Set<string>([
 
 export interface BareFilePathMatch {
   end: number;
-  file: MarkdownLocalFilePath;
+  file: MarkdownWrittenFilePath;
   start: number;
   written: string;
 }
@@ -88,15 +92,40 @@ function hasFileExtension(path: string): boolean {
 
 export function parseBareFilePath(
   written: string,
-): MarkdownLocalFilePath | null {
-  const file = written.startsWith("~/")
-    ? parseWrittenHomeFilePath(written)
-    : parseWrittenLocalFilePath(written);
+): MarkdownWrittenFilePath | null {
+  const file =
+    parseWrittenHomeFilePath(written) ?? parseWrittenLocalFilePath(written);
   return file !== null &&
     (file.path.startsWith("/") || file.path.startsWith("~/")) &&
     !file.path.includes("\\") &&
     hasFileExtension(file.path)
     ? file
+    : null;
+}
+
+function writtenPathStart(
+  text: string,
+  pathStart: number,
+  from: number,
+): number | null {
+  const previous = text[pathStart - 1];
+  if (previous === undefined || PATH_BOUNDARY_PATTERN.test(previous)) {
+    return pathStart;
+  }
+  if (previous !== ":") {
+    return null;
+  }
+  let start = pathStart - 1;
+  while (
+    start > from &&
+    MACHINE_CHARACTER_PATTERN.test(text[start - 1] ?? "")
+  ) {
+    start -= 1;
+  }
+  const beforeMachine = text[start - 1];
+  return start < pathStart - 1 &&
+    (beforeMachine === undefined || PATH_BOUNDARY_PATTERN.test(beforeMachine))
+    ? start
     : null;
 }
 
@@ -109,16 +138,18 @@ export function findBareFilePaths(
   PATH_START_PATTERN.lastIndex = from;
   let start: RegExpExecArray | null;
   while ((start = PATH_START_PATTERN.exec(text)) !== null) {
-    const index = start.index;
-    if (index >= to) break;
-    const previous = text[index - 1];
-    if (previous !== undefined && !PATH_BOUNDARY_PATTERN.test(previous)) {
+    if (start.index >= to) break;
+    const index = writtenPathStart(text, start.index, from);
+    if (index === null) {
       continue;
     }
     PATH_RUN_PATTERN.lastIndex = index;
     const written = trimPathRun(PATH_RUN_PATTERN.exec(text)?.[0] ?? "");
     const end = index + written.length;
-    const file = end > to ? null : parseBareFilePath(written);
+    const file =
+      end > to || (index < start.index && splitMachinePrefix(written) === null)
+        ? null
+        : parseBareFilePath(written);
     if (file !== null) {
       matches.push({ start: index, end, file, written });
       PATH_START_PATTERN.lastIndex = end;
@@ -127,7 +158,7 @@ export function findBareFilePaths(
   return matches;
 }
 
-export function bareFilePathOf(node: Text): MarkdownLocalFilePath | null {
+export function bareFilePathOf(node: Text): MarkdownWrittenFilePath | null {
   return node.data?.hName === FILE_PATH_HAST_NAME
     ? parseBareFilePath(node.value)
     : null;

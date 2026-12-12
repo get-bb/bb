@@ -81,7 +81,11 @@ export { sliceUtf16Head as experimental_sliceUtf16Head } from "@bb/text-utils";
  * reference chat makes clickable: links, bare URLs and `<url>` autolinks,
  * images, inline-code file paths, bare `/` and `~/` file paths in prose
  * (`syntax: "text"`; `~/` paths keep the `~`), `@thread:`/`thr_` thread
- * mentions and `@project:` project mentions. Each label carries the reference, its syntax,
+ * mentions and `@project:` project mentions. A file path written with a
+ * machine prefix (`M4:/abs/REPORT.md`, `M4:~/notes.md`) in a link target,
+ * inline code or prose keeps the machine name as written in
+ * `reference.machine`; a one-letter prefix is a Windows drive, not a machine.
+ * Each label carries the reference, its syntax,
  * its visible label, its `start`/`end` offsets in the input string and whether
  * it sits inside a block quote. `options` defaults to an agent reply in chat:
  * local file links, thread mentions and directives on; heading ids and soft
@@ -120,8 +124,9 @@ export type { MarkdownParseOptions as experimental_MarkdownParseOptions } from "
 
 /**
  * A reference `experimental_findReferences` or `experimental_referencesInText`
- * found (`url`, `file` with an optional line range, `thread` with an optional
- * message sequence, or `project`) and its label: syntax, visible text,
+ * found (`url`, `file` with an optional line range and the machine name
+ * written before the path or `null`, `thread` with an optional message
+ * sequence, or `project`) and its label: syntax, visible text,
  * `start`/`end` offsets in the original input, and whether it sits in a block
  * quote. Experimental: see docs/api_to_audit.md.
  */

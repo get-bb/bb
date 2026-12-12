@@ -434,13 +434,20 @@ emoji, combining marks) rather than surrogate-safe ones, and whether
 `experimental_findReferences(text, options?)` parses `text` the way chat does
 and returns an `experimental_MarkdownReferenceLabel` for every reference chat
 makes clickable: `{ reference, syntax, label, start, end, inQuote }`.
-`reference` is `{ kind: "url", url }`, `{ kind: "file", path, lineRange }`,
+`reference` is `{ kind: "url", url }`, `{ kind: "file", path, lineRange, machine }`,
 `{ kind: "thread", threadId, messageSeq }` or `{ kind: "project", projectId }`;
 `syntax` is `"link"`, `"image"`, `"url"` (bare URLs, emails and `<url>`
 autolinks), `"code"` (inline code) or `"text"` (prose mentions and bare file
 paths: absolute or `~/` paths ending in a file name with an extension, with an
 optional `:line`, `:start-end`, `:line:col` or `#Lline` suffix; `~/` paths keep
-the `~` in `path`, and chat resolves them against the host's home directory);
+the `~` in `path`, and chat resolves them against the host's home directory).
+A file path may start with a machine name and a colon (`M4:/abs/REPORT.md`,
+`M4:~/notes.md` in inline code and prose; absolute paths only in link
+targets): `machine` is the name as written (letters, digits, `.`, `_`, `-`;
+starting with a letter or digit), or `null` without a prefix. A one-letter
+prefix is a Windows drive letter, and `file`, `http`, `https` and the editor
+URL schemes are never machines. Matching the name to an enrolled machine is
+the caller's job; chat matches host names ignoring case, or the host id.
 `label` is the visible text; `start`/`end` are UTF-16 offsets into the
 original `text`, not into the text after chat's repairs (prompt-mention
 substitution, local file link repair, frontmatter and math fences). Code

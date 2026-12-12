@@ -2,7 +2,12 @@ import type { MarkdownLineRange } from "./local-file-link.js";
 
 export type MarkdownReference =
   | { kind: "url"; url: string }
-  | { kind: "file"; path: string; lineRange: MarkdownLineRange | null }
+  | {
+      kind: "file";
+      path: string;
+      lineRange: MarkdownLineRange | null;
+      machine: string | null;
+    }
   | { kind: "thread"; threadId: string; messageSeq: number | null }
   | { kind: "project"; projectId: string };
 

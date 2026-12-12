@@ -89,7 +89,12 @@ describe("findReferences", () => {
       {
         syntax: "image",
         label: "diagram",
-        reference: { kind: "file", path: "./diagram.png", lineRange: null },
+        reference: {
+          kind: "file",
+          path: "./diagram.png",
+          lineRange: null,
+          machine: null,
+        },
       },
       {
         syntax: "url",
@@ -103,6 +108,7 @@ describe("findReferences", () => {
           kind: "file",
           path: "src/app.ts",
           lineRange: { startLineNumber: 12, endLineNumber: 12 },
+          machine: null,
         },
       },
       {
@@ -138,8 +144,13 @@ describe("findReferences", () => {
       THREAD_ID,
     ]);
     expect(labels.map((label) => label.reference)).toEqual([
-      { kind: "file", path: "/tmp/my notes.md", lineRange: null },
-      { kind: "file", path: "C:/repo/a b.ts", lineRange: null },
+      {
+        kind: "file",
+        path: "/tmp/my notes.md",
+        lineRange: null,
+        machine: null,
+      },
+      { kind: "file", path: "C:/repo/a b.ts", lineRange: null, machine: null },
       { kind: "thread", threadId: THREAD_ID, messageSeq: null },
     ]);
   });
@@ -206,7 +217,12 @@ describe("findReferences", () => {
         inQuote: true,
       },
       {
-        reference: { kind: "file", path: "src/a.ts", lineRange: null },
+        reference: {
+          kind: "file",
+          path: "src/a.ts",
+          lineRange: null,
+          machine: null,
+        },
         syntax: "text",
         label: "@src/a.ts",
         start: pathStart,
@@ -352,19 +368,23 @@ describe("referencesInText", () => {
 
 describe("referenceForInlineCode", () => {
   it.each([
-    ["src/app.ts", { kind: "file", path: "src/app.ts", lineRange: null }],
-    ["./bin", { kind: "file", path: "./bin", lineRange: null }],
+    [
+      "src/app.ts",
+      { kind: "file", path: "src/app.ts", lineRange: null, machine: null },
+    ],
+    ["./bin", { kind: "file", path: "./bin", lineRange: null, machine: null }],
     [
       "desktop-browser.ts:171",
       {
         kind: "file",
         path: "desktop-browser.ts",
         lineRange: { startLineNumber: 171, endLineNumber: 171 },
+        machine: null,
       },
     ],
     [
       "C:\\repo\\a.ts",
-      { kind: "file", path: "C:\\repo\\a.ts", lineRange: null },
+      { kind: "file", path: "C:\\repo\\a.ts", lineRange: null, machine: null },
     ],
     [THREAD_ID, { kind: "thread", threadId: THREAD_ID, messageSeq: null }],
     [`@${PROJECT_ID}`, { kind: "project", projectId: PROJECT_ID }],
@@ -394,12 +414,16 @@ describe("classifyMarkdownLink", () => {
         file: {
           path: "/tmp/a.ts",
           lineRange: { startLineNumber: 3, endLineNumber: 3 },
+          machine: null,
         },
       },
     ],
     [
       "src/",
-      { applicationUrl: false, file: { path: "src/", lineRange: null } },
+      {
+        applicationUrl: false,
+        file: { path: "src/", lineRange: null, machine: null },
+      },
     ],
     ["~/a.ts", { applicationUrl: false, file: null }],
     ["/a.ts?x=1", { applicationUrl: false, file: null }],
@@ -418,17 +442,24 @@ describe("referenceForLink", () => {
         kind: "file",
         path: "/tmp/a.ts",
         lineRange: { startLineNumber: 2, endLineNumber: 4 },
+        machine: null,
       },
     ],
     [
       "vscode://file/tmp/a.ts",
-      { kind: "file", path: "/tmp/a.ts", lineRange: null },
+      { kind: "file", path: "/tmp/a.ts", lineRange: null, machine: null },
     ],
-    ["docs/guide.md", { kind: "file", path: "docs/guide.md", lineRange: null }],
-    ["./src/", { kind: "file", path: "./src/", lineRange: null }],
+    [
+      "docs/guide.md",
+      { kind: "file", path: "docs/guide.md", lineRange: null, machine: null },
+    ],
+    [
+      "./src/",
+      { kind: "file", path: "./src/", lineRange: null, machine: null },
+    ],
     [
       "cursor://file/tmp/a.ts",
-      { kind: "file", path: "/tmp/a.ts", lineRange: null },
+      { kind: "file", path: "/tmp/a.ts", lineRange: null, machine: null },
     ],
     ["%20a.ts", { kind: "url", url: "%20a.ts" }],
     ["?tab=1", { kind: "url", url: "?tab=1" }],
