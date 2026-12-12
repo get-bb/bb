@@ -1178,10 +1178,6 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
   },
   {
     name: `${EVENTS}#getStoredConversationOutlineProjectionState`,
-    growsWith: {
-      history:
-        "No index singles out nested turn/started rows, so a thread without one checks every turn start and acceptance",
-    },
     run: (db, fixture) =>
       getStoredConversationOutlineProjectionState(db, {
         classificationSequenceStart: 0,
