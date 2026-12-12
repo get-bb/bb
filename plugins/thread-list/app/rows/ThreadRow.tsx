@@ -193,9 +193,14 @@ export const REORDER_PLACEMENT_CLASS: Record<SidebarReorderPlacement, string> =
       "after:pointer-events-none after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:rounded-full after:bg-sidebar-ring after:content-['']",
   };
 
+const QUICK_ACTION_LIMITS =
+  "@max-[13rem]/thread-row:[--bb-row-action-limit:2] @max-[11rem]/thread-row:[--bb-row-action-limit:1] @max-[9rem]/thread-row:[--bb-row-action-limit:0]";
+const QUICK_ACTION_VISIBILITY =
+  "@max-[13rem]/thread-row:[&_[data-thread-action]:nth-child(n+3)]:hidden @max-[11rem]/thread-row:[&_[data-thread-action]:nth-child(n+2)]:hidden @max-[9rem]/thread-row:[&_[data-thread-action]]:hidden";
+
 function getHoverActionsInsetStyle(actionCount: number): CSSProperties {
   return {
-    "--bb-sidebar-hover-actions-inset": `calc(var(--spacing) * ${7.5 * actionCount})`,
+    "--bb-sidebar-hover-actions-inset": `calc(var(--spacing) * 7.5 * min(${actionCount}, var(--bb-row-action-limit, 3)))`,
   } as CSSProperties;
 }
 
@@ -446,6 +451,9 @@ function ThreadRowComponent({
   const rowClassName = cn(
     SIDEBAR_HOVER_ACTIONS_ROW_CLASS,
     "group/thread-row cursor-pointer",
+    thread.archivedAt === null &&
+      quickActions.length > 0 &&
+      "@container/thread-row",
     SIDEBAR_ROW_BASE_CLASS,
     LIST_HOVER_TRANSITION,
     parentOptions?.stickyLevel === undefined && "relative",
@@ -533,6 +541,7 @@ function ThreadRowComponent({
             "has-[[data-thread-row-metadata][data-has-items]]:flex-wrap has-[[data-thread-row-metadata][data-has-items]]:content-center has-[[data-thread-row-metadata][data-has-items]]:gap-y-0 has-[[data-thread-row-metadata][data-has-items]]:py-1.25 has-[[data-thread-row-metadata][data-has-items]]:[&_.bb-thread-title]:leading-4",
           !isActionsOpen &&
             "group-data-[sidebar-touch-armed=true]/thread-row:hidden",
+          thread.archivedAt === null && QUICK_ACTION_LIMITS,
           !shortcut &&
             !isEditing &&
             !isCustomizingActions &&
@@ -790,6 +799,7 @@ function ThreadRowComponent({
                 className={cn(
                   SIDEBAR_HOVER_ACTIONS_CLASS,
                   "absolute inset-y-0 right-0 z-10 flex items-center justify-end [@media(hover:none)]:hidden",
+                  QUICK_ACTION_VISIBILITY,
                   isEditing && "invisible pointer-events-none",
                 )}
               >

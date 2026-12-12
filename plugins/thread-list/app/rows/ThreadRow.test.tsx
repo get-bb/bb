@@ -552,7 +552,9 @@ describe("ThreadRow", () => {
       document
         .querySelector<HTMLElement>(".bb-sidebar-hover-actions-inset")
         ?.style.getPropertyValue("--bb-sidebar-hover-actions-inset"),
-    ).toBe("calc(var(--spacing) * 22.5)");
+    ).toBe(
+      "calc(var(--spacing) * 7.5 * min(3, var(--bb-row-action-limit, 3)))",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Pin" }));
     await waitFor(() =>
       expect(ran).toEqual([{ key: "bb--core/pin", threadId: "thr_test" }]),
@@ -576,7 +578,9 @@ describe("ThreadRow", () => {
       document
         .querySelector<HTMLElement>(".bb-sidebar-hover-actions-inset")
         ?.style.getPropertyValue("--bb-sidebar-hover-actions-inset"),
-    ).toBe("calc(var(--spacing) * 7.5)");
+    ).toBe(
+      "calc(var(--spacing) * 7.5 * min(1, var(--bb-row-action-limit, 3)))",
+    );
   });
 
   it.each(RENAME_PRESENTATION_CASES)(
