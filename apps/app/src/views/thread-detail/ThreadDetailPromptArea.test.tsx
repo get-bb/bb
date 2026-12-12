@@ -1469,6 +1469,47 @@ describe("ThreadDetailPromptArea", () => {
     expect(mocks.promptDraft.setDraft).not.toHaveBeenCalled();
   });
 
+  it("saves separately picked inline attachments in pick order even when they finish in reverse", async () => {
+    mocks.queuedMessages = [makeQueuedMessage()];
+    const names = ["a.png", "b.png", "c.png"];
+    const uploads = names.map((name) => {
+      const upload = createDeferredPromise<PromptDraftAttachment>();
+      mocks.uploadPromptAttachmentMutateAsync.mockReturnValueOnce(
+        upload.promise,
+      );
+      return { name, upload };
+    });
+    renderPromptArea();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit queued message 1" }),
+    );
+    const editor = within(screen.getByTestId("inline-queued-message-editor"));
+    for (const _ of uploads) {
+      fireEvent.click(editor.getByRole("button", { name: "Attach file" }));
+    }
+    expect(mocks.uploadPromptAttachmentMutateAsync).toHaveBeenCalledTimes(3);
+    for (const { name, upload } of uploads.reverse()) {
+      await act(async () => {
+        upload.resolve({ type: "localImage", name, path: "uploads/" + name });
+      });
+    }
+    fireEvent.click(editor.getByRole("button", { name: "Submit composer" }));
+    await waitFor(() =>
+      expect(mocks.updateQueuedMessageMutateAsync).toHaveBeenCalledTimes(1),
+    );
+    expect(mocks.updateQueuedMessageMutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: [
+          { type: "text", text: "Already queued", mentions: [] },
+          ...names.map((name) => ({
+            type: "localImage",
+            path: "uploads/" + name,
+          })),
+        ],
+      }),
+    );
+  });
+
   it("does not attach a delayed queued upload to a later edit or the bottom draft", async () => {
     const upload = createDeferredPromise<{
       mimeType: string;

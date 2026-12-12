@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import {
+  addUploadedAttachment,
   usePendingAttachmentUploads,
   type PendingAttachmentUpload,
 } from "@/components/promptbox/usePendingAttachmentUploads";
@@ -10,11 +11,15 @@ import { PromptAttachmentSizeError } from "@/lib/prompt-attachment-size";
 import { BbHttpError } from "@/lib/sdk";
 import type { PromptDraftAttachment } from "@bb/client-core";
 import type { InlineComposerDraftSession } from "./useActiveComposerDraft";
+import {
+  insertDraftAttachment,
+  type PromptDraftController,
+} from "@/hooks/usePromptDraftStorage";
 
 interface UseComposerAttachmentUploadsArgs {
   projectId: string;
   draftStorageKey: string;
-  addDraftAttachment: (attachment: PromptDraftAttachment) => void;
+  addDraftAttachment: PromptDraftController["addAttachment"];
   inlineEditSessionId: number | null;
   inlineSessionRef: React.RefObject<InlineComposerDraftSession | null>;
 }
@@ -34,7 +39,7 @@ interface UseComposerAttachmentUploadsResult {
 
 interface DraftAttachmentUploadTarget {
   key: string;
-  addAttachment: (attachment: PromptDraftAttachment) => void;
+  addAttachment: PromptDraftController["addAttachment"];
 }
 
 interface UseDraftAttachmentUploadsArgs {
@@ -94,7 +99,7 @@ export async function uploadDraftAttachments({
   for (const pendingUpload of uploads) {
     try {
       const uploaded = await upload(pendingUpload.file);
-      target.addAttachment(uploaded);
+      addUploadedAttachment(pendingUpload, uploaded, target.addAttachment);
       if (getCurrentTarget()?.key === target.key) {
         added.push(uploaded);
       }
@@ -191,16 +196,16 @@ export function useComposerAttachmentUploads({
     target: { key: draftStorageKey, addAttachment: addDraftAttachment },
   });
   const [inlineUploadScope] = useState(nanoid);
-  const addInlineAttachment = useCallback(
-    (uploaded: PromptDraftAttachment) => {
+  const addInlineAttachment = useCallback<
+    PromptDraftController["addAttachment"]
+  >(
+    (uploaded, followingPaths) => {
       const current = inlineSessionRef.current;
       if (current === null || current.editSessionId !== inlineEditSessionId) {
         return;
       }
       current.setDraft((draft) =>
-        draft.attachments.some((existing) => existing.path === uploaded.path)
-          ? draft
-          : { ...draft, attachments: [...draft.attachments, uploaded] },
+        insertDraftAttachment(draft, uploaded, followingPaths),
       );
     },
     [inlineEditSessionId, inlineSessionRef],

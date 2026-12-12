@@ -39,7 +39,7 @@ const render = (
 const videoPath = "uploads/Screen Recording.MOV";
 
 function Composer() {
-  const [index, setIndex] = useState<number | null>(null);
+  const [path, setPath] = useState<string | null>(null);
   return (
     <AttachmentPreview
       attachments={[
@@ -47,8 +47,8 @@ function Composer() {
         { type: "localFile", path: videoPath, name: "Recording" },
       ]}
       attachmentProjectId="project"
-      expandedImageIndex={index}
-      onExpandedImageIndexChange={setIndex}
+      expandedImagePath={path}
+      onExpandedImagePathChange={setPath}
     />
   );
 }

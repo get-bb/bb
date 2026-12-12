@@ -1,6 +1,7 @@
 import { useThreads } from "@/hooks/queries/thread-queries";
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
 import {
+  addUploadedAttachment,
   readPendingAttachmentUploads,
   usePendingAttachmentUploads,
 } from "./usePendingAttachmentUploads";
@@ -664,7 +665,7 @@ async function uploadNewThreadAttachments({
           projectId,
           file: upload.file,
         });
-        promptDraft.addAttachment(uploaded);
+        addUploadedAttachment(upload, uploaded, promptDraft.addAttachment);
         if (currentUploadTargetRef.current === capturedTarget) {
           added.push(uploaded);
         }

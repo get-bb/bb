@@ -1209,7 +1209,7 @@ export function PromptBoxInternal({
   const [selectedSuggestionKey, setSelectedSuggestionKey] = useState<
     string | null
   >(null);
-  const [expandedImageIndex, setExpandedImageIndex] = useState<number | null>(
+  const [expandedImagePath, setExpandedImagePath] = useState<string | null>(
     null,
   );
   const [activeHistoryIndex, setActiveHistoryIndex] = useState<number | null>(
@@ -3377,8 +3377,8 @@ export function PromptBoxInternal({
               attachments={attachments}
               pendingUploads={pendingUploads}
               attachmentProjectId={attachmentProjectId}
-              expandedImageIndex={expandedImageIndex}
-              onExpandedImageIndexChange={setExpandedImageIndex}
+              expandedImagePath={expandedImagePath}
+              onExpandedImagePathChange={setExpandedImagePath}
               onRemoveAttachment={
                 onUpdateAttachments ? removeAttachment : undefined
               }
@@ -3489,8 +3489,8 @@ export function PromptBoxInternal({
                   attachments={attachments}
                   pendingUploads={pendingUploads}
                   attachmentProjectId={attachmentProjectId}
-                  expandedImageIndex={expandedImageIndex}
-                  onExpandedImageIndexChange={setExpandedImageIndex}
+                  expandedImagePath={expandedImagePath}
+                  onExpandedImagePathChange={setExpandedImagePath}
                   onRemoveAttachment={
                     onUpdateAttachments ? removeAttachment : undefined
                   }

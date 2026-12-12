@@ -101,7 +101,9 @@ import { useComposerTextEffects } from "@/lib/composer-text-effects";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import {
   getPromptDraftAccessor,
+  insertDraftAttachment,
   sendPromptDraft,
+  type PromptDraftController,
 } from "@/hooks/usePromptDraftStorage";
 import { appToast } from "@/components/ui/app-toast";
 import { useThreadCreationOptions } from "@/hooks/useThreadCreationOptions";
@@ -148,7 +150,6 @@ import {
 import {
   emptyPromptDraftState,
   promptDraftToInput,
-  type PromptDraftAttachment,
   type PromptDraftState,
 } from "@bb/client-core";
 import {
@@ -637,17 +638,12 @@ export function ThreadDetailPromptArea({
     sentMessageEdit?.draft ?? null,
   );
   const updateSentMessageEditDraft = sentMessageEdit?.updateDraft;
-  const addSentMessageEditAttachment = useCallback(
-    (attachment: PromptDraftAttachment) => {
+  const addSentMessageEditAttachment = useCallback<
+    PromptDraftController["addAttachment"]
+  >(
+    (attachment, followingPaths) => {
       updateSentMessageEditDraft?.((current) =>
-        current.attachments.some(
-          (existing) => existing.path === attachment.path,
-        )
-          ? current
-          : {
-              ...current,
-              attachments: [...current.attachments, attachment],
-            },
+        insertDraftAttachment(current, attachment, followingPaths),
       );
     },
     [updateSentMessageEditDraft],

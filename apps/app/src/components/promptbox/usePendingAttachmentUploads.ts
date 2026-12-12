@@ -1,10 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { nanoid } from "nanoid";
+import type { ExperimentalComposerPendingUpload } from "@get-bb/plugin-sdk";
+import type { PromptDraftAttachment } from "@bb/client-core";
+import type { PromptDraftController } from "@/hooks/usePromptDraftStorage";
 
-export interface PendingAttachmentUpload {
-  id: string;
-  file: File;
-}
+export type PendingAttachmentUpload = ExperimentalComposerPendingUpload;
 
 const EMPTY_UPLOADS: readonly PendingAttachmentUpload[] = [];
 const pendingUploadsByTarget = new Map<
@@ -47,6 +47,32 @@ export function startPendingAttachmentUploads(
     ...uploads,
   ]);
   return uploads;
+}
+
+export function addUploadedAttachment(
+  upload: PendingAttachmentUpload,
+  attachment: PromptDraftAttachment,
+  add: PromptDraftController["addAttachment"],
+): void {
+  for (const [key, pending] of pendingUploadsByTarget) {
+    const index = pending.findIndex((item) => item.id === upload.id);
+    if (index < 0) continue;
+    const before = pending[index]?.followingPaths;
+    if (index > 0) {
+      const next = pending.map((item, i) => {
+        if (i >= index) return item;
+        const followingPaths = [
+          ...(item.followingPaths ?? []),
+          attachment.path,
+        ];
+        return { ...item, followingPaths };
+      });
+      writePendingAttachmentUploads(key, next);
+    }
+    if (before) return add(attachment, before);
+    break;
+  }
+  add(attachment);
 }
 
 export function finishPendingAttachmentUploads(

@@ -3554,6 +3554,8 @@ export interface ExperimentalComposerCommandSearch {
 export interface ExperimentalComposerPendingUpload {
   id: string;
   file: File;
+  /** Already uploaded paths picked after this file. Preview it before the first one still present. */
+  followingPaths?: readonly string[];
 }
 
 /** The draft's attachments and bb's upload pipeline for them. */
