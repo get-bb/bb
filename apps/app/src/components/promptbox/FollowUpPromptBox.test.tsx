@@ -489,6 +489,7 @@ describe("FollowUpPromptBox", () => {
     render(
       <FollowUpPromptBox
         {...props}
+        leadingBanner={<div>Turn failed</div>}
         stack={<></>}
         pluginComposerHost={{
           scope: {
@@ -518,6 +519,9 @@ describe("FollowUpPromptBox", () => {
       .getByText("Expandable plugin banner")
       .closest("[data-bb-plugin-root]")?.parentElement;
     if (!stackElement) throw new Error("Expected measured composer stack");
+    expect(stackElement.firstElementChild).toBe(
+      screen.getByText("Turn failed"),
+    );
     Object.defineProperty(stackElement, "offsetHeight", {
       configurable: true,
       value: 24,

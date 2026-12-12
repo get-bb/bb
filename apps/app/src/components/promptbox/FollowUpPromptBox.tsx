@@ -167,6 +167,7 @@ type ContextWindowUsage = ComponentProps<
 export interface FollowUpPromptBoxProps {
   id?: string;
   attachments: AttachmentsConfig;
+  leadingBanner?: ReactNode;
   stack: ReactNode | null;
   activePromptMode?: ThreadTimelineActivePromptMode | null;
   composer: FollowUpComposerProps | null;
@@ -205,12 +206,13 @@ type FollowUpPromptBoxWithComposerProps = Omit<
 };
 
 function FollowUpPromptBoxStackOnly({
+  leadingBanner,
   stack,
   pluginComposerHost,
   pluginComposerScope,
 }: Pick<
   FollowUpPromptBoxProps,
-  "stack" | "pluginComposerHost" | "pluginComposerScope"
+  "leadingBanner" | "stack" | "pluginComposerHost" | "pluginComposerScope"
 >) {
   const composerScope =
     pluginComposerScope ?? pluginComposerHost?.scope ?? null;
@@ -221,7 +223,7 @@ function FollowUpPromptBoxStackOnly({
     isSubmitting: false,
   });
   const hostDraft = pluginComposerHost ?? NO_HOST_DRAFT;
-  if (!stack) {
+  if (!leadingBanner && !stack) {
     return null;
   }
   return (
@@ -229,6 +231,7 @@ function FollowUpPromptBoxStackOnly({
       <PluginComposerHostProvider value={pluginComposerHost ?? null}>
         <div data-promptbox-shell="" className="space-y-2">
           <div className={`grid gap-2 ${PROMPT_STACK_TRACK_CLASS}`}>
+            {leadingBanner}
             {stack}
           </div>
         </div>
@@ -240,6 +243,7 @@ function FollowUpPromptBoxStackOnly({
 function FollowUpPromptBoxWithComposer({
   id,
   attachments,
+  leadingBanner,
   stack,
   activePromptMode = null,
   composer,
@@ -681,7 +685,7 @@ function FollowUpPromptBoxWithComposer({
     if (element) {
       applyStackHeight(element.offsetHeight);
     }
-  }, [applyStackHeight, stack]);
+  }, [applyStackHeight, leadingBanner, stack]);
 
   useEffect(() => {
     const element = stackRef.current;
@@ -699,7 +703,7 @@ function FollowUpPromptBoxWithComposer({
     });
   }, [applyStackHeight, positionKeeper]);
   const elasticTextareaMinHeight =
-    stack === null
+    stack === null && !leadingBanner
       ? FOLLOW_UP_PROMPT_BOX_DEFAULT_MIN_HEIGHT
       : Math.max(
           FOLLOW_UP_PROMPT_BOX_DEFAULT_MIN_HEIGHT,
@@ -865,6 +869,7 @@ function FollowUpPromptBoxWithComposer({
           isPrimaryComposer={isPrimaryComposer}
           pendingInteraction={pendingInteraction}
           showScrollToBottomButton={showScrollToBottomButton}
+          leadingBanner={leadingBanner}
           stack={stack}
           stackRef={stackRef}
         />
@@ -880,6 +885,7 @@ interface DefaultFollowUpComposerProps {
   isPrimaryComposer: boolean;
   pendingInteraction?: ReactNode;
   showScrollToBottomButton: boolean;
+  leadingBanner?: ReactNode;
   stack: ReactNode | null;
   stackRef: RefObject<HTMLDivElement | null>;
 }
@@ -891,6 +897,7 @@ function DefaultFollowUpComposer({
   isPrimaryComposer,
   pendingInteraction = null,
   showScrollToBottomButton,
+  leadingBanner,
   stack,
   stackRef,
 }: DefaultFollowUpComposerProps) {
@@ -912,6 +919,7 @@ function DefaultFollowUpComposer({
           ref={stackRef}
           className={`grid gap-2 ${PROMPT_STACK_TRACK_CLASS}`}
         >
+          {leadingBanner}
           {hasPluginComposerScope ? (
             <ComposerBannersSlot>{stack}</ComposerBannersSlot>
           ) : (
@@ -935,6 +943,7 @@ export const FollowUpPromptBox = memo(function FollowUpPromptBox(
   if (props.composer === null) {
     return (
       <FollowUpPromptBoxStackOnly
+        leadingBanner={props.leadingBanner}
         stack={props.stack}
         pluginComposerHost={props.pluginComposerHost}
         pluginComposerScope={props.pluginComposerScope}
