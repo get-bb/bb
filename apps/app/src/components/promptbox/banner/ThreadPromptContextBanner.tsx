@@ -41,7 +41,6 @@ import {
   PROMPT_STACK_INLAY_SEGMENT_CLASS,
 } from "@/components/promptbox/banner/PromptStackCard";
 import { ActivityRowIcon, ActivityRowText } from "@bb/shared-ui/activity-row";
-import { activityRowClass } from "@bb/shared-ui/activity-row-styles";
 import { formatPendingInteractionSummary } from "@bb/core-ui";
 import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { ThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/ThreadPendingInteractionBanner";
@@ -152,6 +151,12 @@ const SECTION_IDS = {
     body: "thread-prompt-banner-status-body",
   },
 } as const;
+
+const CHILD_THREADS_HEADER_CLASS = cn(
+  PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
+  PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
+  "bg-background/70",
+);
 
 const CHILD_THREAD_ROW_CLASS =
   "flex w-full min-w-0 items-center gap-2 py-0.5 text-left text-foreground/90 underline-offset-2 hover:underline";
@@ -297,13 +302,7 @@ function ChildQuestionBackHeader({
       id={SECTION_IDS.childThreads.toggle}
       aria-label="Back to active child threads"
       onClick={onBack}
-      className={activityRowClass(
-        "active",
-        cn(
-          PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
-          PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
-        ),
-      )}
+      className={CHILD_THREADS_HEADER_CLASS}
     >
       <Icon
         name="ChevronLeft"
@@ -635,13 +634,7 @@ function ActiveChildThreadsCard({
               : `${items.length} active ${childThreadNoun(items.length)}`
           }
           onClick={onTriggerClick}
-          className={activityRowClass(
-            "active",
-            cn(
-              PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
-              PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
-            ),
-          )}
+          className={CHILD_THREADS_HEADER_CLASS}
         >
           <ChildThreadsHeaderIcon needsInput={needsInput} />
           {collapsedQuestion ? (
