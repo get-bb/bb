@@ -346,6 +346,43 @@ function readTerminalFontFamily(): string {
   );
 }
 
+export function fitTerminalPreservingScrollback(
+  terminal: XTermTerminal,
+  fitAddon: Pick<FitAddon, "fit">,
+): void {
+  const buffer = terminal.buffer.active;
+  const { viewportY: previousTop, baseY, cursorY } = buffer;
+  if (buffer.type !== "normal" || previousTop === baseY) {
+    fitAddon.fit();
+    return;
+  }
+
+  let logicalStart = previousTop;
+  while (logicalStart > 0 && buffer.getLine(logicalStart)?.isWrapped) {
+    logicalStart--;
+  }
+  const marker = terminal.registerMarker(logicalStart - baseY - cursorY);
+  const cols = terminal.cols;
+  try {
+    fitAddon.fit();
+    if (terminal.cols === cols || marker.isDisposed) return;
+
+    let target = marker.line;
+    const wrappedRows = previousTop - logicalStart;
+    while (
+      target < marker.line + wrappedRows &&
+      buffer.getLine(target + 1)?.isWrapped
+    ) {
+      target++;
+    }
+
+    if (target !== previousTop) terminal.scrollLines(target - previousTop);
+    if (buffer.viewportY !== target) terminal.scrollToLine(target);
+  } finally {
+    marker.dispose();
+  }
+}
+
 export function applyTerminalFontFamily(
   terminal: Pick<XTermTerminal, "options">,
   fontFamily: string,
@@ -867,7 +904,7 @@ function mountThreadTerminal({
       if (!hasVisibleTerminalSize({ containerElement })) {
         return;
       }
-      fitAddon.fit();
+      fitTerminalPreservingScrollback(terminal, fitAddon);
       transport?.sendResize(terminal.cols, terminal.rows);
     };
     const scheduleFit: TerminalFitScheduler = () => {
