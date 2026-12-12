@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Provider } from "jotai";
+import { createStore, Provider } from "jotai";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   defaultAppSettings,
@@ -61,6 +61,7 @@ import {
   useRootComposeReuseEnvironment,
   useSetRootComposeProjectId,
 } from "@/lib/root-compose-selection";
+import { openNewThread } from "@/lib/split-layout/openNewThread";
 import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
 import {
   makeEnvironment,
@@ -1956,6 +1957,75 @@ describe("PluginNewThreadComposer seeding", () => {
     });
   });
 
+  it.each([false, true])(
+    "opens the project's worktree while another project's reuse lookup is pending (via thread: %s)",
+    async (viaThread) => {
+      const lookup = createDeferredPromise<Environment>();
+      vi.mocked(sdk.environments.get).mockReturnValue(lookup.promise);
+      const store = createStore();
+      const router = createMemoryRouter([
+        { path: "/", element: <PanedRootComposeView /> },
+        { path: "/threads/:id", element: null },
+      ]);
+      const open = (projectId: string, environmentId?: string) =>
+        openNewThread({
+          store,
+          navigate: router.navigate,
+          isCompact: false,
+          projectId,
+          environmentId,
+        });
+      open("proj_2");
+      render(
+        <Provider store={store}>
+          <RouterProvider router={router} />
+        </Provider>,
+      );
+      act(() => {
+        latestPromptBoxProps().modeConfig.environment.onSelectProvider(
+          MANAGED_WORKTREE_SUGAR_PROVIDER,
+          "host_1",
+        );
+      });
+      await act(async () => open("proj_1", "env_existing"));
+      expect(latestPromptBoxProps().modeConfig.environment.value).toBe(
+        encodeReuseValue("env_existing"),
+      );
+      expect(sdk.environments.get).toHaveBeenCalled();
+      if (viaThread) {
+        await act(async () => router.navigate("/threads/other"));
+      }
+      vi.mocked(sdk.environments.get).mockClear();
+      mocks.promptBoxProps.length = 0;
+
+      await act(async () => open("proj_2"));
+      expect(
+        latestPromptBoxProps().pluginComposerHost.getSelection(),
+      ).toMatchObject({
+        projectId: "proj_2",
+        environment: {
+          type: "provider",
+          environmentProviderId: "git-worktree",
+        },
+      });
+      await act(async () =>
+        lookup.resolve(
+          makeEnvironment({
+            id: "env_existing",
+            projectId: "proj_1",
+            hostId: "host_1",
+          }),
+        ),
+      );
+      expect(sdk.environments.get).not.toHaveBeenCalled();
+      for (const props of mocks.promptBoxProps) {
+        expect(props.modeConfig.environment.value).toBe(
+          "provider:git-worktree",
+        );
+      }
+    },
+  );
+
   it("reuses an explicitly targeted environment without sidebar threads", async () => {
     vi.mocked(sdk.environments.get).mockResolvedValue(
       makeEnvironment({
@@ -2257,6 +2327,10 @@ describe("PluginNewThreadComposer seeding", () => {
         "bb.root-compose.project-id",
         remoteProjectId,
       );
+      window.localStorage.setItem(
+        "bb.root-compose.reuse-environment",
+        encodeReuseValue("env_other_tab"),
+      );
       mountRoot();
       await waitFor(() => {
         expect(latestPromptBoxProps().project.value).toBe(
@@ -2265,6 +2339,7 @@ describe("PluginNewThreadComposer seeding", () => {
             : inheritedProjectId,
         );
       });
+      expect(sdk.environments.get).not.toHaveBeenCalled();
       expect(window.sessionStorage.getItem("bb.root-compose.project-id")).toBe(
         inheritedProjectId,
       );

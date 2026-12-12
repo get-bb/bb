@@ -37,7 +37,10 @@ const rootComposeStoredProjectIdAtom = atomWithStorage<string | null>(
 const rootComposeProjectChosenAtom = atom(false);
 const rootComposeProjectIdAtom = atom(
   (get) => get(rootComposeStoredProjectIdAtom) ?? PERSONAL_PROJECT_ID,
-  (_get, set, projectId: string) => {
+  (get, set, projectId: string) => {
+    if (get(rootComposeProjectIdAtom) !== projectId) {
+      set(rootComposeReuseEnvironmentAtom, null);
+    }
     set(rootComposeProjectChosenAtom, true);
     set(rootComposeStoredProjectIdAtom, projectId);
   },
@@ -65,14 +68,17 @@ export function useImportedProjectDefault() {
 const rootComposeReuseEnvironmentAtom = atomWithStorage<string | null>(
   "bb.root-compose.reuse-environment",
   null,
-  createTabScopedStorage<string | null>({
-    parse: (storedValue) =>
-      storedValue !== null &&
-      parseEnvironmentValue(storedValue)?.type === "reuse"
-        ? storedValue
-        : null,
-    serialize: (value) => value ?? "",
-  }),
+  createTabScopedStorage<string | null>(
+    {
+      parse: (storedValue) =>
+        storedValue !== null &&
+        parseEnvironmentValue(storedValue)?.type === "reuse"
+          ? storedValue
+          : null,
+      serialize: (value) => value ?? "",
+    },
+    { persistInitialValue: true },
+  ),
   { getOnInit: true },
 );
 
