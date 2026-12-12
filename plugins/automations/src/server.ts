@@ -22,6 +22,7 @@ import {
 import { registerAutomationCli } from "./cli.js";
 import { createScriptRunScope } from "./script-runner.js";
 import { createAutomationService } from "./service.js";
+import { remoteRetryDecision } from "./retry-handoff.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
@@ -38,6 +39,7 @@ export default definePlugin({
   },
   async apply(ctx) {
     const bb = ctx.legacy;
+    const fallback = remoteRetryDecision(ctx.remote);
     const db = ctx.storage.database();
     ctx.storage.migrate(db, migrations);
     const pluginDataDir = pluginDataDirFromDb(db);
@@ -90,6 +92,7 @@ export default definePlugin({
           serverHostId ??= (await ctx.system.config()).primaryHostId;
           await sweepDueAutomations(bb, db, {
             threads: ctx.threads,
+            fallback,
             getRetryDecisions: () => ctx.get("provider-retry:decisions"),
             pluginDataDir,
             serverHostId,

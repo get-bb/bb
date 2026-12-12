@@ -42,6 +42,47 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(declared.has(path), path).toBe(true);
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
+  for (const path of [
+    "ctx.realtime.onConnection",
+    "ctx.realtime.publish",
+    "appCtx.realtime.on",
+    "ctx.threads.onChange",
+    "ctx.projects.onChange",
+    "ctx.environments.onChange",
+    "ctx.hosts.onChange",
+    "ctx.system.onChange",
+    "ctx.system.onConfigChange",
+    "ctx.whileObserved",
+    "ctx.invalidate",
+  ])
+    expect(declared.has(path), path).toBe(true);
+  for (const [name, target, availability, implementation] of [
+    ["sdk.subscribe", "realtime.onConnection", "available", "shared"],
+    ["realtime.publish", "realtime.publish", "available", "adapter"],
+    ["rpc.experimental_whileWatched", "whileObserved", "available", "adapter"],
+    ["rpc.register", "provide", "partial", "shared"],
+    ["rpc.experimental_invalidate", "invalidate", "partial", "adapter"],
+    ["sdk.plugins.callRpc", "remote.connect", "partial", "adapter"],
+    [
+      "sdk.plugins.experimental_discoverRpc",
+      "remote.discover",
+      "partial",
+      "adapter",
+    ],
+  ])
+    expect(
+      rows.find((row) => row.key === "method bb." + name),
+      name,
+    ).toMatchObject({
+      target: "ctx." + target,
+      availability,
+      implementation,
+      targetDeclared: true,
+    });
+  expect(
+    rows.find((row) => row.key === "method bb.rpc.experimental_invalidateAll"),
+  ).toMatchObject({ availability: "not-applicable", disposition: "omit" });
+  expect(declared.has("appCtx.realtime.publish")).toBe(false);
   const systemMethods = rows.filter(
     (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
   );

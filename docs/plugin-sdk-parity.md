@@ -313,3 +313,43 @@ Across the SDK, 244 of 391 runtime paths are available, 4 partial, 1 planned
 and partial paths include 200 shared implementations and 48 adapters.
 Excluding temporary build directories, 15 of 54 server, 10 of 49 app and
 1 of 15 host entries use Context.
+
+## Realtime subscriptions and reactive services
+
+At SDK 0.6.309 the seven events of `bb.sdk.subscribe` map to
+`threads.onChange`, `projects.onChange`, `environments.onChange`,
+`hosts.onChange`, `system.onChange`, `system.onConfigChange` and
+`realtime.onConnection`. The inventory records the connection method as
+one representative target and checks all seven declarations. Resource
+listeners preserve ID filters. The host listener also delivers reconnects.
+Concurrency Limit and Storage Retention use that combined listener, not a
+second connection subscription. No first-party plugin currently needs the
+standalone connection listener.
+
+- **Live state:** `ctx.whileObserved(service, method, start)` runs for the
+  first observer of a validated input or an individual key. Release the
+  producer on abort or return cleanup. Git and GitHub PR Status keep
+  existing wire names and key tags. `ctx.invalidate(service, method, input)`
+  refreshes matching inputs or intersecting keys; omit the input for
+  method-wide refresh.
+- **Transient events:** `ctx.realtime.publish` and `appCtx.realtime.on`
+  carry delivery and dismissal in Push Notifications. The existing
+  broadcast is neither private nor replayable. Automations and Account
+  Pool change messages request rereads; those are state refreshes, not
+  additional event pilots.
+
+All four previously partial RPC paths remain partial. Service publication
+covers schemas, cancellation, caller, user, descriptions and discoverability,
+not every legacy cache-tag option. Invalidation does not accept arbitrary
+tags. Typed connect and discover do not expose a raw method/output parser
+pair or an unfiltered schema catalog. Automations prefers its injected
+decision service; its RPC fallback discovers the declared method and selects
+only Provider Retry, even if another plugin publishes the same name.
+Whole-plugin cache flush has no first-party consumer and is intentionally
+omitted on Next. No stable API is removed.
+
+Of 391 runtime paths, 247 are available without legacy, four partial, 136
+unmapped and four not applicable. The 251 mapped paths comprise 201 shared
+implementations and 50 adapters. Typed watch and publish adapt existing
+registrars rather than inverting them. Context adoption is 18/54 server,
+11/49 app and 1/15 host entries, including entries that still inject legacy.
