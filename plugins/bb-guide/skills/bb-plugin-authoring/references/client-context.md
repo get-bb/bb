@@ -1,10 +1,8 @@
 # Client services and live reads
 
-Use SDK 0.6.271 or newer and import from `@get-bb/plugin-sdk/next`.
-A stream is a remote method that returns the **latest snapshot**. You can
-call it once or observe changes. It is not an event log or a sequence of
-chunks. Use the existing realtime API for individual events. For keyed
-batch reads keep the keyed RPC hooks.
+Use the preview from SDK 0.6.312 and import from `@get-bb/plugin-sdk/next`.
+A state member returns the **latest snapshot** in an app store. On the server
+it is a one-shot read. For individual occurrences declare service events.
 
 ## hosts (SDK 0.6.279+)
 
@@ -63,23 +61,23 @@ double, or `renderSlot`'s `appContext` for a standalone component.
 
 ## React components and typed slots (SDK 0.6.273+)
 
-Start with a remote stream, not a model. For example, this page observes a
+Start with a state member, not a model. For example, this page observes a
 counter provided by another entry. Keep the service declaration in a shared
-contract file. The provider must invalidate the stream after successful writes.
+contract file.
 
 ```tsx
 import {
   defineAppPlugin,
   defineService,
   slots,
-  stream,
+  state,
 } from "@get-bb/plugin-sdk/next";
 import { navigation } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import * as v from "valibot";
 
 const counter = defineService("counter:values", {
-  current: stream({ input: v.null(), output: v.number() }),
+  current: state({ input: v.null(), output: v.number() }),
 });
 
 const app = defineAppPlugin({
@@ -101,7 +99,7 @@ const useBB = createContextHook<typeof app>();
 
 function Counts() {
   const { remote } = useBB();
-  const count = useObserve(remote.counter.current);
+  const count = useObserve(remote.counter.current());
   if (count.status === "error") return <p>{count.error.message}</p>;
   return <p>{count.status === "ready" ? count.data : "Loading…"}</p>;
 }
@@ -114,8 +112,7 @@ The runtime uses the contributing slot's plugin, even inside another plugin's
 outlet. Hooks do not grant undeclared capabilities. Register in `apply`,
 not during render. See frontend-registration.md for child slots.
 
-Pass a stream method itself and, when required, its input as the second
-argument. Do not call the method first. Call ordinary remote commands in
+Pass the observable returned by the state member to useObserve. Call commands in
 event handlers. The host handles subscription, refresh and cancellation.
 Use a local model for optimistic edits or other shared state. Only publish
 it for service consumers. In React, `const model = useService(token)` follows
@@ -132,18 +129,18 @@ This counter example shows both entries together. In a plugin, keep
 ```ts
 import {
   defineAppPlugin,
-  defineClientService,
+  observable,
   definePlugin,
   defineService,
   remote,
-  stream,
+  state,
   type Observable,
   type StreamSnapshot,
 } from "@get-bb/plugin-sdk/next";
 import * as v from "valibot";
 
 export const counter = defineService("counter:values", {
-  current: stream({ input: v.null(), output: v.number() }),
+  current: state({ input: v.null(), output: v.number() }),
   add: remote({ input: v.number(), output: v.number() }),
 });
 
@@ -151,19 +148,16 @@ type Model = {
   value: Observable<StreamSnapshot<number>>;
   increment(): Promise<number>;
 };
-export const counterModel = defineClientService<Model>("counter:model");
+export const counterModel = defineService<Model>("counter:model");
 
 export const server = definePlugin({
   apply(ctx) {
-    let value = 0;
+    const current = observable(0);
     ctx.provide(counter, {
-      async current() {
-        return value;
-      },
+      current,
       async add(delta) {
-        value += delta;
-        ctx.invalidate(counter, "current");
-        return value;
+        current.set(current.getSnapshot() + delta);
+        return current.getSnapshot();
       },
     });
   },
@@ -174,7 +168,7 @@ export const app = defineAppPlugin({
   apply(ctx) {
     const api = ctx.remote.counter;
     const model = {
-      value: ctx.observe(api.current),
+      value: api.current(),
       increment: () => api.add(1),
     };
     ctx.provide(counterModel, model);
@@ -188,13 +182,9 @@ export const app = defineAppPlugin({
 });
 ```
 
-Invalidate after committing a change, including writes outside RPC such as
-CLI commands, background work and host events. A refresh covers all inputs
-of that member in your plugin. Use the same method name on the wire when
-migrating an existing read. Don't invalidate on a read or a failed write.
-
-Create the observable once. Pass the original remote method, not a wrapper.
-For a parameterized read pass its input second: `ctx.observe(api.list, { id })`.
+Set the cell after committing a change, including writes from the CLI.
+For data owned elsewhere use a read source and the publication's refresh
+method. For a parameterized read pass the input directly: `api.list({ id })`.
 A subscription starts the read, shares the host cache and watches for
 invalidation. Subscribe in an effect or view, not during collection.
 Unsubscribe when the view closes. The last subscriber releases the watch;

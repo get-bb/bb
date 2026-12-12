@@ -4,6 +4,7 @@ type Products = NonNullable<
   Parameters<ReturnType<typeof definePlugin>["apply"]>[1]["products"]
 >;
 import {
+  scoped,
   streamTag,
   projectService,
   wireName,
@@ -12,8 +13,6 @@ import {
 } from "../service.js";
 import { createWatch, type Watch } from "./stream-owner.js";
 import { readTags } from "./read-tags.js";
-
-import { scoped } from "../service.js";
 
 import { eventChannel } from "./channels.js";
 const routes = {
@@ -26,6 +25,13 @@ const routes = {
   "connection.changed": ["@bb/realtime", "onConnection"],
 } as const;
 type Listener = (event: unknown) => unknown;
+function resource<T extends { onChange: unknown; onConfigChange?: unknown }>({
+  onChange: _,
+  onConfigChange: _config,
+  ...rest
+}: T) {
+  return rest;
+}
 export function createContextRuntime(
   bb: BbPluginApi,
   signal: AbortSignal,
@@ -52,6 +58,17 @@ export function createContextRuntime(
     return eventChannel(bb.pluginId, service, name);
   }
   return {
+    get products() {
+      const { "@bb/realtime": _legacy, ...visible } = products;
+      return {
+        ...visible,
+        "@bb/threads": resource(visible["@bb/threads"]),
+        "@bb/hosts": resource(visible["@bb/hosts"]),
+        "@bb/projects": resource(visible["@bb/projects"]),
+        "@bb/environments": resource(visible["@bb/environments"]),
+        "@bb/system": resource(visible["@bb/system"]),
+      };
+    },
     prepare(service: ServiceDefinition, implementation: object) {
       const readers = new Map<string, (...args: never[]) => unknown>();
       const watches = new Map<string, Parameters<Watch>[2]>();
@@ -148,7 +165,7 @@ export function createContextRuntime(
         throw new TypeError("Expected event listener");
       if (Object.hasOwn(routes, event)) {
         const [token, method] = routes[event as keyof typeof routes];
-        if (!Object.values(inject).includes(token))
+        if (token !== "@bb/realtime" && !Object.values(inject).includes(token))
           throw new Error("Missing event dependency: " + token);
         const product = products[token];
         return Reflect.apply(Reflect.get(product, method), product, [

@@ -21,9 +21,9 @@ export interface AppRealtime {
     options?: { signal?: AbortSignal },
   ): () => void;
 }
-export const realtime = "@bb/realtime";
+
 export type ConnectionEvent =
-  import("./resources.js").ChangeEvent<"realtime:connection">;
+  import("../resources.js").ChangeEvent<"realtime:connection">;
 export interface Realtime {
   publish<S extends StandardSchemaV1>(
     channel: Channel<S>,

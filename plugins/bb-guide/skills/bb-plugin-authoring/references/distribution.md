@@ -21,23 +21,16 @@
    `engines.bbPluginSdk` floor to the detected minimum, never lowers it.
    The baseline is 0.6.263, `defineRemote` needs 0.6.264,
    `defineHostPlugin` 0.6.265, `defineAppPlugin` 0.6.266 and declared
-   services (`defineService`, `local`, `remote`, `remotes`) 0.6.269.
-   Live snapshots and client services (`stream`, `defineClientService`)
-   require 0.6.271. Core tokens (`logger`, `cli`, `storage`, `settings`,
+   services originally shipped in 0.6.269. Use 0.6.311+ for current declarations.
+   Core tokens (`logger`, `cli`, `storage`, `settings`,
    `paths`, `slots`, `legacy`) require 0.6.272. `/next/app` and `/next/react`
    require 0.6.273. The server token `background` requires 0.6.274.
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
-   Observable service state requires 0.6.311 or later.
-   Service events and change listeners requires 0.6.310 or later.
-   For reactive services, set the floor to the newest feature used:
-   resource change listeners need 0.6.305, server connection listeners
-   0.6.306, `ctx.whileObserved` 0.6.307, keyed streams and input-scoped
-   `ctx.invalidate` 0.6.308, and typed channel delivery 0.6.309.
-   Doctor checks imported helpers, not every call on an existing token.
-   In particular, raise the floor yourself for methods added to a token
-   or options added to `stream`.
+   Use 0.6.312+ for connection lifecycle events without injection. Doctor
+   detects imports, not every new option or event. Raise the floor manually
+   for these. Old channel and stream helpers are not part of this preview.
    AI services and machine configuration requires 0.6.304 or later.
    Platform operations requires 0.6.303 or later.
    System settings commands requires 0.6.302 or later.

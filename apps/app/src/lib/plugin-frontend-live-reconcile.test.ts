@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   defineAppPlugin,
-  defineClientService,
   type Observable,
   defineService,
   remote,
-  stream,
+  state as serviceState,
   type StreamSnapshot,
 } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
@@ -71,7 +70,7 @@ function deps(
 describe("live plugin frontend reconcile", () => {
   it("publishes client models only after activation and tracks late owners, replacement and withdrawal", async () => {
     const state = createPluginFrontendReconcileState();
-    const token = defineClientService<{ name: string }>("owner:model");
+    const token = defineService<{ name: string }>("owner:model");
     let current = [candidate("reader", "a")];
     const runtime = deps(() => current);
     let service!: Observable<{ name: string } | undefined>;
@@ -85,7 +84,7 @@ describe("live plugin frontend reconcile", () => {
     let name = "first";
     const owner = defineAppPlugin({
       apply(ctx) {
-        ctx.provide(defineClientService<{ name: string }>("owner:model"), {
+        ctx.provide(defineService<{ name: string }>("owner:model"), {
           name,
         });
         ctx.effect("start", () => {
@@ -121,14 +120,14 @@ describe("live plugin frontend reconcile", () => {
     let current = [candidate("viewer", "a")];
     const runtime = deps(() => current);
     const records = defineService("publisher:records", {
-      latest: stream({ input: z.null(), output: z.number() }),
+      latest: serviceState({ input: z.null(), output: z.number() }),
     });
     let latest!: Observable<StreamSnapshot<number>>;
     runtime.importModule = async () => ({
       default: defineAppPlugin({
         remotes: { records },
         apply(ctx) {
-          latest = ctx.observe(ctx.remote.records.latest);
+          latest = ctx.remote.records.latest();
         },
       }),
     });

@@ -1,18 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { AppContext } from "./next-app.js";
-import type {
-  ClientService,
-  Observable,
-  StreamMethod,
-  StreamSnapshot,
-} from "./client.js";
-import type {
-  PluginRpcMethodContract,
-  PluginRpcCallArgs,
-  PluginRpcResult,
-} from "./rpc-contract.js";
-import { wireInput } from "./service.js";
-
+import type { ClientService, Observable } from "./client.js";
 interface Entry {
   readonly contextType?: AppContext;
 }
@@ -51,29 +39,10 @@ const absent: Observable<undefined> = {
   getSnapshot: () => undefined,
 };
 
-/** Observe a live remote method, or read a local store including an optional service. */
-export function useObserve<M extends PluginRpcMethodContract>(
-  source: StreamMethod<M>,
-  ...args: PluginRpcCallArgs<M>
-): StreamSnapshot<PluginRpcResult<M>>;
+/** Subscribe to a local store or a live remote snapshot. */
 export function useObserve<T>(source: Observable<T>): T;
 export function useObserve<T>(source: Observable<T> | undefined): T | undefined;
-export function useObserve(
-  source:
-    | StreamMethod<PluginRpcMethodContract>
-    | Observable<unknown>
-    | undefined,
-  input?: unknown,
-): unknown {
-  const ctx = usePluginContext();
-  const key =
-    typeof source === "function"
-      ? JSON.stringify(wireInput(input === undefined ? null : input, "stream"))
-      : null;
-  const store = useMemo(() => {
-    if (!source) return absent;
-    if ("getSnapshot" in source) return source;
-    return ctx.observe(source, JSON.parse(key ?? "null"));
-  }, [ctx, source, key]);
+export function useObserve(source: Observable<unknown> | undefined): unknown {
+  const store = source ?? absent;
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

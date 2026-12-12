@@ -11,12 +11,7 @@ import {
   type AppClients,
   type Transport,
 } from "./service.js";
-import type {
-  AppProducts,
-  ClientBinding,
-  ClientContext,
-  StreamRead,
-} from "./client.js";
+import type { AppProducts, ClientBinding, ClientContext } from "./client.js";
 import type { AppSlots } from "./slot-contracts.js";
 export type { AppSlots, AppOutlet } from "./slot-contracts.js";
 import type {
@@ -26,7 +21,7 @@ import type {
   PluginContentScriptDisposer,
 } from "@get-bb/plugin-sdk";
 
-interface AppServices extends AppProducts {
+interface AppServices extends Omit<AppProducts, "@bb/realtime"> {
   readonly [legacy]: PluginAppBuilder;
   readonly [threads]: ClientBinding["threads"];
   readonly [slotToken]: AppSlots;
@@ -98,14 +93,15 @@ export function defineAppPlugin<
       const check = () => {
         if (!collecting) throw new Error("App registration closed");
       };
-      const streams = new WeakMap<object, (input: unknown) => StreamRead>();
+
       function binding() {
         if (!client) throw new Error("Requires bb Plugin SDK >=0.6.271");
         return client;
       }
       try {
+        const { "@bb/realtime": _legacy, ...visible } = client?.products ?? {};
         const services: Partial<AppServices> = {
-          ...client?.products,
+          ...visible,
           [legacy]: app,
           get [threads]() {
             return binding().threads;
@@ -126,7 +122,7 @@ export function defineAppPlugin<
             options.remotes,
             transport,
             () => !collecting,
-            streams,
+
             client,
           ) as unknown as AppContext<R>["remote"],
           provide(service, model) {
@@ -136,11 +132,6 @@ export function defineAppPlugin<
           service(service) {
             return binding().service(service);
           },
-          observe: ((method: object, input?: unknown) => {
-            const read = streams.get(method);
-            if (!read) throw new Error("Expected an owned stream");
-            return binding().observe(read(input));
-          }) as ClientContext["observe"],
           effect(id, mount) {
             check();
             if (typeof mount !== "function")

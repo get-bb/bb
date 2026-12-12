@@ -2,7 +2,7 @@
 
 import {
   defineAppPlugin,
-  defineClientService,
+  defineService,
   legacy as legacyBuilder,
   slots,
 } from "@get-bb/plugin-sdk/next";
@@ -337,7 +337,7 @@ describe("Context child slots", () => {
     const root = renderIntoBody(createElement(MountedHomepageSections));
     const reader = candidate("reader", "1");
     const released: string[] = [];
-    const model = defineClientService<{
+    const model = defineService<{
       getSnapshot(): string;
       subscribe(listener: () => void): () => void;
     }>("owner:status");
@@ -390,9 +390,7 @@ describe("Context child slots", () => {
     vi.stubGlobal("__bbPluginRuntime", undefined);
     installPluginRuntime();
     const actions = defineSlot<{ message: string }>("owner:actions");
-    const versionModel = defineClientService<{ version: string }>(
-      "child:version",
-    );
+    const versionModel = defineService<{ version: string }>("child:version");
     const owner = candidate("owner", "1");
     const child = candidate("child", "1");
     const legacy = candidate("legacy", "1");

@@ -94,7 +94,7 @@ it("folds reconnects into host invalidation and unsubscribes exactly once on unl
     definePlugin({
       inject: { hosts },
       apply(ctx) {
-        off = ctx.hosts.onChange(listen);
+        off = ctx.on("host.changed", listen);
       },
     }),
   )(bb);
@@ -447,7 +447,7 @@ it("releases the host change listener when reconnect registration fails", async 
     definePlugin({
       inject: { hosts },
       apply(ctx) {
-        expect(() => ctx.hosts.onChange(vi.fn())).toThrow("No connection");
+        expect(() => ctx.on("host.changed", vi.fn())).toThrow("No connection");
         expect(stop).toHaveBeenCalledOnce();
       },
     }),

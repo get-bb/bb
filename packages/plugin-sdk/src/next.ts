@@ -48,30 +48,30 @@ export type {
   AppTerminal,
   AppTerminals,
 } from "./terminals.js";
-import type { System } from "./system.js";
-export type { System, AppSystem } from "./system.js";
+import type { System as SystemBinding } from "./system.js";
+export type { AppSystem } from "./system.js";
 import type { Preferences } from "./preferences.js";
 export type { Preferences, AppPreferences } from "./preferences.js";
 import { setupEffect } from "./effects.js";
-import type { Projects, Environments, Hosts } from "./resources.js";
+import type {
+  Projects as ProjectsBinding,
+  Environments as EnvironmentsBinding,
+  Hosts as HostsBinding,
+} from "./resources.js";
 export type {
-  Hosts,
   Host,
   HostChange,
   ChangeEvent,
-  Projects,
   Project,
   AppProjects,
-  Environments,
   Environment,
   AppEnvironments,
   AppHosts,
   AppResource,
   ResourceSnapshot,
 } from "./resources.js";
-import type { Threads } from "./threads.js";
+import type { Threads as ThreadsBinding } from "./threads.js";
 export type {
-  Threads,
   Thread,
   CreatedThread,
   ThreadInput,
@@ -141,7 +141,6 @@ export {
   state,
   observable,
   type Published,
-  stream,
   local,
   remote,
   type ServiceDefinition,
@@ -149,10 +148,8 @@ export {
   type ServiceInstance,
   type ServiceCall,
   type ServiceClient,
-  type StreamKey,
 } from "./service.js";
 export {
-  defineClientService,
   type ClientService,
   type AppThread,
   type AppThreads,
@@ -250,13 +247,13 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
-  readonly "@bb/realtime": import("./next-realtime.js").Realtime;
+  readonly "@bb/realtime": import("./internal/legacy-realtime.js").Realtime;
   readonly "@bb/machineEnvironment": import("./next-system.js").MachineEnvironment;
   readonly "@bb/aiServices": import("./next-system.js").AiServices;
   readonly "@bb/platform": import("./next-system.js").Platform;
   readonly "@bb/systemSettings": import("./next-system.js").SystemSettings;
   readonly [preferences]: Preferences;
-  readonly [system]: System;
+  readonly [system]: SystemBinding;
   readonly [terminals]: Terminals;
   readonly [files]: Files;
   readonly "@bb/mentions": import("./mentions.js").Mentions;
@@ -266,12 +263,16 @@ interface Products {
   readonly [workspace]: Workspace;
   readonly [providers]: Providers;
   readonly [agents]: Agents;
-  readonly [projects]: Projects;
-  readonly [environments]: Environments;
-  readonly [hosts]: Hosts;
-  readonly [threads]: Threads;
+  readonly [projects]: ProjectsBinding;
+  readonly [environments]: EnvironmentsBinding;
+  readonly [hosts]: HostsBinding;
+  readonly [threads]: ThreadsBinding;
 }
-type ServerServices = Products & Capabilities;
+type ServerServices = {
+  readonly [K in Exclude<keyof Products, "@bb/realtime">]: PublicService<
+    Products[K]
+  >;
+} & Capabilities;
 interface Capabilities {
   readonly [logger]: BbPluginApi["log"];
   readonly [settings]: {
@@ -288,15 +289,15 @@ interface Capabilities {
 
 /** Framework primitives plus exactly the services declared by this entry. */
 type ResourceEvents = {
-  "thread.changed": [typeof threads, Threads["onChange"]];
-  "environment.changed": [typeof environments, Environments["onChange"]];
-  "project.changed": [typeof projects, Projects["onChange"]];
-  "host.changed": [typeof hosts, Hosts["onChange"]];
-  "system.changed": [typeof system, System["onChange"]];
-  "system.configChanged": [typeof system, System["onConfigChange"]];
+  "thread.changed": [typeof threads, ThreadsBinding["onChange"]];
+  "environment.changed": [typeof environments, EnvironmentsBinding["onChange"]];
+  "project.changed": [typeof projects, ProjectsBinding["onChange"]];
+  "host.changed": [typeof hosts, HostsBinding["onChange"]];
+  "system.changed": [typeof system, SystemBinding["onChange"]];
+  "system.configChanged": [typeof system, SystemBinding["onConfigChange"]];
   "connection.changed": [
-    "@bb/realtime",
-    import("./next-realtime.js").Realtime["onConnection"],
+    never,
+    import("./internal/legacy-realtime.js").Realtime["onConnection"],
   ];
 };
 type Allowed<I extends Imports> = {
@@ -336,22 +337,6 @@ interface ServerContext<I extends Imports> {
   ): Promise<void>;
   /** Synchronous setup; return cleanup for failed activation, replacement, disable or shutdown. */
   effect(setup: () => Cleanup): void;
-  /** Start work for each distinct watched stream. Stop on final unwatch or unload. */
-  whileObserved<S extends ServiceDefinition, K extends StreamKey<S>>(
-    service: S,
-    method: K,
-    start: (read: ObservedRead<S, K>) => void | (() => void),
-  ): void;
-  /** Refresh subscribed clients after the authoritative state changes, including CLI writes. */
-  invalidate<S extends ServiceDefinition, K extends StreamKey<S>>(
-    service: S,
-    method: K,
-    input?: S["methods"][K] extends {
-      input: infer Schema extends import("@get-bb/plugin-sdk").StandardSchemaV1;
-    }
-      ? import("@get-bb/plugin-sdk").StandardSchemaV1InferInput<Schema>
-      : never,
-  ): void;
   provide<S extends ServiceDefinition>(
     service: S,
     implementation: ServiceImplementation<NoInfer<S>>,
@@ -397,6 +382,9 @@ interface Definition {
   apply(bb: BbPluginApi, binding: Binding): void | Promise<void>;
 }
 
+type PublicService<T> = T extends { onChange: unknown }
+  ? Omit<T, "onChange" | "onConfigChange">
+  : T;
 type Injected<I extends Imports> = {
   readonly [K in keyof I]: I[K] extends ServiceDefinition
     ? ServiceInstance<I[K]>
@@ -478,16 +466,6 @@ export function definePlugin<
         effect(setup) {
           bb.onDispose(setupEffect(signal, setup));
         },
-        whileObserved(service, method, start) {
-          runtime().whileObserved(
-            service,
-            method,
-            start as unknown as Parameters<NonNullable<Binding["watch"]>>[2],
-          );
-        },
-        invalidate(service, method, input) {
-          runtime().invalidate(service, method, input);
-        },
         provide: ((key: ServiceKey | ServiceDefinition, methods: object) => {
           signal.throwIfAborted();
           if (typeof key === "string") return binding.provide(key, methods);
@@ -508,8 +486,8 @@ export function definePlugin<
           return binding.get(typeof key === "string" ? key : key.key);
         }) as Context["get"],
       };
-      const services: Capabilities & Partial<Products> = {
-        ...binding.products,
+      const services: Capabilities & Partial<ServerServices> = {
+        ...(binding.runtime?.products ?? binding.products),
         [legacy]: bb,
         get [background]() {
           return bindBackground(bb.background, signal, () => registering);
@@ -557,3 +535,13 @@ export function testFactory(
       }
     )[testApply](entry, services);
 }
+
+export type Hosts = PublicService<HostsBinding>;
+
+export type Threads = PublicService<ThreadsBinding>;
+
+export type Projects = PublicService<ProjectsBinding>;
+
+export type Environments = PublicService<EnvironmentsBinding>;
+
+export type System = PublicService<SystemBinding>;

@@ -1,14 +1,9 @@
 import { it, expect, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
-import {
-  definePlugin,
-  defineService,
-  testFactory,
-  stream,
-} from "../../next.js";
+import { definePlugin, defineService, testFactory, state } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 const service = defineService("source:stats", {
-  count: stream({
+  count: state({
     method: "count",
     input: v.pipe(
       v.string(),
@@ -16,7 +11,7 @@ const service = defineService("source:stats", {
     ),
     output: v.number(),
   }),
-  rows: stream({
+  rows: state({
     keyed: true,
     input: v.object({ keys: v.array(v.pipe(v.string(), v.nonEmpty())) }),
     output: v.record(v.string(), v.number()),
@@ -29,22 +24,26 @@ it("starts only owned streams on validated input, passes transformed values and 
   await testFactory(
     definePlugin({
       apply(ctx) {
-        expect(() => ctx.whileObserved(service, "count", () => {})).toThrow(
-          "owned stream",
-        );
-        ctx.provide(service, { count: async (n) => n, rows: async () => ({}) });
-        ctx.whileObserved(service, "count", ({ input, signal }) => {
-          expectTypeOf(input).toEqualTypeOf<number>();
-          start(input, signal);
-          return cleanup;
+        ctx.provide(service, {
+          count: {
+            read: async (n) => n,
+            watch({ input, signal }) {
+              expectTypeOf(input).toEqualTypeOf<number>();
+              start(input, signal);
+              return cleanup;
+            },
+          },
+          rows: {
+            read: async () => ({}),
+            watch({ key, signal }) {
+              start(key, signal);
+              return cleanup;
+            },
+          },
         });
-        expect(() => ctx.whileObserved(service, "count", () => {})).toThrow(
-          "already registered",
-        );
-        ctx.whileObserved(service, "rows", ({ key, signal }) => {
-          start(key, signal);
-          return cleanup;
-        });
+        expect(() =>
+          Reflect.apply(ctx.provide, ctx, [service, { count: () => 1 }]),
+        ).toThrow();
       },
     }),
   )(bb);

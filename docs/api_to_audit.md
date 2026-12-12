@@ -18,6 +18,15 @@ For all Next APIs, the `/next` import path marks the preview. Use unprefixed
 names for exports, members, options and events. Keep audit entries until
 stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 
+## Preview source reduction (SDK 0.6.312)
+
+Historical audit entries below describe the version introduced, not exported
+aliases. The preview now uses service state and publication refresh instead
+of stream/invalidate/whileObserved, one defineService for app models,
+ctx.on for resource and connection events, and service events instead of
+/next/realtime. Audit subscription isolation, owner lifetime, and old bundle
+support before stabilization. Docs: resources.md and client-context.md.
+
 ## Server Context preview (@get-bb/plugin-sdk/next)
 
 `definePlugin` opts one server entry into `apiVersion: "context-preview.1"`.
@@ -38,7 +47,7 @@ This does not promise compatibility across preview revisions.
 
 ## hosts resources (@get-bb/plugin-sdk/next, SDK 0.6.279)
 
-Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect. In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data. Verify caller scope, ownership, cancellation and app cache release.
+Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host.changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect. In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data. Verify caller scope, ownership, cancellation and app cache release.
 
 ## environments resources (@get-bb/plugin-sdk/next, SDK 0.6.280)
 
@@ -162,7 +171,7 @@ Import defineChannel and realtime from /next/realtime. Share a channel declared 
 
 ## Service events and change listeners (SDK 0.6.310)
 
-Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
 
 ## Observable service state (SDK 0.6.311)
 

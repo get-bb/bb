@@ -11,7 +11,7 @@ import {
   defineService,
   slots,
   legacy,
-  stream,
+  state,
   remote,
   type StreamSnapshot,
 } from "../../next.js";
@@ -61,7 +61,7 @@ it("injects read-only app products only under declared names", async () => {
 });
 
 const tasks = defineService("tasks:data", {
-  count: stream({ input: v.object({ list: v.string() }), output: v.number() }),
+  count: state({ input: v.object({ list: v.string() }), output: v.number() }),
   clear: remote({ input: v.null(), output: v.boolean() }),
 });
 
@@ -102,7 +102,7 @@ it("binds nested components to each mount, keeps equivalent inputs subscribed an
     expectTypeOf(ctx).not.toHaveProperty("legacy");
     expectTypeOf(ctx).not.toHaveProperty("slots");
     expectTypeOf(ctx.ui.register).toBeFunction();
-    const value = useObserve(ctx.remote.tasks.count, { list });
+    const value = useObserve(ctx.remote.tasks.count({ list }));
     expectTypeOf(value).toEqualTypeOf<StreamSnapshot<number>>();
     return (
       <button onClick={() => void ctx.remote.tasks.clear()}>
