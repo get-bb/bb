@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useSdk, useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { useSdk } from "@get-bb/plugin-sdk/app";
 import { MY_SKILLS, PANEL_PATH, type SkillsPage } from "./routes";
 import { SkillFile } from "./skill-file";
 import {
@@ -148,8 +148,7 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   const registry = sdk.skills.registry;
   const providerRoster = useProviderRoster();
   const queryClient = useQueryClient();
-  const navigate = useBbNavigate();
-  const navigation = useSkillsContext().navigation;
+  const { navigation, composer } = useSkillsContext();
   const routeSkillId = page.kind === "skill" ? page.id : undefined;
   const routeRegistrySkillId = page.kind === "registry" ? page.id : undefined;
   const [libraryQuery, setLibraryQuery] = useState("");
@@ -413,17 +412,17 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   );
   const editSkillViaThread = useCallback(
     (skill: SkillSummary) => {
-      navigate.toCompose({
+      composer.open({
         focusPrompt: true,
         initialPrompt: buildSkillEditThreadPrompt({
           id: skill.id,
           name: skill.name,
           path: skill.filePath,
         }),
-        experimental_replacePrompt: true,
+        replacePrompt: true,
       });
     },
-    [navigate],
+    [composer],
   );
   const openRegistrySkill = useCallback(
     (skill: RegistrySkill) => {
@@ -458,23 +457,23 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
   }, [navigation]);
   const handleCreateSkill = useCallback(
     (prompt?: string) => {
-      navigate.toCompose({
+      composer.open({
         focusPrompt: true,
         initialPrompt: prompt ?? CREATE_SKILL_PROMPT,
-        experimental_replacePrompt: true,
+        replacePrompt: true,
       });
     },
-    [navigate],
+    [composer],
   );
   const forkRegistrySkill = useCallback(
     (skill: RegistrySkill) => {
-      navigate.toCompose({
+      composer.open({
         focusPrompt: true,
         initialPrompt: buildRegistrySkillReferencePrompt(skill),
-        experimental_replacePrompt: true,
+        replacePrompt: true,
       });
     },
-    [navigate],
+    [composer],
   );
   const registryDetail = registryDetailQuery.data ?? null;
   const selectedLocalRegistrySkill = selectedRegistrySkill

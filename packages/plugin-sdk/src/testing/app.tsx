@@ -2588,6 +2588,7 @@ export type PluginAppSource =
 
 export interface LoadPluginAppOptions {
   navigate?: BbNavigate;
+  composer?: PluginComposerApi;
   /** Injected host snapshots for app tests. */
   hosts?: import("../resources.js").AppHosts;
   providers?: import("../providers.js").AppProviders;
@@ -2676,7 +2677,7 @@ export async function loadPluginApp(
     {
       ...appActions(remote?.signal ?? new AbortController().signal, () => {
         if (!options.navigate) throw new Error("Missing test navigation");
-        return { navigate: options.navigate };
+        return { navigate: options.navigate, composer: options.composer };
       }),
       ...(options.environments
         ? { "@bb/environments": options.environments }
@@ -4046,7 +4047,7 @@ export function renderSlot<
   const env: SlotEnv = {
     appContext: scopeAppActions(
       appContexts.get(registration) ?? options.appContext,
-      () => ({ navigate }),
+      () => ({ navigate, composer: composerHandle }),
     ),
     rpcQueryHost,
     rpcClient,

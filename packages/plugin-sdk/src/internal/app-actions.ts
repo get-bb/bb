@@ -1,6 +1,9 @@
 import type { BbNavigate } from "@get-bb/plugin-sdk";
-import type { Navigation } from "../surface.js";
-export type Surface = { navigate: BbNavigate };
+import type { Composer, Navigation } from "../surface.js";
+export type Surface = {
+  navigate: BbNavigate;
+  composer?: import("@get-bb/plugin-sdk").PluginComposerApi | null;
+};
 type Resolve = () => Surface;
 const bindings = new WeakMap<object, (read: Resolve) => object>();
 function command<T extends object>(read: Resolve, make: (read: Resolve) => T) {
@@ -10,6 +13,37 @@ function command<T extends object>(read: Resolve, make: (read: Resolve) => T) {
 }
 export function appActions(signal: AbortSignal, read: Resolve) {
   return {
+    "@bb/composer": command(read, (current): Composer => {
+      const active = () => {
+        signal.throwIfAborted();
+        return current().composer;
+      };
+      return {
+        open(options) {
+          signal.throwIfAborted();
+          const { replacePrompt, ...rest } = options ?? {};
+          current().navigate.toCompose(
+            options === undefined
+              ? undefined
+              : replacePrompt === undefined
+                ? rest
+                : { ...rest, experimental_replacePrompt: replacePrompt },
+          );
+        },
+        insert(...args) {
+          const composer = active();
+          if (!composer) return false;
+          composer.insert(...args);
+          return true;
+        },
+        focus() {
+          const composer = active();
+          if (!composer) return false;
+          composer.focus();
+          return true;
+        },
+      };
+    }),
     "@bb/navigate": command(read, (current): Navigation => {
       const nav = () => {
         signal.throwIfAborted();

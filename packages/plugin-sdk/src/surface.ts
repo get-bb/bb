@@ -13,3 +13,14 @@ export interface Navigation {
   threadHref: BbNavigate["experimental_threadHref"];
   settingsHref: BbNavigate["experimental_settingsHref"];
 }
+
+type Draft = import("@get-bb/plugin-sdk").PluginComposerApi;
+export type ComposeOptions = Omit<
+  NonNullable<Parameters<BbNavigate["toCompose"]>[0]>,
+  "experimental_replacePrompt"
+> & { replacePrompt?: boolean };
+export interface Composer {
+  open(options?: ComposeOptions): void;
+  insert(...args: Parameters<Draft["insert"]>): boolean;
+  focus(): boolean;
+}

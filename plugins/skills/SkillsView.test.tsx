@@ -62,6 +62,13 @@ function renderLibrary(subPath: string) {
   const store = { subscribe: () => () => {}, getSnapshot: () => empty };
   vi.stubGlobal("__bbPluginRuntime", {
     useAppContext: () => ({
+      composer: {
+        open: ({ replacePrompt, ...args }: { replacePrompt?: boolean }) =>
+          navigate.toCompose({
+            ...args,
+            experimental_replacePrompt: replacePrompt,
+          }),
+      },
       navigation: navigate,
       providers: { observe: () => store },
     }),
