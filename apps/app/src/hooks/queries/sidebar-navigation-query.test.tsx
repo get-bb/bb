@@ -19,6 +19,7 @@ import {
   MAX_CACHED_SIDEBAR_THREADS_PER_PROJECT,
   SIDEBAR_BOOTSTRAP_CACHE_KEY,
   resetSidebarBootstrapCacheForTest,
+  writeCachedSidebarBootstrap,
 } from "@/lib/sidebar-bootstrap-cache";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
@@ -325,4 +326,25 @@ describe("useSidebarNavigation", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("ignores pre-reset sidebar flushes and coalesces later writes", () => {
+  const flushes: Array<() => void> = [];
+  vi.stubGlobal("requestIdleCallback", (flush: () => void) =>
+    flushes.push(flush),
+  );
+
+  writeCachedSidebarBootstrap(BOOTSTRAP);
+  resetSidebarBootstrapCacheForTest();
+  writeCachedSidebarBootstrap(BOOTSTRAP);
+  const latest = { ...BOOTSTRAP, projects: [] };
+  writeCachedSidebarBootstrap(latest);
+
+  expect(flushes).toHaveLength(2);
+  flushes[0]!();
+  expect(window.localStorage.getItem(SIDEBAR_BOOTSTRAP_CACHE_KEY)).toBeNull();
+  flushes[1]!();
+  expect(
+    JSON.parse(window.localStorage.getItem(SIDEBAR_BOOTSTRAP_CACHE_KEY)!),
+  ).toEqual(latest);
 });
