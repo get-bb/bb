@@ -462,6 +462,8 @@ SDK 0.6.285+: Inject providers. Use ctx.providers.catalog() for registered provi
 
 SDK 0.6.286+: Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Use provider.contributeEnv and provider.contributeEnvHealth on ctx.providers.byId(id) for per-provider integration.
 
+SDK 0.6.287+: Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or observe models, state and usage via ctx.providers.byId(id). Snapshots are read-only; provider mutations and registration are server-only.
+
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
 Each attempt or cron invocation gets a fresh run.signal, run.effect and

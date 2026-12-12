@@ -55,3 +55,29 @@ export interface Provider {
   ): ReturnType<System["usageLimits"]>;
   setEnabled(enabled: boolean): ReturnType<Directory["setEnabled"]>;
 }
+
+type AppSnapshot<T> = import("./client.js").Observable<
+  import("./resources.js").ResourceSnapshot<T>
+>;
+interface Feed<T> {
+  observe(): AppSnapshot<T>;
+}
+type Route<T> = T extends unknown ? Omit<T, "signal" | "preferCached"> : never;
+export type AppProviderModelsOptions = Route<ProviderModelsOptions>;
+export type AppProviderRoute = Route<ProviderRoute>;
+export interface AppProviders {
+  observe(): AppSnapshot<
+    import("@get-bb/plugin-sdk").PluginProvidersState["providers"]
+  >;
+  byId(id: string): AppProvider;
+}
+export interface AppProvider {
+  readonly id: string;
+  models(
+    options?: AppProviderModelsOptions,
+  ): Feed<Awaited<ReturnType<Provider["models"]>>>;
+  state(options?: AppProviderRoute): Feed<ProviderState>;
+  usage(options?: {
+    hostId?: string;
+  }): Feed<Awaited<ReturnType<Provider["usage"]>>>;
+}

@@ -64,7 +64,7 @@ from TypeScript. Already-built entries retain their bundled helpers.
 | Entry  | Available tokens                                                                                                                      |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Server | `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                     |
+| App    | `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                        |
 | Host   | `paths` on the worker; `legacy` on the individual call                                                                                |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
@@ -107,6 +107,8 @@ SDK 0.6.284+: Use ctx.agents.toolSource({ list, execute }) to list tools synchro
 SDK 0.6.285+: Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. The synchronous ctx.providers.byId(id) binds models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
 
 SDK 0.6.286+: Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Use provider.contributeEnv and provider.contributeEnvHealth on ctx.providers.byId(id) for per-provider integration.
+
+SDK 0.6.287+: Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or observe models, state and usage via ctx.providers.byId(id). Snapshots are read-only; provider mutations and registration are server-only.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

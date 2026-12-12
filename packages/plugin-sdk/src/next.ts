@@ -16,6 +16,10 @@ export type {
   ProviderState,
   ProviderRoute,
   ProviderModelsOptions,
+  AppProviders,
+  AppProvider,
+  AppProviderModelsOptions,
+  AppProviderRoute,
   ProviderDeclaration,
 } from "./providers.js";
 import { setupEffect } from "./effects.js";

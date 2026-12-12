@@ -2587,6 +2587,7 @@ export type PluginAppSource =
 export interface LoadPluginAppOptions {
   /** Injected host snapshots for app tests. */
   hosts?: import("../resources.js").AppHosts;
+  providers?: import("../providers.js").AppProviders;
   projects?: import("../resources.js").AppProjects;
   environments?: import("../resources.js").AppEnvironments;
   /** Thread service double for an entry injecting threads. Omitted IDs report notFound. */
@@ -2673,6 +2674,7 @@ export async function loadPluginApp(
       ...(options.environments
         ? { "@bb/environments": options.environments }
         : {}),
+      ...(options.providers ? { "@bb/providers": options.providers } : {}),
       ...(options.projects ? { "@bb/projects": options.projects } : {}),
       ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
     },

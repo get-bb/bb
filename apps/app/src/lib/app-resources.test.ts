@@ -3,6 +3,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { makeHost, makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import { makeProjectResponse } from "@/test/fixtures/projects";
 import {
+  systemProviderCatalogQueryKey,
+  systemExecutionOptionsQueryKey,
+  systemProviderStatesQueryKey,
   hostsQueryKey,
   projectsQueryKey,
   environmentQueryKey,
@@ -113,5 +116,88 @@ it("observes project-list changes including the personal project without a priva
   expect(store.getSnapshot().status).toBe("notFound");
   release();
   expect(off).toHaveBeenCalledOnce();
+  client.clear();
+});
+
+it("observes provider metadata without loading provider settings and shares one catalog subscription", () => {
+  const client = new QueryClient();
+  const scope = new AbortController();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const off = vi.spyOn(wsManager, "unsubscribe").mockImplementation(() => {});
+  vi.spyOn(sdk.providers, "catalog").mockImplementation(
+    () => new Promise(() => {}),
+  );
+  const providers = createAppResources(client, scope.signal)["@bb/providers"];
+  const store = providers.observe();
+  expect(store.getSnapshot().status).toBe("loading");
+  const changed = vi.fn();
+  const stop = store.subscribe(changed);
+  const other = providers.observe().subscribe(() => {});
+  expect(watch).toHaveBeenCalledExactlyOnceWith({ kind: "system" });
+  client.setQueryData(systemProviderCatalogQueryKey(), [
+    { info: null },
+    { info: { id: "pi" }, enabled: false },
+  ]);
+  expect(store.getSnapshot().data).toEqual([{ id: "pi" }]);
+  expect(changed).toHaveBeenCalledOnce();
+  expect(providers.observe().getSnapshot()).toBe(store.getSnapshot());
+  stop();
+  expect(off).not.toHaveBeenCalled();
+  scope.abort();
+  other();
+  expect(off).toHaveBeenCalledOnce();
+  expect(store.getSnapshot().status).toBe("loading");
+  client.clear();
+});
+it("isolates selected models and health by route and releases usage reads", async () => {
+  const client = new QueryClient();
+  const scope = new AbortController();
+  const provider = createAppResources(client, scope.signal)[
+    "@bb/providers"
+  ].byId("pi");
+  const key = systemExecutionOptionsQueryKey({
+    providerId: "pi",
+    hostId: null,
+    environmentId: "e",
+    selectedModel: "old",
+  });
+  const models = provider
+    .models({ environmentId: "e", selectedModel: "old" })
+    .observe();
+  client.setQueryData(key, { models: [], selectedOnlyModels: [{ id: "old" }] });
+  expect(models.getSnapshot().data?.selectedOnlyModels).toEqual([
+    { id: "old" },
+  ]);
+  expect(
+    provider.models({ environmentId: "e" }).observe().getSnapshot().status,
+  ).toBe("loading");
+  expect(
+    provider
+      .models({ hostId: "e", selectedModel: "old" })
+      .observe()
+      .getSnapshot().status,
+  ).toBe("loading");
+  const health = provider.state({ hostId: "machine" }).observe();
+  const stateKey = systemProviderStatesQueryKey({
+    hostId: "machine",
+    environmentId: null,
+  });
+  client.setQueryData(stateKey, { providers: [{ providerId: "other" }] });
+  expect(health.getSnapshot().status).toBe("notFound");
+  client.setQueryData(stateKey, { providers: [{ providerId: "pi" }] });
+  expect(health.getSnapshot().data?.providerId).toBe("pi");
+  const usage = vi
+    .spyOn(sdk.system, "usageLimits")
+    .mockImplementation(() => new Promise(() => {}));
+  const stop = provider
+    .usage({ hostId: "machine" })
+    .observe()
+    .subscribe(() => {});
+  await vi.waitFor(() => expect(usage).toHaveBeenCalledOnce());
+  const request = usage.mock.calls[0]?.[0];
+  expect(request).toMatchObject({ providerId: "pi", hostId: "machine" });
+  expect(request?.signal?.aborted).toBe(false);
+  stop();
+  expect(request?.signal?.aborted).toBe(true);
   client.clear();
 });

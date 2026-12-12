@@ -225,3 +225,9 @@ To test, use `loadPluginApp(entry, { pluginId, remote })` from
 `remote.onInvalidate(pluginId, listener)` returning an unsubscribe function.
 Send the server's tags to that listener, or null for all reads. The test
 collector commits after synchronous setup; it does not mount effects.
+
+## Observable app providers (SDK 0.6.287)
+
+Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or observe models, state and usage via ctx.providers.byId(id). Snapshots are read-only; provider mutations and registration are server-only.
+
+Pass `provider.models({environmentId}).observe()` to `useObserve` from `/next/react`. The directory includes disabled providers with known metadata. Use server `providers.list` for routed availability. Health can be `notFound` and usage is a cached read, not a live metering feed.

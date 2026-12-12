@@ -1,10 +1,13 @@
 import {
+  hashKey,
   QueryObserver,
+  queryOptions,
   type QueryClient,
   type QueryObserverOptions,
   type QueryKey,
 } from "@tanstack/react-query";
 import type {
+  AppProviders,
   AppHosts,
   AppProjects,
   AppEnvironments,
@@ -16,6 +19,12 @@ import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
 import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
 import { projectsQueryKey } from "@/hooks/queries/query-keys";
+import {
+  systemProviderCatalogQueryOptions,
+  selectProviderDirectory,
+  liveSystemExecutionOptionsQueryOptions,
+  systemProviderStatesQueryOptions,
+} from "@/hooks/queries/system-queries";
 import { BbHttpError, sdk } from "./sdk";
 import { wsManager } from "./ws";
 
@@ -24,7 +33,7 @@ const loading = { status: "loading", data: null } as const;
 const missing = { status: "notFound", data: null } as const;
 const failed = { status: "error", data: null } as const;
 
-function resources<D, T extends object, K extends QueryKey>(
+function resources<D extends object, T extends object, K extends QueryKey>(
   client: QueryClient,
   signal: AbortSignal,
   options: (
@@ -33,15 +42,35 @@ function resources<D, T extends object, K extends QueryKey>(
   target: (id: string) => RealtimeSubscriptionTarget,
   select: (data: D, id: string) => T | undefined,
 ) {
+  const observe = observations(client, signal, select);
+  return {
+    byId(id: string): AppResource<T> {
+      checkId(id);
+      return { id, observe: () => observe(id, options(id), target(id)) };
+    },
+  };
+}
+function checkId(id: string) {
+  if (typeof id !== "string" || !id.trim())
+    throw new TypeError("Expected a resource id");
+}
+function observations<D extends object, T extends object>(
+  client: QueryClient,
+  signal: AbortSignal,
+  select: (data: D, id: string) => T | undefined,
+) {
   type Snapshot = ResourceSnapshot<T>;
   type Source = Observable<Snapshot>;
   const active = new Map<string, Source>();
   const snapshots = new WeakMap<T, Snapshot>();
-  function observe(id: string): Source {
-    const current = active.get(id);
+  return function observe<K extends QueryKey>(
+    id: string,
+    query: QueryObserverOptions<D, Error, D, D, K> & { queryKey: K },
+    watch?: RealtimeSubscriptionTarget,
+  ): Source {
+    const key = hashKey([id, query.queryKey]);
+    const current = active.get(key);
     if (current) return current;
-    const query = options(id);
-    const watch = target(id);
     const listeners = new Set<Listener>();
     let observer: QueryObserver<D, Error, D, D, K> | undefined;
     function getSnapshot(): Snapshot {
@@ -64,19 +93,19 @@ function resources<D, T extends object, K extends QueryKey>(
     }
     function stop() {
       signal.removeEventListener("abort", stop);
-      active.delete(id);
+      active.delete(key);
       listeners.clear();
       observer?.destroy();
       observer = undefined;
-      wsManager.unsubscribe(watch);
+      if (watch) wsManager.unsubscribe(watch);
     }
     function start() {
       observer = new QueryObserver(client, query);
-      active.set(id, source);
+      active.set(key, source);
       signal.addEventListener("abort", stop, { once: true });
       let last = getSnapshot();
       try {
-        wsManager.subscribe(watch);
+        if (watch) wsManager.subscribe(watch);
         observer.subscribe(() => {
           const next = getSnapshot();
           if (next === last) return;
@@ -99,7 +128,7 @@ function resources<D, T extends object, K extends QueryKey>(
       getSnapshot,
       subscribe(listener) {
         if (signal.aborted) return () => {};
-        const shared = active.get(id);
+        const shared = active.get(key);
         if (shared && shared !== source) return shared.subscribe(listener);
         const entry = () => listener();
         listeners.add(entry);
@@ -110,18 +139,83 @@ function resources<D, T extends object, K extends QueryKey>(
       },
     };
     return source;
-  }
+  };
+}
+function providerResources(
+  client: QueryClient,
+  signal: AbortSignal,
+): AppProviders {
+  type Catalog = Parameters<typeof selectProviderDirectory>[0];
+  const lists = new WeakMap<
+    Catalog,
+    ReturnType<typeof selectProviderDirectory>
+  >();
+  const directory = observations(client, signal, (catalog: Catalog) => {
+    let list = lists.get(catalog);
+    if (!list) {
+      list = selectProviderDirectory(catalog);
+      lists.set(catalog, list);
+    }
+    return list;
+  });
+  const system = { kind: "system" } as const;
+  const models = observations(
+    client,
+    signal,
+    (data: Awaited<ReturnType<typeof sdk.providers.models>>) => data,
+  );
+  const state = observations(
+    client,
+    signal,
+    (data: Awaited<ReturnType<typeof sdk.system.providerStates>>, id) =>
+      data.providers.find((p) => p.providerId === id),
+  );
+  const usage = observations(
+    client,
+    signal,
+    (data: Awaited<ReturnType<typeof sdk.system.usageLimits>>) => data,
+  );
   return {
-    byId(id: string): AppResource<T> {
-      if (typeof id !== "string" || !id.trim())
-        throw new TypeError("Expected a resource id");
-      return { id, observe: () => observe(id) };
+    observe: () =>
+      directory("directory", systemProviderCatalogQueryOptions(), system),
+    byId(id) {
+      checkId(id);
+      return {
+        id,
+        models: (route) => ({
+          observe: () =>
+            models(
+              id,
+              liveSystemExecutionOptionsQueryOptions({
+                ...route,
+                providerId: id,
+              }),
+              system,
+            ),
+        }),
+        state: (route) => ({
+          observe: () => state(id, systemProviderStatesQueryOptions(route)),
+        }),
+        usage: ({ hostId }: { hostId?: string } = {}) => ({
+          observe: () =>
+            usage(
+              id,
+              queryOptions({
+                queryKey: ["system-provider-usage", id, hostId ?? null],
+                queryFn: ({ signal }) =>
+                  sdk.system.usageLimits({ providerId: id, hostId, signal }),
+                staleTime: 60000,
+              }),
+            ),
+        }),
+      };
     },
   };
 }
 
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   return {
+    "@bb/providers": providerResources(client, signal),
     "@bb/projects": resources(
       client,
       signal,

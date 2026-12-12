@@ -29,11 +29,12 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
-   Provider authoring requires 0.6.286 or later.
-   Provider discovery requires 0.6.285 or later.
-   Dynamic agent tools and MCP requires 0.6.284 or later.
-   Typed agent tools requires 0.6.283 or later.
-   Agent configuration requires 0.6.282 or later.
+   App entries injecting `providers` require 0.6.287. Server discovery starts
+   at 0.6.285; provider registration and environment contributions need 0.6.286.
+   Agent configuration and instructions require 0.6.282; use 0.6.283 for
+   `agents.tool` and 0.6.284 for `agents.toolSource` or `agents.mcpServers`.
+   Doctor checks imported helpers, not each method on a service. Set the
+   manifest minimum to the newest member you actually use.
    Server and app entries importing `projects` require 0.6.281 or later.
    Server and app entries importing `environments` require 0.6.280 or later.
    Server and app entries importing `hosts` require 0.6.279 or later.
