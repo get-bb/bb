@@ -3,6 +3,7 @@ import { VideoThumbnail } from "@bb/shared-ui/video-thumbnail";
 import { useState } from "react";
 import type { TimelineConversationAttachments } from "@bb/server-contract";
 import { fileNameFromPath } from "@bb/thread-view";
+import { useRememberedImageSize } from "../../ui/markdown-image-sizes.js";
 import { ImageLightbox } from "../../ui/image-lightbox.js";
 import { getWrappedImageIndex } from "@bb/shared-ui/lib/image-preview";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -106,6 +107,23 @@ export function buildAttachmentItems({
   };
 }
 
+function UserAttachmentThumbnail({ src, alt }: ConversationImageItem) {
+  const { size, onLoad, onError } = useRememberedImageSize(src);
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="h-20 w-auto max-w-36 object-cover"
+      width={size?.width}
+      height={size?.height}
+      loading="lazy"
+      decoding="async"
+      onLoad={onLoad}
+      onError={onError}
+    />
+  );
+}
+
 export function ConversationAttachments({
   align = "start",
   filePaths,
@@ -156,14 +174,16 @@ export function ConversationAttachments({
                   src={imageItem.src}
                   className={align === "end" ? "h-20 w-36" : "h-16 w-24"}
                 />
+              ) : align === "end" ? (
+                <UserAttachmentThumbnail
+                  src={imageItem.src}
+                  alt={imageItem.alt}
+                />
               ) : (
                 <img
                   src={imageItem.src}
                   alt={imageItem.alt}
-                  className={cn(
-                    "object-cover",
-                    align === "end" ? "h-20 max-w-36" : "h-16 w-24",
-                  )}
+                  className="h-16 w-24 object-cover"
                   loading="lazy"
                   decoding="async"
                 />
