@@ -2603,15 +2603,17 @@ export async function loadPluginApp(
     );
   }
   loadingWithServers = options.hasServers ?? false;
+  let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
-    const collected = collectPluginAppRegistrations(definition);
-    return {
-      ...collected,
-      ...capturedCommands(collected.commandPaletteActions),
-    };
+    collected = collectPluginAppRegistrations(definition);
   } finally {
     loadingWithServers = false;
   }
+  await Promise.allSettled(startedTestLazyLoads.splice(0));
+  return {
+    ...collected,
+    ...capturedCommands(collected.commandPaletteActions),
+  };
 }
 
 function capturedCommands(

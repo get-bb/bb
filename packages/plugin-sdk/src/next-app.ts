@@ -1,0 +1,99 @@
+import type { ComponentType, ReactNode } from "react";
+import type {
+  PluginAppBuilder,
+  PluginAppDefinition,
+  PluginContentScriptContext,
+  PluginContentScriptDisposer,
+} from "@get-bb/plugin-sdk";
+
+/** A child outlet owned by this entry. Exclude contributors by plugin id before choosing a winner. */
+export type AppOutlet<Props extends object> = (props: {
+  input: Props;
+  exclude?: readonly string[];
+  children?: ReactNode;
+}) => ReactNode;
+
+export interface AppContext {
+  readonly legacy: PluginAppBuilder;
+  /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
+  effect(
+    id: string,
+    mount: (
+      scope: Pick<
+        PluginContentScriptContext,
+        "pluginId" | "generation" | "signal"
+      >,
+    ) => PluginContentScriptDisposer | Promise<PluginContentScriptDisposer>,
+  ): void;
+  readonly slots: {
+    /** The host namespaces this local id under the owning plugin. */
+    declare<Props extends object>(
+      id: string,
+      options?: { mode: "single" | "list" },
+    ): AppOutlet<Props>;
+    /** Contribute to plugin-id:slot-id. Dormant until that owner renders the outlet. */
+    register<Props extends object>(
+      target: `${string}:${string}`,
+      registration: {
+        id: string;
+        order?: number;
+        component: ComponentType<Props>;
+      },
+    ): void;
+  };
+}
+
+/** Opt one bb.app entry into Context without changing its bundle ABI. */
+export function defineAppPlugin(options: {
+  apply(ctx: AppContext): void;
+}): PluginAppDefinition {
+  return Object.freeze({
+    __bbPluginApp: true as const,
+    apiVersion: "context-preview.1",
+    setup(app: PluginAppBuilder, slots?: AppContext["slots"]) {
+      if (!slots)
+        throw new Error("App Context requires bb Plugin SDK 0.6.266 or newer");
+      let collecting = true;
+      const check = () => {
+        if (!collecting) throw new Error("App Context registration is closed");
+      };
+      try {
+        const result: unknown = options.apply({
+          legacy: app,
+          slots: {
+            declare(id, options) {
+              check();
+              return slots.declare(id, options);
+            },
+            register(target, registration) {
+              check();
+              slots.register(target, registration);
+            },
+          },
+          effect(id, mount) {
+            check();
+            if (typeof mount !== "function")
+              throw new TypeError("effect requires a mount function");
+            app.contentScripts.register({
+              id,
+              async mount({ pluginId, generation, signal }) {
+                const cleanup = await mount({ pluginId, generation, signal });
+                if (typeof cleanup !== "function")
+                  throw new TypeError("effect must return a cleanup function");
+                return cleanup;
+              },
+            });
+          },
+        });
+        if (result instanceof Promise) {
+          void result.catch(() => {});
+          throw new TypeError(
+            "App Context apply must be synchronous; use effect for async work",
+          );
+        }
+      } finally {
+        collecting = false;
+      }
+    },
+  });
+}
