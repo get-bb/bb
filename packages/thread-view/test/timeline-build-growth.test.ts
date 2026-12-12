@@ -470,6 +470,26 @@ const SCENARIOS: [string, (size: number) => ThreadEventWithMeta[]][] = [
   ],
   ["turns in one thread", (size) => manyTurns(size, () => [])],
   [
+    "interrupted turns with pending commands",
+    (size) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      return fromRows(
+        range(size, (index) => {
+          const turnId = `turn-${index}`;
+          return [
+            event.turnStarted({ turnId }),
+            event.commandStarted({
+              turnId,
+              itemId: `cmd-${index}`,
+              command: "pnpm test",
+            }),
+            event.turnCompleted({ turnId, status: "interrupted" }),
+          ];
+        }).flat(),
+      );
+    },
+  ],
+  [
     "turns that each raise a thread-scoped permission prompt",
     (size) =>
       manyTurns(size, (event, index) => [
