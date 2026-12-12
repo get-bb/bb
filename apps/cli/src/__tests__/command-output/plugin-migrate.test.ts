@@ -359,6 +359,7 @@ describe("Next packaging", () => {
     ["cli", "0.6.272"],
     ["slots", "0.6.272"],
     ["paths", "0.6.272"],
+    ["background as jobs", "0.6.274"],
     ["useObserve", "0.6.273", "/react"],
     ["navigation", "0.6.273", "/app"],
   ])(

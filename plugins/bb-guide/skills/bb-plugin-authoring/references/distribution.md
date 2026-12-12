@@ -25,7 +25,8 @@
    Live snapshots and client services (`stream`, `defineClientService`)
    require 0.6.271. Core tokens (`logger`, `cli`, `storage`, `settings`,
    `paths`, `slots`, `legacy`) require 0.6.272. `/next/app` and `/next/react`
-   require 0.6.273. When upgrading sources,
+   require 0.6.273. The server token `background` requires 0.6.274.
+   When upgrading sources,
    declare every needed token in `inject` before rebuilding. This is a
    lower bound. Review namespace imports, path aliases, computed imports,
    indirect calls and unscanned dependencies yourself. For example,

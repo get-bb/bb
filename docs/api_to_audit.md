@@ -36,6 +36,18 @@ cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
 This does not promise compatibility across preview revisions.
 
+## Background work (@get-bb/plugin-sdk/next, SDK 0.6.274)
+
+The server token `background` injects `Background.service` and
+`Background.schedule` over the existing supervisor and durable cron runner.
+Each attempt or invocation has its own `BackgroundRun.signal`, `effect` and
+`sleep`. Keep Awake, Automations and Push Notifications exercise retries,
+cooperative shutdown and schedule cancellation. No change to `PluginBackground`.
+
+Docs: backend-context.md → Background work; Plugin Guide → Background work.
+Before stabilization audit cleanup failures during crashes, uncooperative
+workers, async setup during shutdown and schedule status on cancellation.
+
 ## Typed remote services (@get-bb/plugin-sdk/next)
 
 `defineRemote` maps aliases to existing contract methods. `Context.remote`

@@ -14,7 +14,8 @@ import {
   parseStoredNotificationLevel,
   type NotificationLevel,
 } from "./preferences.js";
-import { createPushNotificationsPlugin } from "./server.js";
+import { createPushNotificationsApply, inject } from "./server.js";
+import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
 import type {
   ExpoAlertPushMessage,
   ExpoPushMessage,
@@ -24,6 +25,14 @@ import type {
 type ThreadResponse = PluginThreadEventPayloads["thread.idle"]["thread"];
 type PendingInteraction =
   PluginThreadEventPayloads["interaction.pending"]["interaction"];
+
+function createPushNotificationsPlugin(
+  options: Parameters<typeof createPushNotificationsApply>[0],
+) {
+  return testFactory(
+    definePlugin({ inject, apply: createPushNotificationsApply(options) }),
+  );
+}
 
 const COALESCE_MS = 10;
 const HANDOFF_MS = 200;
@@ -1015,6 +1024,48 @@ describe("push sender", () => {
     } finally {
       await reloaded?.harness.lifecycle.dispose();
       await host.cleanup();
+    }
+  });
+
+  it("cancels a pending receipt request on reload without losing the ticket", async () => {
+    const expo = createFakeExpo();
+    let now = 1_000;
+    let pending: AbortSignal | undefined;
+    const host = await setup({
+      now: () => now,
+      fetch: async (url, init) => {
+        if (!url.endsWith("/getReceipts")) return expo.fetch(url, init);
+        pending = init.signal;
+        if (!pending) throw new Error("Missing schedule signal");
+        await new Promise<void>((resolve) =>
+          pending?.addEventListener("abort", () => resolve(), { once: true }),
+        );
+        throw new Error("aborted");
+      },
+    });
+    await host.addSubscription();
+    const thread = host.setThread({ status: "error" });
+    await host.harness.behavior.emitThreadEvent("thread.failed", {
+      thread,
+      error: "Provider failed",
+    });
+    await vi.waitFor(async () =>
+      expect(await host.bb.storage.kv.list("expo-receipt:")).toHaveLength(1),
+    );
+    now += EXPO_RECEIPT_DELAY_MS;
+    const check = host.harness.behavior.runSchedule("expo-receipts");
+    await vi.waitFor(() => expect(pending?.aborted).toBe(false));
+    const reloaded = await host.harness.lifecycle.reload(
+      createPushNotificationsPlugin({ fetch: expo.fetch, now: () => now }),
+    );
+    try {
+      expect(pending?.aborted).toBe(true);
+      await check;
+      expect(await reloaded.bb.storage.kv.list("expo-receipt:")).toHaveLength(
+        1,
+      );
+    } finally {
+      await reloaded.harness.lifecycle.dispose();
     }
   });
 

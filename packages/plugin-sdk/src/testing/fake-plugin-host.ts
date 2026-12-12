@@ -50,13 +50,12 @@ import {
   registerSettingDescriptors,
   runPluginStorageMigrations,
   undeclaredIconProblem,
-  validateBackgroundServiceRegistration,
+  createBackgroundRegistrar,
   validatePluginAiServiceDeclaration,
   validatePluginProviderDeclaration,
   validatePluginProviderEnvEntries,
   validateProviderEnvContribution,
   validateRpcValue,
-  validateScheduleRegistration,
   validateSettingsUpdate,
   type NormalizedPluginProviderDeclaration,
 } from "../internal/host-policy.js";
@@ -75,7 +74,6 @@ import type {
   PluginRowPresentation,
   PluginAgentToolResult,
   PluginAgents,
-  PluginBackground,
   PluginCli,
   PluginCliCommandInfo,
   PluginCliContext,
@@ -1022,28 +1020,14 @@ function createFakePluginHostInternal(
   // --- background ---
   const services: FakeServiceRecord[] = [];
   const schedules: FakeScheduleRecord[] = [];
-  const background: PluginBackground = {
-    service(name, service) {
-      assertLive();
-      services.push(
-        validateBackgroundServiceRegistration(name, service, services),
-      );
+  const background = createBackgroundRegistrar(
+    assertLive,
+    services,
+    schedules,
+    (expression) => {
+      CronExpressionParser.parse(expression);
     },
-    schedule(name, cron, fn) {
-      assertLive();
-      schedules.push(
-        validateScheduleRegistration(
-          name,
-          cron,
-          fn,
-          schedules,
-          (expression) => {
-            CronExpressionParser.parse(expression);
-          },
-        ),
-      );
-    },
-  };
+  );
 
   // --- cli ---
   const cliRecord: { registration: FakeCliRecord | null } = {

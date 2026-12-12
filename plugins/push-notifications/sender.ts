@@ -184,6 +184,7 @@ export type PushSenderFetch = (
     headers: Record<string, string>;
     body: string;
     dispatcher: Dispatcher;
+    signal?: AbortSignal;
   },
 ) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
 
@@ -210,7 +211,7 @@ interface PendingExpoReceipt {
 }
 
 export interface PushSender {
-  checkExpoReceipts(): Promise<void>;
+  checkExpoReceipts(signal: AbortSignal): Promise<void>;
   getLastOutcome(): LastSendOutcome;
   onInteractionPending(
     payload: PluginThreadEventPayloads["interaction.pending"],
@@ -957,7 +958,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     return due;
   }
 
-  async function sweepExpoReceipts(): Promise<void> {
+  async function sweepExpoReceipts(signal: AbortSignal): Promise<void> {
     if (!running) return;
     const due = await dueExpoReceipts();
     if (due.length === 0) return;
@@ -966,11 +967,13 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
       await args.getExpoPushUrl(),
     ).toString();
     for (const batch of chunks(due, EXPO_RECEIPT_BATCH_SIZE)) {
+      if (signal.aborted) return;
       const activeDispatcher = running ? dispatcher : null;
       if (activeDispatcher === null) return;
       let responseText: string;
       try {
         const response = await fetchImpl(receiptsUrl, {
+          signal,
           method: "POST",
           headers: {
             accept: "application/json",
@@ -983,6 +986,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
         });
         responseText = await response.text();
       } catch {
+        if (signal.aborted) return;
         warnNetworkFailure(
           `Expo push receipt request failed for ${due.length} tickets`,
         );
@@ -1004,6 +1008,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
         continue;
       }
       for (const pending of batch) {
+        if (signal.aborted) return;
         const receipt = parsed.data.data[pending.ticketId];
         if (receipt === undefined) continue;
         if (receipt.status === "error") {
@@ -1039,8 +1044,8 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
   }
 
   return {
-    checkExpoReceipts() {
-      const check = sweepExpoReceipts();
+    checkExpoReceipts(signal) {
+      const check = sweepExpoReceipts(signal);
       const tracked = check.then(
         () => undefined,
         () => undefined,

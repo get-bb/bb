@@ -22,13 +22,14 @@ const sdk = "@get-bb/plugin-sdk";
 const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
+  const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (next.includes("background")) return "0.6.274";
   if (
     imports.some(({ specifier }) =>
       /\/plugin-sdk\/next\/(app|react)$/.test(specifier),
     )
   )
     return "0.6.273";
-  const next = imports.flatMap((item) => item.nextHelpers ?? []);
   if (!next.length) return null;
   if (
     next.some((name) =>
