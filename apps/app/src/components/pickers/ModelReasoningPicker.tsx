@@ -1154,6 +1154,7 @@ export function ModelReasoningPicker({
         className={cn(
           "flex min-h-0 flex-col p-0",
           MODEL_PICKER_MENU_WIDTH_CLASS_NAME,
+          !isCompactViewport && "model-picker-popover",
           !isCompactViewport && showReasoningSection && "w-80",
           isCompactViewport ? "flex-1 overflow-y-hidden" : "overflow-hidden",
         )}
