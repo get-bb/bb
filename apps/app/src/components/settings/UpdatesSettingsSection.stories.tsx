@@ -89,6 +89,28 @@ const IN_APP_UPDATE: SystemAppUpdateStatus = {
   support: { kind: "supported", mode: "npm" },
 };
 
+const SOURCE_VERSION = {
+  ...NPM_VERSION,
+  currentVersion: "0.48.0",
+  currentCommit: SOURCE_FROM_COMMIT,
+  installKind: "source",
+  latestVersion: null,
+} as const;
+
+const SOURCE_UPDATE: SystemAppUpdateStatus = {
+  ...IN_APP_UPDATE,
+  available: {
+    behindSince: "2026-11-02T12:00:00.000Z",
+    channel: "main",
+    commit: SOURCE_TO_COMMIT,
+    commitCount: 41,
+    subjects: SOURCE_INCOMING_SUBJECTS,
+    version: "0.48.0",
+  },
+  current: { commit: SOURCE_FROM_COMMIT, version: "0.48.0" },
+  support: { kind: "supported", mode: "source" },
+};
+
 const DESKTOP_UPDATE = {
   lastCheckedAt: "2026-07-19T00:00:00.000Z",
   latestVersion: "0.39.0",
@@ -799,26 +821,8 @@ export function RowVariations() {
           <div className="w-full">
             <BbUpdatesCard>
               <BbAppUpdateRows
-                systemVersion={{
-                  ...NPM_VERSION,
-                  currentVersion: "0.48.0",
-                  currentCommit: SOURCE_FROM_COMMIT,
-                  installKind: "source",
-                  latestVersion: null,
-                }}
-                appUpdate={{
-                  ...IN_APP_UPDATE,
-                  available: {
-                    behindSince: "2026-11-02T12:00:00.000Z",
-                    channel: "main",
-                    commit: SOURCE_TO_COMMIT,
-                    commitCount: 41,
-                    subjects: SOURCE_INCOMING_SUBJECTS,
-                    version: "0.48.0",
-                  },
-                  current: { commit: SOURCE_FROM_COMMIT, version: "0.48.0" },
-                  support: { kind: "supported", mode: "source" },
-                }}
+                systemVersion={SOURCE_VERSION}
+                appUpdate={SOURCE_UPDATE}
                 desktopInfo={null}
                 isDesktop={false}
                 onApplyAppUpdate={noop}
@@ -1770,6 +1774,29 @@ export function PhoneServerUpdates() {
             install={{ ...IOS_INSTALL, updateNeeded: true }}
             androidRelease={null}
             checkingAndroidRelease={false}
+          />
+        </BbUpdatesCard>
+      </PhoneVariation>
+      <PhoneVariation label="Source checkout waiting for idle threads">
+        <BbUpdatesCard>
+          <BbAppUpdateRows
+            systemVersion={SOURCE_VERSION}
+            appUpdate={{
+              ...SOURCE_UPDATE,
+              autoUpdate: true,
+              runningThreadCount: 20,
+              scheduled: {
+                requestedAt: "2026-11-02T12:00:00.000Z",
+                requiredIdleMs: 15 * 60_000,
+              },
+            }}
+            desktopInfo={null}
+            isDesktop={false}
+            onApplyAppUpdate={noop}
+            onCancelScheduledAppUpdate={noop}
+            onRelaunchDesktop={null}
+            onRetryDesktop={null}
+            releaseNotes={storyReleaseNotes("0.48.0")}
           />
         </BbUpdatesCard>
       </PhoneVariation>
