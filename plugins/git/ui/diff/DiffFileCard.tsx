@@ -349,7 +349,8 @@ export const DiffFileCard = memo(function DiffFileCard({
               showStuckHeaderEdge: false,
             }),
             "-mt-px border-t border-border",
-            isViewed && "bg-muted/50",
+            isViewed &&
+              "bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))]",
           )}
         >
           <GitDiffCardHeader
