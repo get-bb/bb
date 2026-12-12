@@ -33,7 +33,7 @@ export {
   splitRawThreadIdsInText,
 } from "./mentions.js";
 export type { RawThreadIdTextSegment } from "./mentions.js";
-export { findReferences, parseMarkdown } from "./parse.js";
+export { findReferences, markdownParagraphs } from "./parse.js";
 export type { MarkdownParseOptions } from "./parse.js";
 export { prepareMarkdown } from "./prepare.js";
 export type { PrepareMarkdownOptions, PreparedMarkdown } from "./prepare.js";
@@ -58,7 +58,6 @@ export {
   referenceForInlineCode,
   referenceForLink,
   referencesInText,
-  remarkReferences,
 } from "./references.js";
 export type {
   MarkdownReference,
@@ -67,6 +66,11 @@ export type {
   RemarkReferencesOptions,
 } from "./references.js";
 export { markdownRemarkPlugins } from "./remark-plugins.js";
+export {
+  parseMarkdown,
+  referenceLabelsInTree,
+  remarkReferences,
+} from "./remark-references.js";
 export type { MarkdownRemarkPluginOptions } from "./remark-plugins.js";
 export type { OffsetBias, SourceOffsetMap } from "./source-offsets.js";
 export { remarkThreadMentions } from "./thread-mentions.js";

@@ -2890,6 +2890,27 @@ importers:
       cross-spawn:
         specifier: ^7.1.2
         version: 7.1.2
+      remark-breaks:
+        specifier: ^4.0.0
+        version: 4.0.0
+      remark-directive:
+        specifier: ^4.0.0
+        version: 4.0.0(supports-color@10.2.2)
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1(supports-color@10.2.2)
+      remark-math:
+        specifier: ^6.0.0
+        version: 6.0.0(supports-color@10.2.2)
+      remark-parse:
+        specifier: ^11.0.0
+        version: 11.0.0(supports-color@10.2.2)
+      unified:
+        specifier: ^11.0.5
+        version: 11.0.5
+      unist-util-visit:
+        specifier: ^5.2.0
+        version: 5.2.0
       valibot:
         specifier: ^1.6.0
         version: 1.6.0(@typescript/typescript6@6.0.2)
@@ -2900,6 +2921,9 @@ importers:
       '@bb/domain':
         specifier: workspace:*
         version: link:../domain
+      '@bb/markdown':
+        specifier: workspace:*
+        version: link:../markdown
       '@bb/process-utils':
         specifier: workspace:*
         version: link:../process-utils

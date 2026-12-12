@@ -31,7 +31,12 @@ export type MarkdownReference =
   | { kind: "thread"; threadId: string; messageSeq: number | null }
   | { kind: "project"; projectId: string };
 
-export type MarkdownReferenceSyntax = "code" | "image" | "link" | "text" | "url";
+export type MarkdownReferenceSyntax =
+  | "code"
+  | "image"
+  | "link"
+  | "text"
+  | "url";
 
 export interface MarkdownReferenceLabel {
   end: number;
@@ -40,12 +45,6 @@ export interface MarkdownReferenceLabel {
   reference: MarkdownReference;
   start: number;
   syntax: MarkdownReferenceSyntax;
-}
-
-declare module "mdast" {
-  interface Data {
-    bbReference?: MarkdownReferenceLabel | undefined;
-  }
 }
 
 const SAFE_URL_PROTOCOL_PATTERN = /^(?:https?|ircs?|mailto|xmpp):/iu;
@@ -84,9 +83,7 @@ export function referencesInText(text: string): MarkdownReferenceLabel[] {
   return labels;
 }
 
-export function referenceForInlineCode(
-  code: string,
-): MarkdownReference | null {
+export function referenceForInlineCode(code: string): MarkdownReference | null {
   const mentionMatch = INLINE_MENTION_PATTERN.exec(code);
   const mention =
     mentionMatch === null
@@ -144,8 +141,14 @@ export interface RemarkReferencesOptions {
   toSourceOffset: SourceOffsetMap;
 }
 
+export type ReferenceLabelHandler = (
+  node: Nodes,
+  label: MarkdownReferenceLabel,
+) => void;
+
 interface LabelContext {
   definitions: ReadonlyMap<string, string>;
+  onLabel: ReferenceLabelHandler;
   options: RemarkReferencesOptions;
   source: string;
 }
@@ -202,17 +205,14 @@ function label(
   if (args.reference === null || range === null) {
     return;
   }
-  node.data = {
-    ...node.data,
-    bbReference: {
-      reference: args.reference,
-      syntax: args.syntax,
-      label: args.label,
-      start: range.start,
-      end: range.end,
-      inQuote: args.inQuote,
-    },
-  };
+  context.onLabel(node, {
+    reference: args.reference,
+    syntax: args.syntax,
+    label: args.label,
+    start: range.start,
+    end: range.end,
+    inQuote: args.inQuote,
+  });
 }
 
 function mentionReference(node: Text): MarkdownReference | null {
@@ -224,7 +224,8 @@ function mentionReference(node: Text): MarkdownReference | null {
       ? {
           kind: "thread",
           threadId,
-          messageSeq: typeof messageSeq === "string" ? Number(messageSeq) : null,
+          messageSeq:
+            typeof messageSeq === "string" ? Number(messageSeq) : null,
         }
       : null;
   }
@@ -240,7 +241,9 @@ function mentionReference(node: Text): MarkdownReference | null {
 function labelText(node: Text, context: LabelContext, inQuote: boolean): void {
   const hName = node.data?.hName;
   if (hName === PROMPT_MENTION_HAST_NAME) {
-    const index = Number(node.data?.hProperties?.[PROMPT_MENTION_INDEX_PROPERTY]);
+    const index = Number(
+      node.data?.hProperties?.[PROMPT_MENTION_INDEX_PROPERTY],
+    );
     const mention = context.options.promptMentions?.[index];
     if (mention !== undefined) {
       label(node, context, {
@@ -310,11 +313,7 @@ function splitLinkLabelLeaf(
   const { node } = leaf;
   const resolveOffset = valueOffsetResolver(node, context.source);
   const pieces: PhrasingContent[] = [];
-  const piece = (
-    start: number,
-    end: number,
-    threadId: string | null,
-  ): void => {
+  const piece = (start: number, end: number, threadId: string | null): void => {
     const created: Text = { type: "text", value: node.value.slice(start, end) };
     if (resolveOffset !== null && node.position) {
       created.position = positionBetween(
@@ -375,7 +374,12 @@ function liftLinkLabelThreadIds(
       (candidate) => candidate.start >= leaf.offset && candidate.end <= leafEnd,
     );
     if (contained.length > 0) {
-      splitLinkLabelLeaf({ ...leaf, node: leaf.node }, contained, context, inQuote);
+      splitLinkLabelLeaf(
+        { ...leaf, node: leaf.node },
+        contained,
+        context,
+        inQuote,
+      );
     }
   }
 }
@@ -392,12 +396,21 @@ function fillMissingPositions(parent: Parent, source: string): void {
       continue;
     }
     const text =
-      child.type === "text" ? child.value : child.type === "link" ? plainText(child) : "";
+      child.type === "text"
+        ? child.value
+        : child.type === "link"
+          ? plainText(child)
+          : "";
     const start = text.length === 0 ? -1 : source.indexOf(text, cursor);
     if (start === -1 || start + text.length > anchor.end.offset) {
       continue;
     }
-    child.position = positionBetween(source, anchor, start, start + text.length);
+    child.position = positionBetween(
+      source,
+      anchor,
+      start,
+      start + text.length,
+    );
     cursor = start + text.length;
   }
 }
@@ -477,34 +490,11 @@ export function labelReferences(
   tree: Root,
   source: string,
   options: RemarkReferencesOptions,
+  onLabel: ReferenceLabelHandler,
 ): void {
   labelNode(
     tree,
-    { definitions: collectDefinitions(tree), options, source },
+    { definitions: collectDefinitions(tree), onLabel, options, source },
     false,
   );
-}
-
-export function remarkReferences(options: RemarkReferencesOptions) {
-  return (tree: Root, file: { value: unknown }): void => {
-    labelReferences(
-      tree,
-      typeof file.value === "string" ? file.value : "",
-      options,
-    );
-  };
-}
-
-export function collectReferenceLabels(tree: Root): MarkdownReferenceLabel[] {
-  const labels: MarkdownReferenceLabel[] = [];
-  const visit = (node: Nodes): void => {
-    if (node.data?.bbReference !== undefined) {
-      labels.push(node.data.bbReference);
-    }
-    if ("children" in node) {
-      for (const child of node.children) visit(child);
-    }
-  };
-  visit(tree);
-  return labels;
 }

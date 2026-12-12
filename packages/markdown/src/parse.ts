@@ -1,32 +1,57 @@
 import type { PromptTextMention } from "@bb/domain";
-import type { Root } from "mdast";
+import type { Nodes, Root } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { prepareMarkdown } from "./prepare.js";
+import { prepareMarkdown, type PreparedMarkdown } from "./prepare.js";
 import {
-  collectReferenceLabels,
-  remarkReferences,
+  PROMPT_MENTION_HAST_NAME,
+  PROMPT_MENTION_INDEX_PROPERTY,
+} from "./prompt-mentions.js";
+import {
+  labelReferences,
   type MarkdownReferenceLabel,
+  type RemarkReferencesOptions,
 } from "./references.js";
 import { markdownRemarkPlugins } from "./remark-plugins.js";
 
 export interface MarkdownParseOptions {
-  breaks: boolean;
-  directives: boolean;
-  headingIds: boolean;
-  localFileLinks: boolean;
-  promptMentions: readonly PromptTextMention[] | null;
-  threadMentions: boolean;
+  breaks?: boolean;
+  directives?: boolean;
+  headingIds?: boolean;
+  localFileLinks?: boolean;
+  promptMentions?: readonly PromptTextMention[] | null;
+  threadMentions?: boolean;
 }
 
-export function parseMarkdown(
-  text: string,
+export type ResolvedMarkdownParseOptions = Required<MarkdownParseOptions>;
+
+export function resolveMarkdownParseOptions(
   options: MarkdownParseOptions,
-): Root {
-  const prepared = prepareMarkdown(text, {
+): ResolvedMarkdownParseOptions {
+  return {
+    breaks: options.breaks ?? false,
+    directives: options.directives ?? true,
+    headingIds: options.headingIds ?? false,
+    localFileLinks: options.localFileLinks ?? true,
+    promptMentions: options.promptMentions ?? null,
+    threadMentions: options.threadMentions ?? true,
+  };
+}
+
+export function prepareMarkdownForParse(
+  text: string,
+  options: ResolvedMarkdownParseOptions,
+): PreparedMarkdown {
+  return prepareMarkdown(text, {
     localFileLinks: options.localFileLinks,
     promptMentions: options.promptMentions,
   });
+}
+
+export function parsePreparedMarkdown(
+  prepared: PreparedMarkdown,
+  options: ResolvedMarkdownParseOptions,
+): Root {
   const processor = unified()
     .use(remarkParse)
     .use(
@@ -37,21 +62,89 @@ export function parseMarkdown(
         promptMentions: options.promptMentions !== null,
         threadMentions: options.threadMentions,
       }),
-    )
-    .use(remarkReferences, {
-      localFileLinks: options.localFileLinks,
-      promptMentions: prepared.promptMentions,
-      threadMentions: options.threadMentions,
-      toSourceOffset: prepared.toSourceOffset,
-    });
+    );
   const tree = processor.parse(prepared.body);
   processor.runSync(tree, prepared.body);
   return tree;
 }
 
+function paragraphText(node: Nodes, prepared: PreparedMarkdown): string {
+  switch (node.type) {
+    case "text":
+      return node.data?.hName === PROMPT_MENTION_HAST_NAME
+        ? (prepared.promptMentions?.[
+            Number(node.data.hProperties?.[PROMPT_MENTION_INDEX_PROPERTY])
+          ]?.serializedText ?? "")
+        : node.value;
+    case "inlineCode":
+    case "inlineMath":
+      return node.value;
+    case "break":
+      return "\n";
+    case "textDirective":
+      return node.position?.start.offset === undefined ||
+        node.position.end.offset === undefined
+        ? ""
+        : prepared.body.slice(
+            node.position.start.offset,
+            node.position.end.offset,
+          );
+    case "image":
+    case "imageReference":
+      return node.alt ?? "";
+    default:
+      return "children" in node
+        ? node.children.map((child) => paragraphText(child, prepared)).join("")
+        : "";
+  }
+}
+
+export function markdownParagraphs(
+  text: string,
+  parseOptions: MarkdownParseOptions = {},
+): string[] {
+  const options = resolveMarkdownParseOptions(parseOptions);
+  const prepared = prepareMarkdownForParse(text, options);
+  const paragraphs: string[] = [];
+  const visit = (node: Nodes): void => {
+    if (node.type === "paragraph") {
+      paragraphs.push(paragraphText(node, prepared));
+      return;
+    }
+    if ("children" in node) {
+      for (const child of node.children) visit(child);
+    }
+  };
+  visit(parsePreparedMarkdown(prepared, options));
+  return paragraphs;
+}
+
+export function referenceLabelOptions(
+  prepared: PreparedMarkdown,
+  options: ResolvedMarkdownParseOptions,
+): RemarkReferencesOptions {
+  return {
+    localFileLinks: options.localFileLinks,
+    promptMentions: prepared.promptMentions,
+    threadMentions: options.threadMentions,
+    toSourceOffset: prepared.toSourceOffset,
+  };
+}
+
 export function findReferences(
   text: string,
-  options: MarkdownParseOptions,
+  parseOptions: MarkdownParseOptions = {},
 ): MarkdownReferenceLabel[] {
-  return collectReferenceLabels(parseMarkdown(text, options));
+  const options = resolveMarkdownParseOptions(parseOptions);
+  const prepared = prepareMarkdownForParse(text, options);
+  const labels: MarkdownReferenceLabel[] = [];
+  labelReferences(
+    parsePreparedMarkdown(prepared, options),
+    prepared.body,
+    referenceLabelOptions(prepared, options),
+    (_node, label) => {
+      labels.push(label);
+    },
+  );
+  return labels;
 }

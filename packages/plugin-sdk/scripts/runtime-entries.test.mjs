@@ -68,7 +68,48 @@ describe("published runtime entries", () => {
     ).toEqual([]);
   });
 
-  it.each(["./host", "./provider-bridge"])(
+  async function bundleRootForBrowser(contents) {
+    return build({
+      bundle: true,
+      external: ["zod", "zod/*", "cross-spawn"],
+      format: "esm",
+      logLevel: "silent",
+      metafile: true,
+      platform: "browser",
+      stdin: { contents, resolveDir: packageRoot },
+      write: false,
+    });
+  }
+
+  it("bundle the root entry into a browser build, as plugin app bundles do", async () => {
+    const result = await bundleRootForBrowser(
+      `export * from ${JSON.stringify(outputs.get("."))};`,
+    );
+
+    expect(result.errors).toEqual([]);
+  });
+
+  it("leave the Markdown parser out of bundles that do not import it", async () => {
+    const result = await bundleRootForBrowser(
+      `export { defineRpcContract, experimental_sliceUtf16Head } from ${JSON.stringify(outputs.get("."))};`,
+    );
+
+    const bundled = Object.values(result.metafile.outputs).flatMap((output) =>
+      Object.entries(output.inputs)
+        .filter(([, input]) => input.bytesInOutput > 0)
+        .map(([path]) => path),
+    );
+
+    expect(
+      bundled.filter((input) =>
+        /node_modules\/\.pnpm\/(?:micromark|mdast|remark|unified|vfile)/u.test(
+          input,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([".", "./host", "./provider-bridge"])(
     "%s imports under plain Node, as a plugin's own tests load it",
     async (subpath) => {
       const { stdout } = await run(process.execPath, [

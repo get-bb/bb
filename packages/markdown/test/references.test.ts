@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { PromptTextMention } from "@bb/domain";
 import {
   findReferences,
+  markdownParagraphs,
+  parseMarkdown,
+  referenceLabelsInTree,
   referenceForInlineCode,
   referenceForLink,
   referencesInText,
@@ -27,6 +30,35 @@ function sourcesOf(text: string, labels: readonly MarkdownReferenceLabel[]) {
 }
 
 describe("findReferences", () => {
+  it("reads like an agent reply in chat when options are omitted", () => {
+    const text = [
+      "---",
+      "title: x",
+      "---",
+      `See [the file](/a b/c.ts), \`src/a.ts:3\` and :thr[x] @thread:${THREAD_ID}#msg=1.`,
+      "",
+      "::page{id=1}",
+      "",
+      "# Heading",
+    ].join("\n");
+
+    expect(findReferences(text)).toEqual(findReferences(text, AGENT_OPTIONS));
+    expect(findReferences(text, {})).toEqual(
+      findReferences(text, AGENT_OPTIONS),
+    );
+    expect(markdownParagraphs(text)).toEqual(
+      markdownParagraphs(text, AGENT_OPTIONS),
+    );
+    expect(sourcesOf(text, findReferences(text))).toEqual([
+      "[the file](/a b/c.ts)",
+      "`src/a.ts:3`",
+      `@thread:${THREAD_ID}#msg=1`,
+    ]);
+    expect(
+      findReferences(text, { localFileLinks: false, threadMentions: false }),
+    ).toHaveLength(0);
+  });
+
   it("labels links, autolinks, images, code files and mentions with source offsets", () => {
     const text = [
       `See [the docs](https://example.com/docs) and https://bb.test/x.`,
@@ -161,7 +193,11 @@ describe("findReferences", () => {
 
     expect(labels).toEqual([
       {
-        reference: { kind: "thread", threadId: OTHER_THREAD_ID, messageSeq: null },
+        reference: {
+          kind: "thread",
+          threadId: OTHER_THREAD_ID,
+          messageSeq: null,
+        },
         syntax: "text",
         label: `@thread:${OTHER_THREAD_ID}`,
         start: threadStart,
@@ -180,7 +216,8 @@ describe("findReferences", () => {
   });
 
   it("marks references inside quotes, including lazy continuation lines", () => {
-    const text = "> quoted https://a.test\nlazy https://b.test\n\nfree https://c.test";
+    const text =
+      "> quoted https://a.test\nlazy https://b.test\n\nfree https://c.test";
 
     expect(
       findReferences(text, AGENT_OPTIONS).map(({ label, inQuote }) => ({
@@ -224,7 +261,8 @@ describe("findReferences", () => {
   });
 
   it("resolves reference-style links through their definitions", () => {
-    const text = "Read [the guide][guide].\n\n[guide]: https://example.com/guide";
+    const text =
+      "Read [the guide][guide].\n\n[guide]: https://example.com/guide";
 
     expect(findReferences(text, AGENT_OPTIONS)).toEqual([
       {
@@ -290,7 +328,11 @@ describe("referencesInText", () => {
       },
       {
         label: OTHER_THREAD_ID,
-        reference: { kind: "thread", threadId: OTHER_THREAD_ID, messageSeq: null },
+        reference: {
+          kind: "thread",
+          threadId: OTHER_THREAD_ID,
+          messageSeq: null,
+        },
       },
       {
         label: `@project:${PROJECT_ID}`,
@@ -319,19 +361,25 @@ describe("referenceForInlineCode", () => {
         lineRange: { startLineNumber: 171, endLineNumber: 171 },
       },
     ],
-    ["C:\\repo\\a.ts", { kind: "file", path: "C:\\repo\\a.ts", lineRange: null }],
+    [
+      "C:\\repo\\a.ts",
+      { kind: "file", path: "C:\\repo\\a.ts", lineRange: null },
+    ],
     [THREAD_ID, { kind: "thread", threadId: THREAD_ID, messageSeq: null }],
     [`@${PROJECT_ID}`, { kind: "project", projectId: PROJECT_ID }],
   ])("recognizes %s", (code, reference) => {
     expect(referenceForInlineCode(code)).toEqual(reference);
   });
 
-  it.each(["npm test", "README", "@thread:custom-id", "https://example.com", ""])(
-    "ignores %s",
-    (code) => {
-      expect(referenceForInlineCode(code)).toBeNull();
-    },
-  );
+  it.each([
+    "npm test",
+    "README",
+    "@thread:custom-id",
+    "https://example.com",
+    "",
+  ])("ignores %s", (code) => {
+    expect(referenceForInlineCode(code)).toBeNull();
+  });
 });
 
 describe("referenceForLink", () => {
@@ -363,4 +411,67 @@ describe("referenceForLink", () => {
       expect(referenceForLink(href)).toBeNull();
     },
   );
+});
+
+describe("markdownParagraphs", () => {
+  it("returns each paragraph's plain text in document order", () => {
+    const text = [
+      "# Heading",
+      "",
+      "First **bold** [link](https://x.test) `code`\\_ ![alt](a.png)",
+      "next line",
+      "",
+      "- item one",
+      "- item two",
+      "",
+      "> quoted",
+      "",
+      "```",
+      "not a paragraph",
+      "```",
+      "",
+      "| a | b |",
+      "|---|---|",
+      "| c | d |",
+      "glued to the table",
+      "",
+      '::page{id="x"}',
+      "",
+      "Header",
+      "===",
+    ].join("\n");
+
+    expect(markdownParagraphs(text, AGENT_OPTIONS)).toEqual([
+      "First bold link code_ alt\nnext line",
+      "item one",
+      "item two",
+      "quoted",
+    ]);
+  });
+
+  it("keeps text directives as their source, as chat shows unclaimed ones", () => {
+    expect(
+      markdownParagraphs(
+        "Up on :23048 since 11:21:49, see :badge[new]{tone=x}",
+        AGENT_OPTIONS,
+      ),
+    ).toEqual(["Up on :23048 since 11:21:49, see :badge[new]{tone=x}"]);
+  });
+
+  it("reads local file links with spaces as links, like chat", () => {
+    expect(
+      markdownParagraphs("See [the file](/a b/c.ts) now", AGENT_OPTIONS),
+    ).toEqual(["See the file now"]);
+  });
+});
+
+describe("parseMarkdown", () => {
+  it("attaches the same labels findReferences returns to the tree's nodes", () => {
+    const text = `See [docs](https://x.test), \`src/a.ts\` and @thread:${THREAD_ID}.`;
+
+    expect(referenceLabelsInTree(parseMarkdown(text, AGENT_OPTIONS))).toEqual(
+      findReferences(text, AGENT_OPTIONS),
+    );
+    expect(findReferences(text, AGENT_OPTIONS)).toHaveLength(3);
+  });
 });
