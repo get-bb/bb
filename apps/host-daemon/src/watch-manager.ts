@@ -42,11 +42,6 @@ interface WorkspaceWatchState {
   processing: Promise<void> | null;
 }
 
-/**
- * One watched folder of an environment: its main folder, or one of the extra
- * folders the project or the environment adds. Each folder may be its own Git
- * repository, so each keeps its own workspace and change fingerprints.
- */
 interface FolderWatch {
   main: boolean;
   path: string;
@@ -56,7 +51,6 @@ interface FolderWatch {
 }
 
 interface WorkspaceWatchEntry {
-  /** The main folder first, then the extra folders that could be watched. */
   folders: FolderWatch[];
   target: HostDaemonWatchSetWorkspaceTarget;
 }
@@ -461,8 +455,6 @@ export class WatchManager {
     const { watchState } = folder;
     const pendingKinds = Array.from(watchState.pendingKinds);
     watchState.pendingKinds.clear();
-    // The merge base belongs to the main folder; extra folders compare their
-    // refs without one.
     const mergeBaseBranch = () =>
       folder.main ? entry.target.mergeBaseBranch : null;
 
@@ -588,7 +580,6 @@ export class WatchManager {
       return;
     watchState.lastBranchName = branchName;
     watchState.lastDefaultBranch = defaultBranch;
-    // The environment's branch is its main folder's branch.
     if (!folder.main) return;
     this.options.onWorkspaceMetadataChanged?.({
       environmentId: entry.target.environmentId,
