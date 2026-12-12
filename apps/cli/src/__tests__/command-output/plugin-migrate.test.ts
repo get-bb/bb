@@ -377,7 +377,7 @@ describe("Next packaging", () => {
     ).rejects.toThrow("process.exit:1");
     expect(
       JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
-    ).toMatchObject({ minimumNextSdk: "0.6.268" });
+    ).toMatchObject({ minimumNextSdk: "0.6.269" });
   });
   it("checks the installed version behind local links and diagnoses missing entry files", async () => {
     await writeManifest({

@@ -26,7 +26,7 @@ legacy or a Context host entry. The worker still receives a v1 artifact.
 From SDK 0.6.266, `defineAppPlugin` adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
-From SDK 0.6.268, share one `defineService("owner:name", ...)` declaration
+From SDK 0.6.269, share one `defineService("owner:name", ...)` declaration
 between entries. A provider calls `ctx.provide(service, implementation)`;
 use `inject: { service }` for required local access or `remotes: { service }`
 for `ctx.remote.service` on a server or app. Only methods marked `remote`

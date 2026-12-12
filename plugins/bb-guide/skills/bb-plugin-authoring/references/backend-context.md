@@ -81,7 +81,7 @@ one entry, not the runtime dependency graph.
 
 ### Declared services and remote namespaces
 
-SDK 0.6.268 adds a shared declaration for a local service and the subset
+SDK 0.6.269 adds a shared declaration for a local service and the subset
 of methods callable over RPC. No decorators or code generation are required.
 Keep this file safe to import from any runtime: no server entry or Node code.
 

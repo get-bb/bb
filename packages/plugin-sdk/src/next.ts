@@ -219,7 +219,7 @@ export function definePlugin<
           if (typeof key === "string") return binding.provide(key, methods);
           if (!binding.publish)
             throw new Error(
-              "Declared services require bb Plugin SDK 0.6.268 or newer",
+              "Declared services require bb Plugin SDK 0.6.269 or newer",
             );
           const { methods: local, publication } = projectService(key, methods);
           binding.publish(key.key, local, publication);

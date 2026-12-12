@@ -183,7 +183,7 @@ export function mountServices<R extends Namespaces>(
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
     if (!transport)
-      throw new Error("Remote services require bb Plugin SDK 0.6.268 or newer");
+      throw new Error("Remote services require bb Plugin SDK 0.6.269 or newer");
     if (
       !alias.trim() ||
       alias in Object.prototype ||

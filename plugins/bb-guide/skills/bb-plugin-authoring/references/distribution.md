@@ -21,7 +21,7 @@
    `engines.bbPluginSdk` floor to the detected minimum, never lowers it.
    The baseline is 0.6.263, `defineRemote` needs 0.6.264,
    `defineHostPlugin` 0.6.265, `defineAppPlugin` 0.6.266 and declared
-   services (`defineService`, `local`, `remote`, `remotes`) 0.6.268. This is a
+   services (`defineService`, `local`, `remote`, `remotes`) 0.6.269. This is a
    lower bound. Review namespace imports, path aliases, computed imports,
    indirect calls and unscanned dependencies yourself. For example,
    `ctx.remote.host` requires 0.6.265 even without a host entry.
