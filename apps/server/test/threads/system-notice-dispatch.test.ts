@@ -333,7 +333,7 @@ describe("notice durability", () => {
       const before = turnRequests(harness, parent.id).length;
 
       await queueChildThreadNeedsAttentionNotificationBestEffort(harness.deps, {
-        blockerSummary: null,
+        blockerNotice: { blockerSummary: "Blocked on a user question." },
         childThread: child,
         parentThreadId: parent.id,
       });

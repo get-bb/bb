@@ -67,6 +67,7 @@ const DETAIL_FACET: Record<DetailFacetKey, true> = {
   canSpawnChild: true,
   failedTurn: true,
   queuedMessageCount: true,
+  experimental_pendingInteraction: true,
   workEnvironmentIds: true,
 };
 const THREAD_KEYS = new Set(Object.keys(threadWithRuntimeSchema.shape));

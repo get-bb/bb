@@ -171,14 +171,14 @@ describe("bb harness's system prompt", () => {
 
   it("is short", () => {
     expect(systemPromptFor("direct").length).toBeLessThan(2_500);
-    expect(systemPromptFor("code-only").length).toBeLessThan(8_300);
-    expect(systemPromptFor("both").length).toBeLessThan(8_300);
+    expect(systemPromptFor("code-only").length).toBeLessThan(8_420);
+    expect(systemPromptFor("both").length).toBeLessThan(8_420);
     expect(systemPromptFor("direct", { webSearch: true }).length).toBeLessThan(
       2_722,
     );
     for (const mode of ["code-only", "both"] as const) {
       expect(systemPromptFor(mode, { webSearch: true }).length).toBeLessThan(
-        8_522,
+        8_642,
       );
     }
   });

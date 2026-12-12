@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   deleteThread,
@@ -460,10 +461,14 @@ describe("internal interactive request lifecycle", () => {
 
       const response = await registerInteractiveRequest({ body, harness });
       expect(response.status).toBe(200);
-      await expect(readJson(response)).resolves.toMatchObject({
-        outcome: "created",
-        status: "pending",
-      });
+      const registered = z
+        .object({
+          interactionId: z.string(),
+          outcome: z.literal("created"),
+          status: z.literal("pending"),
+        })
+        .parse(await readJson(response));
+      const interactionId = registered.interactionId;
 
       const parentTurnCommand = await waitForQueuedCommand(
         harness,
@@ -482,10 +487,14 @@ describe("internal interactive request lifecycle", () => {
         "systemMessageChildThreadNeedsAttention",
         {
           blockerSummary: [
-            "Blocked on command approval:",
+            `Blocked on a command approval (interaction ${interactionId}):`,
             "Command: git push",
             "Cwd: /tmp/project",
           ].join("\n"),
+          approveCommand: `bb thread interactions approve ${interactionId} ${childThread.id}`,
+          denyCommand: `bb thread interactions deny ${interactionId} ${childThread.id}`,
+          approveSdkCall: `threads.interactions.resolve({ threadId: "${childThread.id}", interactionId: "${interactionId}", resolution: {"decision":"allow_once","grantedPermissions":null} })`,
+          denySdkCall: `threads.interactions.resolve({ threadId: "${childThread.id}", interactionId: "${interactionId}", resolution: {"decision":"deny"} })`,
           threadMention,
         },
       );

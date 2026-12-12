@@ -144,7 +144,7 @@ The whole shape of its arguments.
   sendAt?: number;
   senderThreadId?: string;
   serviceTier?: string;
-  sessionOptions?: { [key: string]: unknown };
+  sessionOptions?: { [key: string]: string | boolean };
   sourceSeqEnd?: number;
   sourceThreadId?: string;
   startedOnBehalfOf?: {
@@ -225,7 +225,7 @@ The whole shape of its arguments.
   sendAt?: number;
   senderThreadId?: string;
   serviceTier?: string;
-  sessionOptions?: { [key: string]: unknown };
+  sessionOptions?: { [key: string]: string | boolean };
   sourceSeqEnd?: number;
   sourceThreadId?: string;
   startedOnBehalfOf?: {

@@ -180,6 +180,30 @@ describe("bb thread show command output", () => {
     );
   });
 
+  it("bb thread show names the pending interaction a thread waits on and how to answer it", async () => {
+    const thread = fixtures.makeThreadResponse({
+      id: "thread-question",
+      projectId: "proj-1",
+      providerId: "claude-code",
+      status: "active",
+      experimental_pendingInteraction: { id: "pint_q", kind: "user_question" },
+    });
+    stubServerApi({
+      "v1.threads.:id.$get": async () => thread,
+      "v1.threads.:id.head-state.$get": fixtures.makeEmptyHeadStateGetMock(),
+      "v1.threads.:id.default-execution-options.$get":
+        fixtures.makeDefaultExecutionOptionsGetMock(),
+    });
+
+    await runCommand(["thread", "show", "thread-question"], register);
+
+    const lines = collectLogLines(vi.mocked(console.log));
+    expect(lines).toContain("  Waiting on: user question pint_q");
+    expect(lines).toContain(
+      "    Read it with `bb thread interactions show pint_q thread-question`, then answer it with `bb thread interactions answer pint_q thread-question --choice <questionId>=<option value>` (or `--text <questionId>=<text>`), or ask the user.",
+    );
+  });
+
   it("bb thread show --self resolves from BB_THREAD_ID", async () => {
     vi.stubEnv("BB_THREAD_ID", "thread-show-self");
     const thread = fixtures.makeThreadResponse({

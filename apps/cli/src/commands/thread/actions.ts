@@ -43,6 +43,10 @@ import {
   type PromptAttachmentOptions,
 } from "./helpers.js";
 import { SEND_AT_HELP, parseSendAt } from "./send-time.js";
+import {
+  describePendingInteraction,
+  describePendingInteractionAnswer,
+} from "./pending-interaction-hint.js";
 
 interface ThreadUpdateCommandOptions {
   self?: boolean;
@@ -776,6 +780,14 @@ function describeThreadTellOutcome(
   response: PostThreadMessageResult,
 ): string {
   if (response.delivery === "queued") {
+    const blockedBy = response.experimental_blockedBy ?? null;
+    if (blockedBy !== null) {
+      return [
+        `Thread ${threadId} message queued: its turn is paused on ${describePendingInteraction(blockedBy)}.`,
+        "The message does not answer it; bb delivers the message as a new turn only after it is answered.",
+        describePendingInteractionAnswer(threadId, blockedBy),
+      ].join("\n");
+    }
     return `Thread ${threadId} message queued (${describeQueueWait(response.queuedMessage)}); it dispatches when that clears`;
   }
   if (response.mode === "steer") return `Thread ${threadId} steered`;

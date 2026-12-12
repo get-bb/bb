@@ -138,6 +138,7 @@ export function makeThreadResponse(
     canSpawnChild: true,
     failedTurn: null,
     queuedMessageCount: 0,
+    experimental_pendingInteraction: null,
     workEnvironmentIds: [],
     ...overrides,
   };

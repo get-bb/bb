@@ -1,5 +1,7 @@
 # threads.interactions.resolve
 
+Answers a user question or decides an approval. A thread paused on one cannot take a message until it is answered. Answer a question with `{ kind: "user_answer", answers: { [questionId]: { selected: [optionValue], freeText?: string } } }`: `selected` takes option values, not labels, and may be empty when `freeText` answers. Decide an approval with `{ decision: "deny" }` or `{ decision: "allow_once" | "allow_for_session", grantedPermissions }`.
+
 The whole shape of its arguments.
 
 `args`:
@@ -32,7 +34,10 @@ The whole shape of its arguments.
   } | {
     decision: "deny";
   } | {
-    answers: { [key: string]: unknown };
+    answers: { [key: string]: {
+      freeText?: string;
+      selected: string[];
+    } };
     kind: "user_answer";
   } | {
     description?: {
@@ -81,7 +86,10 @@ The whole shape of its arguments.
   } | {
     decision: "deny";
   } | {
-    answers: { [key: string]: unknown };
+    answers: { [key: string]: {
+      freeText?: string;
+      selected: string[];
+    } };
     kind: "user_answer";
   } | {
     description?: {

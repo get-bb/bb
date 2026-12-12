@@ -44,6 +44,10 @@ import {
   printEnvironmentInfo,
 } from "../environment-helpers.js";
 import { fetchThreadPendingTodos, printPendingTodos } from "./pending-todos.js";
+import {
+  describePendingInteraction,
+  describePendingInteractionAnswer,
+} from "./pending-interaction-hint.js";
 
 interface ThreadShowCommandOptions {
   self?: boolean;
@@ -681,6 +685,15 @@ function printThreadStatus(
   );
   if (thread.failedTurn !== null) {
     console.log(`  ${describeFailedTurn(thread.id, thread.failedTurn)}`);
+  }
+  const pendingInteraction = thread.experimental_pendingInteraction ?? null;
+  if (pendingInteraction !== null) {
+    console.log(
+      `  Waiting on: ${describePendingInteraction(pendingInteraction)}`,
+    );
+    console.log(
+      `    ${describePendingInteractionAnswer(thread.id, pendingInteraction)}`,
+    );
   }
   if (thread.title) {
     console.log(`  Title: ${thread.title}`);

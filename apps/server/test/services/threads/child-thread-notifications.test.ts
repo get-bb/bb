@@ -416,7 +416,7 @@ describe("child thread notifications", () => {
 
   it("builds mention ranges for needs-attention thread references", () => {
     const input = buildChildThreadNeedsAttentionInput({
-      blockerSummary: null,
+      blockerNotice: { blockerSummary: "Blocked on a user question." },
       childThread: testThread({
         id: "thr_child",
         title: "Backend cleanup",
@@ -442,30 +442,6 @@ describe("child thread notifications", () => {
         },
       },
     ]);
-    expect(textInput.text).toContain(
-      "Review the blocker. If you can resolve it from existing context, reply to the thread with guidance.",
-    );
-  });
-
-  it("renders needs-attention blocker summaries when provided", () => {
-    const input = buildChildThreadNeedsAttentionInput({
-      blockerSummary: ["Blocked on command approval:", "git push"].join("\n"),
-      childThread: testThread({
-        id: "thr_child",
-        title: "Backend cleanup",
-      }),
-    });
-
-    const [textInput] = input;
-    if (!textInput || textInput.type !== "text") {
-      throw new Error("Expected one text input");
-    }
-
-    expect(textInput.text).toContain(
-      ["Blocked on command approval:", "git push"].join("\n"),
-    );
-    expect(textInput.text).not.toContain(
-      "It is blocked on a pending interaction.",
-    );
+    expect(textInput.text).toContain("Blocked on a user question.");
   });
 });

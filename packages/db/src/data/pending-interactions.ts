@@ -1,7 +1,12 @@
-import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, placeholder } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { PendingInteractionStatus } from "@bb/domain";
-import type { DbConnection, DbTransaction } from "../connection.js";
+import {
+  prepareCachedQuery,
+  type DbConnection,
+  type DbQueryConnection,
+  type DbTransaction,
+} from "../connection.js";
 import { createPendingInteractionId } from "../ids.js";
 import { environments, pendingInteractions, threads } from "../schema.js";
 
@@ -251,6 +256,60 @@ export function hasTurnBoundActivePendingInteractionForThread(
         ),
       )
       .get() !== undefined
+  );
+}
+
+const prepareGetOldestPendingInteractionForThread = (db: DbQueryConnection) =>
+  db
+    .select()
+    .from(pendingInteractions)
+    .where(
+      and(
+        eq(pendingInteractions.threadId, placeholder("threadId")),
+        eq(pendingInteractions.status, "pending"),
+      ),
+    )
+    .orderBy(asc(pendingInteractions.createdAt))
+    .limit(1)
+    .prepare();
+
+export function getOldestPendingInteractionForThread(
+  db: PendingInteractionReadConnection,
+  threadId: string,
+): PendingInteractionRow | null {
+  return (
+    prepareCachedQuery(db, prepareGetOldestPendingInteractionForThread).get({
+      threadId,
+    }) ?? null
+  );
+}
+
+const prepareGetOldestTurnBoundPendingInteractionForThread = (
+  db: DbQueryConnection,
+) =>
+  db
+    .select()
+    .from(pendingInteractions)
+    .where(
+      and(
+        eq(pendingInteractions.threadId, placeholder("threadId")),
+        eq(pendingInteractions.status, "pending"),
+        isNotNull(pendingInteractions.turnId),
+      ),
+    )
+    .orderBy(asc(pendingInteractions.createdAt))
+    .limit(1)
+    .prepare();
+
+export function getOldestTurnBoundPendingInteractionForThread(
+  db: PendingInteractionReadConnection,
+  threadId: string,
+): PendingInteractionRow | null {
+  return (
+    prepareCachedQuery(
+      db,
+      prepareGetOldestTurnBoundPendingInteractionForThread,
+    ).get({ threadId }) ?? null
   );
 }
 
