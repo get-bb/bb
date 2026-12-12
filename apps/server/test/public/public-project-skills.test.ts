@@ -5,7 +5,7 @@ import type {
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setExperiments } from "@bb/db";
 import { defaultExperiments } from "@bb/domain";
 import {
@@ -1563,7 +1563,7 @@ describe("public project skills route", () => {
           scope: "provider-user",
           providers: ["claude-code", "codex"],
           pluginId: null,
-          manageable: true,
+          manageable: false,
         },
         {
           name: "pstack:poteto",
@@ -1585,6 +1585,27 @@ describe("public project skills route", () => {
         expect.objectContaining({
           type: "host.read_file",
           path: claudePluginSkill.filePath,
+        }),
+      );
+
+      const sharedFile = body.skills.find((skill) => skill.name === "bb-cli");
+      const remove = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills`,
+        {
+          method: "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            skillId: sharedFile?.id,
+            environmentId: null,
+          }),
+        },
+      );
+      expect(remove.status).toBe(200);
+      expect(stub.requests.map((request) => request.command)).toContainEqual(
+        expect.objectContaining({
+          type: "host.delete_skill",
+          rootPath: "/home/.agents/skills",
+          name: "bb-cli",
         }),
       );
     });
@@ -1616,10 +1637,11 @@ describe("public project skills route", () => {
         claudeCopy,
         "/home/.codex/skills/animations/SKILL.md",
       );
-      const grokCopy = copyOf(
-        claudeCopy,
-        "/home/.grok/skills/animations/SKILL.md",
-      );
+      const grokCopy = {
+        ...copyOf(claudeCopy, "/home/.grok/skills/animations/SKILL.md"),
+        realPath: "/home/dotfiles/skills/animations/SKILL.md",
+        linked: true,
+      };
       const agentsCopy = copyOf(
         claudeCopy,
         "/home/.agents/skills/animations/SKILL.md",
@@ -1659,6 +1681,10 @@ describe("public project skills route", () => {
 
       expect(response.status).toBe(200);
       const raw = await readJson(response);
+      for (const listed of (raw as { skills: object[] }).skills) {
+        expect(listed).not.toHaveProperty("realPath");
+        expect(listed).not.toHaveProperty("separateCopyDirs");
+      }
       const body = skillListResponseSchema.parse(raw);
       expect(
         body.skills.map((skill) => ({
@@ -1678,7 +1704,7 @@ describe("public project skills route", () => {
           id: grokCopy.id,
           scope: "provider-user",
           providers: ["acp-grok", "claude-code", "codex"],
-          manageable: true,
+          manageable: false,
         },
         {
           id: piVariant.id,
@@ -1705,20 +1731,198 @@ describe("public project skills route", () => {
           path: codexCopy.filePath,
         }),
       );
-      const remove = await harness.app.request(
-        `/api/v1/projects/${project.id}/skills`,
+      for (const copy of [codexCopy, grokCopy]) {
+        const remove = await harness.app.request(
+          `/api/v1/projects/${project.id}/skills`,
+          {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ skillId: copy.id, environmentId: null }),
+          },
+        );
+        expect(remove.status).toBe(403);
+        const refusal = (await readJson(remove)) as { message: string };
+        for (const realCopy of [agentsCopy, claudeCopy, codexCopy, grokCopy]) {
+          expect(refusal.message).toContain(dirname(realCopy.realPath));
+        }
+        expect(refusal.message).toContain("in its provider's skills folder");
+      }
+      expect(
+        stub.requests.filter(
+          (request) => request.command.type === "host.delete_skill",
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  it("keeps the target file editable and its linked reader read-only when providers read one file through a link", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-linked-skills-folder",
+      });
+      seedPrimaryHost(harness.deps, host.id);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/linked-skills-folder",
+      });
+      const agentsFile = discovered(
+        "linked-review",
+        "provider-user",
+        "/home/.agents/skills/linked-review/SKILL.md",
+      );
+      const throughLinkedFolder = {
+        ...discovered(
+          "linked-review",
+          "provider-user",
+          "/home/.claude/skills/linked-review/SKILL.md",
+        ),
+        realPath: agentsFile.filePath,
+        contentSha256: agentsFile.contentSha256,
+        linked: true,
+      };
+      const stub = registerSkillRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        skillsByProvider: {
+          "claude-code": [throughLinkedFolder],
+          codex: [agentsFile],
+        },
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills?environmentId=`,
+      );
+
+      expect(response.status).toBe(200);
+      const body = skillListResponseSchema.parse(await readJson(response));
+      expect(
+        body.skills.map((skill) => ({
+          id: skill.id,
+          providers: skill.providers,
+          manageable: skill.manageable,
+        })),
+      ).toEqual([
         {
+          id: throughLinkedFolder.id,
+          providers: ["claude-code", "codex"],
+          manageable: false,
+        },
+      ]);
+      const deleteSkill = (skillId: string) =>
+        harness.app.request(`/api/v1/projects/${project.id}/skills`, {
           method: "DELETE",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ skillId: codexCopy.id, environmentId: null }),
-        },
-      );
-      expect(remove.status).toBe(200);
+          body: JSON.stringify({ skillId, environmentId: null }),
+        });
+      expect((await deleteSkill(throughLinkedFolder.id)).status).toBe(403);
+      expect(
+        stub.requests.filter(
+          (request) => request.command.type === "host.delete_skill",
+        ),
+      ).toEqual([]);
+      expect((await deleteSkill(agentsFile.id)).status).toBe(200);
       expect(stub.requests.map((request) => request.command)).toContainEqual(
         expect.objectContaining({
           type: "host.delete_skill",
-          rootPath: "/home/.codex/skills",
-          name: "animations",
+          rootPath: "/home/.agents/skills",
+          name: "linked-review",
+        }),
+      );
+    });
+  });
+
+  it("keeps a skill read-only when one provider loads two identical copies, refuses an edit naming both folders, and allows it once one copy is left", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-one-provider-two-copies",
+      });
+      seedPrimaryHost(harness.deps, host.id);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/one-provider-two-copies",
+      });
+      const agentsCopy = discovered(
+        "twice",
+        "provider-user",
+        "/home/.agents/skills/twice/SKILL.md",
+      );
+      const codexCopy = {
+        ...discovered(
+          "twice",
+          "provider-user",
+          "/home/.codex/skills/twice/SKILL.md",
+        ),
+        contentSha256: agentsCopy.contentSha256,
+      };
+      const codexSkills = [agentsCopy, codexCopy];
+      const stub = registerSkillRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        skillsByProvider: { codex: codexSkills },
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills?environmentId=`,
+      );
+
+      expect(response.status).toBe(200);
+      const body = skillListResponseSchema.parse(await readJson(response));
+      expect(
+        body.skills.map((skill) => ({
+          id: skill.id,
+          providers: skill.providers,
+          manageable: skill.manageable,
+        })),
+      ).toEqual([
+        { id: agentsCopy.id, providers: ["codex"], manageable: false },
+      ]);
+      for (const skillId of [agentsCopy.id, codexCopy.id]) {
+        const edit = await harness.app.request(
+          `/api/v1/projects/${project.id}/skills/content`,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              skillId,
+              environmentId: null,
+              content: "# Diverged copy",
+              revision: "0".repeat(64),
+            }),
+          },
+        );
+        expect(edit.status).toBe(403);
+        const refusal = (await readJson(edit)) as { message: string };
+        expect(refusal.message).toContain("/home/.agents/skills/twice");
+        expect(refusal.message).toContain("/home/.codex/skills/twice");
+      }
+      expect(
+        stub.requests.filter(
+          (request) =>
+            request.command.type === "host.write_file" ||
+            request.command.type === "host.write_skill",
+        ),
+      ).toEqual([]);
+
+      codexSkills.splice(codexSkills.indexOf(codexCopy), 1);
+      const retry = await harness.app.request(
+        `/api/v1/projects/${project.id}/skills/content`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            skillId: agentsCopy.id,
+            environmentId: null,
+            content: "# Only copy left",
+            revision: "0".repeat(64),
+          }),
+        },
+      );
+      expect(retry.status).toBe(200);
+      expect(stub.requests.map((request) => request.command)).toContainEqual(
+        expect.objectContaining({
+          type: "host.write_file",
+          path: agentsCopy.filePath,
+          content: "# Only copy left",
         }),
       );
     });

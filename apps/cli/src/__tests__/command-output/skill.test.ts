@@ -60,6 +60,33 @@ describe("bb skill commands", () => {
     );
   });
 
+  it("prints a shared skill that providers load from separate copies as not editable", async () => {
+    stubServerApi({
+      "v1.projects.:id.skills.$get": vi.fn(async () => ({
+        skills: [
+          {
+            id: `skill_${"c".repeat(64)}`,
+            name: "copied-skill",
+            description: null,
+            providers: ["acp-antigravity", "claude-code", "codex"],
+            scope: "provider-user",
+            pluginId: null,
+            filePath: "/home/user/.gemini/skills/copied-skill/SKILL.md",
+            manageable: false,
+            registrySkillId: null,
+          },
+        ],
+      })),
+    });
+
+    await runCommand(["skill", "list"], register);
+
+    const rows = collectLogLines(vi.mocked(console.log)).join("\n").split("\n");
+    expect(rows.find((row) => row.includes("copied-skill"))).toMatch(
+      /provider-user\s+shared\s+no\s/u,
+    );
+  });
+
   it("deduplicates repository stars while printing registry search results", async () => {
     const skill = {
       id: "owner/repo/review",

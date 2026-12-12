@@ -458,6 +458,64 @@ describe("SkillsLibrary library detail routing", () => {
   });
 });
 
+describe("SkillsLibrary shared skill detail", () => {
+  function renderSharedSkill(skill: SkillSummary) {
+    vi.spyOn(sdk.skills, "list").mockResolvedValue({ skills: [skill] });
+    vi.spyOn(sdk.skills, "listFiles").mockResolvedValue({
+      files: ["SKILL.md"],
+      truncated: false,
+    });
+    vi.spyOn(sdk.skills, "getContent").mockResolvedValue({
+      content: "# Shared",
+      revision: "0".repeat(64),
+    });
+    renderLibrary(`skill/${skill.id}`);
+  }
+
+  it("hides the actions menu of a shared skill bb cannot manage, and says why on its badge", async () => {
+    renderSharedSkill(
+      makeSkill({
+        name: "copied-skill",
+        providers: ["claude-code", "codex"],
+        filePath: "/home/u/.claude/skills/copied-skill/SKILL.md",
+        manageable: false,
+      }),
+    );
+
+    const badge = await screen.findByLabelText(
+      "copied-skill is shared by claude-code, codex. This shared skill is read-only in bb; change it in the providers' skills folders.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "copied-skill actions" }),
+    ).toBeNull();
+    focusWithKeyboard(badge);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(
+      "Read by claude-code, codex. This shared skill is read-only in bb; change it in the providers' skills folders.",
+    );
+  });
+
+  it("keeps Edit and Delete on a shared skill whose providers read one file", async () => {
+    renderSharedSkill(
+      makeSkill({
+        name: "one-file-skill",
+        providers: ["claude-code", "codex"],
+        filePath: "/home/u/.agents/skills/one-file-skill/SKILL.md",
+      }),
+    );
+
+    expect(
+      await screen.findByLabelText(
+        "one-file-skill is shared by claude-code, codex",
+      ),
+    ).toBeTruthy();
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "one-file-skill actions" }),
+    );
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
+  });
+});
+
 describe("SkillsLibrary registry detail lifecycle", () => {
   it.each(["", "registry"])(
     "opens %s on Browse before Library and can start a skill from the registry",
