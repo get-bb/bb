@@ -15,6 +15,27 @@ export function scopedRequest(lifetime: AbortSignal) {
   });
 }
 
+export function listen<T>(
+  lifetime: AbortSignal,
+  options: { signal?: AbortSignal } | undefined,
+  listener: (event: T) => void,
+  start: (notify: (event: T) => void) => () => void,
+) {
+  const signal = scoped(lifetime, options);
+  let active = true;
+  const release = start((event) => {
+    if (active && !signal.aborted) listener(event);
+  });
+  function stop() {
+    if (!active) return;
+    active = false;
+    signal.removeEventListener("abort", stop);
+    release();
+  }
+  if (signal.aborted) stop();
+  else signal.addEventListener("abort", stop, { once: true });
+  return stop;
+}
 export function hostResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
@@ -37,46 +58,36 @@ export function hostResources(
     async create(options) {
       return api().experimental_create(read(options));
     },
-    onChange(listener) {
-      const client = sdk();
-      let active = true;
-      const changed = client.subscribe({
-        event: "host:changed",
-        callback(event) {
-          if (active && !lifetime.aborted) listener(event);
-        },
-      });
-      let connected: (() => void) | undefined;
-      function stop() {
-        if (!active) return;
-        active = false;
-        lifetime.removeEventListener("abort", stop);
-        try {
-          connected?.();
-        } finally {
-          changed();
-        }
-      }
-      try {
-        connected = client.subscribe({
-          event: "realtime:connection",
-          callback(event) {
-            if (
-              active &&
-              !lifetime.aborted &&
-              event.state === "connected" &&
-              event.reconnected
-            )
-              listener({ type: "reconnected" });
-          },
+    onChange(listener, options) {
+      return listen(lifetime, options, listener, (notify) => {
+        const client = sdk();
+        const changed = client.subscribe({
+          event: "host:changed",
+          ...(options?.hostId === undefined
+            ? {}
+            : { hostId: resourceId(options.hostId) }),
+          callback: notify,
         });
-        if (lifetime.aborted) stop();
-        else lifetime.addEventListener("abort", stop, { once: true });
-        return stop;
-      } catch (error) {
-        stop();
-        throw error;
-      }
+        try {
+          const connected = client.subscribe({
+            event: "realtime:connection",
+            callback(event) {
+              if (event.state === "connected" && event.reconnected)
+                notify({ type: "reconnected" });
+            },
+          });
+          return () => {
+            try {
+              connected();
+            } finally {
+              changed();
+            }
+          };
+        } catch (error) {
+          changed();
+          throw error;
+        }
+      });
     },
     byId(id) {
       const hostId = resourceId(id);
@@ -177,6 +188,17 @@ export function environmentResources(
     return resolve().environments;
   }
   return {
+    onChange(listener, options) {
+      return listen(lifetime, options, listener, (callback) =>
+        resolve().subscribe({
+          event: "environment:changed",
+          ...(options?.environmentId === undefined
+            ? {}
+            : { environmentId: resourceId(options.environmentId) }),
+          callback,
+        }),
+      );
+    },
     async list(options) {
       return api().list(read(options));
     },
@@ -231,6 +253,17 @@ export function projectResources(
     return resolve().projects;
   }
   return {
+    onChange(listener, options) {
+      return listen(lifetime, options, listener, (callback) =>
+        resolve().subscribe({
+          event: "project:changed",
+          ...(options?.projectId === undefined
+            ? {}
+            : { projectId: resourceId(options.projectId) }),
+          callback,
+        }),
+      );
+    },
     async list(options) {
       return api().list(read(options));
     },

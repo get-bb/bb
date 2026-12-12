@@ -188,6 +188,12 @@ export interface CreatedThread extends Thread {
 }
 
 export interface Threads {
+  onChange(
+    listener: (
+      event: import("./resources.js").ChangeEvent<"thread:changed">,
+    ) => void,
+    options?: { threadId?: string; signal?: AbortSignal },
+  ): () => void;
   /** Bind a thread synchronously. No request or subscription is made. */
   byId(id: string): Thread;
   spawn(options: Input<Api["spawn"]>): Promise<CreatedThread>;
