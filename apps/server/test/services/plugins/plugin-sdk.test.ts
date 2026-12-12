@@ -277,8 +277,9 @@ describe("plugin bb.sdk bind gate", () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{
           hosts: "@bb/hosts";
+          environments: "@bb/environments";
         }>,
-        "hosts"
+        "hosts" | "environments"
       >;
       let bound: Resources | undefined;
       vi.stubGlobal("__captureResources", (ctx: Resources) => {
@@ -288,9 +289,9 @@ describe("plugin bb.sdk bind gate", () => {
         await install(
           "resources",
           `
-        import {definePlugin,hosts} from "@get-bb/plugin-sdk/next";
+        import {definePlugin,hosts,environments} from "@get-bb/plugin-sdk/next";
         export default definePlugin({
-          inject:{hosts},
+          inject:{hosts,environments},
           apply(ctx){globalThis.__captureResources(ctx)}
         });
       `,
@@ -307,15 +308,27 @@ describe("plugin bb.sdk bind gate", () => {
       const requests: unknown[] = [];
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
         requests.push([String(input), init?.method, init?.body]);
-        return Response.json([]);
+        return init?.method === "POST"
+          ? Response.json({ message: "refused" }, { status: 409 })
+          : Response.json([]);
       });
       await stable.hosts.list({ includeCreating: true });
       await bound.hosts.list({ includeCreating: true });
-      expect(requests).toHaveLength(2);
+      const create = {
+        projectId: PERSONAL_PROJECT_ID,
+        hold: "plugin" as const,
+      };
+      await expect(
+        stable.environments.experimental_create(create),
+      ).rejects.toThrow();
+      await expect(bound.environments.create(create)).rejects.toThrow();
+      expect(requests[2]).toEqual(requests[3]);
+      expect(JSON.stringify(requests[2])).toContain("plugin:resources");
+      expect(requests).toHaveLength(4);
       expect(requests[1]).toEqual(requests[0]);
       await service.setEnabled("resources", false);
       await expect(host.get()).rejects.toThrow();
-      expect(requests).toHaveLength(2);
+      expect(requests).toHaveLength(4);
     });
 
     it("injects lazy thread access and sends the same requests as the stable SDK", async () => {

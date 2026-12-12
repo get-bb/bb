@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { hostsQueryKey } from "@/hooks/queries/query-keys";
+import { makeHost, makeEnvironment } from "@bb/test-helpers/domain-fixtures";
+import { hostsQueryKey, environmentQueryKey } from "@/hooks/queries/query-keys";
 import { createAppResources } from "./app-resources";
 import { sdk } from "./sdk";
 import { wsManager } from "./ws";
@@ -40,5 +40,40 @@ it("uses one host list watch, filters unrelated changes and releases on unload",
   releaseOther();
   expect(off).toHaveBeenCalledExactlyOnceWith({ kind: "host-list" });
   expect(store.getSnapshot().status).toBe("loading");
+  client.clear();
+});
+
+it("observes the existing environment detail and cancels an outstanding request on final release", async () => {
+  const client = new QueryClient();
+  const scope = new AbortController();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const off = vi.spyOn(wsManager, "unsubscribe").mockImplementation(() => {});
+  const get = vi
+    .spyOn(sdk.environments, "get")
+    .mockImplementation(() => new Promise(() => {}));
+  const environments = createAppResources(client, scope.signal)[
+    "@bb/environments"
+  ];
+  const id = "env";
+  const key = environmentQueryKey(id);
+  const store = environments.byId(id).observe();
+  const release = store.subscribe(vi.fn());
+  expect(watch).toHaveBeenCalledExactlyOnceWith({
+    kind: "environment-detail",
+    environmentId: id,
+  });
+  const signal = get.mock.calls[0]?.[0].signal;
+  expect(signal?.aborted).toBe(false);
+  release();
+  expect(signal?.aborted).toBe(true);
+  client.setQueryData(key, makeEnvironment({ id, path: "/first" }));
+  const update = vi.fn();
+  const releaseAgain = store.subscribe(update);
+  expect(store.getSnapshot().data?.path).toBe("/first");
+  client.setQueryData(key, makeEnvironment({ id, path: "/next" }));
+  expect(store.getSnapshot().data?.path).toBe("/next");
+  expect(update).toHaveBeenCalledOnce();
+  releaseAgain();
+  expect(off).toHaveBeenCalledTimes(2);
   client.clear();
 });

@@ -1,5 +1,5 @@
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
-import type { Hosts } from "../resources.js";
+import type { Environments, Hosts } from "../resources.js";
 import { scoped } from "../service.js";
 
 export type ResolveSdk = () => PluginBbSdk;
@@ -161,6 +161,60 @@ export function hostResources(
               });
             },
           },
+        },
+      };
+    },
+  };
+}
+
+export function environmentResources(
+  resolve: ResolveSdk,
+  lifetime: AbortSignal,
+): Environments {
+  const read = scopedRequest(lifetime);
+  function api() {
+    lifetime.throwIfAborted();
+    return resolve().environments;
+  }
+  return {
+    async list(options) {
+      return api().list(read(options));
+    },
+    async listProviders(options) {
+      return api().listProviders(read(options));
+    },
+    async create(options) {
+      if (options.hold !== "user" && options.hold !== "plugin")
+        throw new TypeError("Expected a user or plugin hold");
+      return api().experimental_create(read(options));
+    },
+    byId(id) {
+      const environmentId = resourceId(id);
+      return {
+        id,
+        async get(options) {
+          return api().get({ ...read(options), environmentId });
+        },
+        async update(options) {
+          return api().update({ ...options, environmentId });
+        },
+        async repos(options) {
+          return api().experimental_repos({ ...read(options), environmentId });
+        },
+        async paths(options) {
+          return api().paths({ ...read(options), environmentId });
+        },
+        async commit() {
+          return api().commit({ environmentId });
+        },
+        async archiveThreads() {
+          return api().archiveThreads({ environmentId });
+        },
+        async cleanup(options) {
+          return api().experimental_cleanup({ ...options, environmentId });
+        },
+        async delete() {
+          return api().delete({ environmentId });
         },
       };
     },

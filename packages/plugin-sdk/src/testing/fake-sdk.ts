@@ -114,6 +114,17 @@ function normalizeCallArgs(
   args: unknown[],
 ): unknown[] {
   switch (path) {
+    case "environments.experimental_create": {
+      const [input, ...rest] = args;
+      if (
+        typeof input !== "object" ||
+        !input ||
+        !("hold" in input) ||
+        input.hold !== "plugin"
+      )
+        return args;
+      return [{ ...input, pluginId }, ...rest];
+    }
     case "threads.spawn":
     case "threads.fork":
       return withThreadAttribution(pluginId, args);

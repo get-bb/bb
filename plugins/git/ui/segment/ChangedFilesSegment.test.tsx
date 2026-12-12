@@ -229,9 +229,6 @@ function options(workEnvironmentIds: readonly string[]) {
     experimental_rpcContract: gitRpcContract,
     pluginId: "bb--git",
     settings: { [GIT_SHOW_CHANGES_SETTING]: true },
-    sdk: {
-      environments: { get: async () => ({ path: "/work/app" }) },
-    } as never,
     appContext: threadContext(thread(workEnvironmentIds)),
     environments: environments(),
   };

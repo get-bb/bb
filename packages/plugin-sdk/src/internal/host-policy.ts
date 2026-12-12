@@ -7,6 +7,7 @@ import {
   storage,
   threads,
   hosts,
+  environments,
 } from "../injection.js";
 export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";
@@ -4520,6 +4521,7 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  environments,
   hosts,
   threads,
   background,

@@ -2,10 +2,11 @@ import {
   experimental_useRpcKeyedQuery as useRpcKeyedQuery,
   experimental_useRpcMutation as useRpcMutation,
   experimental_useRpcQuery as useRpcQuery,
-  useSdk,
   useSettings,
 } from "@get-bb/plugin-sdk/app";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import type { AppContext, environments } from "@get-bb/plugin-sdk/next";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import { useDebounceValue } from "usehooks-ts";
 import {
   createGitStatusHook,
@@ -55,40 +56,20 @@ export interface GitEnvironmentDetails {
   hostId: string;
 }
 
-const environmentDetailsCache = new Map<string, GitEnvironmentDetails | null>();
+const useWorkspace = createContextHook<{
+  contextType: AppContext<{}, { environments: typeof environments }>;
+}>();
 
 export function useEnvironmentDetails(
   environmentId: string,
 ): GitEnvironmentDetails | null {
-  const sdk = useSdk();
-  const [loaded, setLoaded] = useState<{
-    environmentId: string;
-    details: GitEnvironmentDetails | null;
-  }>(() => ({
-    environmentId,
-    details: environmentDetailsCache.get(environmentId) ?? null,
-  }));
-  useEffect(() => {
-    if (environmentDetailsCache.has(environmentId)) return;
-    let cancelled = false;
-    sdk.environments.get({ environmentId }).then(
-      (environment) => {
-        const details =
-          environment.path === null
-            ? null
-            : { path: environment.path, hostId: environment.hostId };
-        environmentDetailsCache.set(environmentId, details);
-        if (!cancelled) setLoaded({ environmentId, details });
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [environmentId, sdk]);
-  return loaded.environmentId === environmentId
-    ? loaded.details
-    : (environmentDetailsCache.get(environmentId) ?? null);
+  const ctx = useWorkspace();
+  const current = useObserve(
+    environmentId ? ctx.environments.byId(environmentId).observe() : undefined,
+  )?.data;
+  return current?.path == null
+    ? null
+    : { path: current.path, hostId: current.hostId };
 }
 
 export function useGitRepos(environmentId: string | null, enabled = true) {
