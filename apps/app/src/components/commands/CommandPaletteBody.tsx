@@ -315,13 +315,13 @@ function PaletteRow({
       onPointerMove={onActivate}
       onClick={onSelect}
     >
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 wrap-anywhere">
         <HighlightedTitle title={title} positions={entry.positions} />
       </span>
       {hasTrailing ? (
-        <span className="ml-auto flex shrink-0 items-center gap-2">
+        <span className="ml-auto flex max-w-[45%] shrink-0 items-center gap-2">
           {metadataGroup === null ? null : (
-            <span className="text-xs text-muted-foreground">
+            <span className="text-right text-xs wrap-anywhere text-muted-foreground">
               {metadataGroup}
             </span>
           )}
