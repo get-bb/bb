@@ -2593,6 +2593,7 @@ export interface LoadPluginAppOptions {
   navigate?: BbNavigate;
   composer?: PluginComposerApi;
   /** Injected host snapshots for app tests. */
+  terminals?: import("../terminals.js").AppTerminals;
   hosts?: import("../resources.js").AppHosts;
   providers?: import("../providers.js").AppProviders;
   projects?: import("../resources.js").AppProjects;
@@ -2693,6 +2694,7 @@ export async function loadPluginApp(
         : {}),
       ...(options.providers ? { "@bb/providers": options.providers } : {}),
       ...(options.projects ? { "@bb/projects": options.projects } : {}),
+      ...(options.terminals ? { "@bb/terminals": options.terminals } : {}),
       ...(options.hosts ? { "@bb/hosts": options.hosts } : {}),
     },
   );

@@ -482,6 +482,8 @@ SDK 0.6.295+: A host-bound file handle also exposes write, mkdir, move, remove a
 
 SDK 0.6.296+: Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }).
 
+SDK 0.6.297+: Inject terminals from /next in an app. useObserve(ctx.terminals.byId(id).observe()) reads session metadata, not the PTY stream. Use output({ sinceSeq, limitChunks }) explicitly for bounded replay. App handles cannot send input, resize, restart or close a session.
+
 SDK 0.6.274 adds the server token background. During apply register
 ctx.background.service(name, start) or ctx.background.schedule(name, cron, work).
 Each attempt or cron invocation gets a fresh run.signal, run.effect and

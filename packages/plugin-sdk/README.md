@@ -64,7 +64,7 @@ from TypeScript. Already-built entries retain their bundled helpers.
 | Entry  | Available tokens                                                                                                                                                                                                           |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Server | `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                  |
+| App    | `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                     |
 | Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                     |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
@@ -127,6 +127,8 @@ SDK 0.6.294+: Inject files from /next on the server. ctx.files.onHost(hostId) bi
 SDK 0.6.295+: A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
 
 SDK 0.6.296+: Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }).
+
+SDK 0.6.297+: Inject terminals from /next in an app. useObserve(ctx.terminals.byId(id).observe()) reads session metadata, not the PTY stream. Use output({ sinceSeq, limitChunks }) explicitly for bounded replay. App handles cannot send input, resize, restart or close a session.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

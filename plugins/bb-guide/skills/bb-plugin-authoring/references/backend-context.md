@@ -16,7 +16,7 @@ from TypeScript. Already-built entries retain their bundled helpers.
 | Entry  | Available tokens                                                                                                                                                                      |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Server | `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `threads`, `legacy` |
-| App    | `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                          |
+| App    | `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                             |
 | Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.

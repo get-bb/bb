@@ -239,3 +239,22 @@ contract families, not every individual option. The server's
 `apps/server/test/services/plugins/plugin-sdk.test.ts` compares requests
 and caller identity. The app's `apps/app/src/lib/thread-state.test.tsx`
 checks cache handoff, watch sharing and cancellation.
+
+## Execution ownership
+
+Use `terminals.create({ scope, cols, rows, start })` for an interactive
+session or a visible command. Choose exactly one thread, environment or
+host directory. A thread creation can also name a linked environment.
+Use `start: { mode: "argv", argv }` for exact arguments, rather than
+constructing a shell command. The session outlives the requesting plugin.
+Read output explicitly using the returned cursor and check for truncation.
+
+Keep a plugin-specific daemon operation on `ctx.remote.host(contract)`:
+the Git plugin owns Git status, diff and branch behavior. For durable
+agent work use `ctx.threads`; for owned recurring jobs use
+`ctx.background`. The audited surface has no additional general process
+primitive to migrate. This milestone does not add a parallel shell API.
+
+App terminal observers consume metadata updates from the core cache and
+use a foreground refresh while subscribed for changes outside this app.
+They do not attach a terminal socket, collect output or send input.

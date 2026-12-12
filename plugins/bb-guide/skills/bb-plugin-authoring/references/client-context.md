@@ -257,3 +257,9 @@ Use sidebar and dialogs from /next/app in either entry. Server: sidebar.bootstra
 Register the shared contract with ctx.slots.register(question, { component: Card, invalid: Fallback }). InteractionProps<typeof question> exposes validated interaction.payload, submit(value) and cancel(). On the server, inject mentions from /next/app and call mentions.register({ id, label, search, resolve }); use call.signal and return { context, images }.
 
 The fallback can cancel an invalid card. A submission validates against the output schema before forwarding the original JSON. Continue using the same id for existing cards.
+
+## Terminal observation (SDK 0.6.297)
+
+Inject terminals from /next in an app. useObserve(ctx.terminals.byId(id).observe()) reads session metadata, not the PTY stream. Use output({ sinceSeq, limitChunks }) explicitly for bounded replay. App handles cannot send input, resize, restart or close a session.
+
+Active observers share core session updates. A foreground metadata refresh every five seconds covers external changes, including sessions without a thread. There is no background output capture. Use useObserve from /next/react for React.

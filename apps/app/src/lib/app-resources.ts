@@ -7,6 +7,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import type {
+  AppTerminals,
   AppSidebar,
   AppDialogs,
   WorkspaceSnapshot,
@@ -21,7 +22,11 @@ import type {
 import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
 import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
-import { projectsQueryKey } from "@/hooks/queries/query-keys";
+import { newestSession } from "@/hooks/cache-owners/terminal-cache-owner";
+import {
+  terminalSessionQueryKey,
+  projectsQueryKey,
+} from "@/hooks/queries/query-keys";
 import {
   systemProviderCatalogQueryOptions,
   selectProviderDirectory,
@@ -86,12 +91,9 @@ function observations<D extends object, T extends object>(
     function getSnapshot(): Snapshot {
       if (signal.aborted) return loading;
       const state = client.getQueryState<D>(query.queryKey);
-      if (state?.data === undefined) {
-        if (!state?.error) return loading;
-        return state.error instanceof BbHttpError && state.error.status === 404
-          ? missing
-          : failed;
-      }
+      if (state?.error instanceof BbHttpError && state.error.status === 404)
+        return missing;
+      if (state?.data === undefined) return state?.error ? failed : loading;
       const data = select(state.data, id);
       if (!data) return missing;
       let value = snapshots.get(data);
@@ -225,6 +227,7 @@ function providerResources(
 
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   return {
+    "@bb/terminals": terminalResources(client, signal),
     "@bb/sidebar": sidebarService(client, signal),
     "@bb/dialogs": dialogService(signal),
     "@bb/providers": providerResources(client, signal),
@@ -307,6 +310,43 @@ export function createAppWorkspace(
   return { observe: () => view, tabs: tabs.byId };
 }
 
+function terminalResources(
+  client: QueryClient,
+  signal: AbortSignal,
+): AppTerminals {
+  type Session = Awaited<ReturnType<typeof sdk.terminals.get>>;
+  const observe = observations(client, signal, (data: Session) => data);
+  return {
+    byId(terminalId) {
+      checkId(terminalId);
+      const key = terminalSessionQueryKey(terminalId);
+      return {
+        id: terminalId,
+        observe: () =>
+          observe(terminalId, {
+            queryKey: key,
+            queryFn: async ({ signal }) => {
+              const session = await sdk.terminals.get({ terminalId, signal });
+              return newestSession(client.getQueryData<Session>(key), session);
+            },
+            retry: false,
+            refetchInterval: 5000,
+          }),
+        async output(options) {
+          const scope = options?.signal
+            ? AbortSignal.any([options.signal, signal])
+            : signal;
+          scope.throwIfAborted();
+          return sdk.terminals.output({
+            ...options,
+            terminalId,
+            signal: scope,
+          });
+        },
+      };
+    },
+  };
+}
 function sidebarService(client: QueryClient, signal: AbortSignal): AppSidebar {
   const observe = observations(
     client,
