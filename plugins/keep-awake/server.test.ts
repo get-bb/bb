@@ -89,6 +89,10 @@ function lifecycleSubscriptions(): {
 }
 
 describe("builtin Keep Awake server entry", () => {
+  it("declares hosts without a legacy dependency", () => {
+    expect(entry.inject).toMatchObject({ hosts: "@bb/hosts" });
+    expect(Object.values(entry.inject)).not.toContain("@bb/legacy");
+  });
   it("unsubscribes the first listener when the next subscription fails to start", async () => {
     const unsubscribe = vi.fn<() => void>();
     const host = createFakePluginHost({

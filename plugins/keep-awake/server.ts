@@ -1,7 +1,7 @@
 import {
   background,
   cli,
-  legacy,
+  hosts,
   logger,
   storage,
   definePlugin,
@@ -51,11 +51,10 @@ function normalizeConfiguration(
   };
 }
 
-const inject = { background, cli, legacy, logger, storage } as const;
+const inject = { background, cli, hosts, logger, storage } as const;
 export default definePlugin({ inject, apply: keepAwakePlugin });
 
 async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
-  const bb = ctx.legacy;
   const host = ctx.remote.host(keepAwakeHostContract);
 
   let reconcileRequested = true;
@@ -80,7 +79,7 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
   }
 
   async function readHostConfiguration() {
-    const availableHosts = await bb.sdk.hosts.list();
+    const availableHosts = await ctx.hosts.list();
     return {
       ...configuration,
       hosts: availableHosts.map(({ id, name, status }) => ({
@@ -222,7 +221,7 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
   async function reconcile(signal: AbortSignal): Promise<ReconcileOutcome> {
     try {
       const desiredConfiguration = configuration;
-      const availableHosts = await bb.sdk.hosts.list();
+      const availableHosts = await ctx.hosts.list({ signal });
       const selectedHostIds = new Set(
         desiredConfiguration.selection.mode === "selected"
           ? desiredConfiguration.selection.hostIds
@@ -316,23 +315,13 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
       wakeWaiter = null;
     });
     run.effect(() =>
-      bb.sdk.subscribe({
-        event: "host:changed",
-        callback: (event) => {
-          ctx.invalidate(keepAwake, "getConfiguration");
-          if (event.changes.includes("host-connected")) requestReconcile();
-        },
-      }),
-    );
-    run.effect(() =>
-      bb.sdk.subscribe({
-        event: "realtime:connection",
-        callback: (event) => {
-          if (event.state === "connected" && event.reconnected) {
-            ctx.invalidate(keepAwake, "getConfiguration");
-            requestReconcile();
-          }
-        },
+      ctx.hosts.onChange((event) => {
+        ctx.invalidate(keepAwake, "getConfiguration");
+        if (
+          event.type === "reconnected" ||
+          event.changes.includes("host-connected")
+        )
+          requestReconcile();
       }),
     );
     let retryMs = RETRY_MIN_MS;

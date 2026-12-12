@@ -36,6 +36,10 @@ cross-package type distribution, cancellation, child ownership, dependency
 status, and the support window for older entry and artifact versions.
 This does not promise compatibility across preview revisions.
 
+## hosts resources (@get-bb/plugin-sdk/next, SDK 0.6.279)
+
+Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect. In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data. Verify caller scope, ownership, cancellation and app cache release.
+
 ## Observable app threads (@get-bb/plugin-sdk/next, SDK 0.6.277)
 
 The app `threads` token exposes `AppThreads.byId` and `AppThread.observe`

@@ -5,7 +5,8 @@ import type {
   ThreadInput,
   Threads,
 } from "../threads.js";
-import { threads } from "../injection.js";
+import { hostResources } from "./resources.js";
+import { threads, hosts } from "../injection.js";
 import { scoped } from "../service.js";
 
 type Api = PluginBbSdk["threads"];
@@ -89,7 +90,8 @@ function follow(
   };
 }
 
-export function createProducts(resolve: () => Api, handlers: Handlers) {
+export function createProducts(sdk: () => PluginBbSdk, handlers: Handlers) {
+  const resolve = () => sdk().threads;
   function scope(lifetime: AbortSignal): Threads {
     function api() {
       lifetime.throwIfAborted();
@@ -425,7 +427,7 @@ export function createProducts(resolve: () => Api, handlers: Handlers) {
   }
   return {
     bind(signal: AbortSignal) {
-      return { [threads]: scope(signal) };
+      return { [threads]: scope(signal), [hosts]: hostResources(sdk, signal) };
     },
   };
 }

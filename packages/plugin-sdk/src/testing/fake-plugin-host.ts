@@ -1785,7 +1785,7 @@ function createFakePluginHostInternal(
   const hostLifetime = new AbortController();
   Object.defineProperty(bb, testProducts, {
     value: createProducts(
-      () => sdk.threads,
+      () => sdk,
       threadEventHandlers["experimental_thread.events"],
     ).bind(hostLifetime.signal),
   });

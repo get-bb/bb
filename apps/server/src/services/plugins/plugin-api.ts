@@ -668,6 +668,10 @@ export function createPluginApi(options: {
     const sdk = callerSdk();
     return (operations ??= threadOperations(sdk, pluginId, threadEventGate));
   }
+  function callerProducts() {
+    const sdk = callerSdk();
+    return (wrappedSdk ??= wrapSdkForPlugin(sdk, pluginId, callerThreads()));
+  }
   let pendingNeedsConfiguration: string | null = null;
   const pendingRegistrationProblems: string[] = [];
   const pendingSharedPorts = new Map<string, readonly number[]>();
@@ -1511,9 +1515,7 @@ export function createPluginApi(options: {
     hosts,
     experimental_aiServices,
     get sdk(): PluginBbSdk {
-      const sdk = callerSdk();
-      wrappedSdk ??= wrapSdkForPlugin(sdk, pluginId, callerThreads());
-      return wrappedSdk;
+      return callerProducts();
     },
     onDispose(hook) {
       assertLive();
@@ -1531,7 +1533,7 @@ export function createPluginApi(options: {
   return {
     api,
     products: createProducts(
-      callerThreads,
+      callerProducts,
       threadEventHandlers["experimental_thread.events"],
     ).bind,
     disposeHooks,

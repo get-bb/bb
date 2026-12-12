@@ -181,7 +181,9 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       if (callable) record("method", name, child, preview);
       if (
         preview &&
-        (name === "ctx.threads.byId" || name === "appCtx.threads.byId")
+        /^(ctx|appCtx)\.(threads|hosts|environments|projects)\.byId$/u.test(
+          name,
+        )
       ) {
         for (const signature of field.getCallSignatures())
           visit(signature.getReturnType(), name + "()", true, stack);

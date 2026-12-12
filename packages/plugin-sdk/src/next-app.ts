@@ -11,7 +11,12 @@ import {
   type Clients,
   type Transport,
 } from "./service.js";
-import type { ClientBinding, ClientContext, StreamRead } from "./client.js";
+import type {
+  AppProducts,
+  ClientBinding,
+  ClientContext,
+  StreamRead,
+} from "./client.js";
 import type { AppSlots } from "./slot-contracts.js";
 export type { AppSlots, AppOutlet } from "./slot-contracts.js";
 import type {
@@ -21,7 +26,7 @@ import type {
   PluginContentScriptDisposer,
 } from "@get-bb/plugin-sdk";
 
-interface AppServices {
+interface AppServices extends AppProducts {
   readonly [legacy]: PluginAppBuilder;
   readonly [threads]: ClientBinding["threads"];
   readonly [slotToken]: AppSlots;
@@ -69,22 +74,19 @@ export function defineAppPlugin<
       client?: ClientBinding,
       capture?: (context: AppContext<R, I>) => void,
     ) {
-      if (!slots)
-        throw new Error("App Context requires bb Plugin SDK 0.6.266 or newer");
+      if (!slots) throw new Error("Requires bb Plugin SDK >=0.6.266");
       let collecting = true;
       const check = () => {
         if (!collecting) throw new Error("App Context registration is closed");
       };
       const streams = new WeakMap<object, (input: unknown) => StreamRead>();
       function binding() {
-        if (!client)
-          throw new Error(
-            "Client services require bb Plugin SDK 0.6.271 or newer",
-          );
+        if (!client) throw new Error("Requires bb Plugin SDK >=0.6.271");
         return client;
       }
       try {
-        const services: AppServices = {
+        const services: Partial<AppServices> = {
+          ...client?.products,
           [legacy]: app,
           get [threads]() {
             return binding().threads;
@@ -137,7 +139,11 @@ export function defineAppPlugin<
             });
           },
         };
-        const context = bind(ctx, inject, services);
+        const context = bind<BaseAppContext<R>, I, AppServices>(
+          ctx,
+          inject,
+          services,
+        );
         const result: unknown = options.apply(context);
         if (result instanceof Promise) {
           void result.catch(() => {});

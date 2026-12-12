@@ -119,6 +119,7 @@ function inspectEntry(path, runtime) {
           "cli",
           "background",
           "threads",
+          "hosts",
           "logger",
           "settings",
           "storage",

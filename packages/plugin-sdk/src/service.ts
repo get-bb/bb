@@ -193,6 +193,16 @@ export function scoped(
   return scope;
 }
 
+async function checkedOutput(
+  schema: Endpoint,
+  result: unknown,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const output = await validateRpcValue(schema.output, result, "output", fail);
+  signal.throwIfAborted();
+  return output;
+}
 export function remoteMethod(
   transport: Transport,
   pluginId: string,
@@ -208,15 +218,7 @@ export function remoteMethod(
     await validateRpcValue(schema.input, parsed, "input", fail);
     signal.throwIfAborted();
     const result = await transport.call(pluginId, method, parsed, signal);
-    signal.throwIfAborted();
-    const output = await validateRpcValue(
-      schema.output,
-      result,
-      "output",
-      fail,
-    );
-    signal.throwIfAborted();
-    return output;
+    return checkedOutput(schema, result, signal);
   };
 }
 
@@ -227,8 +229,7 @@ export function mountServices<R extends Namespaces>(
   streams?: WeakMap<object, (input: unknown) => StreamRead>,
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
-    if (!transport)
-      throw new Error("Remote services require bb Plugin SDK 0.6.269 or newer");
+    if (!transport) throw new Error("Requires bb Plugin SDK >=0.6.269");
     if (
       !alias.trim() ||
       alias in Object.prototype ||
@@ -317,15 +318,7 @@ export function projectService(
         );
         signal.throwIfAborted();
         const result: unknown = await run(parsed, { kind: "local", signal });
-        signal.throwIfAborted();
-        const output = await validateRpcValue(
-          member.output,
-          result,
-          "output",
-          fail,
-        );
-        signal.throwIfAborted();
-        return output;
+        return checkedOutput(member, result, signal);
       },
     ];
   });
