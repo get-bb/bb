@@ -13,7 +13,8 @@ type CoreContributionKind =
   | "threadActions"
   | "threadRailOutlines"
   | "threadInfoRows"
-  | "threadInfoSections";
+  | "threadInfoSections"
+  | "timelineTransforms";
 
 export type CoreContributionSlot<Kind extends CoreContributionKind> =
   CollectedPluginAppRegistrations[Kind][number] & {

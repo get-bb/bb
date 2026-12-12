@@ -418,6 +418,7 @@ describe("timeline CLI rendering snapshots", () => {
     ]);
 
     const minimalText = formatThreadTimelineText(timeline.rows, {
+      thread: { id: "thread-1", providerId: "codex" },
       color: false,
       verbose: false,
     });

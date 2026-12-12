@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildThreadTimelineFromEvents,
   buildTimelineRowTitle,
-  buildTimelineViewRows,
   type ThreadTimelineViewRow,
   type TimelineViewDelegationWorkRow,
 } from "../src/index.js";
@@ -11,6 +10,7 @@ import {
   createTimelineEventFactory,
   fromRows,
 } from "./timeline-test-harness.js";
+import { viewRows } from "./timeline-view-rows.js";
 
 const SOURCE = "const found = await lookup();\nreturn found;";
 
@@ -66,7 +66,7 @@ function rowsOf(tool: string, args: Record<string, string>) {
       workspaceRoot: null,
     },
   }).rows;
-  return buildTimelineViewRows(rows);
+  return viewRows(rows);
 }
 
 function withCalls(

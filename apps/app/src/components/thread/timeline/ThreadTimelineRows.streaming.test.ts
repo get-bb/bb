@@ -1,4 +1,4 @@
-import { buildTimelineViewRows } from "@bb/thread-view";
+import { buildTestViewRows } from "@/test/timeline-view-rows";
 import { describe, expect, it } from "vitest";
 import {
   commandRow,
@@ -10,7 +10,7 @@ import { findStreamingAssistantMessageId } from "./ThreadTimelineRows";
 
 describe("findStreamingAssistantMessageId", () => {
   it("returns null when later work follows the assistant message or the last row is not assistant text", () => {
-    const rows = buildTimelineViewRows([
+    const rows = buildTestViewRows([
       conversationRow({
         id: "assistant_1",
         role: "assistant",
@@ -22,7 +22,7 @@ describe("findStreamingAssistantMessageId", () => {
     expect(findStreamingAssistantMessageId(rows)).toBeNull();
     expect(
       findStreamingAssistantMessageId(
-        buildTimelineViewRows([
+        buildTestViewRows([
           conversationRow({ id: "user_1", role: "user", text: "Hi", seq: 1 }),
         ]),
       ),
@@ -31,7 +31,7 @@ describe("findStreamingAssistantMessageId", () => {
   });
 
   it("descends into the pending turn and pending delegation that own the frontier", () => {
-    const pendingTurn = buildTimelineViewRows([
+    const pendingTurn = buildTestViewRows([
       turnRow({
         id: "turn_pending",
         status: "pending",
@@ -50,7 +50,7 @@ describe("findStreamingAssistantMessageId", () => {
       "assistant_nested",
     );
 
-    const completedTurn = buildTimelineViewRows([
+    const completedTurn = buildTestViewRows([
       turnRow({
         id: "turn_done",
         status: "completed",
@@ -66,7 +66,7 @@ describe("findStreamingAssistantMessageId", () => {
     ]);
     expect(findStreamingAssistantMessageId(completedTurn)).toBeNull();
 
-    const pendingDelegation = buildTimelineViewRows([
+    const pendingDelegation = buildTestViewRows([
       delegationRow({
         id: "delegation_live",
         status: "pending",

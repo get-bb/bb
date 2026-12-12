@@ -8,6 +8,7 @@ import {
   searchRow,
 } from "@/test/fixtures/thread-timeline-rows";
 import { StoryCard, StoryRow } from "../../../../../.ladle/story-card";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 
 export default {
   title: "thread/timeline/rows/Step Summary",
@@ -27,12 +28,7 @@ function workSummaryId(children: readonly TimelineRow[]): string {
   if (!first) {
     throw new Error("Cannot compute work-summary id for empty children");
   }
-  return [
-    first.threadId,
-    first.turnId ?? "thread",
-    "work-summary",
-    first.id,
-  ].join(":");
+  return `${CORE_PLUGIN_ID}/fold-work:${first.id}`;
 }
 
 type ExplorationRowArgs = { callId: string; seq: number } & (
