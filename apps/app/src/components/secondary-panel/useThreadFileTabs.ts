@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { useStore } from "jotai";
-import { splitTabCloseFallbackAtom } from "./threadSecondaryPanelAtoms";
 import type {
   TerminalSession,
   ThreadStorageFileListResponse,
@@ -600,7 +598,6 @@ export function useThreadFileTabs({
     [updateFixedPanelTabsState],
   );
 
-  const store = useStore();
   const closeTab = useCallback(
     (tabId: string, options?: { remember: boolean }) => {
       let didCloseLastTab = false;
@@ -609,18 +606,7 @@ export function useThreadFileTabs({
           (tab) => tab.id === tabId,
         );
         const tab = state.secondary.tabs[tabIndex];
-        const fallback =
-          resolvedPanelStateId === null
-            ? null
-            : store.get(splitTabCloseFallbackAtom(resolvedPanelStateId));
-        const beforeClose =
-          fallback?.closingTabId === tabId &&
-          state.secondary.isOpen &&
-          state.secondary.activeTabId === tabId &&
-          state.secondary.previousActiveTabId === undefined
-            ? activateSecondaryPanelTabInState(state, fallback.survivingTabId)
-            : state;
-        const next = closeSecondaryPanelTabInState(beforeClose, tabId);
+        const next = closeSecondaryPanelTabInState(state, tabId);
         didCloseLastTab = next !== state && next.secondary.tabs.length === 0;
         if (
           next !== state &&
@@ -639,13 +625,7 @@ export function useThreadFileTabs({
       });
       if (didCloseLastTab) onCloseLastTab?.();
     },
-    [
-      onCloseLastTab,
-      recentlyClosedPanelContextKey,
-      resolvedPanelStateId,
-      store,
-      updateFixedPanelTabsState,
-    ],
+    [onCloseLastTab, recentlyClosedPanelContextKey, updateFixedPanelTabsState],
   );
 
   const reopenClosedTab = useCallback((): boolean => {

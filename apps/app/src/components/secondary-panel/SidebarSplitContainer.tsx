@@ -2,14 +2,14 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue } from "jotai";
 import { useAppCommandHandler } from "@/components/commands/AppCommandProvider";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { beginSplitDrag, type SplitDropTarget } from "@/lib/split-drag";
@@ -18,13 +18,11 @@ import {
   countPanes,
   listPanes,
   MAX_PANES,
-  removePane,
   type LayoutNode,
   type SplitLayout,
   type SplitPath,
   type SplitSide,
 } from "@/lib/split-layout";
-import { splitTabCloseFallbackAtom } from "./threadSecondaryPanelAtoms";
 import { dimInactiveSplitsAtom } from "@/lib/split-layout/atoms";
 import {
   createSplitResizeFlexPair,
@@ -175,26 +173,14 @@ export function SidebarSplitContainer({
     useState<SplitLayout | null>(null);
   const paneCount = countPanes(state.layout.root);
   const hasMultiplePanes = paneCount > 1;
-  const setCloseFallback = useSetAtom(splitTabCloseFallbackAtom(panelStateId));
-
-  useLayoutEffect(() => {
-    if (!hasMultiplePanes) return;
-    const { layout } = state;
-    const focused = getSidebarGroupForPane(state, layout.focusedPaneId);
-    if (focused?.tabIds.length !== 1) return;
-    const remaining = removePane(layout, layout.focusedPaneId);
-    const survivor = getSidebarGroupForPane(state, remaining.focusedPaneId);
-    if (!survivor) return;
-    setCloseFallback({
-      closingTabId: focused.activeTabId,
-      survivingTabId: survivor.activeTabId,
-    });
-    return () => setCloseFallback(null);
-  }, [hasMultiplePanes, setCloseFallback, state]);
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  const activatePaneTab = useEffectEvent((tabId: string) =>
+    onActivateTab(tabId),
+  );
 
   useEffect(() => {
     const restoresSavedLayout = isRestorePending && isTabListReady;
@@ -258,13 +244,22 @@ export function SidebarSplitContainer({
       reconciled = restoreSidebarTabPlacement(reconciled, tab.id, placement);
       removedTabPlacements.current.delete(tab.id);
     }
-    const activePane = shouldFollowExternalSelection
-      ? listPanes(reconciled.layout.root).find((pane) =>
-          getSidebarGroupForPane(reconciled, pane.paneId)?.tabIds.includes(
-            activeTabId,
-          ),
-        )
-      : undefined;
+    const closedFocusedPaneActiveTab =
+      shouldFollowExternalSelection &&
+      !restoresSavedLayout &&
+      countPanes(current.layout.root) > 1 &&
+      getSidebarGroupForPane(current, current.layout.focusedPaneId)
+        ?.activeTabId === previousExternalActiveTabId &&
+      !availableTabIdSet.has(previousExternalActiveTabId) &&
+      previousAvailableTabIdSet.has(activeTabId);
+    const activePane =
+      shouldFollowExternalSelection && !closedFocusedPaneActiveTab
+        ? listPanes(reconciled.layout.root).find((pane) =>
+            getSidebarGroupForPane(reconciled, pane.paneId)?.tabIds.includes(
+              activeTabId,
+            ),
+          )
+        : undefined;
     const next =
       activePane === undefined
         ? reconciled
@@ -272,6 +267,19 @@ export function SidebarSplitContainer({
     if (next !== stateRef.current) {
       stateRef.current = next;
       setState(next);
+    }
+    if (closedFocusedPaneActiveTab) {
+      const paneTabId = getSidebarGroupForPane(
+        next,
+        next.layout.focusedPaneId,
+      )?.activeTabId;
+      if (
+        paneTabId !== undefined &&
+        paneTabId !== activeTabId &&
+        availableTabIdSet.has(paneTabId)
+      ) {
+        activatePaneTab(paneTabId);
+      }
     }
     if (restoresSavedLayout) setIsRestorePending(false);
   }, [

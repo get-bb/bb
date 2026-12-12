@@ -10,10 +10,6 @@ import { hasThreadId } from "@/lib/thread-id";
 
 export const threadSecondaryPanelResizingAtom = atom(false);
 
-export const splitTabCloseFallbackAtom = atomFamily((_panelStateId: string) =>
-  atom<{ closingTabId: string; survivingTabId: string } | null>(null),
-);
-
 type ResolvedThreadSecondaryPanelThreadId = string;
 type ThreadSecondaryPanelThreadId =
   | ResolvedThreadSecondaryPanelThreadId
