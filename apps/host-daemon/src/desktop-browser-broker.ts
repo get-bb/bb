@@ -342,9 +342,10 @@ export async function startDesktopBrowserBroker(options: {
       await new Promise<void>((resolve) =>
         websocketServer.close(() => resolve()),
       );
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      });
     },
   };
 }

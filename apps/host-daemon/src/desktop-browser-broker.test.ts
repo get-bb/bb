@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -98,6 +99,22 @@ describe("desktop browser broker", () => {
     );
     await broker.close();
     await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("closes connections with incomplete HTTP headers during shutdown", async () => {
+    const { broker } = await setup();
+    const url = new URL(broker.descriptor.url);
+    const socket = createConnection(Number(url.port), url.hostname);
+    try {
+      await once(socket, "connect");
+      socket.write(`GET ${url.pathname} HTTP/1.1\r\nHost: ${url.host}\r\n`);
+      const closed = once(socket, "close", {
+        signal: AbortSignal.timeout(2000),
+      });
+      await Promise.all([closed, broker.close()]);
+    } finally {
+      socket.destroy();
+    }
   });
 
   it("rejects unauthenticated, renderer-origin, wrong-server, and offline clients", async () => {
