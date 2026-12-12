@@ -742,7 +742,6 @@ function FollowUpPromptBoxWithComposer({
       hidden={hasPendingInteraction}
       onBlurCapture={scheduleCollapseAfterFocusLoss}
       onFocusCapture={handleComposerFocus}
-      onPointerDownCapture={handleComposerPointerDown}
     >
       <PromptBoxWithScrollAnchor
         id={id}
@@ -882,6 +881,7 @@ function FollowUpPromptBoxWithComposer({
           leadingBanner={leadingBanner}
           stack={stack}
           stackRef={stackRef}
+          onPointerDownCapture={handleComposerPointerDown}
         />
       }
     />
@@ -898,6 +898,7 @@ interface DefaultFollowUpComposerProps {
   leadingBanner?: ReactNode;
   stack: ReactNode | null;
   stackRef: RefObject<HTMLDivElement | null>;
+  onPointerDownCapture: (event: ReactPointerEvent) => void;
 }
 
 function DefaultFollowUpComposer({
@@ -910,6 +911,7 @@ function DefaultFollowUpComposer({
   leadingBanner,
   stack,
   stackRef,
+  onPointerDownCapture,
 }: DefaultFollowUpComposerProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const composerMaxHeight = useComposerPaneMaxHeight(shellRef);
@@ -920,6 +922,7 @@ function DefaultFollowUpComposer({
       ) : null}
       <div
         ref={shellRef}
+        onPointerDownCapture={onPointerDownCapture}
         data-app-composer=""
         data-app-composer-role={isPrimaryComposer ? "primary" : "secondary"}
         data-promptbox-shell=""

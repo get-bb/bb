@@ -1219,6 +1219,38 @@ describe("FollowUpPromptBox", () => {
     );
   });
 
+  it("defers collapse until the changed-files button above the editor is released", () => {
+    mocks.isCompactViewport = true;
+    vi.useFakeTimers();
+    try {
+      render(
+        <FollowUpPromptBox
+          {...createFollowUpPromptBoxProps({ kind: "ready" })}
+          stack={<button type="button">Changed files</button>}
+        />,
+      );
+      const input = screen.getByRole("textbox", { name: "Follow-up prompt" });
+      const button = screen.getByRole("button", { name: "Changed files" });
+      const box = screen.getByTestId("prompt-box");
+
+      act(() => input.focus());
+      fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
+      act(() => button.focus());
+      act(() => {
+        vi.advanceTimersByTime(80);
+      });
+      expect(box.getAttribute("data-compact")).toBe("false");
+
+      fireEvent.pointerUp(button);
+      act(() => {
+        vi.advanceTimersByTime(40);
+      });
+      expect(box.getAttribute("data-compact")).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stays expanded while a composer overlay trigger is held", () => {
     mocks.isCompactViewport = true;
     vi.useFakeTimers();
