@@ -40,6 +40,13 @@ async function listen(
     port: 0,
     hostname: "127.0.0.1",
   });
+  if ("closeIdleConnections" in server) {
+    server.on("request", (_request, response) => {
+      response.once("finish", () => {
+        if (!server.listening) server.closeIdleConnections();
+      });
+    });
+  }
   await new Promise((resolve) => server.once("listening", resolve));
   cleanups.push(async () => {
     await fake.close();
