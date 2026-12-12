@@ -20,6 +20,7 @@ export interface MarkdownParseOptions {
   headingIds?: boolean;
   localFileLinks?: boolean;
   promptMentions?: readonly PromptTextMention[] | null;
+  sectionMentions?: boolean;
   threadMentions?: boolean;
 }
 
@@ -34,6 +35,7 @@ export function resolveMarkdownParseOptions(
     headingIds: options.headingIds ?? false,
     localFileLinks: options.localFileLinks ?? true,
     promptMentions: options.promptMentions ?? null,
+    sectionMentions: options.sectionMentions ?? false,
     threadMentions: options.threadMentions ?? true,
   };
 }
@@ -66,6 +68,7 @@ function markdownProcessor(options: ResolvedMarkdownParseOptions) {
     directives: options.directives,
     headingIds: options.headingIds,
     promptMentions: options.promptMentions !== null,
+    sectionMentions: options.sectionMentions,
     threadMentions: options.threadMentions,
   };
   const key = Object.values(pluginOptions).join();

@@ -23,6 +23,7 @@ import type { SourceOffsetMap } from "./source-offsets.js";
 import { positionBetween, valueOffsetResolver } from "./source-positions.js";
 import {
   PROJECT_MENTION_HAST_NAME,
+  SECTION_MENTION_HAST_NAME,
   THREAD_MENTION_HAST_NAME,
 } from "./thread-mentions.js";
 
@@ -195,6 +196,12 @@ function mentionReference(node: Text): MarkdownReference | null {
     const projectId = properties.dataProjectId;
     return typeof projectId === "string"
       ? { kind: "project", projectId }
+      : null;
+  }
+  if (node.data?.hName === SECTION_MENTION_HAST_NAME) {
+    const sectionId = properties.dataSectionId;
+    return typeof sectionId === "string"
+      ? { kind: "section", sectionId }
       : null;
   }
   return null;

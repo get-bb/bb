@@ -4,7 +4,8 @@ export type MarkdownReference =
   | { kind: "url"; url: string }
   | { kind: "file"; path: string; lineRange: MarkdownLineRange | null }
   | { kind: "thread"; threadId: string; messageSeq: number | null }
-  | { kind: "project"; projectId: string };
+  | { kind: "project"; projectId: string }
+  | { kind: "section"; sectionId: string };
 
 export type MarkdownReferenceSyntax =
   | "code"
