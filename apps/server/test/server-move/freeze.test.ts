@@ -18,6 +18,29 @@ function frozenApp(state: { frozen: boolean }): Hono {
 }
 
 describe("server move freeze middleware", () => {
+  it("permits the Connect credential read without unfreezing other plugin RPCs", async () => {
+    const state = { frozen: false };
+    const app = frozenApp(state);
+    const pluginRpc = (method: string) =>
+      app.request(`/api/v1/plugins/bb-account/rpc/${method}`, {
+        method: "POST",
+        body: "{}",
+      });
+
+    const credentialRpc = "bb-account.v1.connectCredential";
+    expect((await pluginRpc(credentialRpc)).status).toBe(200);
+
+    state.frozen = true;
+    const mutation = await pluginRpc("signOut");
+    expect(mutation.status).toBe(503);
+    expect(await readJson(mutation)).toMatchObject({ code: "server_moving" });
+
+    const credential = await pluginRpc(credentialRpc);
+    expect(credential.status, JSON.stringify(await readJson(credential))).toBe(
+      200,
+    );
+  });
+
   it("blocks public writes while frozen and keeps reads, move routes, and daemon routes open", async () => {
     const state = { frozen: true };
     const app = frozenApp(state);
