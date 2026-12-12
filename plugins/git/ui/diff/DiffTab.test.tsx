@@ -21,7 +21,7 @@ import { makeWorkspaceStatus } from "../../testing.js";
 import { gitRpcContract } from "../../rpc-contract.js";
 import type { GitStatusRow } from "../../contract.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";
-import { DiffTab } from "./DiffTab.js";
+import { createDiffTab, DiffTab } from "./DiffTab.js";
 import { useDiffTabVisible } from "./diff-tab-visible.js";
 
 vi.mock("@tanstack/react-virtual", () => ({
@@ -263,7 +263,15 @@ async function settle(): Promise<void> {
 
 describe("a thread that runs in no environment", () => {
   it("shows the diff of its first worktree, and of the one picked in the tab's own selector", async () => {
-    const rendered = renderServerThreadTab(["env-new", "env-old"]);
+    const Tab = createDiffTab(({ input }) => (
+      <span>Actions for {input.environmentId}</span>
+    ));
+    const rendered = renderSlot(
+      { component: Tab },
+      { threadId: "thr-1", environment: null },
+      serverThreadOptions(["env-new", "env-old"]),
+    );
+    expect(await screen.findByText("Actions for env-new")).toBeTruthy();
     await waitFor(() => expect(filesReadFor(rendered, "env-new")).toBe(true));
     expect(filesReadFor(rendered, "env-old")).toBe(false);
     const selector = screen.getByRole("button", { name: "Worktree" });
@@ -273,6 +281,8 @@ describe("a thread that runs in no environment", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "bb/old" }));
 
     await waitFor(() => expect(filesReadFor(rendered, "env-old")).toBe(true));
+    expect(await screen.findByText("Actions for env-old")).toBeTruthy();
+    expect(screen.queryByText("Actions for env-new")).toBeNull();
     expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
       "bb/old",
     );

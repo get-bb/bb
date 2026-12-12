@@ -10,6 +10,19 @@ import { pullRequestsReadContract } from "./read-contract.js";
 const app = await loadPluginApp(() => import("./app.js"));
 afterEach(cleanup);
 
+it("contributes one link to the Git Diff toolbar", () => {
+  expect(app).toMatchObject({
+    appSlots: [
+      {
+        kind: "contribution",
+        target: "bb--git:diff-actions",
+        id: "pull-request",
+        component: expect.any(Function),
+      },
+    ],
+  });
+});
+
 function thread(
   environmentId: string | null,
   id = "thr_row",

@@ -3,7 +3,7 @@ import {
   hasDiffFileFilters,
   type DiffFileFilters,
 } from "./diff-file-filters.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@bb/shared-ui/button";
 import { useMeasuredValue } from "@bb/shared-ui/hooks/use-measured-value";
 import {
@@ -207,6 +207,7 @@ function GitDiffFileFilterInput({
 }
 
 interface GitDiffToolbarProps {
+  actions?: ReactNode;
   selectionValue: string;
   selectionOptions: readonly GitDiffSelectionOption[];
   onSelectionChange: (value: string) => void;
@@ -249,6 +250,7 @@ function readContentBoxWidth(element: HTMLElement): number {
 }
 
 export function GitDiffToolbar({
+  actions,
   selectionValue,
   selectionOptions,
   onSelectionChange,
@@ -367,6 +369,7 @@ export function GitDiffToolbar({
               renderChangeSummary(changeTally)
             )}
           </span>
+          {actions}
           <div
             className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1"
             data-testid="git-diff-toolbar-actions"
