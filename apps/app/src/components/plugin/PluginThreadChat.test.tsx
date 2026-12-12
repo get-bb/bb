@@ -24,6 +24,7 @@ vi.mock("@/lib/sdk", () => ({
     environments: { get: vi.fn() },
     hosts: { list: vi.fn(async () => []) },
     providers: { list: vi.fn(async () => []) },
+    system: { config: vi.fn(async () => ({ primaryHostId: "host_primary" })) },
   },
   BbHttpError: class BbHttpError extends Error {
     status: number;
@@ -201,6 +202,27 @@ describe("PluginThreadChat", () => {
       workspaceMentionHandler,
     );
     expect(resolveMentionLink).toHaveBeenCalledWith(workspaceMention);
+  });
+
+  it("checks a hostless thread's timeline file links on the server's machine", async () => {
+    const { wrapper: Wrapper } = createQueryClientTestHarness();
+
+    render(
+      <Wrapper>
+        <MemoryRouter>
+          <DemoPluginPage threadId="thr_demo" />
+        </MemoryRouter>
+      </Wrapper>,
+    );
+
+    await waitFor(() =>
+      expect(mocks.threadScreenProps.at(-1)?.navigation).toEqual(
+        expect.objectContaining({
+          environmentId: null,
+          hostId: "host_primary",
+        }),
+      ),
+    );
   });
 
   it("opens file links through app navigation outside the thread detail view", async () => {

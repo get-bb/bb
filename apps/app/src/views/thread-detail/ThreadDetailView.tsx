@@ -1021,6 +1021,7 @@ function ThreadDetailViewInternal(
       openPathInPreferredDirectoryTarget,
       preferredDirectoryTarget,
     },
+    hostId: fileLinkHostId,
     threadStorageRootPath,
   } = useThreadFileLinkOpener({
     environment,
@@ -1687,7 +1688,7 @@ function ThreadDetailViewInternal(
       />
       <ThreadTimelineNavigationProvider
         environmentId={thread.environmentId}
-        hostId={environment?.hostId ?? null}
+        hostId={fileLinkHostId}
         onOpenLocalFileLink={handleOpenTimelineLocalFileLink}
         resolveMentionLink={resolveMentionLink}
         threadId={thread.id}

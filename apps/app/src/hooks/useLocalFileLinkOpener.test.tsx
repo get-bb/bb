@@ -114,11 +114,16 @@ describe("useThreadFileLinkOpener", () => {
         threadId: "thr_1",
       }),
     );
-    return { openFilePreview, openLink: result.current.openLink };
+    return {
+      hostId: result.current.hostId,
+      openFilePreview,
+      openLink: result.current.openLink,
+    };
   }
 
   it("opens a link of a thread with no environment on the server's machine", () => {
-    const { openFilePreview, openLink } = renderThreadOpener(true);
+    const { hostId, openFilePreview, openLink } = renderThreadOpener(true);
+    expect(hostId).toBe("host_m4");
 
     openLink({
       lineRange: { startLineNumber: 4, endLineNumber: 4 },
@@ -134,7 +139,8 @@ describe("useThreadFileLinkOpener", () => {
   });
 
   it("does not guess a machine while a thread's environment is loading", () => {
-    const { openFilePreview, openLink } = renderThreadOpener(false);
+    const { hostId, openFilePreview, openLink } = renderThreadOpener(false);
+    expect(hostId).toBeNull();
 
     openLink({ lineRange: null, openTargetId: null, path: "/Users/me/a.md" });
 
