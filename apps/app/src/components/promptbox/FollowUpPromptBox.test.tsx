@@ -41,6 +41,8 @@ let resizeObserverCallback: ResizeObserverCallback | null = null;
 
 vi.mock("@/components/ui/bottom-anchored-scroll-body.js", () => ({
   useBottomAnchoredScroll: () => ({
+    getScrollElement: () =>
+      document.querySelector("[data-page-scroll-viewport]"),
     isAtBottom: false,
     scrollToBottom: mocks.scrollToBottom,
     scrollElementIntoView: vi.fn(),
@@ -1152,6 +1154,57 @@ describe("FollowUpPromptBox", () => {
       }
     }
   });
+
+  it.each([
+    ["link", "pointerUp"],
+    ["button", "pointerUp"],
+    ["button", "pointerCancel"],
+  ] as const)(
+    "holds the composer layout during a timeline %s press until %s",
+    (role, release) => {
+      vi.useFakeTimers();
+      try {
+        const props = createFollowUpPromptBoxProps({ kind: "ready" });
+        render(
+          <div data-page-scroll-viewport="">
+            <div data-timeline-row-list="top-level">
+              <div data-message-column="assistant">
+                <a href="file:///workspace/src/config.ts">src/config.ts</a>
+              </div>
+              <button type="button">
+                <span>Copy code</span>
+              </button>
+            </div>
+            <FollowUpPromptBox {...props} />
+          </div>,
+        );
+        const input = screen.getByRole("textbox", { name: "Follow-up prompt" });
+        const control =
+          role === "link"
+            ? screen.getByRole("link")
+            : screen.getByRole("button", { name: "Copy code" });
+        const box = screen.getByTestId("prompt-box");
+        act(() => input.focus());
+        fireEvent.pointerDown(control.firstElementChild ?? control, {
+          button: 0,
+          pointerType: "mouse",
+        });
+        act(() => control.focus());
+        act(() => {
+          vi.advanceTimersByTime(80);
+        });
+        expect(box.getAttribute("data-compact-when")).toBeNull();
+
+        fireEvent[release](control);
+        act(() => {
+          vi.advanceTimersByTime(40);
+        });
+        expect(box.getAttribute("data-compact-when")).toBe("narrow");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("stays expanded during a timeline gesture and collapses when focus leaves", async () => {
     mocks.isCompactViewport = true;
