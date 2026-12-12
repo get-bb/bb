@@ -126,22 +126,38 @@ for await (const line of createInterface({ input: process.stdin })) {
     .object({
       type: z.literal("control_request"),
       request_id: z.string(),
-      request: z.object({ subtype: z.string(), mcpServers: z.unknown() }),
+      request: z.union([
+        z.object({ subtype: z.literal("interrupt") }),
+        z.object({ subtype: z.string(), mcpServers: z.unknown() }),
+      ]),
     })
     .safeParse(JSON.parse(line));
   if (!parsed.success) continue;
   const message = parsed.data;
+  const interrupted = message.request.subtype === "interrupt";
   process.stdout.write(
     JSON.stringify({
       type: "control_response",
       response: {
         subtype: "success",
         request_id: message.request_id,
-        response: { commands: [], mcp_servers_applied: true, mcpServers: [] },
+        response: interrupted
+          ? {}
+          : { commands: [], mcp_servers_applied: true, mcpServers: [] },
       },
     }) + "\n",
   );
-  if (message.request.subtype === "initialize") {
+  if (interrupted) {
+    process.stdout.write(
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        num_turns: 1,
+        result: "",
+      }) + "\n",
+    );
+  } else if (message.request.subtype === "initialize") {
     await connect(message.request.mcpServers);
   }
 }
