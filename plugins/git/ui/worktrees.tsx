@@ -25,11 +25,11 @@ import {
 import { useGitOtherRepoChanges, useGitWorkspaces } from "./queries.js";
 import {
   formatChangeSummary,
-  selectWorkspaceChangedFilesSection,
-  toChangeTally,
+  workspaceChangeTotal,
+  type ChangeTally,
 } from "./workspace-change-summary.js";
 
-export type ChangeTally = ReturnType<typeof toChangeTally>;
+export type { ChangeTally };
 
 export interface Worktree {
   id: string;
@@ -266,12 +266,8 @@ export function worktreeChangeTally(
   otherRepos: readonly GitRepoChanges[] | null,
 ): ChangeTally | null {
   if (workspace === undefined && otherRepos === null) return null;
-  const section =
-    workspace === undefined
-      ? null
-      : selectWorkspaceChangedFilesSection(workspace);
   return addTallies(
-    section === null ? NO_CHANGES : toChangeTally(section.stats),
+    workspace === undefined ? NO_CHANGES : workspaceChangeTotal(workspace),
     sumRepoChanges(otherRepos),
   );
 }
@@ -449,7 +445,7 @@ export function WorktreeState({
     <span className="shrink-0 whitespace-nowrap">
       {showFiles ? (
         <span className="text-muted-foreground">
-          {tally.filesCount} {tally.filesCount === 1 ? "file" : "files"}{" "}
+          {tally.filesCount} {tally.filesCount === 1 ? "file" : "files"},{" "}
         </span>
       ) : null}
       <DiffStatsTally

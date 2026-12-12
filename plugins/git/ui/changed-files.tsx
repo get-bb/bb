@@ -10,7 +10,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import {
   formatOmittedChangedFilesLabel,
   selectWorkspaceChangedFilesSections,
-  toChangeTally,
+  sectionChangeTally,
   type WorkspaceChangedFileSelection,
   type WorkspaceChangedFilesSection,
 } from "./workspace-change-summary.js";
@@ -181,7 +181,7 @@ export function ChangedFilesTally({
 }: {
   section: WorkspaceChangedFilesSection<WorkspaceFileStatus>;
 }) {
-  const tally = toChangeTally(section.stats);
+  const tally = sectionChangeTally(section);
   if (!tally.lineStatsComplete) return null;
   return (
     <DiffStatsTally

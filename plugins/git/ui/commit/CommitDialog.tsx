@@ -22,7 +22,7 @@ import { WorkspaceChangesList } from "../workspace-changes-list.js";
 import {
   renderChangeSummary,
   selectWorkspaceChangedFilesSection,
-  toChangeTally,
+  sectionChangeTally,
   type WorkspaceChangedFilesSection,
 } from "../workspace-change-summary.js";
 import { useGitStatus } from "../queries.js";
@@ -97,7 +97,7 @@ function ChangedFilesRow({
             {section.label}
           </span>
           <span className="truncate text-muted-foreground">
-            {renderChangeSummary(toChangeTally(section.stats))}
+            {renderChangeSummary(sectionChangeTally(section))}
           </span>
         </span>
       </dt>

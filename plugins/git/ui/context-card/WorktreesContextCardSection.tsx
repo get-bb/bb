@@ -25,7 +25,7 @@ function Section({
 }) {
   const tallies = useWorktreeTallies(worktrees);
   const openDiff = useOpenWorktreeDiff(threadId);
-  if (worktrees.length === 0) return null;
+  if (worktrees.length < 2) return null;
   const showMachine = spansMachines(worktrees);
   return (
     <InfoSection label="Worktrees" count={worktrees.length}>

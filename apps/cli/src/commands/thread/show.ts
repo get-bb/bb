@@ -11,6 +11,7 @@ import {
 import {
   type ThreadGitDiffResponse,
   type WorkspaceStatus,
+  describeWorkspaceChanges,
   gitDiffResultSchema,
   gitStatusResultSchema,
 } from "bb-plugin-bb--git/contract";
@@ -470,13 +471,9 @@ export function registerShowCommand(
             if (ws.branch.currentBranch) {
               console.log(`  Branch:   ${ws.branch.currentBranch}`);
             }
-            console.log(`  Changed files: ${ws.workingTree.fileCount}`);
-            if (ws.workingTree.lineStatsComplete) {
-              console.log(`  Insertions:    +${ws.workingTree.insertions}`);
-              console.log(`  Deletions:     -${ws.workingTree.deletions}`);
-            } else {
-              console.log("  Line stats: unavailable for untracked files");
-            }
+            const changes = describeWorkspaceChanges(ws);
+            console.log(`  All changes:  ${changes.allChanges}`);
+            console.log(`  Uncommitted:  ${changes.uncommitted}`);
             if (ws.mergeBase) {
               console.log(`  Merge base:   ${ws.mergeBase.mergeBaseBranch}`);
               console.log(

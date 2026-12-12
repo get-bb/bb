@@ -24,16 +24,14 @@ import {
   type PullRequest,
   type PullRequestMergeMethod,
 } from "../contract";
+import { MERGE_ACTIONS } from "./PullRequestContextSegment";
 import {
-  describePullRequestStatus,
-  getPullRequestGithubCheckStatus,
-} from "./display";
-import { GithubFaviconIcon } from "./GithubFaviconIcon";
-import {
-  MERGE_ACTIONS,
-  PullRequestSummaryLabel,
-} from "./PullRequestContextSegment";
-import { useOpenPullRequest } from "./PullRequestListParts";
+  PullRequestLineLabel,
+  PullRequestLineStatus,
+  useOpenPullRequest,
+  usePullRequestLineTitle,
+  type PullRequestLine,
+} from "./PullRequestListParts";
 import { usePullRequestActions, useThreadPullRequests } from "./queries";
 
 export interface PullRequestRowHandlers {
@@ -144,33 +142,29 @@ export function PullRequestRowMenu({
 }
 
 export function PullRequestContextCardRowView({
-  pullRequest,
+  line,
   handlers,
+  offersMerge = true,
+  showWorktree = true,
 }: {
-  pullRequest: PullRequest;
+  line: PullRequestLine;
   handlers: PullRequestRowHandlers;
+  offersMerge?: boolean;
+  showWorktree?: boolean;
 }) {
+  const { pullRequest } = line.entry;
   return (
     <ThreadContextCardRow
-      leading={
-        <GithubFaviconIcon
-          status={getPullRequestGithubCheckStatus(pullRequest)}
-          className="size-3.5"
-        />
-      }
-      label={
-        <span className="flex min-w-0 items-center gap-1.5">
-          <PullRequestSummaryLabel
-            pullRequest={pullRequest}
-            showState
-            hideNumberWhenCompact={false}
-          />
-        </span>
-      }
-      title={`${pullRequest.title} (${describePullRequestStatus(pullRequest)})`}
+      label={<PullRequestLineLabel line={line} />}
+      title={usePullRequestLineTitle(line, showWorktree)}
+      trailing={<PullRequestLineStatus pullRequest={pullRequest} />}
       onClick={handlers.onOpen}
       action={
-        <PullRequestRowMenu pullRequest={pullRequest} handlers={handlers} />
+        <PullRequestRowMenu
+          pullRequest={pullRequest}
+          handlers={handlers}
+          offersMerge={offersMerge}
+        />
       }
     />
   );
@@ -195,14 +189,22 @@ export function usePullRequestRowHandlers(
 function PullRequestRow({
   environmentId,
   pullRequest,
+  showWorktree,
 }: {
   environmentId: string;
   pullRequest: PullRequest;
+  showWorktree: boolean;
 }) {
   return (
     <PullRequestContextCardRowView
-      pullRequest={pullRequest}
+      line={{
+        entry: { environmentId, pullRequest },
+        depth: 0,
+        chainSize: 1,
+        startsChain: false,
+      }}
       handlers={usePullRequestRowHandlers(environmentId, pullRequest)}
+      showWorktree={showWorktree}
     />
   );
 }
@@ -219,6 +221,7 @@ export function PullRequestContextCardRow({
       key={environmentId}
       environmentId={environmentId}
       pullRequest={pullRequest}
+      showWorktree={environment === null}
     />
   ));
 }

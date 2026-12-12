@@ -19,6 +19,24 @@ export default {
 
 const noop = () => {};
 
+const CARD_HANDLERS = {
+  isPending: false,
+  onOpen: noop,
+  onCopyLink: noop,
+  onMarkReady: noop,
+  onMarkDraft: noop,
+  onMerge: noop,
+};
+
+function infoLine(pullRequest: PullRequest) {
+  return {
+    entry: { environmentId: "env-story", pullRequest },
+    depth: 0,
+    chainSize: 1,
+    startsChain: false,
+  };
+}
+
 function makePullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
   return {
     number: 128,
@@ -370,92 +388,146 @@ export function InfoRow() {
     <StoryList>
       <StoryRow label="open, ready to merge">
         <RowStage>
-          <PullRequestRow pullRequest={readyPullRequest} />
+          <PullRequestRow
+            line={infoLine(readyPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, checks passing">
         <RowStage>
-          <PullRequestRow pullRequest={passingPullRequest} />
+          <PullRequestRow
+            line={infoLine(passingPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, no checks">
         <RowStage>
-          <PullRequestRow pullRequest={noChecksPullRequest} />
+          <PullRequestRow
+            line={infoLine(noChecksPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, checks unknown">
         <RowStage>
-          <PullRequestRow pullRequest={unknownChecksPullRequest} />
+          <PullRequestRow
+            line={infoLine(unknownChecksPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, checks failing">
         <RowStage>
-          <PullRequestRow pullRequest={failingPullRequest} />
+          <PullRequestRow
+            line={infoLine(failingPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, checks pending">
         <RowStage>
-          <PullRequestRow pullRequest={pendingPullRequest} />
+          <PullRequestRow
+            line={infoLine(pendingPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, changes requested">
         <RowStage>
-          <PullRequestRow pullRequest={changesRequestedPullRequest} />
+          <PullRequestRow
+            line={infoLine(changesRequestedPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, review requested">
         <RowStage>
-          <PullRequestRow pullRequest={reviewRequestedPullRequest} />
+          <PullRequestRow
+            line={infoLine(reviewRequestedPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, conflicts">
         <RowStage>
-          <PullRequestRow pullRequest={conflictsPullRequest} />
+          <PullRequestRow
+            line={infoLine(conflictsPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="open, blocked">
         <RowStage>
-          <PullRequestRow pullRequest={blockedPullRequest} />
+          <PullRequestRow
+            line={infoLine(blockedPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="draft, checks passing">
         <RowStage>
-          <PullRequestRow pullRequest={draftPassingPullRequest} />
+          <PullRequestRow
+            line={infoLine(draftPassingPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="draft, checks failing">
         <RowStage>
-          <PullRequestRow pullRequest={draftFailingPullRequest} />
+          <PullRequestRow
+            line={infoLine(draftFailingPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="draft, no checks">
         <RowStage>
-          <PullRequestRow pullRequest={draftNoChecksPullRequest} />
+          <PullRequestRow
+            line={infoLine(draftNoChecksPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="draft, checks unknown">
         <RowStage>
-          <PullRequestRow pullRequest={draftUnknownChecksPullRequest} />
+          <PullRequestRow
+            line={infoLine(draftUnknownChecksPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="draft, checks pending">
         <RowStage>
-          <PullRequestRow pullRequest={draftPullRequest} />
+          <PullRequestRow
+            line={infoLine(draftPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="draft, changes requested">
         <RowStage>
-          <PullRequestRow pullRequest={draftChangesRequestedPullRequest} />
+          <PullRequestRow
+            line={infoLine(draftChangesRequestedPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="merged">
         <RowStage>
-          <PullRequestRow pullRequest={mergedPullRequest} />
+          <PullRequestRow
+            line={infoLine(mergedPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
       <StoryRow label="closed">
         <RowStage>
-          <PullRequestRow pullRequest={closedPullRequest} />
+          <PullRequestRow
+            line={infoLine(closedPullRequest)}
+            handlers={CARD_HANDLERS}
+          />
         </RowStage>
       </StoryRow>
     </StoryList>
@@ -478,7 +550,7 @@ const CARD_PULL_REQUESTS: readonly {
   {
     label: "open, review requested",
     pullRequest: makePullRequest({
-      review: { state: "review_required", reviewRequestCount: 1 },
+      review: { state: "review_requested", reviewRequestCount: 1 },
       mergeability: {
         state: "blocked",
         mergeStateStatus: "BLOCKED",
@@ -571,6 +643,68 @@ const CARD_PULL_REQUESTS: readonly {
     }),
   },
   {
+    label: "open, review required",
+    pullRequest: makePullRequest({
+      review: { state: "review_required", reviewRequestCount: 0 },
+      mergeability: {
+        state: "blocked",
+        mergeStateStatus: "BLOCKED",
+        mergeable: "MERGEABLE",
+      },
+      attention: "review_requested",
+    }),
+  },
+  {
+    label: "open, behind base",
+    pullRequest: makePullRequest({
+      mergeability: {
+        state: "blocked",
+        mergeStateStatus: "BEHIND",
+        mergeable: "MERGEABLE",
+      },
+      attention: "blocked",
+    }),
+  },
+  {
+    label: "open, blocked",
+    pullRequest: makePullRequest({
+      mergeability: {
+        state: "blocked",
+        mergeStateStatus: "BLOCKED",
+        mergeable: "MERGEABLE",
+      },
+      attention: "blocked",
+    }),
+  },
+  {
+    label: "open, checks passing, not ready",
+    pullRequest: makePullRequest({
+      mergeability: {
+        state: "unknown",
+        mergeStateStatus: "UNKNOWN",
+        mergeable: "UNKNOWN",
+      },
+      attention: "none",
+    }),
+  },
+  {
+    label: "open, no checks",
+    pullRequest: makePullRequest({
+      checks: {
+        ...PASSING_CHECKS,
+        state: "no_checks",
+        totalCount: 0,
+        passedCount: 0,
+      },
+      mergeability: {
+        state: "unknown",
+        mergeStateStatus: "UNKNOWN",
+        mergeable: "UNKNOWN",
+      },
+      attention: "none",
+    }),
+  },
+  {
     label: "draft",
     pullRequest: makePullRequest({
       state: "draft",
@@ -583,6 +717,42 @@ const CARD_PULL_REQUESTS: readonly {
     }),
   },
   {
+    label: "draft, checks running",
+    pullRequest: makePullRequest({
+      state: "draft",
+      checks: {
+        ...PASSING_CHECKS,
+        state: "pending",
+        passedCount: 2,
+        pendingCount: 1,
+      },
+      mergeability: {
+        state: "draft",
+        mergeStateStatus: "DRAFT",
+        mergeable: "MERGEABLE",
+      },
+      attention: "draft",
+    }),
+  },
+  {
+    label: "draft, checks failing",
+    pullRequest: makePullRequest({
+      state: "draft",
+      checks: {
+        ...PASSING_CHECKS,
+        state: "failing",
+        passedCount: 2,
+        failedCount: 1,
+      },
+      mergeability: {
+        state: "draft",
+        mergeStateStatus: "DRAFT",
+        mergeable: "MERGEABLE",
+      },
+      attention: "checks_failed",
+    }),
+  },
+  {
     label: "merged",
     pullRequest: makePullRequest({ state: "merged", attention: "merged" }),
   },
@@ -591,15 +761,6 @@ const CARD_PULL_REQUESTS: readonly {
     pullRequest: makePullRequest({ state: "closed", attention: "closed" }),
   },
 ];
-
-const CARD_HANDLERS = {
-  isPending: false,
-  onOpen: noop,
-  onCopyLink: noop,
-  onMarkReady: noop,
-  onMarkDraft: noop,
-  onMerge: noop,
-};
 
 export function ContextCardRow() {
   return (
@@ -611,15 +772,58 @@ export function ContextCardRow() {
           </span>
           <div
             data-story-card=""
-            className="w-72 shrink-0 rounded-md border border-border bg-popover p-2 text-popover-foreground"
+            className="w-96 shrink-0 rounded-md border border-border bg-popover p-2 text-popover-foreground"
           >
             <PullRequestContextCardRowView
-              pullRequest={pullRequest}
+              line={{
+                entry: { environmentId: "env-story", pullRequest },
+                depth: 0,
+                chainSize: 1,
+                startsChain: false,
+              }}
               handlers={CARD_HANDLERS}
             />
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const STACK_TITLES = [
+  "Add a worktree badge slot to Git",
+  "Show pull request badges per worktree",
+  "Expand the pull requests inline",
+  "Nudge the stack arrow",
+];
+
+export function ContextCardStack() {
+  return (
+    <div className="p-4">
+      <div
+        data-story-card=""
+        className="flex w-96 flex-col rounded-md border border-border bg-popover p-2 text-popover-foreground"
+      >
+        {STACK_TITLES.map((title, depth) => (
+          <PullRequestContextCardRowView
+            key={title}
+            line={{
+              entry: {
+                environmentId: "env-story",
+                pullRequest: makePullRequest({
+                  number: 9430 + depth,
+                  title,
+                  url: "https://github.com/acme/bb/pull/" + (9430 + depth),
+                }),
+              },
+              depth,
+              chainSize: STACK_TITLES.length,
+              startsChain: depth === 0,
+            }}
+            handlers={CARD_HANDLERS}
+          />
+        ))}
+      </div>
     </div>
   );
 }

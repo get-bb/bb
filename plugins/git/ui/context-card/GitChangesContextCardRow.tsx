@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import {
   experimental_ThreadContextCardRow as ThreadContextCardRow,
   experimental_useAppPanel as useAppPanel,
@@ -7,41 +6,28 @@ import {
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import {
   formatChangeSummary,
-  toChangeTally,
+  workspaceChangeTotal,
 } from "../workspace-change-summary.js";
 import { GIT_DIFF_TAB_ID } from "../../contract.js";
+import { useGitStatus, useShowGitChanges } from "../queries.js";
 import {
-  useGitStatus,
-  useGitWorkspaces,
-  useShowGitChanges,
-} from "../queries.js";
-import {
-  addTallies,
-  NO_CHANGES,
-  pickWorktree,
-  sumRepoChanges,
-  sumWorktreeChanges,
   ThreadWorktrees,
+  useOpenWorktreeDiff,
+  useWorktreeTallies,
+  WorktreeIcon,
+  WorktreeLabel,
+  WorktreeState,
+  worktreeTitle,
   type ChangeTally,
   type Worktree,
 } from "../worktrees.js";
 
-function ChangesRow({
-  label = "Changes",
-  tally,
-  title,
-  onOpen,
-}: {
-  label?: string;
-  tally: ChangeTally;
-  title: string;
-  onOpen?: () => void;
-}) {
+function ChangesRow({ tally, title }: { tally: ChangeTally; title: string }) {
   const panel = useAppPanel();
   return (
     <ThreadContextCardRow
       icon="FileDiff"
-      label={label}
+      label="Changes"
       title={title}
       trailing={
         <DiffStatsTally
@@ -50,7 +36,6 @@ function ChangesRow({
         />
       }
       onClick={() => {
-        onOpen?.();
         panel.openTab({
           tab: {
             id: GIT_DIFF_TAB_ID,
@@ -63,64 +48,38 @@ function ChangesRow({
   );
 }
 
-function WorktreesChangesTotal({
+function OnlyWorktreeRow({
   threadId,
-  worktrees,
+  worktree,
 }: {
   threadId: string;
-  worktrees: readonly Worktree[];
+  worktree: Worktree;
 }) {
-  const usable = useMemo(
-    () => worktrees.filter((worktree) => worktree.unavailable === null),
-    [worktrees],
-  );
-  const workspaces = useGitWorkspaces(
-    useMemo(() => usable.map((worktree) => worktree.id), [usable]),
-  );
-  const changed = usable.flatMap((worktree) => {
-    const workspace = workspaces.get(worktree.id);
-    const tally = addTallies(
-      workspace === undefined
-        ? NO_CHANGES
-        : toChangeTally(workspace.allChanges),
-      sumRepoChanges(worktree.otherRepos),
-    );
-    return tally.filesCount === 0 ? [] : [{ worktree, tally }];
-  });
-  const [first] = changed;
-  if (first === undefined) return null;
-  const total = sumWorktreeChanges(changed);
+  const tallies = useWorktreeTallies([worktree]);
+  const openDiff = useOpenWorktreeDiff(threadId);
   return (
-    <ChangesRow
-      label={
-        changed.length === 1
-          ? "Changes"
-          : `Changes · ${changed.length} worktrees`
+    <ThreadContextCardRow
+      leading={<WorktreeIcon worktree={worktree} />}
+      label={<WorktreeLabel worktree={worktree} />}
+      title={worktreeTitle(worktree)}
+      trailing={
+        <WorktreeState worktree={worktree} tally={tallies.get(worktree.id)} />
       }
-      tally={total}
-      title={
-        changed.length === 1
-          ? `All changes: ${formatChangeSummary(total)}`
-          : `All changes in ${changed.length} worktrees: ${formatChangeSummary(total)}`
-      }
-      onOpen={
-        changed.length === 1
-          ? () => pickWorktree(threadId, first.worktree.id)
-          : undefined
-      }
+      onClick={() => openDiff(worktree.id)}
     />
   );
 }
 
-function WorktreesChangesRow({ threadId }: { threadId: string }) {
-  const show = useShowGitChanges();
+function OnlyWorktreeCardRow({ threadId }: { threadId: string }) {
   return (
     <ThreadWorktrees
       threadId={threadId}
-      enabled={show}
-      render={(worktrees) => (
-        <WorktreesChangesTotal threadId={threadId} worktrees={worktrees} />
-      )}
+      render={(worktrees) => {
+        const [only] = worktrees;
+        return worktrees.length === 1 && only !== undefined ? (
+          <OnlyWorktreeRow threadId={threadId} worktree={only} />
+        ) : null;
+      }}
     />
   );
 }
@@ -131,10 +90,10 @@ export function GitChangesContextCardRow({
 }: ExperimentalThreadContextCardProps) {
   const environmentId = useShowGitChanges() ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
-  if (environment === null) return <WorktreesChangesRow threadId={threadId} />;
+  if (environment === null) return <OnlyWorktreeCardRow threadId={threadId} />;
   if (environmentId === null || !workspace) return null;
   if (workspace.allChanges.fileCount === 0) return null;
-  const tally = toChangeTally(workspace.allChanges);
+  const tally = workspaceChangeTotal(workspace);
   return (
     <ChangesRow
       tally={tally}

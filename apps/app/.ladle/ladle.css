@@ -11,6 +11,7 @@
 @source "../../../plugins/secrets";
 @source "../../../plugins/provider-codex";
 @source "../../../plugins/composer/src";
+@source "../../../plugins/github-pr-status/ui";
 
 .ladle-main {
   padding: 0;

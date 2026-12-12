@@ -6,6 +6,7 @@ import {
   render,
   renderHook,
   screen,
+  within,
 } from "@testing-library/react";
 import type { ExperimentalThreadContextSegmentReference } from "@get-bb/plugin-sdk/app";
 import { Fragment, type ReactNode } from "react";
@@ -13,8 +14,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentPullRequest, PullRequest } from "../contract";
 import { DiffPullRequest } from "./DiffPullRequest";
 import { PullRequestContextCardRow } from "./PullRequestContextCardRow";
+import { getPullRequestShortStatus } from "./display";
 import { PullRequestInfoRow } from "./PullRequestInfoRow";
 import {
+  PullRequestSegmentDetails,
   PullRequestsContextCardSection,
   PullRequestsInfoSection,
 } from "./PullRequestsSection";
@@ -66,7 +69,7 @@ vi.mock("@get-bb/plugin-sdk/app", () => {
     useSettings: () => ({ values: sdk.settings, isLoading: false }),
     experimental_copyToClipboard: async () => true,
     experimental_useEnvironment: (environmentId: string) => {
-      sdk.environmentReads.push(environmentId);
+      if (environmentId !== "") sdk.environmentReads.push(environmentId);
       const workspaceTag = sdk.tags[environmentId];
       return workspaceTag === undefined
         ? { status: "loading", environment: null }
@@ -169,12 +172,14 @@ function show(pullRequest: PullRequest) {
 const PARTS = {
   summary: PullRequestSegmentSummary,
   action: PullRequestSegmentAction,
+  details: PullRequestSegmentDetails,
 };
 
 function renderPart(
   part: keyof typeof PARTS,
   segments: readonly ExperimentalThreadContextSegmentReference[] = [SELF],
   environment: { id: string } | null = { id: "env_1" },
+  { isExpanded = false, onToggle = () => {} } = {},
 ) {
   const Part = PARTS[part];
   return render(
@@ -183,8 +188,8 @@ function renderPart(
       projectId="proj_1"
       environment={environment}
       segments={segments}
-      isExpanded={false}
-      onToggle={() => {}}
+      isExpanded={isExpanded}
+      onToggle={onToggle}
       toggleRef={() => {}}
       collapseRef={() => {}}
     />,
@@ -223,7 +228,7 @@ describe("pull request context segment of a thread that runs in no environment",
   };
   const input = { threadId: "thr_1", projectId: "proj_1", environment: null };
 
-  it("adds up the pull requests of its worktrees, says how many fail, and opens the one picked", async () => {
+  it("adds up the pull requests of its worktrees, says how many fail, and expands them inline as the card's rows", async () => {
     sdk.workEnvironmentIds = ["env_a", "env_b", "env_c"];
     sdk.rows = {
       env_a: { outcome: "available", pullRequest: PULL_REQUEST },
@@ -234,25 +239,92 @@ describe("pull request context segment of a thread that runs in no environment",
     expect(
       renderHook(() => usePullRequestSegmentVisible(input)).result.current,
     ).toBe(true);
-    const { container } = renderPart("summary", [SELF], null);
+    const onToggle = vi.fn();
+    const { container } = renderPart("summary", [SELF], null, { onToggle });
     const trigger = screen.getByRole("button", {
       name: "2 pull requests, 1 failing",
     });
     expect(trigger.textContent).toBe("2 PRs · 1 failing");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelector(".fill-destructive")).not.toBeNull();
     expect(renderPart("action", [SELF], null).container.textContent).toBe("");
+    fireEvent.click(trigger);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
 
-    fireEvent.keyDown(trigger, { key: "Enter" });
-    const items = await screen.findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
+    const details = renderPart("details", [SELF], null, { isExpanded: true });
+    const rows = [
+      ...details.container.querySelectorAll("[data-card-row]"),
+    ] as HTMLElement[];
+    expect(rows.map((row) => row.textContent)).toEqual([
       "#128Show pull request status in the prompt context bannerReady",
       "#129Second layer1 failing",
     ]);
-    expect(items[1]?.getAttribute("title")).toContain(
+    expect(rows[1]?.getAttribute("title")).toContain(
       "bb/pr-context-banner → main",
     );
-    fireEvent.click(items[1] as HTMLElement);
+    expect(
+      within(details.container).getAllByRole("button", {
+        name: "Pull request actions",
+      }),
+    ).toHaveLength(2);
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: /#129/ }));
     expect(sdk.openUrl).toHaveBeenCalledWith(FAILING.url);
+  });
+
+  it("gives each Info tab row the card's menu, and a lone pull request's Info row the same line", async () => {
+    sdk.workEnvironmentIds = ["env_a", "env_b"];
+    sdk.rows = {
+      env_a: { outcome: "available", pullRequest: PULL_REQUEST },
+      env_b: { outcome: "available", pullRequest: FAILING },
+    };
+    const section = render(
+      <PullRequestsInfoSection
+        threadId="thr_1"
+        projectId="proj_1"
+        environment={null}
+      />,
+    );
+    expect(
+      [...section.container.querySelectorAll("a[href]")].map((link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual([PULL_REQUEST.url, FAILING.url]);
+    const menus = within(section.container).getAllByRole("button", {
+      name: "Pull request actions",
+    });
+    expect(menus).toHaveLength(2);
+    fireEvent.keyDown(menus[1] as HTMLElement, { key: "Enter" });
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+    ).toContain("Copy link");
+    cleanup();
+
+    sdk.rows = { env_1: { outcome: "available", pullRequest: PULL_REQUEST } };
+    const row = render(
+      <PullRequestInfoRow
+        threadId="thr_1"
+        projectId="proj_1"
+        environment={{ id: "env_1" }}
+      />,
+    );
+    expect(row.container.textContent).toBe(
+      "#128Show pull request status in the prompt context bannerReady",
+    );
+    expect(
+      within(row.container).getByRole("button", {
+        name: "Pull request actions",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("draws no inline list for a lone pull request", () => {
+    sdk.workEnvironmentIds = ["env_a"];
+    sdk.rows = { env_a: { outcome: "available", pullRequest: PULL_REQUEST } };
+    expect(
+      renderPart("details", [SELF], null, { isExpanded: true }).container
+        .textContent,
+    ).toBe("");
   });
 
   const STACKED: PullRequest = {
@@ -292,20 +364,20 @@ describe("pull request context segment of a thread that runs in no environment",
         line.getAttribute("data-depth"),
         line.textContent,
         line
-          .querySelector("[data-pull-request-mark]")
-          ?.getAttribute("data-pull-request-mark") ?? null,
+          .querySelector("[data-github-status]")
+          ?.getAttribute("data-github-status") ?? null,
       ],
     );
   }
 
   const LINES = [
-    ["0", "#127Unrelated fix", "running"],
+    ["0", "#127Unrelated fix", "pending"],
     [
       "0",
-      "#128Show pull request status in the prompt context bannerchain · 2",
-      null,
+      "#128Show pull request status in the prompt context banner",
+      "success",
     ],
-    ["1", "#129Second layer", "blocked"],
+    ["1", "#129Second layer", "failure"],
   ];
 
   it("lists the pull requests in the thread context card in place of a total row, a chain under its base, each with its state, where it came from and its own menu", async () => {
@@ -356,6 +428,37 @@ describe("pull request context segment of a thread that runs in no environment",
       environmentId: "env_c",
       method: "squash",
     });
+  });
+
+  it("draws a lone pull request's card row as a line of the Pull requests list: GitHub icon with its checks, number, title and status", () => {
+    showThree();
+    sdk.rows = {
+      ...sdk.rows,
+      env_1: { outcome: "available", pullRequest: PULL_REQUEST },
+    };
+    const single = render(
+      <PullRequestContextCardRow
+        threadId="thr_1"
+        projectId="proj_1"
+        environment={{ id: "env_1" }}
+      />,
+    ).container;
+    const list = render(
+      <PullRequestsContextCardSection {...input} />,
+    ).container;
+    const line = (container: HTMLElement) =>
+      container
+        .querySelector('[data-pull-request-line="128"]')
+        ?.closest("[data-card-row]");
+    expect(line(single)?.textContent).toBe(line(list)?.textContent);
+    expect(line(single)?.textContent).toBe(
+      "#128Show pull request status in the prompt context bannerReady",
+    );
+    expect(
+      line(single)
+        ?.querySelector("[data-github-status]")
+        ?.getAttribute("data-github-status"),
+    ).toBe("success");
   });
 
   it("is the usual link, with its actions, when its worktrees have one pull request between them", () => {
@@ -457,5 +560,31 @@ describe("pull request context segment", () => {
     );
     expect(screen.queryByRole("region", { name: "Pull requests" })).toBeNull();
     expect(sdk.environmentReads).toEqual([]);
+  });
+
+  it("says Draft for a draft whose checks need nothing from you, and what is failing when they do", () => {
+    const draft = {
+      ...PULL_REQUEST,
+      state: "draft" as const,
+      attention: "draft" as const,
+    };
+    expect(
+      getPullRequestShortStatus({
+        ...draft,
+        checks: { ...draft.checks, state: "passing" },
+      })?.label,
+    ).toBe("Draft");
+    expect(
+      getPullRequestShortStatus({
+        ...draft,
+        checks: { ...draft.checks, state: "pending", pendingCount: 2 },
+      })?.label,
+    ).toBe("Draft");
+    expect(
+      getPullRequestShortStatus({
+        ...draft,
+        checks: { ...draft.checks, state: "failing", failedCount: 1 },
+      }),
+    ).toEqual({ label: "1 failing", tone: "action" });
   });
 });

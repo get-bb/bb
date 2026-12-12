@@ -62,10 +62,19 @@ const diffActions = defineSlot<{ environmentId: string }>(
   "bb--git:diff-actions",
 );
 
+const worktreeBadges = defineSlot<{ environmentId: string }>(
+  "bb--git:worktree-badges",
+);
+
 export default defineAppPlugin({
   inject: { navigation: navigate, legacy, slots, threads, environments },
   apply(ctx) {
-    registerGit(ctx.legacy, ctx.slots, ctx.slots.declare(diffActions));
+    registerGit(
+      ctx.legacy,
+      ctx.slots,
+      ctx.slots.declare(diffActions),
+      ctx.slots.declare(worktreeBadges),
+    );
   },
 });
 
@@ -73,6 +82,7 @@ function registerGit(
   app: PluginAppBuilder,
   ui: AppSlots,
   Actions: AppOutlet<{ environmentId: string }>,
+  Badges: AppOutlet<{ environmentId: string }>,
 ) {
   const DiffTab = experimental_lazy(() =>
     import("./ui/diff/DiffTab.js").then((module) => ({
@@ -156,7 +166,7 @@ function registerGit(
     banner: {
       summary: changedFilesSegmentPart("summary"),
       action: changedFilesSegmentPart("action"),
-      details: changedFilesSegmentPart("details"),
+      details: changedFilesSegmentPart("details", Badges),
       useVisible: useChangedFilesSegmentVisible,
     },
     card: { row: GitChangesContextCardRow },

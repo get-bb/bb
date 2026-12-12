@@ -17,6 +17,7 @@ import {
   makeThreadWithRuntime,
 } from "@bb/test-helpers/domain-fixtures";
 import {
+  GIT_DIFF_TAB_ID,
   GIT_SHOW_CHANGES_SETTING,
   gitFilesTag,
   type DiffFileEntry,
@@ -243,7 +244,12 @@ function segmentVisible() {
 }
 
 const Summary = changedFilesSegmentPart("summary");
-const Details = changedFilesSegmentPart("details");
+const Details = changedFilesSegmentPart("details", ({ input }) => (
+  <span
+    data-testid="worktree-badges"
+    data-environment-id={input.environmentId}
+  />
+));
 const Action = changedFilesSegmentPart("action");
 
 function Segment({ expanded }: { expanded: boolean }) {
@@ -409,7 +415,7 @@ describe("the changed-files line of a thread that runs in no environment", () =>
       [...paused.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["bb/env-a5 files +50 -9", "bb/env-pausedPaused"]);
+    ).toEqual(["bb/env-a5 files, +50 -9", "bb/env-pausedPaused"]);
     expect(
       paused.rpcCalls.filter(
         (call) =>
@@ -427,23 +433,8 @@ describe("the changed-files line of a thread that runs in no environment", () =>
 });
 
 describe("worktrees whose environments hold several git repositories", () => {
-  it("counts every repository of each worktree in the line, its rows and the card", async () => {
-    const rendered = renderSlot(
-      {
-        component: () => (
-          <>
-            <Segment expanded />
-            <GitChangesContextCardRow
-              threadId={THREAD_ID}
-              projectId="proj-1"
-              environment={null}
-            />
-          </>
-        ),
-      },
-      {},
-      options(["env-a", "env-multi"]),
-    );
+  it("counts every repository of each worktree in the line and its rows", async () => {
+    const rendered = renderSegment(["env-a", "env-multi"], true);
 
     expect(
       await screen.findByRole("button", {
@@ -454,10 +445,15 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["bb/env-a5 files +50 -9", "bb/env-multi4 files +22 -3"]);
+    ).toEqual(["bb/env-a5 files, +50 -9", "bb/env-multi4 files, +22 -3"]);
     expect(
-      await screen.findByTitle("All changes in 2 worktrees: 9 files, +72 -12"),
-    ).toBeTruthy();
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) =>
+          row
+            .querySelector('[data-testid="worktree-badges"]')
+            ?.getAttribute("data-environment-id"),
+      ),
+    ).toEqual(["env-a", "env-multi"]);
   });
 
   it("counts a folder that two worktrees share once in the total, and in each worktree's own row", async () => {
@@ -472,7 +468,7 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["bb/env-multi4 files +22 -3", "bb/env-multi-23 files +14 -2"]);
+    ).toEqual(["bb/env-multi4 files, +22 -3", "bb/env-multi-23 files, +14 -2"]);
   });
 
   it("keeps the worktree total when the only changed worktree has other repositories, so their files are not dropped", async () => {
@@ -497,7 +493,7 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["bb/env-clean-other2 files +12 -2"]);
+    ).toEqual(["bb/env-clean-other2 files, +12 -2"]);
   });
 
   it("shows the segment once a worktree's other repo changes while its main repo stays clean", async () => {
@@ -529,22 +525,22 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["bb/env-folder-other2 files +12 -2"]);
+    ).toEqual(["bb/env-folder-other2 files, +12 -2"]);
   });
 });
 
-describe("the Changes row of the thread context card", () => {
-  it("adds up every worktree's changes, says how many worktrees, and opens the Diff tab without moving it", async () => {
+describe("the card row of a thread that runs in no environment", () => {
+  it("draws no total for several worktrees, since the Worktrees section lists each", async () => {
     const rendered = renderSlot(
       {
         component: () => (
           <>
+            <Segment expanded={false} />
             <GitChangesContextCardRow
               threadId={THREAD_ID}
               projectId="proj-1"
               environment={null}
             />
-            <DiffTab threadId={THREAD_ID} environment={null} />
           </>
         ),
       },
@@ -552,20 +548,37 @@ describe("the Changes row of the thread context card", () => {
       options(["env-clean", "env-b", "env-a"]),
     );
 
-    const row = await screen.findByTitle(
-      "All changes in 2 worktrees: 7 files, +60 -10",
+    expect(
+      await screen.findByRole("button", {
+        name: /Changed files: 2 worktrees/u,
+      }),
+    ).toBeTruthy();
+    expect(rendered.container.textContent).not.toContain("Changes");
+    expect(screen.queryByTitle(/All changes/u)).toBeNull();
+  });
+
+  it("draws a lone worktree as its own row, which opens the Diff tab on it", async () => {
+    const rendered = renderSlot(
+      {
+        component: () => (
+          <GitChangesContextCardRow
+            threadId={THREAD_ID}
+            projectId="proj-1"
+            environment={null}
+          />
+        ),
+      },
+      {},
+      options(["env-b"]),
     );
-    expect(row.textContent).toContain("Changes · 2 worktrees");
+
+    const row = await screen.findByRole("button", { name: /env-b/u });
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "bb/env-b",
-      ),
+      expect(row.textContent).toMatch(/^bb\/env-b\+\d+ -\d+$/u),
     );
     fireEvent.click(row);
-
-    expect(rendered.experimental_panelCalls).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-      "bb/env-b",
-    );
+    expect(rendered.experimental_panelCalls).toMatchObject([
+      { method: "openTab", options: { tab: { id: GIT_DIFF_TAB_ID } } },
+    ]);
   });
 });

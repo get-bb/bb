@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import type { AppOutlet } from "@get-bb/plugin-sdk/next";
 import {
   type ExperimentalThreadContextSegmentInput,
   type ExperimentalThreadContextSegmentProps,
@@ -12,11 +13,10 @@ import {
   SectionToggleButton,
 } from "@bb/shared-ui/prompt-stack-disclosure";
 import {
-  CHANGED_FILES_KIND_PREFIX,
   formatChangeSummary,
   renderChangeSummary,
   selectWorkspaceChangedFilesSection,
-  toChangeTally,
+  sectionChangeTally,
   type WorkspaceChangedFilesSection,
 } from "../workspace-change-summary.js";
 import { WorkspaceChangesList } from "../workspace-changes-list.js";
@@ -168,8 +168,8 @@ export function ChangedFilesSegmentView({
   onFileClick: (file: WorkspaceFileStatus) => void;
 }) {
   if (part === "summary") {
-    const tally = toChangeTally(section.stats);
-    const prefix = CHANGED_FILES_KIND_PREFIX[section.kind];
+    const tally = sectionChangeTally(section);
+    const prefix = section.label;
     return (
       <SectionToggleButton
         buttonRef={toggleRef}
@@ -271,13 +271,17 @@ export function summarizeWorktreeChanges(
   return { changed, paused, total, count, pausedSuffix };
 }
 
+export type WorktreeBadges = AppOutlet<{ environmentId: string }>;
+
 function WorktreesSegmentView({
   part,
   worktrees,
+  Badges,
   ...props
 }: ExperimentalThreadContextSegmentProps & {
   part: SegmentPart;
   worktrees: readonly Worktree[];
+  Badges: WorktreeBadges | undefined;
 }) {
   const { threadId } = props;
   const tallies = useWorktreeTallies(worktrees);
@@ -337,25 +341,25 @@ function WorktreesSegmentView({
       collapseRef={props.collapseRef}
       onCollapse={props.onToggle}
     >
-      <p className="px-4 pt-2 text-2xs text-muted-foreground">
-        Changes by worktree · a row opens the Diff tab on it
-      </p>
-      <ul className="max-h-36 overflow-y-auto px-3 pb-2 pt-1">
+      <ul className="max-h-40 overflow-y-auto px-2 py-1.5">
         {[...changed, ...paused].map((worktree) => (
           <li key={worktree.id}>
             <button
               type="button"
               data-worktree-changes={worktree.id}
               title={worktreeTitle(worktree)}
-              className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left text-xs transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="flex h-6.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-xs transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-9"
               onClick={() => openDiff(worktree.id)}
             >
               <WorktreeIcon worktree={worktree} />
-              <span className="flex min-w-0 flex-1">
+              <span className="flex min-w-0 flex-1 items-center gap-2">
                 <WorktreeLabel
                   worktree={worktree}
                   showMachine={spansMachines([...changed, ...paused])}
                 />
+                {Badges === undefined ? null : (
+                  <Badges input={{ environmentId: worktree.id }} />
+                )}
               </span>
               <WorktreeState
                 worktree={worktree}
@@ -378,26 +382,38 @@ function WorktreesSegmentView({
 
 function WorktreesSegmentContent({
   part,
+  Badges,
   ...props
-}: ExperimentalThreadContextSegmentProps & { part: SegmentPart }) {
+}: ExperimentalThreadContextSegmentProps & {
+  part: SegmentPart;
+  Badges: WorktreeBadges | undefined;
+}) {
   const show = useShowGitChanges();
   return (
     <ThreadWorktrees
       threadId={props.threadId}
       enabled={show}
       render={(worktrees) => (
-        <WorktreesSegmentView {...props} part={part} worktrees={worktrees} />
+        <WorktreesSegmentView
+          {...props}
+          part={part}
+          worktrees={worktrees}
+          Badges={Badges}
+        />
       )}
     />
   );
 }
 
-export function changedFilesSegmentPart(part: SegmentPart) {
+export function changedFilesSegmentPart(
+  part: SegmentPart,
+  Badges?: WorktreeBadges,
+) {
   return function ChangedFilesSegmentPart(
     props: ExperimentalThreadContextSegmentProps,
   ) {
     return props.environment === null ? (
-      <WorktreesSegmentContent {...props} part={part} />
+      <WorktreesSegmentContent {...props} part={part} Badges={Badges} />
     ) : (
       <SegmentContent
         {...props}

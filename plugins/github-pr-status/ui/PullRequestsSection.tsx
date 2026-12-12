@@ -1,24 +1,26 @@
+import { AnimatedDisclosureBody } from "@bb/shared-ui/prompt-stack-disclosure";
 import {
   experimental_InfoList as InfoList,
   experimental_InfoSection as InfoSection,
-  experimental_ThreadContextCardRow as ThreadContextCardRow,
   useSettings,
   type ExperimentalThreadContextCardProps,
+  type ExperimentalThreadContextSegmentProps,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
 import { useMemo } from "react";
 import { SHOW_PULL_REQUEST_SETTING } from "../contract";
 import { listPullRequestLines } from "./pull-request-list";
 import {
-  PullRequestRowMenu,
+  PullRequestContextCardRowView,
   usePullRequestRowHandlers,
 } from "./PullRequestContextCardRow";
-import { useOpenUrlClick } from "./PullRequestContextSegment";
 import {
-  PullRequestLineLabel,
-  PullRequestLineStatus,
+  PULL_REQUESTS_BODY_ID,
+  PULL_REQUESTS_TOGGLE_ID,
+} from "./PullRequestContextSegment";
+import { PullRequestInfoLine } from "./PullRequestInfoRow";
+import {
   pullRequestLineKey,
-  usePullRequestLineTitle,
   type PullRequestLine,
 } from "./PullRequestListParts";
 import {
@@ -36,23 +38,38 @@ function usePullRequestLines(
 
 function CardLine({ line }: { line: PullRequestLine }) {
   const { environmentId, pullRequest } = line.entry;
-  const handlers = usePullRequestRowHandlers(environmentId, pullRequest);
   return (
     <li className="list-none">
-      <ThreadContextCardRow
-        label={<PullRequestLineLabel line={line} />}
-        title={usePullRequestLineTitle(line)}
-        trailing={<PullRequestLineStatus pullRequest={pullRequest} />}
-        onClick={handlers.onOpen}
-        action={
-          <PullRequestRowMenu
-            pullRequest={pullRequest}
-            handlers={handlers}
-            offersMerge={line.chainSize === 1}
-          />
-        }
+      <PullRequestContextCardRowView
+        line={line}
+        handlers={usePullRequestRowHandlers(environmentId, pullRequest)}
+        offersMerge={line.chainSize === 1}
       />
     </li>
+  );
+}
+
+export function PullRequestSegmentDetails(
+  props: ExperimentalThreadContextSegmentProps,
+) {
+  const lines = usePullRequestLines(useThreadPullRequests(props));
+  if (lines.length < 2) return null;
+  return (
+    <AnimatedDisclosureBody
+      collapsedBorder="reserve"
+      id={PULL_REQUESTS_BODY_ID}
+      labelledBy={PULL_REQUESTS_TOGGLE_ID}
+      isExpanded={props.isExpanded}
+      collapseLabel="Collapse pull requests"
+      collapseRef={props.collapseRef}
+      onCollapse={props.onToggle}
+    >
+      <ul className="max-h-40 overflow-y-auto px-2 py-1.5">
+        {lines.map((line) => (
+          <CardLine key={pullRequestLineKey(line)} line={line} />
+        ))}
+      </ul>
+    </AnimatedDisclosureBody>
   );
 }
 
@@ -78,20 +95,15 @@ export function PullRequestsContextCardSection({
 }
 
 function InfoLine({ line }: { line: PullRequestLine }) {
-  const { pullRequest } = line.entry;
+  const { environmentId, pullRequest } = line.entry;
   return (
     <li className="list-none">
-      <a
-        href={pullRequest.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={useOpenUrlClick(pullRequest.url)}
-        title={usePullRequestLineTitle(line)}
-        className="flex min-w-0 items-center gap-2 rounded py-1 text-xs text-foreground no-underline transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        <PullRequestLineLabel line={line} />
-        <PullRequestLineStatus pullRequest={pullRequest} />
-      </a>
+      <PullRequestInfoLine
+        line={line}
+        handlers={usePullRequestRowHandlers(environmentId, pullRequest)}
+        offersMerge={line.chainSize === 1}
+        className="h-6 max-md:pointer-coarse:h-7"
+      />
     </li>
   );
 }

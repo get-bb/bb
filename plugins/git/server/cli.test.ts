@@ -179,9 +179,8 @@ describe("bb git", () => {
         "State: dirty_uncommitted",
         "Branch: main",
         "Default branch: main",
-        "Changed files: 1",
-        "Insertions: +4",
-        "Deletions: -1",
+        "All changes: 1 file, +4 -1",
+        "Uncommitted: 1 file, +4 -1",
         "Merge base: main",
         "Squash-merge check incomplete; counts may include already-merged commits.",
         "Ahead: 2",
@@ -206,11 +205,36 @@ describe("bb git", () => {
         "State: dirty_uncommitted",
         "Branch: main",
         "Default branch: main",
-        "Changed files: 1",
-        "Line stats: unavailable for untracked files",
+        "All changes: 1 file, line counts unavailable for untracked files",
+        "Uncommitted: 1 file, line counts unavailable for untracked files",
         "",
       ].join("\n"),
     );
+  });
+
+  it("prints commits and uncommitted edits together as all changes, and the uncommitted edits on their own labelled line", async () => {
+    const { fake } = setup(() => ({
+      outcome: "available",
+      value: {
+        ...makeWorkspaceStatus({
+          workingTree: {
+            ...dirtyStatus.workingTree,
+            insertions: 217,
+            deletions: 33,
+            fileCount: 4,
+          },
+        }),
+        allChanges: {
+          insertions: 407,
+          deletions: 3,
+          lineStatsComplete: true,
+          fileCount: 4,
+        },
+      },
+    }));
+    const lines = (await stdout(fake, ["status", "env-1"])).split("\n");
+    expect(lines).toContain("All changes: 4 files, +407 -3");
+    expect(lines).toContain("Uncommitted: 4 files, +217 -33");
   });
 
   it("explains non-git environments", async () => {

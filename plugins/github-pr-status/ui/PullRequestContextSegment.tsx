@@ -27,6 +27,7 @@ import {
   PROMPT_BANNER_ACTION_SEGMENT_CLASS,
   PromptBannerActionButton,
 } from "@bb/shared-ui/prompt-banner-actions";
+import { SectionToggleButton } from "@bb/shared-ui/prompt-stack-disclosure";
 import {
   SHOW_PULL_REQUEST_SETTING,
   type PullRequest,
@@ -41,15 +42,6 @@ import {
   summarizePullRequests,
 } from "./display";
 import { GithubFaviconIcon } from "./GithubFaviconIcon";
-import { listPullRequestLines } from "./pull-request-list";
-import {
-  PullRequestLineLabel,
-  PullRequestLineStatus,
-  pullRequestLineKey,
-  useOpenPullRequest,
-  usePullRequestLineTitle,
-  type PullRequestLine,
-} from "./PullRequestListParts";
 import { PullRequestNextStepLabel } from "./PullRequestNextStepLabel";
 import { PullRequestStatusPill } from "./PullRequestStatusPill";
 import {
@@ -338,72 +330,49 @@ function PullRequestAction({
   );
 }
 
-function PullRequestMenuLine({ line }: { line: PullRequestLine }) {
-  const { pullRequest } = line.entry;
-  return (
-    <DropdownMenuItem
-      textValue={`#${pullRequest.number} ${pullRequest.title}`}
-      title={usePullRequestLineTitle(line)}
-      onSelect={useOpenPullRequest(pullRequest.url)}
-      className="flex w-80 max-w-full items-center gap-2 text-xs"
-    >
-      <PullRequestLineLabel line={line} />
-      <PullRequestLineStatus pullRequest={pullRequest} />
-    </DropdownMenuItem>
-  );
-}
+export const PULL_REQUESTS_TOGGLE_ID =
+  "thread-prompt-banner-pull-requests-toggle";
+export const PULL_REQUESTS_BODY_ID = "thread-prompt-banner-pull-requests-body";
 
-export function PullRequestsMenu({
+function PullRequestsToggle({
   entries,
-  segments,
+  props,
 }: {
   entries: readonly EnvironmentPullRequestEntry[];
-  segments: readonly ExperimentalThreadContextSegmentReference[];
+  props: ExperimentalThreadContextSegmentProps;
 }) {
   const summary = summarizePullRequests(
     entries.map((entry) => entry.pullRequest),
   );
+  const { segments } = props;
   const showLabel =
     segments.length === 1 ||
     (segments.length === 2 && segments.some(isChangedFilesSegment));
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${summary.count} pull requests${summary.failingCount > 0 ? `, ${summary.failingCount} failing` : ""}`}
-          className={cn(
-            "flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-state-active data-[state=open]:text-foreground",
-            CONTEXT_CARD_SEGMENT_CLASS,
-            "min-w-8 overflow-hidden",
-          )}
-        >
-          <GithubFaviconIcon status={summary.checkStatus} />
-          {showLabel ? (
-            <span className="min-w-0 truncate">
-              {summary.count} PRs
-              {summary.failingCount > 0 ? (
-                <>
-                  {" · "}
-                  <span className="text-destructive-text">
-                    {summary.failingCount} failing
-                  </span>
-                </>
-              ) : null}
-            </span>
+    <SectionToggleButton
+      buttonRef={props.toggleRef}
+      fillRow={false}
+      id={PULL_REQUESTS_TOGGLE_ID}
+      controlsId={PULL_REQUESTS_BODY_ID}
+      ariaLabel={`${summary.count} pull requests${summary.failingCount > 0 ? `, ${summary.failingCount} failing` : ""}`}
+      icon={<GithubFaviconIcon status={summary.checkStatus} />}
+      label={
+        <>
+          {summary.count} PRs
+          {summary.failingCount > 0 ? (
+            <>
+              {" · "}
+              <span className="text-destructive-text">
+                {summary.failingCount} failing
+              </span>
+            </>
           ) : null}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        sideOffset={2}
-        mobileTitle="Pull requests"
-      >
-        {listPullRequestLines(entries).map((line) => (
-          <PullRequestMenuLine key={pullRequestLineKey(line)} line={line} />
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </>
+      }
+      hideLabelInCompact={!showLabel}
+      isExpanded={props.isExpanded}
+      onToggle={props.onToggle}
+    />
   );
 }
 
@@ -416,7 +385,7 @@ export function PullRequestSegmentSummary(
   return entries.length === 1 ? (
     <PullRequestLink pullRequest={only.pullRequest} segments={props.segments} />
   ) : (
-    <PullRequestsMenu entries={entries} segments={props.segments} />
+    <PullRequestsToggle entries={entries} props={props} />
   );
 }
 

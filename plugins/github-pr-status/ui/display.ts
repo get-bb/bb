@@ -273,8 +273,12 @@ export function getPullRequestShortStatus(
     case "ready_to_merge":
       return shortStatus("Ready", "ready");
     case "draft":
-    case "none":
-      return shortChecksStatus(pullRequest);
+    case "none": {
+      const checks = shortChecksStatus(pullRequest);
+      return pullRequest.state === "draft" && checks?.tone !== "action"
+        ? shortStatus("Draft", "waiting")
+        : checks;
+    }
   }
 }
 
