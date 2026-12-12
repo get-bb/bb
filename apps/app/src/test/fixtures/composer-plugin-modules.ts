@@ -31,8 +31,8 @@ interface AttachmentPreviewProps {
   pendingUploads?: readonly ExperimentalComposerPendingUpload[];
   compact?: boolean;
   attachmentProjectId?: string;
-  expandedImageIndex: number | null;
-  onExpandedImageIndexChange: (index: number | null) => void;
+  expandedImagePath: string | null;
+  onExpandedImagePathChange: (path: string | null) => void;
   onRemoveAttachment?: (path: string) => void;
 }
 

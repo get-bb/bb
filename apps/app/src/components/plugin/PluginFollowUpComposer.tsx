@@ -34,7 +34,10 @@ import {
 import { usePromptVoice } from "@/components/promptbox/usePromptVoice";
 import { useDraftAttachmentUploads } from "@/components/thread/composer";
 import { useProjectPromptHistory } from "@/hooks/queries/project-queries";
-import { usePromptDraftController } from "@/hooks/usePromptDraftStorage";
+import {
+  insertDraftAttachment,
+  usePromptDraftController,
+} from "@/hooks/usePromptDraftStorage";
 import { usePromptHistoryEnabled } from "@/hooks/usePromptHistoryEnabled";
 import { useSteerActiveThreadOnEnter } from "@/hooks/useSteerActiveThreadOnEnter";
 import { usePromptMentionTriggers } from "@/hooks/usePromptMentions";
@@ -177,12 +180,14 @@ export function FollowUpComposerBox({
         ? null
         : {
             key: host.textEffectKey,
-            addAttachment: (attachment) => {
-              const current = draft.getCurrent();
-              draft.setDraft({
-                ...current,
-                attachments: [...current.attachments, attachment],
-              });
+            addAttachment: (attachment, followingPaths) => {
+              draft.setDraft(
+                insertDraftAttachment(
+                  draft.getCurrent(),
+                  attachment,
+                  followingPaths,
+                ),
+              );
             },
           },
   });
