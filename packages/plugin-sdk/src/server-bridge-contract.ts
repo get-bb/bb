@@ -244,6 +244,16 @@ export interface PluginServerBridgeModelList {
 }
 
 export interface PluginServerBridge {
+  /**
+   * Opt into sent-message editing. Prepare an independent session ending just
+   * before this accepted input. Do not switch the thread yet: bb can still
+   * reject the edit. Only threadResume with the new identity activates it.
+   */
+  prepareMessageEdit?(params: {
+    threadId: string;
+    providerThreadId: string;
+    clientRequestId: ClientTurnRequestId;
+  }): Promise<PluginServerBridgeThreadIdentity>;
   threadStart(
     params: PluginServerBridgeThreadStartParams,
   ): Promise<PluginServerBridgeThreadIdentity>;

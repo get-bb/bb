@@ -71,6 +71,7 @@ import {
   ensureThreadQueueIsWritable,
 } from "../../services/threads/thread-send.js";
 import { acceptThreadSendRequest } from "../../services/threads/thread-send-request.js";
+import { isServerPlacedProvider } from "../../services/threads/server-placed-thread.js";
 import { editThreadMessage } from "../../services/threads/thread-edit-message.js";
 import { clearThreadContextOnRequest } from "../../services/threads/thread-context-clear.js";
 import {
@@ -278,9 +279,9 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   post(routes.editMessage, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    const environment = await requireThreadCommandEnvironment(deps, {
-      thread,
-    });
+    const environment = isServerPlacedProvider(deps, thread.providerId)
+      ? null
+      : await requireThreadCommandEnvironment(deps, { thread });
     const result = await editThreadMessage(deps, {
       environment,
       payload,
