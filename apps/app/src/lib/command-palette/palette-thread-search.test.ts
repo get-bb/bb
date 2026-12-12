@@ -2,7 +2,7 @@ import { PERSONAL_PROJECT_ID, type ThreadListEntry } from "@bb/domain";
 import type { ThreadSearchResponse } from "@bb/server-contract";
 import { describe, expect, it } from "vitest";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { buildPaletteThreadSearchRows } from "./palette-thread-search";
+import { preparePaletteThreadSearch } from "./palette-thread-search";
 
 const NOW = 1_000_000;
 
@@ -59,26 +59,69 @@ function makeThread(
 }
 
 function build(
-  overrides: Partial<Parameters<typeof buildPaletteThreadSearchRows>[0]> = {},
+  overrides: Partial<Parameters<typeof preparePaletteThreadSearch>[0]> & {
+    searchResponse?: ThreadSearchResponse | undefined;
+    searchResultsAreCurrent?: boolean;
+  } = {},
 ) {
-  return buildPaletteThreadSearchRows({
+  const {
+    searchResponse,
+    searchResultsAreCurrent = true,
+    ...local
+  } = overrides;
+  return preparePaletteThreadSearch({
     lifecycles: ["active"],
     now: NOW,
     projectNamesById: new Map([["project-1", "Palette project"]]),
     query: "match",
     recentThreads: [],
-    searchResponse: {
-      active: { results: [], total: 0, totalCapped: false },
-      archived: { results: [], total: 0, totalCapped: false },
-    },
-    searchResultsAreCurrent: true,
     sort: "relevance",
     sortDirection: "descending",
-    ...overrides,
-  });
+    ...local,
+  })(searchResponse, searchResultsAreCurrent);
 }
 
-describe("buildPaletteThreadSearchRows", () => {
+describe("preparePaletteThreadSearch", () => {
+  it("reuses local matches without retaining a previous response's snippet", () => {
+    const thread = makeThread("local", { title: "Fix startup" });
+    const rows = preparePaletteThreadSearch({
+      lifecycles: ["active"],
+      now: NOW,
+      projectNamesById: new Map(),
+      query: "fix",
+      recentThreads: [thread],
+      sort: "relevance",
+      sortDirection: "descending",
+    });
+    const local = rows(undefined, false).rows[0];
+    const response: ThreadSearchResponse = {
+      active: {
+        total: 1,
+        totalCapped: false,
+        results: [
+          {
+            thread,
+            matches: [
+              {
+                text: "Fix after reboot",
+                sourceKind: "assistant_message",
+                sourceSeq: 7,
+                highlightRanges: [{ start: 0, end: 3 }],
+              },
+            ],
+          },
+        ],
+      },
+      archived: { total: 0, totalCapped: false, results: [] },
+    };
+    expect(rows(response, true).rows[0]).toMatchObject({
+      messageSeq: 7,
+      excerpt: { text: "Fix after reboot" },
+    });
+    expect(rows(response, false).rows[0]).toBe(local);
+    expect(local.excerpt).toBeNull();
+  });
+
   it("orders archived recents by archive time instead of last update", () => {
     const result = build({
       query: "",

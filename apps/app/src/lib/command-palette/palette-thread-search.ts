@@ -34,14 +34,12 @@ export interface PaletteThreadSearchRow {
   messageSeq: number | null;
 }
 
-interface BuildPaletteThreadSearchRowsArgs {
+interface PaletteThreadSearchArgs {
   lifecycles: readonly ThreadArchiveFilter[];
   now: number;
   projectNamesById: ReadonlyMap<string, string>;
   query: string;
   recentThreads: readonly ThreadListEntry[];
-  searchResponse: ThreadSearchResponse | undefined;
-  searchResultsAreCurrent: boolean;
   sort: PaletteThreadSort;
   sortDirection: PaletteThreadSortDirection;
 }
@@ -263,17 +261,15 @@ function mergeActiveRows(
   );
 }
 
-export function buildPaletteThreadSearchRows({
+export function preparePaletteThreadSearch({
   lifecycles,
   now,
   projectNamesById,
   query,
   recentThreads,
-  searchResponse,
-  searchResultsAreCurrent,
   sort,
   sortDirection,
-}: BuildPaletteThreadSearchRowsArgs): PaletteThreadSearchRowsResult {
+}: PaletteThreadSearchArgs) {
   const trimmedQuery = query.trim();
   const isRecent = trimmedQuery.length === 0;
   const isSearchable = trimmedQuery.length >= 2;
@@ -283,59 +279,65 @@ export function buildPaletteThreadSearchRows({
         ? thread.archivedAt !== null
         : thread.archivedAt === null,
     );
-  const serverRowsFor = (lifecycle: ThreadArchiveFilter) =>
-    isSearchable && searchResultsAreCurrent
-      ? (searchResponse?.[lifecycle]?.results ?? []).map((result) =>
-          serverRow(
-            result.thread,
-            result.matches,
-            lifecycle,
-            projectNamesById,
-            now,
-            sort,
-          ),
-        )
-      : [];
-  const rowsFor = (lifecycle: ThreadArchiveFilter) => {
-    if (isRecent) {
-      return threadsFor(lifecycle)
-        .sort((left, right) =>
-          sort !== "relevance"
-            ? compareByDate(left, right, sort, sortDirection)
-            : lifecycle === "archived"
-              ? (right.archivedAt ?? 0) - (left.archivedAt ?? 0)
-              : right.updatedAt - left.updatedAt,
-        )
-        .slice(0, RECENT_THREAD_LIMIT)
-        .map((thread) =>
-          serverRow(thread, [], lifecycle, projectNamesById, now, sort),
-        );
-    }
-    if (lifecycle === "archived") {
-      return sortRows(
-        titleMatchesFirst(serverRowsFor(lifecycle), trimmedQuery),
-        sort,
-        sortDirection,
-      );
-    }
-    return sortRows(
-      mergeActiveRows(
-        localMatchRows(
-          threadsFor(lifecycle),
+  const groups = normalizeThreadLifecycleFilter(lifecycles);
+  const localRows =
+    !isRecent && groups.includes("active")
+      ? localMatchRows(
+          threadsFor("active"),
           trimmedQuery,
           projectNamesById,
           now,
           sort,
-        ),
-        serverRowsFor(lifecycle),
-        trimmedQuery,
-      ),
-      sort,
-      sortDirection,
-    );
-  };
-  return {
-    isRecent,
-    rows: normalizeThreadLifecycleFilter(lifecycles).flatMap(rowsFor),
+        )
+      : [];
+  return function buildRows(
+    searchResponse: ThreadSearchResponse | undefined,
+    searchResultsAreCurrent: boolean,
+  ): PaletteThreadSearchRowsResult {
+    const serverRowsFor = (lifecycle: ThreadArchiveFilter) =>
+      isSearchable && searchResultsAreCurrent
+        ? (searchResponse?.[lifecycle]?.results ?? []).map((result) =>
+            serverRow(
+              result.thread,
+              result.matches,
+              lifecycle,
+              projectNamesById,
+              now,
+              sort,
+            ),
+          )
+        : [];
+    const rowsFor = (lifecycle: ThreadArchiveFilter) => {
+      if (isRecent) {
+        return threadsFor(lifecycle)
+          .sort((left, right) =>
+            sort !== "relevance"
+              ? compareByDate(left, right, sort, sortDirection)
+              : lifecycle === "archived"
+                ? (right.archivedAt ?? 0) - (left.archivedAt ?? 0)
+                : right.updatedAt - left.updatedAt,
+          )
+          .slice(0, RECENT_THREAD_LIMIT)
+          .map((thread) =>
+            serverRow(thread, [], lifecycle, projectNamesById, now, sort),
+          );
+      }
+      if (lifecycle === "archived") {
+        return sortRows(
+          titleMatchesFirst(serverRowsFor(lifecycle), trimmedQuery),
+          sort,
+          sortDirection,
+        );
+      }
+      return sortRows(
+        mergeActiveRows(localRows, serverRowsFor(lifecycle), trimmedQuery),
+        sort,
+        sortDirection,
+      );
+    };
+    return {
+      isRecent,
+      rows: groups.flatMap(rowsFor),
+    };
   };
 }
