@@ -436,6 +436,10 @@ to another persistent machine, points every machine and app at it, and keeps the
 old computer running as a regular machine. Worktrees, thread storage, and
 checkouts stay on the machines that own them.
 
+When bb starts after a move or manual import, it updates stored plugin paths
+under the old data directory to use paths in the new data directory. This
+includes git plugin checkouts copied from Windows to Linux or macOS.
+
   bb server move --to <id-or-name>        Stop all work and move the server
     --check                               Print the checklist and stop
     --address <url>                       New server address (direct setups)
@@ -454,9 +458,11 @@ checkouts stay on the machines that own them.
   bb server delete-old-copy               Delete the old copy a move left here
   bb server install-machine-service       Keep this computer connected after a move
 
-`--check` exits nonzero while a blocker remains. With bb connect, machines and
-apps keep the same URL. A direct-address server needs `--address`: the URL every
-machine and app will use to reach the new server. Existing bb server data on the
+`--check` exits nonzero while a blocker remains. The target's data directory
+can have the same path as the server's, but one cannot be inside the other.
+With bb connect, machines and apps keep the same URL. A direct-address server
+needs `--address`: the URL every machine and app will use to reach the new
+server. Existing bb server data on the
 target is archived to `<dir>.before-move-<date>` only with
 `--archive-existing-data`; it is never merged. SIGINT stops following while the
 move continues. Failure or cancellation before the switch leaves the server
@@ -475,10 +481,14 @@ skips the question), and `bb server unlock` recovers an old copy that stopped.
 `bb server export` writes a gzip archive to a 0600 file. The archive is not
 encrypted and holds the server's credentials and plugin secrets, so keep it
 private. `bb server import` works offline: it refuses a data directory that has
-`bb.db` or a running bb and an export made by a newer bb or with the
+`bb.db` or a running bb, a data directory inside the exported server's data
+directory or one that contains it, and an export made by a newer bb or with the
 `serverMove` experiment off. Rerunning an interrupted import rolls it back
-first (`--json` reports `rolledBackInterruptedImport: true`). An imported
-server starts with bb connect and bb account off so it can't take the original
+first (`--json` reports `rolledBackInterruptedImport: true`). If an older bb
+staged an import with overlapping data directories, bb refuses to finish it
+at startup. Import the archive into a separate data directory.
+
+An imported server starts with bb connect and bb account off so it can't take the original
 server's tunnel or account; stop the original server, then run
 `bb server allow-connect` to turn them on at the next start.
 

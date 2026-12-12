@@ -14,11 +14,17 @@ import {
   type RerootServerOwnedPathsResult,
   type SwapServerHostRolesResult,
 } from "@bb/db";
-import { appSettingsSchema, CORE_PLUGIN_DIRECTORIES } from "@bb/domain";
+import {
+  appSettingsSchema,
+  CORE_PLUGIN_DIRECTORIES,
+  createHostPathRerooter,
+  normalizeHostPath,
+} from "@bb/domain";
 import {
   readLastServerMoveFile,
   readServerImportFile,
   readServerImportJournalStatus,
+  serverDataDirsOverlap,
   SERVER_IMPORT_FILE_NAME,
   writeLastServerMoveFile,
   writeServerImportFile,
@@ -40,7 +46,11 @@ const PLUGIN_SNAPSHOTS_RELATIVE_PATH = [
   CORE_PLUGIN_DIRECTORIES.stateSnapshots,
 ] as const;
 const PREVIOUS_REGISTRATION_FILE_NAME = "previous-registration.json";
-const REGISTRATION_PATH_KEYS = ["rootDir", "sourcePath"] as const;
+const REGISTRATION_PATH_FIELDS = [
+  { key: "rootDir", label: "" },
+  { key: "sourcePath", label: "" },
+  { key: "source", label: "path:" },
+] as const;
 const CONNECT_CREDENTIAL_KEY = "credential";
 const CONNECT_CREDENTIAL_PLUGIN_IDS = ["bb-account", "connect"] as const;
 
@@ -120,25 +130,9 @@ async function readDirectoryOrEmpty(path: string): Promise<Dirent[]> {
   }
 }
 
-function rerootPath(
-  value: string,
-  fromRoot: string,
-  toRoot: string,
-): string | null {
-  const underFromRoot = value === fromRoot || value.startsWith(`${fromRoot}/`);
-  const alreadyUnderToRoot =
-    toRoot.startsWith(`${fromRoot}/`) &&
-    (value === toRoot || value.startsWith(`${toRoot}/`));
-  if (!underFromRoot || alreadyUnderToRoot) {
-    return null;
-  }
-  return `${toRoot}${value.slice(fromRoot.length)}`;
-}
-
 async function rerootRegistrationFile(
   path: string,
-  fromRoot: string,
-  toRoot: string,
+  reroot: (path: string) => string | null,
 ): Promise<boolean> {
   let raw: unknown;
   try {
@@ -157,14 +151,14 @@ async function rerootRegistrationFile(
   }
   const registration = { ...parsed.data };
   let changed = false;
-  for (const key of REGISTRATION_PATH_KEYS) {
+  for (const { key, label } of REGISTRATION_PATH_FIELDS) {
     const value = registration[key];
-    if (typeof value !== "string") {
+    if (typeof value !== "string" || !value.startsWith(label)) {
       continue;
     }
-    const rerooted = rerootPath(value, fromRoot, toRoot);
-    if (rerooted !== null) {
-      registration[key] = rerooted;
+    const rerooted = reroot(value.slice(label.length));
+    if (rerooted !== null && `${label}${rerooted}` !== value) {
+      registration[key] = `${label}${rerooted}`;
       changed = true;
     }
   }
@@ -176,8 +170,7 @@ async function rerootRegistrationFile(
 
 async function rerootPreviousRegistrationFiles(args: {
   dataDir: string;
-  fromRoot: string;
-  toRoot: string;
+  reroot: (path: string) => string | null;
 }): Promise<number> {
   const snapshotsDir = join(args.dataDir, ...PLUGIN_SNAPSHOTS_RELATIVE_PATH);
   let changedFiles = 0;
@@ -192,8 +185,7 @@ async function rerootPreviousRegistrationFiles(args: {
       }
       const changed = await rerootRegistrationFile(
         join(pluginDir, snapshot.name, PREVIOUS_REGISTRATION_FILE_NAME),
-        args.fromRoot,
-        args.toRoot,
+        args.reroot,
       );
       if (changed) {
         changedFiles += 1;
@@ -277,17 +269,25 @@ async function rewriteOldServerAddresses(args: {
 export async function applyServerImportFixups(
   args: ApplyServerImportFixupsArgs,
 ): Promise<ServerImportFixupResult> {
-  const fromRoot = resolve(args.marker.sourceDataDir);
+  const fromRoot =
+    normalizeHostPath(args.marker.sourceDataDir) ??
+    resolve(args.marker.sourceDataDir);
   const toRoot = resolve(args.dataDir);
-  const rerooted = rerootServerOwnedPluginPaths(args.db, { fromRoot, toRoot });
-  const registrationFiles =
-    fromRoot === toRoot
-      ? 0
-      : await rerootPreviousRegistrationFiles({
-          dataDir: args.dataDir,
-          fromRoot,
-          toRoot,
-        });
+  if (serverDataDirsOverlap(fromRoot, toRoot)) {
+    throw new Error(
+      `Cannot finish server import. ${toRoot} overlaps the source data directory ${fromRoot}. Import the archive into a separate data directory.`,
+    );
+  }
+  const reroot = createHostPathRerooter({
+    fromRoot,
+    toRoot,
+    copiedPaths: args.marker.importedEntries,
+  });
+  const rerooted = rerootServerOwnedPluginPaths(args.db, { fromRoot, reroot });
+  const registrationFiles = await rerootPreviousRegistrationFiles({
+    dataDir: args.dataDir,
+    reroot,
+  });
   const directServerUrl = directMoveServerUrl(args.db, args.marker.serverUrl);
   if (directServerUrl === null) {
     return {
