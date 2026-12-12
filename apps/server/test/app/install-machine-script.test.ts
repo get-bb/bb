@@ -16,6 +16,10 @@ import { tmpdir } from "node:os";
 import { createServer as createNetServer } from "node:net";
 import { delimiter, dirname, join } from "node:path";
 import { CLI_LAUNCHER_MARKER } from "@bb/config/cli-command";
+import {
+  BB_PROD_HOST_DAEMON_PORT,
+  BB_PROD_SERVER_PORT,
+} from "@bb/config/runtime";
 import { HOST_DAEMON_SYSTEMD_SERVICE_DIRECTIVES } from "@bb/host-daemon-contract";
 import {
   createProcessLifeline,
@@ -50,7 +54,7 @@ function createFixture(): { binDir: string; dataDir: string; homeDir: string } {
   return { binDir, dataDir, homeDir };
 }
 
-async function assignFixtureDaemonPort(dataDir: string): Promise<string> {
+async function getEphemeralPort(): Promise<number> {
   const reservation = createNetServer();
   await new Promise<void>((resolve, reject) => {
     reservation.once("error", reject);
@@ -60,12 +64,19 @@ async function assignFixtureDaemonPort(dataDir: string): Promise<string> {
   if (address === null || typeof address === "string") {
     throw new Error("Expected a TCP port");
   }
-  const port = String(address.port);
   await new Promise<void>((resolve, reject) => {
     reservation.close((error) => (error ? reject(error) : resolve()));
   });
+  return address.port;
+}
+
+async function assignFixtureDaemonPort(dataDir: string): Promise<string> {
+  let port: number;
+  do {
+    port = await getEphemeralPort();
+  } while (port === BB_PROD_SERVER_PORT || port === BB_PROD_HOST_DAEMON_PORT);
   writeFileSync(join(dataDir, "host-daemon-port"), `${port}\n`);
-  return port;
+  return String(port);
 }
 
 function writeExecutable(path: string, contents: string): void {
