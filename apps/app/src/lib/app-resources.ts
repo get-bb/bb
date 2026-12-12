@@ -7,6 +7,8 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import type {
+  AppSidebar,
+  AppDialogs,
   WorkspaceSnapshot,
   AppProviders,
   AppHosts,
@@ -30,6 +32,8 @@ import { BbHttpError, sdk } from "./sdk";
 import { threadTabsQueryOptions } from "@/hooks/queries/thread-tabs-query";
 import { getDefaultStore } from "jotai";
 import { splitLayoutAtom } from "./split-layout/atoms";
+import { sidebarNavigationOptions } from "@/hooks/queries/sidebar-navigation-query";
+import { localHostStatusAtom } from "./system-config-atoms";
 import { listPanes } from "./split-layout/ops";
 import { wsManager } from "./ws";
 
@@ -71,8 +75,9 @@ function observations<D extends object, T extends object>(
   return function observe<K extends QueryKey>(
     id: string,
     query: QueryObserverOptions<D, Error, D, D, K> & { queryKey: K },
-    watch?: RealtimeSubscriptionTarget,
+    watch?: RealtimeSubscriptionTarget | RealtimeSubscriptionTarget[],
   ): Source {
+    const watches = watch ? (Array.isArray(watch) ? watch : [watch]) : [];
     const key = hashKey([id, query.queryKey]);
     const current = active.get(key);
     if (current) return current;
@@ -102,7 +107,7 @@ function observations<D extends object, T extends object>(
       listeners.clear();
       observer?.destroy();
       observer = undefined;
-      if (watch) wsManager.unsubscribe(watch);
+      for (const target of watches) wsManager.unsubscribe(target);
     }
     function start() {
       observer = new QueryObserver(client, query);
@@ -110,7 +115,7 @@ function observations<D extends object, T extends object>(
       signal.addEventListener("abort", stop, { once: true });
       let last = getSnapshot();
       try {
-        if (watch) wsManager.subscribe(watch);
+        for (const target of watches) wsManager.subscribe(target);
         observer.subscribe(() => {
           const next = getSnapshot();
           if (next === last) return;
@@ -220,6 +225,8 @@ function providerResources(
 
 export function createAppResources(client: QueryClient, signal: AbortSignal) {
   return {
+    "@bb/sidebar": sidebarService(client, signal),
+    "@bb/dialogs": dialogService(signal),
     "@bb/providers": providerResources(client, signal),
     "@bb/projects": resources(
       client,
@@ -298,4 +305,42 @@ export function createAppWorkspace(
     },
   };
   return { observe: () => view, tabs: tabs.byId };
+}
+
+function sidebarService(client: QueryClient, signal: AbortSignal): AppSidebar {
+  const observe = observations(
+    client,
+    signal,
+    (data: Awaited<ReturnType<typeof sdk.projects.sidebarBootstrap>>) => data,
+  );
+  return {
+    observe: () =>
+      observe("full", sidebarNavigationOptions(), [
+        { kind: "project-list" },
+        { kind: "environment-list" },
+        { kind: "thread-list" },
+        { kind: "host-list" },
+      ]),
+  };
+}
+export function dialogService(
+  lifetime: AbortSignal,
+  store = getDefaultStore(),
+): AppDialogs {
+  return {
+    async pickFolder({ hostId, signal: caller }) {
+      const signal = caller ? AbortSignal.any([caller, lifetime]) : lifetime;
+      signal.throwIfAborted();
+      const status = await store.get(localHostStatusAtom),
+        clientHostId = status?.hostId;
+      signal.throwIfAborted();
+      if (
+        !clientHostId ||
+        hostId !== clientHostId ||
+        !status?.supportsNativeFolderPicker
+      )
+        throw new Error("Native folder picker unavailable on this host");
+      return sdk.hosts.pickFolder({ hostId, clientHostId, signal });
+    },
+  };
 }

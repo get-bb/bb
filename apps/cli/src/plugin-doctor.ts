@@ -23,6 +23,8 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (next.includes("dialogs")) return "0.6.291";
+  if (next.includes("sidebar")) return "0.6.291";
   if (next.includes("workspace")) return "0.6.290";
   if (next.includes("composer")) return "0.6.289";
   if (next.includes("navigate")) return "0.6.288";

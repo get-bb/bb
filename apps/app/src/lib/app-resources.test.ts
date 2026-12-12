@@ -258,3 +258,54 @@ it("observes split layout changes and one revision-aware thread tabs subscriptio
   });
   client.clear();
 });
+
+it("shares full navigation and releases all four realtime lists", async () => {
+  const { sidebarNavigationQueryKey } =
+    await import("@/hooks/queries/query-keys");
+  const scope = new AbortController(),
+    client = new QueryClient();
+  const watch = vi.spyOn(wsManager, "subscribe").mockImplementation(() => {});
+  const off = vi.spyOn(wsManager, "unsubscribe").mockImplementation(() => {});
+  client.setQueryData(sidebarNavigationQueryKey(), { projects: [] });
+  const sidebar = createAppResources(client, scope.signal)["@bb/sidebar"];
+  const view = sidebar.observe();
+  expect(view.getSnapshot().data?.projects).toEqual([]);
+  const release = view.subscribe(() => {});
+  sidebar.observe().subscribe(() => {});
+  expect(watch).toHaveBeenCalledTimes(4);
+  release();
+  expect(off).not.toHaveBeenCalled();
+  scope.abort();
+  expect(off.mock.calls).toEqual(watch.mock.calls);
+  client.clear();
+});
+it("routes native folder selection only through the supported local host", async () => {
+  const { dialogService } = await import("./app-resources");
+  const { createStore } = await import("jotai");
+  const store = createStore(),
+    scope = new AbortController();
+  const pick = vi
+    .spyOn(sdk.hosts, "pickFolder")
+    .mockResolvedValue({ path: null });
+  vi.spyOn(store, "get").mockResolvedValue({
+    hostId: "here",
+    supportsNativeFolderPicker: true,
+  });
+  const dialogs = dialogService(scope.signal, store);
+  await expect(dialogs.pickFolder({ hostId: "away" })).rejects.toThrow(
+    /unavailable/,
+  );
+  await expect(dialogs.pickFolder({ hostId: "here" })).resolves.toEqual({
+    path: null,
+  });
+  expect(pick).toHaveBeenCalledWith({
+    hostId: "here",
+    clientHostId: "here",
+    signal: scope.signal,
+  });
+  scope.abort();
+  await expect(dialogs.pickFolder({ hostId: "here" })).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(pick).toHaveBeenCalledOnce();
+});

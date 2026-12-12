@@ -155,6 +155,8 @@ function inspectEntry(path, runtime) {
           "navigate",
           "composer",
           "workspace",
+          "sidebar",
+          "dialogs",
           "agents",
           "environments",
           "logger",
