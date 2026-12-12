@@ -1,5 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Project, Projects } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 import {
   createAutomation,
@@ -76,9 +77,8 @@ import {
   projectPathForHost,
 } from "./working-directory.js";
 
-type ProjectReads = {
-  list: import("@get-bb/plugin-sdk/next").Projects["list"];
-  byId(id: string): Pick<import("@get-bb/plugin-sdk/next").Project, "get">;
+type ProjectReads = Pick<Projects, "list"> & {
+  byId(id: string): Pick<Project, "get">;
 };
 type ServiceApi = Pick<BbPluginApi, "realtime" | "log"> & {
   server: Pick<

@@ -88,23 +88,46 @@ A new nested method, handle method, or public export has no implicit default.
    stale keys, missing targets for credited mappings, invalid evidence paths
    and unclassified APIs fail the test.
 
-## Workspace resource plan
+## Hosts, environments and projects
 
-Review all 66 SDK operations as three families. Bind only the named ID;
-an app observes cached data and a server sends caller-scoped commands.
-Keep runtime-to-daemon RPC (`ctx.remote.host`) separate from managing
-machine records (`ctx.hosts`). Inventory criteria apply independently of
-how many plugins already call a method.
+Of 66 existing SDK methods, 62 are available without `legacy` on the server.
+All 62 use the same caller-scoped SDK as the existing API. A synchronous
+`byId(id)` binds that ID without reading the resource. Related IDs remain
+explicit. Machine management (`ctx.hosts`) is separate from invoking a
+plugin on a daemon (`ctx.remote.host`).
 
-| Area         | Methods | Decision                                                                                                                                                                                                                        |
-| ------------ | ------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hosts        |      26 | List/create, provider discovery, bound reads and lifecycle, paths, and CLI installation jobs. Retire deprecated join codes, omit the one-off old-server-copy cleanup from Next, and reserve the folder picker for workspace UI. |
-| Environments |      11 | Preserve explicit holds, filters and required pagination. Bind lifecycle, repository, path and commit operations.                                                                                                               |
-| Projects     |      29 | Bind execution, files, attachments, sources and machine configuration. Reserve sidebar bootstrap for the navigation service.                                                                                                    |
+| Resource                                               | Available | Coverage                                                                                            |
+| ------------------------------------------------------ | --------: | --------------------------------------------------------------------------------------------------- |
+| [Hosts](https://github.com/get-bb/bb/pull/9549)        |   23 / 26 | Listing, creation, providers, machine lifecycle, repositories, paths and provider CLI jobs          |
+| [Environments](https://github.com/get-bb/bb/pull/9550) |   11 / 11 | Discovery, explicit holds, pagination, lifecycle, repositories, paths and commits                   |
+| [Projects](https://github.com/get-bb/bb/pull/9552)     |   28 / 29 | Execution, branches, files, prompt history, attachments, sources, folders and machine configuration |
 
-`byId` is the only returned resource the probe traverses. The baseline
-SDK has references to just the six list/get methods across 26 first-party
-plugins. Don't infer usage from a matching method name.
+Two methods belong to the future workspace UI: `hosts.pickFolder` and
+`projects.sidebarBootstrap`. The existing SDK already deprecates
+`hosts.createJoinCode`; use machine creation and `enrollmentCommand()` instead.
+The one-off migration cleanup `hosts.experimental_deleteOldServerCopy` is
+intentionally omitted. All four remain on the existing SDK.
+
+App handles expose only `byId(id).observe()`. They read the shared host
+list, environment detail or project list. They do not replace richer UI
+hooks. The host change and reconnect listener is not a general replacement
+for `bb.sdk.subscribe`.
+
+Use `--json` to inspect actual references:
+
+- Keep Awake reads `ctx.hosts.list` and listens through `ctx.hosts.onChange`.
+  All three entries now run without `legacy`.
+- Git reads `appCtx.environments.byId().observe`. The scanner distinguishes
+  instantiated receiver types for the shared `AppResource<T>` declaration;
+  Git is not credited with observing hosts or projects.
+- Automations reads `ctx.projects.list` and `ctx.projects.byId().get`.
+  Git and Automations still need legacy for other operations.
+
+The SDK's `next-resources.test.ts` exercises dispatch across the three
+families, including owner attribution, nested IDs and cancellation.
+`apps/server/test/services/plugins/plugin-sdk.test.ts` compares representative
+requests. `apps/app/src/lib/app-resources.test.ts` verifies cache changes,
+shared subscriptions and teardown.
 
 ## Thread handles
 

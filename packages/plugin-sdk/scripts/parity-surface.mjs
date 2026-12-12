@@ -113,7 +113,8 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
   const byDeclaration = new Map();
   const candidates = new Set();
   const runtimeOrigins = new Map();
-  function record(kind, name, symbol, preview) {
+  const handleTypes = new Map();
+  function record(kind, name, symbol, preview, receiver) {
     const key = kind + " " + name;
     const row = surface.get(key) ?? {
       key,
@@ -124,6 +125,11 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       ambiguousConsumers: new Set(),
     };
     surface.set(key, row);
+    if (adoption && receiver && name.includes(".byId().")) {
+      const types = handleTypes.get(row) ?? new Set();
+      types.add(receiver);
+      handleTypes.set(row, types);
+    }
     candidates.add(symbol.name);
     candidates.add(name.split(/[.#]/u).at(-1));
     if (adoption)
@@ -178,7 +184,7 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       const field = typeOf(child);
       const name = prefix + "." + child.name;
       const callable = field.getCallSignatures().length > 0;
-      if (callable) record("method", name, child, preview);
+      if (callable) record("method", name, child, preview, type);
       if (
         preview &&
         /^(ctx|appCtx)\.(threads|hosts|environments|projects)\.byId$/u.test(
@@ -190,7 +196,7 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       }
       if (members(field).length && !stack.has(field))
         visit(field, name, preview, stack);
-      else if (!callable) record("property", name, child, preview);
+      else if (!callable) record("property", name, child, preview, type);
     }
     stack.delete(type);
   }
@@ -267,7 +273,27 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
         runtime.some((row) => row.preview) &&
         runtime.some((row) => !row.preview);
       const preview = shared ? origin(node) : undefined;
+      const handles = runtime.filter((row) => handleTypes.has(row));
+      const access = node.parent;
+      const receiver =
+        handles.length > 1 &&
+        (ts.isPropertyAccessExpression(access) ||
+          ts.isElementAccessExpression(access))
+          ? checker.getNonNullableType(
+              checker.getTypeAtLocation(access.expression),
+            )
+          : undefined;
+      const matches = handles.filter((row) =>
+        handleTypes.get(row).has(receiver),
+      );
       for (const row of rows) {
+        if (handles.length > 1 && handleTypes.has(row)) {
+          if (matches.length !== 1) {
+            row.ambiguousConsumers.add(plugin);
+            continue;
+          }
+          if (row !== matches[0]) continue;
+        }
         if (shared && runtime.includes(row)) {
           if (preview === undefined) {
             row.ambiguousConsumers.add(plugin);

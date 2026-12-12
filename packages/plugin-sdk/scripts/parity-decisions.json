@@ -709,20 +709,38 @@
   },
   {
     "area": "bb.sdk.environments",
-    "disposition": "expose",
-    "availability": "planned",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-resources.test.ts"],
+    "note": "Bound to the existing caller SDK. The SDK suite exercises representative contracts; apps/server/test/services/plugins/plugin-sdk.test.ts compares requests.",
     "entries": [
-      "method bb.sdk.environments.archiveThreads",
-      "method bb.sdk.environments.commit",
-      "method bb.sdk.environments.delete",
-      "method bb.sdk.environments.experimental_cleanup",
-      "method bb.sdk.environments.experimental_create",
-      "method bb.sdk.environments.experimental_repos",
-      "method bb.sdk.environments.get",
-      "method bb.sdk.environments.list",
-      "method bb.sdk.environments.listProviders",
-      "method bb.sdk.environments.paths",
-      "method bb.sdk.environments.update"
+      [
+        "method bb.sdk.environments.archiveThreads",
+        "ctx.environments.byId().archiveThreads"
+      ],
+      ["method bb.sdk.environments.commit", "ctx.environments.byId().commit"],
+      ["method bb.sdk.environments.delete", "ctx.environments.byId().delete"],
+      [
+        "method bb.sdk.environments.experimental_cleanup",
+        "ctx.environments.byId().cleanup"
+      ],
+      [
+        "method bb.sdk.environments.experimental_create",
+        "ctx.environments.create"
+      ],
+      [
+        "method bb.sdk.environments.experimental_repos",
+        "ctx.environments.byId().repos"
+      ],
+      ["method bb.sdk.environments.get", "ctx.environments.byId().get"],
+      ["method bb.sdk.environments.list", "ctx.environments.list"],
+      [
+        "method bb.sdk.environments.listProviders",
+        "ctx.environments.listProviders"
+      ],
+      ["method bb.sdk.environments.paths", "ctx.environments.byId().paths"],
+      ["method bb.sdk.environments.update", "ctx.environments.byId().update"]
     ]
   },
   {
@@ -802,36 +820,96 @@
   },
   {
     "area": "bb.sdk.hosts",
-    "disposition": "expose",
-    "availability": "planned",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-resources.test.ts"],
+    "note": "Bound to the existing caller SDK. The SDK suite exercises representative contracts; apps/server/test/services/plugins/plugin-sdk.test.ts compares requests.",
     "entries": [
-      "method bb.sdk.hosts.cloneDefaultPath",
-      "method bb.sdk.hosts.createJoinCode",
-      "method bb.sdk.hosts.delete",
-      "method bb.sdk.hosts.directory",
-      "method bb.sdk.hosts.experimental_create",
-      "method bb.sdk.hosts.experimental_deleteOldServerCopy",
-      "method bb.sdk.hosts.experimental_discoverRepos",
-      "method bb.sdk.hosts.experimental_getEnrollmentCommand",
-      "method bb.sdk.hosts.experimental_listProviders",
-      "method bb.sdk.hosts.experimental_providerCliInstallJobs.get",
-      "method bb.sdk.hosts.experimental_providerCliInstallJobs.list",
-      "method bb.sdk.hosts.experimental_providerCliInstallJobs.wait",
-      "method bb.sdk.hosts.experimental_reconcile",
-      "method bb.sdk.hosts.experimental_reconnect",
-      "method bb.sdk.hosts.experimental_resume",
-      "method bb.sdk.hosts.experimental_retryCleanup",
-      "method bb.sdk.hosts.experimental_startProviderCliInstall",
-      "method bb.sdk.hosts.experimental_suspend",
-      "method bb.sdk.hosts.get",
-      "method bb.sdk.hosts.installProviderCli",
-      "method bb.sdk.hosts.list",
-      "method bb.sdk.hosts.pathsExist",
-      "method bb.sdk.hosts.pickFolder",
-      "method bb.sdk.hosts.providerCliStatus",
-      "method bb.sdk.hosts.retryUpdate",
-      "method bb.sdk.hosts.update"
+      [
+        "method bb.sdk.hosts.cloneDefaultPath",
+        "ctx.hosts.byId().cloneDefaultPath"
+      ],
+      ["method bb.sdk.hosts.delete", "ctx.hosts.byId().delete"],
+      ["method bb.sdk.hosts.directory", "ctx.hosts.byId().directory"],
+      ["method bb.sdk.hosts.experimental_create", "ctx.hosts.create"],
+      [
+        "method bb.sdk.hosts.experimental_discoverRepos",
+        "ctx.hosts.byId().discoverRepos"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_getEnrollmentCommand",
+        "ctx.hosts.byId().enrollmentCommand"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_listProviders",
+        "ctx.hosts.listProviders"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_providerCliInstallJobs.get",
+        "ctx.hosts.byId().providerCli.jobs.get"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_providerCliInstallJobs.list",
+        "ctx.hosts.byId().providerCli.jobs.list"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_providerCliInstallJobs.wait",
+        "ctx.hosts.byId().providerCli.jobs.wait"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_reconcile",
+        "ctx.hosts.byId().reconcile"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_reconnect",
+        "ctx.hosts.byId().reconnect"
+      ],
+      ["method bb.sdk.hosts.experimental_resume", "ctx.hosts.byId().resume"],
+      [
+        "method bb.sdk.hosts.experimental_retryCleanup",
+        "ctx.hosts.byId().retryCleanup"
+      ],
+      [
+        "method bb.sdk.hosts.experimental_startProviderCliInstall",
+        "ctx.hosts.byId().providerCli.start"
+      ],
+      ["method bb.sdk.hosts.experimental_suspend", "ctx.hosts.byId().suspend"],
+      ["method bb.sdk.hosts.get", "ctx.hosts.byId().get"],
+      [
+        "method bb.sdk.hosts.installProviderCli",
+        "ctx.hosts.byId().providerCli.install"
+      ],
+      ["method bb.sdk.hosts.list", "ctx.hosts.list"],
+      ["method bb.sdk.hosts.pathsExist", "ctx.hosts.byId().pathsExist"],
+      [
+        "method bb.sdk.hosts.providerCliStatus",
+        "ctx.hosts.byId().providerCli.status"
+      ],
+      ["method bb.sdk.hosts.retryUpdate", "ctx.hosts.byId().retryUpdate"],
+      ["method bb.sdk.hosts.update", "ctx.hosts.byId().update"]
     ]
+  },
+  {
+    "area": "hosts: createJoinCode",
+    "disposition": "deprecate",
+    "availability": "not-applicable",
+    "note": "The stable API already deprecates join codes. Use machine creation and a scoped enrollment command.",
+    "entries": ["method bb.sdk.hosts.createJoinCode"]
+  },
+  {
+    "area": "hosts: experimental_deleteOldServerCopy",
+    "disposition": "omit",
+    "availability": "not-applicable",
+    "note": "One-off server migration cleanup is not a general-purpose machine lifecycle command. Keep the existing SDK call for migrations.",
+    "entries": ["method bb.sdk.hosts.experimental_deleteOldServerCopy"]
+  },
+  {
+    "area": "hosts: pickFolder",
+    "disposition": "redesign",
+    "availability": "planned",
+    "note": "A native folder picker needs the workspace UI, not a server machine handle.",
+    "entries": ["method bb.sdk.hosts.pickFolder"]
   },
   {
     "area": "bb.sdk.plugins",
@@ -875,39 +953,96 @@
   },
   {
     "area": "bb.sdk.projects",
-    "disposition": "expose",
-    "availability": "planned",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-resources.test.ts"],
+    "note": "Bound to the existing caller SDK. The SDK suite exercises representative contracts; apps/server/test/services/plugins/plugin-sdk.test.ts compares requests.",
     "entries": [
-      "method bb.sdk.projects.attachments.copy",
-      "method bb.sdk.projects.attachments.read",
-      "method bb.sdk.projects.attachments.upload",
-      "method bb.sdk.projects.branches",
-      "method bb.sdk.projects.commands",
-      "method bb.sdk.projects.create",
-      "method bb.sdk.projects.defaultExecutionOptions",
-      "method bb.sdk.projects.delete",
-      "method bb.sdk.projects.deleteMachineEnvironmentVariable",
-      "method bb.sdk.projects.fileContent",
-      "method bb.sdk.projects.files",
-      "method bb.sdk.projects.get",
-      "method bb.sdk.projects.list",
-      "method bb.sdk.projects.machineEnvironment",
-      "method bb.sdk.projects.newThreadExecution",
-      "method bb.sdk.projects.paths",
-      "method bb.sdk.projects.promptHistory",
-      "method bb.sdk.projects.reorder",
-      "method bb.sdk.projects.replaceMachineEnvironment",
-      "method bb.sdk.projects.setMachineEnvironmentVariable",
-      "method bb.sdk.projects.sidebarBootstrap",
-      "method bb.sdk.projects.sources.add",
-      "method bb.sdk.projects.sources.delete",
-      "method bb.sdk.projects.sources.experimental_folders.add",
-      "method bb.sdk.projects.sources.experimental_folders.list",
-      "method bb.sdk.projects.sources.experimental_folders.remove",
-      "method bb.sdk.projects.sources.experimental_folders.update",
-      "method bb.sdk.projects.sources.update",
-      "method bb.sdk.projects.update"
+      [
+        "method bb.sdk.projects.attachments.copy",
+        "ctx.projects.byId().attachments.copy"
+      ],
+      [
+        "method bb.sdk.projects.attachments.read",
+        "ctx.projects.byId().attachments.read"
+      ],
+      [
+        "method bb.sdk.projects.attachments.upload",
+        "ctx.projects.byId().attachments.upload"
+      ],
+      ["method bb.sdk.projects.branches", "ctx.projects.byId().branches"],
+      ["method bb.sdk.projects.commands", "ctx.projects.byId().commands"],
+      ["method bb.sdk.projects.create", "ctx.projects.create"],
+      [
+        "method bb.sdk.projects.defaultExecutionOptions",
+        "ctx.projects.byId().defaultExecutionOptions"
+      ],
+      ["method bb.sdk.projects.delete", "ctx.projects.byId().delete"],
+      [
+        "method bb.sdk.projects.deleteMachineEnvironmentVariable",
+        "ctx.projects.byId().machineEnvironment.delete"
+      ],
+      ["method bb.sdk.projects.fileContent", "ctx.projects.byId().fileContent"],
+      ["method bb.sdk.projects.files", "ctx.projects.byId().files"],
+      ["method bb.sdk.projects.get", "ctx.projects.byId().get"],
+      ["method bb.sdk.projects.list", "ctx.projects.list"],
+      [
+        "method bb.sdk.projects.machineEnvironment",
+        "ctx.projects.byId().machineEnvironment.list"
+      ],
+      [
+        "method bb.sdk.projects.newThreadExecution",
+        "ctx.projects.byId().newThreadExecution"
+      ],
+      ["method bb.sdk.projects.paths", "ctx.projects.byId().paths"],
+      [
+        "method bb.sdk.projects.promptHistory",
+        "ctx.projects.byId().promptHistory"
+      ],
+      ["method bb.sdk.projects.reorder", "ctx.projects.byId().reorder"],
+      [
+        "method bb.sdk.projects.replaceMachineEnvironment",
+        "ctx.projects.byId().machineEnvironment.replace"
+      ],
+      [
+        "method bb.sdk.projects.setMachineEnvironmentVariable",
+        "ctx.projects.byId().machineEnvironment.set"
+      ],
+      ["method bb.sdk.projects.sources.add", "ctx.projects.byId().sources.add"],
+      [
+        "method bb.sdk.projects.sources.delete",
+        "ctx.projects.byId().sources.delete"
+      ],
+      [
+        "method bb.sdk.projects.sources.experimental_folders.add",
+        "ctx.projects.byId().sources.folders.add"
+      ],
+      [
+        "method bb.sdk.projects.sources.experimental_folders.list",
+        "ctx.projects.byId().sources.folders.list"
+      ],
+      [
+        "method bb.sdk.projects.sources.experimental_folders.remove",
+        "ctx.projects.byId().sources.folders.remove"
+      ],
+      [
+        "method bb.sdk.projects.sources.experimental_folders.update",
+        "ctx.projects.byId().sources.folders.update"
+      ],
+      [
+        "method bb.sdk.projects.sources.update",
+        "ctx.projects.byId().sources.update"
+      ],
+      ["method bb.sdk.projects.update", "ctx.projects.byId().update"]
     ]
+  },
+  {
+    "area": "projects: sidebarBootstrap",
+    "disposition": "redesign",
+    "availability": "planned",
+    "note": "This presentation payload belongs to workspace navigation, not project state.",
+    "entries": ["method bb.sdk.projects.sidebarBootstrap"]
   },
   {
     "area": "bb.sdk.providers",
