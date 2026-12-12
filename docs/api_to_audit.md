@@ -464,8 +464,9 @@ The SDK root keeps the parser packages (unified, remark-parse, remark-gfm,
 remark-math, remark-directive, remark-breaks, unist-util-visit) external as
 SDK dependencies, so plugin bundles that do not import these exports leave the
 parser out and the root carries no `node:` imports into browser bundles.
-Plugin callers: Composer (pasted thread links) and Push Notifications
-(preview text and referenced thread titles). Stabilize after deciding whether
+Plugin callers: Composer (pasted thread links), Push Notifications
+(preview text and referenced thread titles) and Sources (the links and files
+in messages and replies). Stabilize after deciding whether
 the option bag should be per-surface presets instead of booleans, whether
 labels should expose the mdast node or only offsets, and whether
 `markdownParagraphs` should keep list/quote structure.
@@ -842,7 +843,7 @@ bb's Open link and Copy link are registrations of this slot
 bb's file items (Open in, Open with, Copy file path, Copy file name) from
 `MarkdownLocalFileContextMenuContext` above the slot's items, and the file
 preview keeps its own Copy file path, Download, Refresh and Open in editor.
-Caller: the bundled Sources plugin's Add to Sources and Pin (next PR).
+Caller: the bundled Sources plugin's Add to Sources and Pin in Sources.
 
 Docs: `frontend-renderer-slots.md`. Before stabilizing, move bb's file-link
 and file-preview items onto this slot so core uses one path for these menus,

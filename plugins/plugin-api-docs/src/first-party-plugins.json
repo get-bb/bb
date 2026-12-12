@@ -90,6 +90,11 @@
     "icon": "Star"
   },
   {
+    "id": "bb--sources",
+    "name": "Sources",
+    "icon": "Link"
+  },
+  {
     "id": "bb--server-switcher",
     "name": "Server switcher",
     "icon": "ComputerCloud"

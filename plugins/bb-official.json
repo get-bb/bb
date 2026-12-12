@@ -82,6 +82,10 @@
     "category": "utilities",
     "screenshots": []
   },
+  "sources": {
+    "category": "thread-content",
+    "screenshots": []
+  },
   "server-switcher": {
     "category": "cloud-and-remote",
     "screenshots": []

@@ -510,6 +510,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_REFERENCE_ACTION_GROUPS",
         ],
         experimental: true,
+        firstParty: ["Sources"],
       },
       {
         id: "message-metadata",
