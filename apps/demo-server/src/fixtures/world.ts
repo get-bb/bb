@@ -116,6 +116,7 @@ export function threadResponse(
     canSpawnChild: true,
     failedTurn: null,
     queuedMessageCount: 0,
+    experimental_pendingInteraction: null,
   };
 }
 
