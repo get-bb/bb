@@ -77,3 +77,53 @@ it("rejects malformed values and preserves request versus owner cancellation", a
   });
   expect(harness.pendingInteractions).toHaveLength(0);
 });
+
+it("routes mention lookups with caller and lifetime signals and translates images", async () => {
+  const { mentions } = await import("../../slot-contracts.js");
+  const { bb, harness } = createFakePluginHost({ pluginId: "links" });
+  const images = [
+    { type: "image", url: "https://example.org/image.png" },
+  ] as const;
+  let searchSignal: AbortSignal | undefined;
+  await testFactory(
+    definePlugin({
+      inject: { mentions },
+      apply(ctx) {
+        ctx.mentions.register({
+          id: "item",
+          label: "Item",
+          search({ signal, query }) {
+            searchSignal = signal;
+            return [{ id: "a", title: query }];
+          },
+          resolve(id) {
+            return { context: id, images };
+          },
+        });
+      },
+    }),
+  )(bb);
+  const provider = harness.registrations.mentionProviders[0]!;
+  const caller = new AbortController();
+  const args = {
+    trigger: "@" as const,
+    query: "name",
+    threadId: null,
+    projectId: null,
+    experimental_signal: caller.signal,
+  };
+  expect(await provider.search(args)).toEqual([{ id: "a", title: "name" }]);
+  expect(await provider.resolve("a")).toEqual({
+    context: "a",
+    experimental_images: images,
+  });
+  caller.abort();
+  expect(searchSignal?.aborted).toBe(true);
+  await expect(provider.search(args)).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  await harness.dispose();
+  await expect(provider.resolve("a")).rejects.toMatchObject({
+    name: "AbortError",
+  });
+});

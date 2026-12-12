@@ -1,6 +1,6 @@
 import type { Sidebar, Dialogs } from "../sidebar.js";
 import { scopedRequest } from "./resources.js";
-import { interactionService } from "./interactions.js";
+import { mentionService, interactionService } from "./interactions.js";
 import { workspaceService } from "./workspace.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
@@ -470,6 +470,7 @@ export function createProducts(
             return sdk().hosts.pickFolder(request);
           },
         } satisfies Dialogs,
+        "@bb/mentions": mentionService(registrars.ui, signal),
         "@bb/interactions": interactionService(registrars.ui, signal),
         [workspace]: workspaceService(sdk, signal),
         [providers]: providerService(registrars.providers, sdk, signal),

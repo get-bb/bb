@@ -86,3 +86,35 @@ export function interactionService(
     },
   };
 }
+
+import type { Mentions } from "../mentions.js";
+import { scoped } from "../service.js";
+export function mentionService(ui: PluginUi, lifetime: AbortSignal): Mentions {
+  return {
+    register(provider) {
+      lifetime.throwIfAborted();
+      if (
+        typeof provider?.search !== "function" ||
+        typeof provider.resolve !== "function"
+      )
+        throw new TypeError("Expected mention search and resolve callbacks");
+      ui.registerMentionProvider({
+        ...provider,
+        async search({ experimental_signal, ...call }) {
+          const signal = scoped(lifetime, { signal: experimental_signal });
+          const items = await provider.search({ ...call, signal });
+          signal.throwIfAborted();
+          return items;
+        },
+        async resolve(id) {
+          lifetime.throwIfAborted();
+          const { context, images } = await provider.resolve(id);
+          lifetime.throwIfAborted();
+          return images === undefined
+            ? { context }
+            : { context, experimental_images: images };
+        },
+      });
+    },
+  };
+}

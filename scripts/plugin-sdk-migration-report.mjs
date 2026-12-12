@@ -158,6 +158,7 @@ function inspectEntry(path, runtime) {
           "sidebar",
           "dialogs",
           "interactions",
+          "mentions",
           "agents",
           "environments",
           "logger",
