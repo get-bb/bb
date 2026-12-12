@@ -144,6 +144,14 @@ function openAcpToolCallEnums(value: unknown): unknown {
   return next;
 }
 
+export const acpUserMessageChunkUpdateSchema = z
+  .object({
+    sessionUpdate: z.literal("user_message_chunk"),
+    content: acpContentBlockSchema,
+    messageId: z.string().nullish(),
+  })
+  .passthrough();
+
 export const acpAgentMessageChunkUpdateSchema = z
   .object({
     sessionUpdate: z.literal("agent_message_chunk"),
@@ -289,6 +297,7 @@ const acpOtherSessionUpdateSchema = z
   .passthrough();
 
 export const acpSessionUpdateSchema = z.union([
+  acpUserMessageChunkUpdateSchema,
   acpAgentMessageChunkUpdateSchema,
   acpAgentThoughtChunkUpdateSchema,
   acpToolCallUpdateEventSchema,

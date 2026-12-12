@@ -3403,6 +3403,7 @@ function emitSessionUpdate(
   update: unknown,
   rawUpdate: unknown,
 ): void {
+  const updateKind = isJsonObject(update) ? update["sessionUpdate"] : undefined;
   const turnOutput = isTurnOutputUpdate(update);
   if (
     turnOutput &&
@@ -3414,6 +3415,13 @@ function emitSessionUpdate(
   const events = session.model.applySessionUpdate(rawUpdate);
   publishSessionStateEvents(session, events);
   session.agentUpdateCount += 1;
+  if (
+    updateKind === "user_message_chunk" &&
+    (session.activePromptKind === "turn" ||
+      session.activePromptKind === "compaction")
+  ) {
+    return;
+  }
   if (turnOutput) {
     session.turnOutputCount += 1;
   }
