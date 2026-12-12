@@ -14,15 +14,20 @@ import { PanelGroup } from "react-resizable-panels";
 import {
   LazyBrowserTabDeck,
   LazyThreadSecondaryPanel,
+  LazyThreadTerminalPanel,
 } from "./lazySecondaryPanelComponents";
 
 const imports = vi.hoisted(() => ({
   panel: vi.fn(),
   browser: vi.fn(),
   terminal: vi.fn(),
+  terminalModules: vi.fn(),
   newTab: vi.fn(),
   preview: vi.fn(),
   tabs: vi.fn(),
+}));
+vi.mock("@/components/thread/terminal/terminal-modules", () => ({
+  preloadTerminalModules: imports.terminalModules,
 }));
 vi.mock("@/components/thread/terminal/ThreadTerminalPanel", () => {
   imports.terminal();
@@ -100,7 +105,7 @@ function Surface({ open, browser }: { open: boolean; browser: boolean }) {
   );
 }
 
-it("warms the shell once preloading starts and tab code on first open without mounting hidden content", async () => {
+it("defers speculative tab imports and leaves terminal imports on demand", async () => {
   const view = render(<Surface open={false} browser={false} />);
   await act(async () => {});
   expect(imports.panel).not.toHaveBeenCalled();
@@ -112,14 +117,30 @@ it("warms the shell once preloading starts and tab code on first open without mo
   expect(screen.queryByRole("textbox", { name: "Panel draft" })).toBeNull();
   expect(imports.browser).not.toHaveBeenCalled();
 
+  const runIdle = vi.fn<(callback: () => void) => number>().mockReturnValue(1);
+  vi.stubGlobal("requestIdleCallback", runIdle);
   view.rerender(<Surface open browser={false} />);
+  await act(async () => vi.dynamicImportSettled());
+  expect.soft(imports.browser).not.toHaveBeenCalled();
+  expect.soft(imports.newTab).not.toHaveBeenCalled();
+  expect.soft(imports.terminalModules).not.toHaveBeenCalled();
+
   const input = await screen.findByRole("textbox", { name: "Panel draft" });
   fireEvent.change(input, { target: { value: "unsaved" } });
   expect(imports.panel).toHaveBeenCalledOnce();
+  await waitFor(() => expect(runIdle).toHaveBeenCalledOnce());
+  await act(async () => runIdle.mock.calls[0]![0]());
   await waitFor(() => {
-    for (const load of Object.values(imports))
+    for (const load of [
+      imports.browser,
+      imports.newTab,
+      imports.preview,
+      imports.tabs,
+    ])
       expect(load).toHaveBeenCalledOnce();
   });
+  expect(imports.terminal).not.toHaveBeenCalled();
+  expect(imports.terminalModules).not.toHaveBeenCalled();
   expect(screen.queryByText("Browser loaded")).toBeNull();
   expect(screen.queryByText("Terminal mounted")).toBeNull();
   expect(screen.queryByText("New tab mounted")).toBeNull();
@@ -135,4 +156,8 @@ it("warms the shell once preloading starts and tab code on first open without mo
   );
   expect(imports.panel).toHaveBeenCalledOnce();
   expect(imports.browser).toHaveBeenCalledOnce();
+
+  LazyThreadTerminalPanel.intentProps.onFocus();
+  await waitFor(() => expect(imports.terminal).toHaveBeenCalledOnce());
+  expect(imports.terminalModules).toHaveBeenCalledOnce();
 });
