@@ -61,11 +61,11 @@ per entry using tokens from `@get-bb/plugin-sdk/next`. The alias is the
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                                                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `workspace`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                     |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                             |
+| Entry  | Available tokens                                                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Server | `workspace`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                   |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -115,6 +115,8 @@ SDK 0.6.288+: Inject { navigation: navigate } with navigate from /next/app. Use 
 SDK 0.6.289+: Inject composer from /next/app. ctx.composer.open({ initialPrompt, focusPrompt: true }) opens a draft without sending a turn. Use replacePrompt only to intentionally replace an existing draft. insert(parts) and focus() return false when there is no active composer.
 
 SDK 0.6.290+: Inject workspace from /next. On the server, workspace.thread(id) binds open, pane and tabs.get/update. In the app, use workspace.observe() for the split layout, and thread(id).open(), focus() or tabs.observe() for local UI.
+
+SDK 0.6.291+: Use sidebar and dialogs from /next/app in either entry. Server: sidebar.bootstrap(options?), sidebar.page({ cursor }), dialogs.pickFolder({ hostId, clientHostId }). App: useObserve(ctx.sidebar.observe()) for the full navigation snapshot; dialogs.pickFolder({ hostId }) resolves the local client identity and rejects unsupported or remote targets. A null path means dismissal.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

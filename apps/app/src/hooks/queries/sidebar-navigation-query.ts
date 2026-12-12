@@ -74,7 +74,26 @@ export function useSidebarNavigation(options?: SidebarNavigationOptions) {
   useProjectListRealtimeSubscription({ enabled });
   useThreadListRealtimeSubscription({ enabled });
 
-  return useQuery<SidebarBootstrapResponse>({
+  return useQuery(
+    sidebarNavigationOptions({
+      compact,
+      waitingForExperiment,
+      limit,
+      enabled,
+      requested,
+      replayCompact,
+    }),
+  );
+}
+export function sidebarNavigationOptions({
+  compact = false,
+  waitingForExperiment = false,
+  limit = DEFAULT_SIDEBAR_THREAD_PAGE_LIMIT,
+  enabled = true,
+  requested = true,
+  replayCompact = true,
+} = {}) {
+  return queryOptions<SidebarBootstrapResponse>({
     queryKey:
       compact || waitingForExperiment
         ? compactSidebarNavigationQueryKey(limit)

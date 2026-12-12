@@ -1,3 +1,5 @@
+import type { Sidebar, Dialogs } from "../sidebar.js";
+import { scopedRequest } from "./resources.js";
 import { workspaceService } from "./workspace.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
@@ -451,6 +453,22 @@ export function createProducts(
   return {
     bind(signal: AbortSignal) {
       return {
+        "@bb/sidebar": {
+          async bootstrap(options) {
+            const request = scopedRequest(signal)(options);
+            return sdk().projects.sidebarBootstrap(request);
+          },
+          async page(options) {
+            const request = scopedRequest(signal)(options);
+            return sdk().threads.sidebarPage(request);
+          },
+        } satisfies Sidebar,
+        "@bb/dialogs": {
+          async pickFolder(input) {
+            const request = scopedRequest(signal)(input);
+            return sdk().hosts.pickFolder(request);
+          },
+        } satisfies Dialogs,
         [workspace]: workspaceService(sdk, signal),
         [providers]: providerService(registrars.providers, sdk, signal),
         [agents]: agentService(registrars.agents, signal),

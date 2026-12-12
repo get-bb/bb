@@ -4463,6 +4463,8 @@ export function normalizeRpcJsonResult(
 }
 
 const serverCapabilities = new Set<string>([
+  "@bb/sidebar",
+  "@bb/dialogs",
   workspace,
   providers,
   agents,

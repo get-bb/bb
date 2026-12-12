@@ -2588,6 +2588,8 @@ export type PluginAppSource =
 
 export interface LoadPluginAppOptions {
   workspace?: import("../internal/app-actions.js").WorkspaceSources;
+  sidebar?: import("../sidebar.js").AppSidebar;
+  dialogs?: import("../sidebar.js").AppDialogs;
   navigate?: BbNavigate;
   composer?: PluginComposerApi;
   /** Injected host snapshots for app tests. */
@@ -2684,6 +2686,8 @@ export async function loadPluginApp(
         },
         options.workspace,
       ),
+      ...(options.sidebar ? { "@bb/sidebar": options.sidebar } : {}),
+      ...(options.dialogs ? { "@bb/dialogs": options.dialogs } : {}),
       ...(options.environments
         ? { "@bb/environments": options.environments }
         : {}),

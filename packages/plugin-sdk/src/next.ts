@@ -23,6 +23,7 @@ export type {
   AppProviderRoute,
   ProviderDeclaration,
 } from "./providers.js";
+export type { Sidebar, Dialogs, AppSidebar, AppDialogs } from "./sidebar.js";
 import type { Workspace } from "./workspace.js";
 export type {
   Workspace,
@@ -218,6 +219,8 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/sidebar": import("./sidebar.js").Sidebar;
+  readonly "@bb/dialogs": import("./sidebar.js").Dialogs;
   readonly [workspace]: Workspace;
   readonly [providers]: Providers;
   readonly [agents]: Agents;

@@ -41,3 +41,34 @@ it("binds the target once, forwards UI commands and closes on disposal", async (
   await expect(thread.tabs.get()).rejects.toMatchObject({ name: "AbortError" });
   expect(sdk.calls).toHaveLength(4);
 });
+
+it("uses existing bootstrap, cursor and picker requests and respects cancellation", async () => {
+  const { sidebar, dialogs } = await import("../../slot-contracts.js");
+  const { bb, harness } = createFakePluginHost({ pluginId: "nav" });
+  const { sdk } = harness;
+  for (const path of [
+    "projects.sidebarBootstrap",
+    "threads.sidebarPage",
+    "hosts.pickFolder",
+  ])
+    sdk.stub(path, async () => null);
+  await testFactory(
+    definePlugin({
+      inject: { sidebar, dialogs },
+      async apply(ctx) {
+        await ctx.sidebar.bootstrap({ view: "compact", limit: 3 });
+        await ctx.sidebar.page({ cursor: "two" });
+        await ctx.dialogs.pickFolder({ hostId: "h", clientHostId: "client" });
+        await expect(
+          ctx.sidebar.bootstrap({ signal: AbortSignal.abort() }),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
+          { view: "compact", limit: 3 },
+          { cursor: "two" },
+          { hostId: "h", clientHostId: "client" },
+        ]);
+      },
+    }),
+  )(bb);
+  await harness.dispose();
+});
