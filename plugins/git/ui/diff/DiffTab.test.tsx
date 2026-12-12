@@ -17,7 +17,10 @@ import {
   makeThreadWithRuntime,
 } from "@bb/test-helpers/domain-fixtures";
 import type { JsonValue } from "@get-bb/plugin-sdk";
-import { makeWorkspaceStatus } from "../../testing.js";
+import {
+  makeWorkspaceStatus,
+  makeWorkspaceWorkingTree,
+} from "../../testing.js";
 import { gitRpcContract } from "../../rpc-contract.js";
 import type { GitStatusRow } from "../../contract.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";
@@ -352,6 +355,50 @@ describe("a thread that runs in no environment", () => {
 });
 
 describe("DiffTab", () => {
+  it("starts at the first file when switching from all to uncommitted changes", async () => {
+    renderTab({
+      status: statusRows({
+        outcome: "available",
+        workspace: makeWorkspaceStatus({
+          workingTree: makeWorkspaceWorkingTree({
+            fileCount: 1,
+            hasUncommittedChanges: true,
+            state: "dirty_uncommitted",
+          }),
+        }),
+      }),
+      files: ({ target }) => ({
+        outcome: "available",
+        files: (target.type === "all" ? ["a.ts", "b.ts"] : ["a.ts"]).map(
+          (path) => makeDiffFileEntry({ path, loadMode: "on_demand" }),
+        ),
+        truncated: false,
+        shortstat: "",
+        mergeBaseRef: null,
+        initialPatches: [],
+        repos: [],
+      }),
+    });
+    const viewport = () => {
+      const toggle = screen.getByRole("button", { name: "Collapse a.ts" });
+      const element = toggle.closest(".overflow-y-auto");
+      if (!element) throw new Error("Missing diff scroll container");
+      return element;
+    };
+    const committed = await screen.findByRole("button", {
+      name: "Collapse b.ts",
+    });
+    viewport().scrollTop = 400;
+    fireEvent.keyDown(screen.getByRole("button", { name: "All changes" }), {
+      key: "Enter",
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Uncommitted changes" }),
+    );
+    await waitFor(() => expect(committed.isConnected).toBe(false));
+    expect(viewport().scrollTop).toBe(0);
+  });
+
   it("shows the status failure and retries the status read", async () => {
     const rendered = renderTab(
       {
