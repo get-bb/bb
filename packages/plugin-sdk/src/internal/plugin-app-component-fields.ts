@@ -40,6 +40,7 @@ export const PLUGIN_APP_COMPONENT_FIELDS: {
     CollectedPluginAppRegistrations[K][number]
   >[];
 } = {
+  appSlots: ["component"],
   homepageSections: ["component"],
   settingsSections: ["component"],
   appOverlays: ["component"],

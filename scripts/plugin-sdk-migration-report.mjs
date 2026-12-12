@@ -8,7 +8,11 @@ const runtimes = ["server", "app", "host"];
 const entries = [];
 
 function inspectEntry(path, runtime) {
-  const helper = runtime === "host" ? "defineHostPlugin" : "definePlugin";
+  const helper = {
+    server: "definePlugin",
+    host: "defineHostPlugin",
+    app: "defineAppPlugin",
+  }[runtime];
   const source = ts.createSourceFile(
     path,
     readFileSync(path, "utf8"),

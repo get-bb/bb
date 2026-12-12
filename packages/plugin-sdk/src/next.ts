@@ -1,4 +1,9 @@
 import { createRemote, type Remote } from "./remote.js";
+export {
+  defineAppPlugin,
+  type AppContext,
+  type AppOutlet,
+} from "./next-app.js";
 export { defineRemote, type Remote } from "./remote.js";
 export {
   defineHostPlugin,

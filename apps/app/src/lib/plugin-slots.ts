@@ -39,6 +39,7 @@ import type {
   PluginTimelineRendererRegistration,
 } from "@get-bb/plugin-sdk";
 import {
+  type CollectedAppSlot,
   type CollectedPluginCommandRegistration,
   type CollectedPluginMessageActionRegistration,
   type LegacyThreadPanelActionRegistration,
@@ -74,6 +75,7 @@ const coreThreadInfoSections = collectCoreContributionSlots(
 );
 
 export interface PluginRegistrationSet {
+  appSlots?: readonly CollectedAppSlot[];
   homepageSections: readonly PluginHomepageSectionRegistration[];
   settingsSections: readonly PluginSettingsSectionRegistration[];
   appOverlays?: readonly ExperimentalAppOverlayRegistration[];
@@ -218,6 +220,7 @@ export interface PluginMachineProviderInputsSlot
   extends PluginMachineProviderInputsRegistration, PluginSlotBase {}
 
 export interface PluginSlotSnapshot {
+  appSlots: readonly (CollectedAppSlot & PluginSlotBase)[];
   homepageSections: readonly PluginHomepageSectionSlot[];
   settingsSections: readonly PluginSettingsSectionSlot[];
   appOverlays: readonly ExperimentalAppOverlaySlot[];
@@ -259,6 +262,7 @@ export interface PluginSlotSnapshot {
 }
 
 export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
+  appSlots: [],
   homepageSections: [],
   settingsSections: [],
   appOverlays: [],
@@ -308,6 +312,7 @@ export type PluginSlotKind = keyof PluginSlotSnapshot;
 type SlotKind = PluginSlotKind;
 
 const SLOT_KINDS: readonly SlotKind[] = [
+  "appSlots",
   "homepageSections",
   "settingsSections",
   "appOverlays",
@@ -436,6 +441,7 @@ function flattenRegistrations(
     ),
   ];
   return {
+    appSlots: stamp(set.appSlots),
     homepageSections: stamp(set.homepageSections),
     settingsSections: stamp(set.settingsSections),
     appOverlays: stamp(set.appOverlays),

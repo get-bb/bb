@@ -1187,6 +1187,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "desktop-browsers",
           "ai-services",
           "host-components",
+          "app-context",
           "lazy-components",
         ],
       },
@@ -2119,6 +2120,34 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Tasks",
           "Thread list",
         ],
+      },
+      {
+        id: "app-context",
+        tagline: "Let plugins extend your UI",
+        title: "Frontend Context preview",
+        summary:
+          "Use defineAppPlugin from @get-bb/plugin-sdk/next to opt in just the app entry. A plugin can:",
+        bullets: [
+          "Declare a child slot in a panel, tab or other component it owns",
+          "Contribute a component to another plugin without importing its UI",
+          "Order contributions, exclude plugins or show only the first match",
+          "Mount effects when the app entry activates and clean up on replacement or disable",
+        ],
+        reference: [
+          "ctx.slots.declare('diff-actions') returns an outlet. Git renders it with the active environment id. GitHub PR Status uses ctx.slots.register('bb--git:diff-actions', { id, component }) to show a link when that worktree has a pull request.",
+          "Contributors use their own settings, RPC and CSS. Loading them first is safe: they only render inside a live owner. Existing bb slots remain on ctx.legacy.slots.",
+        ],
+        apiSymbols: [
+          "defineAppPlugin",
+          "AppContext",
+          "AppContext.slots.declare",
+          "AppContext.slots.register",
+          "AppContext.effect",
+          "AppContext.legacy",
+          "AppOutlet",
+        ],
+        firstParty: ["Git", "GitHub PR Status"],
+        experimental: true,
       },
       {
         id: "lazy-components",

@@ -1,5 +1,7 @@
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
-  definePluginApp,
+  type PluginAppBuilder,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "@get-bb/plugin-sdk/app";
@@ -19,7 +21,17 @@ import {
   usePullRequestRows,
 } from "./ui/PullRequestRowMetadata";
 
-export default definePluginApp((app) => {
+export default defineAppPlugin({
+  apply(ctx) {
+    registerPullRequests(ctx.legacy);
+    ctx.slots.register("bb--git:diff-actions", {
+      id: "pull-request",
+      component: DiffPullRequest,
+    });
+  },
+});
+
+function registerPullRequests(app: PluginAppBuilder) {
   app.slots.experimental_threadContextItem({
     id: "pull-request",
     title: "Pull request",
@@ -56,4 +68,4 @@ export default definePluginApp((app) => {
     useData: usePullRequestRows,
     component: PullRequestRowMetadata,
   });
-});
+}

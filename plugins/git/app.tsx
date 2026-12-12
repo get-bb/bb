@@ -1,6 +1,7 @@
+import { defineAppPlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
 import { useState } from "react";
 import {
-  definePluginApp,
+  type PluginAppBuilder,
   experimental_lazy,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
@@ -25,12 +26,6 @@ import {
 import { commitThreadAction } from "./ui/commit/commit-action.js";
 import { useCommitDialogTarget } from "./ui/commit/commit-store.js";
 
-const DiffTab = experimental_lazy(() =>
-  import("./ui/diff/DiffTab.js").then((module) => ({
-    default: module.DiffTab,
-  })),
-);
-
 const LazyCommitDialogOverlay = experimental_lazy(() =>
   import("./ui/commit/CommitDialog.js").then((module) => ({
     default: module.CommitDialogOverlay,
@@ -46,7 +41,24 @@ function CommitDialogOverlay() {
 
 const TOGGLE_DIFF_COMMAND_ID = "toggle-diff";
 
-export default definePluginApp((app) => {
+export default defineAppPlugin({
+  apply(ctx) {
+    registerGit(
+      ctx.legacy,
+      ctx.slots.declare<{ environmentId: string }>("diff-actions"),
+    );
+  },
+});
+
+function registerGit(
+  app: PluginAppBuilder,
+  Actions: AppOutlet<{ environmentId: string }>,
+) {
+  const DiffTab = experimental_lazy(() =>
+    import("./ui/diff/DiffTab.js").then((module) => ({
+      default: module.createDiffTab(Actions),
+    })),
+  );
   app.commands.register({
     id: TOGGLE_DIFF_COMMAND_ID,
     title: "Toggle diff",
@@ -134,4 +146,4 @@ export default definePluginApp((app) => {
     id: "commit-dialog",
     component: CommitDialogOverlay,
   });
-});
+}

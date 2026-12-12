@@ -1,5 +1,54 @@
 # Frontend registration and major surfaces
 
+## Frontend Context preview
+
+With SDK `>=0.6.266`, opt in just the app entry with `defineAppPlugin`.
+The build bundles the `/next` helper. React and `/app` hooks stay shared.
+Use `ctx.legacy` for the existing builder. For example, in plugin `board`:
+
+```tsx
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+
+export default defineAppPlugin({
+  apply(ctx) {
+    const Items = ctx.slots.declare<{ label: string }>("items");
+    ctx.legacy.slots.settingsSection({
+      id: "settings",
+      component: () => <Items input={{ label: "Board" }}>No items</Items>,
+    });
+  },
+});
+```
+
+In a separate plugin, use the owner's public props type, not its component:
+
+```tsx
+import { defineAppPlugin } from "@get-bb/plugin-sdk/next";
+
+export default defineAppPlugin({
+  apply(ctx) {
+    ctx.slots.register("board:items", {
+      id: "summary",
+      order: 10,
+      component: ({ label }: { label: string }) => <span>{label} summary</span>,
+    });
+  },
+});
+```
+
+The host supplies the owner's plugin id. Only the declaring generation can
+render the outlet. Registrations may arrive first; their components mount with
+their own plugin identity, CSS, error boundary and hooks. Removing an owner
+unmounts its subtree, not other plugins. React effects belong in components.
+Use `ctx.effect("id", ({ signal }) => start(signal))` for entry-wide work:
+return a disposer as for a content script. Keep `apply` synchronous.
+
+Lower order comes first (default 0), then plugin id, then registration order.
+Pass `exclude={["other-plugin"]}` to omit contributors by plugin id. With
+`declare("items", { mode: "single" })` only the first remaining entry mounts.
+Children are the fallback when none match. Use a new local slot id for
+incompatible props. Never pass a bound SDK client or secrets as props.
+
 ## Frontend (`bb.app` entry)
 
 `app.tsx` default-exports `definePluginApp` from `@get-bb/plugin-sdk/app`.

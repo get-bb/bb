@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AppOutlet } from "@get-bb/plugin-sdk/next";
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   experimental_useFixedTabTarget as useFixedTabTarget,
   experimental_useTabVisible as useTabVisible,
@@ -73,6 +82,24 @@ function readBorderBoxWidth(element: HTMLElement): number {
 }
 
 const diffFiltersByEnvironment = new Map<string, DiffFileFilters>();
+
+type DiffActions = AppOutlet<{ environmentId: string }>;
+const DiffActionsContext = createContext<
+  (environmentId: string) => React.ReactNode
+>(() => null);
+
+export function createDiffTab(Actions: DiffActions) {
+  const renderActions = (environmentId: string) => (
+    <Actions input={{ environmentId }} />
+  );
+  return function GitDiffTab(props: ExperimentalThreadTabProps) {
+    return (
+      <DiffActionsContext.Provider value={renderActions}>
+        <DiffTab {...props} />
+      </DiffActionsContext.Provider>
+    );
+  };
+}
 
 export function DiffTab({ threadId, environment }: ExperimentalThreadTabProps) {
   if (environment === null) {
@@ -330,6 +357,7 @@ function EnvironmentDiffTab({
   const navigate = useBbNavigate();
   const status = useGitStatus(environmentId);
   const isLive = useTabVisible();
+  const renderActions = useContext(DiffActionsContext);
   const environment = useEnvironmentDetails(environmentId);
   const workspacePath = environment?.path ?? null;
   const mergeBase = useMergeBase(environmentId, status.workspace, {
@@ -510,6 +538,7 @@ function EnvironmentDiffTab({
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className={DIFF_TOOLBAR_CHROME_CLASS}>
         <GitDiffToolbar
+          actions={isLive ? renderActions(environmentId) : null}
           selectionValue={gitDiffSelectValue}
           selectionOptions={gitDiffSelectOptions}
           onSelectionChange={onGitDiffSelectionChange}

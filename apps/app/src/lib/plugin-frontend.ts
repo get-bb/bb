@@ -39,6 +39,7 @@ import type {
   PluginSdkApp,
 } from "@get-bb/plugin-sdk";
 import { normalizePluginThreadRowStatus } from "@get-bb/plugin-sdk/internal/composer-customization-validation";
+import { createAppOutlet } from "@/components/plugin/AppOutlet";
 import { resetCrashedPluginSlots } from "@/components/plugin/PluginSlotMount";
 import { runWithPluginDomIsolationAsync } from "./foreign-dom-mutation-guard";
 import {
@@ -969,9 +970,13 @@ async function reconcileCandidate(
         "the bundle's default export is not definePluginApp(...) from @get-bb/plugin-sdk/app",
       );
     }
-    collected = collectPluginAppRegistrations(definition, (message) => {
-      deps.warn(`[plugin:${pluginId}] ${message}`);
-    });
+    collected = collectPluginAppRegistrations(
+      definition,
+      (message) => {
+        deps.warn(`[plugin:${pluginId}] ${message}`);
+      },
+      createAppOutlet,
+    );
   } catch (error) {
     const message = errorMessage(error);
     deps.warn(`[plugin:${pluginId}] frontend registration failed: ${message}`);

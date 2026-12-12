@@ -1,0 +1,98 @@
+import { it, expect, expectTypeOf, vi } from "vitest";
+import {
+  defineAppPlugin,
+  type AppContext,
+  type AppOutlet,
+} from "../../next.js";
+import {
+  collectPluginAppRegistrations as collect,
+  registeredComponents,
+} from "../../internal/plugin-app-collector.js";
+import { loadPluginApp } from "../app.js";
+import { experimental_lazy } from "../../app.js";
+
+it("waits for lazy parts that close over an outlet during collection", async () => {
+  const loaded = vi.fn();
+  await loadPluginApp(
+    defineAppPlugin({
+      apply(ctx) {
+        const Items = ctx.slots.declare("items");
+        ctx.legacy.slots.settingsSection({
+          id: "demo",
+          component: experimental_lazy(async () => {
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            loaded(Items);
+            return { default: () => null };
+          }),
+        });
+      },
+    }),
+  );
+  expect(loaded).toHaveBeenCalledOnce();
+});
+
+it("collects fresh child outlets and legacy slots without running effects", async () => {
+  const component = ({ value }: { value: number }) => String(value);
+  const mount = vi.fn(() => vi.fn());
+  let late: AppContext | undefined;
+  const entry = defineAppPlugin({
+    apply(ctx) {
+      late = ctx;
+      const Extra = ctx.slots.declare<{ value: number }>("extras");
+      expectTypeOf(Extra).toEqualTypeOf<AppOutlet<{ value: number }>>();
+      ctx.slots.register("demo:extras", { id: "one", component });
+      ctx.slots.register("other:extras", { id: "one", component });
+      ctx.effect("sync", mount);
+      ctx.legacy.slots.settingsSection({ id: "config", component: () => null });
+    },
+  });
+  const first = collect(entry);
+  const second = collect(entry);
+  expect(first.appSlots[0]).not.toEqual(second.appSlots[0]);
+  expect(registeredComponents(first)).toContain(component);
+  expect(() => late?.slots.declare("late")).toThrow(/closed/);
+  expect(() =>
+    late?.slots.register("demo:extras", { id: "late", component }),
+  ).toThrow(/closed/);
+  expect(() => late?.effect("late", mount)).toThrow(/closed/);
+  const captured = await loadPluginApp(entry);
+  expect(captured.settingsSections).toHaveLength(1);
+  expect(captured.contentScripts).toHaveLength(1);
+  expect(mount).not.toHaveBeenCalled();
+});
+
+it("rejects duplicate slots, invalid targets, invalid orders and async registration", () => {
+  const run = (apply: (ctx: AppContext) => unknown) => () =>
+    collect(defineAppPlugin({ apply }));
+  const registration = { id: "one", component: () => null };
+  expect(
+    run(({ slots }) => {
+      slots.declare("one");
+      slots.declare("one");
+    }),
+  ).toThrow(/duplicate/);
+  expect(run(({ slots }) => slots.declare("other:one"))).toThrow(/id/);
+  expect(
+    run(({ slots }) => {
+      slots.register("demo:slot", registration);
+      slots.register("demo:slot", registration);
+    }),
+  ).toThrow(/duplicate/);
+  expect(
+    run(({ slots }) => slots.register("demo:slot:bad", registration)),
+  ).toThrow(/plugin-id/);
+  expect(
+    run(({ slots }) =>
+      slots.register("demo:slot", { ...registration, order: Infinity }),
+    ),
+  ).toThrow(/finite/);
+  expect(
+    run(({ slots }) =>
+      slots.register("demo:slot", {
+        ...registration,
+        component: null as never,
+      }),
+    ),
+  ).toThrow(/component/);
+  expect(run(async () => {})).toThrow(/synchronous/);
+});
