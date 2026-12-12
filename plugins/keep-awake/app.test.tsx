@@ -3,7 +3,22 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
-const app = await loadPluginApp(() => import("./app"));
+async function renderSettings(
+  rpc: Record<string, (input: unknown) => unknown>,
+) {
+  const calls: { method: string; input: unknown }[] = [];
+  const app = await loadPluginApp(() => import("./app"), {
+    remote: {
+      signal: new AbortController().signal,
+      async call(pluginId, method, input) {
+        expect(pluginId).toBe("keep-awake");
+        calls.push({ method, input });
+        return rpc[method](input);
+      },
+    },
+  });
+  return { ...renderSlot(app.settingsSections[0]!, {}), rpcCalls: calls };
+}
 
 afterEach(cleanup);
 
@@ -51,17 +66,11 @@ function deferred<T>() {
 
 describe("Keep Awake settings", () => {
   it("autosaves the enabled state, scope, and individual hosts in one configuration", async () => {
-    const slot = renderSlot(
-      app.settingsSections[0]!,
-      {},
-      {
-        rpc: {
-          getConfiguration: () =>
-            response({ enabled: false, selection: { mode: "all" } }),
-          setConfiguration: (configuration) => response(configuration),
-        },
-      },
-    );
+    const slot = await renderSettings({
+      getConfiguration: () =>
+        response({ enabled: false, selection: { mode: "all" } }),
+      setConfiguration: (configuration) => response(configuration),
+    });
 
     const enabled = await slot.findByRole("switch", { name: "Keep Awake" });
     expect(enabled.getAttribute("aria-checked")).toBe("false");
@@ -110,19 +119,13 @@ describe("Keep Awake settings", () => {
   });
 
   it("reverts an optimistic change when autosave fails", async () => {
-    const slot = renderSlot(
-      app.settingsSections[0]!,
-      {},
-      {
-        rpc: {
-          getConfiguration: () =>
-            response({ enabled: false, selection: { mode: "all" } }),
-          setConfiguration: () => {
-            throw new Error("Could not save configuration");
-          },
-        },
+    const slot = await renderSettings({
+      getConfiguration: () =>
+        response({ enabled: false, selection: { mode: "all" } }),
+      setConfiguration: () => {
+        throw new Error("Could not save configuration");
       },
-    );
+    });
 
     const enabled = await slot.findByRole("switch", { name: "Keep Awake" });
     fireEvent.click(enabled);
@@ -137,20 +140,14 @@ describe("Keep Awake settings", () => {
     const first = deferred<ReturnType<typeof response>>();
     const second = deferred<ReturnType<typeof response>>();
     let saveCount = 0;
-    const slot = renderSlot(
-      app.settingsSections[0]!,
-      {},
-      {
-        rpc: {
-          getConfiguration: () =>
-            response({ enabled: false, selection: { mode: "all" } }),
-          setConfiguration: () => {
-            saveCount += 1;
-            return saveCount === 1 ? first.promise : second.promise;
-          },
-        },
+    const slot = await renderSettings({
+      getConfiguration: () =>
+        response({ enabled: false, selection: { mode: "all" } }),
+      setConfiguration: () => {
+        saveCount += 1;
+        return saveCount === 1 ? first.promise : second.promise;
       },
-    );
+    });
 
     fireEvent.click(await slot.findByRole("switch", { name: "Keep Awake" }));
     fireEvent.click(slot.getByRole("radio", { name: "Specific hosts" }));

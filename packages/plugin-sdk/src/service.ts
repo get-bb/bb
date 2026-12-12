@@ -1,0 +1,292 @@
+import type {
+  ExperimentalPluginRpcHandlerContext,
+  PluginRpcCallArgs,
+  PluginRpcContract,
+  PluginRpcMethodContract,
+  PluginRpcResult,
+  StandardSchemaV1InferInput,
+  StandardSchemaV1InferOutput,
+} from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { validateRpcValue } from "./internal/rpc-validation.js";
+import { experimental_PluginRpcCallError as RpcError } from "./rpc-contract.js";
+
+type Fn = (...args: never[]) => Promise<unknown>;
+type Local<F extends Fn = Fn> = {
+  readonly kind: "local";
+  readonly signature?: F;
+};
+type Endpoint = Pick<PluginRpcMethodContract, "input" | "output"> & {
+  readonly method?: string;
+};
+type Projected = Endpoint & { readonly kind: "remote" };
+type Members = Readonly<Record<string, Projected | Local>>;
+
+/** A typed private method. Its arguments and result never cross the wire. */
+export function local<F extends Fn>(): Local<F> {
+  return Object.freeze({ kind: "local" });
+}
+
+/** Project this method over RPC. Use method to keep an existing wire name. */
+export function remote<const T extends Endpoint>(
+  endpoint: T,
+): T & { readonly kind: "remote" } {
+  return Object.freeze({ ...endpoint, kind: "remote" as const });
+}
+
+type Options = {
+  readonly discoverable?: boolean;
+  readonly description?: string;
+};
+
+export interface ServiceDefinition<M extends Members = Members> {
+  readonly key: `${string}:${string}`;
+  readonly methods: M;
+  readonly options: Options;
+}
+
+/** Share this declaration, not the implementation, with other entries. */
+export function defineService<const M extends Members>(
+  key: ServiceDefinition["key"],
+  methods: M,
+  options: Options = {},
+): ServiceDefinition<M> {
+  if (!/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key))
+    throw new TypeError("Invalid service key: " + key);
+  const names = new Set<string>();
+  if (!Object.keys(methods).length)
+    throw new TypeError("Expected service methods: " + key);
+  for (const [name, member] of Object.entries(methods)) {
+    if (name === "then" || name in Object.prototype)
+      throw new TypeError("Reserved service method: " + name);
+    if (member.kind === "local") continue;
+    if (member.kind !== "remote")
+      throw new TypeError("Expected local() or remote(): " + name);
+    const wire = wireName(key, name, member);
+    if (names.has(wire))
+      throw new TypeError("Duplicate service endpoint: " + wire);
+    names.add(wire);
+  }
+  return Object.freeze({
+    key,
+    methods: Object.freeze({ ...methods }),
+    options: Object.freeze({ ...options }),
+  });
+}
+
+function wireName(key: string, name: string, member: Projected) {
+  return member.method ?? key.slice(key.indexOf(":") + 1) + "." + name;
+}
+
+export type ServiceCall =
+  | { readonly kind: "local"; readonly signal: AbortSignal }
+  | {
+      readonly kind: "remote";
+      readonly signal: AbortSignal;
+      readonly caller: ExperimentalPluginRpcHandlerContext["experimental_caller"];
+      readonly user: ExperimentalPluginRpcHandlerContext["experimental_user"];
+    };
+
+type Handler<T extends Projected> = (
+  input: StandardSchemaV1InferOutput<T["input"]>,
+  call: ServiceCall,
+) => Promise<StandardSchemaV1InferInput<T["output"]>>;
+
+export type ServiceImplementation<S extends ServiceDefinition> = {
+  [K in keyof S["methods"]]: S["methods"][K] extends Local<infer F>
+    ? F
+    : S["methods"][K] extends Projected
+      ? Handler<S["methods"][K]>
+      : never;
+};
+
+type Method<T extends Projected> = (
+  ...args: [...PluginRpcCallArgs<T>, options?: { signal?: AbortSignal }]
+) => Promise<PluginRpcResult<T>>;
+
+/** Only the explicitly projected methods are available on a remote namespace. */
+export type ServiceClient<S extends ServiceDefinition> = {
+  readonly [
+    K in keyof S["methods"] as S["methods"][K] extends Projected ? K : never
+  ]: S["methods"][K] extends Projected ? Method<S["methods"][K]> : never;
+};
+
+export type ServiceInstance<S extends ServiceDefinition> = ServiceClient<S> & {
+  readonly [
+    K in keyof S["methods"] as S["methods"][K] extends Local ? K : never
+  ]: S["methods"][K] extends Local<infer F> ? F : never;
+};
+
+export type Namespaces = Readonly<Record<string, ServiceDefinition>>;
+export type Clients<R extends Namespaces> = {
+  readonly [K in keyof R]: ServiceClient<R[K]>;
+};
+const wire = z.json();
+export type Transport = {
+  signal: AbortSignal;
+  call(
+    pluginId: string,
+    method: string,
+    input: z.infer<typeof wire>,
+    signal: AbortSignal,
+  ): Promise<unknown>;
+};
+
+function fail(error: ConstructorParameters<typeof RpcError>[0]): never {
+  throw new RpcError(error);
+}
+
+function scoped(signal: AbortSignal, options?: { signal?: AbortSignal }) {
+  const scope = options?.signal
+    ? AbortSignal.any([signal, options.signal])
+    : signal;
+  scope.throwIfAborted();
+  return scope;
+}
+
+export function remoteMethod(
+  transport: Transport,
+  pluginId: string,
+  method: string,
+  schema: Endpoint,
+  ready?: () => boolean,
+) {
+  return async (input: unknown = null, options?: { signal?: AbortSignal }) => {
+    if (ready && !ready())
+      throw new Error("Cannot call remote services during app collection");
+    const signal = scoped(transport.signal, options);
+    const parsed = wire.safeParse(input);
+    if (!parsed.success)
+      fail({
+        code: "invalid_input",
+        message: "Expected JSON input for " + method,
+      });
+    await validateRpcValue(schema.input, parsed.data, "input", fail);
+    signal.throwIfAborted();
+    const result = await transport.call(pluginId, method, parsed.data, signal);
+    signal.throwIfAborted();
+    const output = await validateRpcValue(
+      schema.output,
+      result,
+      "output",
+      fail,
+    );
+    signal.throwIfAborted();
+    return output;
+  };
+}
+
+export function mountServices<R extends Namespaces>(
+  remotes: R | undefined,
+  transport?: Transport,
+  ready?: () => boolean,
+): Clients<R> {
+  const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
+    if (!transport)
+      throw new Error("Remote services require bb Plugin SDK 0.6.269 or newer");
+    if (
+      !alias.trim() ||
+      alias in Object.prototype ||
+      ["then", "connect", "discover", "host"].includes(alias)
+    )
+      throw new Error("Reserved remote namespace: " + alias);
+    const pluginId = service.key.slice(0, service.key.indexOf(":"));
+    const methods = [];
+    for (const [name, member] of Object.entries(service.methods)) {
+      if (member.kind === "remote") {
+        const method = wireName(service.key, name, member);
+        methods.push([
+          name,
+          remoteMethod(transport, pluginId, method, member, ready),
+        ]);
+      }
+    }
+    if (!methods.length)
+      throw new Error("Service has no remote methods: " + service.key);
+    return [alias, Object.freeze(Object.fromEntries(methods))];
+  });
+  return Object.freeze(Object.fromEntries(services)) as Clients<R>;
+}
+
+export interface Publication {
+  contract: PluginRpcContract;
+  handlers: Record<
+    string,
+    (input: unknown, context: ExperimentalPluginRpcHandlerContext) => unknown
+  >;
+  options: {
+    experimental_discoverable?: boolean;
+    experimental_description?: string;
+  };
+}
+
+export function projectService(
+  service: ServiceDefinition,
+  implementation: object,
+) {
+  const contract: Record<string, PluginRpcMethodContract> = Object.create(null);
+  const handlers: Publication["handlers"] = Object.create(null);
+  const methods = Object.entries(service.methods).map(([name, member]) => {
+    const fn: unknown = Reflect.get(implementation, name);
+    if (typeof fn !== "function")
+      throw new TypeError("Missing service method: " + name);
+    if (member.kind === "local")
+      return [
+        name,
+        (_signal: AbortSignal, ...args: unknown[]) =>
+          Reflect.apply(fn, implementation, args),
+      ];
+    const method = wireName(service.key, name, member);
+    contract[method] = { input: member.input, output: member.output };
+    const run = (input: unknown, call: ServiceCall) =>
+      Reflect.apply(fn, implementation, [input, call]);
+    handlers[method] = (input, context) =>
+      run(input, {
+        kind: "remote",
+        caller: context.experimental_caller,
+        user: context.experimental_user,
+        signal: context.experimental_signal,
+      });
+    return [
+      name,
+      async (
+        lifetime: AbortSignal,
+        input: unknown = null,
+        options?: { signal?: AbortSignal },
+      ) => {
+        const signal = scoped(lifetime, options);
+        const parsed = await validateRpcValue(
+          member.input,
+          input,
+          "input",
+          fail,
+        );
+        signal.throwIfAborted();
+        const result: unknown = await run(parsed, { kind: "local", signal });
+        signal.throwIfAborted();
+        const output = await validateRpcValue(
+          member.output,
+          result,
+          "output",
+          fail,
+        );
+        signal.throwIfAborted();
+        return output;
+      },
+    ];
+  });
+  const { discoverable, description } = service.options;
+  const publication: Publication = {
+    contract,
+    handlers,
+    options: {
+      ...(discoverable === undefined
+        ? {}
+        : { experimental_discoverable: discoverable }),
+      ...(description === undefined
+        ? {}
+        : { experimental_description: description }),
+    },
+  };
+  return { methods: Object.fromEntries(methods), publication };
+}

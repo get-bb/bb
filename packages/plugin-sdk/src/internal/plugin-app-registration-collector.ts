@@ -3,6 +3,7 @@ import {
   type CollectedAppSlot,
   type CreateAppOutlet,
 } from "./app-slots.js";
+import type { Transport } from "../service.js";
 import type { ComponentType } from "react";
 import { z } from "zod";
 import type {
@@ -756,6 +757,7 @@ export function collectPluginAppRegistrations(
   createOutlet: CreateAppOutlet = () =>
     ({ children }) =>
       children ?? null,
+  transport?: Transport,
 ): CollectedPluginAppRegistrations {
   const commandShortcutSchema = createCommandShortcutSchema();
   const sidebarFooterItems: CollectedSidebarFooterItem[] = [];
@@ -1849,8 +1851,13 @@ export function collectPluginAppRegistrations(
     const setup: (
       builder: PluginAppBuilder,
       slots: ReturnType<typeof collectAppSlots>,
+      transport?: Transport,
     ) => void = definition.setup;
-    setup(builder, collectAppSlots(collected.appSlots, createOutlet));
+    setup(
+      builder,
+      collectAppSlots(collected.appSlots, createOutlet),
+      transport,
+    );
   } else {
     definition.setup(builder);
   }

@@ -2574,6 +2574,16 @@ export type PluginAppSource =
   | (() => Promise<PluginAppDefinition | PluginAppModule>);
 
 export interface LoadPluginAppOptions {
+  /** Transport double for declared Context namespaces, scoped to this app generation. */
+  remote?: {
+    signal: AbortSignal;
+    call(
+      pluginId: string,
+      method: string,
+      input: unknown,
+      signal: AbortSignal,
+    ): Promise<unknown>;
+  };
   /**
    * Answer for `experimental_hasServers()` while the app definition runs.
    * Omitted → false, as in a web browser.
@@ -2605,7 +2615,12 @@ export async function loadPluginApp(
   loadingWithServers = options.hasServers ?? false;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
   try {
-    collected = collectPluginAppRegistrations(definition);
+    collected = collectPluginAppRegistrations(
+      definition,
+      undefined,
+      undefined,
+      options.remote,
+    );
   } finally {
     loadingWithServers = false;
   }

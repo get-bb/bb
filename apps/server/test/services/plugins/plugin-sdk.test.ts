@@ -461,6 +461,102 @@ describe("plugin bb.sdk bind gate", () => {
       expect(service.getApi("observer")).toBeDefined();
     });
 
+    it("uses one provider for local injection and remote aliases, with RPC ownership and rollback", async () => {
+      const server = await startTestServer();
+      const plugins = server.pluginService;
+      const declaration = `
+        import { definePlugin,defineService,local,remote } from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const docs=defineService("author:docs",{
+          secret:local(), read:remote({input:schema,output:schema,method:"v1.read"})
+        });
+      `;
+      const writerSource =
+        declaration +
+        `
+        export default definePlugin({apply(ctx){
+          ctx.provide(docs,{
+            async secret(){return "private"},
+            async read(input,call){
+              return call.kind==="local" ? "local:"+input : call.caller;
+            }
+          });
+        }});
+      `;
+      try {
+        plugins.bindSdk({ baseUrl: server.baseUrl });
+        const writerDir = await writePlugin(workDir, {
+          name: "bb-plugin-author",
+          serverSource: writerSource,
+        });
+        const readerDir = await writePlugin(workDir, {
+          name: "bb-plugin-consumer",
+          serverSource:
+            declaration +
+            `
+          export default definePlugin({inject:{docs},remotes:{records:docs},apply(ctx){
+            ctx.legacy.rpc.register({both:{input:schema,output:schema}},{
+              async both(){
+                return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.remote.records.read("b")];
+              }
+            });
+          }});
+        `,
+        });
+        expect(await plugins.installPath(readerDir)).toMatchObject({
+          status: "degraded",
+        });
+        expect(await plugins.installPath(writerDir)).toMatchObject({
+          status: "running",
+        });
+        await vi.waitFor(() =>
+          expect(plugins.getApi("consumer")).toBeDefined(),
+        );
+        const call = () =>
+          requireApi(plugins, "consumer").sdk.plugins.callRpc({
+            pluginId: "consumer",
+            method: "both",
+            input: null,
+            outputSchema: z.unknown(),
+          });
+        expect(await call()).toEqual([
+          "private",
+          "local:a",
+          { kind: "plugin", pluginId: "consumer" },
+        ]);
+        expect(plugins.getRpcHandler("author", "docs.secret").outcome).not.toBe(
+          "found",
+        );
+        expect(plugins.discoverRpc({ pluginId: "author" })).toEqual([]);
+        await writeFile(
+          join(writerDir, "server.ts"),
+          writerSource.replace(
+            "ctx.provide(docs,",
+            `
+          ctx.legacy.rpc.register({"v1.read":{input:schema,output:schema}},{"v1.read":async()=>"wrong"});
+          ctx.provide(docs,
+        `,
+          ),
+        );
+        expect(await plugins.reload("author")).toMatchObject({
+          ok: false,
+          error: expect.stringContaining("already registered"),
+        });
+        expect(await call()).toEqual([
+          "private",
+          "local:a",
+          { kind: "plugin", pluginId: "consumer" },
+        ]);
+        await plugins.setEnabled("author", false);
+        expect(plugins.getApi("consumer")).toBeUndefined();
+        expect(plugins.getRpcHandler("author", "v1.read").outcome).not.toBe(
+          "found",
+        );
+      } finally {
+        await server.close();
+      }
+    });
+
     it("keeps the forkable Automations contract in sync with Provider Retry", async () => {
       const source = (path: string) =>
         readFile(

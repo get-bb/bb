@@ -113,6 +113,64 @@ describe("scaffold backend", () => {
 `;
 }
 
+const DECLARED_SERVICE_TEST = `
+import { it, expect, expectTypeOf } from "vitest";
+import { z } from "zod";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
+import {
+  defineService, remote, local, definePlugin, defineAppPlugin, testFactory,
+  type ServiceClient, type ServiceInstance,
+} from "@get-bb/plugin-sdk/next";
+
+const counter = defineService("counter:items", {
+  current: remote({ input: z.null(), output: z.number() }),
+  increment: local<() => Promise<number>>(),
+});
+
+it("uses the public declaration on both sides without publishing local methods", async () => {
+  const host = createFakePluginHost({ pluginId: "counter" });
+  try {
+    await testFactory(definePlugin({
+      apply(ctx) {
+        let n = 3;
+        ctx.provide(counter, {
+          async current() { return n; },
+          async increment() { return ++n; },
+        });
+      },
+    }))(host.bb);
+    expect(host.harness.inspection.registrations.rpcMethods).toEqual(["items.current"]);
+    let client: ServiceClient<typeof counter> | undefined;
+    await loadPluginApp(defineAppPlugin({
+      remotes: { counter },
+      apply(ctx) {
+        expectTypeOf(ctx.remote.counter).not.toHaveProperty("increment");
+        client = ctx.remote.counter;
+      },
+    }), { remote: {
+      signal: new AbortController().signal,
+      call: (id, method, input) => {
+        expect(id).toBe("counter");
+        return host.harness.behavior.callRpc(method, input);
+      },
+    }});
+    expect(await client?.current()).toBe(3);
+    const consumer = definePlugin({
+      inject: { counter },
+      remotes: { other: counter },
+      apply(ctx) {
+        expectTypeOf(ctx.counter).toEqualTypeOf<ServiceInstance<typeof counter>>();
+        expectTypeOf(ctx.remote.other.current).returns.toEqualTypeOf<Promise<number>>();
+      },
+    });
+    expect(consumer.inject).toEqual({counter: "counter:items"});
+  } finally {
+    await host.harness.dispose();
+  }
+});
+`;
+
 const FRONTEND_TEST = `
 // @vitest-environment jsdom
 import { fireEvent } from "@testing-library/react";
@@ -473,6 +531,7 @@ describe("external plugin scaffold types", () => {
     });
     await useInstalledNodeModules(dir);
     await writeFile(join(dir, "server.test.ts"), backendTest(true));
+    await writeFile(join(dir, "service.test.ts"), DECLARED_SERVICE_TEST);
     await writeFile(join(dir, "app.test.tsx"), FRONTEND_TEST);
     await writeFile(join(dir, "vitest.config.ts"), VITEST_CONFIG);
     await includeTestsInTypecheck(dir);

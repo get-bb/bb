@@ -24,6 +24,8 @@ const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
   if (!next.length) return null;
+  if (next.some((name) => ["defineService", "remote", "local"].includes(name)))
+    return "0.6.269";
   if (next.includes("defineAppPlugin")) return "0.6.266";
   if (next.includes("defineHostPlugin")) return "0.6.265";
   if (next.includes("defineRemote")) return "0.6.264";

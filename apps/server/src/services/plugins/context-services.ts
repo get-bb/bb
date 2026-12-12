@@ -125,7 +125,7 @@ export class ContextServices {
     const signal = plugin.stopping.signal;
     const mount: Mount = { required, services: new Map() };
     let registering = true;
-    const provide = (key: string, methods: unknown) => {
+    const provide = (key: string, methods: unknown, scoped = false) => {
       if (!registering || signal.aborted)
         throw new Error("Service registration closed: " + key);
       if (provider(key) !== id)
@@ -144,7 +144,11 @@ export class ContextServices {
             if (signal.aborted || this.active.get(id) !== mount)
               throw new Error("Stale Context service: " + key);
             return this.invoke(plugin, key + "." + name, () =>
-              Reflect.apply(method, methods, args),
+              Reflect.apply(
+                method,
+                methods,
+                scoped ? [AbortSignal.any([consumer, signal]), ...args] : args,
+              ),
             );
           },
         ] as const;
@@ -167,7 +171,21 @@ export class ContextServices {
     return {
       apply: async () => {
         try {
-          await entry.apply(plugin.handle.api, { signal, get, provide });
+          await entry.apply(plugin.handle.api, {
+            signal,
+            get,
+            provide,
+            publish(key, methods, { contract, handlers, options }) {
+              provide(key, methods, true);
+              try {
+                if (Object.keys(contract).length)
+                  plugin.handle.registerRpc(contract, handlers, options);
+              } catch (error) {
+                mount.services.delete(key);
+                throw error;
+              }
+            },
+          });
         } finally {
           registering = false;
         }

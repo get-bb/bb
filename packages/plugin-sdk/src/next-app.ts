@@ -1,3 +1,9 @@
+import {
+  mountServices,
+  type Namespaces,
+  type Clients,
+  type Transport,
+} from "./service.js";
 import type { ComponentType, ReactNode } from "react";
 import type {
   PluginAppBuilder,
@@ -13,7 +19,8 @@ export type AppOutlet<Props extends object> = (props: {
   children?: ReactNode;
 }) => ReactNode;
 
-export interface AppContext {
+export interface AppContext<R extends Namespaces = {}> {
+  readonly remote: Clients<R>;
   readonly legacy: PluginAppBuilder;
   /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
   effect(
@@ -44,13 +51,18 @@ export interface AppContext {
 }
 
 /** Opt one bb.app entry into Context without changing its bundle ABI. */
-export function defineAppPlugin(options: {
-  apply(ctx: AppContext): void;
+export function defineAppPlugin<const R extends Namespaces = {}>(options: {
+  remotes?: R;
+  apply(ctx: AppContext<R>): void;
 }): PluginAppDefinition {
   return Object.freeze({
     __bbPluginApp: true as const,
     apiVersion: "context-preview.1",
-    setup(app: PluginAppBuilder, slots?: AppContext["slots"]) {
+    setup(
+      app: PluginAppBuilder,
+      slots?: AppContext["slots"],
+      transport?: Transport,
+    ) {
       if (!slots)
         throw new Error("App Context requires bb Plugin SDK 0.6.266 or newer");
       let collecting = true;
@@ -60,6 +72,7 @@ export function defineAppPlugin(options: {
       try {
         const result: unknown = options.apply({
           legacy: app,
+          remote: mountServices(options.remotes, transport, () => !collecting),
           slots: {
             declare(id, options) {
               check();
