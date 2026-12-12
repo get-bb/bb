@@ -369,7 +369,7 @@ describe("github plugin RPC behavior", () => {
     ).resolves.toEqual({ repos: [] });
   });
 
-  it("finds a thread's pull request in the environments it works in when it has none of its own", async () => {
+  it("finds a thread's pull request in every environment it works in, its own first", async () => {
     const rowsByEnvironment: Record<string, unknown> = {
       env_absent: { outcome: "absent" },
       env_made: {
@@ -416,8 +416,13 @@ describe("github plugin RPC behavior", () => {
     });
     await expect(
       host.harness.callRpc("pullForThread", { threadId: "thr-own" }),
-    ).resolves.toEqual({ pull: null });
-    expect(requestedKeys).toEqual([["env_absent", "env_made"], ["env_own"]]);
+    ).resolves.toEqual({
+      pull: { repo: "acme/widgets", number: 42, environmentId: "env_made" },
+    });
+    expect(requestedKeys).toEqual([
+      ["env_absent", "env_made"],
+      ["env_own", "env_absent", "env_made"],
+    ]);
   });
 
   it("reports repositories, cached rows, and sync counts as JSON", async () => {

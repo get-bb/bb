@@ -299,6 +299,11 @@ function ThreadDetailViewInternal(
   });
   const [pickedWorktreeId, setPickedWorktreeId] = useState<string | null>(null);
   const pickedWorktree = resolvePickedWorktree(worktrees, pickedWorktreeId);
+  const runEnvironmentId = thread?.environmentId ?? null;
+  const followedWorktree =
+    pickedWorktree !== null && pickedWorktree.id !== runEnvironmentId
+      ? pickedWorktree
+      : null;
   const workspaceTags = useMemo<ReadonlyMap<string, string>>(
     () =>
       new Map(
@@ -418,8 +423,7 @@ function ThreadDetailViewInternal(
     panelStateId: threadId,
     syncThreadId: threadId,
     environmentId: thread?.environmentId,
-    workEnvironmentIds:
-      thread?.environmentId === null ? thread.workEnvironmentIds : undefined,
+    workEnvironmentIds: thread?.workEnvironmentIds,
     onCloseLastTab: secondaryPanelDrawerVisibility.closeDrawer,
     storageFiles: threadStorageFiles,
     terminalSessions: terminalsListQuery.data?.sessions,
@@ -907,7 +911,7 @@ function ThreadDetailViewInternal(
     (session: TerminalSession) => session.threadId === threadId,
     [threadId],
   );
-  const terminalWorktreeId = pickedWorktree?.id ?? null;
+  const terminalWorktreeId = followedWorktree?.id ?? null;
   const terminalMachineHostId =
     terminalWorktreeId === null ? (machineTerminalHost?.id ?? null) : null;
   const terminalCreateTarget = useMemo<TerminalCreateTarget | null>(
@@ -1033,13 +1037,13 @@ function ThreadDetailViewInternal(
   );
   const workspacePreviewRootPath = environment?.path ?? null;
   const fileSearchRootPath =
-    workspacePreviewRootPath ?? pickedWorktree?.path ?? null;
+    followedWorktree?.path ?? workspacePreviewRootPath ?? null;
   const fileSearchWorktree = useMemo(
     () =>
-      pickedWorktree === null
+      followedWorktree === null
         ? null
-        : { id: pickedWorktree.id, hostId: pickedWorktree.hostId },
-    [pickedWorktree],
+        : { id: followedWorktree.id, hostId: followedWorktree.hostId },
+    [followedWorktree],
   );
   const {
     openLink: openThreadLocalFileLink,
@@ -1064,11 +1068,16 @@ function ThreadDetailViewInternal(
   >(
     (link, options) => {
       const intent = resolveWorktreeFileLink(worktrees, link);
-      if (intent === null) return openThreadLocalFileLink(link, options);
+      if (
+        intent === null ||
+        (runEnvironmentId !== null && intent.target.kind === "host")
+      ) {
+        return openThreadLocalFileLink(link, options);
+      }
       openLiveFilePreview({ ...intent, ...options });
       return true;
     },
-    [openLiveFilePreview, openThreadLocalFileLink, worktrees],
+    [openLiveFilePreview, openThreadLocalFileLink, runEnvironmentId, worktrees],
   );
   const handleSelectFileSearchResult = useCallback(
     (selection: FileSearchSelection) => {
@@ -1549,7 +1558,12 @@ function ThreadDetailViewInternal(
               tab.id === activeFixedSecondaryTabId && shouldAutoFocusNewTab
             }
             projectId={projectId ?? undefined}
-            environmentId={thread.environmentId ?? pickedWorktree?.id ?? null}
+            environmentId={
+              followedWorktree?.id ??
+              thread.environmentId ??
+              pickedWorktree?.id ??
+              null
+            }
             header={
               worktrees.length > 1 ? (
                 <WorktreePicker
@@ -1560,7 +1574,10 @@ function ThreadDetailViewInternal(
               ) : undefined
             }
             hostPathHostId={
-              environment?.hostId ?? pickedWorktree?.hostId ?? null
+              followedWorktree?.hostId ??
+              environment?.hostId ??
+              pickedWorktree?.hostId ??
+              null
             }
             currentThreadId={thread.id}
             onAutoFocusHandled={handleNewTabAutoFocusHandled}

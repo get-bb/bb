@@ -516,10 +516,53 @@ describe("the worktree a new terminal and file search use", () => {
     });
   });
 
-  it("leaves a thread that runs in an environment as it was, whatever else it made", async () => {
+  it("starts a thread that runs in an environment in its own one, and lets the person pick a worktree it attached", async () => {
     mount({
       thread: { environmentId: "env_run", workEnvironmentIds: ["env_made"] },
       environments: [environment("env_run"), environment("env_made")],
+    });
+
+    await openNewTab();
+    await waitFor(() =>
+      expect(newTab()).toMatchObject({
+        searchEnvironment: "env_run",
+        searchHost: "host_one",
+        canStartTerminal: true,
+      }),
+    );
+    expect(newTab().terminal).toEqual({ kind: "thread", threadId: THREAD_ID });
+    expect(fixtures.storageListEnabled).toContain(true);
+
+    const picker = newTab().picker;
+    if (picker === null) throw new Error("the worktree picker was not drawn");
+    fireEvent.keyDown(picker, { key: "Enter" });
+    const options = await screen.findAllByRole("menuitem");
+    expect(options).toHaveLength(2);
+    const attached = options[1];
+    if (attached === undefined)
+      throw new Error("the attached worktree is missing");
+    fireEvent.click(attached);
+
+    await waitFor(() =>
+      expect(newTab()).toMatchObject({
+        searchEnvironment: "env_made",
+        terminal: {
+          kind: "thread",
+          threadId: THREAD_ID,
+          environmentId: "env_made",
+        },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "open found file" }));
+    await waitFor(() =>
+      expect(tabTitles()).toEqual(["env_made:a.ts (env_made/bb/env_made)"]),
+    );
+  });
+
+  it("leaves a thread that runs in an environment and attached nothing as it was", async () => {
+    mount({
+      thread: { environmentId: "env_run", workEnvironmentIds: [] },
+      environments: [environment("env_run")],
     });
 
     await openNewTab();
@@ -530,10 +573,7 @@ describe("the worktree a new terminal and file search use", () => {
       picker: null,
     });
     expect(newTab().terminal).toEqual({ kind: "thread", threadId: THREAD_ID });
-    fireEvent.click(screen.getByRole("button", { name: "open found file" }));
-    await waitFor(() => expect(tabTitles()).toEqual(["env_run:a.ts"]));
     expect(worktreeReads()).toEqual(["env_run"]);
-    expect(fixtures.storageListEnabled).toContain(true);
   });
 
   it("opens a terminal on a machine the person picks for a thread with no environment of any kind", async () => {

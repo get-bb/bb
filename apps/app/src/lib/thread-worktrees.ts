@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import type { Environment } from "@bb/domain";
-import { getRelativeHostPath } from "@bb/domain";
+import { getRelativeHostPath, threadEnvironmentIds } from "@bb/domain";
 import { normalizeAbsoluteFilePath } from "@bb/shared-ui/lib/absolute-file-path";
 import type { ThreadTimelineLocalFileLink } from "@/components/thread/timeline";
 import { environmentQueryOptions } from "@/hooks/queries/environment-queries";
@@ -43,10 +43,15 @@ export function useThreadWorktrees(
   thread: ThreadWorktreeSource | undefined,
   options: { enabled: boolean },
 ): readonly ThreadWorktree[] {
-  const environmentIds =
-    thread === undefined || thread.environmentId !== null
-      ? NO_IDS
-      : thread.workEnvironmentIds;
+  const environmentId = thread?.environmentId ?? null;
+  const workEnvironmentIds = thread?.workEnvironmentIds ?? NO_IDS;
+  const environmentIds = useMemo(
+    () =>
+      environmentId === null || workEnvironmentIds.length > 0
+        ? threadEnvironmentIds({ environmentId, workEnvironmentIds })
+        : NO_IDS,
+    [environmentId, workEnvironmentIds],
+  );
   const enabled = options.enabled && environmentIds.length > 0;
   useEnvironmentDetailRealtimeSubscriptions(environmentIds, { enabled });
   const environments = useQueries({

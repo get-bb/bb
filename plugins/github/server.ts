@@ -1493,8 +1493,12 @@ export default async function plugin(bb: BbPluginApi) {
       try {
         const thread = await bb.sdk.threads.get({ threadId });
         environmentId = thread.environmentId;
-        const candidates =
-          environmentId === null ? thread.workEnvironmentIds : [environmentId];
+        const candidates = [
+          ...new Set([
+            ...(environmentId === null ? [] : [environmentId]),
+            ...thread.workEnvironmentIds,
+          ]),
+        ];
         if (candidates.length > 0) {
           const rows = await bb.sdk.plugins.callRpc({
             pluginId: "bb--github-pr-status",
