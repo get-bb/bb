@@ -1,9 +1,14 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setExperiments } from "@bb/db";
+import { CORE_PLUGIN_DIRECTORIES } from "@bb/domain";
 import { serve } from "@hono/node-server";
+import { beforeAll } from "vitest";
 import { registerHostRpcResponder } from "./host-rpc.js";
 import { seedHostSession } from "./seed.js";
 import { storedRows, type StoredRow } from "./server-placed.js";
@@ -83,10 +88,44 @@ export function turnOnBbHarness(harness: Pick<TestAppHarness, "db">): void {
   setExperiments(harness.db, { bbHarness: true });
 }
 
-export function installBbHarnessPlugin(
-  harness: Pick<TestAppHarness, "pluginService">,
+const serverCacheKey = createHash("sha256")
+  .update(BB_HARNESS_PLUGIN_ID)
+  .digest("hex");
+
+let serverBuildTemplate: string;
+let snapshot: Promise<void> | undefined;
+
+beforeAll(async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bb-harness-build-"));
+  serverBuildTemplate = join(dir, "server");
+  snapshot = undefined;
+  return () => rm(dir, { recursive: true, force: true });
+});
+
+export async function installBbHarnessPlugin(
+  harness: Pick<TestAppHarness, "config" | "pluginService">,
 ): ReturnType<TestAppHarness["pluginService"]["install"]> {
-  return harness.pluginService.install("builtin:bb-harness", { kind: "root" });
+  const cache = join(
+    harness.config.dataDir,
+    "plugins",
+    CORE_PLUGIN_DIRECTORIES.runtime,
+    "server",
+    serverCacheKey,
+  );
+  const fresh = !existsSync(cache);
+  if (fresh && snapshot) {
+    await snapshot;
+    await cp(serverBuildTemplate, cache, { recursive: true });
+  }
+
+  const entry = await harness.pluginService.install("builtin:bb-harness", {
+    kind: "root",
+  });
+  if (fresh && !snapshot && entry.status === "running" && existsSync(cache)) {
+    snapshot = cp(cache, serverBuildTemplate, { recursive: true });
+    await snapshot;
+  }
+  return entry;
 }
 
 export async function installBbHarness(
