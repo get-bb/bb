@@ -420,11 +420,6 @@ export class BbRealtimeClient implements BbRealtime {
       }
       this.reconnectingAfterUnexpectedClose = true;
       const reconnectDelayMs = this.reconnectDelayMs;
-      this.emitConnection({
-        state: "disconnected",
-        reconnected: false,
-        reconnectDelayMs,
-      });
       if (this.reconnectTimer || this.socket) {
         return;
       }
@@ -442,6 +437,11 @@ export class BbRealtimeClient implements BbRealtime {
           console.error("bb realtime reconnect failed", error);
         }
       }, reconnectDelayMs);
+      this.emitConnection({
+        state: "disconnected",
+        reconnected: false,
+        reconnectDelayMs,
+      });
     };
 
     socket.onclose = handleClosed;
@@ -643,6 +643,7 @@ export class BbRealtimeClient implements BbRealtime {
   private emitConnection(event: BbRealtimeConnectionEvent): void {
     this.lastConnectionEvent = event;
     for (const listener of this.listenerSnapshot()) {
+      if (event !== this.lastConnectionEvent) return;
       if (listener.event !== "realtime:connection" || !listener.active) {
         continue;
       }
