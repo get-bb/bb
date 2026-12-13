@@ -201,6 +201,7 @@ const MAX_STORED_TREE_COLLECT_ATTEMPTS = 2;
 const MAX_CONCURRENT_SKILL_TREE_PULLS = 6;
 
 interface SkillTreePullSlots {
+  filesBySha256?: Map<string, string>;
   active: number;
   waiting: (() => void)[];
 }
@@ -209,7 +210,7 @@ const skillTreePullSlots = new Map<string, SkillTreePullSlots>();
 
 async function withSkillTreePullSlot<T>(
   dataDir: string,
-  work: () => Promise<T>,
+  work: (slots: SkillTreePullSlots) => Promise<T>,
 ): Promise<T> {
   const slots = skillTreePullSlots.get(dataDir) ?? { active: 0, waiting: [] };
   skillTreePullSlots.set(dataDir, slots);
@@ -219,7 +220,7 @@ async function withSkillTreePullSlot<T>(
     slots.active += 1;
   }
   try {
-    return await work();
+    return await work(slots);
   } finally {
     const next = slots.waiting.shift();
     if (next !== undefined) {
@@ -942,6 +943,7 @@ async function gcSkillStore(dataDir: string): Promise<void> {
     0,
     completeTrees.length - MAX_SKILL_STORE_TREES,
   );
+  if (removalCount > 0) forgetSkillFileIndex(dataDir);
   const evictionCandidates = completeTrees.filter(
     (entry) => !exemptTreeHashes.has(entry.name),
   );
@@ -971,6 +973,26 @@ async function readStoredTreeManifest(
   }
 }
 
+function forgetSkillFileIndex(dataDir: string): void {
+  const slots = skillTreePullSlots.get(dataDir);
+  if (slots) delete slots.filesBySha256;
+}
+
+function indexStoredTree(
+  filesBySha256: Map<string, string>,
+  treeRootPath: string,
+  files: readonly HostDaemonSkillTreeFile[],
+): void {
+  for (const file of files) {
+    if (!isSkillTreeFilePath(file.path) || filesBySha256.has(file.sha256))
+      continue;
+    filesBySha256.set(
+      file.sha256,
+      path.join(treeRootPath, STORE_CONTENT_DIR, ...file.path.split("/")),
+    );
+  }
+}
+
 async function indexStoredFilesBySha256(
   dataDir: string,
 ): Promise<Map<string, string>> {
@@ -988,15 +1010,7 @@ async function indexStoredFilesBySha256(
     const treeRootPath = path.join(storeRootPath, entry.name);
     if (!(await isStoredTreeComplete(treeRootPath))) continue;
     const manifest = await readStoredTreeManifest(treeRootPath);
-    for (const file of manifest?.files ?? []) {
-      if (!isSkillTreeFilePath(file.path) || filesBySha256.has(file.sha256)) {
-        continue;
-      }
-      filesBySha256.set(
-        file.sha256,
-        path.join(treeRootPath, STORE_CONTENT_DIR, ...file.path.split("/")),
-      );
-    }
+    if (manifest) indexStoredTree(filesBySha256, treeRootPath, manifest.files);
   }
   return filesBySha256;
 }
@@ -1078,12 +1092,15 @@ async function downloadTreeFiles(args: {
   }
 }
 
-async function pullTreeIntoStore(args: {
-  dataDir: string;
-  logger: InjectedSkillsLogger;
-  skillTreeTransport: SkillTreeTransport;
-  treeHash: string;
-}): Promise<string> {
+async function pullTreeIntoStore(
+  slots: SkillTreePullSlots,
+  args: {
+    dataDir: string;
+    logger: InjectedSkillsLogger;
+    skillTreeTransport: SkillTreeTransport;
+    treeHash: string;
+  },
+): Promise<string> {
   const manifest = await args.skillTreeTransport.fetchManifest(args.treeHash);
   const files = validatedManifestFiles(manifest, args.treeHash);
 
@@ -1119,7 +1136,8 @@ async function pullTreeIntoStore(args: {
       uniqueFiles.push(file);
     }
     await runInSerialLane(skillStoreQueues, args.dataDir, async () => {
-      const storedFiles = await indexStoredFilesBySha256(args.dataDir);
+      const storedFiles = (slots.filesBySha256 ??=
+        await indexStoredFilesBySha256(args.dataDir));
       const reused = await mapFilesConcurrently(uniqueFiles, async (file) => {
         const storedPath = storedFiles.get(file.sha256);
         if (storedPath === undefined) return false;
@@ -1194,6 +1212,8 @@ async function pullTreeIntoStore(args: {
         isComplete: isStoredTreeComplete,
         tempRootPath,
       });
+      if (slots.filesBySha256)
+        indexStoredTree(slots.filesBySha256, treeRootPath, files);
       await touchStoredTree(treeRootPath);
     });
   } finally {
@@ -1241,7 +1261,9 @@ export async function ensureStoredSkillTree(args: {
     );
     return (
       stored ??
-      withSkillTreePullSlot(args.dataDir, () => pullTreeIntoStore(args))
+      withSkillTreePullSlot(args.dataDir, (slots) =>
+        pullTreeIntoStore(slots, args),
+      )
     );
   })().finally(() => pendingSkillTreePulls.delete(key));
   pendingSkillTreePulls.set(key, pull);
@@ -1304,12 +1326,13 @@ async function discardStoredSkillTree(
   dataDir: string,
   treeHash: string,
 ): Promise<void> {
-  await runInSerialLane(skillStoreQueues, dataDir, () =>
-    fs.rm(resolveStoredTreeRootPath(dataDir, treeHash), {
+  await runInSerialLane(skillStoreQueues, dataDir, () => {
+    forgetSkillFileIndex(dataDir);
+    return fs.rm(resolveStoredTreeRootPath(dataDir, treeHash), {
       recursive: true,
       force: true,
-    }),
-  );
+    });
+  });
 }
 
 async function collectStoredSkillTree(args: {
