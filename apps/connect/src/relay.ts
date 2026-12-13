@@ -1,4 +1,4 @@
-import { decodeFrame, encodeFrame, type Frame } from "@bb/tunnel-contract";
+import { decodeFrame, type Frame } from "@bb/tunnel-contract";
 import {
   HOP_HEADERS,
   RELAY_CONTENT_LENGTH_HEADER,
@@ -7,7 +7,7 @@ import {
   RELAY_METHOD_HEADER,
 } from "./protocol-headers.js";
 import type { GateProgress } from "./gate-deadline.js";
-import { requestBodyChunks } from "./request-body-chunks.js";
+import { sendRequestBody } from "./request-body-chunks.js";
 import { relayedResponse } from "./response-encoding.js";
 
 const RELAY_DONE_CLOSE_CODE = 1000;
@@ -64,37 +64,6 @@ export function relayUpgradeRequest(request: Request): Request {
   headers.set(RELAY_METHOD_HEADER, request.method);
   headers.set(RELAY_HAS_BODY_HEADER, request.body === null ? "0" : "1");
   return new Request(request.url, { method: "GET", headers });
-}
-
-function sendFrame(socket: WebSocket, frame: Frame): boolean {
-  try {
-    socket.send(encodeFrame(frame));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function pumpRequestBody(
-  body: ReadableStream<Uint8Array>,
-  socket: WebSocket,
-  progress: GateProgress,
-): Promise<void> {
-  const streamId = RELAY_PLACEHOLDER_STREAM_ID;
-  try {
-    for await (const data of requestBodyChunks(body)) {
-      if (!sendFrame(socket, { type: "body-chunk", streamId, data })) return;
-    }
-    sendFrame(socket, { type: "body-end", streamId });
-    progress.stage = "response-head";
-  } catch {
-    sendFrame(socket, {
-      type: "close-stream",
-      streamId,
-      code: 1011,
-      reason: "request body error",
-    });
-  }
 }
 
 function relayResponse(
@@ -212,7 +181,16 @@ function relayResponse(
       progress.stage = "response-head";
     } else {
       progress.stage = "request-body";
-      void pumpRequestBody(request.body, socket, progress);
+      void sendRequestBody(
+        socket,
+        RELAY_PLACEHOLDER_STREAM_ID,
+        request.body,
+      ).then(
+        () => {
+          if (!headSettled) progress.stage = "response-head";
+        },
+        () => fail(502, "request body error"),
+      );
     }
   });
 }
