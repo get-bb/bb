@@ -11,8 +11,6 @@ import type { JsonValue } from "./json-value.js";
 import { validateRpcValue } from "./internal/rpc-validation.js";
 import { experimental_PluginRpcCallError as RpcError } from "./rpc-contract.js";
 
-import type { StreamMethod, StreamRead } from "./client.js";
-
 type Fn = (...args: never[]) => Promise<unknown>;
 type Local<F extends Fn = Fn> = {
   readonly kind: "local";
@@ -43,25 +41,7 @@ export function remote<const T extends Endpoint>(
   return Object.freeze({ ...endpoint, kind: "remote" as const });
 }
 
-/** A remote snapshot read that apps can observe. Also callable as an ordinary method. */
-export function stream<const T extends Endpoint>(
-  endpoint: T &
-    (T extends { keyed: true }
-      ? { keys: string[] } extends StandardSchemaV1InferInput<T["input"]>
-        ? StandardSchemaV1InferOutput<T["input"]> extends { keys: string[] }
-          ? StandardSchemaV1InferOutput<T["output"]> extends Record<
-              string,
-              unknown
-            >
-            ? unknown
-            : never
-          : never
-        : never
-      : unknown),
-) {
-  return Object.freeze({ ...remote(endpoint), live: true as const });
-}
-
+/** A live app snapshot; a one-shot method on the server. */
 export function state<const T extends Endpoint>(
   endpoint: T &
     (T extends { keyed: true }
@@ -246,10 +226,9 @@ export type ServiceImplementation<S extends ServiceDefinition> = {
       : never;
 };
 
-type Method<T extends Projected> = ((
+type Method<T extends Projected> = (
   ...args: [...PluginRpcCallArgs<T>, options?: { signal?: AbortSignal }]
-) => Promise<PluginRpcResult<T>>) &
-  (T extends { live: true } ? StreamMethod<T> : unknown);
+) => Promise<PluginRpcResult<T>>;
 
 /** Only the explicitly projected methods are available on a remote namespace. */
 export type ServiceClient<S extends ServiceDefinition> = {
@@ -355,7 +334,7 @@ export function mountServices<R extends Namespaces>(
   remotes: R | undefined,
   transport?: Transport,
   ready?: () => boolean,
-  streams?: WeakMap<object, (input: unknown) => StreamRead>,
+
   client?: import("./client.js").ClientBinding,
 ): Clients<R> {
   const services = Object.entries(remotes ?? {}).map(([alias, service]) => {
@@ -371,26 +350,29 @@ export function mountServices<R extends Namespaces>(
       if (member.kind === "remote") {
         const method = wireName(service.key, name, member);
         if (!transport) throw new Error("Requires bb Plugin SDK >=0.6.269");
-        const call = remoteMethod(transport, pluginId, method, member, ready);
-        if (member.live)
-          streams?.set(call, (input: unknown = null) => ({
-            pluginId,
-            method,
-            input: wireInput(input, method),
-            keyed: member.keyed,
-            tagsForKey: member.tagsForKey,
-            schema: {
-              input: member.input,
-              output: member.output,
-              tags: () => [streamTag(service.key, name, member)],
-            },
-          }));
-        methods.push([
-          name,
-          member.state && client
-            ? (input: unknown) => client.observe(streams!.get(call)!(input))
-            : call,
-        ]);
+        if (member.state && client) {
+          const schema = {
+            input: member.input,
+            output: member.output,
+            tags: () => [streamTag(service.key, name, member)],
+          };
+          methods.push([
+            name,
+            (input: unknown = null) =>
+              client.observe({
+                pluginId,
+                method,
+                input: wireInput(input, method),
+                keyed: member.keyed,
+                tagsForKey: member.tagsForKey,
+                schema,
+              }),
+          ]);
+        } else
+          methods.push([
+            name,
+            remoteMethod(transport, pluginId, method, member, ready),
+          ]);
       }
     }
     if (service.options.events && client?.events)

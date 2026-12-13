@@ -193,7 +193,7 @@ for `bb.sdk.subscribe`.
 
 Use `--json` to inspect actual references:
 
-- Keep Awake reads `ctx.hosts.list` and listens through `ctx.hosts.onChange`.
+- Keep Awake reads `ctx.hosts.list` and listens through `ctx.on("host.changed", ...)`.
   All three entries now run without `legacy`.
 - Git reads `appCtx.environments.byId().observe`. The scanner distinguishes
   instantiated receiver types for the shared `AppResource<T>` declaration;
@@ -316,23 +316,21 @@ Excluding temporary build directories, 15 of 54 server, 10 of 49 app and
 
 ## Realtime subscriptions and reactive services
 
-At SDK 0.6.309 the seven events of `bb.sdk.subscribe` map to
-`threads.onChange`, `projects.onChange`, `environments.onChange`,
-`hosts.onChange`, `system.onChange`, `system.onConfigChange` and
-`realtime.onConnection`. The inventory records the connection method as
-one representative target and checks all seven declarations. Resource
+At SDK 0.6.312 the seven events of `bb.sdk.subscribe` map to typed
+`ctx.on` overloads. Product changes require the respective injection;
+connection changes are a lifecycle event. Resource
 listeners preserve ID filters. The host listener also delivers reconnects.
 Concurrency Limit and Storage Retention use that combined listener, not a
 second connection subscription. No first-party plugin currently needs the
 standalone connection listener.
 
-- **Live state:** `ctx.whileObserved(service, method, start)` runs for the
+- **Live state:** the state source’s `watch` runs for the
   first observer of a validated input or an individual key. Release the
   producer on abort or return cleanup. Git and GitHub PR Status keep
-  existing wire names and key tags. `ctx.invalidate(service, method, input)`
+  existing wire names and key tags. `publication.refresh(method, input)`
   refreshes matching inputs or intersecting keys; omit the input for
   method-wide refresh.
-- **Transient events:** `ctx.realtime.publish` and `appCtx.realtime.on`
+- **Transient events:** `ctx.emit` and the app service’s `$on`
   carry delivery and dismissal in Push Notifications. The existing
   broadcast is neither private nor replayable. Automations and Account
   Pool change messages request rereads; those are state refreshes, not

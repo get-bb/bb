@@ -7,7 +7,7 @@ or workers once the server is listening. Only reads and operations
 with signal support can be cancelled once dispatched. Do not replay
 commands automatically.
 
-## Machines (SDK 0.6.279)
+## Machines (SDK 0.6.312 example)
 
 ```ts
 import { background, definePlugin, hosts } from "@get-bb/plugin-sdk/next";
@@ -17,7 +17,7 @@ export default definePlugin({
   apply(ctx) {
     ctx.background.service("watch", async (run) => {
       run.effect(() =>
-        ctx.machines.onChange((event) => {
+        ctx.on("host.changed", (event) => {
           if (event.type === "reconnected") console.log("Refresh all machines");
           else console.log("Refresh", event.id);
         }),
@@ -35,7 +35,7 @@ commands. CLI installs live under `host.providerCli` with `start` and
 `jobs.wait({ jobId, signal })`. Machine records and lifecycle are separate
 from plugin daemon calls via `ctx.remote.host(contract)`.
 
-`onChange` returns a disposer. On `reconnected`, reread authoritative
+`ctx.on` returns a disposer. On `reconnected`, reread authoritative
 state rather than assuming every change arrived. Keep Awake demonstrates
 per-attempt cleanup, invalidation and reconciliation.
 
@@ -133,33 +133,21 @@ Server-only tokens from /next/system: aiServices has list, select, test and tran
 
 AI selection affects bb-wide task routing. Test only supports text tasks. Do not log environment inputs; a null replacement value preserves an existing variable. Replacement is a complete set, not a patch. These APIs are independent of plugin settings.
 
-## Resource change listeners (SDK 0.6.305)
+## Resource listeners and watch lifetime (SDK 0.6.312)
 
-Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
+Inject the resource, then use `ctx.on("host.changed", listener, { hostId, signal })`.
+The host listener includes reconnects. Thread, project and environment
+events support their corresponding ID filters. Stop early with the returned
+function or scope the listener to a watch signal. For the connection itself
+use `ctx.on("connection.changed", listener)` and inspect state and reconnected.
 
-Listeners stop on unload. These are change notifications, not snapshots; reread authoritative state when needed. hosts.onChange also reports reconnection. Bind these listeners to a watch signal for demand-driven work.
+State sources provide read and optional synchronous watch. Watch receives
+validated input and a signal, and may return cleanup. With `keyed: true`,
+use a keys-array input, record output and watch each distinct key. Refresh
+with the original JSON input to update intersecting keys; omit it to update
+all reads of the member. Keep tagsForKey only for existing cache aliases.
 
-## Connection lifecycle (SDK 0.6.306)
-
-Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
-
-Use the worker signal for a shorter lifetime. Stop early with the returned function; unloading always releases the subscription.
-
-## Observed stream producers (SDK 0.6.307)
-
-After ctx.provide(service, methods), register ctx.whileObserved(service, method, ({ input, signal }) => cleanup). The first watcher starts the producer and the last one aborts its signal. For a keyed stream, use { key, signal } instead. Registration does not start work.
-
-Use synchronous setup with an optional cleanup function. Pass signal to async work and resource listeners. Input is validated and transformed with the declared schema. A keyed stream accepts a keys array and returns a record; each watched key is checked as a single-key read.
-
-## Input-scoped stream invalidation (SDK 0.6.308)
-
-ctx.invalidate(service, method, input) refreshes a single wire input, or intersecting keys for a keyed stream. Omit input to refresh the whole method. Use stream({ keyed: true, input, output }) for keys-array reads returning a record.
-
-Repeated keys share a watch; different filters remain distinct. Pass the original JSON input, not transformed values. tagsForKey bridges existing RPC cache tags during migration. Prefer scoped refresh over flushing unrelated reads.
-
-## Plugin-owned transient events (SDK 0.6.309)
-
-Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
+### Service event delivery
 
 Same plugin only. Delivery is live, ordered per listener and not replayed after reconnect. Standard Schema validates the JSON input at publication and at receipt. The app listener receives parsed output. Stop on unmount or pass a shorter signal; generation unload releases all listeners.
 
@@ -177,7 +165,7 @@ Same plugin only. Delivery is live, ordered per listener and not replayed after 
 
 ## Service events and change listeners (SDK 0.6.310)
 
-Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
 
 Event handlers can be stopped early. Preserve exact wire names with channels only when migrating. Declare the service with ctx.provide before emitting. Service events use the existing plugin broadcast and must not contain secrets.
 

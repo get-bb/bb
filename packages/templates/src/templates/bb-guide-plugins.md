@@ -443,7 +443,7 @@ can request paths on the worker and legacy on each invocation. The
 legacy token is never implicit. Look for @bb/legacy in the server graph;
 older built helpers may have implicit access without declaring it.
 
-SDK 0.6.279+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.hosts.onChange(listener) for machine changes and reconnects. Return the disposer from a scoped effect.
+SDK 0.6.312+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host.changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
 In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
 
 SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
@@ -498,17 +498,12 @@ SDK 0.6.303+: Inject platform from /next/system on the server for explicit admin
 
 SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
 
-SDK 0.6.305+: Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
 
-SDK 0.6.306+: Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
 
-SDK 0.6.307+: After ctx.provide(service, methods), register ctx.whileObserved(service, method, ({ input, signal }) => cleanup). The first watcher starts the producer and the last one aborts its signal. For a keyed stream, use { key, signal } instead. Registration does not start work.
 
-SDK 0.6.308+: ctx.invalidate(service, method, input) refreshes a single wire input, or intersecting keys for a keyed stream. Omit input to refresh the whole method. Use stream({ keyed: true, input, output }) for keys-array reads returning a record.
 
-SDK 0.6.309+: Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
 
-SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
 
 SDK 0.6.311+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
 
@@ -541,22 +536,21 @@ From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use
 `inject: { service }` for required local access or `remotes: { service }`
 for `ctx.remote.service` on a server or app. Methods marked `remote` or
-`stream` become RPC endpoints; `local` methods never cross that boundary.
+`state` become RPC endpoints; `local` methods never cross that boundary.
 
-From SDK 0.6.271, mark a remote snapshot read with `stream({ input, output })`.
-After a successful change, including a CLI write, the server calls
-`ctx.invalidate(service, "list")`. In the app, use
-`const items = ctx.observe(ctx.remote.service.list)`. Read with
+Mark a snapshot read with `state({ input, output })`. Publish an observable
+cell or an external read source. In the app, use
+`const items = ctx.remote.service.list()`. Read with
 `items.getSnapshot()` and subscribe with `items.subscribe(listener)`.
 Only subscribed reads stay live. Use ordinary methods for commands.
-Share a model with `defineClientService<Model>("owner:model")`,
+Share a model with `defineService<Model>("owner:model")`,
 `ctx.provide(token, model)` and `ctx.service(token)` in app entries.
 
 From SDK 0.6.273, inject slots and register navigation or settingsSection
 from @get-bb/plugin-sdk/next/app. Use defineSlot<Props>("owner:name") for
 a plugin-owned outlet. In a mounted component, @get-bb/plugin-sdk/next/react
 provides usePluginContext<typeof app>(), createContextHook<typeof app>(),
-useObserve(ctx.remote.service.list) and useService(token). The owner of
+useObserve(ctx.remote.service.list()) and useService(token). The owner of
 the contributing component supplies its Context, not the surrounding page.
 Run bb plugin new hello --next for a working example.
 

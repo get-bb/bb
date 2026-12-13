@@ -11,12 +11,12 @@ const CONSUMER_SOURCE = `
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
-import { defineAppPlugin, defineService, stream, slots } from "@get-bb/plugin-sdk/next";
+import { defineAppPlugin, defineService, state, slots } from "@get-bb/plugin-sdk/next";
 import { navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
 const tasks = defineService("tasks:data", {
-  count: stream({ input: z.null(), output: z.number() }),
+  count: state({ input: z.null(), output: z.number() }),
 });
 const items = defineSlot<{ id: string }>("tasks:items");
 const app = defineAppPlugin({
@@ -32,7 +32,7 @@ const app = defineAppPlugin({
 const useBB = createContextHook<typeof app>();
 function Page(): string {
   const {remote} = useBB();
-  const result = useObserve(remote.tasks.count);
+  const result = useObserve(remote.tasks.count());
   return result.status === "ready" ? result.data.toFixed() : "pending";
 }
 

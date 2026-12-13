@@ -13,11 +13,11 @@ Already-built entries retain their bundled helpers. Most tokens come from
 `machineEnvironment` from `/next/system` (server only). Import `mentions`,
 `interactions`, `sidebar`, `dialogs`, `navigate` and `composer` from `/next/app`.
 
-| Entry  | Available tokens                                                                                                                                                                                                                                                                                                                                          |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `realtime` (from `/next/realtime`), `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `realtime` (from `/next/realtime`), `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                                                                                    |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                                                    |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                                                                                    |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
@@ -271,7 +271,7 @@ controller and await `done`) or `await harness.runSchedule(name)`.
 
 SDK 0.6.269 adds a shared declaration for a local service and the subset
 of methods callable over RPC. No decorators or code generation are required.
-For observable `stream` reads and `ctx.invalidate` (SDK 0.6.271+), see
+For observable `state` reads and scoped refresh (SDK 0.6.311+), see
 [client services](client-context.md).
 Keep this file safe to import from any runtime: no server entry or Node code.
 The Next starter uses Valibot. Install it in `dependencies` for bundled

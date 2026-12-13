@@ -26,6 +26,11 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     false,
   );
   for (const path of [
+    "ctx.on",
+    "ctx.emit",
+    "./next#Published.refresh",
+    "./next#state",
+    "./next#observable",
     "ctx.workspace.thread().open",
     "ctx.workspace.thread().pane",
     "ctx.workspace.thread().tabs.get",
@@ -43,6 +48,10 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
   for (const path of [
+    "appCtx.observe",
+    "./next#stream",
+    "./next#defineClientService",
+    "./next/realtime#defineChannel",
     "ctx.realtime.onConnection",
     "ctx.realtime.publish",
     "appCtx.realtime.on",
@@ -55,13 +64,18 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     "ctx.whileObserved",
     "ctx.invalidate",
   ])
-    expect(declared.has(path), path).toBe(true);
+    expect(declared.has(path), path).toBe(false);
   for (const [name, target, availability, implementation] of [
-    ["sdk.subscribe", "realtime.onConnection", "available", "shared"],
-    ["realtime.publish", "realtime.publish", "available", "adapter"],
-    ["rpc.experimental_whileWatched", "whileObserved", "available", "adapter"],
+    ["sdk.subscribe", "on", "available", "shared"],
+    ["realtime.publish", "emit", "available", "adapter"],
+    ["rpc.experimental_whileWatched", "provide", "available", "adapter"],
     ["rpc.register", "provide", "partial", "shared"],
-    ["rpc.experimental_invalidate", "invalidate", "partial", "adapter"],
+    [
+      "rpc.experimental_invalidate",
+      "./next#Published.refresh",
+      "partial",
+      "adapter",
+    ],
     ["sdk.plugins.callRpc", "remote.connect", "partial", "adapter"],
     [
       "sdk.plugins.experimental_discoverRpc",
@@ -74,7 +88,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       rows.find((row) => row.key === "method bb." + name),
       name,
     ).toMatchObject({
-      target: "ctx." + target,
+      target: target.startsWith(".") ? target : "ctx." + target,
       availability,
       implementation,
       targetDeclared: true,
