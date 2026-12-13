@@ -19,6 +19,7 @@ import { CHROME_ROW_HEIGHT_CLASS } from "@/lib/bb-desktop";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import {
+  markPluginFrontendLoadingDeadlineReached,
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
@@ -197,6 +198,30 @@ afterEach(() => {
 });
 
 describe("AppSidebar", () => {
+  it.each(["mount", "deadline"])(
+    "defers the first compact list until header %s",
+    async (event) => {
+      resetPluginSlotStoreForTest();
+      resetPluginFrontendBootStateForTest();
+      renderSidebarAtThread(["thr_a"], true);
+      fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+      const row = await screen.findByTestId("app-sidebar-top-reserve-row");
+      expect(screen.queryByTestId("thread-list")).toBeNull();
+      if (event === "mount") {
+        await act(async () => {
+          await registerNavigationPlugin();
+          markPluginFrontendsSettled();
+        });
+        expect(row.contains(screen.getByTestId("sidebar-header-slot"))).toBe(
+          true,
+        );
+      } else {
+        act(() => markPluginFrontendLoadingDeadlineReached());
+      }
+      expect(row.nextElementSibling).toBe(screen.getByTestId("thread-list"));
+    },
+  );
+
   it("mounts the compact header without either desktop chrome spacer", async () => {
     renderSidebarAtThread(["thr_a"], true);
     fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));

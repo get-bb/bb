@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { createLastKnownCache } from "@/lib/last-known-cache";
+import { usePluginFrontendLoadingDeadlineReached } from "@/lib/plugin-frontend-boot-state";
 import { replacementProviderKey } from "@/lib/plugin-replacement-preference";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import type { ExperimentalSidebarHeaderProps } from "@get-bb/plugin-sdk";
@@ -30,37 +31,44 @@ const headerHeights = createLastKnownCache({
   schema: z.number().nonnegative(),
 });
 
-export function SidebarNavigationHeader({
-  resolved,
-  fitToContent = false,
-}: {
-  resolved: ResolvedSidebarNavigation;
-  fitToContent?: boolean;
-}) {
+export function useSidebarNavigationHeader(
+  resolved: ResolvedSidebarNavigation,
+  fitToContent: boolean,
+) {
   const pointer = usePointerCoarse() ? "coarse" : "fine";
-  if (
-    fitToContent &&
-    resolved.kind === "loading" &&
-    resolved.providerKey !== null
-  ) {
-    const height = headerHeights.read(
-      headerHeights.key(resolved.providerKey, pointer),
-    );
-    return height ? <div aria-hidden="true" style={{ height }} /> : null;
+  const deadlineReached = usePluginFrontendLoadingDeadlineReached();
+  if (fitToContent && resolved.kind === "loading") {
+    const height =
+      resolved.providerKey === null
+        ? null
+        : headerHeights.read(headerHeights.key(resolved.providerKey, pointer));
+    return {
+      headerSlot: height ? (
+        <div aria-hidden="true" style={{ height }} />
+      ) : undefined,
+      deferList: height === null && !deadlineReached,
+    };
   }
-  if (resolved.kind !== "plugin") return null;
-  if (resolved.slot.headerComponent === undefined) return null;
-  return (
-    <PluginNavigationHeader
-      slot={resolved.slot}
-      fallback={resolved.fallback}
-      heightKey={
-        fitToContent
-          ? headerHeights.key(replacementProviderKey(resolved.slot), pointer)
-          : null
-      }
-    />
-  );
+  if (
+    resolved.kind !== "plugin" ||
+    resolved.slot.headerComponent === undefined
+  ) {
+    return { headerSlot: undefined, deferList: false };
+  }
+  return {
+    headerSlot: (
+      <PluginNavigationHeader
+        slot={resolved.slot}
+        fallback={resolved.fallback}
+        heightKey={
+          fitToContent
+            ? headerHeights.key(replacementProviderKey(resolved.slot), pointer)
+            : null
+        }
+      />
+    ),
+    deferList: false,
+  };
 }
 
 function HeaderSlot({

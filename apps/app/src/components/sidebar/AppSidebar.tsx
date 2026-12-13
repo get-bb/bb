@@ -63,7 +63,7 @@ import {
   shouldUseMacosDesktopChrome,
 } from "@/lib/bb-desktop";
 import { NavRailSettingsButton } from "./NavRailSettingsButton";
-import { SidebarNavigationHeader } from "./SidebarNavigationHeader";
+import { useSidebarNavigationHeader } from "./SidebarNavigationHeader";
 import {
   SidebarNavigationProviderMount,
   SidebarNavigationRegion,
@@ -119,6 +119,10 @@ export function AppSidebar({
   const { isCompactViewport, open, openMobile } = useSidebar();
   const fitHeaderToContent =
     isCompactViewport && !shouldUseMacosDesktopChrome(desktopInfo);
+  const { headerSlot, deferList } = useSidebarNavigationHeader(
+    navigation,
+    fitHeaderToContent,
+  );
   const isThreadListVisible =
     !isBodyHidden && (isCompactViewport ? openMobile : open);
   const [isFooterCustomizing, setFooterCustomizing] = useState(false);
@@ -351,24 +355,19 @@ export function AppSidebar({
       <SidebarTopReserveRow
         testId="app-sidebar-top-reserve-row"
         fitToContent={fitHeaderToContent}
-        headerSlot={
-          (navigation.kind === "plugin" &&
-            navigation.slot.headerComponent !== undefined) ||
-          (fitHeaderToContent && navigation.kind === "loading") ? (
-            <SidebarNavigationHeader
-              resolved={navigation}
-              fitToContent={fitHeaderToContent}
-            />
-          ) : undefined
-        }
+        headerSlot={headerSlot}
       />
       {placement === "list" ? navigationRegion("shrink-0") : null}
-      <ThreadActionSurfaceVisibility visible={isThreadListVisible}>
-        <SidebarThreadListContent
-          replacement={threadListReplacement}
-          onNavigate={closeOnMobile}
-        />
-      </ThreadActionSurfaceVisibility>
+      {deferList ? (
+        <div className="flex-1" aria-hidden="true" />
+      ) : (
+        <ThreadActionSurfaceVisibility visible={isThreadListVisible}>
+          <SidebarThreadListContent
+            replacement={threadListReplacement}
+            onNavigate={closeOnMobile}
+          />
+        </ThreadActionSurfaceVisibility>
+      )}
       <div
         className={cn(
           "relative flex flex-col gap-2",

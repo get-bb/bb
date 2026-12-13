@@ -13,7 +13,27 @@ import {
   getNotifications,
   resetNotificationStore,
 } from "@/lib/notifications/notification-store";
-import { SidebarNavigationHeader } from "./SidebarNavigationHeader";
+import { useSidebarNavigationHeader } from "./SidebarNavigationHeader";
+import type { ResolvedSidebarNavigation } from "./sidebarNavigationProvider";
+
+function HeaderHarness({
+  resolved,
+  fitToContent = false,
+}: {
+  resolved: ResolvedSidebarNavigation;
+  fitToContent?: boolean;
+}) {
+  const { headerSlot, deferList } = useSidebarNavigationHeader(
+    resolved,
+    fitToContent,
+  );
+  return (
+    <>
+      {headerSlot}
+      {!deferList && <div data-testid="list" />}
+    </>
+  );
+}
 
 function HeaderFixture({ width, controlSize }: ExperimentalSidebarHeaderProps) {
   const [crash, setCrash] = useState(false);
@@ -66,9 +86,7 @@ function renderHeader(
     <Provider store={createStore()}>
       <MemoryRouter>
         <SidebarProvider>
-          <SidebarNavigationHeader
-            resolved={{ kind: "plugin", slot, fallback }}
-          />
+          <HeaderHarness resolved={{ kind: "plugin", slot, fallback }} />
         </SidebarProvider>
       </MemoryRouter>
     </Provider>,
@@ -106,7 +124,7 @@ describe("SidebarNavigationHeader", () => {
         <Provider>
           <MemoryRouter>
             <SidebarProvider>
-              <SidebarNavigationHeader
+              <HeaderHarness
                 fitToContent
                 resolved={
                   loading
@@ -118,7 +136,6 @@ describe("SidebarNavigationHeader", () => {
                     : { kind: "plugin", slot, fallback: null }
                 }
               />
-              <div data-testid="list" />
             </SidebarProvider>
           </MemoryRouter>
         </Provider>
@@ -129,6 +146,7 @@ describe("SidebarNavigationHeader", () => {
       expect(header.classList.contains("min-h-0!")).toBe(true);
       expect(header.offsetHeight).toBe(height);
       rerender(view(true));
+      expect(screen.getByTestId("list")).toBe(list);
       expect(list.previousElementSibling?.getAttribute("style") ?? null).toBe(
         height ? "height: 28px;" : null,
       );
