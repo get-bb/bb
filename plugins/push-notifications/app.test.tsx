@@ -11,7 +11,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { pushNotificationsRpcContract } from "./contract.js";
 import type { ThreadNotificationInputs } from "./preferences.js";
 
-const app = await loadPluginApp(() => import("./app.js"));
+const app = await loadPluginApp(() => import("./app.js"), {
+  pluginId: "push-notifications",
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
