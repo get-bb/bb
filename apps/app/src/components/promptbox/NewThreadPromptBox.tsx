@@ -17,7 +17,7 @@ import type { ComposerView } from "@get-bb/plugin-sdk";
 import type { ComposerSubmitExtras } from "@get-bb/plugin-sdk/internal/composer-handle";
 import type { ComposerTextEffectSource } from "@/lib/composer-text-effects";
 import { ComposerBannersSlot } from "@/components/plugin/PluginComposerBanners";
-import { newThreadShellStyle } from "./new-thread-shell";
+import { useNewThreadShellStyle } from "./composer-provider";
 import { PROMPT_STACK_TRACK_CLASS } from "@/components/promptbox/banner/PromptStackCard";
 import {
   composerScopeIdentity,
@@ -273,7 +273,7 @@ const DefaultNewThreadComposer = memo(function DefaultNewThreadComposer({
   onComposerLayoutChange,
   onFocusCommand,
 }: DefaultNewThreadComposerProps) {
-  const [shellStyle] = useState(newThreadShellStyle);
+  const shellStyle = useNewThreadShellStyle(true);
   const isProjectlessPrompt = project?.value === null;
   const placeholder =
     placeholderOverride ?? getNewThreadPromptPlaceholder(isProjectlessPrompt);

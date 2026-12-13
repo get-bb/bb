@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { usePluginFrontendsSettledOnce } from "@/lib/plugin-frontend-boot-state";
 import { pluginLayoutScope, threadHeaderHeights } from "@/lib/plugin-layout";
@@ -51,57 +51,108 @@ export function PluginThreadHeaderRows({
     sortThreadHeaderRows(threadHeaderRows),
     PLUGIN_SLOT_REVEAL,
   );
-  const container = useRef<HTMLDivElement>(null);
   const settled = usePluginFrontendsSettledOnce();
-  const ready = settled && rows.length === threadHeaderRows.length;
-  const reservedHeight = useMemo(() => {
-    if (ready || typeof window === "undefined") return null;
-    return threadHeaderHeights.read(
-      threadHeaderHeights.key(threadId, ...pluginLayoutScope()),
-    );
-  }, [ready, threadId]);
+  return (
+    <HeaderRows
+      key={threadId}
+      threadId={threadId}
+      ready={settled && rows.length === threadHeaderRows.length}
+      rows={rows}
+      props={props}
+    />
+  );
+}
+
+const EMPTY_ROW_TIMEOUT_MS = 45_000;
+
+function HeaderRows({
+  threadId,
+  ready,
+  rows,
+  props,
+}: {
+  threadId: string;
+  ready: boolean;
+  rows: readonly PluginThreadHeaderRowSlot[];
+  props: ExperimentalThreadHeaderRowProps;
+}) {
+  const content = useRef<HTMLDivElement>(null);
+  const [reservedHeight, setReservedHeight] = useState(() =>
+    ready || typeof window === "undefined"
+      ? null
+      : threadHeaderHeights.read(
+          threadHeaderHeights.key(threadId, ...pluginLayoutScope()),
+        ),
+  );
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (!ready) return;
-    const element = container.current;
+    const element = content.current;
+    const initialKey = threadHeaderHeights.key(
+      threadId,
+      ...pluginLayoutScope(),
+    );
     if (!hasRows || !element) {
-      threadHeaderHeights.remove(
-        threadHeaderHeights.key(threadId, ...pluginLayoutScope()),
-      );
+      threadHeaderHeights.remove(initialKey);
+      setReservedHeight(null);
       return;
     }
-    return observeSharedResize(element, {
+    let lastKey = initialKey;
+    let lastHeight = threadHeaderHeights.read(initialKey);
+    let timer: number | undefined;
+    const stop = observeSharedResize(element, {
       read: () => element.getBoundingClientRect(),
       write: ({ width, height }) => {
         if (!width) return;
         const key = threadHeaderHeights.key(threadId, ...pluginLayoutScope());
-        if (height) threadHeaderHeights.write(key, height);
-        else threadHeaderHeights.remove(key);
+        if (!height) {
+          if (timer === undefined && lastHeight !== null) {
+            timer = window.setTimeout(() => {
+              timer = undefined;
+              threadHeaderHeights.remove(key);
+              lastHeight = null;
+              setReservedHeight(null);
+            }, EMPTY_ROW_TIMEOUT_MS);
+          }
+          return;
+        }
+        window.clearTimeout(timer);
+        timer = undefined;
+        setReservedHeight(null);
+        if (key === lastKey && height === lastHeight) return;
+        lastKey = key;
+        lastHeight = height;
+        threadHeaderHeights.write(key, height);
       },
     });
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
   }, [ready, threadId, hasRows]);
-  if (!hasRows && reservedHeight === null) return null;
+  if (!hasRows && (ready || reservedHeight === null)) return null;
   return (
     <div
-      ref={container}
       style={
         reservedHeight === null ? undefined : { minHeight: reservedHeight }
       }
       data-thread-header-rows=""
-      className="flex w-full min-w-0 shrink-0 flex-col"
+      className="w-full min-w-0 shrink-0"
     >
-      {rows.map(({ pluginId, id, generation, component: Component }) => (
-        <PluginSlotMount
-          key={`${pluginId}/${id}/${generation}/${threadId}`}
-          pluginId={pluginId}
-          slotKind="threadHeaderRow"
-          slotId={id}
-          instanceId={threadId}
-          crashFallback={null}
-        >
-          <Component {...props} />
-        </PluginSlotMount>
-      ))}
+      <div ref={content} className="flex w-full min-w-0 flex-col">
+        {rows.map(({ pluginId, id, generation, component: Component }) => (
+          <PluginSlotMount
+            key={`${pluginId}/${id}/${generation}/${threadId}`}
+            pluginId={pluginId}
+            slotKind="threadHeaderRow"
+            slotId={id}
+            instanceId={threadId}
+            crashFallback={null}
+          >
+            <Component {...props} />
+          </PluginSlotMount>
+        ))}
+      </div>
     </div>
   );
 }

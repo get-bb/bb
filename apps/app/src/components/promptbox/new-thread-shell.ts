@@ -12,11 +12,18 @@ const geometry = z.object({
 });
 const cache = createLastKnownCache({
   prefix: "bb.new-thread-shell",
-  version: "2",
+  version: "3",
   schema: geometry,
 });
 
-export function rememberNewThreadShell(box: HTMLDivElement | null) {
+export function clearNewThreadShell() {
+  cache.clear();
+}
+
+export function rememberNewThreadShell(
+  box: HTMLDivElement | null,
+  provider: string,
+) {
   if (!box) return;
   const frame = requestAnimationFrame(() => {
     const footer = box.nextElementSibling;
@@ -25,7 +32,7 @@ export function rememberNewThreadShell(box: HTMLDivElement | null) {
     const card = box.getBoundingClientRect();
     const tray = footer.getBoundingClientRect();
     if (!card.height || !tray.height) return;
-    const key = cache.key(...pluginLayoutScope());
+    const key = cache.key(provider, ...pluginLayoutScope());
     if (card.top <= tray.top) {
       cache.remove(key);
       return;
@@ -43,11 +50,11 @@ export function rememberNewThreadShell(box: HTMLDivElement | null) {
   return () => cancelAnimationFrame(frame);
 }
 
-export function newThreadShellStyle():
-  | (CSSProperties & Record<`--shell-${string}`, string>)
-  | undefined {
-  if (typeof window === "undefined" || !window.matchMedia) return;
-  const layout = cache.read(cache.key(...pluginLayoutScope()));
+export function newThreadShellStyle(
+  provider: string | null,
+): (CSSProperties & Record<`--shell-${string}`, string>) | undefined {
+  if (!provider || typeof window === "undefined" || !window.matchMedia) return;
+  const layout = cache.read(cache.key(provider, ...pluginLayoutScope()));
   if (!layout) return;
   return {
     "--shell-card": layout.card + "px",

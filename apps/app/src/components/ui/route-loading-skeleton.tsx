@@ -10,10 +10,10 @@ import {
 } from "@/lib/bb-desktop";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { Skeleton } from "@bb/shared-ui/skeleton";
-import { newThreadShellStyle } from "@/components/promptbox/new-thread-shell";
+import { useNewThreadShellStyle } from "@/components/promptbox/composer-provider";
 import { ComposerLoadingSkeleton } from "@/components/promptbox/ComposerPlaceholder";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 interface RouteLoadingSkeletonProps {
   children?: ReactNode;
@@ -37,9 +37,7 @@ export function RouteLoadingSkeleton({
   variant,
 }: RouteLoadingSkeletonProps) {
   const isRootCompose = variant === "root-compose";
-  const [shellStyle] = useState(() =>
-    isRootCompose ? newThreadShellStyle() : undefined,
-  );
+  const shellStyle = useNewThreadShellStyle(isRootCompose);
   const isCompactViewport = useIsCompactViewport();
   const isSidebarFramed = useIsSidebarFramed();
   const isSidebarShowing = useOptionalIsSidebarShowing();

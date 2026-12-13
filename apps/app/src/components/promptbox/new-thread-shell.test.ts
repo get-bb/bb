@@ -1,4 +1,15 @@
 // @vitest-environment jsdom
+import { cleanup, renderHook } from "@testing-library/react";
+import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
+import {
+  resetPluginSlotStoreForTest,
+  setPluginSlotRegistrations,
+} from "@/lib/plugin-slots";
+import {
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
+import { useComposerReplacement } from "./composer-provider";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   newThreadShellStyle,
@@ -6,6 +17,9 @@ import {
 } from "./new-thread-shell";
 
 afterEach(() => {
+  cleanup();
+  resetPluginSlotStoreForTest();
+  resetPluginFrontendBootStateForTest();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -27,16 +41,18 @@ function measure(cardTop: number, cardHeight: number) {
   );
   const frame = vi.fn();
   vi.stubGlobal("requestAnimationFrame", frame);
-  rememberNewThreadShell(box);
+  rememberNewThreadShell(box, "first/editor");
   frame.mock.calls[0]![0]();
 }
 
 it("restores the footer-first gap only for the measured viewport and pointer", () => {
   const media = vi.fn().mockReturnValue({ matches: true });
   vi.stubGlobal("matchMedia", media);
-  expect(newThreadShellStyle()).toBeUndefined();
+  expect(newThreadShellStyle("first/editor")).toBeUndefined();
   measure(708, 120);
-  expect(newThreadShellStyle()).toEqual({
+  expect(newThreadShellStyle("other/editor")).toBeUndefined();
+  expect(newThreadShellStyle(null)).toBeUndefined();
+  expect(newThreadShellStyle("first/editor")).toEqual({
     "--shell-bottom": "8px",
     "--shell-card": "120px",
     "--shell-footer": "44px",
@@ -44,15 +60,39 @@ it("restores the footer-first gap only for the measured viewport and pointer", (
     "--shell-inset": "4px",
   });
   media.mockReturnValue({ matches: false });
-  expect(newThreadShellStyle()).toBeUndefined();
+  expect(newThreadShellStyle("first/editor")).toBeUndefined();
 });
 
 it("ignores hidden boxes and clears the layout when the composer changes order", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   measure(692, 92);
-  expect(newThreadShellStyle()?.["--shell-gap"]).toBe("-8px");
+  expect(newThreadShellStyle("first/editor")?.["--shell-gap"]).toBe("-8px");
   measure(0, 0);
-  expect(newThreadShellStyle()).toBeDefined();
+  expect(newThreadShellStyle("first/editor")).toBeDefined();
   measure(520, 136);
-  expect(newThreadShellStyle()).toBeUndefined();
+  expect(newThreadShellStyle("first/editor")).toBeUndefined();
 });
+
+it.each(["missing", "switched"])(
+  "discards the old shell when the provider is %s without measuring a new draft",
+  (mode) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    localStorage.setItem(
+      "bb.composer-resolved.1",
+      JSON.stringify("first/editor"),
+    );
+    measure(692, 92);
+    expect(newThreadShellStyle("first/editor")).toBeDefined();
+    if (mode === "switched")
+      setPluginSlotRegistrations(
+        "second",
+        makePluginRegistrationSet({
+          composers: [{ id: "editor", title: "Second", component: () => null }],
+        }),
+      );
+    markPluginFrontendsSettled();
+    const { result } = renderHook(useComposerReplacement);
+    expect(result.current.kind).toBe(mode === "missing" ? "builtin" : "plugin");
+    expect(newThreadShellStyle("first/editor")).toBeUndefined();
+  },
+);

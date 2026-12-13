@@ -104,6 +104,7 @@ import {
 import { toUserAttachmentImageSrc } from "@/lib/user-attachment-images";
 import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import { ComposerPlaceholder } from "./ComposerPlaceholder";
+import { replacementProviderKey } from "@/lib/plugin-replacement-preference";
 import { rememberNewThreadShell } from "./new-thread-shell";
 import { PluginComposerPopup } from "@/components/plugin/PluginComposerPopup";
 import {
@@ -742,7 +743,10 @@ export function ComposerBox(props: ComposerBoxProps) {
     if (props.surface !== "new-thread" || !registration) return;
     const draft = props.draft.getCurrent();
     if (draft.text || draft.attachments.length) return;
-    return rememberNewThreadShell(boxRef.current);
+    return rememberNewThreadShell(
+      boxRef.current,
+      replacementProviderKey(registration),
+    );
   }, [props.surface, props.draft, registration]);
   const handleReload = useCallback(() => {
     if (pluginId !== null) resetCrashedPluginSlots(pluginId);

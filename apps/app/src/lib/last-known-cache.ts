@@ -119,8 +119,13 @@ export function createLastKnownCache<T>({
     },
     write: (key, value) => {
       pruneOtherVersions();
-      pruneExcessEntries(key, true);
       try {
+        if (
+          maxEntries !== undefined &&
+          window.localStorage.getItem(key) === null
+        ) {
+          pruneExcessEntries(key, true);
+        }
         storage.setItem(key, value);
       } catch {}
     },
