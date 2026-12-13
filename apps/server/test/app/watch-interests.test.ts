@@ -1,6 +1,7 @@
 import {
   createEnvironment,
   createProject,
+  createProjectSourceFolder,
   createThread,
   environments,
   threads,
@@ -39,7 +40,7 @@ function setup(queries?: string[]) {
   const host = upsertHost(db, noopNotifier, {
     name: "test-host",
   });
-  const { project } = createProject(db, noopNotifier, {
+  const { project, source } = createProject(db, noopNotifier, {
     name: "test-project",
     source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
   });
@@ -50,7 +51,7 @@ function setup(queries?: string[]) {
     path: "/tmp/test-workspace",
     status: "ready",
   });
-  return { db, environment, host, hub, project, watchInterests };
+  return { db, environment, host, hub, project, source, watchInterests };
 }
 
 function lastDaemonMessage(socket: {
@@ -174,6 +175,7 @@ describe("WatchInterestCoordinator", () => {
             workspacePath: "/tmp/test-workspace",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -286,6 +288,47 @@ describe("WatchInterestCoordinator", () => {
       mergeBaseBranch: null,
     });
     expect(mergeBaseBranches()).toEqual(["origin/feature/base"]);
+  });
+
+  it("sends each workspace's extra folders and re-sends them when the folders change", () => {
+    const { db, environment, host, hub, project, source } = setup();
+    const daemonSocket = createMockHubSocket();
+    const socket = createMockHubSocket();
+    hub.registerDaemon("session-1", host.id, daemonSocket);
+    const extraFolderPaths = () => {
+      const message = lastDaemonMessage(daemonSocket);
+      if (message.type !== "watch-set.replace") {
+        throw new Error("Expected watch-set.replace");
+      }
+      return message.workspaceTargets.map((target) => target.extraFolderPaths);
+    };
+
+    hub.subscribe(socket, {
+      kind: "environment-detail",
+      environmentId: environment.id,
+    });
+    expect(extraFolderPaths()).toEqual([[]]);
+
+    createProjectSourceFolder(db, hub, {
+      projectId: project.id,
+      projectSourceId: source.id,
+      path: "/tmp/shared-lib",
+    });
+    expect(extraFolderPaths()).toEqual([["/tmp/shared-lib"]]);
+
+    db.update(environments)
+      .set({
+        additionalPaths: [
+          { path: "/tmp/shared-lib-copy", replaces: "/tmp/shared-lib" },
+          { path: "/tmp/setup-output", replaces: null },
+        ],
+      })
+      .where(eq(environments.id, environment.id))
+      .run();
+    hub.notifyEnvironment(environment.id, ["metadata-changed"]);
+    expect(extraFolderPaths()).toEqual([
+      ["/tmp/shared-lib-copy", "/tmp/setup-output"],
+    ]);
   });
 
   it("does not replace a watch set when a relevant invalidation resolves identically", () => {

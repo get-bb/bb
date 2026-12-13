@@ -415,7 +415,9 @@ export interface StoppingEnvironmentThread {
 export interface ReadyEnvironmentWatchTarget {
   id: string;
   hostId: string;
+  projectId: string;
   path: string | null;
+  additionalPaths: { path: string; replaces: string | null }[];
   mergeBaseBranch: string | null;
   baseBranch: string | null;
   defaultBranch: string | null;
@@ -652,7 +654,9 @@ export function listReadyEnvironmentWatchTargets(
     .select({
       id: environments.id,
       hostId: environments.hostId,
+      projectId: environments.projectId,
       path: environments.path,
+      additionalPaths: environments.additionalPaths,
       mergeBaseBranch: environments.mergeBaseBranch,
       baseBranch: environments.baseBranch,
       defaultBranch: environments.defaultBranch,

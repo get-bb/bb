@@ -1,5 +1,6 @@
 import {
   listLiveThreadHosts,
+  listProjectFolderPathsForHost,
   listReadyEnvironmentWatchTargets,
   type DbConnection,
 } from "@bb/db";
@@ -16,6 +17,7 @@ import type {
   HostDaemonWatchSetWorkspaceTarget,
 } from "@bb/host-daemon-contract";
 import { workspaceContextFromPath } from "../services/environments/workspace-command-target.js";
+import { mergeWorkspaceFolderPaths } from "../services/projects/workspace-folder-paths.js";
 import type { NotificationHub, ServerChangedMessage } from "./hub.js";
 import type { WatchedTarget, WatchedTargetChange } from "./watched-targets.js";
 
@@ -266,6 +268,10 @@ export class WatchInterestCoordinator {
         );
         return keys;
       case "project":
+        if (message.changes.includes("project-sources-changed")) {
+          this.addInterestKeysWithPrefix(keys, "environment-detail:");
+        }
+        return keys;
       case "host":
       case "system":
       case "plugin":
@@ -315,6 +321,19 @@ export class WatchInterestCoordinator {
         environmentIds.push(target.environmentId);
       if (target.kind === "thread-detail") threadIds.push(target.threadId);
     }
+    const projectFolderPathsByHost = new Map<string, string[]>();
+    const projectFolderPaths = (projectId: string, hostId: string) => {
+      const key = JSON.stringify([projectId, hostId]);
+      let paths = projectFolderPathsByHost.get(key);
+      if (paths === undefined) {
+        paths = listProjectFolderPathsForHost(this.deps.db, {
+          projectId,
+          hostId,
+        });
+        projectFolderPathsByHost.set(key, paths);
+      }
+      return paths;
+    };
     for (
       let offset = 0;
       offset < environmentIds.length;
@@ -340,6 +359,14 @@ export class WatchInterestCoordinator {
               }),
               mergeBaseBranch:
                 resolveEnvironmentMergeBaseBranch(environment) ?? null,
+              extraFolderPaths: mergeWorkspaceFolderPaths({
+                mainPath: environment.path,
+                projectFolderPaths: projectFolderPaths(
+                  environment.projectId,
+                  environment.hostId,
+                ),
+                additionalPaths: environment.additionalPaths,
+              }),
             },
           },
         );

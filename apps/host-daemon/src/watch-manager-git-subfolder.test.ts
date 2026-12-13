@@ -46,6 +46,7 @@ describe.each([
           environmentId: "env-subfolder",
           workspaceContext: { workspacePath },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],

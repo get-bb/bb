@@ -143,6 +143,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -187,6 +188,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -226,6 +228,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -239,6 +242,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -294,6 +298,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -357,6 +362,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -430,6 +436,7 @@ describe("WatchManager", () => {
           environmentId: "env-branch",
           workspaceContext: { workspacePath: workspace.path },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -521,6 +528,7 @@ describe("WatchManager", () => {
         environmentId: `env-${i}`,
         workspaceContext: { workspacePath: workspace.path },
         mergeBaseBranch: null,
+        extraFolderPaths: [],
       })),
       threadStorageTargets: [],
     });
@@ -601,6 +609,7 @@ describe("WatchManager", () => {
         environmentId: `env-${i}`,
         workspaceContext: { workspacePath: workspace.path },
         mergeBaseBranch: mergeBaseBranches[i] ?? null,
+        extraFolderPaths: [],
       })),
       threadStorageTargets: [],
     });
@@ -673,6 +682,7 @@ describe("WatchManager", () => {
           environmentId: "env-watch",
           workspaceContext: { workspacePath: "/tmp/env-watch" },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -745,6 +755,7 @@ describe("WatchManager", () => {
         environmentId: `env-${i}`,
         workspaceContext: { workspacePath: workspace.path },
         mergeBaseBranch: null,
+        extraFolderPaths: [],
       })),
       threadStorageTargets: [],
     });
@@ -825,6 +836,7 @@ describe("WatchManager", () => {
         environmentId: `env-${i}`,
         workspaceContext: { workspacePath: workspace.path },
         mergeBaseBranch: null,
+        extraFolderPaths: [],
       })),
       threadStorageTargets: [],
     });
@@ -885,6 +897,7 @@ describe("WatchManager", () => {
         environmentId: `env-${i}`,
         workspaceContext: { workspacePath: workspace.path },
         mergeBaseBranch: null,
+        extraFolderPaths: [],
       })),
       threadStorageTargets: [],
     });
@@ -953,6 +966,7 @@ describe("WatchManager", () => {
           environmentId: "env-branch",
           workspaceContext: { workspacePath: workspace.path },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -993,6 +1007,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1032,6 +1047,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1061,6 +1077,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1080,6 +1097,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1114,6 +1132,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1162,6 +1181,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1215,6 +1235,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1292,6 +1313,7 @@ describe("WatchManager", () => {
             workspacePath: "/tmp/env-watch",
           },
           mergeBaseBranch: null,
+          extraFolderPaths: [],
         },
       ],
       threadStorageTargets: [],
@@ -1446,5 +1468,148 @@ describe("WatchManager", () => {
     });
 
     expect(watchThreadStorage).not.toHaveBeenCalled();
+  });
+  it("watches each extra folder and reports its changes for the environment, but not its branch", async () => {
+    const mainWorkspace = createFakeWorkspace("/tmp/env-main");
+    const extraWorkspace = createFakeWorkspace("/tmp/extra-lib");
+    extraWorkspace.setCurrentBranch("lib-branch");
+    const watches = new Map<string, WatchWorkspaceArgs>();
+    const { hostWatcher } = createFakeHostWatcher({
+      watchWorkspaceImplementation: (args) => {
+        watches.set(args.workspacePath, args);
+        return () => undefined;
+      },
+    });
+    const onWorkspaceStatusChanged = vi.fn();
+    const onWorkspaceMetadataChanged = vi.fn();
+    const manager = new WatchManager({
+      hostWatcher,
+      provisionWorkspace: vi.fn(async ({ path }: { path: string }) =>
+        path === extraWorkspace.path ? extraWorkspace : mainWorkspace,
+      ),
+      onWorkspaceStatusChanged,
+      onWorkspaceMetadataChanged,
+    });
+    await manager.replaceWatchSet({
+      generation: 1,
+      workspaceTargets: [
+        {
+          environmentId: "env-1",
+          workspaceContext: { workspacePath: "/tmp/env-main" },
+          mergeBaseBranch: null,
+          extraFolderPaths: ["/tmp/extra-lib"],
+        },
+      ],
+      threadStorageTargets: [],
+    });
+    expect([...watches.keys()]).toEqual(["/tmp/env-main", "/tmp/extra-lib"]);
+    expect(watches.get("/tmp/extra-lib")?.environmentId).toBe("env-1");
+    for (const watch of watches.values()) watch.onReady();
+    await vi.waitFor(() => {
+      expect(extraWorkspace.getSharedGitRefsSnapshot).toHaveBeenCalled();
+      expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(1);
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    onWorkspaceStatusChanged.mockClear();
+    const emitExtra = (
+      changeKinds: ("workspace-git-changed" | "shared-git-refs-changed")[],
+    ) =>
+      watches.get("/tmp/extra-lib")?.onChange({
+        changedPaths: ["/tmp/extra-lib/.git/index"],
+        changeKinds,
+        kind: "workspace-status-changed",
+        environmentId: "env-1",
+      });
+
+    extraWorkspace.setLocalStateFingerprint("local:/tmp/extra-lib:staged");
+    emitExtra(["workspace-git-changed"]);
+    await vi.waitFor(() =>
+      expect(onWorkspaceStatusChanged).toHaveBeenCalledWith({
+        changeKinds: ["work-status-changed"],
+        environmentId: "env-1",
+      }),
+    );
+    onWorkspaceStatusChanged.mockClear();
+
+    extraWorkspace.setLocalStateFingerprint("local:/tmp/extra-lib:committed");
+    extraWorkspace.setSharedGitRefsFingerprint("refs:/tmp/extra-lib:moved");
+    emitExtra(["workspace-git-changed", "shared-git-refs-changed"]);
+    await vi.waitFor(() =>
+      expect(onWorkspaceStatusChanged).toHaveBeenCalledWith({
+        changeKinds: ["work-status-changed", "git-refs-changed"],
+        environmentId: "env-1",
+      }),
+    );
+    expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(1);
+    expect(onWorkspaceMetadataChanged).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspace: expect.objectContaining({
+          path: "/tmp/env-main",
+          branchName: "main",
+        }),
+      }),
+    );
+    await manager.shutdown();
+  });
+
+  it("keeps watching the main folder when an extra folder cannot be opened, and restarts when the extra folders change", async () => {
+    const mainWorkspace = createFakeWorkspace("/tmp/env-main");
+    const extraWorkspace = createFakeWorkspace("/tmp/extra-lib");
+    const stopped: string[] = [];
+    const { hostWatcher, watchWorkspace } = createFakeHostWatcher({
+      watchWorkspaceImplementation: (args) => () => {
+        stopped.push(args.workspacePath);
+      },
+    });
+    const onWorkspaceStatusWatchError = vi.fn();
+    const manager = new WatchManager({
+      hostWatcher,
+      provisionWorkspace: vi.fn(async ({ path }: { path: string }) => {
+        if (path === "/tmp/missing") throw new Error("No such folder");
+        return path === extraWorkspace.path ? extraWorkspace : mainWorkspace;
+      }),
+      onWorkspaceStatusWatchError,
+    });
+    const target = (extraFolderPaths: string[]) => ({
+      environmentId: "env-1",
+      workspaceContext: { workspacePath: "/tmp/env-main" },
+      mergeBaseBranch: null,
+      extraFolderPaths,
+    });
+
+    await manager.replaceWatchSet({
+      generation: 1,
+      workspaceTargets: [target(["/tmp/missing", "/tmp/extra-lib"])],
+      threadStorageTargets: [],
+    });
+    expect(
+      watchWorkspace.mock.calls.map(([args]) => args.workspacePath),
+    ).toEqual(["/tmp/env-main", "/tmp/extra-lib"]);
+    expect(onWorkspaceStatusWatchError).toHaveBeenCalledWith({
+      error: {
+        environmentId: "env-1",
+        kind: "workspace-watch-error",
+        message: "No such folder",
+        rootPath: "/tmp/missing",
+      },
+    });
+
+    await manager.replaceWatchSet({
+      generation: 2,
+      workspaceTargets: [target(["/tmp/missing", "/tmp/extra-lib"])],
+      threadStorageTargets: [],
+    });
+    expect(watchWorkspace).toHaveBeenCalledTimes(2);
+
+    await manager.replaceWatchSet({
+      generation: 3,
+      workspaceTargets: [target([])],
+      threadStorageTargets: [],
+    });
+    expect(stopped.sort()).toEqual(["/tmp/env-main", "/tmp/extra-lib"]);
+    expect(
+      watchWorkspace.mock.calls.map(([args]) => args.workspacePath),
+    ).toEqual(["/tmp/env-main", "/tmp/extra-lib", "/tmp/env-main"]);
+    await manager.shutdown();
   });
 });
