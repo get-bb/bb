@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -9,11 +8,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import type { Host } from "@bb/domain";
-import { createDeferredPromise } from "@bb/test-helpers";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { projectDefaultExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
@@ -31,7 +28,6 @@ vi.mock("@/lib/sdk", () => ({
     },
     projects: {
       defaultExecutionOptions: vi.fn(),
-      machineEnvironment: vi.fn(),
       delete: vi.fn(),
       sources: { add: vi.fn(), delete: vi.fn(), update: vi.fn() },
       update: vi.fn(),
@@ -130,8 +126,8 @@ function stubSidebarBootstrapFetch(
 }
 
 function renderView(projectId = "proj_bb") {
-  const { wrapper, queryClient } = createQueryClientTestHarness();
-  render(
+  const { wrapper } = createQueryClientTestHarness();
+  return render(
     <MemoryRouter initialEntries={[`/settings/projects/${projectId}`]}>
       <Routes>
         <Route
@@ -143,7 +139,6 @@ function renderView(projectId = "proj_bb") {
     </MemoryRouter>,
     { wrapper },
   );
-  return queryClient;
 }
 
 beforeEach(() => {
@@ -163,138 +158,15 @@ beforeEach(() => {
     path: "/home/me/bb",
   });
   vi.mocked(sdk.projects.defaultExecutionOptions).mockResolvedValue(null);
-  vi.mocked(sdk.projects.machineEnvironment).mockResolvedValue({
-    builtInGit: { status: "disabled", statusMessage: "Disabled" },
-    inheritedVariables: [],
-    variables: [],
-  });
 });
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("ProjectDetailSettingsView", () => {
-  it("preserves an unsaved variable while failed thread defaults retry", async () => {
-    stubSidebarBootstrapFetch([]);
-    const retry = createDeferredPromise<null>();
-    vi.mocked(sdk.projects.defaultExecutionOptions)
-      .mockRejectedValueOnce(new Error("unavailable"))
-      .mockReturnValueOnce(retry.promise);
-    const client = renderView();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Add variable" }),
-    );
-    const variable = screen.getByLabelText("Variable name 1");
-    fireEvent.change(variable, { target: { value: "MY_UNSAVED_NAME" } });
-    void client.refetchQueries({
-      queryKey: projectDefaultExecutionOptionsQueryKey({
-        projectId: "proj_bb",
-      }),
-    });
-    await screen.findByText("Refreshing thread defaults…");
-    expect(screen.getByDisplayValue("MY_UNSAVED_NAME")).toBe(variable);
-    expect(screen.getByText("Delete project")).toBeDefined();
-    retry.resolve(null);
-    await screen.findByText(/No threads have run/);
-    expect(screen.getByDisplayValue("MY_UNSAVED_NAME")).toBe(variable);
-  });
-
-  it("bounds both first loads together and ignores late results after timeout", async () => {
-    vi.useFakeTimers();
-    stubSidebarBootstrapFetch([]);
-    const defaults = createDeferredPromise<null>();
-    const environment =
-      createDeferredPromise<
-        Awaited<ReturnType<typeof sdk.projects.machineEnvironment>>
-      >();
-    vi.mocked(sdk.projects.defaultExecutionOptions).mockReturnValue(
-      defaults.promise,
-    );
-    vi.mocked(sdk.projects.machineEnvironment).mockReturnValue(
-      environment.promise,
-    );
-    renderView();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    expect(screen.getByText("Thread defaults")).toBeDefined();
-    expect(screen.queryByText("Delete project")).toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10000);
-    });
-    expect(screen.getByText("Couldn't load thread defaults.")).toBeDefined();
-    expect(screen.getByText(/Could not load machine variables/)).toBeDefined();
-    const button = screen.getByText("Delete project");
-    await act(async () => {
-      defaults.resolve(null);
-      environment.resolve({
-        builtInGit: { status: "disabled", statusMessage: "Disabled" },
-        inheritedVariables: [],
-        variables: [{ name: "REGION", note: null, value: null, secret: true }],
-      });
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    expect(screen.queryByDisplayValue("REGION")).toBeNull();
-    expect(screen.queryByText(/No threads have run/)).toBeNull();
-    expect(screen.getByText("Delete project")).toBe(button);
-  });
-
-  it("reveals project information and deletion only after the preceding rows settle", async () => {
-    stubSidebarBootstrapFetch([]);
-    const defaults = createDeferredPromise<null>();
-    const environment =
-      createDeferredPromise<
-        Awaited<ReturnType<typeof sdk.projects.machineEnvironment>>
-      >();
-    vi.mocked(sdk.projects.defaultExecutionOptions).mockReturnValue(
-      defaults.promise,
-    );
-    vi.mocked(sdk.projects.machineEnvironment).mockReturnValue(
-      environment.promise,
-    );
-    renderView();
-
-    await screen.findByText("Thread defaults");
-    expect(screen.queryByText("Project information")).toBeNull();
-    expect(screen.queryByText("Danger zone")).toBeNull();
-
-    defaults.resolve(null);
-    await screen.findByText("Project information");
-    expect(screen.queryByLabelText("Automatic variable name")).toBeNull();
-    expect(screen.queryByText("Delete project")).toBeNull();
-
-    environment.resolve({
-      builtInGit: { status: "disabled", statusMessage: "Disabled" },
-      inheritedVariables: [],
-      variables: [{ name: "REGION", note: null, secret: true, value: null }],
-    });
-    await screen.findByDisplayValue("REGION");
-    expect(
-      screen.getByRole("button", { name: "Delete project" }),
-    ).toBeDefined();
-  });
-
-  it("keeps the global settings link and deletion available after environment failure", async () => {
-    stubSidebarBootstrapFetch([]);
-    vi.mocked(sdk.projects.machineEnvironment).mockRejectedValue(
-      new Error("unavailable"),
-    );
-    renderView();
-    await screen.findByText(/Could not load machine variables/);
-    expect(
-      screen
-        .getByRole("link", { name: "global settings" })
-        .getAttribute("href"),
-    ).toBe("/settings/environment-variables");
-    expect(
-      screen.getByRole("button", { name: "Delete project" }),
-    ).toBeDefined();
-  });
-
   it("distinguishes a failed defaults load from an empty one", async () => {
     stubSidebarBootstrapFetch([
       { hostId: "host_primary", path: "/Users/me/bb" },

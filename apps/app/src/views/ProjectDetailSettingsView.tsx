@@ -2,8 +2,6 @@ import {
   ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION,
   ScopedMachineEnvironmentSettings,
 } from "@/components/settings/MachineEnvironmentSettings";
-import { useInitialProjectSettingsLoad } from "@/components/settings/useInitialProjectSettingsLoad";
-import { projectDefaultExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
 import { getSettingsSectionLabel } from "@/components/settings/settings-sections";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -329,24 +327,11 @@ function LoadingShell({ children }: { children: ReactNode }) {
 
 export function ProjectDetailSettingsView() {
   const { projectId } = useParams<{ projectId: string }>();
-  return <ProjectSettings key={projectId} projectId={projectId} />;
-}
-
-function ProjectSettings({ projectId }: { projectId: string | undefined }) {
   const navigate = useNavigate();
   const sidebarNavigationQuery = useSidebarNavigation();
   const hostsQuery = useHosts();
   const systemConfig = useSystemConfig();
   const defaultsQuery = useProjectDefaultExecutionOptions({ projectId });
-  const defaultsKey = useMemo(
-    () =>
-      projectDefaultExecutionOptionsQueryKey({ projectId: projectId ?? "" }),
-    [projectId],
-  );
-  const loadingDefaults = useInitialProjectSettingsLoad(
-    defaultsKey,
-    !defaultsQuery.isFetched,
-  );
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
   const addLocalSource = useAddLocalProjectSource();
@@ -653,15 +638,12 @@ function ProjectSettings({ projectId }: { projectId: string | undefined }) {
           title="Thread defaults"
           description={DEFAULTS_DESCRIPTION}
         >
-          {loadingDefaults ||
-          (defaultsQuery.data === undefined && defaultsQuery.isFetching) ? (
-            <p className="text-sm text-muted-foreground" role="status">
-              {loadingDefaults ? "Loading…" : "Refreshing thread defaults…"}
-            </p>
-          ) : defaultsQuery.data === undefined ? (
+          {defaultsQuery.isError ? (
             <p className="text-sm text-destructive" role="alert">
               Couldn't load thread defaults.
             </p>
+          ) : defaultsQuery.isPending ? (
+            <p className="text-sm text-muted-foreground">Loading…</p>
           ) : defaults === null ? (
             <p className="text-sm text-muted-foreground">
               No threads have run here yet. The first thread's options become
@@ -685,56 +667,54 @@ function ProjectSettings({ projectId }: { projectId: string | undefined }) {
           )}
         </SettingsSection>
 
-        {!loadingDefaults && (
-          <SettingsSection title="Project information">
-            <SettingsRowList>
-              <SettingsDetailRow label="Git remote">
-                {project.gitRemoteUrl === null ? (
-                  <span>None detected</span>
-                ) : (
-                  <span className="min-w-0 truncate font-mono text-xs">
-                    {project.gitRemoteUrl}
-                  </span>
-                )}
-              </SettingsDetailRow>
-              <SettingsDetailRow label="Project ID">
-                <span className="font-mono text-xs">{project.id}</span>
-              </SettingsDetailRow>
-              <SettingsDetailRow label="Created">
-                <span>
-                  {formatRelativeTime({ timestamp: project.createdAt, now })}
+        <SettingsSection title="Project information">
+          <SettingsRowList>
+            <SettingsDetailRow label="Git remote">
+              {project.gitRemoteUrl === null ? (
+                <span>None detected</span>
+              ) : (
+                <span className="min-w-0 truncate font-mono text-xs">
+                  {project.gitRemoteUrl}
                 </span>
-              </SettingsDetailRow>
-            </SettingsRowList>
-          </SettingsSection>
-        )}
+              )}
+            </SettingsDetailRow>
+            <SettingsDetailRow label="Project ID">
+              <span className="font-mono text-xs">{project.id}</span>
+            </SettingsDetailRow>
+            <SettingsDetailRow label="Created">
+              <span>
+                {formatRelativeTime({ timestamp: project.createdAt, now })}
+              </span>
+            </SettingsDetailRow>
+          </SettingsRowList>
+        </SettingsSection>
+
         <ScopedMachineEnvironmentSettings
-          waitingForDefaults={loadingDefaults}
           projectId={project.id}
           title={getSettingsSectionLabel("environment-variables")}
           description={ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION}
+        />
+
+        <SettingsSection
+          title="Danger zone"
+          description={`Deleting ${project.name} removes the project and every thread in it, including archived ones. Checkouts stay on disk.`}
         >
-          <SettingsSection
-            title="Danger zone"
-            description={`Deleting ${project.name} removes the project and every thread in it, including archived ones. Checkouts stay on disk.`}
-          >
-            <SettingsRowList>
-              <SettingsRow>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    deleteProject.reset();
-                    setDeleteTarget({ id: project.id, name: project.name });
-                  }}
-                >
-                  Delete project
-                </Button>
-              </SettingsRow>
-            </SettingsRowList>
-          </SettingsSection>
-        </ScopedMachineEnvironmentSettings>
+          <SettingsRowList>
+            <SettingsRow>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  deleteProject.reset();
+                  setDeleteTarget({ id: project.id, name: project.name });
+                }}
+              >
+                Delete project
+              </Button>
+            </SettingsRow>
+          </SettingsRowList>
+        </SettingsSection>
       </div>
 
       <ProjectPathDialog

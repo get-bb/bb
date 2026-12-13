@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { OptionPicker } from "@bb/shared-ui/option-picker";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { Icon } from "@bb/shared-ui/icon";
-import { useState, useMemo, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Switch } from "@bb/shared-ui/switch";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
@@ -25,7 +25,6 @@ import {
   invalidateSystemConfig,
 } from "@/hooks/cache-owners/system-cache-effects";
 import { machineEnvironmentQueryKey } from "@/hooks/queries/query-keys";
-import { useInitialProjectSettingsLoad } from "./useInitialProjectSettingsLoad";
 import { SettingsInfoNote } from "./SettingsInfoNote";
 
 const GLOBAL_SCOPE = "global";
@@ -85,15 +84,11 @@ export function MachineEnvironmentSettings() {
 }
 
 export function ScopedMachineEnvironmentSettings({
-  children,
-  waitingForDefaults,
   description,
   projectId,
   scopeControl,
   title,
 }: {
-  children?: ReactNode;
-  waitingForDefaults?: boolean;
   description?: string;
   projectId: string | null;
   scopeControl?: ReactNode;
@@ -102,22 +97,13 @@ export function ScopedMachineEnvironmentSettings({
   const queryClient = useQueryClient();
   const settings = useSystemConfig().data?.generalSettings;
   const updateSettings = useUpdateGeneralSettings();
-  const queryKey = useMemo(
-    () => machineEnvironmentQueryKey(projectId),
-    [projectId],
-  );
   const query = useQuery({
-    queryKey,
+    queryKey: machineEnvironmentQueryKey(projectId),
     queryFn: async () =>
       projectId === null
         ? { ...(await sdk.system.machineEnvironment()), inheritedVariables: [] }
         : sdk.projects.machineEnvironment({ projectId }),
   });
-  const waiting = useInitialProjectSettingsLoad(
-    queryKey,
-    waitingForDefaults !== undefined && !query.isFetched,
-  );
-  if (waitingForDefaults) return null;
   const save = async (rows: readonly DraftRow[]) => {
     const input = {
       variables: rows.map((row) => ({
@@ -130,40 +116,31 @@ export function ScopedMachineEnvironmentSettings({
     else await sdk.projects.replaceMachineEnvironment({ ...input, projectId });
   };
   return (
-    <>
-      <MachineEnvironmentSettingsContent
-        key={projectId ?? GLOBAL_SCOPE}
-        projectScope={projectId !== null}
-        scopeControl={scopeControl}
-        title={title}
-        description={description}
-        inheritedVariables={query.data?.inheritedVariables ?? []}
-        environment={query.data ?? null}
-        loadFailed={
-          query.isError ||
-          (waitingForDefaults !== undefined &&
-            !waiting &&
-            query.data === undefined &&
-            !query.isFetching)
-        }
-        gitCredentialsEnabled={settings?.machineGitCredentialsEnabled ?? true}
-        gitSwitchDisabled={!settings}
-        onSave={save}
-        onSaved={() => {
-          invalidateMachineEnvironment({ queryClient });
-          invalidateSystemConfig({ queryClient });
-        }}
-        onSaveFailed={() => void query.refetch()}
-        onSetGitCredentials={(enabled) => {
-          if (!settings) return;
-          updateSettings.mutate(
-            { machineGitCredentialsEnabled: enabled },
-            { onSuccess: () => void query.refetch() },
-          );
-        }}
-      />
-      {!waiting && children}
-    </>
+    <MachineEnvironmentSettingsContent
+      key={projectId ?? GLOBAL_SCOPE}
+      projectScope={projectId !== null}
+      scopeControl={scopeControl}
+      title={title}
+      description={description}
+      inheritedVariables={query.data?.inheritedVariables ?? []}
+      environment={query.data ?? null}
+      loadFailed={query.isError}
+      gitCredentialsEnabled={settings?.machineGitCredentialsEnabled ?? true}
+      gitSwitchDisabled={!settings}
+      onSave={save}
+      onSaved={() => {
+        invalidateMachineEnvironment({ queryClient });
+        invalidateSystemConfig({ queryClient });
+      }}
+      onSaveFailed={() => void query.refetch()}
+      onSetGitCredentials={(enabled) => {
+        if (!settings) return;
+        updateSettings.mutate(
+          { machineGitCredentialsEnabled: enabled },
+          { onSuccess: () => void query.refetch() },
+        );
+      }}
+    />
   );
 }
 
