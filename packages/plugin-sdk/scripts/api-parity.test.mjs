@@ -97,6 +97,21 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     rows.find((row) => row.key === "method bb.rpc.experimental_invalidateAll"),
   ).toMatchObject({ availability: "not-applicable", disposition: "omit" });
   expect(declared.has("appCtx.realtime.publish")).toBe(false);
+  for (const [name, target] of [
+    ["app.commands.register", "command"],
+    ["app.slots.commandPaletteAction", "command"],
+    ["app.slots.experimental_threadAction", "threadAction"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "partial",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
   const systemMethods = rows.filter(
     (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
   );

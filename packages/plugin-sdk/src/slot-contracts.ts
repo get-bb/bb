@@ -2,6 +2,13 @@ import type { ComponentType, ReactNode } from "react";
 import type {
   PluginFileOpenerProps,
   PluginAppBuilder,
+  PluginCommandRegistration,
+  PluginCommandContext,
+  PluginThreadActionRegistration,
+  PluginThreadActionDataInput,
+  PluginThreadActionItemInput,
+  PluginThreadActionBulkItemInput,
+  PluginThreadAction,
   ExperimentalThreadRowMetadataRegistration,
 } from "@get-bb/plugin-sdk";
 
@@ -33,6 +40,8 @@ export const appOverlay = "@bb/appOverlay";
 export const threadInfoRow = "@bb/threadInfoRow";
 export const threadInfoSection = "@bb/threadInfoSection";
 export const threadContextItem = "@bb/threadContextItem";
+export const command = "@bb/command";
+export const threadAction = "@bb/threadAction";
 export const threadRowMetadata = "@bb/threadRowMetadata";
 
 type Plain<T> = T extends object
@@ -50,7 +59,35 @@ export type FileOpenerRegistration = Omit<
   Plain<Parameters<Native["fileOpener"]>[0]>,
   "component"
 > & { component: ComponentType<FileOpenerProps> };
+export type CommandContext = Pick<
+  PluginCommandContext,
+  "threadId" | "projectId" | "panel"
+>;
+export type CommandRegistration = Omit<
+  Plain<PluginCommandRegistration>,
+  "run" | "isAvailable"
+> & {
+  run(context: CommandContext): void | Promise<void>;
+  isAvailable?(context: CommandContext): boolean;
+};
+export type ThreadActionDataInput = Plain<PluginThreadActionDataInput>;
+export type ThreadActionRegistration<Data = undefined> = Omit<
+  PluginThreadActionRegistration<Data>,
+  "useData" | "item" | "experimental_bulkItem"
+> & {
+  useData?(input: ThreadActionDataInput): Data;
+  item(
+    input: Pick<PluginThreadActionItemInput<Data>, "data" | "thread" | "panel">,
+  ): PluginThreadAction | null;
+  bulkItem?(
+    input: Pick<
+      PluginThreadActionBulkItemInput<Data>,
+      "data" | "threads" | "panel"
+    >,
+  ): PluginThreadAction | null;
+};
 interface Builtins {
+  [command]: CommandRegistration;
   [fileOpener]: FileOpenerRegistration;
   [navigation]: Plain<Parameters<Native["navPanel"]>[0]>;
   [settingsSection]: Plain<Parameters<Native["settingsSection"]>[0]>;
@@ -122,6 +159,10 @@ export interface AppSlots {
   register<K extends keyof Builtins>(
     target: K,
     registration: Builtins[NoInfer<K>],
+  ): void;
+  register<Data = undefined>(
+    target: typeof threadAction,
+    registration: ThreadActionRegistration<Data>,
   ): void;
   register<Data = undefined>(
     target: typeof threadRowMetadata,

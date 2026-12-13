@@ -26,6 +26,16 @@ export function minimumNextSdk(
   sdkPin?: string,
 ) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  if (
+    imports.some(
+      (i) =>
+        i.specifier.endsWith("/plugin-sdk/next/app") &&
+        i.nextHelpers?.some((name) =>
+          ["command", "threadAction"].includes(name),
+        ),
+    )
+  )
+    return "0.6.314";
   const serverOnlyPin =
     sdkPin &&
     /^\d+\.\d+\.\d+$/.test(sdkPin) &&

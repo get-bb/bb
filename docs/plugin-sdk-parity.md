@@ -373,3 +373,16 @@ generations. App subscriptions use the existing owner-scoped realtime
 adapter. Only declared event payloads cross that boundary, not private
 hooks, callbacks or return values. See the [shared reader](../tests/cordis-trial/native-retry.ts)
 and [host tests](../apps/server/test/services/plugins/plugin-sdk.test.ts).
+
+## Commands and thread actions (SDK 0.6.314)
+
+Git and Push Notifications register their commands and thread actions
+through slots. This removes two of the five remaining Next app legacy
+grants. The 12 Next server grants are unchanged. Stable entries keep
+their builder, including the old palette alias.
+
+All three registration paths are partial adapters. They use the existing
+collectors but do not pass the ambient browser SDK into callbacks.
+Of 391 runtime paths, 247 are available, seven partial, 133 unmapped
+and four not applicable. The 254 test-linked paths comprise 201 shared
+implementations and 53 adapters.

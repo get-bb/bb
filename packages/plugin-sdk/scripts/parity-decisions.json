@@ -519,12 +519,6 @@
     "tests": ["src/testing/__tests__/next-react.test.tsx"]
   },
   {
-    "area": "app.commands",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["method app.commands.register"]
-  },
-  {
     "area": "app.composer",
     "disposition": "review",
     "availability": "unmapped",
@@ -550,7 +544,6 @@
     "disposition": "review",
     "availability": "unmapped",
     "entries": [
-      "method app.slots.commandPaletteAction",
       "method app.slots.experimental_browserToolbarAction",
       "method app.slots.experimental_codeFenceRenderer",
       "method app.slots.experimental_composer",
@@ -562,7 +555,6 @@
       "method app.slots.experimental_providerIcon",
       "method app.slots.experimental_sidebarNavigation",
       "method app.slots.experimental_sourceCodeRenderer",
-      "method app.slots.experimental_threadAction",
       "method app.slots.experimental_threadContextCardRow",
       "method app.slots.experimental_threadContextCardSection",
       "method app.slots.experimental_threadContextSegment",
@@ -1232,12 +1224,10 @@
       "member .#PluginAiServiceDeclaration.status",
       "member .#PluginAiServiceDeclaration.transcribe",
       "member .#PluginAiServices.register",
-      "member .#PluginAppCommands.register",
       "member .#PluginAppComposer.customize",
       "member .#PluginAppComposer.experimental_registerCommand",
       "member .#PluginAppContentScripts.register",
       "member .#PluginAppDefinition.setup",
-      "member .#PluginAppSlots.commandPaletteAction",
       "member .#PluginAppSlots.experimental_appOverlay",
       "member .#PluginAppSlots.experimental_browserToolbarAction",
       "member .#PluginAppSlots.experimental_codeFenceRenderer",
@@ -1251,7 +1241,6 @@
       "member .#PluginAppSlots.experimental_sidebarNavigation",
       "member .#PluginAppSlots.experimental_sourceCodeRenderer",
       "member .#PluginAppSlots.experimental_tab",
-      "member .#PluginAppSlots.experimental_threadAction",
       "member .#PluginAppSlots.experimental_threadContextCardRow",
       "member .#PluginAppSlots.experimental_threadContextCardSection",
       "member .#PluginAppSlots.experimental_threadContextItem",
@@ -2253,12 +2242,10 @@
       "member ./app#ExperimentalVoiceRecordingBarProps.onSend",
       "member ./app#FollowUpComposerProps.onSubmit",
       "member ./app#NewThreadComposerProps.onSubmit",
-      "member ./app#PluginAppCommands.register",
       "member ./app#PluginAppComposer.customize",
       "member ./app#PluginAppComposer.experimental_registerCommand",
       "member ./app#PluginAppContentScripts.register",
       "member ./app#PluginAppDefinition.setup",
-      "member ./app#PluginAppSlots.commandPaletteAction",
       "member ./app#PluginAppSlots.experimental_appOverlay",
       "member ./app#PluginAppSlots.experimental_browserToolbarAction",
       "member ./app#PluginAppSlots.experimental_codeFenceRenderer",
@@ -2272,7 +2259,6 @@
       "member ./app#PluginAppSlots.experimental_sidebarNavigation",
       "member ./app#PluginAppSlots.experimental_sourceCodeRenderer",
       "member ./app#PluginAppSlots.experimental_tab",
-      "member ./app#PluginAppSlots.experimental_threadAction",
       "member ./app#PluginAppSlots.experimental_threadContextCardRow",
       "member ./app#PluginAppSlots.experimental_threadContextCardSection",
       "member ./app#PluginAppSlots.experimental_threadContextItem",
@@ -4390,6 +4376,34 @@
       ["method bb.sdk.terminals.resize", "ctx.terminals.byId().resize"],
       ["method bb.sdk.terminals.restart", "ctx.terminals.byId().restart"],
       ["method bb.sdk.terminals.close", "ctx.terminals.byId().close"]
+    ]
+  },
+  {
+    "area": "Palette commands and thread actions",
+    "disposition": "consolidate",
+    "availability": "partial",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-actions.test.ts"],
+    "note": "The existing collector owns duplicate IDs, shortcut rules and header placement. Command callbacks receive threadId, projectId and the focused panel. Thread actions receive the panel, data and thread or selection. These are partial mappings: callbacks do not receive the V1 SDK, navigation, composer or thread requests. Audit focused-surface access and retained callbacks before expanding the contract.",
+    "entries": [
+      ["method app.commands.register", "./next/app#command"],
+      ["member .#PluginAppCommands.register", "./next/app#command"],
+      ["member ./app#PluginAppCommands.register", "./next/app#command"],
+      ["method app.slots.commandPaletteAction", "./next/app#command"],
+      ["member .#PluginAppSlots.commandPaletteAction", "./next/app#command"],
+      [
+        "member ./app#PluginAppSlots.commandPaletteAction",
+        "./next/app#command"
+      ],
+      ["method app.slots.experimental_threadAction", "./next/app#threadAction"],
+      [
+        "member .#PluginAppSlots.experimental_threadAction",
+        "./next/app#threadAction"
+      ],
+      [
+        "member ./app#PluginAppSlots.experimental_threadAction",
+        "./next/app#threadAction"
+      ]
     ]
   },
   {

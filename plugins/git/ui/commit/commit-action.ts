@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from "react";
 import type {
-  PluginThreadActionDataInput,
-  PluginThreadActionRegistration,
-} from "@get-bb/plugin-sdk/app";
+  ThreadActionDataInput,
+  ThreadActionRegistration,
+} from "@get-bb/plugin-sdk/next/app";
 import { useGitWorkspaces, useShowCommitButton } from "../queries.js";
 import {
   closeCommitDialogUnlessShown,
@@ -16,8 +16,8 @@ export interface CommitActionData {
 
 function useCommitActionData({
   threadIds,
-  experimental_threads: threads,
-}: PluginThreadActionDataInput): CommitActionData {
+  threads,
+}: ThreadActionDataInput): CommitActionData {
   const showCommitButton = useShowCommitButton();
   const environmentIdsKey = [
     ...new Set(threads.flatMap((thread) => thread.environment?.id ?? [])),
@@ -45,32 +45,31 @@ function useCommitActionData({
   );
 }
 
-export const commitThreadAction: PluginThreadActionRegistration<CommitActionData> =
-  {
-    id: "commit",
-    placement: "header",
-    group: "git",
-    title: "Commit",
-    icon: "GitBranch",
-    useData: useCommitActionData,
-    item: ({ thread, data }) => {
-      const environment = thread.environment;
-      if (
-        !data.showCommitButton ||
-        thread.archivedAt !== null ||
-        environment === null ||
-        !data.environmentIdsWithChanges.has(environment.id)
-      ) {
-        return null;
-      }
-      return {
-        label: "Commit",
-        icon: "GitBranch",
-        run: () =>
-          openCommitDialog({
-            threadId: thread.id,
-            environmentId: environment.id,
-          }),
-      };
-    },
-  };
+export const commitThreadAction: ThreadActionRegistration<CommitActionData> = {
+  id: "commit",
+  placement: "header",
+  group: "git",
+  title: "Commit",
+  icon: "GitBranch",
+  useData: useCommitActionData,
+  item: ({ thread, data }) => {
+    const environment = thread.environment;
+    if (
+      !data.showCommitButton ||
+      thread.archivedAt !== null ||
+      environment === null ||
+      !data.environmentIdsWithChanges.has(environment.id)
+    ) {
+      return null;
+    }
+    return {
+      label: "Commit",
+      icon: "GitBranch",
+      run: () =>
+        openCommitDialog({
+          threadId: thread.id,
+          environmentId: environment.id,
+        }),
+    };
+  },
+};

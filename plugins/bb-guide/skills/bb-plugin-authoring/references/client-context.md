@@ -5,6 +5,12 @@ Import from `@get-bb/plugin-sdk/next`.
 A state member returns the **latest snapshot** in an app store. On the server
 it is a one-shot read. For individual occurrences declare service events.
 
+## Palette commands and thread actions (SDK 0.6.314)
+
+Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.
+
+The existing collector owns duplicate IDs, shortcut rules and header placement. Command callbacks receive threadId, projectId and the focused panel. Thread actions receive the panel, data and thread or selection. These are partial mappings: callbacks do not receive the V1 SDK, navigation, composer or thread requests. Audit focused-surface access and retained callbacks before expanding the contract.
+
 ## One reader, two bindings
 
 A shared plugin can consume the same command and event in another server

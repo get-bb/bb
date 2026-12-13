@@ -5,9 +5,11 @@ import {
   experimental_useRpcKeyedQuery,
   experimental_useRpcMutation,
   useSettings,
-  type PluginThreadActionDataInput,
-  type PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk/app";
+import type {
+  ThreadActionDataInput,
+  ThreadActionRegistration,
+} from "@get-bb/plugin-sdk/next/app";
 import { pushNotificationsRpcContract } from "./contract.js";
 import {
   NOTIFICATION_LEVEL_LABELS,
@@ -58,7 +60,7 @@ function selectNotificationRows(
 
 function useThreadNotificationsData({
   threadIds,
-}: PluginThreadActionDataInput): ThreadNotificationsData {
+}: ThreadActionDataInput): ThreadNotificationsData {
   const { mutate: saveLevel } = experimental_useRpcMutation({
     contract: pushNotificationsRpcContract,
     method: "threadNotifications.set",
@@ -124,7 +126,7 @@ function capHint(row: ThreadNotifications): string | undefined {
   return undefined;
 }
 
-export const notificationsThreadAction: PluginThreadActionRegistration<ThreadNotificationsData> =
+export const notificationsThreadAction: ThreadActionRegistration<ThreadNotificationsData> =
   {
     id: "notifications",
     title: "Notifications",
@@ -178,7 +180,7 @@ export const notificationsThreadAction: PluginThreadActionRegistration<ThreadNot
         },
       };
     },
-    experimental_bulkItem: ({ threads, data }) => {
+    bulkItem: ({ threads, data }) => {
       const active = threads.filter((thread) => thread.archivedAt === null);
       const [first] = active;
       if (first === undefined) return null;

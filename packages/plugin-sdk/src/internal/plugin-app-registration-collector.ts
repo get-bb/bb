@@ -1863,7 +1863,7 @@ export function collectPluginAppRegistrations(
       collectAppSlots(
         collected.appSlots,
         createOutlet,
-        builder.slots,
+        builder,
         scope?.pluginId,
       ),
       transport,

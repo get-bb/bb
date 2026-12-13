@@ -177,7 +177,7 @@ function Probe({
 }) {
   const data = notificationsThreadAction.useData!({
     threadIds,
-    experimental_threads: [],
+    threads: [],
   });
   const sdk = useSdk();
   const navigate = useBbNavigate();
@@ -191,7 +191,7 @@ function Probe({
           ...experimental_makeActionContext({ sdk, navigate, panel }),
         }),
       (threads) =>
-        notificationsThreadAction.experimental_bulkItem?.({
+        notificationsThreadAction.bulkItem?.({
           threads,
           data,
           ...experimental_makeActionContext({ sdk, navigate, panel }),

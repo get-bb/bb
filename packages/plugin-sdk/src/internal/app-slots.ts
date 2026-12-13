@@ -5,6 +5,7 @@ import { createElement, useMemo, type ComponentType } from "react";
 import type { AppSlots, AppOutlet } from "../next-app.js";
 import {
   requireSlotId,
+  requireFunction,
   requireComponent,
   requireUniqueId,
 } from "./composer-customization-validation.js";
@@ -68,7 +69,7 @@ function coreRegistration(target: keyof typeof builtins, registration: object) {
 export function collectAppSlots(
   collected: CollectedAppSlot[],
   createOutlet: CreateAppOutlet,
-  core: PluginAppBuilder["slots"],
+  { slots: core, commands }: Pick<PluginAppBuilder, "slots" | "commands">,
   pluginId?: string,
 ): AppSlots {
   const outlets = new Set<string>();
@@ -105,6 +106,68 @@ export function collectAppSlots(
       },
     ) {
       const kind = "slots.register";
+      if (target === targets.command) {
+        const { id, title, defaultShortcut, run, isAvailable, keyScope } =
+          registration as targets.CommandRegistration;
+        requireFunction(kind, "run", run);
+        if (isAvailable !== undefined)
+          requireFunction(kind, "isAvailable", isAvailable);
+        commands.register({
+          id,
+          title,
+          ...(defaultShortcut === undefined ? {} : { defaultShortcut }),
+          ...(keyScope === undefined
+            ? {}
+            : { experimental_keyScope: keyScope }),
+          ...(isAvailable === undefined
+            ? {}
+            : {
+                isAvailable: ({ panel, projectId, threadId }) =>
+                  isAvailable({ panel, projectId, threadId }),
+              }),
+          run: ({ panel, projectId, threadId }) =>
+            run({ panel, projectId, threadId }),
+        });
+        return;
+      }
+      if (target === targets.threadAction) {
+        const {
+          id,
+          title,
+          group,
+          order,
+          icon,
+          placement,
+          useData,
+          item,
+          bulkItem,
+        } = registration as targets.ThreadActionRegistration<unknown>;
+        requireFunction(kind, "item", item);
+        if (useData !== undefined) requireFunction(kind, "useData", useData);
+        if (bulkItem !== undefined) requireFunction(kind, "bulkItem", bulkItem);
+        core.experimental_threadAction({
+          id,
+          title,
+          group,
+          icon,
+          ...(order === undefined ? {} : { order }),
+          ...(placement === undefined ? {} : { placement }),
+          ...(useData === undefined
+            ? {}
+            : {
+                useData: ({ threadIds, experimental_threads: threads }) =>
+                  useData({ threadIds, threads }),
+              }),
+          item: ({ thread, data, panel }) => item({ thread, data, panel }),
+          ...(bulkItem === undefined
+            ? {}
+            : {
+                experimental_bulkItem: ({ threads, data, panel }) =>
+                  bulkItem({ threads, data, panel }),
+              }),
+        });
+        return;
+      }
       if (target === targets.fileOpener) {
         const { filenames, component, ...fields } =
           registration as targets.FileOpenerRegistration;

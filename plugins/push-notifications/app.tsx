@@ -18,6 +18,11 @@ import {
 } from "./client.js";
 import { notificationsThreadAction } from "./notificationsAction.js";
 
+import {
+  appOverlay,
+  settingsSection,
+  threadAction,
+} from "@get-bb/plugin-sdk/next/app";
 import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 function NotificationDelivery() {
@@ -193,17 +198,17 @@ function NotificationSettings() {
 
 const entry = definePlugin({
   runtime: "app",
-  inject: ["legacy", notifications],
-  apply({ legacy: app }) {
-    app.slots.experimental_appOverlay({
+  inject: ["slots", notifications],
+  apply({ slots }) {
+    slots.register(appOverlay, {
       id: "delivery",
       component: NotificationDelivery,
     });
-    app.slots.settingsSection({
+    slots.register(settingsSection, {
       id: "device",
       component: NotificationSettings,
     });
-    app.slots.experimental_threadAction(notificationsThreadAction);
+    slots.register(threadAction, notificationsThreadAction);
   },
 });
 const useEntry = createContextHook<typeof entry>();
