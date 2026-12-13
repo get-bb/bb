@@ -1,6 +1,7 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { z } from "zod";
+import { withManagedJsonFile } from "./managed-json-file.js";
 import { isProcessRunning } from "./verified-process-stop.js";
 
 const BB_APP_RUNTIME_FILE_NAME = "bb-app-runtime.json";
@@ -30,10 +31,8 @@ export function formatBbAppRuntimeFilePath(dataDir: string): string {
   return join(dataDir, BB_APP_RUNTIME_FILE_NAME);
 }
 
-export async function writeBbAppRuntimeFile(
-  args: WriteBbAppRuntimeFileArgs,
-): Promise<void> {
-  const runtimeFile: BbAppRuntimeFile = {
+function runtimeRecord(args: WriteBbAppRuntimeFileArgs): BbAppRuntimeFile {
+  return {
     entryPath: args.entryPath,
     pid: args.pid,
     serverUrl: args.serverUrl,
@@ -41,11 +40,14 @@ export async function writeBbAppRuntimeFile(
     surface: args.surface,
     version: args.version,
   };
-  await mkdir(args.dataDir, { recursive: true });
-  await writeFile(
+}
+
+export async function writeBbAppRuntimeFile(
+  args: WriteBbAppRuntimeFileArgs,
+): Promise<void> {
+  return withManagedJsonFile(
     formatBbAppRuntimeFilePath(args.dataDir),
-    `${JSON.stringify(runtimeFile, null, 2)}\n`,
-    "utf8",
+    (publish) => publish(runtimeRecord(args)),
   );
 }
 
@@ -53,32 +55,36 @@ export async function claimBbAppRuntimeFile(
   args: WriteBbAppRuntimeFileArgs & { isRunning?: (pid: number) => boolean },
 ): Promise<boolean> {
   const isRunning = args.isRunning ?? isProcessRunning;
-  const existing = await readBbAppRuntimeFile(args.dataDir);
-  if (
-    existing !== null &&
-    existing.pid !== args.pid &&
-    isRunning(existing.pid)
-  ) {
-    return false;
-  }
-  await writeBbAppRuntimeFile(args);
-  return true;
-}
-
-async function clearBbAppRuntimeFile(dataDir: string): Promise<void> {
-  await rm(formatBbAppRuntimeFilePath(dataDir), { force: true });
+  return withManagedJsonFile(
+    formatBbAppRuntimeFilePath(args.dataDir),
+    async (publish) => {
+      const existing = await readBbAppRuntimeFile(args.dataDir);
+      if (
+        existing !== null &&
+        existing.pid !== args.pid &&
+        isRunning(existing.pid)
+      ) {
+        return false;
+      }
+      await publish(runtimeRecord(args));
+      return true;
+    },
+  );
 }
 
 export async function clearOwnBbAppRuntimeFile(args: {
   dataDir: string;
   pid: number;
 }): Promise<boolean> {
-  const runtimeFile = await readBbAppRuntimeFile(args.dataDir);
-  if (runtimeFile === null || runtimeFile.pid !== args.pid) {
-    return false;
-  }
-  await clearBbAppRuntimeFile(args.dataDir);
-  return true;
+  const path = formatBbAppRuntimeFilePath(args.dataDir);
+  return withManagedJsonFile(path, async () => {
+    const runtimeFile = await readBbAppRuntimeFile(args.dataDir);
+    if (runtimeFile === null || runtimeFile.pid !== args.pid) {
+      return false;
+    }
+    await rm(path, { force: true });
+    return true;
+  });
 }
 
 export function bbAppRuntimeVerifyTokens(entryPath: string): string[] {

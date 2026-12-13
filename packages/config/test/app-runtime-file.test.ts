@@ -42,6 +42,28 @@ afterEach(async () => {
 });
 
 describe("claimBbAppRuntimeFile", () => {
+  it("gives a data directory only one live owner across concurrent claims", async () => {
+    const dataDir = await createDataDir();
+    const contenders = [1111, 2222, 3333, 4444];
+    const claims = await Promise.all(
+      contenders.map((pid) =>
+        claimBbAppRuntimeFile({
+          ...recordFor(dataDir, pid),
+          isRunning: () => true,
+        }),
+      ),
+    );
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    const winner = contenders[claims.indexOf(true)]!;
+    expect((await readBbAppRuntimeFile(dataDir))?.pid).toBe(winner);
+    await Promise.all(
+      contenders
+        .filter((pid) => pid !== winner)
+        .map((pid) => clearOwnBbAppRuntimeFile({ dataDir, pid })),
+    );
+    expect((await readBbAppRuntimeFile(dataDir))?.pid).toBe(winner);
+  });
+
   it("refuses to overwrite a record whose launcher still runs", async () => {
     const dataDir = await createDataDir();
     await claimBbAppRuntimeFile({
