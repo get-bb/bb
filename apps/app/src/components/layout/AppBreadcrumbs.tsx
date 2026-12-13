@@ -23,7 +23,10 @@ export function AppBreadcrumbs({
           return (
             <li
               key={`${segment.label}-${index}`}
-              className="flex min-w-0 items-center gap-1.5"
+              className={cn(
+                "flex min-w-0 items-center gap-1.5",
+                isLast && "flex-1",
+              )}
             >
               {index > 0 ? (
                 <Icon
@@ -35,19 +38,22 @@ export function AppBreadcrumbs({
                 <Link
                   to={segment.to}
                   className={cn(
-                    "-mx-2 inline-flex min-h-7 shrink-0 cursor-pointer items-center rounded-md px-2 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                    "-mx-2 inline-flex min-h-7 min-w-0 cursor-pointer items-center rounded-md px-2 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                     usesDesktopChrome && MACOS_WINDOW_NO_DRAG_CLASS,
                   )}
                 >
-                  {segment.label}
+                  <span className="truncate" title={segment.label}>
+                    {segment.label}
+                  </span>
                 </Link>
               ) : (
                 <span
+                  title={segment.label}
                   aria-current={isLast ? "page" : undefined}
                   className={
                     isLast
-                      ? "min-w-0 truncate"
-                      : "shrink-0 text-muted-foreground"
+                      ? "min-w-0 truncate leading-7"
+                      : "min-w-0 truncate text-muted-foreground"
                   }
                 >
                   {segment.label}
