@@ -196,6 +196,7 @@ class WorkspaceStatusWatcher {
       },
       onReady: spec.kind === "workspace-root" ? this.args.onReady : undefined,
       onDroppedEvents: () => {
+        this.ignoredPathFilter?.forgetLateClassifications();
         this.queueConservativeWorkspaceStatusChange(spec);
       },
       onWatchError: (message) => {
