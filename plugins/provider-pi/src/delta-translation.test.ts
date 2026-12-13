@@ -2068,6 +2068,51 @@ describe("pi delta translation equivalence", () => {
     expect(harness.openTurnId()).toBe("");
   });
 
+  it("counts every assistant call in a tool loop once, retaining the latest cache write TTL", () => {
+    const harness = createHarness();
+    const messages = [
+      { role: "user", content: "read a file" },
+      {
+        role: "assistant",
+        content: [{ type: "toolCall", name: "read" }],
+        stopReason: "toolUse",
+        usage: { input: 80, output: 10, cacheWrite: 20, cacheWrite1h: 20 },
+      },
+      { role: "toolResult", content: [{ type: "text", text: "data" }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "done" }],
+        stopReason: "stop",
+        usage: { input: 12, output: 3, cacheRead: 100, totalTokens: 115 },
+      },
+    ];
+    harness.translate(loadFixture("agent-start.json"));
+    const event = harness
+      .translate({ type: "agent_end", messages, deferSettlement: true })
+      .find((e) => e.type === "thread/tokenUsage/updated");
+    expect(event?.tokenUsage.last).toEqual({
+      inputTokens: 92,
+      outputTokens: 13,
+      cachedInputTokens: 120,
+      cacheReadInputTokens: 100,
+      cacheWriteInputTokens: 20,
+      reasoningOutputTokens: 0,
+      totalTokens: 225,
+    });
+    expect(event?.tokenUsage.promptCacheTtlMs).toBe(3_600_000);
+    expect(
+      harness
+        .translate({ type: "agent_end", messages, settlementOnly: true })
+        .some((e) => e.type === "thread/tokenUsage/updated"),
+    ).toBe(false);
+
+    harness.translate(loadFixture("agent-start.json"));
+    const next = harness
+      .translate(loadFixture("agent-end-with-message.json"))
+      .find((e) => e.type === "thread/tokenUsage/updated");
+    expect(next?.tokenUsage.total.totalTokens).toBe(7961);
+  });
+
   it("accumulates Pi token usage across turns", () => {
     const harness = createHarness({
       resolveModelContextWindow: () => 123_456,
