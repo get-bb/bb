@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
+  collectLogPayloads,
   readlineMocks,
   resolveLocalHostIdMock,
   runCommand,
@@ -188,14 +189,20 @@ describe("bb project command output", () => {
             clientPath,
             "--filename",
             "large.bin",
+            "--json",
           ],
           register,
         ),
       ).rejects.toThrow("process.exit:1");
       expect(globalThis.fetch).not.toHaveBeenCalled();
-      expect(console.error).toHaveBeenCalledWith(
-        "Error: large.bin is 35.1MB, over the 35MB attachment limit",
-      );
+      const message = "large.bin is 35.1MB, over the 35MB attachment limit";
+      expect(console.error).toHaveBeenCalledWith(`Error: ${message}`);
+      expect(
+        JSON.parse(collectLogPayloads(vi.mocked(console.log)).at(-1) ?? "{}"),
+      ).toEqual({
+        ok: false,
+        error: { code: "invalid_request", message },
+      });
     } finally {
       await rm(clientDir, { force: true, recursive: true });
     }
