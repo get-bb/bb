@@ -181,6 +181,20 @@ async function chooseEndlessDark(): Promise<void> {
 }
 
 describe("Theme Preview", () => {
+  it("reserves the picker width while the theme catalog loads", async () => {
+    const pending = deferred<Catalog>();
+    renderPreview({
+      themeCatalog: () => pending.promise,
+      setTheme: () => DEFAULT_CATALOG,
+    });
+    const control = themeControl();
+    const width = control.style.width;
+    expect(width).toMatch(/^\d+rem$/);
+    pending.resolve(DEFAULT_CATALOG);
+    await waitFor(() => expect(control.textContent).toContain("Default"));
+    expect(control.style.width).toBe(width);
+  });
+
   it("uses light and dark icons while preserving keyboard mode selection", async () => {
     const selections: Array<{ themeId: string }> = [];
     renderPreview({

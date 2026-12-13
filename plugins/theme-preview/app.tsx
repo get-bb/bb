@@ -1459,8 +1459,6 @@ function MobileFrame({
   const panel = surface === "panel";
   const headerButton = "size-9 shrink-0 p-0 [&_[data-icon-root]]:size-5";
 
-  useEffect(() => setSurface("conversation"), [view]);
-
   return (
     <div
       data-tp-mobile-scene={surface}
@@ -1625,7 +1623,12 @@ function Frame({
           }}
         >
           {mobile ? (
-            <MobileFrame view={view} themeName={themeName} mode={mode} />
+            <MobileFrame
+              key={view}
+              view={view}
+              themeName={themeName}
+              mode={mode}
+            />
           ) : (
             <FrameView
               view={view}
@@ -3253,8 +3256,8 @@ function ThemePicker({
             aria-busy={unavailable}
             aria-label={accessibleName}
             disabled={unavailable || loading}
-            className="h-8 min-w-36 gap-2 overflow-hidden text-sm disabled:opacity-100"
-            style={{ width: "fit-content", maxWidth: "100%", flex: "1 1 auto" }}
+            className="h-8 min-w-0 gap-2 overflow-hidden text-sm disabled:opacity-100"
+            style={{ width: "14rem", maxWidth: "100%", flex: "1 1 auto" }}
           >
             <span
               style={{
@@ -3268,6 +3271,7 @@ function ThemePicker({
               <Chips swatch={currentSwatch} w={6} h={11} />
               <span
                 data-tp-theme-name=""
+                title={loading ? "Loading themes…" : current?.name}
                 style={{
                   overflow: "hidden",
                   whiteSpace: "nowrap",
@@ -3456,10 +3460,7 @@ function PreviewPage({ subPath }: { subPath: string }) {
   useRealtime("theme-preview:changed", () => loadRef.current());
 
   useEffect(() => {
-    if (!pendingSelection) {
-      setSelectionSlow(false);
-      return;
-    }
+    if (!pendingSelection) return;
     const timer = setTimeout(() => setSelectionSlow(true), 5_000);
     return () => clearTimeout(timer);
   }, [pendingSelection]);
@@ -3525,6 +3526,7 @@ function PreviewPage({ subPath }: { subPath: string }) {
       .finally(() => {
         if (catalogRequests.current.isLatest(request)) {
           selectionPending.current = false;
+          setSelectionSlow(false);
           setPendingSelection(null);
           if (catalogLoadQueued.current) loadRef.current();
         }

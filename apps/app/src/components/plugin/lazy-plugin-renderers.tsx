@@ -7,6 +7,7 @@ import type {
   MarkdownProps,
   SourceCodeProps,
 } from "@get-bb/plugin-sdk";
+import { cn } from "@bb/shared-ui/lib/utils";
 import { defineSplit } from "@/lib/define-split";
 import { SourceLoadingSkeleton } from "@/components/code/code-loading-skeletons";
 import { DiffLoadingSkeleton } from "@bb/shared-ui/diff-loading-skeleton";
@@ -16,7 +17,11 @@ export const LazyPluginMarkdown = defineSplit<MarkdownProps>({
   tier: "preload",
   load: () =>
     import("./PluginMarkdown").then((module) => module.PluginMarkdown),
-  loading: ({ className }) => <div className={className} aria-busy="true" />,
+  loading: ({ className, content }) => (
+    <div className={cn("text-sm leading-relaxed", className)} aria-busy="true">
+      {content.trim() ? "\u00a0" : null}
+    </div>
+  ),
 });
 
 const PluginDiffSplit = defineSplit<DiffProps>({
