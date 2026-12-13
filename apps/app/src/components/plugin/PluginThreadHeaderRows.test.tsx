@@ -48,14 +48,19 @@ it("reserves only the current thread's rows and releases stale space after boot"
   expect(threadHeaderHeights.read(key)).toBeNull();
 });
 
-function pendingRow() {
+function pendingRow(dual = false) {
   vi.useFakeTimers();
   const key = threadHeaderHeights.key("crew", ...pluginLayoutScope());
-  threadHeaderHeights.write(key, 32);
+  threadHeaderHeights.write(key, dual ? 64 : 32);
   setPluginSlotRegistrations(
     "rows",
     collectPluginAppRegistrations(
       definePluginApp((app) => {
+        if (dual)
+          app.slots.experimental_threadHeaderRow({
+            id: "immediate",
+            component: () => <div style={{ height: 32 }}>Immediate</div>,
+          });
         app.slots.experimental_threadHeaderRow({
           id: "crew",
           component: () => null,
@@ -108,4 +113,24 @@ it("releases a reservation if registered rows stay empty", () => {
   act(() => vi.advanceTimersByTime(50_000));
   expect(row.style.minHeight).toBe("");
   expect(threadHeaderHeights.read(key)).toBeNull();
+});
+
+it("keeps both rows reserved when only the first row has rendered", () => {
+  const { key, measure, row } = pendingRow(true);
+  measure(32);
+  act(() => vi.advanceTimersByTime(40_000));
+  expect(row.style.minHeight).toBe("64px");
+  expect(threadHeaderHeights.read(key)).toBe(64);
+  measure(64);
+  act(() => vi.advanceTimersByTime(6_000));
+  expect(row.style.minHeight).toBe("");
+  expect(threadHeaderHeights.read(key)).toBe(64);
+});
+
+it("keeps the latest partial measurement if the second row stays absent", () => {
+  const { key, measure, row } = pendingRow(true);
+  measure(32);
+  act(() => vi.advanceTimersByTime(50_000));
+  expect(row.style.minHeight).toBe("");
+  expect(threadHeaderHeights.read(key)).toBe(32);
 });

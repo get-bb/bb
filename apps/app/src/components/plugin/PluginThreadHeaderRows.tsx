@@ -63,7 +63,7 @@ export function PluginThreadHeaderRows({
   );
 }
 
-const EMPTY_ROW_TIMEOUT_MS = 45_000;
+const ROW_SETTLE_TIMEOUT_MS = 45_000;
 
 function HeaderRows({
   threadId,
@@ -99,30 +99,39 @@ function HeaderRows({
     }
     let lastKey = initialKey;
     let lastHeight = threadHeaderHeights.read(initialKey);
+    let pendingHeight = 0;
+    let awaitingRows = true;
     let timer: number | undefined;
+    function publish(key: string, height: number) {
+      awaitingRows = false;
+      window.clearTimeout(timer);
+      timer = undefined;
+      setReservedHeight(null);
+      if (key === lastKey && height === lastHeight) return;
+      lastKey = key;
+      lastHeight = height;
+      if (height) threadHeaderHeights.write(key, height);
+      else threadHeaderHeights.remove(key);
+    }
     const stop = observeSharedResize(element, {
       read: () => element.getBoundingClientRect(),
       write: ({ width, height }) => {
         if (!width) return;
         const key = threadHeaderHeights.key(threadId, ...pluginLayoutScope());
-        if (!height) {
-          if (timer === undefined && lastHeight !== null) {
+        if (
+          (awaitingRows || !height) &&
+          key === lastKey &&
+          lastHeight !== null &&
+          height < lastHeight
+        ) {
+          pendingHeight = height;
+          if (timer === undefined)
             timer = window.setTimeout(() => {
-              timer = undefined;
-              threadHeaderHeights.remove(key);
-              lastHeight = null;
-              setReservedHeight(null);
-            }, EMPTY_ROW_TIMEOUT_MS);
-          }
+              publish(key, pendingHeight);
+            }, ROW_SETTLE_TIMEOUT_MS);
           return;
         }
-        window.clearTimeout(timer);
-        timer = undefined;
-        setReservedHeight(null);
-        if (key === lastKey && height === lastHeight) return;
-        lastKey = key;
-        lastHeight = height;
-        threadHeaderHeights.write(key, height);
+        publish(key, height);
       },
     });
     return () => {

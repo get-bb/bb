@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { createStore, Provider } from "jotai";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import {
   resetPluginSlotStoreForTest,
@@ -9,7 +11,11 @@ import {
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
-import { useComposerReplacement } from "./composer-provider";
+import {
+  composerRendererProviderAtom,
+  useComposerReplacement,
+  useNewThreadShellStyle,
+} from "./composer-provider";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   newThreadShellStyle,
@@ -96,3 +102,28 @@ it.each(["missing", "switched"])(
     expect(newThreadShellStyle("first/editor")).toBeUndefined();
   },
 );
+
+it("reuses the automatic winner for an unchanged disabled pin, but not a new pin", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const store = createStore();
+  store.set(composerRendererProviderAtom, "bb--composer/composer");
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(Provider, { store }, children);
+  setPluginSlotRegistrations(
+    "first",
+    makePluginRegistrationSet({
+      composers: [{ id: "editor", title: "First", component: () => null }],
+    }),
+  );
+  markPluginFrontendsSettled();
+  const loaded = renderHook(useComposerReplacement, { wrapper });
+  expect(loaded.result.current.kind).toBe("plugin");
+  measure(708, 120);
+  loaded.unmount();
+  resetPluginSlotStoreForTest();
+  resetPluginFrontendBootStateForTest();
+  const shell = renderHook(() => useNewThreadShellStyle(true), { wrapper });
+  expect(shell.result.current?.["--shell-card"]).toBe("120px");
+  act(() => store.set(composerRendererProviderAtom, "second/editor"));
+  expect(shell.result.current).toBeUndefined();
+});
