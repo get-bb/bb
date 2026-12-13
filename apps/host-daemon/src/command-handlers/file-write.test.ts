@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { replaceFile } from "@bb/file-transfer";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import {
@@ -107,6 +108,47 @@ describe("writeHostFile", () => {
       results.filter((result) => result.outcome === "conflict"),
     ).toHaveLength(1);
     await expect(fs.readFile(target, "utf8")).resolves.toMatch(/first|second/);
+  });
+
+  it("shares the resolved path with a direct replacement through a directory alias", async () => {
+    const dir = await makeTempDir("bb-file-write-");
+    const alias = path.join(dir, "link");
+    const root = path.join(dir, "real");
+    await fs.mkdir(root);
+    await fs.symlink(root, alias, "dir");
+    const target = path.join(root, "note.md");
+    await fs.writeFile(target, "original");
+
+    const first = replaceFile({
+      path: await fs.realpath(target),
+      contents: Buffer.from("first"),
+    });
+    const second = writeHostFile(
+      writeCommand({
+        path: path.join(alias, "note.md"),
+        rootPath: root,
+        content: "second",
+        expectedSha256: sha256("first"),
+      }),
+    );
+
+    await expect(first).resolves.toMatchObject({ outcome: "written" });
+    await expect(second).resolves.toMatchObject({ outcome: "written" });
+    await expect(fs.readFile(target, "utf8")).resolves.toBe("second");
+  });
+
+  it("reports a missing root against the requested file, not its parent", async () => {
+    const dir = await makeTempDir("bb-file-write-");
+    const rootPath = path.join(dir, "missing");
+    const target = path.join(rootPath, "note.md");
+    const error = await captureWriteError(
+      writeCommand({ path: target, rootPath, createParents: true }),
+    );
+    expect(error).toMatchObject({
+      code: "ENOENT",
+      message: `Path does not exist: ${target}`,
+    });
+    await expect(fs.stat(rootPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("returns a conflict with the current hash when the expected hash is stale", async () => {

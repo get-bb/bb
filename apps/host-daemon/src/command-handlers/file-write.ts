@@ -12,9 +12,6 @@ import {
   NON_IMAGE_FILE_SIZE_LIMIT_BYTES,
 } from "./file-read.js";
 import { resolveNonSymlinkDirectoryPath } from "./root-path.js";
-import { runInSerialLane } from "../serial-lane.js";
-
-const guardedWriteTails = new Map<string, Promise<void>>();
 
 interface ResolvedWriteTarget {
   writePath: string;
@@ -77,15 +74,48 @@ export async function writeHostFile(
   const resolvedPath = path.resolve(command.path);
   const target = await resolveWriteTarget(resolvedPath, command.path);
 
-  const write = () => writeResolvedHostFile(command, contents, target);
-  return runInSerialLane(guardedWriteTails, target.writePath, write);
+  let targetValidated = false;
+  try {
+    return await replaceFile({
+      prepareParent: async () => {
+        await validateWriteTarget(command, target);
+        targetValidated = true;
+        if (command.createParents) {
+          await fs.mkdir(path.dirname(target.writePath), { recursive: true });
+        }
+      },
+      contents,
+      ...(command.expectedSha256 !== undefined
+        ? { expectedSha256: command.expectedSha256 }
+        : {}),
+      ...(command.mode !== undefined ? { mode: command.mode } : {}),
+      path: target.writePath,
+    });
+  } catch (error) {
+    if (!targetValidated) throw error;
+    if (isFsErrorWithCode(error, "ENOENT")) {
+      throw createMissingTargetError(path.dirname(command.path));
+    }
+    if (isFsErrorWithCode(error, "EISDIR")) {
+      throw new CommandDispatchError(
+        "invalid_path",
+        "Path is a directory, not a file",
+      );
+    }
+    if (isFsErrorWithCode(error, "ENOTDIR")) {
+      throw new CommandDispatchError(
+        "invalid_path",
+        `Cannot write file at ${command.path}`,
+      );
+    }
+    throw error;
+  }
 }
 
-async function writeResolvedHostFile(
+async function validateWriteTarget(
   command: CommandOf<"host.write_file">,
-  contents: Buffer,
   target: ResolvedWriteTarget,
-): Promise<HostDaemonOnlineRpcResult<"host.write_file">> {
+): Promise<void> {
   if (command.rootPath !== undefined) {
     let realRootPath: string;
     try {
@@ -109,36 +139,5 @@ async function writeResolvedHostFile(
 
   if (target.parentMissing && !command.createParents) {
     throw createMissingTargetError(path.dirname(command.path));
-  }
-
-  try {
-    if (command.createParents) {
-      await fs.mkdir(path.dirname(target.writePath), { recursive: true });
-    }
-    return await replaceFile({
-      contents,
-      ...(command.expectedSha256 !== undefined
-        ? { expectedSha256: command.expectedSha256 }
-        : {}),
-      ...(command.mode !== undefined ? { mode: command.mode } : {}),
-      path: target.writePath,
-    });
-  } catch (error) {
-    if (isFsErrorWithCode(error, "ENOENT")) {
-      throw createMissingTargetError(path.dirname(command.path));
-    }
-    if (isFsErrorWithCode(error, "EISDIR")) {
-      throw new CommandDispatchError(
-        "invalid_path",
-        "Path is a directory, not a file",
-      );
-    }
-    if (isFsErrorWithCode(error, "ENOTDIR")) {
-      throw new CommandDispatchError(
-        "invalid_path",
-        `Cannot write file at ${command.path}`,
-      );
-    }
-    throw error;
   }
 }
