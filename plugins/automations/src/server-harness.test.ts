@@ -143,6 +143,7 @@ function project(projectId = PROJECT_ID) {
     kind: "standard" as const,
     name: "Test Project",
     gitRemoteUrl: null,
+    loadAdditionalFolderInstructions: false,
     createdAt: 1,
     updatedAt: 1,
     deletedAt: null,
