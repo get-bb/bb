@@ -1,4 +1,5 @@
 import semver from "semver";
+import { execPortableFile, omitNpmScriptPolicyEnv } from "@bb/process-utils";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,9 +69,18 @@ async function gitSubdirectoryMatches(args: {
   candidateCommit: string;
   subdirectory: string;
 }): Promise<boolean> {
+  if (/[\r\n]/u.test(args.subdirectory)) return false;
   const directory = await mkdtemp(join(tmpdir(), "bb-plugin-update-trees-"));
   try {
     await runInstallCommand("git", ["init", "--bare", "--quiet", directory]);
+    await runInstallCommand("git", [
+      "-C",
+      directory,
+      "remote",
+      "add",
+      "origin",
+      args.url,
+    ]);
     await runInstallCommand("git", [
       "-C",
       directory,
@@ -80,22 +90,29 @@ async function gitSubdirectoryMatches(args: {
       "--depth=1",
       "--filter=blob:none",
       "--",
-      args.url,
+      "origin",
       args.installedCommit,
       args.candidateCommit,
     ]);
-    const trees = await Promise.all(
-      [args.installedCommit, args.candidateCommit].map((commit) =>
-        runInstallCommand("git", [
-          "-C",
-          directory,
-          "rev-parse",
-          "--verify",
-          `${commit}:${args.subdirectory}`,
-        ]),
-      ),
+    const { stdout } = await execPortableFile(
+      "git",
+      ["cat-file", "--batch-check", "--follow-symlinks"],
+      {
+        cwd: directory,
+        env: omitNpmScriptPolicyEnv(process.env),
+        input: [args.installedCommit, args.candidateCommit]
+          .map((commit) => `${commit}:${args.subdirectory}\n`)
+          .join(""),
+        maxBuffer: 8192,
+        timeout: 5 * 60_000,
+      },
     );
-    return trees[0] === trees[1];
+    const trees = stdout.trimEnd().split(/\r?\n/u);
+    return (
+      trees.length === 2 &&
+      /^[0-9a-f]+ tree \d+$/u.test(trees[0]) &&
+      trees[0] === trees[1]
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
