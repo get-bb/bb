@@ -20,6 +20,7 @@ import {
   hasThreadStartTurnRequest,
   isThreadAwaitingTurnStartPastDeadline,
   listActiveThreadIdsOnHost,
+  getLatestCompletedThreadProviderSwitchSequence,
   listDeletedThreadsAwaitingPurgeOnHost,
   listNonDeletedThreadStatusesOnHost,
   listThreadIdsAwaitingTurnRequestAnswers,
@@ -429,7 +430,14 @@ export async function prepareReadyThreadTurnCommand(
   return {
     command: await buildThreadStartCommand(deps, {
       ...args,
-      fork: readDispatchedThreadStartFork(deps.db, args.thread.id),
+      // A fork descriptor names the source thread's session on the provider
+      // the thread was created with; after a provider switch it is foreign.
+      fork:
+        getLatestCompletedThreadProviderSwitchSequence(deps.db, {
+          threadId: args.thread.id,
+        }) !== null
+          ? null
+          : readDispatchedThreadStartFork(deps.db, args.thread.id),
     }),
     mode: "thread.start",
   };

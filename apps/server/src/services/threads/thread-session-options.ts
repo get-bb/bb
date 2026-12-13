@@ -1,4 +1,7 @@
-import { listLatestThreadStateEventRowsByThreadIds } from "@bb/db";
+import {
+  getLatestCompletedThreadProviderSwitchSequence,
+  listLatestThreadStateEventRowsByThreadIds,
+} from "@bb/db";
 import type { DbConnection } from "@bb/db";
 import {
   THREAD_SESSION_OPTIONS_STATE_KIND,
@@ -37,10 +40,16 @@ function readLatestThreadState(
     | typeof THREAD_SESSION_OPTIONS_STATE_KIND
     | typeof THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
 ): ThreadStateSnapshot | null {
+  // Options reported before a provider switch belong to the previous provider.
+  const switchSequence =
+    getLatestCompletedThreadProviderSwitchSequence(db, { threadId }) ?? -1;
   for (const row of listLatestThreadStateEventRowsByThreadIds(db, {
     threadIds: [threadId],
     kind,
   })) {
+    if (row.sequence <= switchSequence) {
+      continue;
+    }
     const event = decodeStoredEventRowCached(db, row);
     if (event.type === "thread/extensionState/updated" && event.kind === kind) {
       return {

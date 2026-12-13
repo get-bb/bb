@@ -732,6 +732,9 @@ export function createServerBridgeRuntime(
         session === undefined ||
         (!session.attached && activeTurnId === null)
       ) {
+        // A session restored from stored identity is dropped too, so the next
+        // start reads the thread's current identity again.
+        sessions.delete(threadId);
         return { providerCheckpointId: null };
       }
       const result = await bridge.threadStop({

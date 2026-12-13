@@ -4,6 +4,7 @@ import {
   getThreadFailureKind,
   listActiveBackgroundTaskCountsByThreadIds,
   listLatestClosedSessionsForHosts,
+  getLatestCompletedThreadProviderSwitchSequence,
   listLatestThreadStateEventRowsByThreadIds,
   listWorkEnvironmentIdsByThreadIds,
   type DbConnection,
@@ -453,10 +454,16 @@ export function threadHasGoal(
   deps: ThreadPromptBannerDeps,
   thread: Thread,
 ): boolean {
+  // A Goal set before a provider switch ended with the previous session.
+  const switchSequence =
+    getLatestCompletedThreadProviderSwitchSequence(deps.db, {
+      threadId: thread.id,
+    }) ?? -1;
   return listLatestThreadStateEventRowsByThreadIds(deps.db, {
     threadIds: [thread.id],
     kind: LEGACY_CODEX_GOAL_EXTENSION_KIND,
   })
+    .filter((row) => row.sequence > switchSequence)
     .map(toThreadEventWithMeta)
     .some(
       ({ event }) =>

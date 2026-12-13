@@ -19,6 +19,7 @@ import {
 import {
   PERSONAL_PROJECT_ID,
   encodeClientTurnRequestIdNumber,
+  THREAD_PROVIDER_SWITCH_OPERATION,
   threadScope,
   turnRequestEventDataSchema,
   turnScope,
@@ -1904,6 +1905,50 @@ describe("fork branch point and inherited history", () => {
         code: "fork_source_session_unavailable",
         message:
           "Cannot fork: the source thread's only provider session belongs to another thread",
+      });
+      expect(listQueuedCommands(harness, "thread.start")).toHaveLength(0);
+    });
+  });
+
+  it("refuses to fork from a point before the source switched provider", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, sourceThread } = seedConversationForkSource(
+        harness,
+        {
+          runningThirdTurn: false,
+        },
+      );
+      seedEvent(harness.deps, {
+        threadId: sourceThread.id,
+        environmentId: environment.id,
+        sequence: 12,
+        type: "system/operation",
+        scope: threadScope(),
+        data: {
+          operation: THREAD_PROVIDER_SWITCH_OPERATION,
+          operationId: "switch-1",
+          status: "completed",
+          message: "Codex continues this thread with the conversation so far.",
+          metadata: {
+            fromProviderId: "claude-code",
+            fromProviderName: "Claude Code",
+            toProviderId: "codex",
+            toProviderName: "Codex",
+            model: "gpt-5",
+          },
+        },
+      });
+
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+        sourceSeqEnd: 5,
+      });
+
+      expect(response.status).toBe(400);
+      expect(await readJson(response)).toMatchObject({
+        code: "fork_source_session_unavailable",
+        message:
+          "Cannot fork at sequence 5: it is before this thread switched to Codex, and that earlier session ran on another provider. Fork from a message after the switch.",
       });
       expect(listQueuedCommands(harness, "thread.start")).toHaveLength(0);
     });

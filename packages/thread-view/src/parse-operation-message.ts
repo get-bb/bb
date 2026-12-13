@@ -10,6 +10,8 @@ import type {
 } from "@bb/domain";
 import {
   THREAD_CONTEXT_CLEAR_OPERATION,
+  THREAD_PROVIDER_SWITCH_OPERATION,
+  providerSwitchOperationMetadataSchema,
   THREAD_CONTEXT_CLEARED_DETAIL,
   WORKSPACE_FOLDERS_MISSING_OPERATION,
   isApprovalInteractionLifecycle,
@@ -206,6 +208,17 @@ function threadOperationTitle(
         meta.status === "completed"
       ) {
         return "Context cleared";
+      }
+      if (
+        meta.rawOperation === THREAD_PROVIDER_SWITCH_OPERATION &&
+        meta.status === "completed"
+      ) {
+        const parsed = providerSwitchOperationMetadataSchema.safeParse(
+          meta.metadata,
+        );
+        return parsed.success
+          ? `Switched from ${parsed.data.fromProviderName} to ${parsed.data.toProviderName}`
+          : "Switched provider";
       }
       if (meta.rawOperation === WORKSPACE_FOLDERS_MISSING_OPERATION) {
         return "Folders missing on this machine";

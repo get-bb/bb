@@ -707,6 +707,7 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
     data: unknown;
     pluginId: string;
   };
+  providerId?: string;
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;

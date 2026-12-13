@@ -20,6 +20,7 @@ import type {
 import {
   FollowUpPromptBox,
   type FollowUpSubmitMode,
+  type StagedProviderSwitch,
 } from "@/components/promptbox/FollowUpPromptBox";
 import {
   getFollowUpPromptPlaceholder,
@@ -561,6 +562,7 @@ interface RowConfig {
   collapseResetKey?: string;
   hideComposer?: boolean;
   execution?: ExecutionControlsProps;
+  stagedProviderSwitch?: StagedProviderSwitch | null;
   permission?: RowPermission;
   activePromptMode?: Parameters<
     typeof FollowUpPromptBox
@@ -602,6 +604,7 @@ function Row({
   collapseResetKey = "thr_demo",
   hideComposer = false,
   execution = baseExecution,
+  stagedProviderSwitch = null,
   permission = basePermission,
   activePromptMode = null,
   readOnly = false,
@@ -777,6 +780,7 @@ function Row({
         contextWindowUsage={contextWindowUsage}
         compactBeforeSend={compactBeforeSend}
         execution={execution}
+        stagedProviderSwitch={stagedProviderSwitch}
         permission={permission}
         activePromptMode={activePromptMode}
         promptActions={promptActions}
@@ -842,6 +846,24 @@ export function Overview() {
         hint="interactive provider, model, reasoning, and fast mode"
       >
         <InteractiveRow />
+      </StoryRow>
+      <StoryRow
+        label="provider switch staged"
+        hint="the next message continues this thread with another provider"
+      >
+        <Row
+          submitMode={{ kind: "ready" }}
+          initialMessage="Pick up where Codex left off"
+          execution={{
+            ...baseExecution,
+            provider: { ...baseExecution.provider, selectedId: "claude-code" },
+          }}
+          stagedProviderSwitch={{
+            providerLabel: "Claude Code",
+            providerIcon: STORY_PROVIDER_OPTIONS[1]?.icon,
+            onCancel: noop,
+          }}
+        />
       </StoryRow>
       <StoryRow
         label="loading models"

@@ -2541,6 +2541,8 @@ export function getThreadExecutionOverride(
 
 export interface SetThreadExecutionOverrideInput {
   threadId: string;
+  /** Present only when the thread switches provider in place. */
+  providerId?: string;
   modelOverride?: string | null;
   reasoningLevelOverride?: ReasoningLevel | null;
 }
@@ -2550,6 +2552,9 @@ export function setThreadExecutionOverride(
   input: SetThreadExecutionOverrideInput,
 ) {
   const set: Partial<typeof threads.$inferInsert> = { updatedAt: Date.now() };
+  if (input.providerId !== undefined) {
+    set.providerId = input.providerId;
+  }
   if ("modelOverride" in input) {
     set.modelOverride = input.modelOverride;
   }

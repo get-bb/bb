@@ -127,10 +127,10 @@ function resolveRequestedCreateExecutionValue<TValue>({
 }
 
 /**
- * Resolves the create's provider through the defaults ladder. This is the only
- * place a thread's provider is chosen: it is immutable afterwards, because a
- * provider session IS the conversation and no other provider can continue one
- * it never started.
+ * Resolves the create's provider through the defaults ladder. A thread changes
+ * provider later only through `switchThreadProvider`, which ends the current
+ * provider session and seeds a fresh one on the new provider from bb's own
+ * record of the conversation.
  */
 export function resolveProjectExecutionDefaultsForCreate(
   deps: Pick<AppDeps, "db" | "providerRegistry">,

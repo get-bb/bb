@@ -409,12 +409,13 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "Follow-up and queued messages may omit execution fields so the thread's current/default execution settings are reused.",
+      "Follow-up and queued messages may omit execution fields so the thread's current/default execution settings (and provider) are reused.",
     fields: [
       "createQueuedMessageRequestSchema.model",
       "createQueuedMessageRequestSchema.reasoningLevel",
       "createQueuedMessageRequestSchema.permissionMode",
       "createQueuedMessageRequestSchema.serviceTier",
+      "sendMessageRequestSchema.providerId",
       "sendMessageRequestSchema.model",
       "sendMessageRequestSchema.permissionMode",
       "sendMessageRequestSchema.reasoningLevel",

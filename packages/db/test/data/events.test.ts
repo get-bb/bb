@@ -5,6 +5,7 @@ import {
   LOCAL_SUBAGENT_TASK_TYPE,
   LOCAL_WORKFLOW_TASK_TYPE,
   THREAD_CONTEXT_CLEAR_OPERATION,
+  THREAD_PROVIDER_SWITCH_OPERATION,
   encodeClientTurnRequestIdNumber,
   parseStoredThreadEvent,
   threadScope,
@@ -31,6 +32,7 @@ import {
   getStoredProviderSession,
   resolveStoredProviderSessions,
   getLatestCompletedThreadContextClearSequence,
+  getLatestCompletedThreadSessionBoundary,
   getLatestStoredConversationOutlineSequence,
   getLastStoredTurnRequestEvent,
   getLatestThreadSequence,
@@ -66,6 +68,7 @@ import { createProject } from "../../src/data/projects.js";
 import {
   archiveThread,
   createThread,
+  setThreadExecutionOverride,
   searchThreadsWithPendingInteractionState,
 } from "../../src/data/threads.js";
 import type {
@@ -5522,6 +5525,105 @@ describe("stored provider thread identity ownership", () => {
     });
     clearContext(db, other);
     expect(getStoredProviderSession(db, other)).toEqual({ kind: "none" });
+    db.$client.close();
+  });
+
+  it("starts a fresh session after a provider switch and reports the switch as the session boundary", () => {
+    const { db, threadIds } = setupThreads();
+    const [owner] = requireThreadIds(threadIds);
+    announceIdentity(db, {
+      createdAt: 1_787_775_164_121,
+      providerThreadId: "claude-session",
+      threadId: owner,
+    });
+    clearContext(db, owner);
+    announceIdentity(db, {
+      createdAt: 1_787_775_200_000,
+      providerThreadId: "claude-session-2",
+      threadId: owner,
+    });
+    const switchSequence = appendStoredThreadEvent(db, noopNotifier, {
+      threadId: owner,
+      scope: threadScope(),
+      type: "system/operation",
+      data: {
+        operation: THREAD_PROVIDER_SWITCH_OPERATION,
+        operationId: `evt_switch_${owner}`,
+        status: "completed",
+        message: "Switched",
+      },
+    });
+
+    expect(getStoredProviderSession(db, owner)).toEqual({ kind: "none" });
+    const boundary = getLatestCompletedThreadSessionBoundary(db, {
+      threadId: owner,
+    });
+    expect(boundary).toMatchObject({
+      operation: THREAD_PROVIDER_SWITCH_OPERATION,
+      sequence: switchSequence,
+    });
+    // The switch is a session boundary only: history before it stays
+    // visible, so the context-clear boundary does not move.
+    expect(
+      getLatestCompletedThreadContextClearSequence(db, { threadId: owner }),
+    ).toBeLessThan(switchSequence);
+
+    announceIdentity(db, {
+      createdAt: 1_787_775_300_000,
+      providerThreadId: "codex-session",
+      threadId: owner,
+    });
+    expect(getStoredProviderSession(db, owner)).toEqual({
+      kind: "owned",
+      providerThreadId: "codex-session",
+    });
+    db.$client.close();
+  });
+
+  it("keeps a switched thread's earlier sessions claimed under the provider that announced them", () => {
+    const { db, threadIds } = setupThreads();
+    const [switched, sibling] = requireThreadIds(threadIds);
+    announceIdentity(db, {
+      createdAt: 1_787_775_164_121,
+      providerThreadId: "codex-shared",
+      threadId: switched,
+    });
+    announceIdentity(db, {
+      createdAt: 1_787_775_164_500,
+      providerThreadId: "codex-shared",
+      threadId: sibling,
+    });
+    expect(getStoredProviderSession(db, sibling).kind).toBe("foreign");
+
+    setThreadExecutionOverride(db, {
+      threadId: switched,
+      providerId: "claude-code",
+    });
+    appendStoredThreadEvent(db, noopNotifier, {
+      threadId: switched,
+      scope: threadScope(),
+      type: "system/operation",
+      data: {
+        operation: THREAD_PROVIDER_SWITCH_OPERATION,
+        operationId: `evt_switch_${switched}`,
+        status: "completed",
+        message: "Switched",
+        metadata: {
+          fromProviderId: "codex",
+          fromProviderName: "Codex",
+          toProviderId: "claude-code",
+          toProviderName: "Claude Code",
+          model: "opus",
+        },
+      },
+    });
+
+    expect(getStoredProviderSession(db, sibling)).toEqual({
+      kind: "foreign",
+      providerThreadId: "codex-shared",
+      claimantThreadIds: [switched],
+    });
+    expect(getStoredProviderSession(db, switched)).toEqual({ kind: "none" });
     db.$client.close();
   });
 

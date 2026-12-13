@@ -25,7 +25,7 @@ import {
   placeholder,
   sql,
 } from "drizzle-orm";
-import type { Placeholder, SQL } from "drizzle-orm";
+import type { AnyColumn, Placeholder, SQL } from "drizzle-orm";
 import type {
   ClientTurnRequestId,
   PromptInput,
@@ -43,6 +43,7 @@ import {
   LOCAL_SUBAGENT_TASK_TYPE,
   LOCAL_WORKFLOW_TASK_TYPE,
   THREAD_CONTEXT_CLEAR_OPERATION,
+  THREAD_PROVIDER_SWITCH_OPERATION,
   clientTurnRequestIdSchema,
   getThreadEventScopeTurnId,
   parseStoredThreadEvent,
@@ -4988,6 +4989,117 @@ export function getLatestCompletedThreadContextClearSequence(
   return row?.sequence ?? null;
 }
 
+export interface ThreadSessionBoundary {
+  operation:
+    | typeof THREAD_CONTEXT_CLEAR_OPERATION
+    | typeof THREAD_PROVIDER_SWITCH_OPERATION;
+  sequence: number;
+}
+
+/**
+ * The newest completed operation that ended the thread's provider session: a
+ * context clear or a provider switch. Turns after it run in a fresh session,
+ * so its context-window usage and native session identity start over.
+ */
+export function getLatestCompletedThreadSessionBoundary(
+  db: DbQueryConnection,
+  args: GetLatestCompletedThreadContextClearSequenceArgs,
+): ThreadSessionBoundary | null {
+  const bounded = args.atOrBeforeSequence !== undefined;
+  const row = prepareCachedQueryVariant(
+    db,
+    `events.latestSessionBoundary:${bounded}`,
+    (connection) => {
+      const conditions: SQL[] = [
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "system/operation"),
+        sql`json_extract(${events.data}, '$.operation') IN (${THREAD_CONTEXT_CLEAR_OPERATION}, ${THREAD_PROVIDER_SWITCH_OPERATION})`,
+        sql`json_extract(${events.data}, '$.status') = 'completed'`,
+      ];
+      if (bounded) {
+        conditions.push(
+          lte(events.sequence, placeholder("atOrBeforeSequence")),
+        );
+      }
+      return connection
+        .select({
+          sequence: events.sequence,
+          operation: sql<string>`json_extract(${events.data}, '$.operation')`,
+        })
+        .from(events)
+        .where(and(...conditions))
+        .orderBy(desc(events.sequence))
+        .limit(1)
+        .prepare();
+    },
+  ).get({
+    atOrBeforeSequence: args.atOrBeforeSequence,
+    threadId: args.threadId,
+  });
+  if (row === undefined) return null;
+  return {
+    operation:
+      row.operation === THREAD_PROVIDER_SWITCH_OPERATION
+        ? THREAD_PROVIDER_SWITCH_OPERATION
+        : THREAD_CONTEXT_CLEAR_OPERATION,
+    sequence: row.sequence,
+  };
+}
+
+/**
+ * Sequence of the thread's latest completed provider switch. Provider-reported
+ * state (session options, commands, extension state such as goals) written
+ * before it belongs to the previous provider.
+ */
+export function getLatestCompletedThreadProviderSwitchSequence(
+  db: DbQueryConnection,
+  args: { threadId: string },
+): number | null {
+  const row = prepareCachedQuery(
+    db,
+    prepareLatestCompletedThreadProviderSwitchSequence,
+  ).get({ threadId: args.threadId });
+  return row?.sequence ?? null;
+}
+
+const prepareLatestCompletedThreadProviderSwitchSequence = (
+  db: DbQueryConnection,
+) =>
+  db
+    .select({ sequence: events.sequence })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "system/operation"),
+        sql`json_extract(${events.data}, '$.operation') = ${THREAD_PROVIDER_SWITCH_OPERATION}`,
+        sql`json_extract(${events.data}, '$.status') = 'completed'`,
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .prepare();
+
+/** Every completed provider switch on the thread, oldest first. */
+export function listCompletedThreadProviderSwitches(
+  db: DbQueryConnection,
+  args: { threadId: string },
+): { sequence: number; data: string }[] {
+  return db
+    .select({ sequence: events.sequence, data: events.data })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, args.threadId),
+        eq(events.type, "system/operation"),
+        sql`json_extract(${events.data}, '$.operation') = ${THREAD_PROVIDER_SWITCH_OPERATION}`,
+        sql`json_extract(${events.data}, '$.status') = 'completed'`,
+      ),
+    )
+    .orderBy(events.sequence)
+    .all();
+}
+
 interface StoredProviderThreadIdentityScope {
   hostId: string | null;
   providerId: string;
@@ -5044,6 +5156,29 @@ function listStoredProviderThreadIdentityScopes(
     .all();
 }
 
+/**
+ * The provider that announced a `thread/identity` event: the `from` side of
+ * the first provider switch after it, or the thread's current provider when
+ * none followed. Sessions are only comparable within one provider.
+ */
+function identityProviderIdSql(
+  threadId: SQL | AnyColumn,
+  sequence: SQL | AnyColumn,
+  threadProviderId: SQL | AnyColumn,
+): SQL {
+  return sql`COALESCE((
+    SELECT json_extract(provider_switch.data, '$.metadata.fromProviderId')
+    FROM events AS provider_switch
+    WHERE provider_switch.thread_id = ${threadId}
+      AND provider_switch.type = 'system/operation'
+      AND provider_switch.sequence > ${sequence}
+      AND json_extract(provider_switch.data, '$.operation') = ${THREAD_PROVIDER_SWITCH_OPERATION}
+      AND json_extract(provider_switch.data, '$.status') = 'completed'
+    ORDER BY provider_switch.sequence
+    LIMIT 1
+  ), ${threadProviderId})`;
+}
+
 function readStoredProviderThreadClaim(
   db: DbQueryConnection,
   scope: StoredProviderThreadIdentityScope,
@@ -5062,7 +5197,7 @@ function readStoredProviderThreadClaim(
       and(
         eq(events.type, "thread/identity"),
         eq(events.providerThreadId, providerThreadId),
-        eq(threads.providerId, scope.providerId),
+        sql`${identityProviderIdSql(events.threadId, events.sequence, threads.providerId)} = ${scope.providerId}`,
         scope.hostId === null
           ? undefined
           : or(
@@ -5078,7 +5213,7 @@ function readStoredProviderThreadClaim(
             ON earliest_environment.id = earliest_thread.environment_id
           WHERE earliest.type = 'thread/identity'
             AND earliest.provider_thread_id = ${providerThreadId}
-            AND earliest_thread.provider_id = ${scope.providerId}
+            AND ${identityProviderIdSql(sql`earliest.thread_id`, sql`earliest.sequence`, sql`earliest_thread.provider_id`)} = ${scope.providerId}
             AND ${earliestHostCondition}
           ORDER BY earliest.created_at
           LIMIT 1
@@ -5142,12 +5277,12 @@ function buildNewestStoredProviderThreadIdentityQuery(
         eq(events.threadId, args.threadId),
         eq(events.type, "thread/identity"),
         sql`${events.sequence} > COALESCE((
-          SELECT MAX(context_clear.sequence)
-          FROM events AS context_clear
-          WHERE context_clear.thread_id = ${args.threadId}
-            AND context_clear.type = 'system/operation'
-            AND json_extract(context_clear.data, '$.operation') = ${THREAD_CONTEXT_CLEAR_OPERATION}
-            AND json_extract(context_clear.data, '$.status') = 'completed'
+          SELECT MAX(session_boundary.sequence)
+          FROM events AS session_boundary
+          WHERE session_boundary.thread_id = ${args.threadId}
+            AND session_boundary.type = 'system/operation'
+            AND json_extract(session_boundary.data, '$.operation') IN (${THREAD_CONTEXT_CLEAR_OPERATION}, ${THREAD_PROVIDER_SWITCH_OPERATION})
+            AND json_extract(session_boundary.data, '$.status') = 'completed'
         ), 0)`,
         args.excludedProviderThreadIds.length === 0
           ? undefined
@@ -5269,9 +5404,11 @@ export function wouldRemoveSharedProviderSessionClaim(
   const removedClaims = db
     .select({
       providerThreadId: events.providerThreadId,
+      providerId: sql<string>`max(${identityProviderIdSql(events.threadId, events.sequence, threads.providerId)})`,
       createdAt: sql<number>`min(${events.createdAt})`,
     })
     .from(events)
+    .innerJoin(threads, eq(threads.id, events.threadId))
     .where(
       and(
         eq(events.threadId, args.threadId),
@@ -5285,9 +5422,10 @@ export function wouldRemoveSharedProviderSessionClaim(
     .all();
   for (const removed of removedClaims) {
     if (removed.providerThreadId === null) continue;
+    const removedScope = { ...scope, providerId: removed.providerId };
     const claim = readStoredProviderThreadClaim(
       db,
-      scope,
+      removedScope,
       removed.providerThreadId,
     );
     if (classifyClaim(claim, args.threadId) === "foreign") continue;
@@ -5319,7 +5457,7 @@ export function wouldRemoveSharedProviderSessionClaim(
           eq(events.type, "thread/identity"),
           eq(events.providerThreadId, removed.providerThreadId),
           sql`${events.threadId} != ${args.threadId}`,
-          eq(threads.providerId, scope.providerId),
+          sql`${identityProviderIdSql(events.threadId, events.sequence, threads.providerId)} = ${removedScope.providerId}`,
           scope.hostId === null
             ? undefined
             : or(

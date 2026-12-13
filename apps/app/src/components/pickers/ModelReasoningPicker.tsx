@@ -186,6 +186,7 @@ interface ModelReasoningPickerProps {
   providerOptions: readonly ProviderPickerOption[];
   selectedProviderId: string;
   onSelectedProviderChange?: (value: string) => void;
+  providerSwitchBlockedReason?: string | null;
   onProviderPreviewResolved?: (value: ResolvedProviderPreview) => void;
   requireVerifiedProviderPreview?: boolean;
   hasMultipleProviders: boolean;
@@ -222,6 +223,7 @@ export function ModelReasoningPicker({
   providerRouting,
   selectedProviderId,
   onSelectedProviderChange,
+  providerSwitchBlockedReason = null,
   onProviderPreviewResolved,
   requireVerifiedProviderPreview = false,
   hasMultipleProviders,
@@ -291,11 +293,7 @@ export function ModelReasoningPicker({
   if (trackedSelectedProviderId !== selectedProviderId) {
     setTrackedSelectedProviderId(selectedProviderId);
     setReasoningOpen(false);
-    setHandoffMode(
-      open &&
-        handoff !== undefined &&
-        selectedProviderId !== handoff.sourceProviderId,
-    );
+    setHandoffMode(open && browsingHandoff);
     setHandoffReasoningLevel(null);
     setPreviewProviderId(null);
     setShowMoreModels(false);
@@ -678,11 +676,7 @@ export function ModelReasoningPicker({
   );
   const handleProviderSelect = useCallback(
     (providerId: string) => {
-      if (
-        open &&
-        handoff !== undefined &&
-        (handoffMode || providerId !== handoff.sourceProviderId)
-      ) {
+      if (open && handoff !== undefined && handoffMode) {
         handleHandoffProviderSelect(providerId);
         return;
       }
@@ -847,7 +841,11 @@ export function ModelReasoningPicker({
         }
         return true;
       }
-      if (canSwitchProviders && onSelectedProviderChange !== undefined) {
+      if (
+        canSwitchProviders &&
+        onSelectedProviderChange !== undefined &&
+        providerSwitchBlockedReason === null
+      ) {
         const next =
           index === 0
             ? nextCycleValue(providerOptions, selectedProviderId)
@@ -1176,6 +1174,10 @@ export function ModelReasoningPicker({
                 handoffMode &&
                 handoff !== undefined &&
                 provider.value === handoff.sourceProviderId;
+              const isSwitchBlocked =
+                !handoffMode &&
+                providerSwitchBlockedReason !== null &&
+                provider.value !== selectedProviderId;
               return (
                 <button
                   key={provider.value}
@@ -1183,8 +1185,11 @@ export function ModelReasoningPicker({
                   title={
                     isHandoffSource
                       ? `${provider.label} (current thread)`
-                      : provider.label
+                      : isSwitchBlocked
+                        ? `${provider.label}: ${providerSwitchBlockedReason}`
+                        : provider.label
                   }
+                  disabled={isSwitchBlocked}
                   aria-pressed={isActive}
                   onMouseDown={(event) => event.preventDefault()}
                   onPointerEnter={() => prefetchProviderTab(provider.value)}
@@ -1202,6 +1207,7 @@ export function ModelReasoningPicker({
                     isActive
                       ? "border-foreground text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground",
+                    "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted-foreground",
                   )}
                 >
                   {TabIcon ? (

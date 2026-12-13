@@ -29,6 +29,7 @@ interface ExecutionProviderConfig {
   selectedId?: string;
   onChange?: (value: string) => void;
   hasMultiple?: boolean;
+  switchBlockedReason?: string | null;
 }
 
 interface ExecutionModelConfig {
@@ -115,6 +116,7 @@ export const ExecutionControls = memo(function ExecutionControls({
           providerRouting={providerRouting}
           selectedProviderId={selectedProviderId}
           onSelectedProviderChange={provider.onChange}
+          providerSwitchBlockedReason={provider.switchBlockedReason ?? null}
           hasMultipleProviders={provider.hasMultiple ?? false}
           modelValue={model.active?.model ?? model.selected}
           modelOptions={model.options}

@@ -1050,6 +1050,7 @@ function sendJson(args: ThreadSendArgs): SendMessageRequest {
   return {
     input: args.input,
     mode: args.mode,
+    providerId: args.providerId,
     model: args.model,
     permissionMode: args.permissionMode,
     reasoningLevel: args.reasoningLevel,
