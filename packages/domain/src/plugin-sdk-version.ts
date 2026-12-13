@@ -1,3 +1,3 @@
-export const PLUGIN_SDK_VERSION = "0.6.314";
+export const PLUGIN_SDK_VERSION = "0.6.316";
 
 export const PLUGIN_SDK_MAJOR = Number(PLUGIN_SDK_VERSION.split(".", 1)[0]);
