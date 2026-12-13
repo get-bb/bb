@@ -315,9 +315,9 @@ export default definePlugin({
 });
 ```
 
-A server plugin that needs local access can declare `inject: { notes }`
-then call `ctx.notes.reset()`. Optional consumers use `ctx.get(notes)` at
-the point of use. SDK 0.6.319+: `ctx.inject([notes], child => { ... })` follows
+SDK 0.6.320+: For state use `watch({input, refresh, signal})` (keyed: `key` instead).
+Subscribe synchronously; return cleanup. `refresh()` rereads this input or key.
+`ctx.get(notes)` is one lookup. SDK 0.6.319+: `ctx.inject([notes], child => { ... })` follows
 local providers. Synchronous setup can return cleanup. The child gets only
 declared services, on/once and signal. The parent stays up. Call the returned stop to detach.
 

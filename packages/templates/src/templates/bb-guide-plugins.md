@@ -511,6 +511,8 @@ SDK 0.6.316+: Import composerCustomization and composerCommand from @get-bb/plug
 
 SDK 0.6.317+: Import sidebarFooter from @get-bb/plugin-sdk/next/app and inject slots. Register a disclosure with ctx.slots.register(sidebarFooter, { kind: "disclosure", id, label, icon, component }) and keep its open, close and toggle controls. For a button use kind: "action" with onActivate instead of component.
 
+SDK 0.6.320+: In state sources use watch({ input, signal, refresh }) or watch({ key, signal, refresh }). Subscribe synchronously and return cleanup. Calling refresh() schedules a reread of just this input or key. The host also reconciles after setup. Late callbacks do nothing.
+
 SDK 0.6.319+: On the server, use ctx.inject([notes], child => { child.on("notes/changed", handle); }) for an optional local integration. Only the child restarts on provider replacement. Return synchronous cleanup from setup; call the returned stop function to detach permanently.
 
 SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup. Set the SDK floor explicitly for these features. Doctor checks imported helpers, not individual Context members.

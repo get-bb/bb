@@ -29,6 +29,10 @@ cannot depend on private methods or the different meanings of state.
 - Local list: `inject: ["threads", "logger"]`. Use a map for aliases. No ambient capabilities.
   Missing required services suspend server activation. Use `ctx.get(token)`
   for optional local plugin services at the point of use.
+- SDK 0.6.320+: use `watch({ input, signal, refresh })` (or `key`) in a
+  server state source. Connect synchronously and return cleanup. The host
+  reconciles after setup; call `refresh()` when a source changes or becomes
+  ready asynchronously. No tags or query client are needed.
 - Server SDK 0.6.319+: use `ctx.inject([notes], child => { ... })` or a service
   alias map to follow optional local providers. Setup runs after commit with
   declared methods, service events and a signal, not the parent Context.

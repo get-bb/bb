@@ -27,13 +27,14 @@ export function streamKeys(input: JsonValue) {
     throw new TypeError("Expected nonempty stream keys");
   return [...new Set(input.keys)];
 }
+export function readTag(method: string, identity: JsonValue) {
+  return "read:" + method + ":" + fingerprint(identity);
+}
 export function readTags(method: string, scope: Scope, value: unknown) {
   const input = wireInput(value, method);
-  const tag = (identity: JsonValue) =>
-    "read:" + method + ":" + fingerprint(identity);
-  if (!scope.keyed) return [tag(input)];
+  if (!scope.keyed) return [readTag(method, input)];
   return streamKeys(input).flatMap((key) => {
     const aliases = scope.tagsForKey?.(key);
-    return aliases?.length ? [...aliases] : [tag(key)];
+    return aliases?.length ? [...aliases] : [readTag(method, key)];
   });
 }

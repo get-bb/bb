@@ -28,6 +28,26 @@ legacy or a Context host entry. The worker still receives a v1 artifact.
 The `runtime: "app"` entry adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
+For observed state (SDK 0.6.320+), bind a source to its own reread:
+
+```ts
+ctx.provide(repository, {
+  files: {
+    read: ({ environmentId, target }) => readFiles(environmentId, target),
+    watch({ input, refresh }) {
+      return repositoryEvents.onFilesChanged(input.environmentId, refresh);
+    },
+  },
+});
+```
+
+The first observer starts a watch. Use `key` instead of `input` for keyed
+state. The host schedules an exact reread after synchronous setup in case
+the first fetch beat subscription. For an async source call `refresh()`
+when ready too. Updates during a fetch cause one follow-up, not parallel
+reads. Final release aborts `signal`, runs cleanup and retires the callback.
+Use the publication's `refresh(method, input)` outside a watch.
+
 Server SDK 0.6.319+: `inject: [notes]` waits for a required local provider.
 Use `ctx.get(notes)` once at the point of use, or follow availability without
 stopping the parent:

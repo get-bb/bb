@@ -369,7 +369,11 @@ interface ServerContext<I extends Imports, P extends Namespaces> {
 export type ObservedRead<
   S extends ServiceDefinition,
   K extends StreamKey<S>,
-> = { readonly signal: AbortSignal } & (S["methods"][K] extends { keyed: true }
+> = {
+  readonly signal: AbortSignal;
+  /** Schedule a reread of this input or key only. Inert after release. */
+  readonly refresh: () => void;
+} & (S["methods"][K] extends { keyed: true }
   ? { readonly key: string }
   : S["methods"][K] extends {
         input: infer Schema extends
