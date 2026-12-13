@@ -248,6 +248,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/realtime": import("./next-realtime.js").Realtime;
   readonly "@bb/machineEnvironment": import("./next-system.js").MachineEnvironment;
   readonly "@bb/aiServices": import("./next-system.js").AiServices;
   readonly "@bb/platform": import("./next-system.js").Platform;

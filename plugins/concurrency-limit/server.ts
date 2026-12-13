@@ -1,9 +1,14 @@
 import {
+  definePlugin,
+  hosts,
+  legacy,
+  type Context,
+} from "@get-bb/plugin-sdk/next";
+import {
   defineRpcContract,
   PluginCliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
   type MessageDispatchHookDecision,
   type PluginThreadEventName,
   experimental_sliceUtf16Head as sliceUtf16Head,
@@ -187,9 +192,10 @@ function formatHostLine(host: {
   return `${host.name}: ${source} (${processors}, ${host.status})`;
 }
 
-export default async function concurrencyLimitPlugin(
-  bb: BbPluginApi,
-): Promise<void> {
+const inject = { legacy, hosts } as const;
+export default definePlugin({ inject, apply: register });
+async function register(ctx: Context<typeof inject>) {
+  const bb = ctx.legacy;
   const hostClient = bb.hosts.experimental_client({
     contract: concurrencyLimitHostContract,
   });
@@ -466,9 +472,12 @@ export default async function concurrencyLimitPlugin(
 
   bb.background.service("capacity-detector", {
     async start(signal) {
-      const unsubscribeHost = bb.sdk.subscribe({
-        event: "host:changed",
-        callback: (event) => {
+      const unsubscribe = ctx.hosts.onChange(
+        (event) => {
+          if (event.type === "reconnected") {
+            requestRefresh();
+            return;
+          }
           if (
             !event.changes.some(
               (change) =>
@@ -479,14 +488,8 @@ export default async function concurrencyLimitPlugin(
           bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
           requestRefresh(event.id);
         },
-      });
-      const unsubscribeRealtime = bb.sdk.subscribe({
-        event: "realtime:connection",
-        callback: (event) => {
-          if (event.state === "connected" && event.reconnected)
-            requestRefresh();
-        },
-      });
+        { signal },
+      );
       let retryMs = RETRY_MIN_MS;
       try {
         while (!signal.aborted) {
@@ -509,8 +512,7 @@ export default async function concurrencyLimitPlugin(
           }
         }
       } finally {
-        unsubscribeRealtime();
-        unsubscribeHost();
+        unsubscribe();
         wakeWaiter?.();
         wakeWaiter = null;
       }

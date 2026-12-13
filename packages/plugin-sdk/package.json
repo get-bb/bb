@@ -1,6 +1,6 @@
 {
   "name": "@get-bb/plugin-sdk",
-  "version": "0.6.305",
+  "version": "0.6.306",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "bugs": {
@@ -62,6 +62,12 @@
       "types": "./bundled-types/bb-plugin-sdk-machine-provider.d.ts",
       "import": "./dist/machine-provider.js",
       "default": "./dist/machine-provider.js"
+    },
+    "./next/realtime": {
+      "source": "./src/next-realtime.ts",
+      "types": "./bundled-types/bb-plugin-sdk-next-realtime.d.ts",
+      "import": "./dist/next-realtime.js",
+      "default": "./dist/next-realtime.js"
     },
     "./next/system": {
       "source": "./src/next-system.ts",

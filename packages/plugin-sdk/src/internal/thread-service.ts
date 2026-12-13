@@ -478,6 +478,13 @@ export function createProducts(
   return {
     bind(signal: AbortSignal) {
       return {
+        "@bb/realtime": {
+          onConnection(listener, options) {
+            return listen(signal, options, listener, (callback) =>
+              sdk().subscribe({ event: "realtime:connection", callback }),
+            );
+          },
+        } satisfies import("../next-realtime.js").Realtime,
         "@bb/sidebar": {
           async bootstrap(options) {
             const request = scopedRequest(signal)(options);

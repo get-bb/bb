@@ -13,7 +13,9 @@ import {
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { resolveDevInstanceConfig } from "../../../packages/config/src/runtime.js";
 import hostEntry from "./host.js";
-import plugin from "./server.js";
+import entry from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+const plugin = testFactory(entry);
 import { hostStorageContract } from "./host-contract.js";
 import { storageRpc } from "./contract.js";
 import {
@@ -114,7 +116,7 @@ it("queues thread cleanup and bulk maintenance in order and continues after a fa
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanHost", { hostId: "host_test" });
     await expect
       .poll(
@@ -276,7 +278,7 @@ it.each([
         await host.harness.callRpc("host", { hostId: "host_test" }),
       );
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       await host.harness.callRpc("scanHost", { hostId: "host_test" });
       await expect
         .poll(async () =>
@@ -485,7 +487,7 @@ it.each([false, true])(
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       expect(
         await host.harness.callRpc("host", { hostId: "host_test" }),
       ).toEqual({
@@ -692,7 +694,7 @@ it("reads only the threads a report needs: non-empty storage entries by id and t
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanAll", null);
     await expect
       .poll(async () => {
@@ -768,7 +770,7 @@ it("rescans only the machine that reconnected when development cleanup is on", a
   } satisfies Parameters<typeof createFakePluginHost>[0];
   let host = createFakePluginHost(options);
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     const saved = await host.harness.behavior.runCli([
       "retention",
       "--delete-dev-data-on-checkout-removal",
@@ -875,7 +877,7 @@ it("deletes only large files from archived threads on scanned online machines, k
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await expect(
       host.harness.callRpc("clearArchivedFiles", { hostId: "host_test" }),
     ).rejects.toThrow("Scan the machine");
@@ -1176,7 +1178,7 @@ it("keeps cleanup available during a scan and leaves cleared storage out of its 
       await host.harness.callRpc("host", { hostId: "host_test" }),
     );
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanHost", { hostId: "host_test" });
     await expect
       .poll(async () => (await status()).report?.threadsWithStorageCount)
@@ -1238,7 +1240,7 @@ it("fails a scan visibly so it can be retried", async () => {
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanHost", { hostId: "host_test" });
     await expect
       .poll(
@@ -1391,7 +1393,7 @@ it("counts distinct live managed worktrees for machine projects, including empty
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanHost", { hostId: "host_test" });
     await expect
       .poll(
@@ -1592,7 +1594,7 @@ it("finds worktrees created outside BB, removes only safe ones in bulk, and forc
       await host.harness.callRpc("host", { hostId: "host_test" }),
     ).report;
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanHost", { hostId: "host_test" });
     await expect
       .poll(async () => (await report()) !== null, { timeout: 30_000 })
@@ -2096,7 +2098,7 @@ it.skipIf(process.platform === "win32")(
       },
     });
     try {
-      plugin(host.bb);
+      await plugin(host.bb);
       await host.harness.callRpc("scanHost", { hostId: "host_test" });
       await expect
         .poll(
@@ -2347,7 +2349,7 @@ it("only clears opted-in archives, retries stopped and offline threads after rel
       archiveAfterDays: null,
       deleteAfterDays: null,
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.behavior.emitThreadEvent("thread.archived", {
       thread: threads.get("thr_default")!,
     });
@@ -2483,7 +2485,7 @@ it("waits for storage inventory for detached archives and persists backoff for f
       deleteStorageOnArchive: true,
       deleteDevDataOnCheckoutRemoval: false,
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.behavior.emitThreadEvent("thread.archived", { thread });
     const calls = host.harness.inspection.sdk.callsTo("threads.get").length;
     await host.harness.behavior.runSchedule("archive-storage-cleanup");
@@ -2562,7 +2564,7 @@ it("stops retrying archive storage cleanup once its thread no longer exists", as
       deleteStorageOnArchive: true,
       deleteDevDataOnCheckoutRemoval: false,
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.behavior.emitThreadEvent("thread.archived", { thread });
     exists = false;
     await host.harness.behavior.runSchedule("archive-storage-cleanup");
@@ -2764,7 +2766,7 @@ it("clears a thread's workspace and deletes its environment once no live thread 
       deleteStorageOnArchive: true,
       deleteDevDataOnCheckoutRemoval: false,
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     for (const id of ["thr_owner", "thr_done", "thr_reader"])
       await host.harness.behavior.emitThreadEvent("thread.archived", {
         thread: threads.get(id)!,
@@ -2869,7 +2871,7 @@ it("refreshes the storage page only for host changes it shows", async () => {
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     host.harness.behavior.runService("development-storage-recovery");
     const emit = (
       changes: Parameters<
@@ -2985,7 +2987,7 @@ it("automatically removes missing-checkout data only when enabled and online, re
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.behavior.runSchedule("development-storage-cleanup");
     expect(host.harness.inspection.sdk.callsTo("hosts.list")).toHaveLength(0);
     const saved = await host.harness.behavior.runCli([
@@ -3153,7 +3155,7 @@ it.each([
         },
       },
     });
-    plugin(host.bb);
+    await plugin(host.bb);
     try {
       host.bb.storage
         .database()
@@ -3239,7 +3241,7 @@ it("refuses to clear storage containing a live Windows workspace with different 
       },
     },
   });
-  plugin(host.bb);
+  await plugin(host.bb);
   try {
     await expect(
       host.harness.callRpc("clearThread", { threadId: "thr_owner" }),
@@ -3360,7 +3362,7 @@ it("recovers interrupted checkouts without uncommitted changes and explains the 
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await expect(
       host.harness.callRpc("retryWorktreeCleanup", {
         hostId: "host_test",
@@ -3474,7 +3476,7 @@ it("clears already archived threads when deleting storage on archive is turned o
     },
   });
   try {
-    plugin(host.bb);
+    await plugin(host.bb);
     await host.harness.callRpc("scanHost", { hostId: "host_test" });
     await expect
       .poll(
