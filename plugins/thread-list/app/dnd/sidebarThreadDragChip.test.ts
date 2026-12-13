@@ -75,6 +75,20 @@ describe("sidebar thread drag chip", () => {
     });
   });
 
+  it("keeps a wide chip on screen when dragging toward the left of the sidebar", () => {
+    const snap = createSidebarThreadDragChipSnap();
+    const draggingNodeRect = rect(8, 8, 224, CHIP_HEIGHT);
+    const pointerDown = { x: 140, y: 22 };
+
+    expect(
+      chipCenterFor(snap, {
+        draggingNodeRect,
+        pointerDown,
+        transform: { x: -64, y: 90 },
+      }),
+    ).toEqual({ x: draggingNodeRect.width / 2, y: 112 });
+  });
+
   it("ignores the in-flight transform baked into the measured overlay rect", () => {
     const snap = createSidebarThreadDragChipSnap();
     const pointerDown = { x: 130, y: 22 };

@@ -113,6 +113,19 @@ it("closes a tab whose close press moves vertically without splitting", () => {
   expect(screen.queryAllByRole("separator")).toHaveLength(0);
 });
 
+it("backs the lifted tab with an opaque surface so labels underneath cannot show through", () => {
+  renderTabs();
+  const tab = screen.getByRole("button", { name: "beta.ts" });
+  fireEvent.mouseDown(tab, { button: 0, clientX: 100, clientY: 20 });
+  fireEvent.mouseMove(document, { clientX: 60, clientY: 20 });
+
+  const liftedTab = screen
+    .getAllByRole("button", { name: "beta.ts" })
+    .find((button) => !button.closest("aside"));
+  expect(liftedTab?.closest(".bg-sidebar")).toBeTruthy();
+  fireEvent.mouseUp(document);
+});
+
 it("splits a tab dragged down out of the tab strip", () => {
   const { onSelect, onClose } = renderTabs();
   pressAndRelease(screen.getByRole("button", { name: "beta.ts" }), 30);
