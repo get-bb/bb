@@ -20,6 +20,7 @@ import {
   type SecondaryFixedPanelTab,
 } from "@/lib/fixed-panel-tabs-state";
 import { buildFileOpenerPanelTab } from "@/components/plugin/file-opener-tabs";
+import { useThreadRecentItems } from "./threadRecentItems";
 import { resetBrowserViewPersistence } from "./browserViewVisibilityCoordinator";
 import {
   resetRecentlyClosedPanelTabsForTest,
@@ -103,6 +104,104 @@ afterEach(() => {
   syncMocks.scheduleThreadTabsPersistence.mockClear();
   syncMocks.useThreadTabs.mockClear();
   delete window.bbDesktop;
+});
+
+describe("file recents", () => {
+  function renderRecents(threadId: string, environmentId: string | null) {
+    return renderThreadHook(() => ({
+      ...useThreadFileTabsWithActiveTab({
+        panelStateId: threadId,
+        syncThreadId: threadId,
+        environmentId,
+        workEnvironmentIds: ["env_a", "env_b"],
+        storageFiles: undefined,
+        terminalSessions: undefined,
+      }),
+      recents: useThreadRecentItems(threadId),
+    }));
+  }
+
+  it("reopens a machine file without a worktree and keeps identical paths on other machines separate", () => {
+    const { result } = renderRecents("recent-hosts", null);
+    const path = "/tmp/mockup.html";
+    for (const hostId of ["host_a", "host_b"]) {
+      act(() => {
+        result.current.openTab({
+          kind: "host-file-preview",
+          hostId,
+          tab: { path, lineRange: null },
+        });
+      });
+    }
+    const [second, first] = result.current.recents;
+    expect(second).toMatchObject({ source: "host", hostId: "host_b", path });
+    expect(first).toMatchObject({ source: "host", hostId: "host_a", path });
+    if (!first) throw new Error("Missing first machine");
+    act(() => {
+      result.current.selectFileSearchResult(first, null);
+    });
+    expect(result.current.activeTab).toMatchObject({
+      kind: "host-file-preview",
+      hostId: "host_a",
+      path,
+    });
+    expect(result.current.recents).toHaveLength(2);
+    expect(result.current.recents[0]).toMatchObject({ hostId: "host_a" });
+    act(() => {
+      result.current.selectFileSearchResult(first, {
+        id: "env_b",
+        hostId: "host_b",
+      });
+    });
+    expect(result.current.activeTab).toMatchObject({ hostId: "host_a" });
+  });
+
+  it("keeps a thread-scoped machine file on its environment", () => {
+    const { result } = renderRecents("recent-thread-host", "env_a");
+    const path = "/tmp/report.txt";
+    act(() => {
+      result.current.openTab({
+        kind: "host-file-preview",
+        tab: { path, lineRange: null },
+      });
+    });
+    const [recent] = result.current.recents;
+    expect(recent).toMatchObject({ source: "host", hostId: null, path });
+    if (!recent) throw new Error("Missing thread host");
+    act(() => {
+      result.current.selectFileSearchResult(recent, null);
+    });
+    expect(result.current.activeTab).toMatchObject({
+      kind: "host-file-preview",
+      threadId: "recent-thread-host",
+      environmentId: "env_a",
+      path,
+    });
+  });
+
+  it("reopens the original worktree even after a different one is picked", () => {
+    const { result } = renderRecents("recent-worktrees", null);
+    const file = { source: "workspace" as const, path: "src/index.ts" };
+    const other = { id: "env_b", hostId: "host_b" };
+    act(() => {
+      result.current.selectFileSearchResult(file, {
+        id: "env_a",
+        hostId: "host_a",
+      });
+      result.current.selectFileSearchResult(file, other);
+    });
+    expect(result.current.recents).toHaveLength(2);
+    const first = result.current.recents[1];
+    if (!first) throw new Error("Missing first worktree");
+    act(() => {
+      result.current.selectFileSearchResult(first, other);
+    });
+    expect(result.current.activeTab).toMatchObject({
+      kind: "workspace-file-preview",
+      environmentId: "env_a",
+      path: file.path,
+    });
+  });
 });
 
 describe("useThreadFileTabs recently closed tabs", () => {

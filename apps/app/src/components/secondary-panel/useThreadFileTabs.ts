@@ -43,7 +43,10 @@ import type {
   ThreadStorageFileTabState,
   WorkspaceFileTabState,
 } from "@bb/client-core";
-import { useRecordThreadRecentItem } from "./threadRecentItems";
+import {
+  useRecordThreadRecentItem,
+  type ThreadRecentTarget,
+} from "./threadRecentItems";
 import type {
   SecondaryPanelTabReorderHandler,
   SecondaryPanelTabReorderRequest,
@@ -91,25 +94,13 @@ interface UseThreadFileTabsParams {
   terminalSessions: readonly TerminalSession[] | undefined;
 }
 
-interface FileSearchWorkspaceSelection {
-  source: "workspace";
-  path: string;
-}
-
-interface FileSearchThreadStorageSelection {
-  source: "thread-storage";
-  path: string;
-}
-
-interface FileSearchHostSelection {
+interface TypedHostPath {
   source: "host";
   path: string;
+  hostId?: never;
 }
 
-export type FileSearchSelection =
-  | FileSearchWorkspaceSelection
-  | FileSearchThreadStorageSelection
-  | FileSearchHostSelection;
+export type FileSearchSelection = ThreadRecentTarget | TypedHostPath;
 
 export interface UpdateBrowserTabArgs {
   tabId: string;
@@ -281,10 +272,11 @@ function openRequestForFileSearchSelection(
   worktree: FileSearchWorktree | null,
 ): OpenSecondaryPanelTabRequest {
   switch (selection.source) {
-    case "workspace":
+    case "workspace": {
+      const environmentId = selection.environmentId ?? worktree?.id;
       return {
         kind: "workspace-file-preview",
-        ...(worktree === null ? {} : { environmentId: worktree.id }),
+        ...(environmentId === undefined ? {} : { environmentId }),
         tab: {
           lineRange: null,
           path: selection.path,
@@ -292,17 +284,21 @@ function openRequestForFileSearchSelection(
           statusLabel: null,
         },
       };
+    }
     case "thread-storage":
       return {
         kind: "thread-storage-file-preview",
         tab: { lineRange: null, path: selection.path },
       };
-    case "host":
+    case "host": {
+      const hostId =
+        selection.hostId === undefined ? worktree?.hostId : selection.hostId;
       return {
         kind: "host-file-preview",
-        ...(worktree === null ? {} : { hostId: worktree.hostId }),
+        ...(hostId == null ? {} : { hostId }),
         tab: { lineRange: null, path: selection.path },
       };
+    }
   }
 }
 
@@ -546,7 +542,21 @@ export function useThreadFileTabs({
         request.kind === "workspace-file-preview" &&
         request.tab.source.kind === "working-tree"
       ) {
-        recordRecentItem({ source: "workspace", path: request.tab.path });
+        recordRecentItem({
+          source: "workspace",
+          path: request.tab.path,
+          ...(request.environmentId !== undefined &&
+          request.environmentId !== resolvedEnvironmentId
+            ? { environmentId: request.environmentId }
+            : {}),
+        });
+      }
+      if (request.kind === "host-file-preview") {
+        recordRecentItem({
+          source: "host",
+          path: request.tab.path,
+          hostId: request.hostId ?? null,
+        });
       }
       if (request.kind === "thread-storage-file-preview") {
         recordRecentItem({ source: "thread-storage", path: request.tab.path });

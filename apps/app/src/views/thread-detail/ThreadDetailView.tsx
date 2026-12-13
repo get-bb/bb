@@ -1042,7 +1042,7 @@ function ThreadDetailViewInternal(
   const handleSelectFileSearchResult = useCallback(
     (selection: FileSearchSelection) => {
       selectFileSearchResult(
-        selection.source === "host"
+        selection.source === "host" && selection.hostId === undefined
           ? resolveThreadLocalFilePath({
               path: selection.path,
               threadStorage:
@@ -1532,6 +1532,7 @@ function ThreadDetailViewInternal(
               environment?.hostId ?? pickedWorktree?.hostId ?? null
             }
             currentThreadId={thread.id}
+            worktrees={worktrees}
             onAutoFocusHandled={handleNewTabAutoFocusHandled}
             onSelect={handleSelectFileSearchResult}
             onOpenBrowser={() => {
