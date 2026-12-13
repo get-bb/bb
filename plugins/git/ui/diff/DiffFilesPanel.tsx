@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   experimental_useCanOpenFileExternally as useCanOpenFileExternally,
   type ExperimentalLiveFileTarget,
 } from "@get-bb/plugin-sdk/app";
+import { getDiffShadowRoots } from "@bb/shared-ui/git-diff/patch-text";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import type { RequestDiffFileContents } from "@bb/shared-ui/git-diff/card-body";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
@@ -25,6 +32,7 @@ import {
 import { resolveGitFilePathRoot } from "../file-target.js";
 import { DiffFileCard } from "./DiffFileCard.js";
 import {
+  DIFF_CARD_HEADER_HEIGHT_PX,
   type DiffFileCardUiState,
   estimateCardHeight,
   readDiffFileCardState,
@@ -38,6 +46,27 @@ const DIFF_FILES_OVERSCAN = 4;
 const DIFF_FILES_GAP_PX = 8;
 const DIFF_FILES_SCROLL_SLOT_CLASS =
   "min-h-0 flex-1 overflow-x-hidden overflow-y-auto";
+
+function captureDiffLine(panel: HTMLElement) {
+  if (panel.scrollTop === 0) return null;
+  const viewport = panel.getBoundingClientRect();
+  const top = viewport.top + DIFF_CARD_HEADER_HEIGHT_PX;
+  for (const root of getDiffShadowRoots(panel)) {
+    const bounds = root.host.getBoundingClientRect();
+    if (bounds.top > top || bounds.bottom <= top) continue;
+    const row = root.host.closest<HTMLElement>("[data-index]");
+    if (!row) continue;
+    for (const line of root.querySelectorAll<HTMLElement>(
+      "[data-line][data-line-index]",
+    )) {
+      const lineTop = line.getBoundingClientRect().top;
+      if (lineTop >= top && lineTop < viewport.bottom) {
+        return { root, row, lineIndex: line.dataset.lineIndex, lineTop };
+      }
+    }
+  }
+  return null;
+}
 
 interface DiffFilesPanelProps {
   environmentId: string;
@@ -84,8 +113,11 @@ export function DiffFilesPanel({
 }: DiffFilesPanelProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const paths = useMemo(() => files.map((file) => file.path), [files]);
-  const { viewedRevisionByPath, isLoaded: isViewedLoaded } =
-    useDiffViewedRevisions({ environmentId, target, paths, enabled: isLive });
+  const {
+    viewedRevisionByPath,
+    isLoaded: isViewedLoaded,
+    isFetching: isViewedFetching,
+  } = useDiffViewedRevisions({ environmentId, target, paths, enabled: isLive });
 
   useEffect(() => {
     if (!isViewedLoaded) return;
@@ -193,21 +225,92 @@ export function DiffFilesPanel({
     enabled: isLive,
   });
 
-  useEffect(() => {
-    if (!scrollToPath || isPlaceholder) {
-      return;
-    }
-    const index = visibleFiles.findIndex((file) => file.path === scrollToPath);
-    if (index < 0) {
-      return;
-    }
-    virtualizer.scrollToIndex(index, { align: "start" });
-    onScrolledToPath?.();
-  }, [isPlaceholder, scrollToPath, visibleFiles, virtualizer, onScrolledToPath]);
+  const anchor = useRef<string | ReturnType<typeof captureDiffLine>>(null);
+  const previousFilters = useRef({ fileFilter, filters });
+  const cancelAlignment = () => {
+    anchor.current = null;
+    if (scrollToPath) onScrolledToPath?.();
+  };
 
+  useLayoutEffect(() => {
+    const panel = scrollRef.current;
+    return () => {
+      if (panel && !anchor.current) anchor.current = captureDiffLine(panel);
+    };
+  }, [presentation.view]);
+
+  useLayoutEffect(() => {
+    const panel = scrollRef.current;
+    const before = previousFilters.current;
+    previousFilters.current = { fileFilter, filters };
+    if (!panel || !isLive || isPlaceholder) {
+      anchor.current = null;
+      return;
+    }
+
+    if (scrollToPath) {
+      if (fileFilter || (!filters.showViewed && isViewedFetching)) return;
+      anchor.current = scrollToPath;
+    } else if (fileFilter !== before.fileFilter || filters !== before.filters) {
+      anchor.current = null;
+      if (fileFilter !== before.fileFilter) panel.scrollTop = 0;
+      return;
+    }
+
+    const saved = anchor.current;
+    if (!saved) return;
+    if (typeof saved === "string") {
+      const index = visibleFiles.findIndex((entry) => entry.path === saved);
+      if (index < 0) {
+        anchor.current = null;
+        return;
+      }
+      const offset = virtualizer.getOffsetForIndex(index, "start")?.[0];
+      if (offset === undefined) return;
+      if (panel.scrollTop !== offset) panel.scrollTop = offset;
+      if (scrollToPath) onScrolledToPath?.();
+      return;
+    }
+
+    const item = virtualItems.find(
+      (item) => item.index === Number(saved.row.dataset.index),
+    );
+    if (item && item.size !== saved.row.offsetHeight) return;
+    anchor.current = null;
+    if (!panel.contains(saved.root.host)) return;
+    const line = saved.root.querySelector(
+      `[data-line][data-line-index="${saved.lineIndex}"]`,
+    );
+    if (line) {
+      panel.scrollTop += line.getBoundingClientRect().top - saved.lineTop;
+    }
+  });
+
+  const beforeShrink = useCallback(
+    (entry: DiffFileEntry) => {
+      anchor.current = null;
+      const panel = scrollRef.current;
+      const row = virtualizer
+        .getVirtualItems()
+        .find((item) => visibleFiles[item.index] === entry);
+      if (panel && row && row.start < panel.scrollTop) {
+        panel.scrollTop = row.start;
+      }
+    },
+    [virtualizer, visibleFiles],
+  );
+
+  const viewportProps = {
+    ref: scrollRef,
+    className: cn(DIFF_FILES_SCROLL_SLOT_CLASS, "px-4 pb-3"),
+    onWheelCapture: cancelAlignment,
+    onPointerDownCapture: cancelAlignment,
+    onTouchStartCapture: cancelAlignment,
+    onKeyDownCapture: cancelAlignment,
+  };
   if (visibleFiles.length === 0) {
     return (
-      <div className={cn(DIFF_FILES_SCROLL_SLOT_CLASS, "px-4 pb-3")}>
+      <div {...viewportProps}>
         <EmptyStatePanel className="rounded-lg">
           No changed files match the current filters.
         </EmptyStatePanel>
@@ -216,10 +319,7 @@ export function DiffFilesPanel({
   }
 
   return (
-    <div
-      ref={scrollRef}
-      className={cn(DIFF_FILES_SCROLL_SLOT_CLASS, "px-4 pb-3")}
-    >
+    <div {...viewportProps}>
       <div
         className="relative w-full"
         style={{ height: virtualizer.getTotalSize() }}
@@ -257,6 +357,7 @@ export function DiffFilesPanel({
                   viewedRevisionByPath.get(entry.path) === entry.revision
                 }
                 isViewedDisabled={!isViewedLoaded}
+                beforeShrink={beforeShrink}
                 setViewed={setViewed}
                 filePathRoot={filePathRoot}
                 resolveFileTarget={resolveFileTarget}
@@ -338,6 +439,7 @@ interface DiffFileRowProps {
   ignoreWhitespace: boolean;
   isViewed: boolean;
   isViewedDisabled: boolean;
+  beforeShrink: (entry: DiffFileEntry) => void;
   setViewed: (entry: DiffFileEntry, viewed: boolean) => void;
   filePathRoot?: string | null;
   resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
@@ -360,6 +462,7 @@ function DiffFileRow({
   ignoreWhitespace,
   isViewed,
   isViewedDisabled,
+  beforeShrink,
   setViewed,
   filePathRoot,
   resolveFileTarget,
@@ -378,10 +481,11 @@ function DiffFileRow({
     const current =
       readDiffFileCardState(diffIdentity, entry.path) ??
       resolveDiffFileCardInitialState({ entry, fileCount });
+    if (!current.collapsed) beforeShrink(entry);
     writeDiffFileCardStates(diffIdentity, [
       [entry.path, { ...current, collapsed: !current.collapsed }],
     ]);
-  }, [diffIdentity, entry, fileCount]);
+  }, [beforeShrink, diffIdentity, entry, fileCount]);
 
   const handleLoadPatch = useCallback(() => {
     loadPath(entry.path);
@@ -392,8 +496,11 @@ function DiffFileRow({
   }, [entry.path, retry]);
 
   const handleViewedChange = useCallback(
-    (viewed: boolean) => setViewed(entry, viewed),
-    [entry, setViewed],
+    (viewed: boolean) => {
+      if (viewed) beforeShrink(entry);
+      setViewed(entry, viewed);
+    },
+    [beforeShrink, entry, setViewed],
   );
 
   return (

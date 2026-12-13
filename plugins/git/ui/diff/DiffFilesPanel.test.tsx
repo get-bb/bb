@@ -31,6 +31,10 @@ import { DiffFilesPanel } from "./DiffFilesPanel.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";
 import { useDiffFilesCollapseControls } from "./diffFilesStore.js";
 
+const offsetForIndex = vi.hoisted(() =>
+  vi.fn((index: number) => [index * 40, "start"]),
+);
+
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     range: { startIndex: 0, endIndex: count - 1 },
@@ -38,10 +42,11 @@ vi.mock("@tanstack/react-virtual", () => ({
       Array.from({ length: count }, (_, index) => ({
         index,
         start: index * 40,
+        size: 40,
       })),
     getTotalSize: () => count * 40,
     measureElement: () => {},
-    scrollToIndex: () => {},
+    getOffsetForIndex: offsetForIndex,
   }),
 }));
 
@@ -109,13 +114,15 @@ function renderPanel(
     initialPatches?: DiffPatchEntry[];
     isLive?: boolean;
     isPlaceholder?: boolean;
+    view?: "unified" | "split";
+    fileFilter?: string;
     scrollToPath?: string;
     onScrolledToPath?: () => void;
   },
   rpc: Handlers,
   extra?: React.ReactNode,
 ) {
-  const panel = (next: typeof props) => (
+  const Panel = (next: typeof props) => (
     <>
       {extra}
       <DiffFilesPanel
@@ -126,10 +133,10 @@ function renderPanel(
         files={next.files}
         repos={next.repos ?? []}
         filters={next.filters ?? DEFAULT_DIFF_FILE_FILTERS}
-        fileFilter=""
+        fileFilter={next.fileFilter ?? ""}
         initialPatches={next.initialPatches ?? []}
         presentation={{
-          view: "unified",
+          view: next.view ?? "unified",
           overflow: "scroll",
           showLineNumbers: true,
         }}
@@ -141,19 +148,15 @@ function renderPanel(
       />
     </>
   );
-  const rendered = renderSlot(
-    { component: () => panel(props) },
-    {},
-    {
-      rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
-      pluginId: "bb--git",
-    },
-  );
+  const rendered = renderSlot({ component: Panel }, props, {
+    rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
+    experimental_rpcContract: gitRpcContract,
+    pluginId: "bb--git",
+  });
   return {
     ...rendered,
     rerenderPanel: (next: typeof props) =>
-      rendered.lifecycle.rerender(panel(next)),
+      rendered.lifecycle.rerender(<Panel {...next} />),
   };
 }
 
@@ -318,6 +321,73 @@ it("shows Viewed only for files whose stored revision matches and marks the curr
       .getByRole("button", { name: "Toggle a.ts" })
       .getAttribute("aria-expanded"),
   ).toBe("false");
+});
+
+it("does not carry the scroll offset into the next file when hiding a Viewed file", async () => {
+  const files = ["a.ts", "b.ts", "c.ts"].map((path) =>
+    makeDiffFileEntry({ path, loadMode: "on_demand" }),
+  );
+  let viewed: GitViewedFile[] = [];
+  const filters = { ...DEFAULT_DIFF_FILE_FILTERS, showViewed: false };
+  const { rerenderPanel } = renderPanel(
+    { files, filters, scrollToPath: "b.ts" },
+    {
+      viewed: () => ({ files: viewed }),
+      markViewed: ({ path, revision }) => {
+        viewed = [{ path, revision }];
+        return { ok: true };
+      },
+    },
+  );
+
+  const checkbox = screen.getByRole("checkbox", { name: "b.ts" });
+  await waitFor(() => expect(checkbox.hasAttribute("disabled")).toBe(false));
+  const viewport = checkbox.closest(".overflow-y-auto");
+  if (!viewport) throw new Error("Missing diff scroll container");
+  const secondFileStart = 40;
+  expect(viewport.scrollTop).toBe(secondFileStart);
+  rerenderPanel({ files, filters, view: "split" });
+  fireEvent.wheel(viewport);
+  viewport.scrollTop = secondFileStart + 25;
+  fireEvent.click(checkbox);
+
+  await waitFor(() => expect(checkbox.isConnected).toBe(false));
+  expect(viewport.scrollTop).toBe(secondFileStart);
+  expect(screen.getByRole("checkbox", { name: "c.ts" })).toBeTruthy();
+});
+
+it("keeps a scrolled-past file's header in view when marking it Viewed collapses it", async () => {
+  const files = ["a.ts", "b.ts", "c.ts"].map((path) =>
+    makeDiffFileEntry({ path, loadMode: "on_demand" }),
+  );
+  let viewed: GitViewedFile[] = [];
+  renderPanel(
+    { files },
+    {
+      viewed: () => ({ files: viewed }),
+      markViewed: ({ path, revision }) => {
+        viewed = [{ path, revision }];
+        return { ok: true };
+      },
+    },
+  );
+
+  const checkbox = screen.getByRole("checkbox", { name: "b.ts" });
+  await waitFor(() => expect(checkbox.hasAttribute("disabled")).toBe(false));
+  const viewport = checkbox.closest(".overflow-y-auto");
+  if (!viewport) throw new Error("Missing diff scroll container");
+  const secondFileStart = 40;
+  viewport.scrollTop = secondFileStart + 25;
+  fireEvent.click(checkbox);
+
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "Toggle b.ts" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false"),
+  );
+  expect(viewport.scrollTop).toBe(secondFileStart);
 });
 
 it("keeps a Viewed change in place while the write is pending and rolls it back when it fails", async () => {
@@ -532,6 +602,113 @@ it("retries only the patch that failed", async () => {
     [patchKey(files[1]!)],
   ]);
   expect(patchOf("a.ts").getAttribute("data-status")).toBe("error");
+});
+
+it("anchors only a scrolled-past file when collapsing its header", () => {
+  const files = ["first.ts", "long.ts", "next.ts"].map((path) =>
+    makeDiffFileEntry({ path }),
+  );
+  renderPanel({ files, isLive: false }, {});
+  const toggle = screen.getByRole("button", { name: "Toggle long.ts" });
+  const viewport = toggle.closest(".overflow-y-auto");
+  if (!viewport) throw new Error("Missing diff scroll container");
+
+  viewport.scrollTop = 20;
+  fireEvent.click(toggle);
+  expect(viewport.scrollTop).toBe(20);
+  fireEvent.click(toggle);
+  expect(viewport.scrollTop).toBe(20);
+
+  viewport.scrollTop = 60;
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(viewport.scrollTop).toBe(40);
+});
+
+it("keeps the same line in view when switching between unified and split", () => {
+  const files = [
+    makeDiffFileEntry({ path: "routes.ts" }),
+    makeDiffFileEntry({ path: "admin.ts" }),
+  ];
+  const props = { files };
+  const { rerenderPanel } = renderPanel(props, {
+    viewed: () => ({ files: [] }),
+  });
+  const row = patchOf("routes.ts").closest<HTMLElement>("[data-index]")!;
+  const panel = row.closest<HTMLElement>(".overflow-y-auto")!;
+  panel.getBoundingClientRect = () => new DOMRect(0, 0, 740, 684);
+  panel.scrollTop = 1560;
+  const host = row.appendChild(document.createElement("diffs-container"));
+  const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+  host.getBoundingClientRect = () =>
+    new DOMRect(0, -panel.scrollTop, 700, 2200);
+  const renderLine = (offset: number) => {
+    const line = document.createElement("div");
+    line.dataset.line = "82";
+    line.dataset.lineIndex = "117,81";
+    line.getBoundingClientRect = () =>
+      new DOMRect(0, offset - panel.scrollTop, 700, 18);
+    root.replaceChildren(line);
+  };
+  renderLine(1600);
+
+  const switchView = (view: "unified" | "split", offset: number) => {
+    const height = vi.spyOn(row, "offsetHeight", "get").mockReturnValue(100);
+    rerenderPanel({ ...props, view });
+    renderLine(offset);
+    height.mockReturnValue(40);
+    rerenderPanel({ ...props, view });
+    height.mockRestore();
+  };
+  switchView("split", 952);
+  expect(panel.scrollTop).toBe(912);
+  switchView("unified", 1600);
+  expect(panel.scrollTop).toBe(1560);
+});
+
+it("prioritizes the target over a query reset and follows measurements until manual scroll", () => {
+  const files = ["before.ts", "target.ts", "after.ts"].map((path) =>
+    makeDiffFileEntry({ path, loadMode: "on_demand" }),
+  );
+  const { rerenderPanel } = renderPanel(
+    { files, fileFilter: "before" },
+    { viewed: () => ({ files: [] }) },
+  );
+  const panel = patchOf("before.ts").closest<HTMLElement>(".overflow-y-auto")!;
+  panel.scrollTop = 200;
+  rerenderPanel({ files, scrollToPath: "target.ts" });
+  expect(panel.scrollTop).toBe(40);
+  offsetForIndex.mockReturnValueOnce([180, "start"]);
+  rerenderPanel({ files, view: "split" });
+  expect(panel.scrollTop).toBe(180);
+
+  fireEvent.wheel(panel);
+  panel.scrollTop = 240;
+  rerenderPanel({ files, view: "split" });
+  expect(panel.scrollTop).toBe(240);
+  rerenderPanel({ files, scrollToPath: "after.ts" });
+  expect(panel.scrollTop).toBe(80);
+});
+
+it("resets only on a changed filename query, including empty results and clearing", () => {
+  const files = ["before.ts", "target.ts"].map((path) =>
+    makeDiffFileEntry({ path, loadMode: "on_demand" }),
+  );
+  const props = { files, fileFilter: "target" };
+  const { rerenderPanel } = renderPanel(props, {
+    viewed: () => ({ files: [] }),
+  });
+  const panel = patchOf("target.ts").closest<HTMLElement>(".overflow-y-auto")!;
+  panel.scrollTop = 400;
+  rerenderPanel(props);
+  expect(panel.scrollTop).toBe(400);
+  rerenderPanel({ files });
+  expect(panel.scrollTop).toBe(0);
+  panel.scrollTop = 200;
+  rerenderPanel({ files, fileFilter: "missing" });
+  expect(panel.scrollTop).toBe(0);
+  rerenderPanel(props);
+  expect(panel.contains(patchOf("target.ts"))).toBe(true);
 });
 
 it("waits for the requested list before scrolling to an opened file", async () => {

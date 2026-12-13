@@ -220,7 +220,9 @@ interface GitDiffToolbarProps {
 
   fileFilter: string | null;
   filters: DiffFileFilters;
-  onFiltersChange: (filters: DiffFileFilters) => void;
+  onFiltersChange: (
+    update: (current: DiffFileFilters) => DiffFileFilters,
+  ) => void;
   extensionCounts: readonly (readonly [string, number])[];
   onFileFilterChange: (value: string | null) => void;
 
@@ -422,7 +424,10 @@ export function GitDiffToolbar({
                   checked={filters.selectedExtensions.length === 0}
                   onSelect={(event) => event.preventDefault()}
                   onCheckedChange={() =>
-                    onFiltersChange({ ...filters, selectedExtensions: [] })
+                    onFiltersChange((current) => ({
+                      ...current,
+                      selectedExtensions: [],
+                    }))
                   }
                 >
                   All types
@@ -433,14 +438,14 @@ export function GitDiffToolbar({
                     checked={filters.selectedExtensions.includes(extension)}
                     onSelect={(event) => event.preventDefault()}
                     onCheckedChange={(checked) =>
-                      onFiltersChange({
-                        ...filters,
+                      onFiltersChange((current) => ({
+                        ...current,
                         selectedExtensions: checked
-                          ? [...filters.selectedExtensions, extension]
-                          : filters.selectedExtensions.filter(
+                          ? [...current.selectedExtensions, extension]
+                          : current.selectedExtensions.filter(
                               (value) => value !== extension,
                             ),
-                      })
+                      }))
                     }
                   >
                     <span className="flex w-full items-center justify-between gap-6">
@@ -456,7 +461,7 @@ export function GitDiffToolbar({
                   checked={filters.showDeleted}
                   onSelect={(event) => event.preventDefault()}
                   onCheckedChange={(showDeleted) =>
-                    onFiltersChange({ ...filters, showDeleted })
+                    onFiltersChange((current) => ({ ...current, showDeleted }))
                   }
                 >
                   Deleted files
@@ -465,7 +470,7 @@ export function GitDiffToolbar({
                   checked={filters.showViewed}
                   onSelect={(event) => event.preventDefault()}
                   onCheckedChange={(showViewed) =>
-                    onFiltersChange({ ...filters, showViewed })
+                    onFiltersChange((current) => ({ ...current, showViewed }))
                   }
                 >
                   Viewed files
@@ -474,7 +479,7 @@ export function GitDiffToolbar({
                 <DropdownMenuItem
                   disabled={!isFiltering}
                   onSelect={() => {
-                    onFiltersChange(DEFAULT_DIFF_FILE_FILTERS);
+                    onFiltersChange(() => DEFAULT_DIFF_FILE_FILTERS);
                     onFileFilterChange(fileFilter === null ? null : "");
                   }}
                 >
