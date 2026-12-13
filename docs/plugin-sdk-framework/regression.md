@@ -1,5 +1,9 @@
 # SDK regression checks
 
+A migration is complete when we can demonstrate preservation of existing
+user-facing behavior, except for explicitly approved changes. Include the
+before/after evidence and any remaining test gaps in the review.
+
 ## Comparing behavior
 
 From the repo root after installing dependencies, run:
@@ -84,3 +88,80 @@ The SDK fixture drives 64 overlapping waves of eight observers through the
 fake host. It also cancels setup, repeats releases, replays old refreshes
 and disposes the owner while refresh is queued. It checks exact active
 resources and invalidation tags, not garbage collection or heap size.
+
+## Migration and performance budgets
+
+```sh
+pnpm exec turbo run build build:types --filter=@get-bb/plugin-sdk
+node packages/plugin-sdk/scripts/regression/budgets.mjs --base origin/main
+```
+
+Unlike behavioral replay, this checks the **working tree** and its current
+built artifacts. Rebuild after editing. Affected CI uses the same comparison
+SHA for both checks. Without a base, only the declaration inventory, entry
+sizes and export checks run. No report is generated into a shipping package.
+
+- Compare base parity decisions to the current validated declarations by
+  stable key. No disappearing declarations, available → partial or worse,
+  partial → unavailable, shared → adapter, or dropped test-file links.
+  Renaming a Next target is allowed if the mapping remains valid.
+- Compare the two migration reports by package and runtime. A file move
+  isn't a regression. Removing a Next entry, returning it to V1, adding a
+  legacy grant to a Next entry or leaving an ambiguous report is. This is
+  a syntax check, not a proof of what a plugin does with its grants. V1 is
+  still supported. A linked file does not prove the behavior is covered.
+- Check **both** the public Next value declarations and built JS exports
+  by name. `scripts/regression/budgets.json` in the SDK package lists the
+  reviewed names and raw output byte ceilings. Gzip sizes are informational.
+  Inspect the generated JS before accepting any growth. A new surface or
+  budget requires an explicit diff and rationale; never refresh from HEAD
+  automatically. If a legitimate reorganization changes the identity of a
+  protected entry or evidence file, review the specific move and account for
+  it in the comparison with a focused test. Do not disable a whole check.
+
+| SDK .321 entry | Raw bytes | Ceiling | Values |
+| -------------- | --------: | ------: | -----: |
+| `/next`        |    27,359 |  29,000 |     26 |
+| `/next/app`    |     1,962 |   2,100 |     25 |
+| `/next/react`  |       974 |   1,050 |      4 |
+| `/next/system` |       259 |     280 |      4 |
+
+The SDK and server suites gate **work**, not wall time:
+
+- `next-stream.test.ts`: 512 subscribers (8 inputs × 16 reader generations
+  × 4 subscribers), 8 initial RPCs, 128 watch and topic leases each. A
+  refresh and 64 more invalidations during that read must produce just
+  two more RPCs, only for the selected input. No superseded data, duplicate
+  deliveries, unmatched releases or further reads after disposal.
+- `next-react.test.tsx`: one loading and one ready render for each of the
+  initial, changed and remounted inputs. This measures the mounted React
+  slot in jsdom, not browser frame timings.
+- Server `plugin-sdk.test.ts`: each of eight bursts of 64 refreshes sends
+  one frame to each of seven connected subscribers, none to the currently
+  disconnected client. Uses the real hub with in-memory sockets.
+
+### Installed pilot profile
+
+```sh
+pnpm exec turbo run test --filter=@bb/server --force -- test/services/plugins/plugin-sdk.test.ts -t 'profiles installed Provider Retry' --silent=false --maxWorkers=1
+```
+
+The isolated server installs the bundled Provider Retry plugin, reloads it
+once, then measures 12 warm reloads. Each must change the active API and
+leave exactly one decision endpoint. The profile also reports elapsed time,
+process heap before and after warm reloads and process CPU time over a
+200 ms idle interval. Compare several fresh workers on the same machine
+and Node version. These numbers include loader and test-process overhead.
+They are diagnostics, not reliable CI limits or a retained-memory test.
+
+Initial SDK .321 sample on Linux x64, Node 22.23.2, three fresh workers:
+28–33 ms install, 200–204 ms first reload, 7.8–8.0 ms median warm reload,
+3.0–3.8 ms process CPU over the idle interval. Without forced GC the heap
+delta ranged from −14.7 MB to +12.3 MB. Keep the first reload separate;
+averaging it into subsequent reloads masks the steady-state cost.
+
+For context the same test copied into an isolated checkout of main
+(`d99673a206`, SDK .318) gave 29–39 ms install, 300–325 ms first reload,
+7.4–7.9 ms median warm reload and 2.9–3.1 ms idle CPU across three fresh
+workers. Different checkout and build caches can affect cold loads; this
+does not establish a speedup.

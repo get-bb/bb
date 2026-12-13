@@ -97,12 +97,14 @@ it("binds nested components to each mount, keeps equivalent inputs subscribed an
       </>
     );
   }
+  const renders = vi.fn();
   function Count({ list }: { list: string }) {
     const ctx = useBB();
     expectTypeOf(ctx).not.toHaveProperty("legacy");
     expectTypeOf(ctx).not.toHaveProperty("slots");
     expectTypeOf(ctx.ui.register).toBeFunction();
     const value = useObserve(ctx.tasks.count({ list }));
+    renders(list, value.status);
     expectTypeOf(value).toEqualTypeOf<StreamSnapshot<number>>();
     return (
       <button onClick={() => void ctx.tasks.clear()}>
@@ -136,6 +138,12 @@ it("binds nested components to each mount, keeps equivalent inputs subscribed an
   const replacement = renderSlot(second.navPanels[0]!, { subPath: "" });
   await replacement.findByText("3");
   expect(other).toHaveBeenCalledOnce();
+  expect(renders.mock.calls).toEqual(
+    ["old", "new", "old"].flatMap((list) => [
+      [list, "loading"],
+      [list, "ready"],
+    ]),
+  );
 });
 
 it("rejects foreign outlets and collisions across both registration paths", async () => {
