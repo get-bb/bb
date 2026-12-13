@@ -67,6 +67,7 @@ export function createContextRuntime(
 ) {
   const published = new Map<string, ServiceDefinition>();
   const handlers = new Map<string, Set<Listener>>();
+  const watch = createWatch(bb.rpc, signal);
   const consumers = new Map<string, Set<Listener>>();
   function owned(service: ServiceDefinition, method: string) {
     signal.throwIfAborted();
@@ -241,11 +242,7 @@ export function createContextRuntime(
       start: Parameters<Watch>[2],
     ) {
       const member = owned(service, method);
-      createWatch(bb.rpc, signal)(
-        wireName(service.key, method, member),
-        member,
-        start,
-      );
+      watch(wireName(service.key, method, member), member, start);
     },
     invalidate(service: ServiceDefinition, method: string, input?: unknown) {
       const member = owned(service, method);

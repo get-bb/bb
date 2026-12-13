@@ -628,6 +628,12 @@ describe("Git plugin workspace change refreshes", () => {
     await testFactory(entry)(fake.bb);
     fake.harness.experimental_watchRpc("status", { key: "env-1" });
     fake.harness.experimental_watchRpc("files", { input: filesInput });
+    await vi.waitFor(() =>
+      expect(fake.harness.experimental_rpcInvalidations.flat()).toEqual([
+        expect.stringMatching(/^read:status:/),
+      ]),
+    );
+    fake.harness.experimental_rpcInvalidations.length = 0;
     const workspaceChanged = () => {
       for (const subscription of subscriptions) {
         if (subscription.event !== "environment:changed") continue;

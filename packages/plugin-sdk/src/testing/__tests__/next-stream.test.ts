@@ -161,6 +161,74 @@ it("discards overlapping reads, validates every result and recovers after an inv
   controller.abort();
 });
 
+it("reconciles a snapshot taken before setup and folds a burst during the next read into one follow-up", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+  const updates = new Map<string, () => void>();
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        ctx.provide(tasks, {
+          count: {
+            read: async () => 0,
+            watch({ input, refresh }) {
+              updates.set(input.list, refresh);
+            },
+          },
+          clear: async () => true,
+        });
+      },
+    }),
+  )(bb);
+  let finish!: (n: number) => void;
+  const delayed = new Promise<number>((resolve) => {
+    finish = resolve;
+  });
+  const seen: StreamSnapshot<number>[] = [];
+  const call = vi
+    .fn<RpcQueryHost["call"]>()
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(delayed)
+    .mockResolvedValue(2);
+  const { mount, invalidate } = fixture(call);
+  const { count, controller } = mount();
+  count.subscribe(() => seen.push(count.getSnapshot()));
+  await vi.waitFor(() => expect(seen).toEqual([{ status: "ready", data: 0 }]));
+  const watch = (list: string) =>
+    harness.experimental_watchRpc("data.count", { input: { list } });
+  const take = () =>
+    harness.experimental_rpcInvalidations
+      .splice(0)
+      .flat()
+      .map((tag) => invalidate(tag!));
+  watch("other");
+  await vi.waitFor(() => expect(updates.has("other")).toBe(true));
+  await Promise.all(take());
+  expect(call).toHaveBeenCalledOnce();
+  watch("all");
+  await vi.waitFor(() => expect(updates.has("all")).toBe(true));
+  const repair = take();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  const notify = updates.get("all")!;
+  notify();
+  notify();
+  await Promise.resolve();
+  const first = take();
+  notify();
+  await Promise.resolve();
+  const second = take();
+  finish(1);
+  await Promise.all([...repair, ...first, ...second]);
+  expect(call).toHaveBeenCalledTimes(3);
+  await vi.waitFor(() =>
+    expect(seen).toEqual([
+      { status: "ready", data: 0 },
+      { status: "ready", data: 2 },
+    ]),
+  );
+  controller.abort();
+  await harness.dispose();
+});
+
 it("does not publish a superseded snapshot after slow async validation", async () => {
   let finish!: () => void;
   const slow = new Promise<void>((resolve) => {
@@ -427,6 +495,9 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
     );
     expect([...started].sort()).toEqual(["a", "b", "c", "d"]);
     expect(calls).toHaveLength(3);
+    const repairs = harness.experimental_rpcInvalidations.splice(0).flat();
+    expect(new Set(repairs).size).toBe(4);
+    expect(repairs.every((tag) => tag?.startsWith("read:totals:"))).toBe(true);
     refresh("b");
     expect(harness.experimental_rpcInvalidations).toEqual([["total:b"]]);
     await invalidateTags(

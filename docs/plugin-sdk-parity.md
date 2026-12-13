@@ -426,6 +426,14 @@ as partial. Of 391 runtime paths, 249 are available, 11 partial,
 127 unmapped and four not applicable. The 260 test-linked paths comprise
 201 shared implementations and 59 adapters.
 
+## Scoped refresh (SDK 0.6.320)
+
+`ObservedRead.refresh()` uses the subscribed wire identity, not a transformed
+schema result. Current V1 hooks and Next observations understand the same
+internal read identity. Existing aliases, including cross-method and
+output-derived tags, are distinct: a scoped refresh does not broadcast to
+all their users. Coverage: next-producers, next-stream, rpc-query-host.
+
 ## Optional service scopes (SDK 0.6.319)
 
 `ctx.inject` adds a server composition primitive, not a V1 replacement or a

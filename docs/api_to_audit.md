@@ -50,6 +50,13 @@ Both V1 footer paths use the same host namespace. These mappings are partial: ac
 
 Docs: client-context.md.
 
+## Observed read refresh (SDK 0.6.320)
+
+`ObservedRead.refresh()` targets one live input or key. Setup is synchronous;
+call refresh again when an asynchronous source is actually ready. Audit the
+extra post-setup read cost and mixed-client alias handling before stabilization.
+Docs: backend-context.md and packages/plugin-sdk/README.md.
+
 ## Optional server integration (SDK 0.6.319)
 
 `ctx.inject([notes], child => { ... })` follows committed local providers,

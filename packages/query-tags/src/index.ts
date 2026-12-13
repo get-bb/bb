@@ -80,6 +80,7 @@ export function useTaggedQuery<
 
 export interface TaggedQueryRegistration<Data> {
   scope: string;
+  inputTags?: readonly string[];
   tagsOf(data: Data): readonly string[];
   onInvalidate?(data: Data | undefined, tags: readonly string[] | null): void;
 }
@@ -101,6 +102,7 @@ export function taggedQueryOptions<Data>(
   markTaggedQueryMeta(meta);
   registrations.set(meta, {
     scope: registration.scope,
+    inputTags: registration.inputTags,
     tagsOf: (data) => registration.tagsOf(data as Data),
     onInvalidate: (data, tags) =>
       registration.onInvalidate?.(data as Data | undefined, tags),
@@ -163,6 +165,7 @@ export async function invalidateTags(
     const data = getTaggedReadData(client, query.queryKey);
     const matches =
       tags === null ||
+      registration.inputTags?.some((tag) => tags.includes(tag)) ||
       (data === undefined && pending === undefined) ||
       (data !== undefined &&
         registration.tagsOf(data).some((tag) => tags.includes(tag)));
