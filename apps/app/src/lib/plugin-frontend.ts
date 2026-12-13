@@ -33,11 +33,13 @@ import {
 } from "./plugin-action-context-provider";
 import { useAppNavigationHost } from "./app-navigation-host";
 import {
+  appRealtime,
   appActions,
   scopeAppActions,
   createClientRegistry,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { appQueryClient } from "./app-query-client";
+import { wsManager } from "./ws";
 import { createAppWorkspace, createAppResources } from "./app-resources";
 import { createAppThreads } from "./app-threads";
 import {
@@ -1007,6 +1009,9 @@ async function reconcileCandidate(
     createAppThreads(appQueryClient, controller.signal),
     {
       ...createAppResources(appQueryClient, controller.signal),
+      "@bb/realtime": appRealtime(pluginId, controller.signal, (receive) =>
+        wsManager.onPluginSignal(receive),
+      ),
       ...appActions(
         controller.signal,
         () => focusedPluginActions(pluginId),

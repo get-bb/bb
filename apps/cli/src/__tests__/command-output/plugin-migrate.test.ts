@@ -387,6 +387,7 @@ describe("Next packaging", () => {
     ["aiServices", "0.6.304", "/system"],
     ["machineEnvironment", "0.6.304", "/system"],
     ["realtime", "0.6.306", "/realtime"],
+    ["defineChannel", "0.6.309", "/realtime"],
     ["navigation", "0.6.273", "/app"],
   ])(
     "requires the SDK for a shared %s declaration",

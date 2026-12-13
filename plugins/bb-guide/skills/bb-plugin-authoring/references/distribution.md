@@ -29,6 +29,7 @@
    The current `threads` token requires 0.6.276 for handles; existing bundled
    retry and workspace queue clients still work on 0.6.275. App entries
    injecting `threads` require 0.6.277 for observable thread snapshots.
+   Plugin-owned transient events requires 0.6.309 or later.
    Input-scoped stream invalidation requires 0.6.308 or later.
    Observed stream producers requires 0.6.307 or later.
    Connection lifecycle requires 0.6.306 or later.

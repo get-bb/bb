@@ -1801,7 +1801,7 @@ function createFakePluginHostInternal(
   const products = createProducts(
     () => sdk,
     threadEventHandlers["experimental_thread.events"],
-    { agents, providers, ui },
+    { agents, providers, ui, realtime },
   ).bind(hostLifetime.signal);
   Object.defineProperty(bb, testProducts, { value: products });
   Object.defineProperty(bb, testApply, {

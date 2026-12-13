@@ -224,6 +224,7 @@ import {
 import {
   appActions,
   scopeAppActions,
+  appRealtime,
   createClientRegistry,
   collectPluginAppRegistrations,
   type CollectedPluginCommandRegistration,
@@ -402,6 +403,10 @@ interface TestComposerStore {
 }
 
 const appContexts = new WeakMap<object, object>();
+const signalSinks = new WeakMap<
+  object,
+  (channel: string, payload: unknown) => void
+>();
 interface SlotEnv {
   appContext: object | undefined;
   rpcQueryHost: RpcQueryHost;
@@ -2650,9 +2655,16 @@ export async function loadPluginApp(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
+  const appId = options.pluginId ?? "test-plugin";
+  const lifetime = remote?.signal ?? new AbortController().signal;
+  const listeners = new Set<import("../internal/channels.js").ReceiveSignal>();
+  const send = (channel: string, payload: unknown) => {
+    for (const receive of listeners)
+      receive({ pluginId: appId, channel, payload });
+  };
   const clients = createClientRegistry().stage(
-    options.pluginId ?? "test-plugin",
-    remote?.signal ?? new AbortController().signal,
+    appId,
+    lifetime,
     async (read, signal, publish) => {
       if (!remote) throw new Error("Missing test remote");
       await watchRpcStream(
@@ -2681,8 +2693,12 @@ export async function loadPluginApp(
       },
     },
     {
+      "@bb/realtime": appRealtime(appId, lifetime, (receive) => {
+        listeners.add(receive);
+        return () => listeners.delete(receive);
+      }),
       ...appActions(
-        remote?.signal ?? new AbortController().signal,
+        lifetime,
         () => {
           if (!options.navigate) throw new Error("Missing test navigation");
           return { navigate: options.navigate, composer: options.composer };
@@ -2723,8 +2739,10 @@ export async function loadPluginApp(
     );
     if (appContext)
       for (const items of Object.values(collected))
-        for (const registration of items)
+        for (const registration of items) {
           appContexts.set(registration, appContext);
+          signalSinks.set(registration, send);
+        }
     clients.commit();
   } finally {
     loadingWithServers = false;
@@ -4186,6 +4204,7 @@ export function renderSlot<
         : strictJsonRoundTrip(payload, `realtime "${channel}" payload`);
     const listeners = realtimeHandlers.get(channel);
     await act(async () => {
+      signalSinks.get(registration)?.(channel, normalized);
       for (const listener of [...(listeners ?? [])]) {
         listener(normalized);
       }
