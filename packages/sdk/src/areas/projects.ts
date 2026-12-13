@@ -29,6 +29,7 @@ import type {
   WorkspaceFileListResponse,
 } from "@bb/server-contract";
 import { uploadedPromptAttachmentSchema } from "@bb/server-contract";
+import { assertPromptAttachmentSize } from "../prompt-attachment-size.js";
 import type {
   ProjectExecutionDefaults,
   ProjectSource,
@@ -388,10 +389,17 @@ function hasAttachmentArrayBuffer(
 
 async function attachmentBytes(
   clientFile: ProjectAttachmentUploadFile,
+  filename: string,
 ): Promise<ArrayBuffer> {
   if (hasAttachmentArrayBuffer(clientFile)) {
-    return clientFile.arrayBuffer();
+    if ("size" in clientFile && typeof clientFile.size === "number") {
+      assertPromptAttachmentSize(filename, clientFile.size);
+    }
+    const bytes = await clientFile.arrayBuffer();
+    assertPromptAttachmentSize(filename, bytes.byteLength);
+    return bytes;
   }
+  assertPromptAttachmentSize(filename, clientFile.byteLength);
   if (ArrayBuffer.isView(clientFile)) {
     return Uint8Array.from(clientFile).buffer;
   }
@@ -487,9 +495,8 @@ export function createProjectsArea(args: CreateSdkAreaArgs): ProjectsArea {
       const filename = resolveAttachmentFilename(input);
       const mimeType =
         input.mimeType ?? embeddedAttachmentMimeType(input.clientFile) ?? "";
-      const file = new Blob([await attachmentBytes(input.clientFile)], {
-        type: mimeType,
-      });
+      const bytes = await attachmentBytes(input.clientFile, filename);
+      const file = new Blob([bytes], { type: mimeType });
       const form = new FormData();
       form.set("file", file, filename);
       const baseUrl = transport.baseUrl.replace(/\/$/u, "");

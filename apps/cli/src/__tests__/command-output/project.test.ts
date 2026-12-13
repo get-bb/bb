@@ -1,10 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { PROMPT_ATTACHMENT_MAX_BYTES } from "@bb/domain";
+import { mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
+  collectLogPayloads,
   readlineMocks,
   resolveLocalHostIdMock,
   runCommand,
@@ -164,6 +166,42 @@ describe("bb project command output", () => {
         clientFile: outputPath,
         mimeType: "application/octet-stream",
         sizeBytes: bytes.byteLength,
+      });
+    } finally {
+      await rm(clientDir, { force: true, recursive: true });
+    }
+  });
+
+  it("rejects an oversized local attachment before uploading it", async () => {
+    const clientDir = await mkdtemp(join(tmpdir(), "bb-cli-attachment-"));
+    try {
+      const clientPath = join(clientDir, "local.bin");
+      await writeFile(clientPath, "");
+      await truncate(clientPath, PROMPT_ATTACHMENT_MAX_BYTES + 1);
+      await expect(
+        runCommand(
+          [
+            "project",
+            "attachment",
+            "upload",
+            "proj-remote",
+            "--client-file",
+            clientPath,
+            "--filename",
+            "large.bin",
+            "--json",
+          ],
+          register,
+        ),
+      ).rejects.toThrow("process.exit:1");
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      const message = "large.bin is 35.1MB, over the 35MB attachment limit";
+      expect(console.error).toHaveBeenCalledWith(`Error: ${message}`);
+      expect(
+        JSON.parse(collectLogPayloads(vi.mocked(console.log)).at(-1) ?? "{}"),
+      ).toEqual({
+        ok: false,
+        error: { code: "invalid_request", message },
       });
     } finally {
       await rm(clientDir, { force: true, recursive: true });

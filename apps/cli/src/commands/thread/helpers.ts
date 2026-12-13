@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { basename, isAbsolute, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -14,7 +13,7 @@ import {
 import { DEFAULT_THREAD_WAIT_TIMEOUT_MS } from "@bb/sdk";
 import type { BbSdk } from "@bb/sdk/node";
 import type { Command } from "commander";
-import { collectOption } from "../helpers.js";
+import { collectOption, readClientAttachment } from "../helpers.js";
 import { parseDurationMs } from "../../duration.js";
 
 export const THREAD_WAIT_EXIT_CODE_TIMEOUT = 2;
@@ -144,8 +143,8 @@ export async function preparePromptInputs(args: {
     const existing = uploadedPathByClientPath.get(clientPath);
     if (existing) return existing;
     const pending = (async () => {
-      const bytes = await readFile(clientPath);
       const filename = clientAttachmentFilename(clientPath);
+      const bytes = await readClientAttachment(clientPath, filename);
       const uploaded = await args.sdk.projects.attachments.upload({
         clientFile: bytes,
         filename,

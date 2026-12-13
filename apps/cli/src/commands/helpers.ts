@@ -1,4 +1,6 @@
+import { open } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
+import { assertPromptAttachmentSize } from "@bb/sdk";
 import {
   reasoningLevelSchema,
   reasoningLevelValues,
@@ -13,6 +15,16 @@ export {
 } from "../context-env.js";
 
 const REASONING_LEVELS: readonly ReasoningLevel[] = reasoningLevelValues;
+
+export async function readClientAttachment(path: string, filename: string) {
+  const file = await open(path, "r");
+  try {
+    assertPromptAttachmentSize(filename, (await file.stat()).size);
+    return await file.readFile();
+  } finally {
+    await file.close();
+  }
+}
 
 export function collectOption(value: string, previous: string[]): string[] {
   return [...previous, value];

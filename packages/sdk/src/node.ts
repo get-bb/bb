@@ -138,6 +138,11 @@ export {
 export { BbHttpError } from "./http-error.js";
 export { BbRequestTimeoutError } from "./response.js";
 export {
+  assertPromptAttachmentSize,
+  formatAttachmentMegabytes,
+  PromptAttachmentSizeError,
+} from "./prompt-attachment-size.js";
+export {
   createDpopProof,
   normalizeDpopHtu,
   type DpopPublicJwk,

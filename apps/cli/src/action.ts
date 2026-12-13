@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { BbHttpError } from "@bb/sdk";
+import { BbHttpError, PromptAttachmentSizeError } from "@bb/sdk";
 import {
   beginJsonOutputTracking,
   isJsonInvocation,
@@ -71,6 +71,7 @@ function actionErrorCode(err: unknown): string {
     return err.code;
   }
   if (err instanceof BbHttpError) return err.code ?? `http_${err.status}`;
+  if (err instanceof PromptAttachmentSizeError) return "invalid_request";
   return "error";
 }
 
