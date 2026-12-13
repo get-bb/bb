@@ -14,7 +14,7 @@ const execFileAsync = promisify(execFile);
 
 const tempDirs: string[] = [];
 const readOptions = {
-  includeAgentInstructions: true,
+  instructionScope: "main" as const,
   folderPaths: [],
   projectSkillRead: {
     limit: 1_000,
@@ -74,6 +74,74 @@ describe("readWorkspaceAgentContext", () => {
       { path: nested, exists: true, isGitRepo: true },
       { path: missing, exists: false, isGitRepo: false },
     ]);
+  });
+
+  it("loads only the requested folder rules and leaves the main AGENTS.md to the provider", async () => {
+    const root = await makeWorkspace();
+    const repo = await makeWorkspace();
+    const docs = await makeWorkspace();
+    await execFileAsync("git", ["init", "-q"], { cwd: repo });
+    await writeFile(path.join(root, "AGENTS.md"), "Native");
+    await writeFile(path.join(root, ".bb", "AGENTS.md"), "Main");
+    await writeFile(path.join(repo, "AGENTS.md"), "Run tests");
+    await writeFile(path.join(repo, ".bb", "AGENTS.md"), "Use uv");
+    await writeFile(path.join(docs, "AGENTS.md"), "  Check spelling\n");
+    await writeFile(path.join(docs, ".bb", "AGENTS.md"), "  ");
+    const command = {
+      ...readOptions,
+      type: "host.read_workspace_agent_context" as const,
+      rootPath: root,
+      folderPaths: [root, repo, docs, path.join(root, "missing")],
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    };
+    const main = await readWorkspaceAgentContext(command);
+    expect(main.agentInstructions).toBe("Main");
+    expect(main.folders.every((folder) => !folder.instructionFiles)).toBe(true);
+
+    const all = await readWorkspaceAgentContext({
+      ...command,
+      instructionScope: "all",
+    });
+    expect(all.agentInstructions).toBe("Main");
+    expect(all.folders.map((folder) => folder.instructionFiles)).toEqual([
+      undefined,
+      [
+        { relativePath: "AGENTS.md", content: "Run tests" },
+        { relativePath: ".bb/AGENTS.md", content: "Use uv" },
+      ],
+      [{ relativePath: "AGENTS.md", content: "Check spelling" }],
+      undefined,
+    ]);
+  });
+
+  it("reads a linked instruction file once and rejects links outside the additional folder", async () => {
+    const root = await makeWorkspace();
+    const extra = await makeWorkspace();
+    await writeFile(path.join(extra, "AGENTS.md"), "Use npm");
+    await fs.mkdir(path.join(extra, ".bb"));
+    const link = path.join(extra, ".bb", "AGENTS.md");
+    await fs.symlink("../AGENTS.md", link);
+    const command = {
+      ...readOptions,
+      type: "host.read_workspace_agent_context" as const,
+      instructionScope: "all" as const,
+      rootPath: root,
+      folderPaths: [root, extra],
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    };
+    const result = await readWorkspaceAgentContext(command);
+    expect(result.folders[1].instructionFiles).toEqual([
+      { relativePath: "AGENTS.md", content: "Use npm" },
+    ]);
+    await fs.unlink(link);
+    await writeFile(path.join(root, "AGENTS.md"), "Outside");
+    await fs.symlink(path.join(root, "AGENTS.md"), link);
+    await expect(readWorkspaceAgentContext(command)).rejects.toMatchObject({
+      code: "invalid_path",
+    });
+    await expect(
+      readWorkspaceAgentContext({ ...command, instructionScope: "main" }),
+    ).resolves.toMatchObject({ agentInstructions: null });
   });
 
   it("reads the instructions and each direct project skill the way the server listed them", async () => {
@@ -252,7 +320,7 @@ describe("readWorkspaceAgentContext", () => {
       readWorkspaceAgentContext({
         type: "host.read_workspace_agent_context",
         ...readOptions,
-        includeAgentInstructions: false,
+        instructionScope: "none",
         rootPath: root,
         sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
       }),
@@ -271,7 +339,7 @@ describe("readWorkspaceAgentContext", () => {
     await expect(
       readWorkspaceAgentContext({
         ...command,
-        includeAgentInstructions: false,
+        instructionScope: "none",
       }),
     ).resolves.toMatchObject({ agentInstructions: null });
     await expect(readWorkspaceAgentContext(command)).rejects.toMatchObject({

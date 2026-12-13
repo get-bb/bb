@@ -31,6 +31,8 @@ A project maps to a code repository. All threads belong to a project.
     Accepts proj_personal to inspect Personal.
   bb project update <id>                  Update a project
     --name <name>                         New name
+    --folder-instructions <on|off>        Load agent instructions from extra
+                                          folders at session start (default off)
 
   bb project delete <id>                  Delete project and all threads
     --yes                                 Skip confirmation
@@ -118,6 +120,10 @@ Folders:
   Folders are extra existing directories, outside a machine's checkout, that
   every thread of the project on that machine can read and write: sibling
   repositories, shared data, or a docs checkout.
+
+  To include each extra folder's AGENTS.md and .bb/AGENTS.md in new agent
+  sessions, run `bb project update <id> --folder-instructions on`. This
+  applies to the project on every machine. See `bb guide agent-configuration`.
 
   bb project folder list <projectId>      List the main folder, then the
                                           extra folders (--json: extra

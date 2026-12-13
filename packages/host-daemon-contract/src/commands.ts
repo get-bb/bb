@@ -860,10 +860,13 @@ const hostListSkillsCommandSchema = z
   })
   .strict();
 
+const instructionScopeSchema = z.enum(["none", "main", "all"]);
+export type WorkspaceInstructionScope = z.infer<typeof instructionScopeSchema>;
+
 const hostReadWorkspaceAgentContextCommandSchema = z
   .object({
     type: z.literal("host.read_workspace_agent_context"),
-    includeAgentInstructions: z.boolean(),
+    instructionScope: instructionScopeSchema,
     folderPaths: z.array(z.string().min(1)),
     projectSkillRead: z
       .object({
@@ -1193,21 +1196,32 @@ const skillListResultSchema = z.object({
   ),
 });
 
+const workspaceFolderStatusSchema = z
+  .object({
+    path: z.string(),
+    exists: z.boolean(),
+    isGitRepo: z.boolean(),
+    instructionFiles: z
+      .array(
+        z
+          .object({
+            relativePath: z.enum(["AGENTS.md", ".bb/AGENTS.md"]),
+            content: z.string(),
+          })
+          .strict(),
+      )
+      .optional(),
+  })
+  .strict();
+export type WorkspaceFolderStatus = z.infer<typeof workspaceFolderStatusSchema>;
+
 const hostReadWorkspaceAgentContextResultSchema = z
   .object({
     agentInstructions: z.string().nullable(),
     projectSkills: z.array(workspaceProjectSkillFileSchema),
     projectSkillsTruncated: z.boolean(),
     sharedSkills: z.array(discoveredSkillSchema),
-    folders: z.array(
-      z
-        .object({
-          path: z.string(),
-          exists: z.boolean(),
-          isGitRepo: z.boolean(),
-        })
-        .strict(),
-    ),
+    folders: z.array(workspaceFolderStatusSchema),
   })
   .strict();
 

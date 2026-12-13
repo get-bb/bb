@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `load_additional_folder_instructions` integer DEFAULT false NOT NULL;

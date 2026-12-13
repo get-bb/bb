@@ -8,6 +8,7 @@ import {
   setEnvironmentColumns,
   setExperiments,
   setThreadExecutionOverride,
+  updateProject,
 } from "@bb/db";
 import {
   defaultExperiments,
@@ -1165,6 +1166,7 @@ describe("thread runtime config", () => {
       expect(responder.requests.map(({ command }) => command)).toEqual([
         expect.objectContaining({
           type: "host.read_workspace_agent_context",
+          instructionScope: "main",
           folderPaths: ["/work/app", "/work/api", "/work/gone", "/work/docs"],
         }),
         expect.objectContaining({
@@ -1204,7 +1206,7 @@ describe("thread runtime config", () => {
     });
   });
 
-  it("replaces a project folder the environment branched with its worktree, and keeps the others shared", async () => {
+  it("scopes additional instructions to the worktree that replaced a project folder and the folders still shared", async () => {
     await withTestHarness(async (harness) => {
       const { host, session } = seedHostSession(harness.deps, {
         id: "host-runtime-replaced-folders",
@@ -1235,7 +1237,7 @@ describe("thread runtime config", () => {
           return {
             ok: true,
             result: {
-              agentInstructions: null,
+              agentInstructions: "Main rules",
               projectSkills: [],
               projectSkillsTruncated: false,
               sharedSkills: [],
@@ -1243,6 +1245,16 @@ describe("thread runtime config", () => {
                 path: folderPath,
                 exists: true,
                 isGitRepo: true,
+                instructionFiles:
+                  folderPath !== workspacePath &&
+                  command.instructionScope === "all"
+                    ? [
+                        {
+                          relativePath: "AGENTS.md" as const,
+                          content: `Rules for ${folderPath}`,
+                        },
+                      ]
+                    : undefined,
               })),
             },
           };
@@ -1274,14 +1286,21 @@ describe("thread runtime config", () => {
         projectId: project.id,
       });
 
-      const runtimeConfig = await resolveThreadRuntimeCommandConfig(
-        harness.deps,
-        { thread, environment, model: "test-model" },
-      );
+      const resolve = () =>
+        resolveThreadRuntimeCommandConfig(harness.deps, {
+          thread,
+          environment,
+          model: "test-model",
+        });
+      updateProject(harness.db, harness.hub, project.id, {
+        loadAdditionalFolderInstructions: true,
+      });
+      const runtimeConfig = await resolve();
 
       expect(responder.requests.map(({ command }) => command)).toEqual([
         expect.objectContaining({
           type: "host.read_workspace_agent_context",
+          instructionScope: "all",
           folderPaths: [workspacePath, "/work/web", "/worktrees/thr-1/api"],
         }),
         expect.objectContaining({
@@ -1293,7 +1312,19 @@ describe("thread runtime config", () => {
         "/work/web",
         "/worktrees/thr-1/api",
       ]);
-      expect(runtimeConfig.instructions).not.toContain("/work/api ");
+      expect(runtimeConfig.instructions).not.toContain("/work/api");
+      expect(runtimeConfig.instructions).toContain(
+        `The following instructions from .bb/AGENTS.md apply only within ${workspacePath}:\n\nMain rules`,
+      );
+      for (const folder of runtimeConfig.additionalWorkspaceFolders) {
+        expect(runtimeConfig.instructions).toContain(
+          `The following instructions from AGENTS.md apply only within ${folder}:\n\nRules for ${folder}`,
+        );
+      }
+      updateProject(harness.db, harness.hub, project.id, {
+        loadAdditionalFolderInstructions: false,
+      });
+      expect((await resolve()).instructions).not.toContain("Rules for");
     });
   });
 
@@ -1577,7 +1608,7 @@ describe("thread runtime config", () => {
         expect(responder.requests.map(({ command }) => command)).toMatchObject([
           {
             type: "host.read_workspace_agent_context",
-            includeAgentInstructions: true,
+            instructionScope: "main",
             projectSkillRead: {
               limit: 1_000,
               maxFileBytes: 10 * 1024 * 1024,

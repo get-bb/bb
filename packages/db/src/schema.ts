@@ -234,6 +234,12 @@ export const projects = sqliteTable(
     kind: text("kind").$type<ProjectKind>().notNull().default("standard"),
     name: text("name").notNull(),
     gitRemoteUrl: text("git_remote_url"),
+    loadAdditionalFolderInstructions: integer(
+      "load_additional_folder_instructions",
+      { mode: "boolean" },
+    )
+      .notNull()
+      .default(false),
     sortKey: text("sort_key").notNull().default("V"),
     deletedAt: integer("deleted_at"),
     createdAt: integer("created_at").notNull(),

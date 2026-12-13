@@ -19,6 +19,32 @@ describe("bb project command output", () => {
   const register: CommandRegistrar = (program) =>
     registerProjectCommands(program, () => "http://server");
 
+  it.each(["on", "off"])(
+    "sets folder instructions to %s without renaming the project",
+    async (mode) => {
+      const patch = vi.fn(async () => ({
+        id: "proj-1",
+        loadAdditionalFolderInstructions: mode === "on",
+      }));
+      stubServerApi({ "v1.projects.:id.$patch": patch });
+      await runCommand(
+        [
+          "project",
+          "update",
+          "proj-1",
+          "--folder-instructions",
+          mode,
+          "--json",
+        ],
+        register,
+      );
+      expect(patch).toHaveBeenCalledWith({
+        param: { id: "proj-1" },
+        json: { loadAdditionalFolderInstructions: mode === "on" },
+      });
+    },
+  );
+
   it("lists recently used repos on the local machine and notes a partial scan", async () => {
     resolveLocalHostIdMock.mockResolvedValue("host-local");
     const get = vi.fn(async () => ({

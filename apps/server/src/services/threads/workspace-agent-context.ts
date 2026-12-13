@@ -1,3 +1,7 @@
+import type {
+  WorkspaceFolderStatus,
+  WorkspaceInstructionScope,
+} from "@bb/host-daemon-contract";
 import { DEFAULT_PATH_LIST_EXCLUDE_NAMES } from "../../routes/path-list-policy.js";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
 import type { LoggedWorkSessionDeps } from "../../types.js";
@@ -12,7 +16,6 @@ import {
   toResolvedSharedSkills,
   type ResolvedSharedSkills,
 } from "../skills/shared-skills.js";
-import type { WorkspaceFolderStatus } from "./workspace-folder-instructions.js";
 
 export interface WorkspaceAgentContext {
   agentInstructions: string | null;
@@ -26,7 +29,7 @@ export async function readWorkspaceAgentContext(
   args: {
     hostId: string;
     workspacePath: string;
-    includeAgentInstructions: boolean;
+    instructionScope: WorkspaceInstructionScope;
     folderPaths: readonly string[];
   },
 ): Promise<WorkspaceAgentContext> {
@@ -36,7 +39,7 @@ export async function readWorkspaceAgentContext(
     command: {
       type: "host.read_workspace_agent_context",
       rootPath: args.workspacePath,
-      includeAgentInstructions: args.includeAgentInstructions,
+      instructionScope: args.instructionScope,
       folderPaths: [...args.folderPaths],
       projectSkillRead: {
         limit: 1_000,

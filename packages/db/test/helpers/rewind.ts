@@ -295,6 +295,18 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 const USERS_MIGRATION_WHEN = 1796793724467;
 
 export function dropUsersSchema(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(projects)")
+    .all();
+  if (
+    columns.some(
+      (column) => column.name === "load_additional_folder_instructions",
+    )
+  ) {
+    db.$client.exec(
+      "ALTER TABLE projects DROP COLUMN load_additional_folder_instructions",
+    );
+  }
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);

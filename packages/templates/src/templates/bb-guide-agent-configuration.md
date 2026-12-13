@@ -25,10 +25,15 @@ Folder instructions (.bb/AGENTS.md):
   <dataDir>/AGENTS.md instructions, when a provider session starts. Track it with
   git so fresh managed worktrees include it.
 
-  Only the plural AGENTS.md is read, only from the exact data-dir and
-  folder-root .bb/ locations above (bb does not walk parent directories), and
-  an empty file is ignored. This is bb's own provider-agnostic instruction
-  injection, separate from provider-native instruction files. Codex reads a
+  By default bb reads instructions from the data dir and main folder only.
+  Turn on "Load agent instructions from all project folders" in the project's
+  Folders settings or run `bb project update <id> --folder-instructions on`.
+  At session start bb also reads AGENTS.md and .bb/AGENTS.md from each
+  additional folder, including non-Git folders. Each block names its file
+  and the folder it applies to. A folder worktree supplies its own files.
+  bb skips empty files and does not walk parent or child directories.
+
+  Providers still discover their own instruction files. Codex reads a
   repo-root AGENTS.md. Claude Code 2.1.277 and later also reads AGENTS.md when
   no project or ancestor CLAUDE.md or CLAUDE.local.md takes precedence. Older
   Claude Code versions and sessions without its built-in AGENTS.md support

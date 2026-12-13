@@ -265,10 +265,13 @@ export type ProjectAttachmentUploadForm = Record<"file", Blob>;
 export const updateProjectRequestSchema = z
   .object({
     name: z.string().min(1),
+    loadAdditionalFolderInstructions: z.boolean(),
   })
   .partial()
   .refine(
-    (value) => value.name !== undefined,
+    (value) =>
+      value.name !== undefined ||
+      value.loadAdditionalFolderInstructions !== undefined,
     "At least one field must be provided",
   );
 export type UpdateProjectRequest = z.infer<typeof updateProjectRequestSchema>;
@@ -455,6 +458,7 @@ export const updateSkillRequestSchema = z
 export type UpdateSkillRequest = z.infer<typeof updateSkillRequestSchema>;
 
 export const projectResponseSchema = projectSchema.extend({
+  loadAdditionalFolderInstructions: z.boolean(),
   sources: z.array(projectSourceSchema),
 });
 export type ProjectResponse = z.infer<typeof projectResponseSchema>;

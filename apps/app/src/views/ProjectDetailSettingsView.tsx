@@ -15,6 +15,7 @@ import {
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
+import { Switch } from "@bb/shared-ui/switch";
 import { persistentHostIconName } from "@/lib/host-display";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ResourceOverflowMenu } from "@bb/shared-ui/resource-list";
@@ -51,6 +52,7 @@ import {
   SettingsListRows,
   SettingsRowList,
   SettingsSection,
+  SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
 import {
   useAddLocalProjectSource,
@@ -632,6 +634,24 @@ export function ProjectDetailSettingsView() {
               </span>
             </button>
           ) : null}
+          <SettingsRow>
+            <SettingsWithControl
+              label="Load agent instructions from all project folders"
+              description="When a session starts, include AGENTS.md and .bb/AGENTS.md from each additional folder. Each file applies to its own folder."
+            >
+              <Switch
+                aria-label="Load agent instructions from all project folders"
+                checked={project.loadAdditionalFolderInstructions}
+                disabled={updateProject.isPending}
+                onCheckedChange={(enabled) =>
+                  updateProject.mutate({
+                    id: project.id,
+                    loadAdditionalFolderInstructions: enabled,
+                  })
+                }
+              />
+            </SettingsWithControl>
+          </SettingsRow>
         </SettingsSection>
 
         <SettingsSection

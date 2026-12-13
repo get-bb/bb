@@ -138,6 +138,7 @@ function toProjectResponseProjectFields(
     kind: project.kind,
     name: project.name,
     gitRemoteUrl: project.gitRemoteUrl,
+    loadAdditionalFolderInstructions: project.loadAdditionalFolderInstructions,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
   };
@@ -916,7 +917,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
         : readWorkspaceAgentContext(deps, {
             hostId: workspace.hostId,
             workspacePath: workspace.cwd,
-            includeAgentInstructions: false,
+            instructionScope: "none",
             folderPaths: [],
           });
     const [result, liveCommands, workspaceSkills] = await Promise.all([

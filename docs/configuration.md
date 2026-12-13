@@ -878,8 +878,16 @@ provider-backed thread's system prompt when a provider session starts:
 
 When both exist, the data-dir file comes first. An empty or whitespace-only
 file is treated as absent. bb injects these itself, so they apply to every
-provider; provider-native files such as a repo-root `AGENTS.md` or `CLAUDE.md`
-remain separate. See `bb guide agent-configuration`.
+provider. Providers can also discover their own files such as `AGENTS.md`
+or `CLAUDE.md`.
+
+By default bb only reads project instructions from the main folder. To include
+additional folders, enable **Load agent instructions from all project folders**
+under **Settings → Projects → your project → Folders** or run
+`bb project update <id> --folder-instructions on`. At session start bb reads
+`AGENTS.md` and `.bb/AGENTS.md` in each additional folder and labels each
+block with its source and scope. If a folder has its own worktree, bb reads
+the files there. Use `--folder-instructions off` to disable this for new sessions.
 
 ## Skills
 

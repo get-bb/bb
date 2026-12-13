@@ -5,7 +5,7 @@ import {
 } from "../command-result.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import type { ProjectSourceFolder } from "@bb/domain";
 import type {
   CreateProjectSourceRequest,
@@ -80,6 +80,7 @@ function addProjectWorkspaceRoutingOptions(command: Command): Command {
 
 interface ProjectUpdateCommandOptions {
   name?: string;
+  folderInstructions?: "on" | "off";
   json?: boolean;
 }
 
@@ -609,16 +610,28 @@ export function registerProjectCommands(
     .command("update <id>")
     .description("Update a project")
     .option("--name <name>", "Set the project name")
+    .addOption(
+      new Option(
+        "--folder-instructions <mode>",
+        "Load agent instructions from additional folders",
+      ).choices(["on", "off"]),
+    )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (id: string, opts: ProjectUpdateCommandOptions) => {
-        if (!opts.name) {
-          throw new Error("No changes requested. Provide --name.");
+        if (!opts.name && opts.folderInstructions === undefined) {
+          throw new Error(
+            "No changes requested. Provide --name or --folder-instructions.",
+          );
         }
         const sdk = createCliBbSdk(getUrl());
         const updated = await sdk.projects.update({
           projectId: id,
           name: opts.name,
+          loadAdditionalFolderInstructions:
+            opts.folderInstructions === undefined
+              ? undefined
+              : opts.folderInstructions === "on",
         });
         if (outputJson(opts, updated)) return;
         console.log(`Project ${updated.id} updated`);
@@ -933,6 +946,9 @@ function printProject(project: ProjectResponse): void {
   console.log(`  Name:     ${project.name}`);
   console.log(`  Created:  ${new Date(project.createdAt).toLocaleString()}`);
   console.log(`  Updated:  ${new Date(project.updatedAt).toLocaleString()}`);
+  console.log(
+    `  Additional folder instructions: ${project.loadAdditionalFolderInstructions ? "on" : "off"}`,
+  );
   if (project.sources.length > 0) {
     console.log("  Sources:");
     for (const source of project.sources) {

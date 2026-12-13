@@ -276,6 +276,7 @@ export function ensurePersonalProject(db: DbConnection) {
 
 export interface UpdateProjectInput {
   name?: string;
+  loadAdditionalFolderInstructions?: boolean;
 }
 
 export function setProjectGitRemoteUrlIfMissing(

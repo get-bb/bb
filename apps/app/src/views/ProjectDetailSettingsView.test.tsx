@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
+import { makeProjectResponse } from "@/test/fixtures/projects";
 import { SETTINGS_PROJECT_ROUTE_PATH } from "@/lib/route-paths";
 import { ProjectDetailSettingsView } from "./ProjectDetailSettingsView";
 
@@ -87,6 +88,7 @@ function stubSidebarBootstrapFetch(
                 id: projectId,
                 kind: "standard",
                 name: "bb",
+                loadAdditionalFolderInstructions: false,
                 gitRemoteUrl: "git@github.com:get-bb/bb.git",
                 createdAt: NOW - 86_400_000,
                 updatedAt: NOW,
@@ -108,6 +110,7 @@ function stubSidebarBootstrapFetch(
               id: "proj_personal",
               kind: "personal",
               name: "Personal",
+              loadAdditionalFolderInstructions: false,
               gitRemoteUrl: null,
               createdAt: NOW,
               updatedAt: NOW,
@@ -167,6 +170,28 @@ afterEach(() => {
 });
 
 describe("ProjectDetailSettingsView", () => {
+  it("opts the current project into additional folder instructions", async () => {
+    stubSidebarBootstrapFetch([]);
+    vi.mocked(sdk.projects.update).mockResolvedValue(
+      makeProjectResponse({
+        id: "proj_bb",
+        loadAdditionalFolderInstructions: true,
+      }),
+    );
+    renderView();
+    const toggle = await screen.findByRole("switch", {
+      name: "Load agent instructions from all project folders",
+    });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(sdk.projects.update).toHaveBeenCalledWith({
+        projectId: "proj_bb",
+        loadAdditionalFolderInstructions: true,
+      }),
+    );
+  });
+
   it("distinguishes a failed defaults load from an empty one", async () => {
     stubSidebarBootstrapFetch([
       { hostId: "host_primary", path: "/Users/me/bb" },

@@ -210,7 +210,7 @@ describe("public project command typeahead route", () => {
           submitOnSelect: false,
         });
         expect(stub.skillRequests[0]?.command).toMatchObject({
-          includeAgentInstructions: false,
+          instructionScope: "none",
           type: "host.read_workspace_agent_context",
           rootPath: "/tmp/shared-skills",
           sharedSkillRoots: {

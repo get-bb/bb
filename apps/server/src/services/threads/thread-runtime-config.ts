@@ -40,7 +40,10 @@ import {
   readDataDirAgentInstructions,
 } from "./workspace-agent-instructions.js";
 import { readWorkspaceAgentContext } from "./workspace-agent-context.js";
-import { renderWorkspaceFolderInstructions } from "./workspace-folder-instructions.js";
+import {
+  folderInstructionHeader,
+  renderWorkspaceFolderInstructions,
+} from "./workspace-folder-instructions.js";
 import { reportMissingWorkspaceFolders } from "./workspace-folder-notices.js";
 import { listEnvironmentExtraFolderPaths } from "../environments/environment-workspace-folders.js";
 import {
@@ -278,7 +281,7 @@ export async function resolveThreadRuntimeCommandConfig(
     projectId: project.id,
   });
   const workspaceAgentContext = await readWorkspaceAgentContext(deps, {
-    includeAgentInstructions: true,
+    instructionScope: project.loadAdditionalFolderInstructions ? "all" : "main",
     hostId: args.environment.hostId,
     workspacePath,
     folderPaths:
@@ -443,9 +446,23 @@ export async function resolveThreadRuntimeCommandConfig(
   }
   if (workspaceAgentContext.agentInstructions) {
     instructionSections.push(
-      `The following folder instructions come from ${WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
+      project.loadAdditionalFolderInstructions &&
+        additionalWorkspaceFolders.length > 0
+        ? folderInstructionHeader(
+            workspacePath,
+            WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH,
+          )
+        : `The following folder instructions come from ${WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
       workspaceAgentContext.agentInstructions,
     );
+  }
+  for (const folder of additionalFolderStatuses) {
+    for (const file of folder.instructionFiles ?? []) {
+      instructionSections.push(
+        folderInstructionHeader(folder.path, file.relativePath),
+        file.content,
+      );
+    }
   }
   const instructions = instructionSections.join("\n\n");
   const threadStoragePath = await requireLiveThreadStoragePath(deps, {

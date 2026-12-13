@@ -56,6 +56,39 @@ function seedFolderProject(harness: TestAppHarness) {
 }
 
 describe("project source folders", () => {
+  it("keeps additional folder instructions off until enabled and preserves the setting on rename", async () => {
+    await withTestHarness(async (harness) => {
+      const { project } = seedFolderProject(harness);
+      const url = `/api/v1/projects/${project.id}`;
+      const update = async (body: Record<string, unknown>) =>
+        harness.app.request(url, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      expect(await readJson(await harness.app.request(url))).toMatchObject({
+        loadAdditionalFolderInstructions: false,
+      });
+      expect(
+        (await update({ loadAdditionalFolderInstructions: "false" })).status,
+      ).toBe(400);
+      expect(
+        (await update({ loadAdditionalFolderInstructions: true })).status,
+      ).toBe(200);
+      expect(await readJson(await update({ name: "Renamed" }))).toMatchObject({
+        loadAdditionalFolderInstructions: true,
+      });
+      expect(
+        await readJson(
+          await update({ loadAdditionalFolderInstructions: false }),
+        ),
+      ).toMatchObject({
+        name: "Renamed",
+        loadAdditionalFolderInstructions: false,
+      });
+    });
+  });
+
   it("adds, lists and removes folders in order", async () => {
     await withTestHarness(async (harness) => {
       const { addFolder, foldersUrl, host, project } =
