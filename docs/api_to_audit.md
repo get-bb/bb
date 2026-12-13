@@ -42,6 +42,14 @@ These partial adapters share command IDs, popup IDs, scopes and validation with 
 
 Docs: client-context.md.
 
+## Sidebar footer contributions (SDK 0.6.317)
+
+Import sidebarFooter from @get-bb/plugin-sdk/next/app and inject slots. Register a disclosure with ctx.slots.register(sidebarFooter, { kind: "disclosure", id, label, icon, component }) and keep its open, close and toggle controls. For a button use kind: "action" with onActivate instead of component.
+
+Both V1 footer paths use the same host namespace. These mappings are partial: actions get the focused panel and openPluginDetails, not a browser SDK. Audit the callback scope and controller lifetime before stabilization.
+
+Docs: client-context.md.
+
 ## Context plugins (SDK 0.6.313)
 
 `definePlugin` now covers all three preview entry lifetimes. The default

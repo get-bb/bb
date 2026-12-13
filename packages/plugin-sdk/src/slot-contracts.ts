@@ -1,6 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
 import type {
   PluginComposerApi,
+  ExperimentalSidebarFooterDisclosureRegistration,
+  ExperimentalSidebarFooterDisclosureProps,
+  ExperimentalSidebarFooterDisclosureController,
+  ExperimentalSidebarFooterActionRegistration,
+  ExperimentalSidebarFooterActionContext,
   ComposerCustomization as NativeCustomization,
   ComposerPlusMenuItem,
   ExperimentalComposerCommandRegistration,
@@ -18,6 +23,7 @@ import type {
   ExperimentalThreadRowMetadataRegistration,
 } from "@get-bb/plugin-sdk";
 
+export const sidebarFooter = "@bb/sidebarFooter";
 export const sidebar = "@bb/sidebar";
 export const dialogs = "@bb/dialogs";
 export {
@@ -122,9 +128,25 @@ export type ComposerCommandRegistration = Omit<
   isAvailable?(input: ComposerInput): boolean;
   run(input: ComposerInput): void | Promise<void>;
 };
+export type SidebarFooterDisclosureProps =
+  ExperimentalSidebarFooterDisclosureProps;
+export type SidebarFooterController =
+  ExperimentalSidebarFooterDisclosureController;
+export type SidebarFooterAction = Omit<
+  ExperimentalSidebarFooterActionRegistration,
+  "onActivate"
+> & {
+  onActivate(
+    input: Pick<
+      ExperimentalSidebarFooterActionContext,
+      "panel" | "openPluginDetails"
+    >,
+  ): void | Promise<void>;
+};
 interface Builtins {
   [composerCustomization]: ComposerCustomization;
   [composerCommand]: ComposerCommandRegistration;
+  [sidebarFooter]: SidebarFooterAction;
   [command]: CommandRegistration;
   [messageDirective]: Parameters<Native["messageDirective"]>[0];
   [codeFenceRenderer]: Parameters<Native["experimental_codeFenceRenderer"]>[0];
@@ -185,6 +207,10 @@ export type InteractionProps<D extends Interaction> = Pick<
   submit(value: StandardSchemaV1InferInput<D["output"]>): Promise<void>;
 };
 export interface AppSlots {
+  register(
+    target: typeof sidebarFooter,
+    registration: ExperimentalSidebarFooterDisclosureRegistration,
+  ): SidebarFooterController;
   register<D extends Interaction>(
     target: D,
     registration: {
