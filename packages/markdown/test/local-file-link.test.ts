@@ -4,7 +4,7 @@ import {
   parseLocalFileHref,
   resolveRelativeLocalFileHref,
   type MarkdownAbsoluteLocalFileLinkRouting,
-} from "./markdown-local-file-link.js";
+} from "../src/local-file-link.js";
 
 const TRUSTED_HOST_ABSOLUTE_LINKS = {
   kind: "trusted-host",

@@ -1,3 +1,5 @@
+import type { EditedText, TextEdit } from "./source-offsets.js";
+
 const MARKDOWN_FENCE_START_PATTERN = /^(?: {0,3})(`{3,}|~{3,})/u;
 const MARKDOWN_ANY_INDENT_FENCE_PATTERN = /^\s*(`{3,}|~{3,})/u;
 export const MARKDOWN_LIST_MARKER_PATTERN =
@@ -81,17 +83,23 @@ export function isMarkdownListLikeLine(line: string): boolean {
   );
 }
 
-export function normalizePromptBlockquoteBoundaries(markdown: string): string {
+export function normalizePromptBlockquoteBoundariesWithEdits(
+  markdown: string,
+): EditedText {
   const lines = markdown.split("\n");
   if (lines.length < 2) {
-    return markdown;
+    return { text: markdown, edits: [] };
   }
 
   const normalizedLines: string[] = [];
+  const edits: TextEdit[] = [];
   let activeFence: MarkdownFence | null = null;
   let previousNonblankLineWasBlockquote: boolean | null = null;
+  let lineStart = 0;
 
   for (const line of lines) {
+    const currentLineStart = lineStart;
+    lineStart += line.length + 1;
     if (activeFence !== null) {
       normalizedLines.push(line);
       if (isMarkdownFenceClose(line, activeFence)) {
@@ -113,6 +121,11 @@ export function normalizePromptBlockquoteBoundaries(markdown: string): string {
         !isPromptMarkdownBlankLine(previousLine)
       ) {
         normalizedLines.push("");
+        edits.push({
+          start: currentLineStart,
+          end: currentLineStart,
+          replacement: "\n",
+        });
       }
     }
 
@@ -128,5 +141,11 @@ export function normalizePromptBlockquoteBoundaries(markdown: string): string {
     }
   }
 
-  return normalizedLines.join("\n");
+  return edits.length === 0
+    ? { text: markdown, edits }
+    : { text: normalizedLines.join("\n"), edits };
+}
+
+export function normalizePromptBlockquoteBoundaries(markdown: string): string {
+  return normalizePromptBlockquoteBoundariesWithEdits(markdown).text;
 }

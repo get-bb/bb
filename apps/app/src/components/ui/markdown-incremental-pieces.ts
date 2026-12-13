@@ -29,18 +29,16 @@ import {
 } from "./markdown-code-fence-renderers.js";
 import {
   BARE_FENCE_PATTERN,
-  TRAILING_CLOSE_PATTERN,
-} from "./markdown-math-fences.js";
-import {
   closesAnyIndentMarkdownFence,
   isMarkdownFenceClose,
   isMarkdownListLikeLine,
   MARKDOWN_LIST_MARKER_PATTERN,
   parseAnyIndentMarkdownFenceStart,
   parseMarkdownFenceStart,
+  TRAILING_CLOSE_PATTERN,
   trimMarkdownLineCarriageReturn,
   type MarkdownFence,
-} from "./markdown-prompt-blockquote-boundaries.js";
+} from "@bb/markdown";
 
 type MarkdownPluginList = NonNullable<ReactMarkdownOptions["remarkPlugins"]>;
 

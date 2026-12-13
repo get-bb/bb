@@ -3,7 +3,8 @@ import {
   type MarkdownFence,
   parseMarkdownFenceStart,
   trimMarkdownLineCarriageReturn,
-} from "./markdown-prompt-blockquote-boundaries.js";
+} from "./prompt-blockquote-boundaries.js";
+import type { EditedText, TextEdit } from "./source-offsets.js";
 
 const OPEN_WITH_META_PATTERN = /^( {0,3})\$\$[ \t]*([^$]+?)[ \t]*$/u;
 export const BARE_FENCE_PATTERN = /^( {0,3})\$\$[ \t]*$/u;
@@ -34,12 +35,19 @@ function findMathFenceClose(
   return null;
 }
 
-export function normalizeMathFences(markdown: string): string {
+export function normalizeMathFencesWithEdits(markdown: string): EditedText {
   if (!markdown.includes("$$")) {
-    return markdown;
+    return { text: markdown, edits: [] };
   }
   const lines = markdown.split("\n");
+  const lineStarts: number[] = [];
+  let lineStart = 0;
+  for (const line of lines) {
+    lineStarts.push(lineStart);
+    lineStart += line.length + 1;
+  }
   const normalized: string[] = [];
+  const edits: TextEdit[] = [];
   let activeFence: MarkdownFence | null = null;
   let index = 0;
   while (index < lines.length) {
@@ -69,6 +77,7 @@ export function normalizeMathFences(markdown: string): string {
       continue;
     }
 
+    const blockStart = normalized.length;
     const indent = open[1]!;
     normalized.push(`${indent}$$`);
     if (open[2] !== undefined) {
@@ -81,8 +90,21 @@ export function normalizeMathFences(markdown: string): string {
       normalized.push(close.tex);
     }
     normalized.push(`${indent}$$`);
+    const start = lineStarts[index] ?? 0;
+    const end =
+      (lineStarts[close.index] ?? 0) + (lines[close.index] ?? "").length;
+    const replacement = normalized.slice(blockStart).join("\n");
+    if (replacement !== markdown.slice(start, end)) {
+      edits.push({ start, end, replacement });
+    }
     index = close.index + 1;
   }
   const result = normalized.join("\n");
-  return result === markdown ? markdown : result;
+  return result === markdown
+    ? { text: markdown, edits: [] }
+    : { text: result, edits };
+}
+
+export function normalizeMathFences(markdown: string): string {
+  return normalizeMathFencesWithEdits(markdown).text;
 }
