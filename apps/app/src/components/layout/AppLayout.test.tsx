@@ -647,7 +647,12 @@ describe("AppLayout sidebar resize drag", () => {
     vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
   });
 
-  const DRAG_POINTER = { pointerId: 1, isPrimary: true, button: 0 };
+  const DRAG_POINTER = {
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    pointerType: "touch",
+  };
 
   function resizeHandle(): Element {
     const handle = document.querySelector('[data-testid="resize-handle"]');
@@ -780,6 +785,7 @@ describe("AppLayout sidebar resize drag", () => {
       fireEvent.pointerDown(resizeHandle(), {
         ...DRAG_POINTER,
         pointerId: 2,
+        pointerType: "mouse",
         clientX: 500,
       });
     });
@@ -794,6 +800,42 @@ describe("AppLayout sidebar resize drag", () => {
       fireEvent.pointerUp(window, DRAG_POINTER);
     });
     expect(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe("360");
+  });
+
+  it("ends a drag whose release was lost when the next touch lands", () => {
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    renderLayout();
+    const gap = document.querySelector('[data-sidebar="gap"]');
+    act(() => {
+      fireEvent.pointerDown(resizeHandle(), { ...DRAG_POINTER, clientX: 320 });
+    });
+    act(() => {
+      fireEvent.pointerMove(window, { ...DRAG_POINTER, clientX: 360 });
+    });
+    flushFrames();
+
+    act(() => {
+      fireEvent.pointerDown(document.body, { ...DRAG_POINTER, pointerId: 5 });
+    });
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+    expect(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe("360");
+
+    act(() => {
+      fireEvent.pointerDown(resizeHandle(), {
+        ...DRAG_POINTER,
+        pointerId: 6,
+        clientX: 360,
+      });
+    });
+    act(() => {
+      fireEvent.pointerMove(window, {
+        ...DRAG_POINTER,
+        pointerId: 6,
+        clientX: 380,
+      });
+    });
+    flushFrames();
+    expect(widthVar(gap)).toBe("380px");
   });
 
   it("puts the width back, and stores nothing, when the browser takes the touch for scrolling", () => {

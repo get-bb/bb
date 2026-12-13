@@ -669,7 +669,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   const startWidthRef = useRef(0);
   const liveWidthRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
-  const resizePointerIdRef = useRef<number | null>(null);
+  const resizePointerRef = useRef<{ id: number; type: string } | null>(null);
   const showHeader = !isThreadView && !isRootView && pluginPanelRoute === null;
   const [desktopInfo] = useState(getBbDesktopInfo);
   const desktopWindowState = useDesktopWindowState();
@@ -822,8 +822,11 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   const handleResizeStart = useCallback(
     (event: SidebarResizeStartEvent) => {
       if (event.button !== 0 || !event.isPrimary) return;
-      if (resizePointerIdRef.current !== null) return;
-      resizePointerIdRef.current = event.pointerId;
+      if (resizePointerRef.current !== null) return;
+      resizePointerRef.current = {
+        id: event.pointerId,
+        type: event.pointerType,
+      };
       setIsSidebarResizing(true);
       startXRef.current = event.clientX;
       startWidthRef.current = store.get(sidebarWidthAtom);
@@ -839,7 +842,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
         window.cancelAnimationFrame(animationFrameRef.current);
         animationFrameRef.current = null;
       }
-      resizePointerIdRef.current = null;
+      resizePointerRef.current = null;
       flushSync(() => {
         if (committedWidth !== null) {
           store.set(sidebarWidthAtom, committedWidth);
@@ -871,7 +874,16 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     };
 
     const isResizePointer = (event: PointerEvent) =>
-      event.pointerId === resizePointerIdRef.current;
+      event.pointerId === resizePointerRef.current?.id;
+
+    const handleStalePointerDown = (event: PointerEvent) => {
+      if (
+        event.isPrimary &&
+        event.pointerType === resizePointerRef.current?.type
+      ) {
+        finishSidebarResize();
+      }
+    };
 
     const handlePointerMove = (event: PointerEvent) => {
       if (!isResizePointer(event)) return;
@@ -897,12 +909,14 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       }
     };
 
+    window.addEventListener("pointerdown", handleStalePointerDown, true);
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerCancel);
     window.addEventListener("blur", finishSidebarResize);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.removeEventListener("pointerdown", handleStalePointerDown, true);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerCancel);
