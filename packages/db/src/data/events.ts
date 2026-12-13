@@ -1836,7 +1836,7 @@ const latestThreadStateCaches = new WeakMap<
   Map<string, LatestThreadStateCacheEntry>
 >();
 
-function threadStateKindPredicate(alias: SQL, kind: string): SQL {
+function threadStateKindPredicate(alias: SQL, kind: string | SQL): SQL {
   return sql`${alias}.type ${THREAD_STATE_TYPES_PREDICATE}
     AND (
       ${alias}.type <> 'thread/extensionState/updated'
@@ -1973,48 +1973,204 @@ function readLatestThreadStates(
   return { rows, states };
 }
 
-export function listLatestThreadStateEventRowsByThreadIds(
-  db: DbConnection,
-  args: ListLatestThreadStateEventRowsByThreadIdsArgs,
-): StoredEventRow[] {
-  const threadIds = [...new Set(args.threadIds)];
-  if (threadIds.length === 0) return [];
-  if (db.$client.inTransaction) {
-    return readLatestThreadStates(db, args.kind, threadIds, new Map()).rows;
-  }
+function latestThreadStateCache(db: DbConnection) {
+  if (db.$client.inTransaction) return null;
   let cache = latestThreadStateCaches.get(db);
   if (cache === undefined) {
     cache = new Map();
     latestThreadStateCaches.set(db, cache);
   }
   const dataVersion = getDatabaseDataVersion(db);
-  const cacheKey = (threadId: string) => JSON.stringify([threadId, args.kind]);
+  const oldestKeys = cache.keys();
+  return {
+    get(threadId: string, kind: string) {
+      const entry = cache.get(JSON.stringify([threadId, kind]));
+      return entry?.dataVersion === dataVersion &&
+        entry.generation === getThreadEventRewriteGeneration(threadId)
+        ? entry
+        : undefined;
+    },
+    set(
+      threadId: string,
+      kind: string,
+      latestSequence: number | null,
+      scannedThroughSequence: number,
+    ) {
+      const key = JSON.stringify([threadId, kind]);
+      cache.delete(key);
+      cache.set(key, {
+        latestSequence,
+        scannedThroughSequence,
+        dataVersion,
+        generation: getThreadEventRewriteGeneration(threadId),
+      });
+      if (cache.size > LATEST_THREAD_STATE_CACHE_LIMIT) {
+        const oldest = oldestKeys.next();
+        if (!oldest.done) cache.delete(oldest.value);
+      }
+    },
+  };
+}
+
+export function listLatestThreadStateEventRowsByThreadIds(
+  db: DbConnection,
+  args: ListLatestThreadStateEventRowsByThreadIdsArgs,
+): StoredEventRow[] {
+  const threadIds = [...new Set(args.threadIds)];
+  if (threadIds.length === 0) return [];
+  const cache = latestThreadStateCache(db);
   const cached = new Map<string, LatestThreadStateCacheEntry>();
   for (const threadId of threadIds) {
-    const entry = cache.get(cacheKey(threadId));
-    if (
-      entry !== undefined &&
-      entry.dataVersion === dataVersion &&
-      entry.generation === getThreadEventRewriteGeneration(threadId)
-    ) {
-      cached.set(threadId, entry);
-    }
+    const entry = cache?.get(threadId, args.kind);
+    if (entry) cached.set(threadId, entry);
   }
   const read = readLatestThreadStates(db, args.kind, threadIds, cached);
   for (const [threadId, state] of read.states) {
-    const key = cacheKey(threadId);
-    cache.delete(key);
-    cache.set(key, {
-      ...state,
-      dataVersion,
-      generation: getThreadEventRewriteGeneration(threadId),
-    });
-  }
-  for (const key of cache.keys()) {
-    if (cache.size <= LATEST_THREAD_STATE_CACHE_LIMIT) break;
-    cache.delete(key);
+    cache?.set(
+      threadId,
+      args.kind,
+      state.latestSequence,
+      state.scannedThroughSequence,
+    );
   }
   return read.rows;
+}
+
+const prepareLatestStateSequence = (db: DbQueryConnection) =>
+  db
+    .select({ sequence: sql<number>`${events.sequence}` })
+    .from(sql`${events} INDEXED BY events_thread_state_thread_sequence_idx`)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        sql`${events.type} ${THREAD_STATE_TYPES_PREDICATE}`,
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .prepare();
+
+const prepareStateRowsByKind = (db: DbQueryConnection) =>
+  db
+    .select(storedEventRowFields)
+    .from(sql`json_each(${placeholder("sequences")}) AS requested`)
+    .crossJoin(events)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.sequence, sql`requested.value`),
+        threadStateKindPredicate(sql`${events}`, sql`requested.key`),
+      ),
+    )
+    .prepare();
+
+function iterateThreadStateKinds(
+  db: DbConnection,
+  range: { threadId: string; after: number; through: number },
+) {
+  const scan = prepareCachedRawStatement<{
+    sequence: number;
+    type: string;
+    kind: string | null;
+  }>(db, "events.latestStateKinds", (connection) =>
+    connection
+      .select({
+        sequence: sql<number>`${events.sequence}`,
+        type: sql<string>`${events.type}`,
+        kind: sql`CASE WHEN ${events.type} = 'thread/extensionState/updated' THEN json_extract(${events.data}, '$.kind') END`.as(
+          "kind",
+        ),
+      })
+      .from(sql`${events} INDEXED BY events_thread_state_thread_sequence_idx`)
+      .where(
+        and(
+          eq(events.threadId, placeholder("threadId")),
+          sql`${events.type} ${THREAD_STATE_TYPES_PREDICATE}`,
+          gt(events.sequence, placeholder("after")),
+          lte(events.sequence, placeholder("through")),
+        ),
+      )
+      .orderBy(desc(events.sequence)),
+  );
+  return scan.statement.iterate(...fillPlaceholders(scan.params, range));
+}
+
+export function listLatestThreadStateEventRowsByKinds(
+  db: DbConnection,
+  args: { threadId: string; kinds: readonly string[] },
+): StoredEventRow[] {
+  const { threadId } = args;
+  const kinds = [...new Set(args.kinds)];
+  if (kinds.length === 0) return [];
+  const cache = latestThreadStateCache(db);
+  const through =
+    prepareCachedQuery(db, prepareLatestStateSequence).get({ threadId })
+      ?.sequence ?? -1;
+  const latest = new Map<string, number>();
+  const pending = new Set<string>();
+  const watermarks: { kind: string; sequence: number }[] = [];
+  let after = through;
+  for (const kind of kinds) {
+    const entry = cache?.get(threadId, kind);
+    const valid =
+      entry && entry.scannedThroughSequence <= through ? entry : undefined;
+    if (valid && valid.latestSequence !== null) {
+      latest.set(kind, valid.latestSequence);
+    }
+    const watermark = valid?.scannedThroughSequence ?? -1;
+    if (watermark < through) {
+      after = Math.min(after, watermark);
+      if (watermark >= 0) watermarks.push({ kind, sequence: watermark });
+      pending.add(kind);
+    }
+  }
+
+  if (pending.size > 0) {
+    watermarks.sort((a, b) => a.sequence - b.sequence);
+    for (const row of iterateThreadStateKinds(db, {
+      threadId,
+      after,
+      through,
+    })) {
+      while (
+        watermarks.length > 0 &&
+        watermarks[watermarks.length - 1].sequence >= row.sequence
+      ) {
+        pending.delete(watermarks[watermarks.length - 1].kind);
+        watermarks.pop();
+      }
+      if (row.type !== "thread/extensionState/updated") {
+        for (const kind of pending) latest.set(kind, row.sequence);
+        break;
+      }
+      if (row.kind !== null && pending.delete(row.kind)) {
+        latest.set(row.kind, row.sequence);
+      }
+      if (pending.size === 0) break;
+    }
+  }
+
+  const rows =
+    latest.size === 0
+      ? []
+      : prepareCachedQuery(db, prepareStateRowsByKind).all({
+          threadId,
+          sequences: JSON.stringify(Object.fromEntries(latest)),
+        });
+  if (rows.length !== latest.size) {
+    return kinds
+      .flatMap((kind) =>
+        listLatestThreadStateEventRowsByThreadIds(db, {
+          threadIds: [threadId],
+          kind,
+        }),
+      )
+      .sort((a, b) => a.sequence - b.sequence);
+  }
+  for (const kind of kinds) {
+    cache?.set(threadId, kind, latest.get(kind) ?? null, through);
+  }
+  return rows.sort((a, b) => a.sequence - b.sequence);
 }
 
 const prepareOpenTurnInputAcceptedRows = (db: DbQueryConnection) => {
