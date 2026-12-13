@@ -113,6 +113,7 @@ import {
   collectProjectThreadItemNavigationEntries,
   collectProjectThreadItemSelectionThreadIds,
   countProjectThreadItemRows,
+  environmentComposeTarget,
   getProjectThreadItemDescendants,
   getSidebarDndItemId,
   isSidebarProjectThread,
@@ -341,7 +342,7 @@ function getItemProjectId(item: ProjectThreadItem): string | null {
     case "thread":
       return item.node.thread.projectId;
     case "environment":
-      return item.group.nodes[0].thread.projectId;
+      return environmentComposeTarget(item.group).projectId;
     case "section": {
       const [firstItem] = item.group.items;
       return firstItem === undefined ? null : getItemProjectId(firstItem);
@@ -354,7 +355,7 @@ interface EnvironmentThreadGroupRowProps {
   dragBindings?: SidebarSortableDragBindings;
   sortableRef?: (element: HTMLDivElement | null) => void;
   sortableStyle?: CSSProperties;
-  projectId: string;
+  displayProjectId: string;
   environmentThreadGroup: EnvironmentThreadGroup;
   depthOffset: number;
   selectedThreadId?: string;
@@ -969,7 +970,7 @@ const EnvironmentThreadGroupRow = memo(function EnvironmentThreadGroupRow({
   dragBindings,
   sortableRef,
   sortableStyle,
-  projectId,
+  displayProjectId,
   environmentThreadGroup,
   depthOffset,
   selectedThreadId,
@@ -1009,14 +1010,13 @@ const EnvironmentThreadGroupRow = memo(function EnvironmentThreadGroupRow({
     (split: boolean) => {
       onProjectSelect?.();
       navigate.toCompose({
-        projectId,
-        environmentId,
+        ...environmentComposeTarget(environmentThreadGroup),
         placement: { sectionId, pinned },
         focusPrompt: true,
         ...(split ? { split: true } : {}),
       });
     },
-    [environmentId, navigate, onProjectSelect, projectId, sectionId, pinned],
+    [environmentThreadGroup, navigate, onProjectSelect, sectionId, pinned],
   );
   const nodeItems = useMemo<ProjectThreadItem[]>(
     () => nodes.map((node) => ({ kind: "thread", node })),
@@ -1085,7 +1085,7 @@ const EnvironmentThreadGroupRow = memo(function EnvironmentThreadGroupRow({
                 return (
                   <SectionDndItemRow
                     key={node.thread.id}
-                    projectId={projectId}
+                    projectId={displayProjectId}
                     item={nodeItems[index]}
                     sectionDnd={sectionDnd}
                     depthOffset={depthOffset + 1}
@@ -1139,7 +1139,7 @@ export const PinnedEnvironmentThreadGroupRow = memo(
     });
     return (
       <EnvironmentThreadGroupRow
-        projectId={group.nodes[0].thread.projectId}
+        displayProjectId={environmentComposeTarget(group).projectId}
         environmentThreadGroup={group}
         sectionDnd={sectionDnd ?? undefined}
         dragBindings={dragBindings}
@@ -1229,7 +1229,9 @@ const ThreadTreeItemRow = memo(function ThreadTreeItemRow({
 
   return (
     <EnvironmentThreadGroupRow
-      projectId={projectId ?? item.group.nodes[0].thread.projectId}
+      displayProjectId={
+        projectId ?? environmentComposeTarget(item.group).projectId
+      }
       environmentThreadGroup={item.group}
       sectionDnd={sectionDnd}
       dragBindings={dragBindings}
