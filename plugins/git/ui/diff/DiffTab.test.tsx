@@ -23,7 +23,7 @@ import {
   makeWorkspaceWorkingTree,
 } from "../../testing.js";
 import { gitRpcContract } from "../../rpc-contract.js";
-import type { GitStatusRow } from "../../contract.js";
+import { gitFilesTag, type GitStatusRow } from "../../contract.js";
 import { makeDiffFileEntry } from "./diff-file-fixtures.js";
 import { createDiffTab, DiffTab } from "./DiffTab.js";
 import { useDiffTabVisible } from "./diff-tab-visible.js";
@@ -355,6 +355,48 @@ describe("a thread that runs in no environment", () => {
 });
 
 describe("DiffTab", () => {
+  it("updates a binary preview after a same-path file revision changes", async () => {
+    const path = "icon.png";
+    let content = "YQ==";
+    const rendered = renderTab({
+      files: () => ({
+        outcome: "available",
+        files: [
+          makeDiffFileEntry({
+            path,
+            changeKind: "added",
+            binary: true,
+            loadMode: "on_demand",
+            revision: content,
+          }),
+        ],
+        truncated: false,
+        shortstat: "",
+        mergeBaseRef: "a".repeat(40),
+        initialPatches: [],
+        repos: [],
+      }),
+      fileSide: () => ({
+        outcome: "available",
+        file: {
+          path,
+          content,
+          contentEncoding: "base64",
+          mimeType: "image/png",
+          sizeBytes: 1,
+        },
+      }),
+    });
+    const expectPreview = () =>
+      expect(screen.getByRole("img", { name: path }).getAttribute("src")).toBe(
+        "data:image/png;base64," + content,
+      );
+    await waitFor(expectPreview);
+    content = "Yg==";
+    await rendered.experimental_invalidateRpc([gitFilesTag("env-1")]);
+    await waitFor(expectPreview);
+  });
+
   it("starts at the first file when switching from all to uncommitted changes", async () => {
     renderTab({
       status: statusRows({

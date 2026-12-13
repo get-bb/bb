@@ -59,6 +59,10 @@ function loadFileSide(
   return entry.promise;
 }
 
+export type RequestContentsForRevision = (
+  revision: string,
+) => RequestDiffFileContents;
+
 interface UseDiffFileContentsRequesterArgs {
   environmentId: string;
   target: WorkspaceDiffTarget | undefined;
@@ -69,19 +73,19 @@ export function useDiffFileContentsRequester({
   environmentId,
   target,
   mergeBaseRef,
-}: UseDiffFileContentsRequesterArgs): RequestDiffFileContents | undefined {
+}: UseDiffFileContentsRequesterArgs): RequestContentsForRevision | undefined {
   const rpc = useRpc<typeof gitRpcContract>();
   const fileTarget = useMemo(
     () => buildDiffFileTarget(target, mergeBaseRef),
     [target, mergeBaseRef],
   );
 
-  return useMemo<RequestDiffFileContents | undefined>(() => {
+  return useMemo<RequestContentsForRevision | undefined>(() => {
     if (fileTarget === undefined) return undefined;
-    return async (path, side) => {
+    return (revision) => async (path, side) => {
       const query = buildFileSideQuery(fileTarget, path, side);
       const result = await loadFileSide(
-        JSON.stringify([environmentId, query]),
+        JSON.stringify([environmentId, query, revision]),
         async () => {
           const side = await rpc.call("fileSide", { environmentId, query });
           if (side.outcome === "unavailable") throw new Error(side.message);
@@ -103,7 +107,12 @@ function buildFileSideQuery(
       return { target: "uncommitted", path, side };
     case "branch_committed":
     case "all":
-      return { target: target.target, mergeBaseRef: target.mergeBaseRef, path, side };
+      return {
+        target: target.target,
+        mergeBaseRef: target.mergeBaseRef,
+        path,
+        side,
+      };
     case "commit":
       return { target: "commit", sha: target.sha, path, side };
   }
