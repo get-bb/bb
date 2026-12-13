@@ -36,6 +36,7 @@ interface TabPillProps {
   isActive: boolean;
   onSelect: () => void;
   labelMaxWidthClass?: string;
+  buttonWidthClass?: string;
   closeAction: TabPillCloseAction | null;
   enlargeCloseTargetOnCoarsePointer?: boolean;
 }
@@ -51,6 +52,7 @@ export function TabPill({
   title,
   isActive,
   onSelect,
+  buttonWidthClass,
   labelMaxWidthClass = TAB_PILL_DEFAULT_LABEL_MAX_WIDTH_CLASS,
   closeAction,
   enlargeCloseTargetOnCoarsePointer = false,
@@ -83,6 +85,7 @@ export function TabPill({
         aria-pressed={isActive}
         className={cn(
           "flex h-full min-w-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          buttonWidthClass,
           iconOnly ? "px-1.5" : "pl-1.5 pr-2",
           !iconOnly &&
             closeAction &&
