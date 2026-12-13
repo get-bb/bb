@@ -218,59 +218,85 @@ afterEach(() => {
 });
 
 describe("sidebar navigation providers", () => {
-  it("restores measured list height only for the same provider and viewport", () => {
-    const deliver = stubResizeObserverDeliveries();
-    function Navigation({ resolved }: { resolved: ResolvedSidebarNavigation }) {
-      const customize = useSidebarNavigationCustomize();
-      return (
-        <SidebarNavigationRegion resolved={resolved} customize={customize}>
-          <SidebarNavigationProviderMount resolved={resolved} />
-        </SidebarNavigationRegion>
-      );
-    }
-    function mount(resolved: ResolvedSidebarNavigation, compact = false) {
-      return render(
-        <CompactViewportOverrideProvider isCompactViewport={compact}>
-          <TooltipProvider>
-            <SidebarProvider>
-              <Navigation resolved={resolved} />
-            </SidebarProvider>
-          </TooltipProvider>
-        </CompactViewportOverrideProvider>,
-      );
-    }
-    const pending = {
-      kind: "loading",
-      placement: "list",
-      providerKey: "compact/nav",
-    } as const;
-    const miss = mount(pending);
-    expect(region().style.height).toBe("");
-    miss.unmount();
-    const active = mount({
-      kind: "plugin",
-      slot: {
-        pluginId: "compact",
-        id: "nav",
-        generation: 1,
-        title: "Compact",
+  it.each([
+    { scenario: "active provider", crash: false, expected: "123px" },
+    { scenario: "crash fallback", crash: true, expected: "" },
+  ])(
+    "caches only the primary list height when rendering $scenario",
+    ({ crash, expected }) => {
+      if (crash) vi.spyOn(console, "error").mockImplementation(() => {});
+      const deliver = stubResizeObserverDeliveries();
+      function Navigation({
+        resolved,
+      }: {
+        resolved: ResolvedSidebarNavigation;
+      }) {
+        const customize = useSidebarNavigationCustomize();
+        return (
+          <SidebarNavigationRegion resolved={resolved} customize={customize}>
+            <SidebarNavigationProviderMount resolved={resolved} />
+          </SidebarNavigationRegion>
+        );
+      }
+      function mount(resolved: ResolvedSidebarNavigation, compact = false) {
+        return render(
+          <CompactViewportOverrideProvider isCompactViewport={compact}>
+            <TooltipProvider>
+              <SidebarProvider>
+                <Navigation resolved={resolved} />
+              </SidebarProvider>
+            </TooltipProvider>
+          </CompactViewportOverrideProvider>,
+        );
+      }
+      const pending = {
+        kind: "loading",
         placement: "list",
-        component: () => <div>Navigation</div>,
-      },
-      fallback: null,
-    });
-    Object.defineProperty(region(), "offsetHeight", { value: 123 });
-    deliver();
-    active.unmount();
-    const other = mount({ ...pending, providerKey: "other/nav" });
-    expect(region().style.height).toBe("");
-    other.unmount();
-    const phone = mount(pending, true);
-    expect(region().style.height).toBe("");
-    phone.unmount();
-    mount(pending);
-    expect(region().style.height).toBe("123px");
-  });
+        providerKey: "compact/nav",
+      } as const;
+      const miss = mount(pending);
+      expect(region().style.height).toBe("");
+      miss.unmount();
+      const active = mount({
+        kind: "plugin",
+        slot: {
+          pluginId: "compact",
+          id: "nav",
+          generation: 1,
+          title: "Compact",
+          placement: "list",
+          component: () => {
+            if (crash) throw new Error("boom");
+            return <div>Navigation</div>;
+          },
+        },
+        fallback: {
+          pluginId: "navigation",
+          id: "top-list",
+          generation: 1,
+          title: "Bundled",
+          placement: "list",
+          component: () => <div>Fallback navigation</div>,
+        },
+      });
+      expect(
+        screen.getByText(crash ? "Fallback navigation" : "Navigation"),
+      ).toBeDefined();
+      const measure = vi.fn(() => 123);
+      Object.defineProperty(region(), "offsetHeight", { get: measure });
+      deliver();
+      expect(measure).toHaveBeenCalledTimes(crash ? 0 : 1);
+      active.unmount();
+      const other = mount({ ...pending, providerKey: "other/nav" });
+      expect(region().style.height).toBe("");
+      other.unmount();
+      const phone = mount(pending, true);
+      expect(region().style.height).toBe("");
+      phone.unmount();
+      mount(pending);
+      expect(region().style.height).toBe(expected);
+    },
+  );
 
   describe.each(["navigation/rail", "navigation/top-list"])(
     "%s destination activation",

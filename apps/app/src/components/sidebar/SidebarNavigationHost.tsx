@@ -1,5 +1,8 @@
 import {
+  createContext,
   useCallback,
+  useContext,
+  useLayoutEffect,
   useEffect,
   useRef,
   useState,
@@ -99,12 +102,30 @@ export function useSidebarNavigationCustomize(
   return { isCustomizing, setCustomizing, open, containerRef, focusReturnRef };
 }
 
+const MountedProviderContext = createContext<RefObject<string | null> | null>(
+  null,
+);
+
+function MarkMountedProvider({ providerKey }: { providerKey: string }) {
+  const mountedProviderRef = useContext(MountedProviderContext);
+  useLayoutEffect(() => {
+    if (!mountedProviderRef) return;
+    mountedProviderRef.current = providerKey;
+    return () => {
+      mountedProviderRef.current = null;
+    };
+  }, [mountedProviderRef, providerKey]);
+  return null;
+}
+
 function NavigationProviderSlot({
+  children,
   slot,
   original,
   isCompactViewport,
   onCrash,
 }: {
+  children?: ReactNode;
   slot: ExperimentalSidebarNavigationSlot;
   original: ReactNode;
   isCompactViewport: boolean;
@@ -118,11 +139,14 @@ function NavigationProviderSlot({
       {...(onCrash === undefined ? {} : { onCrash })}
     >
       {(registration, Original) => (
-        <registration.component
-          isCompactViewport={isCompactViewport}
-          placement={registration.placement}
-          experimental_Original={Original}
-        />
+        <>
+          {children}
+          <registration.component
+            isCompactViewport={isCompactViewport}
+            placement={registration.placement}
+            experimental_Original={Original}
+          />
+        </>
       )}
     </PluginReplacementSlot>
   );
@@ -195,7 +219,9 @@ export function SidebarNavigationProviderMount({
               : `${slot.title} (${pluginId}) stopped working, so bb drew ${fallback.title} instead.`,
         });
       }}
-    />
+    >
+      <MarkMountedProvider providerKey={replacementProviderKey(slot)} />
+    </NavigationProviderSlot>
   );
 }
 
@@ -232,18 +258,20 @@ export function SidebarNavigationRegion({
         );
   const height =
     resolved.kind === "loading" && key ? listHeights.read(key) : null;
+  const mountedProviderRef = useRef<string | null>(null);
   const measuring = resolved.kind === "plugin";
   useEffect(() => {
     const nav = containerRef.current;
     if (!measuring || !key || !nav) return;
     return observeSharedResize(nav, {
-      read: () => nav.offsetHeight,
+      read: () =>
+        mountedProviderRef.current === providerKey ? nav.offsetHeight : 0,
       write: (value) => {
         if (value > 0 && value <= 2048 && value !== listHeights.read(key))
           listHeights.write(key, value);
       },
     });
-  }, [containerRef, key, measuring]);
+  }, [containerRef, key, measuring, providerKey]);
   return (
     <Popover open={isCustomizing} onOpenChange={setCustomizing}>
       <PopoverAnchor asChild>
@@ -257,7 +285,9 @@ export function SidebarNavigationRegion({
           data-sidebar-navigation-placement={placement}
           className={className}
         >
-          {children}
+          <MountedProviderContext.Provider value={mountedProviderRef}>
+            {children}
+          </MountedProviderContext.Provider>
         </nav>
       </PopoverAnchor>
       <SidebarNavigationCustomizePopoverContent
