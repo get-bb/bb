@@ -1,8 +1,9 @@
 function words(text: string): string[] {
-  return text
+  const tokens = text
     .toLowerCase()
-    .split(/[^a-z0-9]+/u)
-    .filter((word) => word.length > 1);
+    .normalize("NFC")
+    .match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu);
+  return tokens?.filter((word) => !/^[a-z0-9]$/u.test(word)) ?? [];
 }
 
 export function rankByWords<T>(

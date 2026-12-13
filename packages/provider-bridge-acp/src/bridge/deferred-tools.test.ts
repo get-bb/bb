@@ -75,6 +75,16 @@ describe("bb-bridge tool listing", () => {
 });
 
 describe("searching deferred bb tools", () => {
+  it("finds a translated description even beyond the result limit", () => {
+    const tools = [
+      tool("other", 10),
+      { ...tool("lookup", 10), description: "検索 ツール" },
+    ];
+    const { parsed } = search(tools, { query: "検索", limit: 1 });
+    expect(parsed.tools[0]?.name).toBe("lookup");
+    expect(parsed.matched).toBe(1);
+  });
+
   it("puts the exact name first and keeps every answer under 8 KB", () => {
     const tools = Array.from({ length: 20 }, (_, i) =>
       tool(`probe_${String(i).padStart(2, "0")}`, 1_500),
