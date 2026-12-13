@@ -90,7 +90,7 @@ export function ReasoningSlider({
           disabled && "opacity-50",
         )}
       >
-        <div className="relative flex h-8 min-w-0 flex-1 items-center max-md:pointer-coarse:h-10">
+        <div className="relative flex h-8 min-w-0 flex-1 items-center touch:h-10">
           <input
             type="range"
             min={0}
@@ -170,11 +170,11 @@ export function ReasoningSlider({
             onClick={() =>
               activeMode ? selectStep(current) : onSelect(mode.value)
             }
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/10 hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground max-md:pointer-coarse:size-9"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/10 hover:bg-foreground/20 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground touch:size-9"
           >
             <Icon
               name={mode.iconName}
-              className="size-4 max-md:pointer-coarse:size-5"
+              className="size-4 touch:size-5"
               aria-hidden
             />
             <span className="sr-only">{mode.label}</span>

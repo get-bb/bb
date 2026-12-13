@@ -7,7 +7,7 @@ const ACTION_REVEAL_CLASS =
   "relative hover:[&_[data-thread-context-card-row-trailing]]:invisible has-[:focus-visible]:[&_[data-thread-context-card-row-trailing]]:invisible has-[[data-state=open]]:[&_[data-thread-context-card-row-trailing]]:invisible hover:[&_[data-thread-context-card-row-action]]:opacity-100 has-[:focus-visible]:[&_[data-thread-context-card-row-action]]:opacity-100 has-[[data-state=open]]:[&_[data-thread-context-card-row-action]]:opacity-100";
 
 const LEADING_CLASS =
-  "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground max-md:pointer-coarse:size-4";
+  "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground touch:size-4";
 
 const MAIN_CLASS =
   "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left text-xs";
@@ -33,7 +33,7 @@ export function ThreadContextCardRow({
       ) : icon !== undefined ? (
         <Icon
           name={icon}
-          className="size-3.5 shrink-0 text-muted-foreground max-md:pointer-coarse:size-4"
+          className="size-3.5 shrink-0 text-muted-foreground touch:size-4"
           aria-hidden
         />
       ) : null}
@@ -53,7 +53,7 @@ export function ThreadContextCardRow({
     <div
       data-thread-context-card-row-frame=""
       className={cn(
-        "flex h-6.5 w-full min-w-0 items-center rounded-md max-md:pointer-coarse:h-9",
+        "flex h-6.5 w-full min-w-0 items-center rounded-md touch:h-9",
         (interactive || action !== undefined) &&
           "hover:bg-state-hover has-[:focus-visible]:bg-state-hover",
         action !== undefined && ACTION_REVEAL_CLASS,
@@ -107,7 +107,7 @@ export function ThreadContextCardMoreRow({
         onClick={onToggle}
         className={cn(
           MAIN_CLASS,
-          "h-6.5 w-full cursor-pointer rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:bg-state-hover focus-visible:text-foreground focus-visible:outline-none max-md:pointer-coarse:h-9",
+          "h-6.5 w-full cursor-pointer rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:bg-state-hover focus-visible:text-foreground focus-visible:outline-none touch:h-9",
         )}
       >
         <span className={LEADING_CLASS}>

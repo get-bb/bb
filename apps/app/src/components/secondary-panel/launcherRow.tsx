@@ -41,7 +41,7 @@ export function LauncherRowTrailing({
       >
         <Icon
           name="ArrowUpRight"
-          className="size-3 max-md:pointer-coarse:size-4"
+          className="size-3 touch:size-4"
           aria-hidden
         />
         open

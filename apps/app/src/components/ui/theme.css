@@ -13,6 +13,13 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * Touch-first screens at any width: iPhone, iPad without a trackpad, and both
+ * displays of a foldable. Use it for hit targets and type size. Layout that
+ * only suits a narrow screen stays on `max-md:pointer-coarse:`.
+ */
+@custom-variant touch (@media (hover: none) and (pointer: coarse));
+
+/*
  * Blink cannot anchor a `:has()` that Tailwind nests inside `:is()`/`:where()`
  * with a universal subject (the shape it emits for `group-has-*` variants).
  * With that shape present, every DOM insertion or removal under the page
@@ -135,7 +142,9 @@
   --bb-detail-row-icon-size: calc(var(--spacing) * 3);
 }
 
-@media (max-width: 767px) and (pointer: coarse) {
+/* Apple's HIG sets 17 pt body text and 44 pt targets for touch on iPhone and
+   iPad alike, so the touch scale follows the input, not the width. */
+@media (hover: none) and (pointer: coarse) {
   :root {
     --bb-detail-row-icon-size: calc(var(--spacing) * 4);
     --text-2xs: 0.6875rem;
@@ -488,7 +497,7 @@
     --bb-sidebar-sticky-parent-base-top: var(--bb-sidebar-sticky-project-top);
   }
 
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (hover: none) and (pointer: coarse) {
     [data-sidebar-sticky-stack] {
       --bb-sidebar-sticky-row-height: var(--bb-sidebar-row-height-coarse);
     }

@@ -26,9 +26,9 @@ interface VoiceRecordingBarProps {
 }
 
 const CONTROL_BUTTON_CLASS =
-  "size-8 rounded-full p-0 max-md:pointer-coarse:size-10";
+  "size-8 rounded-full p-0 touch:size-10";
 const ACTION_BUTTON_CLASS =
-  "size-8 rounded-md p-0 max-md:pointer-coarse:size-10";
+  "size-8 rounded-md p-0 touch:size-10";
 
 export function VoiceRecordingBar({
   isCompact,

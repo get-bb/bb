@@ -9,7 +9,7 @@ import {
 import { SIDEBAR_CONTROL_STATE_CLASS } from "@/components/ui/sidebar-row-classes";
 
 const COARSE_POINTER_CHILD_TOGGLE_HIT_AREA_CLASS =
-  "max-md:pointer-coarse:after:absolute max-md:pointer-coarse:after:-inset-y-2 max-md:pointer-coarse:after:-left-1.5 max-md:pointer-coarse:after:-right-2.5 max-md:pointer-coarse:after:content-['']";
+  "touch:after:absolute touch:after:-inset-y-2 touch:after:-left-1.5 touch:after:-right-2.5 touch:after:content-['']";
 
 interface SidebarChildToggleChevronProps {
   disabled?: boolean;

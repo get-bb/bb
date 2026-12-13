@@ -42,7 +42,7 @@ function FooterCustomizePlaceholder({
           >
             <div
               aria-hidden="true"
-              className="flex h-8 w-full items-center max-md:pointer-coarse:h-9"
+              className="flex h-8 w-full items-center touch:h-9"
             >
               <Skeleton className="h-3 w-2/3 rounded-sm" />
             </div>

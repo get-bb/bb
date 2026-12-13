@@ -168,7 +168,7 @@ export default function ParentRow({ threadId }: ExperimentalThreadInfoProps) {
             type="button"
             variant="ghost"
             size="icon"
-            className="size-3.5 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-transparent hover:text-foreground [&_[data-icon-root]]:size-3 max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9 max-md:pointer-coarse:[&_[data-icon-root]]:size-5"
+            className="size-3.5 shrink-0 rounded-full p-0 text-muted-foreground hover:bg-transparent hover:text-foreground [&_[data-icon-root]]:size-3 touch:h-9 touch:w-9 touch:[&_[data-icon-root]]:size-5"
             disabled={isPending}
             onClick={() => assignParent(null)}
             aria-label="Clear parent thread"

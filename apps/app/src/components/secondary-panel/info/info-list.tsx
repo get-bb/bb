@@ -65,7 +65,7 @@ export function InfoSectionHeading({
               aria-expanded={!collapse.collapsed}
               aria-controls={bodyId}
               onClick={() => collapse.setCollapsed(!collapse.collapsed)}
-              className="-mx-1.5 -my-0.5 flex min-w-0 items-center rounded-md px-1.5 py-0.5 transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:pointer-coarse:min-h-8"
+              className="-mx-1.5 -my-0.5 flex min-w-0 items-center rounded-md px-1.5 py-0.5 transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-8"
             >
               <span className="truncate">{label}</span>
               {countPill}
@@ -137,7 +137,7 @@ export function InfoList<T>({
   const canToggle = infoListCollapses(items.length, limit);
   const visibleItems = canToggle && !isExpanded ? items.slice(0, limit) : items;
   return (
-    <ul className="relative m-0 list-none p-0 max-md:pointer-coarse:[--text-xs--line-height:1.125rem] max-md:pointer-coarse:[--text-xs:0.8125rem]">
+    <ul className="relative m-0 list-none p-0 touch:[--text-xs--line-height:1.125rem] touch:[--text-xs:0.8125rem]">
       {visibleItems.map((item) => (
         <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
       ))}

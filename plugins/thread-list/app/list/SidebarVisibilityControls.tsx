@@ -117,7 +117,7 @@ export function SidebarMore({
                   className={cn(
                     PROJECT_LIST_ACTION_BUTTON_CLASS,
                     SIDEBAR_DISCLOSURE_ACTION_CLASS,
-                    "w-full hover:text-sidebar-foreground focus-visible:text-sidebar-foreground data-[state=open]:text-sidebar-foreground max-md:pointer-coarse:[&_[data-sidebar-more-activity]_[data-icon-root]]:size-4",
+                    "w-full hover:text-sidebar-foreground focus-visible:text-sidebar-foreground data-[state=open]:text-sidebar-foreground touch:[&_[data-sidebar-more-activity]_[data-icon-root]]:size-4",
                     selected && SIDEBAR_ROW_SELECTED_STATE_CLASS,
                     isMenuOpen && "bg-sidebar-accent",
                   )}

@@ -245,9 +245,9 @@ const HTML_FILE_PREVIEW_IFRAME_STYLE = {
 } as CSSProperties;
 const IFRAME_LOADING_INDICATOR_DELAY_MS = 160;
 const FILE_PREVIEW_HEADER_ICON_BUTTON_CLASS =
-  "h-5 w-5 rounded-sm p-0 [&_[data-icon-root]]:size-3 max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9 max-md:pointer-coarse:[&_[data-icon-root]]:size-5";
+  "h-5 w-5 rounded-sm p-0 [&_[data-icon-root]]:size-3 touch:h-9 touch:w-9 touch:[&_[data-icon-root]]:size-5";
 const FILE_PREVIEW_VIEW_MODE_BUTTON_CLASS =
-  "h-5 rounded-sm px-2 text-muted-foreground max-md:pointer-coarse:h-9";
+  "h-5 rounded-sm px-2 text-muted-foreground touch:h-9";
 
 function getFilePreviewExternalUrl(state: FilePreviewState): string | null {
   if (state.kind === "html") {
@@ -910,7 +910,7 @@ function FilePreviewHeader({
                   size="icon"
                   className={cn(
                     FILE_PREVIEW_HEADER_ICON_BUTTON_CLASS,
-                    "shrink-0 max-md:pointer-coarse:size-10",
+                    "shrink-0 touch:size-10",
                   )}
                   aria-label="File actions"
                 >
@@ -920,7 +920,7 @@ function FilePreviewHeader({
               <DropdownMenuContent
                 align="end"
                 mobileTitle="File actions"
-                className="max-md:pointer-coarse:[&_[role=menuitem]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitem]]:text-sm max-md:pointer-coarse:[&_[role=menuitemcheckbox]]:min-h-11 max-md:pointer-coarse:[&_[role=menuitemcheckbox]]:text-sm"
+                className="touch:[&_[role=menuitem]]:min-h-11 touch:[&_[role=menuitem]]:text-sm touch:[&_[role=menuitemcheckbox]]:min-h-11 touch:[&_[role=menuitemcheckbox]]:text-sm"
               >
                 <DropdownMenuLabel className="max-w-80 break-all font-mono">
                   {path}

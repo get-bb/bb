@@ -270,13 +270,13 @@ function BrowserChrome({
       aria-label="Browser navigation"
       tabIndex={-1}
       className={cn(
-        "relative h-11 shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring max-md:pointer-coarse:h-[52px]",
+        "relative h-11 shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring touch:h-[52px]",
         SECONDARY_PANEL_TOP_CHROME_BACKGROUND_CLASS,
       )}
     >
       <div
         className={cn(
-          "absolute inset-x-0 top-0 flex h-11 translate-y-0 items-center gap-1 py-1.5 pl-2 pr-4 opacity-100 max-md:pointer-coarse:h-[52px]",
+          "absolute inset-x-0 top-0 flex h-11 translate-y-0 items-center gap-1 py-1.5 pl-2 pr-4 opacity-100 touch:h-[52px]",
         )}
       >
         <BrowserChromeIconButton
@@ -298,7 +298,7 @@ function BrowserChrome({
           onClick={onReloadOrStop}
         />
         <form onSubmit={onSubmit} className="min-w-0 flex-1">
-          <div className="flex h-8 items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 max-md:pointer-coarse:h-10">
+          <div className="flex h-8 items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 touch:h-10">
             {security === "secure" ? (
               <Icon
                 name="Lock"

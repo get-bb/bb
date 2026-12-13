@@ -188,7 +188,12 @@ const [themeCss, twAnimateCss, twAnimatePackageJson] = await Promise.all([
   readFile(path.join(twAnimateDir, "package.json"), "utf8"),
 ]);
 const twAnimateVersion = JSON.parse(twAnimatePackageJson).version;
-const themeBlocks = extractThemeBlocks(themeCss).join("\n\n");
+// Custom variants such as `touch:` are part of the host's utility vocabulary;
+// plugin sheets register them too so plugin markup sizes like core markup.
+const customVariants = themeCss.match(/^@custom-variant [^\n]+;$/gm) ?? [];
+const themeBlocks = [...customVariants, ...extractThemeBlocks(themeCss)].join(
+  "\n\n",
+);
 const hostTailwindCss = await compileHostTailwind(
   [
     `@layer theme, utilities;`,

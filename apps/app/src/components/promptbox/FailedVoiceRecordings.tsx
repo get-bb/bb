@@ -18,9 +18,9 @@ interface FailedVoiceRecordingsProps {
   onDiscard: (recording: FailedVoiceRecording) => void;
 }
 
-const ACTION_BUTTON_CLASS = "h-7 shrink-0 px-2.5 max-md:pointer-coarse:h-8";
+const ACTION_BUTTON_CLASS = "h-7 shrink-0 px-2.5 touch:h-8";
 const ICON_BUTTON_CLASS =
-  "size-7 shrink-0 rounded-md p-0 text-muted-foreground max-md:pointer-coarse:size-8";
+  "size-7 shrink-0 rounded-md p-0 text-muted-foreground touch:size-8";
 
 export function FailedVoiceRecordings({
   recordings,

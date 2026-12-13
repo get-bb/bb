@@ -46,7 +46,7 @@ function threadStorageRowKey(row: ThreadStorageTreeRow): string {
 }
 
 const STORAGE_SEARCH_BUTTON_CLASS =
-  "flex size-5 shrink-0 items-center justify-center rounded text-subtle-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:pointer-coarse:-my-2 max-md:pointer-coarse:size-9";
+  "flex size-5 shrink-0 items-center justify-center rounded text-subtle-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:-my-2 touch:size-9";
 
 function ThreadStorageList({
   controller,
@@ -185,7 +185,7 @@ function ThreadStorageList({
                 }
               }}
               className={cn(
-                "h-5 min-w-0 flex-1 rounded border-input/50 px-1.5 py-0 focus-visible:border-input/50 focus-visible:ring-0 max-md:pointer-coarse:-my-2 max-md:pointer-coarse:h-9",
+                "h-5 min-w-0 flex-1 rounded border-input/50 px-1.5 py-0 focus-visible:border-input/50 focus-visible:ring-0 touch:-my-2 touch:h-9",
                 COARSE_POINTER_TEXT_SM_CLASS,
               )}
             />

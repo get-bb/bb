@@ -62,7 +62,11 @@ import { sliceUtf16Head } from "@bb/text-utils";
 const SYSTEM_CONFIG = systemConfigResponseSchema.parse({
   ...configFixture,
   performanceDiagnosticsAvailable: false,
-  generalSettings: defaultAppSettings,
+  // Reviewers land on the sample conversations, not the first-run setup.
+  generalSettings: {
+    ...defaultAppSettings,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  },
   experiments: { ...defaultExperiments },
   requireSignIn: false,
   appearance: defaultAppTheme,

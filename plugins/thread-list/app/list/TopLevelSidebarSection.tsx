@@ -273,7 +273,7 @@ export function TopLevelSidebarSection({
           <span
             data-sidebar-trailing-controls=""
             className={cn(
-              "relative z-20 inline-flex h-7 shrink-0 items-center max-md:pointer-coarse:h-9",
+              "relative z-20 inline-flex h-7 shrink-0 items-center touch:h-9",
               labelEditor && "hidden",
               SIDEBAR_HOVER_ACTIONS_GAP_CLASS,
             )}

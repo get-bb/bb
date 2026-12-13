@@ -30,7 +30,7 @@ export function NavRailSettingsButton({
           aria-keyshortcuts={settingsShortcut?.ariaKeyshortcuts}
           className={cn(
             SIDEBAR_RAIL_BUTTON_CLASS,
-            "my-1 max-md:pointer-coarse:my-0",
+            "my-1 touch:my-0",
           )}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey) {

@@ -41,7 +41,7 @@
     --bb-sidebar-control-icon-size: 16px;
   }
 
-  @media (width < 48rem) and (pointer: coarse) {
+  @media (hover: none) and (pointer: coarse) {
     :root {
       --bb-sidebar-rail-padding: 12px;
       --bb-sidebar-control-size: 36px;
@@ -796,5 +796,36 @@
   .bb-hero-progress-fill {
     animation: none;
     transform: scaleX(1);
+  }
+}
+
+/*
+ * Foldables. When a device is partly open like a book (iPhone Duo, Android
+ * foldables), the screen reports two horizontal viewport segments. Apple's HIG
+ * for iPhone Duo asks split views to align their columns with the fold, the
+ * way Notes does: the sidebar takes the leading segment (plus the hinge) and
+ * the thread starts on the trailing one, so no row or code block crosses it.
+ * Browsers without the Viewport Segments API never match this query.
+ */
+@media (horizontal-viewport-segments: 2) {
+  [data-sidebar="gap"],
+  [data-sidebar="panel"]:not([data-vaul-drawer-direction]) {
+    --sidebar-width: env(viewport-segment-left 1 0) !important;
+  }
+
+  /* --sidebar-width does not inherit, and the expanded body sizes itself from
+     the stored width, so let it fill the folded panel instead. */
+  [data-sidebar="panel"]:not([data-vaul-drawer-direction])
+    [data-sidebar="collapsible-body"]
+    > div {
+    width: 100% !important;
+  }
+
+  /* Keep rows and their highlight clear of the hinge itself. */
+  [data-sidebar="panel"]:not([data-vaul-drawer-direction])
+    > [data-sidebar="sidebar"] {
+    padding-inline-end: calc(
+      env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)
+    );
   }
 }
