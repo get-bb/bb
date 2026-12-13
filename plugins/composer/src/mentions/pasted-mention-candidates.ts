@@ -4,10 +4,21 @@ export type ThreadLinkParser = (
   url: string,
 ) => ExperimentalComposerThreadLinkTarget | null;
 
-export interface PastedThreadLink extends ExperimentalComposerThreadLinkTarget {
+export interface PastedSpan {
   from: number;
   to: number;
   text: string;
+}
+
+export type PastedMentionTarget =
+  | ({ kind: "threadLink" } & ExperimentalComposerThreadLinkTarget)
+  | { kind: "thread"; threadId: string }
+  | { kind: "project"; projectId: string }
+  | { kind: "section"; sectionId: string };
+
+export interface PastedMention extends PastedSpan {
+  trigger: "@" | null;
+  target: PastedMentionTarget;
 }
 
 export function pastedThreadLinkAt({
@@ -22,7 +33,7 @@ export function pastedThreadLinkAt({
   to: number;
   parseLink: ThreadLinkParser;
   allowMarkdownSuffix: boolean;
-}): PastedThreadLink | null {
+}): PastedMention | null {
   const previous = text[from - 1];
   if (
     previous !== undefined &&
@@ -42,41 +53,45 @@ export function pastedThreadLinkAt({
   return identity === null
     ? null
     : {
+        trigger: null,
         from,
         to: from + value.length,
         text: value,
-        threadId: identity.threadId,
-        projectId: identity.projectId,
+        target: {
+          kind: "threadLink",
+          threadId: identity.threadId,
+          projectId: identity.projectId,
+        },
       };
 }
 
-export function findPastedThreadLinkCandidates({
+export function findPastedMentionCandidates({
   text,
   parseLink,
-  offset = 0,
-  allowMarkdownSuffix = true,
 }: {
   text: string;
   parseLink: ThreadLinkParser;
-  offset?: number;
-  allowMarkdownSuffix?: boolean;
-}): PastedThreadLink[] {
-  const links: PastedThreadLink[] = [];
+}): PastedSpan[] {
+  const candidates: PastedSpan[] = [];
   for (const match of text.matchAll(/https?:\/\/[^\s<>"'`]+/giu)) {
     const link = pastedThreadLinkAt({
       text,
       from: match.index,
       to: match.index + match[0].length,
       parseLink,
-      allowMarkdownSuffix,
+      allowMarkdownSuffix: true,
     });
-    if (link !== null) {
-      links.push({
-        ...link,
-        from: offset + link.from,
-        to: offset + link.to,
-      });
+    if (link !== null) candidates.push(link);
+  }
+  if (text.includes("@") || text.includes("thr_")) {
+    for (const word of text.matchAll(/\S+/gu)) {
+      if (word[0].includes("@") || word[0].includes("thr_"))
+        candidates.push({
+          from: word.index,
+          to: word.index + word[0].length,
+          text: word[0],
+        });
     }
   }
-  return links;
+  return candidates.sort((left, right) => left.from - right.from);
 }

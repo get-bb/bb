@@ -4,13 +4,17 @@ import { closeHistory, isHistoryTransaction } from "@tiptap/pm/history";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import {
-  findPastedThreadLinkCandidates,
-  type PastedThreadLink,
+  findPastedMentionCandidates,
+  type PastedMention,
+  type PastedSpan,
   type ThreadLinkParser,
-} from "../mentions/pasted-thread-link-candidates";
-import { promptEditorSerializationFromDoc } from "./prompt-editor-serialization";
+} from "../mentions/pasted-mention-candidates";
+import {
+  promptEditorSerializationFromDoc,
+  type PromptEditorMentionAttrs,
+} from "./prompt-editor-serialization";
 
-interface PromptThreadLinkPasteOptions {
+interface PromptMentionPasteOptions {
   parseLink: ThreadLinkParser;
   getCachedThread: (threadId: string) => ExperimentalComposerThreadLink | null;
   resolveThreads: (
@@ -18,10 +22,12 @@ interface PromptThreadLinkPasteOptions {
     signal: AbortSignal,
     onBatch: (threads: readonly ExperimentalComposerThreadLink[]) => void,
   ) => Promise<void>;
+  projectLabel: (projectId: string) => string | null;
+  sectionLabel: (sectionId: string) => string | null;
 }
 
 interface PendingPaste {
-  occurrences: PastedThreadLink[];
+  occurrences: PastedSpan[];
   controller: AbortController;
 }
 
@@ -29,25 +35,85 @@ interface PasteMetadata {
   skip?: boolean;
   cancel?: boolean;
   converted?: boolean;
-  literalLinkIndexes?: number[];
+  literalIndexes?: number[];
 }
 
-export const promptThreadLinkPasteKey = new PluginKey("promptThreadLinkPaste");
+type FindMentions = (args: {
+  text: string;
+  parseLink: ThreadLinkParser;
+}) => PastedMention[];
+
+export const promptMentionPasteKey = new PluginKey("promptMentionPaste");
 
 function pasteMetadata(transaction: Transaction): PasteMetadata {
-  return transaction.getMeta(promptThreadLinkPasteKey) ?? {};
+  return transaction.getMeta(promptMentionPasteKey) ?? {};
 }
 
-export function cancelPromptThreadLinkPaste(editor: Editor): void {
+export function cancelPromptMentionPaste(editor: Editor): void {
   if (editor.isDestroyed) return;
   editor.view.dispatch(
-    editor.state.tr.setMeta(promptThreadLinkPasteKey, { cancel: true }),
+    editor.state.tr.setMeta(promptMentionPasteKey, { cancel: true }),
   );
+}
+
+function threadIdOf({ target }: PastedMention): string | null {
+  return target.kind === "thread" || target.kind === "threadLink"
+    ? target.threadId
+    : null;
+}
+
+function mentionNodeAttributes(
+  occurrence: PastedMention,
+  threads: ReadonlyMap<string, ExperimentalComposerThreadLink>,
+  options: PromptMentionPasteOptions,
+): PromptEditorMentionAttrs | null {
+  const { target } = occurrence;
+  switch (target.kind) {
+    case "threadLink":
+    case "thread": {
+      const thread = threads.get(target.threadId);
+      if (
+        !thread ||
+        (target.kind === "threadLink" && target.projectId !== thread.projectId)
+      )
+        return null;
+      return {
+        mention: {
+          kind: "thread",
+          threadId: thread.threadId,
+          projectId: thread.projectId,
+          label: thread.label.trim() || thread.threadId,
+        },
+        serializedText:
+          target.kind === "threadLink"
+            ? `@thread:${thread.threadId}`
+            : occurrence.text,
+      };
+    }
+    case "project": {
+      const label = options.projectLabel(target.projectId);
+      return label === null
+        ? null
+        : {
+            mention: { kind: "project", projectId: target.projectId, label },
+            serializedText: occurrence.text,
+          };
+    }
+    case "section": {
+      const label = options.sectionLabel(target.sectionId);
+      return label === null
+        ? null
+        : {
+            mention: { kind: "section", sectionId: target.sectionId, label },
+            serializedText: occurrence.text,
+          };
+    }
+  }
 }
 
 function isConvertibleText(
   doc: ProseMirrorNode,
-  occurrence: PastedThreadLink,
+  occurrence: PastedSpan,
 ): boolean {
   if (doc.textBetween(occurrence.from, occurrence.to) !== occurrence.text) {
     return false;
@@ -63,32 +129,31 @@ function isConvertibleText(
   return convertible;
 }
 
-function documentLinks(
+function documentSpans<Span extends PastedSpan>(
   doc: ProseMirrorNode,
-  parseLink: ThreadLinkParser,
-  findLinks = findPastedThreadLinkCandidates,
-): PastedThreadLink[] {
+  find: (text: string) => Span[],
+): Span[] {
   const { text, offsetMapping } = promptEditorSerializationFromDoc(doc);
-  return findLinks({ text, parseLink }).flatMap((link) => {
+  return find(text).flatMap((mention) => {
     const first = offsetMapping.find(
       (segment) =>
         segment.kind === "text" &&
-        segment.textFrom <= link.from &&
-        segment.textTo > link.from,
+        segment.textFrom <= mention.from &&
+        segment.textTo > mention.from,
     );
     const last = offsetMapping.find(
       (segment) =>
         segment.kind === "text" &&
-        segment.textFrom < link.to &&
-        segment.textTo >= link.to,
+        segment.textFrom < mention.to &&
+        segment.textTo >= mention.to,
     );
     if (!first || !last) return [];
     const occurrence = {
-      ...link,
-      from: first.docFrom + link.from - first.textFrom,
-      to: last.docFrom + link.to - last.textFrom,
+      ...mention,
+      from: first.docFrom + mention.from - first.textFrom,
+      to: last.docFrom + mention.to - last.textFrom,
     };
-    return occurrence.to - occurrence.from === link.text.length
+    return occurrence.to - occurrence.from === mention.text.length
       ? [occurrence]
       : [];
   });
@@ -97,19 +162,33 @@ function documentLinks(
 function pastedOccurrences(
   transaction: Transaction,
   parseLink: ThreadLinkParser,
-  literalLinkIndexes: number[],
-): PastedThreadLink[] {
+  literalIndexes: number[],
+): PastedSpan[] {
   const inserted = getChangedRanges(transaction).map(
     ({ newRange }) => newRange,
   );
-  return documentLinks(transaction.doc, parseLink)
-    .filter((link) =>
-      inserted.some((range) => link.from >= range.from && link.to <= range.to),
-    )
+  return documentSpans(transaction.doc, (text) =>
+    findPastedMentionCandidates({ text, parseLink }),
+  )
+    .flatMap((span) => {
+      const range = inserted.find(
+        (candidate) => span.from < candidate.to && span.to > candidate.from,
+      );
+      if (!range) return [];
+      const from = Math.max(span.from, range.from);
+      const to = Math.min(span.to, range.to);
+      return [
+        {
+          from,
+          to,
+          text: span.text.slice(from - span.from, to - span.from),
+        },
+      ];
+    })
     .filter(
-      (link, index) =>
-        !literalLinkIndexes.includes(index) &&
-        isConvertibleText(transaction.doc, link),
+      (span, index) =>
+        !literalIndexes.includes(index) &&
+        isConvertibleText(transaction.doc, span),
     );
 }
 
@@ -117,22 +196,21 @@ function eligibleOccurrences(
   doc: ProseMirrorNode,
   paste: PendingPaste,
   parseLink: ThreadLinkParser,
-  findLinks: typeof findPastedThreadLinkCandidates,
-): PastedThreadLink[] {
-  return documentLinks(doc, parseLink, findLinks).filter((link) =>
-    paste.occurrences.some(
-      (occurrence) =>
-        link.from === occurrence.from &&
-        link.to === occurrence.to &&
-        link.text === occurrence.text,
-    ),
+  findMentions: FindMentions,
+): PastedMention[] {
+  return documentSpans(doc, (text) => findMentions({ text, parseLink })).filter(
+    (mention) =>
+      paste.occurrences.some(
+        (occurrence) =>
+          mention.from >= occurrence.from && mention.to <= occurrence.to,
+      ),
   );
 }
 
 function mapOccurrence(
-  occurrence: PastedThreadLink,
+  occurrence: PastedSpan,
   transaction: Transaction,
-): PastedThreadLink | null {
+): PastedSpan | null {
   let { from, to } = occurrence;
   for (const map of transaction.mapping.maps) {
     let changed = false;
@@ -150,8 +228,8 @@ function mapOccurrence(
   return from < to ? { ...occurrence, from, to } : null;
 }
 
-export function createPromptThreadLinkPasteExtension(
-  options: PromptThreadLinkPasteOptions,
+export function createPromptMentionPasteExtension(
+  options: PromptMentionPasteOptions,
 ) {
   const pending = new Set<PendingPaste>();
   const cancel = (paste: PendingPaste) => {
@@ -162,46 +240,31 @@ export function createPromptThreadLinkPasteExtension(
   const resolve = async (editor: Editor, paste: PendingPaste) => {
     const { signal } = paste.controller;
     const resolved = new Map<string, ExperimentalComposerThreadLink>();
-    let findLinks: typeof findPastedThreadLinkCandidates | undefined;
+    let findMentions: FindMentions | undefined;
     const finish = () => {
       if (!pending.has(paste)) return;
       cancel(paste);
-      if (editor.isDestroyed || !findLinks) return;
+      if (editor.isDestroyed || !findMentions) return;
       const eligible = eligibleOccurrences(
         editor.state.doc,
         paste,
         options.parseLink,
-        findLinks,
+        findMentions,
       );
       const transaction = editor.state.tr;
       for (const occurrence of eligible.reverse()) {
-        const thread = resolved.get(occurrence.threadId);
-        if (
-          !thread ||
-          occurrence.projectId !== thread.projectId ||
-          !isConvertibleText(transaction.doc, occurrence)
-        )
+        const attributes = mentionNodeAttributes(occurrence, resolved, options);
+        if (!attributes || !isConvertibleText(transaction.doc, occurrence))
           continue;
         transaction.replaceWith(
           occurrence.from,
           occurrence.to,
-          editor.schema.nodes.mention!.create(
-            {
-              mention: {
-                kind: "thread",
-                threadId: thread.threadId,
-                projectId: thread.projectId,
-                label: thread.label.trim() || thread.threadId,
-              },
-              serializedText: `@thread:${thread.threadId}`,
-            },
-            null,
-          ),
+          editor.schema.nodes.mention!.create(attributes, null),
         );
       }
       if (transaction.docChanged) {
         editor.view.dispatch(
-          closeHistory(transaction).setMeta(promptThreadLinkPasteKey, {
+          closeHistory(transaction).setMeta(promptMentionPasteKey, {
             converted: true,
           }),
         );
@@ -212,8 +275,8 @@ export function createPromptThreadLinkPasteExtension(
       once: true,
     });
     try {
-      findLinks = (await import("../mentions/pasted-thread-links"))
-        .findPastedThreadLinks;
+      findMentions = (await import("../mentions/pasted-mentions"))
+        .findPastedMentions;
       if (signal.aborted) return;
       const missing: string[] = [];
       for (const id of new Set(
@@ -221,8 +284,8 @@ export function createPromptThreadLinkPasteExtension(
           editor.state.doc,
           paste,
           options.parseLink,
-          findLinks,
-        ).map((link) => link.threadId),
+          findMentions,
+        ).flatMap((occurrence) => threadIdOf(occurrence) ?? []),
       )) {
         const cached = options.getCachedThread(id);
         if (cached?.threadId === id) resolved.set(id, cached);
@@ -241,7 +304,7 @@ export function createPromptThreadLinkPasteExtension(
   };
 
   return Extension.create({
-    name: "promptThreadLinkPaste",
+    name: "promptMentionPaste",
     priority: 50,
     onTransaction({ editor, transaction, appendedTransactions }) {
       const added: PendingPaste[] = [];
@@ -265,7 +328,7 @@ export function createPromptThreadLinkPasteExtension(
           const occurrences = pastedOccurrences(
             current,
             options.parseLink,
-            metadata.literalLinkIndexes ?? [],
+            metadata.literalIndexes ?? [],
           );
           if (occurrences.length === 0) continue;
           const paste = { occurrences, controller: new AbortController() };
@@ -283,7 +346,7 @@ export function createPromptThreadLinkPasteExtension(
     addProseMirrorPlugins() {
       return [
         new Plugin({
-          key: promptThreadLinkPasteKey,
+          key: promptMentionPasteKey,
           filterTransaction(transaction) {
             if (
               transaction.docChanged &&

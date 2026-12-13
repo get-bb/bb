@@ -103,10 +103,10 @@ import {
   attachmentHistoryTransaction,
 } from "./editor/attachment-history";
 import {
-  cancelPromptThreadLinkPaste,
-  createPromptThreadLinkPasteExtension,
-  promptThreadLinkPasteKey,
-} from "./editor/prompt-thread-link-paste";
+  cancelPromptMentionPaste,
+  createPromptMentionPasteExtension,
+  promptMentionPasteKey,
+} from "./editor/prompt-mention-paste";
 import {
   promptEditorClipboardTextFromSlice,
   promptEditorContentFromValue,
@@ -126,9 +126,9 @@ import { applyPromptParagraphNewline } from "./editor/prompt-editor-paragraph";
 import { MentionMenu } from "./mentions/MentionMenu";
 import { useTypeaheadMenuMaxHeight } from "./useTypeaheadMenuMaxHeight";
 import {
-  findPastedThreadLinkCandidates,
+  findPastedMentionCandidates,
   type ThreadLinkParser,
-} from "./mentions/pasted-thread-link-candidates";
+} from "./mentions/pasted-mention-candidates";
 import {
   blurPromptEditor,
   COMPOSER_EDITOR_AVAILABLE_HEIGHT_PROPERTY,
@@ -463,7 +463,7 @@ interface PromptEditorSelectionRevealArgs {
 }
 
 interface ParsedRichClipboardValue {
-  threadLinks: { text: string; literal: boolean }[];
+  pastedMentions: { text: string; literal: boolean }[];
   hasMentions: boolean;
   value: PromptEditorValue;
 }
@@ -773,13 +773,13 @@ function promptEditorValueFromRichHtml(
   };
 
   visitChildren(document.body, false);
-  const threadLinks = findPastedThreadLinkCandidates({
+  const pastedMentions = findPastedMentionCandidates({
     text,
     parseLink,
-  }).map((link) => ({
-    text: link.text,
+  }).map((mention) => ({
+    text: mention.text,
     literal: literalRanges.some(
-      (range) => range.from < link.to && range.to > link.from,
+      (range) => range.from < mention.to && range.to > mention.from,
     ),
   }));
 
@@ -787,7 +787,7 @@ function promptEditorValueFromRichHtml(
     const trimmedText = text.replace(/\n+$/u, "");
     return {
       hasMentions,
-      threadLinks,
+      pastedMentions,
       value: {
         text: trimmedText,
         mentions: mentions.filter(
@@ -802,7 +802,7 @@ function promptEditorValueFromRichHtml(
 
   return {
     hasMentions,
-    threadLinks,
+    pastedMentions,
     value: {
       text: text
         .replace(/[ \t]+\n/gu, "\n")
@@ -1699,12 +1699,16 @@ export function PromptBoxInternal({
         getPlaceholder: () => placeholderRef.current,
         getDecorationSources: () => decorationSourcesRef.current,
       }),
-      createPromptThreadLinkPasteExtension({
+      createPromptMentionPasteExtension({
         parseLink: (url) => rendererRef.current.threadLinks.parse(url),
         getCachedThread: (threadId) =>
           rendererRef.current.threadLinks.cached(threadId),
         resolveThreads: (threadIds, signal, onBatch) =>
           rendererRef.current.threadLinks.resolve(threadIds, signal, onBatch),
+        projectLabel: (projectId) =>
+          rendererRef.current.mentionLabels.project(projectId),
+        sectionLabel: (sectionId) =>
+          rendererRef.current.mentionLabels.section(sectionId),
       }),
       AttachmentHistory.configure({
         onChange: (id, present) =>
@@ -1832,7 +1836,7 @@ export function PromptBoxInternal({
           return handleEditorKeyDownRef.current(event);
         },
         handlePaste: (view, event, slice) => {
-          const skipThreadLinks = pasteWithoutFormattingRef.current;
+          const skipPastedMentions = pasteWithoutFormattingRef.current;
           pasteWithoutFormattingRef.current = false;
           const html = event.clipboardData?.getData("text/html") ?? "";
           const parseLink: ThreadLinkParser = (url) =>
@@ -1840,25 +1844,25 @@ export function PromptBoxInternal({
           const richClipboard = html.trim()
             ? promptEditorValueFromRichHtml(html, parseLink)
             : null;
-          const threadLinkMetadata = (pastedValue: PromptEditorValue) => {
-            const links = richClipboard?.threadLinks ?? [];
-            if (!links.some((link) => link.literal))
-              return { skip: skipThreadLinks };
-            const pastedLinks = findPastedThreadLinkCandidates({
+          const pastedMentionMetadata = (pastedValue: PromptEditorValue) => {
+            const richMentions = richClipboard?.pastedMentions ?? [];
+            if (!richMentions.some((mention) => mention.literal))
+              return { skip: skipPastedMentions };
+            const plainMentions = findPastedMentionCandidates({
               text: pastedValue.text,
               parseLink,
             });
             if (
-              pastedLinks.length !== links.length ||
-              pastedLinks.some(
-                (link, index) => link.text !== links[index]?.text,
+              plainMentions.length !== richMentions.length ||
+              plainMentions.some(
+                (mention, index) => mention.text !== richMentions[index]?.text,
               )
             )
               return { skip: true };
             return {
-              skip: skipThreadLinks,
-              literalLinkIndexes: links.flatMap((link, index) =>
-                link.literal ? [index] : [],
+              skip: skipPastedMentions,
+              literalIndexes: richMentions.flatMap((mention, index) =>
+                mention.literal ? [index] : [],
               ),
             };
           };
@@ -1869,7 +1873,7 @@ export function PromptBoxInternal({
             .map((item) => item.getAsFile())
             .filter((file): file is File => file !== null);
 
-          const copiedMessage = skipThreadLinks
+          const copiedMessage = skipPastedMentions
             ? null
             : rendererRef.current.clipboard.readMessage(html);
           if (copiedMessage) {
@@ -1884,7 +1888,7 @@ export function PromptBoxInternal({
                 }),
               )
               .setMeta("uiEvent", "paste")
-              .setMeta(promptThreadLinkPasteKey, { skip: skipThreadLinks })
+              .setMeta(promptMentionPasteKey, { skip: skipPastedMentions })
               .run();
             if (attachFiles) {
               if (pastedFiles.length > 0) {
@@ -1971,8 +1975,8 @@ export function PromptBoxInternal({
               .insertContent(pastedContent)
               .setMeta("uiEvent", "paste")
               .setMeta(
-                promptThreadLinkPasteKey,
-                threadLinkMetadata(pastedValue),
+                promptMentionPasteKey,
+                pastedMentionMetadata(pastedValue),
               )
               .run();
             if (currentEditor && !currentEditor.isDestroyed) {
@@ -2002,7 +2006,7 @@ export function PromptBoxInternal({
             .focus()
             .insertContent(promptEditorInlineContentFromValue(pastedValue))
             .setMeta("uiEvent", "paste")
-            .setMeta(promptThreadLinkPasteKey, threadLinkMetadata(pastedValue))
+            .setMeta(promptMentionPasteKey, pastedMentionMetadata(pastedValue))
             .run();
           return true;
         },
@@ -2068,12 +2072,12 @@ export function PromptBoxInternal({
   }, [editor]);
 
   useLayoutEffect(() => {
-    if (editor) cancelPromptThreadLinkPaste(editor);
+    if (editor) cancelPromptMentionPaste(editor);
   }, [editor, composerScopeKey, composerKey, focusScopeKey]);
 
   useLayoutEffect(() => {
     if (editor && (isSubmitting || composerInputLocked)) {
-      cancelPromptThreadLinkPaste(editor);
+      cancelPromptMentionPaste(editor);
     }
   }, [editor, isSubmitting, composerInputLocked]);
 
@@ -2163,7 +2167,7 @@ export function PromptBoxInternal({
 
     try {
       skipEditorChangeRef.current = true;
-      cancelPromptThreadLinkPaste(editor);
+      cancelPromptMentionPaste(editor);
       editor.commands.setContent(promptEditorContentFromValue(nextValue));
       lastSyncedEditorValueRef.current = nextValue;
     } finally {
@@ -2947,7 +2951,7 @@ export function PromptBoxInternal({
       : submitTitle;
 
   const dispatchSubmit = useCallback(() => {
-    if (editorRef.current) cancelPromptThreadLinkPaste(editorRef.current);
+    if (editorRef.current) cancelPromptMentionPaste(editorRef.current);
     onSubmit?.();
   }, [onSubmit]);
 
@@ -3023,7 +3027,7 @@ export function PromptBoxInternal({
 
   const submitModifierPrompt = useCallback(() => {
     if (!canModifierSubmit || !onModifierSubmit) return;
-    if (editorRef.current) cancelPromptThreadLinkPaste(editorRef.current);
+    if (editorRef.current) cancelPromptMentionPaste(editorRef.current);
     onModifierSubmit();
   }, [canModifierSubmit, onModifierSubmit]);
 

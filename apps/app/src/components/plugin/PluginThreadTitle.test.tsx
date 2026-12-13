@@ -34,12 +34,12 @@ describe("PluginThreadTitle", () => {
       makeThreadListEntry({
         id: "thr_1",
         projectId: "proj_app",
-        title: "Triage @section:sec_slop",
+        title: "Triage @section:sec_s7cpc2p3q4",
       }),
     ]);
     render(
       <ThreadTitleMentionResourcesProvider
-        sectionNamesById={new Map([["sec_slop", "Slop Cop"]])}
+        sectionNamesById={new Map([["sec_s7cpc2p3q4", "Slop Cop"]])}
         projectNamesById={new Map()}
         threadById={new Map()}
       >
@@ -85,10 +85,7 @@ describe("PluginThreadTitle", () => {
         ],
       ],
     });
-    render(
-      <PluginThreadTitle threadId="thr_archived" />,
-      { wrapper },
-    );
+    render(<PluginThreadTitle threadId="thr_archived" />, { wrapper });
     expect(screen.getByText("Archived investigation")).toBeTruthy();
   });
 });

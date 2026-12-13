@@ -13,7 +13,7 @@ import {
 
 const resources: ThreadTitleMentionResources = {
   projectNamesById: new Map([["proj_appappapp2", "Application"]]),
-  sectionNamesById: new Map([["sec_work", "Work"]]),
+  sectionNamesById: new Map([["sec_wrkwrk2345", "Work"]]),
   threadById: new Map([
     [
       "thr_known",
@@ -47,7 +47,7 @@ function draft(text: string, source = resources) {
 describe("initial prompt mentions", () => {
   it("keeps UTF-16 offsets and resolves repeated tokens, titles, names and fallback titles", () => {
     const text =
-      "😀 Hand off @thread:thr_known,\n@project:proj_appappapp2 @section:sec_work @thread:thr_fallback @thread:thr_known.";
+      "😀 Hand off @thread:thr_known,\n@project:proj_appappapp2 @section:sec_wrkwrk2345 @thread:thr_fallback @thread:thr_known.";
     const result = draft(text);
     expect(result.text).toBe(text);
     expect(
@@ -65,14 +65,14 @@ describe("initial prompt mentions", () => {
         token: "@project:proj_appappapp2",
         label: "Application",
       },
-      { start: 56, end: 73, token: "@section:sec_work", label: "Work" },
+      { start: 56, end: 79, token: "@section:sec_wrkwrk2345", label: "Work" },
       {
-        start: 74,
-        end: 94,
+        start: 80,
+        end: 100,
         token: "@thread:thr_fallback",
         label: "Fallback title",
       },
-      { start: 95, end: 112, token: "@thread:thr_known", label: "Real title" },
+      { start: 101, end: 118, token: "@thread:thr_known", label: "Real title" },
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("initial prompt mentions", () => {
   it("leaves ordinary text, raw IDs, paths and malformed token boundaries alone", () => {
     expect(
       draft(
-        "thr_known @src/app.ts @folder:sec_work user@thread:thr_known @thread:thr_known/path @project: @section:sec_work.json",
+        "thr_known @src/app.ts @folder:sec_wrkwrk2345 user@thread:thr_known @thread:thr_known/path @project: @section:sec_wrkwrk2345.json @section:work",
       ).mentions,
     ).toEqual([]);
     const text = "@src/app.ts @thread:thr_known";
@@ -111,7 +111,7 @@ describe("initial prompt mentions", () => {
       ]);
     const result = await resolveInitialPromptDraft(
       draft(
-        "@thread:thr_abcdefghij @thread:thr_abcdefghij @thread:thr_23456789ab @project:proj_missing222 @section:missing",
+        "@thread:thr_abcdefghij @thread:thr_abcdefghij @thread:thr_23456789ab @project:proj_missing222 @section:sec_missing222",
       ),
       lookup,
       new AbortController().signal,
@@ -125,7 +125,7 @@ describe("initial prompt mentions", () => {
       "Remote title",
       "Unavailable thread",
       "proj_missing222",
-      "missing",
+      "sec_missing222",
     ]);
     expect(result.mentions[0]?.resource).toMatchObject({
       projectId: "proj_remote",

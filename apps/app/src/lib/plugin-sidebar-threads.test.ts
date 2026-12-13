@@ -61,14 +61,14 @@ describe("toPluginSidebarThread", () => {
     ).toBe("Thread thr_abcd");
 
     const resources = {
-      sectionNamesById: new Map([["sec_slop", "Slop Cop"]]),
+      sectionNamesById: new Map([["sec_s7cpc2p3q4", "Slop Cop"]]),
       projectNamesById: new Map([["proj_appappapp2", "bb"]]),
       threadById: new Map(),
     };
     expect(
       toPluginSidebarThread(
         makeThread({
-          title: "Review @section:sec_slop in @project:proj_appappapp2",
+          title: "Review @section:sec_s7cpc2p3q4 in @project:proj_appappapp2",
         }),
         new Map(),
         resources,

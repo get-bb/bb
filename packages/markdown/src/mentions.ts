@@ -8,7 +8,9 @@ import {
 
 export const THREAD_MENTION_PREFIX = "@thread";
 export const PROJECT_MENTION_PREFIX = "@project";
+export const SECTION_MENTION_PREFIXES = ["@section", "@folder"] as const;
 export const PROJECT_ID_SOURCE = `(?:${PERSONAL_PROJECT_ID}|proj_[${GENERATED_ID_ALPHABET}]{${GENERATED_ID_SUFFIX_LENGTH}})`;
+export const SECTION_ID_SOURCE = `(?:sec|fld)_[${GENERATED_ID_ALPHABET}]{${GENERATED_ID_SUFFIX_LENGTH}}`;
 export const MESSAGE_SEQUENCE_SOURCE = "0|[1-9]\\d*";
 export const MENTION_SOURCE = [
   `${THREAD_MENTION_PREFIX}:(?<thread>[A-Za-z0-9_-]+)(?:#msg=(?<message>${MESSAGE_SEQUENCE_SOURCE}))?`,
@@ -16,6 +18,7 @@ export const MENTION_SOURCE = [
   `(?<rawThread>${RAW_THREAD_ID_PATTERN_SOURCE})`,
   `${PROJECT_MENTION_PREFIX}:(?<project>${PROJECT_ID_SOURCE})`,
   `@(?<shortProject>${PROJECT_ID_SOURCE})`,
+  `@(?:section|folder):(?<section>${SECTION_ID_SOURCE})`,
 ].join("|");
 export const PROSE_MENTION_PATTERN = new RegExp(MENTION_SOURCE, "gu");
 export function isMentionBoundary(text: string, index: number): boolean {
@@ -51,7 +54,8 @@ export type ParsedMention =
       messageSeq: string | null;
       raw: boolean;
     }
-  | { kind: "project"; projectId: string; raw: boolean };
+  | { kind: "project"; projectId: string; raw: boolean }
+  | { kind: "section"; sectionId: string };
 
 export function parseMentionMatch(
   match: RegExpExecArray,
@@ -67,6 +71,7 @@ export function parseMentionMatch(
     shortMessage,
     project,
     shortProject,
+    section,
   } = match.groups ?? {};
   const source = match[0];
   const threadId = thread ?? shortThread ?? rawThread;
@@ -83,6 +88,9 @@ export function parseMentionMatch(
     )
   ) {
     return null;
+  }
+  if (section !== undefined) {
+    return { kind: "section", sectionId: section };
   }
   const projectId = project ?? shortProject;
   if (projectId !== undefined) {

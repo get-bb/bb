@@ -5765,7 +5765,7 @@ describe("thread URL clipboard paste", () => {
   };
 
   beforeAll(async () => {
-    await import("../../../../../plugins/composer/src/mentions/pasted-thread-links");
+    await import("../../../../../plugins/composer/src/mentions/pasted-mentions");
   });
 
   it("keeps HTML code and authored links literal while converting repeated URLs in prose", async () => {
@@ -5904,6 +5904,102 @@ describe("thread URL clipboard paste", () => {
       }
     },
   );
+});
+
+describe("bb mention text clipboard paste", () => {
+  const threadId = "thr_86mb5jjzi9";
+  const missingId = "thr_2222222222";
+  const projectId = "proj_khiw2za95v";
+  const sectionId = "sec_k2m3n4p5q6";
+
+  beforeAll(async () => {
+    await import("../../../../../plugins/composer/src/mentions/pasted-mentions");
+  });
+
+  function renderWithResources() {
+    const changes: PromptChange[] = [];
+    const promptBoxRef = createRef<PromptBoxHandle>();
+    const props = createPromptBoxProps({
+      onChange: (value, mentions) => changes.push({ value, mentions }),
+    });
+    function Harness() {
+      const [value, setValue] = useState("");
+      const [mentionRanges, setMentionRanges] = useState<PromptTextMention[]>(
+        [],
+      );
+      return (
+        <ThreadTitleMentionResourcesProvider
+          sectionNamesById={new Map([[sectionId, "Inbox"]])}
+          projectNamesById={new Map([[projectId, "Application"]])}
+          threadById={new Map()}
+        >
+          <ControlledComposerBox
+            {...props}
+            value={value}
+            mentionRanges={mentionRanges}
+            promptBoxRef={promptBoxRef}
+            onChange={(nextValue, nextMentions) => {
+              changes.push({ value: nextValue, mentions: nextMentions });
+              setValue(nextValue);
+              setMentionRanges(nextMentions);
+            }}
+          />
+        </ThreadTitleMentionResourcesProvider>
+      );
+    }
+    render(<Harness />);
+    return { changes, promptBoxRef };
+  }
+
+  it("turns rich-pasted prose mentions into pills and keeps HTML code and unknown ids as text", async () => {
+    const lookup = vi
+      .spyOn(sdk.threads, "resolveMentions")
+      .mockResolvedValue([
+        { threadId, projectId, label: "Composer paste improvements" },
+      ]);
+    try {
+      const { changes, promptBoxRef } = renderWithResources();
+      await focusPromptEnd(promptBoxRef);
+      const prose = `Ask @thread:${threadId}#msg=3 in @project:${projectId} under @section:${sectionId}`;
+      const code = `@thread:${threadId}`;
+      const unknown = `@thread:${missingId}`;
+      pasteClipboard({
+        plainText: `${prose}\n${code} ${unknown}`,
+        html: `<p>${prose}</p><p><code>${code}</code> ${unknown}</p>`,
+      });
+      await waitFor(() =>
+        expect(latestChange(changes)?.mentions).toHaveLength(3),
+      );
+      const value = `${prose}\n${code} ${unknown}`;
+      expect(latestValue(changes)).toBe(value);
+      expect(
+        latestChange(changes)?.mentions.map(({ start, end, resource }) => ({
+          token: value.slice(start, end),
+          label: resource.label,
+          kind: resource.kind,
+        })),
+      ).toEqual([
+        {
+          token: `@thread:${threadId}#msg=3`,
+          label: "Composer paste improvements",
+          kind: "thread",
+        },
+        {
+          token: `@project:${projectId}`,
+          label: "Application",
+          kind: "project",
+        },
+        { token: `@section:${sectionId}`, label: "Inbox", kind: "section" },
+      ]);
+      expect(lookup).toHaveBeenCalledTimes(1);
+      expect(lookup.mock.calls[0]?.[0].threadIds).toEqual([
+        threadId,
+        missingId,
+      ]);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
 });
 
 describe("ComposerBox pill word boundaries", () => {

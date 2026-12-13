@@ -6,7 +6,7 @@
   "description": "bb's composer: the prompt box with rich text, @-mentions, slash commands, voice and attachments.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.314"
+    "bbPluginSdk": ">=0.6.317"
   },
   "bb": {
     "name": "Composer",
@@ -53,6 +53,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "cross-env": "^10.1.0",
+    "esbuild": "^0.28.2",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

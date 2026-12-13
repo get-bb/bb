@@ -5,12 +5,14 @@ import {
   MESSAGE_SUFFIX_PATTERN,
   THREAD_MENTION_ID_PATTERN,
   isProjectId,
+  isSectionId,
 } from "./inline-mentions.js";
 import { RAW_THREAD_ID_PATTERN } from "./raw-thread-ids.js";
 import { visit } from "unist-util-visit";
 import {
   PROJECT_MENTION_PREFIX,
   PROSE_MENTION_PATTERN,
+  SECTION_MENTION_PREFIXES,
   THREAD_MENTION_PREFIX,
   isMentionBoundary,
   isMentionEndBoundary,
@@ -33,6 +35,12 @@ export const PROJECT_MENTION_HAST_NAME = "bb-project-mention";
 const PROJECT_MENTION_PROJECT_ID_PROPERTY = "dataProjectId";
 const RAW_PROJECT_ID_PROPERTY = "dataRawProjectId";
 const RAW_PROJECT_INLINE_CODE_PROPERTY = "dataRawProjectInlineCode";
+export const SECTION_MENTION_HAST_NAME = "bb-section-mention";
+const SECTION_MENTION_SECTION_ID_PROPERTY = "dataSectionId";
+
+interface ThreadMentionsOptions {
+  sectionMentions: boolean;
+}
 
 type Position = NonNullable<Text["position"]>;
 
@@ -97,25 +105,44 @@ function projectMentionNode({
   };
 }
 
+function sectionMentionNode(source: string, sectionId: string): Text {
+  return {
+    type: "text",
+    value: source,
+    data: {
+      hName: SECTION_MENTION_HAST_NAME,
+      hProperties: { [SECTION_MENTION_SECTION_ID_PROPERTY]: sectionId },
+    },
+  };
+}
+
 function mentionNode(
   mention: ParsedMention,
   source: string,
   inlineCode: boolean,
-): Text {
-  return mention.kind === "project"
-    ? projectMentionNode({
+  options: ThreadMentionsOptions,
+): Text | null {
+  switch (mention.kind) {
+    case "project":
+      return projectMentionNode({
         source,
         projectId: mention.projectId,
         rawProjectId: mention.raw,
         rawProjectInlineCode: inlineCode && mention.raw,
-      })
-    : threadMentionNode({
+      });
+    case "section":
+      return options.sectionMentions
+        ? sectionMentionNode(source, mention.sectionId)
+        : null;
+    case "thread":
+      return threadMentionNode({
         source,
         threadId: mention.threadId,
         messageSeq: mention.messageSeq,
         rawThreadId: mention.raw,
         rawThreadInlineCode: inlineCode && mention.raw,
       });
+  }
 }
 
 function collectPhrasingTextContexts(
@@ -158,6 +185,7 @@ function splitTextNodeOnMentions(
   node: Text,
   context: MentionBoundaryContext | undefined,
   source: string | null,
+  options: ThreadMentionsOptions,
 ): PhrasingContent[] {
   const resolveOffset =
     source === null ? null : valueOffsetResolver(node, source);
@@ -166,7 +194,10 @@ function splitTextNodeOnMentions(
     if (mention === null) {
       return null;
     }
-    const created = mentionNode(mention, match[0], false);
+    const created = mentionNode(mention, match[0], false, options);
+    if (created === null) {
+      return null;
+    }
     if (resolveOffset !== null && source !== null && node.position) {
       created.position = positionBetween(
         source,
@@ -257,7 +288,10 @@ function isDirectiveMentionEndBoundary(
   );
 }
 
-function markdownMayContainThreadMention(markdown: string): boolean {
+function markdownMayContainThreadMention(
+  markdown: string,
+  options: ThreadMentionsOptions,
+): boolean {
   if (CHARACTER_REFERENCE_PATTERN.test(markdown)) {
     return true;
   }
@@ -267,14 +301,19 @@ function markdownMayContainThreadMention(markdown: string): boolean {
   return (
     unescaped.includes(THREAD_MENTION_PREFIX) ||
     unescaped.includes("@proj") ||
-    unescaped.search(RAW_THREAD_ID_PATTERN) !== -1
+    unescaped.search(RAW_THREAD_ID_PATTERN) !== -1 ||
+    (options.sectionMentions &&
+      SECTION_MENTION_PREFIXES.some((prefix) => unescaped.includes(prefix)))
   );
 }
 
-export function remarkThreadMentions() {
+export function remarkThreadMentions(attached?: ThreadMentionsOptions) {
+  const options: ThreadMentionsOptions = {
+    sectionMentions: attached?.sectionMentions ?? false,
+  };
   return (tree: Nodes, file: { value: unknown }): void => {
     const source = typeof file.value === "string" ? file.value : null;
-    if (source !== null && !markdownMayContainThreadMention(source)) {
+    if (source !== null && !markdownMayContainThreadMention(source, options)) {
       return;
     }
     const authoredMarkdownLinkNodes = collectAuthoredMarkdownLinkNodes(tree);
@@ -304,7 +343,10 @@ export function remarkThreadMentions() {
         if (mention === null) {
           return;
         }
-        const created = mentionNode(mention, match[0], true);
+        const created = mentionNode(mention, match[0], true, options);
+        if (created === null) {
+          return;
+        }
         if (node.position !== undefined) {
           created.position = node.position;
         }
@@ -325,6 +367,7 @@ export function remarkThreadMentions() {
         node,
         phrasingTextContexts.get(node),
         source,
+        options,
       );
       if (replacements.length === 1 && replacements[0] === node) {
         return;
@@ -348,12 +391,18 @@ export function remarkThreadMentions() {
       if (previous?.type !== "text") {
         return;
       }
+      const sectionPrefix = options.sectionMentions
+        ? SECTION_MENTION_PREFIXES.find(
+            (candidate) =>
+              previous.value.endsWith(candidate) && isSectionId(directive.name),
+          )
+        : undefined;
       const prefix = previous.value.endsWith(THREAD_MENTION_PREFIX)
         ? THREAD_MENTION_PREFIX
         : previous.value.endsWith(PROJECT_MENTION_PREFIX) &&
             isProjectId(directive.name)
           ? PROJECT_MENTION_PREFIX
-          : null;
+          : (sectionPrefix ?? null);
       if (prefix === null) {
         return;
       }
@@ -409,16 +458,18 @@ export function remarkThreadMentions() {
               rawProjectId: false,
               rawProjectInlineCode: false,
             })
-          : threadMentionNode({
-              source:
-                messageSuffix === null
-                  ? source
-                  : `${source}#msg=${messageSuffix.messageSeq}`,
-              threadId: directive.name,
-              messageSeq: messageSuffix?.messageSeq ?? null,
-              rawThreadId: false,
-              rawThreadInlineCode: false,
-            });
+          : prefix === sectionPrefix
+            ? sectionMentionNode(source, directive.name)
+            : threadMentionNode({
+                source:
+                  messageSuffix === null
+                    ? source
+                    : `${source}#msg=${messageSuffix.messageSeq}`,
+                threadId: directive.name,
+                messageSeq: messageSuffix?.messageSeq ?? null,
+                rawThreadId: false,
+                rawThreadInlineCode: false,
+              });
       if (mentionPosition !== undefined) {
         created.position = mentionPosition;
       }

@@ -13,6 +13,7 @@ export interface MarkdownRemarkPluginOptions {
   directives: boolean;
   headingIds: boolean;
   promptMentions: boolean;
+  sectionMentions: boolean;
   threadMentions: boolean;
 }
 
@@ -23,6 +24,7 @@ export function markdownRemarkPlugins({
   directives,
   headingIds,
   promptMentions,
+  sectionMentions,
   threadMentions,
 }: MarkdownRemarkPluginOptions): PluggableList {
   const key = [
@@ -30,6 +32,7 @@ export function markdownRemarkPlugins({
     headingIds,
     directives,
     promptMentions,
+    sectionMentions,
     threadMentions,
   ].join();
   const cached = markdownRemarkPluginLists.get(key);
@@ -48,7 +51,7 @@ export function markdownRemarkPlugins({
     plugins.push(remarkBreaks);
   }
   if (threadMentions) {
-    plugins.push(remarkThreadMentions);
+    plugins.push([remarkThreadMentions, { sectionMentions }]);
   }
   if (promptMentions) {
     plugins.push(remarkPromptMentions);

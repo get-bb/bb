@@ -1699,6 +1699,7 @@ function MarkdownPreviewComponent({
     directives: hasMessageDirectives,
     headingIds: headingAnchors,
     promptMentions: promptMentions !== undefined,
+    sectionMentions: false,
     threadMentions: threadMentions !== undefined,
   });
   const codeFenceRegistry = useCodeFenceLanguages();

@@ -9,14 +9,19 @@ import type {
 } from "./reference-types.js";
 
 export function referenceForMention(mention: ParsedMention): MarkdownReference {
-  return mention.kind === "project"
-    ? { kind: "project", projectId: mention.projectId }
-    : {
+  switch (mention.kind) {
+    case "project":
+      return { kind: "project", projectId: mention.projectId };
+    case "section":
+      return { kind: "section", sectionId: mention.sectionId };
+    case "thread":
+      return {
         kind: "thread",
         threadId: mention.threadId,
         messageSeq:
           mention.messageSeq === null ? null : Number(mention.messageSeq),
       };
+  }
 }
 
 export function referencesInText(text: string): MarkdownReferenceLabel[] {

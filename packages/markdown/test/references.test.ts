@@ -16,6 +16,8 @@ import {
 const THREAD_ID = "thr_dcwivn5n8w";
 const OTHER_THREAD_ID = "thr_86mb5jjzi9";
 const PROJECT_ID = "proj_khiw2za95v";
+const SECTION_ID = "sec_k2m3n4p5q6";
+const FOLDER_ID = "fld_r7s8t9u2v3";
 
 const AGENT_OPTIONS: MarkdownParseOptions = {
   breaks: false,
@@ -300,6 +302,72 @@ describe("findReferences", () => {
     ).toEqual([]);
   });
 
+  it("labels section mentions only when section mentions are on", () => {
+    const text = [
+      `Move to @section:${SECTION_ID} and @folder:${FOLDER_ID}.`,
+      "",
+      `\`@section:${SECTION_ID}\` x@section:${SECTION_ID} @section:sec_short`,
+      "",
+      "```",
+      `@section:${SECTION_ID}`,
+      "```",
+      "",
+      `[@section:${SECTION_ID}](https://example.com) a@section:${SECTION_ID}.com`,
+      "",
+      `@section:${SECTION_ID}/x and @section:${SECTION_ID}`,
+    ].join("\n");
+
+    for (const directives of [true, false]) {
+      expect(
+        findReferences(text, { ...AGENT_OPTIONS, directives }).filter(
+          (label) => label.reference.kind === "section",
+        ),
+      ).toEqual([]);
+    }
+    for (const directives of [true, false]) {
+      const labels = findReferences(text, {
+        ...AGENT_OPTIONS,
+        directives,
+        sectionMentions: true,
+      }).filter((label) => label.reference.kind === "section");
+      expect(
+        labels.map(({ label, reference, syntax }) => ({
+          label,
+          reference,
+          syntax,
+        })),
+      ).toEqual([
+        {
+          label: `@section:${SECTION_ID}`,
+          reference: { kind: "section", sectionId: SECTION_ID },
+          syntax: "text",
+        },
+        {
+          label: `@folder:${FOLDER_ID}`,
+          reference: { kind: "section", sectionId: FOLDER_ID },
+          syntax: "text",
+        },
+        {
+          label: `@section:${SECTION_ID}`,
+          reference: { kind: "section", sectionId: SECTION_ID },
+          syntax: "code",
+        },
+        {
+          label: `@section:${SECTION_ID}`,
+          reference: { kind: "section", sectionId: SECTION_ID },
+          syntax: "text",
+        },
+      ]);
+      expect(sourcesOf(text, labels)).toEqual([
+        `@section:${SECTION_ID}`,
+        `@folder:${FOLDER_ID}`,
+        `\`@section:${SECTION_ID}\``,
+        `@section:${SECTION_ID}`,
+      ]);
+      expect(labels.at(-1)?.start).toBe(text.lastIndexOf("@section:"));
+    }
+  });
+
   it("maps offsets through escaped mention text", () => {
     const text = `Ping thr\\_dcwivn5n8w now`;
 
@@ -310,8 +378,8 @@ describe("findReferences", () => {
 });
 
 describe("referencesInText", () => {
-  it("finds thread and project tokens with chat's boundary rules", () => {
-    const text = `a @thread:${THREAD_ID}, @thr_86mb5jjzi9#msg=2 ${OTHER_THREAD_ID}. @project:${PROJECT_ID} /x/${THREAD_ID} foo${THREAD_ID} @proj_personal`;
+  it("finds thread, project and section tokens with chat's boundary rules", () => {
+    const text = `a @thread:${THREAD_ID}, @thr_86mb5jjzi9#msg=2 ${OTHER_THREAD_ID}. @project:${PROJECT_ID} /x/${THREAD_ID} foo${THREAD_ID} @proj_personal @section:${SECTION_ID} @section:sec_bad x@section:${SECTION_ID}`;
 
     expect(
       referencesInText(text).map(({ label, reference }) => ({
@@ -342,6 +410,10 @@ describe("referencesInText", () => {
       {
         label: "@proj_personal",
         reference: { kind: "project", projectId: "proj_personal" },
+      },
+      {
+        label: `@section:${SECTION_ID}`,
+        reference: { kind: "section", sectionId: SECTION_ID },
       },
     ]);
     for (const label of referencesInText(text)) {

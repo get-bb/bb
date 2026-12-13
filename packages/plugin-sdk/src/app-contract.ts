@@ -3856,6 +3856,19 @@ export interface ExperimentalComposerThreadLinks {
   ): Promise<void>;
 }
 
+/**
+ * Projects and thread sections a mention can name, from
+ * `experimental_useComposerRenderer().mentionLabels`. Both read bb's
+ * sidebar data, the same data chat and thread titles name mentions from,
+ * without a request.
+ */
+export interface ExperimentalComposerMentionLabels {
+  /** The name of a project the user can see, or null when there is none. */
+  project(projectId: string): string | null;
+  /** The name of a thread section, or null when there is none. */
+  section(sectionId: string): string | null;
+}
+
 /** bb messages copied to the clipboard, from `experimental_useComposerRenderer().clipboard`. */
 export interface ExperimentalComposerClipboard {
   /** Read a bb message copied as HTML, or null. */
@@ -3880,6 +3893,7 @@ export interface ExperimentalComposerRendererApi {
    */
   readonly decorationSources: readonly ExperimentalComposerDecorationSource[];
   readonly threadLinks: ExperimentalComposerThreadLinks;
+  readonly mentionLabels: ExperimentalComposerMentionLabels;
   readonly clipboard: ExperimentalComposerClipboard;
   /**
    * Run bb's app keyboard command for `event`, if any; returns whether one
