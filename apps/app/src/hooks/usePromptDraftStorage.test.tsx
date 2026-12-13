@@ -66,6 +66,40 @@ describe("usePromptDraftStorage", () => {
     );
   });
 
+  it("hydrates from memory while storage is blocked and retries reads after access returns", () => {
+    const cached = uniqueScope();
+    const cold = uniqueScope();
+    const coldKey = getPromptDraftAccessor(cold).storageKey;
+    window.localStorage.setItem(coldKey, storedDraft("on disk"));
+    getPromptDraftAccessor(cached).setDraft({
+      text: "in memory",
+      mentions: [],
+      attachments: [],
+    });
+
+    const storage = vi
+      .spyOn(window, "localStorage", "get")
+      .mockImplementation(() => {
+        throw new DOMException("Blocked", "SecurityError");
+      });
+    try {
+      const { result, rerender } = renderHook(() => ({
+        cached: usePromptDraftStorage(cached),
+        cold: usePromptDraftStorage(cold),
+      }));
+      expect(result.current.cached.text).toBe("in memory");
+      expect(result.current.cold.text).toBe("");
+
+      storage.mockRestore();
+      window.localStorage.removeItem(result.current.cached.storageKey);
+      rerender();
+      expect(result.current.cached.text).toBe("");
+      expect(result.current.cold.text).toBe("on disk");
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
   it("keeps the in-memory draft when localStorage rejects the write", () => {
     const scope = uniqueScope();
     const { result } = renderHook(() => usePromptDraftStorage(scope));

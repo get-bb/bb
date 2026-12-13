@@ -53,8 +53,11 @@ function readPromptDraft(storageKey: string | null): PromptDraftState {
     return promptDraftCache.get(storageKey)?.draft ?? EMPTY_PROMPT_DRAFT;
   }
 
-  const rawValue = window.localStorage.getItem(storageKey);
   const cachedEntry = promptDraftCache.get(storageKey);
+  const rawValue = readStoredPromptDraftValue(
+    storageKey,
+    cachedEntry?.rawValue,
+  );
   if (cachedEntry && cachedEntry.rawValue === rawValue) {
     return cachedEntry.draft;
   }
@@ -113,11 +116,14 @@ function persistPromptDraftCache(storageKey: string): boolean {
   }
 }
 
-function readStoredPromptDraftValue(storageKey: string): string | null {
+function readStoredPromptDraftValue(
+  storageKey: string,
+  fallback: string | null = null,
+): string | null {
   try {
     return window.localStorage.getItem(storageKey);
   } catch {
-    return null;
+    return fallback;
   }
 }
 
