@@ -39,8 +39,6 @@ const artifactMetaSchema = z.object({
   entryChunks: z.array(z.string()).default([]),
   chunkRuntimeSlots: z.array(z.string()).default([]),
 });
-// The composer lives in plugins/composer but registers as bb--composer, the id
-// the web app expects for its default prompt box.
 const DEMO_PLUGINS = [
   { dir: "composer", id: "bb--composer" },
   { dir: "navigation", id: "navigation" },

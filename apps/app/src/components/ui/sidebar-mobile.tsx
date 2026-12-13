@@ -385,8 +385,6 @@ export const SidebarMobilePanel = React.forwardRef<
           data-testid="sidebar-mobile-backdrop"
           data-state={open ? "open" : "closed"}
           className={cn(
-            // The pushed thread dims, as on iOS, so a tap on it reads as "close".
-            // Opacity follows the swipe, so the dim tracks the finger.
             "fixed inset-0 z-40 bg-black/10 will-change-[opacity,translate] dark:bg-black/40",
             "data-[state=open]:translate-x-(--sidebar-width-mobile)",
             SIDEBAR_MOBILE_BACKDROP_TRANSITION_CLASS,
