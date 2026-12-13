@@ -1,4 +1,10 @@
 import {
+  definePlugin,
+  legacy,
+  environments,
+  type Context,
+} from "@get-bb/plugin-sdk/next";
+import {
   cliCommand,
   defineCli,
   experimental_BbHttpError,
@@ -116,7 +122,13 @@ function describeEnvironmentPullRequest(
   }
 }
 
-export default function githubPrStatusPlugin(bb: BbPluginApi): void {
+const dependencies = { legacy, environments } as const;
+export default definePlugin({
+  inject: dependencies,
+  apply: githubPrStatusPlugin,
+});
+function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
+  const bb = ctx.legacy;
   bb.settings.define({
     [SHOW_PULL_REQUEST_SETTING]: {
       type: "boolean",
@@ -437,29 +449,26 @@ export default function githubPrStatusPlugin(bb: BbPluginApi): void {
   let stopEnvironmentEvents: (() => void) | null = null;
   function retainEnvironmentEvents(): () => void {
     watchedCount += 1;
-    stopEnvironmentEvents ??= bb.sdk.subscribe({
-      event: "environment:changed",
-      callback: (event) => {
-        const environmentId = event.id;
-        if (environmentId === undefined || !store.isWatched(environmentId))
+    stopEnvironmentEvents ??= ctx.environments.onChange((event) => {
+      const environmentId = event.id;
+      if (environmentId === undefined || !store.isWatched(environmentId))
+        return;
+      switch (environmentChangeEffect(event.changes)) {
+        case "refresh":
+          store.refresh(environmentId);
           return;
-        switch (environmentChangeEffect(event.changes)) {
-          case "refresh":
-            store.refresh(environmentId);
-            return;
-          case "branch":
-            void inspectRefs(
-              environmentId,
-              event.changes.includes("git-refs-changed"),
-            );
-            return;
-          case "invalidate":
-            void inspectRefs(environmentId, true);
-            return;
-          case null:
-            return;
-        }
-      },
+        case "branch":
+          void inspectRefs(
+            environmentId,
+            event.changes.includes("git-refs-changed"),
+          );
+          return;
+        case "invalidate":
+          void inspectRefs(environmentId, true);
+          return;
+        case null:
+          return;
+      }
     });
     return () => {
       watchedCount -= 1;

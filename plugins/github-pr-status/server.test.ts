@@ -10,7 +10,8 @@ import type {
   GitHubPullRequestView,
   HostPullRequestLookup,
 } from "./contract.js";
-import plugin, { environmentChangeEffect } from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry, { environmentChangeEffect } from "./server.js";
 
 type Environment = Awaited<
   ReturnType<BbPluginApi["sdk"]["environments"]["get"]>
@@ -87,6 +88,7 @@ function viewResults(
   }));
 }
 
+const plugin = testFactory(entry);
 async function setup(options: {
   environments?: Record<string, Environment>;
   host?: Parameters<typeof makeHostResponse>[0];
@@ -143,7 +145,7 @@ async function setup(options: {
       options.callHost ??
       ((call) => (call.method === "views" ? viewResults(call) : { ok: true })),
   });
-  plugin(fake.bb);
+  await plugin(fake.bb);
   return Object.assign(fake, { sdkCalls });
 }
 

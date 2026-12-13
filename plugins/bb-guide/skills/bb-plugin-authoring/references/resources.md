@@ -132,3 +132,9 @@ An update may interrupt running threads. Pass the user's explicit confirmation t
 Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
 
 AI selection affects bb-wide task routing. Test only supports text tasks. Do not log environment inputs; a null replacement value preserves an existing variable. Replacement is a complete set, not a patch. These APIs are independent of plugin settings.
+
+## Resource change listeners (SDK 0.6.305)
+
+Use onChange(listener, options?) on injected server threads, projects, environments, hosts and system. Filter with threadId, projectId, environmentId or hostId on the respective resource. system.onConfigChange listens only for configuration changes. Pass a signal for a shorter lifetime or call the returned stop function.
+
+Listeners stop on unload. These are change notifications, not snapshots; reread authoritative state when needed. hosts.onChange also reports reconnection. Bind these listeners to a watch signal for demand-driven work.

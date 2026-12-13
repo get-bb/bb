@@ -5,7 +5,7 @@ import {
   machineEnvironmentService,
 } from "./next-system.js";
 import type { Sidebar, Dialogs } from "../sidebar.js";
-import { scopedRequest } from "./resources.js";
+import { listen, resourceId, scopedRequest } from "./resources.js";
 import { mentionService, interactionService } from "./interactions.js";
 import { preferenceService, systemService } from "./system.js";
 import { terminalService } from "./terminals.js";
@@ -432,6 +432,17 @@ export function createProducts(
       };
     }
     return {
+      onChange(listener, options) {
+        return listen(lifetime, options, listener, (callback) =>
+          sdk().subscribe({
+            event: "thread:changed",
+            ...(options?.threadId === undefined
+              ? {}
+              : { threadId: resourceId(options.threadId) }),
+            callback,
+          }),
+        );
+      },
       byId,
       async spawn(options) {
         return created(await api().spawn(options));

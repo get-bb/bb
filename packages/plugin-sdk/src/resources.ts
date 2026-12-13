@@ -16,9 +16,10 @@ type Machines = PluginBbSdk["hosts"];
 type HostCall<F> = BoundCall<F, "hostId">;
 type Jobs = Machines["experimental_providerCliInstallJobs"];
 type Subscription = Parameters<PluginBbSdk["subscribe"]>[0];
-type Changed = Parameters<
-  Extract<Subscription, { event: "host:changed" }>["callback"]
+export type ChangeEvent<E extends Subscription["event"]> = Parameters<
+  Extract<Subscription, { event: E }>["callback"]
 >[0];
+type Changed = ChangeEvent<"host:changed">;
 export type HostChange = Changed | { readonly type: "reconnected" };
 
 export interface Hosts {
@@ -27,7 +28,10 @@ export interface Hosts {
   create: Machines["experimental_create"];
   byId(id: string): Host;
   /** Reread after reconnect: changes during a disconnect may have been missed. */
-  onChange(listener: (event: HostChange) => void): () => void;
+  onChange(
+    listener: (event: HostChange) => void,
+    options?: { hostId?: string; signal?: AbortSignal },
+  ): () => void;
 }
 export interface Host {
   readonly id: string;
@@ -75,6 +79,10 @@ export interface AppHosts {
 type EnvApi = PluginBbSdk["environments"];
 type EnvCall<K extends keyof EnvApi> = BoundCall<EnvApi[K], "environmentId">;
 export interface Environments {
+  onChange(
+    listener: (event: ChangeEvent<"environment:changed">) => void,
+    options?: { environmentId?: string; signal?: AbortSignal },
+  ): () => void;
   byId(id: string): Environment;
   list: EnvApi["list"];
   listProviders: EnvApi["listProviders"];
@@ -98,6 +106,10 @@ export interface AppEnvironments {
 type ProjectApi = PluginBbSdk["projects"];
 type ProjectCall<F> = BoundCall<F, "projectId">;
 export interface Projects {
+  onChange(
+    listener: (event: ChangeEvent<"project:changed">) => void,
+    options?: { projectId?: string; signal?: AbortSignal },
+  ): () => void;
   byId(id: string): Project;
   list: ProjectApi["list"];
   create: ProjectApi["create"];

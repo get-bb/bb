@@ -58,6 +58,7 @@ export type {
   Hosts,
   Host,
   HostChange,
+  ChangeEvent,
   Projects,
   Project,
   AppProjects,

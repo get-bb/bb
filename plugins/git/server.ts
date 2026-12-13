@@ -1,5 +1,7 @@
 import {
   definePlugin,
+  threads,
+  hosts,
   legacy,
   files,
   environments,
@@ -70,7 +72,7 @@ type WatchedMethod =
   | "branches"
   | "viewed";
 
-const dependencies = { legacy, files, environments } as const;
+const dependencies = { legacy, files, environments, threads, hosts } as const;
 export default definePlugin({ inject: dependencies, apply: registerGit });
 function registerGit(
   ctx: import("@get-bb/plugin-sdk/next").Context<typeof dependencies>,
@@ -302,74 +304,69 @@ function registerGit(
       for (const environmentId of known) turnEnded(environmentId);
       return;
     }
-    void bb.sdk.threads.get({ threadId }).then(
-      (thread) => {
-        if (stopEnvironmentEvents === null) return;
-        if (threadEnvironments.size >= THREAD_ENVIRONMENT_CACHE_LIMIT) {
-          const [oldest] = threadEnvironments.keys();
-          if (oldest !== undefined) threadEnvironments.delete(oldest);
-        }
-        const environmentIds = [
-          ...(thread.environmentId === null ? [] : [thread.environmentId]),
-          ...thread.workEnvironmentIds,
-        ];
-        threadEnvironments.set(threadId, environmentIds);
-        for (const environmentId of environmentIds) turnEnded(environmentId);
-      },
-      () => undefined,
-    );
+    void ctx.threads
+      .byId(threadId)
+      .get()
+      .then(
+        (thread) => {
+          if (stopEnvironmentEvents === null) return;
+          if (threadEnvironments.size >= THREAD_ENVIRONMENT_CACHE_LIMIT) {
+            const [oldest] = threadEnvironments.keys();
+            if (oldest !== undefined) threadEnvironments.delete(oldest);
+          }
+          const environmentIds = [
+            ...(thread.environmentId === null ? [] : [thread.environmentId]),
+            ...thread.workEnvironmentIds,
+          ];
+          threadEnvironments.set(threadId, environmentIds);
+          for (const environmentId of environmentIds) turnEnded(environmentId);
+        },
+        () => undefined,
+      );
   }
 
   function subscribeToChanges(): () => void {
-    const stopThreads = bb.sdk.subscribe({
-      event: "thread:changed",
-      callback: (event) => {
-        const threadId = event.id;
-        if (threadId === undefined) return;
-        if (
-          event.changes.includes("environment-changed") ||
-          event.changes.includes("thread-deleted")
-        ) {
-          threadEnvironments.delete(threadId);
-        }
-        const status = event.metadata?.statusChange?.status;
-        if (
-          event.changes.includes("status-changed") &&
-          (status === "idle" || status === "error")
-        ) {
-          threadTurnEnded(threadId);
-        }
-      },
+    const stopThreads = ctx.threads.onChange((event) => {
+      const threadId = event.id;
+      if (threadId === undefined) return;
+      if (
+        event.changes.includes("environment-changed") ||
+        event.changes.includes("thread-deleted")
+      ) {
+        threadEnvironments.delete(threadId);
+      }
+      const status = event.metadata?.statusChange?.status;
+      if (
+        event.changes.includes("status-changed") &&
+        (status === "idle" || status === "error")
+      ) {
+        threadTurnEnded(threadId);
+      }
     });
-    const stopEnvironments = bb.sdk.subscribe({
-      event: "environment:changed",
-      callback: (event) => {
-        if (event.id !== undefined) environmentChanged(event.id, event.changes);
-      },
+    const stopEnvironments = ctx.environments.onChange((event) => {
+      if (event.id !== undefined) environmentChanged(event.id, event.changes);
     });
-    const stopHosts = bb.sdk.subscribe({
-      event: "host:changed",
-      callback: (event) => {
-        if (
-          event.id !== undefined &&
-          event.changes.some(
-            (change) =>
-              change === "host-connected" || change === "host-disconnected",
-          )
-        ) {
-          reads.clearHostCaches(event.id);
-          generations.resetAll();
+    const stopHosts = ctx.hosts.onChange((event) => {
+      if (event.type === "reconnected") return;
+      if (
+        event.id !== undefined &&
+        event.changes.some(
+          (change) =>
+            change === "host-connected" || change === "host-disconnected",
+        )
+      ) {
+        reads.clearHostCaches(event.id);
+        generations.resetAll();
+      }
+      if (event.changes.includes("host-connected")) {
+        for (const environmentId of watchedEnvironments.keys()) {
+          invalidator.invalidate(environmentId, [
+            gitStatusTag(environmentId),
+            gitFilesTag(environmentId),
+            gitRefsTag(environmentId),
+          ]);
         }
-        if (event.changes.includes("host-connected")) {
-          for (const environmentId of watchedEnvironments.keys()) {
-            invalidator.invalidate(environmentId, [
-              gitStatusTag(environmentId),
-              gitFilesTag(environmentId),
-              gitRefsTag(environmentId),
-            ]);
-          }
-        }
-      },
+      }
     });
     return () => {
       stopThreads();
