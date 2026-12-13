@@ -866,6 +866,18 @@
     margin-right: calc(100vw - var(--bb-fold-start));
   }
 
+  /* Spreads swap whole pages. The thread takes its page at once, at its
+     final width, instead of re-wrapping its way across the hinge; only the
+     sidebar slides. */
+  [data-fold-spread] [data-sidebar="gap"] {
+    transition: none;
+  }
+
+  /* The first paint is already the right spread, so nothing slides into it. */
+  [data-fold-settling] * {
+    transition: none !important;
+  }
+
   /* The leading page is the list's width here, so there is nothing to drag
      on its edge either. */
   [data-fold-spread] [data-sidebar-resize-handle] {

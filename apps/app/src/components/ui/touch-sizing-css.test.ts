@@ -109,6 +109,18 @@ describe("foldable layout", () => {
     );
   });
 
+  it("swaps spreads without sliding the thread across the hinge, and paints the first one in place", () => {
+    const fold = mediaBlocks(appCss).find(
+      (block) => block.prelude === BOOK_FOLD_QUERY,
+    );
+    expect(fold?.body).toMatch(
+      /\[data-fold-spread\]\s+\[data-sidebar="gap"\]\s*\{\s*transition: none;/u,
+    );
+    expect(fold?.body).toMatch(
+      /\[data-fold-settling\]\s+\*\s*\{\s*transition: none !important;/u,
+    );
+  });
+
   it("only moves the panel split it is told is a split", () => {
     const fold = mediaBlocks(appCss).find(
       (block) => block.prelude === BOOK_FOLD_QUERY,

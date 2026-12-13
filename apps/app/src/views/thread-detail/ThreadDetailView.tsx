@@ -201,11 +201,7 @@ import {
 } from "./threadSecondaryPanelSelection";
 import { useRouteState } from "@/hooks/useRouteState";
 import { usePaneContext } from "./PaneContext";
-import {
-  useBookFold,
-  useBookFoldPanelRegistration,
-  useBookFoldPanelVisibility,
-} from "@/lib/book-fold";
+import { useBookFold, useBookFoldPanelVisibility } from "@/lib/book-fold";
 import { PaneThreadActionCommandHandler } from "./PaneThreadActionCommandHandler";
 
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
@@ -1284,15 +1280,6 @@ function ThreadDetailViewInternal(
       });
     },
     [openLiveFilePreview, loadedThreadEnvironmentId],
-  );
-
-  useBookFoldPanelRegistration(
-    followsBookFoldCompanion && threadQueryState.status === "loading"
-      ? {
-          open: isSecondaryPanelOpen,
-          show: bookFoldPanelVisibility.openDrawer,
-        }
-      : null,
   );
 
   if (threadQueryState.status === "loading") {

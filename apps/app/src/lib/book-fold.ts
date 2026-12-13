@@ -128,6 +128,16 @@ export function useBookFoldPanelRegistration(
   }, [open]);
 }
 
+export function useBookFoldThreadPlaceholder(holdsThreadPage: boolean): void {
+  const isBookFold = useBookFold();
+  const { isDrawerVisible, openDrawer } = useBookFoldPanelVisibility();
+  useBookFoldPanelRegistration(
+    isBookFold && holdsThreadPage
+      ? { open: isDrawerVisible, show: openDrawer }
+      : null,
+  );
+}
+
 function subscribeBookFoldPanel(listener: () => void): () => void {
   bookFoldPanelListeners.add(listener);
   return () => {

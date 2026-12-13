@@ -621,12 +621,38 @@ describe("AppLayout folded like a book", () => {
     expect(sidebarRoot().hasAttribute("data-overlay")).toBe(false);
   });
 
+  it("paints the first spread in place and lets later swaps animate", () => {
+    let frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    const nextFrame = () => {
+      const callbacks = frames;
+      frames = [];
+      act(() => {
+        for (const callback of callbacks) callback(0);
+      });
+    };
+    foldLikeABook();
+    renderLayout("/", <RightPanel open onShow={() => {}} />);
+    expect(getRoot().dataset.foldSpread).toBe("panel");
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(true);
+
+    nextFrame();
+    nextFrame();
+
+    expect(getRoot().dataset.foldSpread).toBe("panel");
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
+  });
+
   it("returns to the stored sidebar when the screen opens flat", () => {
     window.localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, "false");
     window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
     renderLayout("/", <RightPanel open onShow={() => {}} />);
 
     expect(getRoot().dataset.foldSpread).toBeUndefined();
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
     expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
     expect(widthVar(document.querySelector('[data-sidebar="gap"]'))).toBe(
       "320px",

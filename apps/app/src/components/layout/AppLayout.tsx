@@ -226,6 +226,15 @@ function SidebarStateBridge({
   const bookFoldPanel = useBookFoldPanel();
   const { pathname } = useLocation();
   const [overlayPathname, setOverlayPathname] = useState<string | null>(null);
+  const [isFirstPaintPending, setIsFirstPaintPending] = useState(true);
+  useEffect(() => {
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        setIsFirstPaintPending(false);
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
   const sidebar = resolveBookFoldSidebar({
     isBookFold,
     isOverlayOpen: overlayPathname === pathname,
@@ -278,6 +287,9 @@ function SidebarStateBridge({
       data-testid="app-layout-root"
       data-app-shell=""
       data-fold-spread={sidebar.spread ?? undefined}
+      data-fold-settling={
+        sidebar.spread !== null && isFirstPaintPending ? "" : undefined
+      }
       open={sidebar.open}
       onOpenChange={handleOpenChange}
     >
