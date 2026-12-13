@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createDeferredPromise } from "@bb/test-helpers";
 import { threadContext } from "../test-thread-context.js";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -38,7 +39,7 @@ vi.mock("@tanstack/react-virtual", () => ({
       })),
     getTotalSize: () => count * 40,
     measureElement: () => {},
-    scrollToIndex: () => {},
+    getOffsetForIndex: (index: number) => [index * 40, "start"],
   }),
 }));
 
@@ -355,6 +356,13 @@ describe("a thread that runs in no environment", () => {
 });
 
 describe("DiffTab", () => {
+  const viewport = () => {
+    const toggle = screen.getByRole("button", { name: "Collapse a.ts" });
+    const element = toggle.closest(".overflow-y-auto");
+    if (!element) throw new Error("Missing diff scroll container");
+    return element;
+  };
+
   it("starts at the first file when switching from all to uncommitted changes", async () => {
     renderTab({
       status: statusRows({
@@ -379,12 +387,6 @@ describe("DiffTab", () => {
         repos: [],
       }),
     });
-    const viewport = () => {
-      const toggle = screen.getByRole("button", { name: "Collapse a.ts" });
-      const element = toggle.closest(".overflow-y-auto");
-      if (!element) throw new Error("Missing diff scroll container");
-      return element;
-    };
     const committed = await screen.findByRole("button", {
       name: "Collapse b.ts",
     });
@@ -522,6 +524,101 @@ describe("DiffTab", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(previewCalls(rendered)).toHaveLength(1);
     });
+
+    it.each(["modified", "viewed", "deleted", "cancelled"] as const)(
+      "handles a %s jump outside the saved extension filter",
+      async (kind) => {
+        const environmentId = `env-filtered-jump-${kind}`;
+        const file = (path: string, deleted = false) =>
+          makeDiffFileEntry({
+            path,
+            changeKind: deleted ? "deleted" : "modified",
+            loadMode: "on_demand",
+          });
+        const target = file("README.md", kind === "deleted");
+        const done = file("done.ts");
+        const files = [
+          file("a.ts"),
+          target,
+          file("style.css"),
+          done,
+          file("old.ts", true),
+        ];
+        const rpc = {
+          files: () => ({ ...filesWithA(), files }),
+          viewed: () => ({
+            files: (kind === "viewed" ? [done, target] : [done]).map(
+              ({ path, revision }) => ({ path, revision }),
+            ),
+          }),
+        };
+        const toggleFilter = async (name: RegExp) => {
+          fireEvent.keyDown(
+            screen.getByRole("button", { name: "Filter files" }),
+            { key: "Enter" },
+          );
+          const item = await screen.findByRole("menuitemcheckbox", { name });
+          fireEvent.click(item);
+          fireEvent.keyDown(item, { key: "Escape" });
+          await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        };
+        const waitForViewed = () =>
+          waitFor(() => {
+            expect(
+              screen
+                .getByRole("checkbox", { name: "Viewed a.ts" })
+                .hasAttribute("disabled"),
+            ).toBe(false);
+          });
+        const first = renderTab(rpc, { environmentId });
+        await waitForViewed();
+        await toggleFilter(/\.ts/);
+        await toggleFilter(/Viewed files/);
+        await toggleFilter(/Deleted files/);
+        expect(screen.queryByText(/README\.md/)).toBeNull();
+        first.unmount();
+
+        const delayed = createDeferredPromise<void>();
+        const jump = renderTab(
+          {
+            ...rpc,
+            viewed: async () => {
+              await delayed.promise;
+              return rpc.viewed();
+            },
+          },
+          {
+            environmentId,
+            experimental_fixedTabTarget: {
+              tabId: "diff",
+              target: { kind: "file", path: target.path },
+            },
+          },
+        );
+        await screen.findByRole("checkbox", { name: "Viewed a.ts" });
+        expect(viewport().scrollTop).toBe(0);
+        if (kind === "cancelled") {
+          fireEvent.wheel(viewport());
+          viewport().scrollTop = 15;
+        }
+        delayed.resolve();
+        await waitForViewed();
+        expect(viewport().scrollTop).toBe(kind === "cancelled" ? 15 : 40);
+        expect(screen.getByText(/README\.md/)).toBeTruthy();
+        expect(screen.getByText(/a\.ts/)).toBeTruthy();
+        expect(screen.queryByText(/style\.css/)).toBeNull();
+        expect(Boolean(screen.queryByText(/done\.ts/))).toBe(kind === "viewed");
+        expect(Boolean(screen.queryByText(/old\.ts/))).toBe(kind === "deleted");
+        expect(previewCalls(jump)).toEqual([]);
+        await toggleFilter(/\.css/);
+        jump.unmount();
+
+        renderTab(rpc, { environmentId });
+        await waitForViewed();
+        expect(screen.getByText(/style\.css/)).toBeTruthy();
+        expect(screen.queryByText(/README\.md|done\.ts|old\.ts/)).toBeNull();
+      },
+    );
 
     it("stays on the diff when the requested file has changes", async () => {
       const rendered = renderTab(
