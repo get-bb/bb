@@ -393,6 +393,7 @@ describe("Next packaging", () => {
     ["cli", "0.6.272"],
     ["slots", "0.6.272"],
     ["paths", "0.6.272"],
+    ["definePlugin, hooks as gate", "0.6.322"],
     ["background as jobs", "0.6.274"],
     ["threads as work", "0.6.276"],
     ["hosts as machines", "0.6.279"],

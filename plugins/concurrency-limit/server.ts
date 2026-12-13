@@ -187,7 +187,7 @@ function formatHostLine(host: {
   return `${host.name}: ${source} (${processors}, ${host.status})`;
 }
 
-const inject = ["legacy", "hosts"] as const;
+const inject = ["legacy", "hosts", "hooks"] as const;
 export default definePlugin({ inject, apply: register });
 async function register(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
@@ -239,7 +239,7 @@ async function register(ctx: Context<typeof inject>) {
     await bb.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
     bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
-    await bb.experimental_hooks.recheck("message.dispatch");
+    await ctx.hooks.recheck("message.dispatch");
   }
 
   async function persistCapacities(): Promise<void> {
@@ -423,7 +423,7 @@ async function register(ctx: Context<typeof inject>) {
       if (changed) {
         await persistCapacities();
         bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
-        await bb.experimental_hooks.recheck("message.dispatch");
+        await ctx.hooks.recheck("message.dispatch");
       }
       return retry ? "retry" : "settled";
     } catch (error) {
@@ -517,11 +517,11 @@ async function register(ctx: Context<typeof inject>) {
 
   for (const event of CAPACITY_FREED_EVENTS) {
     bb.events.on(event, async () => {
-      await bb.experimental_hooks.recheck("message.dispatch");
+      await ctx.hooks.recheck("message.dispatch");
     });
   }
 
-  bb.experimental_hooks.on("message.dispatch", async (context) => {
+  ctx.hooks.on("message.dispatch", async (context) => {
     if (
       context.attempt === "join-turn" ||
       context.thread.status === "active" ||

@@ -18,6 +18,17 @@ For all Next APIs, the `/next` import path marks the preview. Use unprefixed
 names for exports, members, options and events. Keep audit entries until
 stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 
+## Server lifecycle decisions (SDK 0.6.322)
+
+`hooks` and `Hooks` from `@get-bb/plugin-sdk/next` bind only on the server.
+The host owns one registration per checkpoint across V1 and Next.
+`ctx.hooks.on` registers during apply; `ctx.hooks.recheck` schedules only
+dispatch and requires a committed owner. Dispatch exposes `submission`
+instead of `experimental_submission`. Review rechecks during activation,
+in-flight decisions across retirement and the two fail-closed policies
+before stabilization. No new event bus, queue, or persistence.
+Docs: backend-context.md, backend-events.md.
+
 ## Palette commands and thread actions (SDK 0.6.314)
 
 Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.

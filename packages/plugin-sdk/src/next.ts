@@ -108,6 +108,7 @@ import {
   hosts,
   threads,
   testApply,
+  hooks,
   background,
   legacy,
   storage,
@@ -115,7 +116,9 @@ import {
   settings,
   cli,
 } from "./injection.js";
+export type { Hooks } from "./hooks.js";
 export {
+  hooks,
   legacy,
   logger,
   storage,
@@ -255,6 +258,7 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly [hooks]: import("./hooks.js").Hooks;
   readonly "@bb/realtime": import("./internal/legacy-realtime.js").Realtime;
   readonly "@bb/machineEnvironment": import("./next-system.js").MachineEnvironment;
   readonly "@bb/aiServices": import("./next-system.js").AiServices;

@@ -510,3 +510,20 @@ matches one published method across owners. It is not a lifecycle edge.
 
 This changes how calls are expressed, not which V1 paths are supported.
 The four RPC decisions above remain partial. No new entry or legacy grant.
+
+## Server lifecycle decisions (M6.19)
+
+SDK 0.6.322: `ctx.hooks.on` and `ctx.hooks.recheck` use the same registration
+table and dispatch scheduler as `bb.experimental_hooks`. Registration is
+limited to apply. Only dispatch supports rechecking; V1's no-op recheck
+for deletion has no Next counterpart. The existing dispatch and purge
+runners still validate decisions, enforce timeouts and apply core policy.
+See [decision hooks](plugin-sdk-framework/authoring.md#server-decisions-sdk-06322)
+and [behavioral comparisons](plugin-sdk-framework/regression.md).
+
+Drafts now uses only hooks on the server. Concurrency Limit and Storage
+Retention use hooks but still request legacy for unrelated work.
+34/118 entries across 25 packages now use Next (19 server, 14 app, one
+worker); 11 servers still request legacy. Of 391 runtime paths, 253 are
+available, 11 partial, 123 unmapped and four not applicable. The 264
+test-linked mappings comprise 204 shared and 60 adapters.

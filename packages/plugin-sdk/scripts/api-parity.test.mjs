@@ -28,6 +28,8 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   for (const path of [
     "ctx.on",
     "ctx.discover",
+    "ctx.hooks.on",
+    "ctx.hooks.recheck",
     "ctx.pluginId",
     "ctx.inject",
     "ctx.emit",
@@ -55,6 +57,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     "ctx.remote.discover",
     "./next#status",
     "ctx.status.needsConfiguration",
+    "appCtx.hooks.on",
     "appCtx.observe",
     "./next#stream",
     "./next#defineClientService",

@@ -1442,7 +1442,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Wait for required services or look up optional integrations at the point of use",
           "Inspect active providers and missing requirements with bb plugin graph or the context field from bb.sdk.plugins.list()",
           "Find installed implementations of a service or call its declared owner explicitly over RPC",
-          "Inject logger, storage, settings, cli, background or threads by name. Inject legacy only for APIs you still need; bb plugin graph --legacy finds @bb/legacy even under an alias.",
+          "Inject logger, storage, settings, cli, hooks, background or threads by name. Inject legacy only for APIs you still need; bb plugin graph --legacy finds @bb/legacy even under an alias.",
         ],
         reference: [
           "SDK 0.6.313+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host/changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.",
@@ -1595,6 +1595,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Hold messages until a condition clears, such as a concurrency limit",
           "Leave people a Send now override",
         ],
+        reference: [
+          'Server Context SDK 0.6.322+: inject hooks. During apply register ctx.hooks.on("message.dispatch", handler). Read submission on the dispatch context. Return proceed, wait with a reason, or reject with a message. When a wait condition changes, await ctx.hooks.recheck("message.dispatch") to schedule another pass.',
+        ],
         apiSymbols: [
           "PluginHooks",
           "PluginHookSignatures",
@@ -1615,6 +1618,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Export the thread to its own storage while it can no longer change",
           "Hold the removal until the copy is written",
           "Bring the thread back later by importing the copy",
+        ],
+        reference: [
+          'Server Context SDK 0.6.322+: inject hooks. Register ctx.hooks.on("thread.delete_finalize", handler) during apply. Return proceed or wait. The purge pass retries automatically; do not request a recheck.',
         ],
         apiSymbols: [
           "PluginHooks",

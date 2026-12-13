@@ -21,12 +21,11 @@ import {
   type NormalizedPluginEnvironmentComposition,
   adoptHttpRouteResponse,
   aiServiceAlreadyRegisteredMessage,
-  pluginHookAlreadyRegisteredMessage,
+  createPluginHooks,
   coerceStoredPluginSettingValue,
   enforcePluginCliOutputLimit,
   pluginCliFailureResult,
   isStandardSchema,
-  storePluginHook,
   validatePluginEnvironmentProviderDeclaration,
   type AnyPluginEnvironmentProviderDeclaration,
   validatePluginMachineProviderDeclaration,
@@ -93,7 +92,6 @@ import type {
   PluginEnvironments,
   PluginMachines,
   PluginHookName,
-  PluginHooks,
   PluginEvents,
   ExperimentalPluginHttpCaller,
   PluginHttp,
@@ -326,7 +324,7 @@ export interface FakePluginRegistrations {
       ) => readonly ExperimentalPluginMcpServer[] | null)
     | null;
   threadEventHandlers: Record<PluginThreadEventName, number>;
-  /** The handler registered per hook by `bb.experimental_hooks.on`. */
+  /** The handler registered per hook by V1 or Context. */
   hooks: {
     [K in PluginHookName]: PluginHookHandler<K> | null;
   };
@@ -1377,12 +1375,6 @@ function createFakePluginHostInternal(
     return null;
   }
 
-  const hooks: {
-    [K in PluginHookName]: PluginHookHandler<K> | null;
-  } = {
-    "message.dispatch": null,
-    "thread.delete_finalize": null,
-  };
   const environmentCompositions = new Map<
     string,
     NormalizedPluginEnvironmentComposition
@@ -1649,23 +1641,9 @@ function createFakePluginHostInternal(
     },
   };
 
-  const experimental_hooks: PluginHooks = {
-    on(hook, handler) {
-      if (hooks[hook] !== null) {
-        throw new Error(pluginHookAlreadyRegisteredMessage(hook));
-      }
-      storePluginHook(hooks, hook, handler);
-    },
-    async recheck(_hook) {
-      assertLive();
-      // The real host schedules a background walk and resolves; there is no
-      // queue here to walk, so the fake records the ask. Asserting on the
-      // count is how a test pins the wake path — the condition the plugin
-      // watches changed, so it told core to re-ask.
-      requestedDrains += 1;
-    },
-  };
-
+  const hooks = createPluginHooks(assertLive, () => {
+    requestedDrains++;
+  });
   const experimental_environments: PluginEnvironments = {
     register(
       declaration:
@@ -1759,7 +1737,7 @@ function createFakePluginHostInternal(
     providers,
     ui,
     events,
-    experimental_hooks,
+    experimental_hooks: hooks.api,
     experimental_environments,
     experimental_machines,
     experimental_serverAccess: {
@@ -1799,12 +1777,12 @@ function createFakePluginHostInternal(
   };
 
   const hostLifetime = new AbortController();
-  const products = createProducts(
+  const hostProducts = createProducts(
     () => sdk,
     threadEventHandlers["experimental_thread.events"],
     { agents, providers, ui, realtime },
   ).bind(hostLifetime.signal);
-  Object.defineProperty(bb, testProducts, { value: products });
+  Object.defineProperty(bb, testProducts, { value: hostProducts });
   Object.defineProperty(bb, testApply, {
     value: async (
       entry: ReturnType<typeof definePlugin>,
@@ -1814,12 +1792,20 @@ function createFakePluginHostInternal(
       const abort = () => controller.abort();
       bb.onDispose(abort);
       let initializing = true;
+      const products = {
+        ...hostProducts,
+        "@bb/hooks": hooks.bind(
+          controller.signal,
+          () => initializing,
+          () => !initializing,
+        ),
+      };
       const optional = new Set<() => void>();
       const provided = new Map<string, object>();
       function check(key: string) {
         if (provided.has(key)) throw new Error("Duplicate service: " + key);
       }
-      await entry.apply(bb, {
+      const binding: Parameters<typeof entry.apply>[1] = {
         runtime: createContextRuntime(
           bb,
           controller.signal,
@@ -1875,10 +1861,16 @@ function createFakePluginHostInternal(
           check(key);
           provided.set(key, value);
         },
-      });
-      initializing = false;
-      for (const start of optional) start();
-      optional.clear();
+      };
+      try {
+        await entry.apply(bb, binding);
+        initializing = false;
+        for (const start of optional) start();
+        optional.clear();
+      } catch (error) {
+        abort();
+        throw error;
+      }
       if (!controller.signal.aborted) bb.onDispose(abort);
     },
   });
@@ -2010,7 +2002,7 @@ function createFakePluginHostInternal(
         };
       },
       get hooks() {
-        return { ...hooks };
+        return { ...hooks.records };
       },
       get environmentCompositions() {
         return new Map(environmentCompositions);

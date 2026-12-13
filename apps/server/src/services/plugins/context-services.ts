@@ -319,9 +319,16 @@ export class ContextServices {
     };
 
     try {
-      const products = plugin.handle.products(signal);
       const current = () =>
         this.nodes.get(id)?.mount === mount && !signal.aborted;
+      const products = {
+        ...plugin.handle.products(signal),
+        "@bb/hooks": plugin.handle.bindHooks(
+          signal,
+          () => registering,
+          current,
+        ),
+      };
       const subscribe =
         (keys: readonly string[]): Subscribe =>
         (service, name, listener, options) => {

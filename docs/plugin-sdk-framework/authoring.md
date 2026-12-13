@@ -195,6 +195,24 @@ callback directly. Use optional local injection for a live service and
 typed discovery for an RPC-only installation. A rejected local call is
 not a reason to issue the same operation a second time over RPC.
 
+## Server decisions (SDK 0.6.322+)
+
+Events report what happened. A hook answers a question before core acts.
+Declare `inject: ["hooks"]` and register once per checkpoint during apply.
+The host shares the slot with V1 and invokes only the committed generation.
+
+- [Drafts](../../plugins/drafts/server.ts) reads `submission` for new
+  messages and checks the first queued row on retries. Message dispatch
+  collects waits, stops at rejection and fails the attempt on a bad result.
+- [Concurrency Limit](../../plugins/concurrency-limit/server.ts) calls
+  `await ctx.hooks.recheck("message.dispatch")` when capacity changes.
+  Only a live plugin can ask. The promise resolves on scheduling; the
+  caller never waits on the dispatch lock it may already hold.
+- [Storage Retention](../../plugins/storage-retention/src/server.ts) uses
+  `ctx.hooks.on("thread.delete_finalize", handler)` to hold deletion while
+  a cold copy is pending. Failures keep the rows. The next purge pass
+  asks again without a manual wakeup.
+
 ## Finding implementations (SDK 0.6.321+)
 
 Prefer injection when the owner is known. To call its RPC endpoint

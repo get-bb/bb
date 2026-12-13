@@ -1,4 +1,6 @@
+import { bindHooks } from "../hooks.js";
 import {
+  hooks,
   background,
   cli,
   legacy,
@@ -66,6 +68,7 @@ import type {
   PluginCliOutputLimitError,
   PluginCliRegistration,
   PluginEnvironmentProviderDeclaration,
+  PluginHooks,
   PluginHookHandler,
   PluginHookName,
   PluginHttpAuthMode,
@@ -2508,6 +2511,48 @@ export function pluginHookAlreadyRegisteredMessage(
   return `a "${hook}" hook handler is already registered by this plugin`;
 }
 
+export function createPluginHooks(
+  assertLive: () => void,
+  requestRecheck: (hook: PluginHookName) => void,
+) {
+  const records: { [K in PluginHookName]: PluginHookHandler<K> | null } = {
+    "message.dispatch": null,
+    "thread.delete_finalize": null,
+  };
+  function registrar(signal?: AbortSignal): PluginHooks {
+    return {
+      on(hook, handler) {
+        assertLive();
+        if (records[hook] !== null)
+          throw Error(pluginHookAlreadyRegisteredMessage(hook));
+        storePluginHook(records, hook, handler);
+        signal?.addEventListener(
+          "abort",
+          () => {
+            records[hook] = null;
+          },
+          { once: true },
+        );
+      },
+      async recheck(hook) {
+        assertLive();
+        requestRecheck(hook);
+      },
+    };
+  }
+  return {
+    records,
+    api: registrar(),
+    bind(
+      signal: AbortSignal,
+      registering: () => boolean,
+      current: () => boolean,
+    ) {
+      return bindHooks(registrar(signal), signal, registering, current);
+    },
+  };
+}
+
 export const ENVIRONMENT_PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
 export const ENVIRONMENT_PROVIDER_DISPLAY_NAME_MAX_CHARS = 80;
 export const ENVIRONMENT_PROVIDER_DESCRIPTION_MAX_CHARS = 200;
@@ -4490,6 +4535,7 @@ const serverCapabilities = new Set<string>([
   environments,
   hosts,
   threads,
+  hooks,
   background,
   cli,
   legacy,

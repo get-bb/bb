@@ -19,6 +19,13 @@ preview source, switch to the [plugin API](https://github.com/get-bb/bb/blob/mai
 and set the plugin SDK floor to `>=0.6.313`. See the
 [authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#server-context-preview)
 for required and optional dependencies, cleanup, and test doubles.
+SDK 0.6.322+: server entries can inject `"hooks"` for decisions. Register
+`ctx.hooks.on("message.dispatch", handler)` or
+`ctx.hooks.on("thread.delete_finalize", handler)` once during apply. Read
+`submission` for a fresh dispatch. When capacity changes, a running plugin
+can `await ctx.hooks.recheck("message.dispatch")` to schedule another pass.
+Delete finalization retries automatically. Use `ctx.on` for notifications.
+
 SDK 0.6.321+: `ctx.discover(service)` finds plugins publishing the declared
 method. For multiple projected methods select one with
 `ctx.discover(usage, { by: "listResources", signal })`. Each result has a
@@ -112,11 +119,11 @@ For explicit aliases use a token map. Most tokens come from `@get-bb/plugin-sdk/
 property on the context. Undeclared services are absent, not just hidden
 from TypeScript. Already-built entries retain their bundled helpers.
 
-| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                                                                       |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hooks`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `providers`, `slots`, `hosts`, `environments`, `projects`, `threads`, `legacy`                                                                                                                                                |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                         |
 
 Use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.

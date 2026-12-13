@@ -9,15 +9,45 @@ Use names in a list, or tokens from `@get-bb/plugin-sdk/next` for aliases.
 System-only tokens come from `/next/system`; UI tokens from `/next/app`.
 See client-context.md for shared readers, private hooks and named events.
 
-| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `hosts`, `environments`, `projects`, `providers`, `threads`, `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                       |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hooks`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `hosts`, `environments`, `projects`, `providers`, `threads`, `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                                |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                         |
 
 Use `inject: ["storage", "logger"]` to bind `ctx.storage` and `ctx.logger`.
 For aliases, use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
+
+For server decisions require SDK 0.6.322+. Inject `"hooks"` (or import
+`hooks` for an alias). Register at most one handler per checkpoint during
+apply. Keep decisions short, idempotent and safe to ask again.
+
+```ts
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+
+export default definePlugin({
+  inject: ["hooks"],
+  apply(ctx) {
+    ctx.hooks.on("message.dispatch", ({ submission, queuedMessages }) => {
+      const waiting = queuedMessages[0]?.waitingOn;
+      const mine =
+        waiting?.kind === "plugin" && waiting.pluginId === ctx.pluginId;
+      return submission?.pluginId === ctx.pluginId || mine
+        ? { action: "wait", reason: "Waiting for manual release" }
+        : { action: "proceed" };
+    });
+  },
+});
+```
+
+`submission` is not persisted. Check the queued row on retry as Drafts does.
+When a wait condition changes after activation, call
+`await ctx.hooks.recheck("message.dispatch")`. This schedules a queue pass,
+not a forced send. See backend-events.md for ordering and rejection.
+For `thread.delete_finalize`, return `{ action: "wait" }` to hold the rows
+or `{ action: "proceed" }` to release the hold. Core retries on its own.
+Do not use `ctx.on` to return decisions.
 
 For `ctx.pluginId` and `plugin/install`, require SDK 0.6.318+.
 See backend-ui-lifecycle.md for an example.

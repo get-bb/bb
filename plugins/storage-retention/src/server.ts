@@ -6,16 +6,13 @@ import { createColdStorage } from "./cold-storage.js";
 import { createService } from "./service.js";
 import { registerCli } from "./cli.js";
 
-const inject = ["legacy", "hosts"] as const;
+const inject = ["legacy", "hosts", "hooks"] as const;
 export default definePlugin({ inject, apply: register });
 function register(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
   const coldStorage = createColdStorage(bb);
   const service = createService(bb, coldStorage);
-  bb.experimental_hooks.on(
-    "thread.delete_finalize",
-    coldStorage.beforeDeleteFinalize,
-  );
+  ctx.hooks.on("thread.delete_finalize", coldStorage.beforeDeleteFinalize);
   const devCleanupEnabled = async () =>
     (await service.state()).policy.deleteDevDataOnCheckoutRemoval;
   const cleanupEnabled = async () =>

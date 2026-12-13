@@ -127,6 +127,15 @@ Provider success does not guarantee the path was deleted. Delivery is
 ephemeral, so reconcile external state on startup, reconnect, and
 periodically.
 
+### Server Context decisions (SDK 0.6.322+)
+
+The opt-in equivalent is `inject: ["hooks"]`, then
+`ctx.hooks.on("message.dispatch", handler)` during apply. It shares the
+registry and decision rules below. The handler sees `submission`, not
+`experimental_submission`. Use `ctx.hooks.recheck("message.dispatch")`
+only after activation. No recheck is needed for `thread.delete_finalize`.
+See backend-context.md for an example.
+
 ### bb.experimental_hooks — the dispatch checkpoint
 
 **Hooks are questions core asks.** Core stops, hands your handler a context, and

@@ -607,12 +607,18 @@
     "entries": ["method bb.experimental_experiment"]
   },
   {
-    "area": "bb.experimental_hooks",
-    "disposition": "review",
-    "availability": "unmapped",
+    "area": "Server lifecycle decisions",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-hooks.test.ts"],
+    "note": "One host registrar and queue scheduler for both entry forms. Only message.dispatch has a recheck; finalization runs on each purge pass. Next exposes submission and revokes the binding on retirement.",
     "entries": [
-      "method bb.experimental_hooks.on",
-      "method bb.experimental_hooks.recheck"
+      ["method bb.experimental_hooks.on", "ctx.hooks.on"],
+      ["method bb.experimental_hooks.recheck", "ctx.hooks.recheck"],
+      ["member .#PluginHooks.on", "./next#Hooks.on"],
+      ["member .#PluginHooks.recheck", "./next#Hooks.recheck"],
+      ["type .#PluginHooks", "./next#Hooks"]
     ]
   },
   {
@@ -1334,8 +1340,6 @@
       "member .#PluginEnvironments.recheck",
       "member .#PluginEnvironments.register",
       "member .#PluginEvents.on",
-      "member .#PluginHooks.on",
-      "member .#PluginHooks.recheck",
       "member .#PluginHosts.declareSharedPorts",
       "member .#PluginHosts.ensureSharedPortTunnel",
       "member .#PluginHosts.experimental_client",
@@ -1889,7 +1893,6 @@
       "type .#PluginHookHandler",
       "type .#PluginHookName",
       "type .#PluginHookSignatures",
-      "type .#PluginHooks",
       "type .#PluginHosts",
       "type .#PluginHttp",
       "type .#PluginHttpAuthMode",
