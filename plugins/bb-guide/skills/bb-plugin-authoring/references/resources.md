@@ -162,3 +162,15 @@ Repeated keys share a watch; different filters remain distinct. Pass the origina
 Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
 
 Same plugin only. Delivery is live, ordered per listener and not replayed after reconnect. Standard Schema validates the JSON input at publication and at receipt. The app listener receives parsed output. Stop on unmount or pass a shorter signal; generation unload releases all listeners.
+
+### Verify a mixed rollout
+
+- Keep the RPC wire name and use `tagsForKey` to match existing key tags.
+  Change one key shared by two batches. Both batches should refresh; a
+  disjoint batch should not. Confirm the old refresh command still works.
+- Mount two subscribers for the same input. Removing the first must not
+  stop the producer. Removing the last must release it, even on unload.
+- Publish a channel event while the panel is unmounted. Remounting should
+  read current state and receive the **next** event, not replay the old one.
+  Plugin signals are broadcast to connected clients. The app filters by
+  plugin ID and channel; neither is an access control. Never send secrets.

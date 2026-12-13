@@ -348,3 +348,116 @@ it("shares canonical read identity, watches distinct keys and unwinds a partiall
   expect(release).toHaveBeenCalledOnce();
   q.clear();
 });
+
+it("shares per-key demand and refreshes overlapping batches across stable and Next viewers", async () => {
+  const metrics = defineService("tasks:stats", {
+    rows: stream({
+      method: "totals",
+      keyed: true,
+      tagsForKey: (key) => ["total:" + key],
+      input: v.object({ keys: v.array(v.string()) }),
+      output: v.record(v.string(), v.number()),
+    }),
+  });
+  const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+  const started: string[] = [],
+    stopped: string[] = [],
+    calls: string[][] = [];
+  let refresh!: (key: string) => void;
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        ctx.provide(metrics, {
+          async rows({ keys }) {
+            calls.push(keys);
+            return Object.fromEntries(keys.map((key) => [key, calls.length]));
+          },
+        });
+        ctx.whileObserved(metrics, "rows", ({ key }) => {
+          started.push(key);
+          return () => {
+            stopped.push(key);
+          };
+        });
+        refresh = (key) => ctx.invalidate(metrics, "rows", { keys: [key] });
+      },
+    }),
+  )(bb);
+  const old = harness.experimental_watchRpc("totals", { key: "b" });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  const host: RpcQueryHost = {
+    pluginId: "tasks",
+    queryClient,
+    call: (_id, method, input, signal) =>
+      harness.callRpc(method, input, { signal }),
+    subscribe: () => () => {},
+    watch: (_id, method, read) => harness.experimental_watchRpc(method, read),
+  };
+  const owner = new AbortController();
+  const generation = createClientRegistry().stage(
+    "reader",
+    owner.signal,
+    (read, signal, publish) => watchRpcStream(host, read, signal, publish),
+  );
+  const batches = [["a", "b"], ["b", "c"], ["d"]];
+  const stores: Observable<StreamSnapshot<Record<string, number>>>[] = [];
+  collectPluginAppRegistrations(
+    defineAppPlugin({
+      remotes: { metrics },
+      apply(ctx) {
+        for (const keys of batches)
+          stores.push(ctx.observe(ctx.remote.metrics.rows, { keys }));
+      },
+    }),
+    undefined,
+    undefined,
+    { signal: owner.signal, call: host.call },
+    generation.binding,
+  );
+  generation.commit();
+  const unsubscribe = stores.map((store) => store.subscribe(() => {}));
+  try {
+    await vi.waitFor(() =>
+      expect(stores.map((s) => s.getSnapshot().status)).toEqual([
+        "ready",
+        "ready",
+        "ready",
+      ]),
+    );
+    expect([...started].sort()).toEqual(["a", "b", "c", "d"]);
+    expect(calls).toHaveLength(3);
+    refresh("b");
+    expect(harness.experimental_rpcInvalidations).toEqual([["total:b"]]);
+    await invalidateTags(
+      queryClient,
+      pluginTagScope("tasks"),
+      harness.experimental_rpcInvalidations[0]!,
+    );
+    expect(
+      calls
+        .slice(3)
+        .map((keys) => keys.join(""))
+        .sort(),
+    ).toEqual(["ab", "bc"]);
+    bb.rpc.experimental_invalidate(["total:a"]);
+    await invalidateTags(
+      queryClient,
+      pluginTagScope("tasks"),
+      harness.experimental_rpcInvalidations[1]!,
+    );
+    expect(calls.slice(5)).toEqual([["a", "b"]]);
+    unsubscribe[0]!();
+    expect(stopped).toEqual(["a"]);
+    owner.abort();
+    expect([...stopped].sort()).toEqual(["a", "c", "d"]);
+    old();
+    expect([...stopped].sort()).toEqual(["a", "b", "c", "d"]);
+  } finally {
+    old();
+    owner.abort();
+    queryClient.clear();
+    await harness.dispose();
+  }
+});
