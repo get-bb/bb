@@ -3,6 +3,7 @@
 import {
   buildBridgeInjectionScript,
   buildBridgeEventScript,
+  buildPageNavigationEvent,
   parsePageToShellMessage,
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
@@ -12,6 +13,7 @@ import {
   resolveApplicationUrlConfirmation,
 } from "../application-url";
 import { appToast } from "@/components/ui/app-toast";
+import { INITIAL_PROMPT_MAX_LENGTH } from "@/views/root-compose-initial-prompt";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -150,7 +152,7 @@ describe("NativeShellNavigator", () => {
     const location = useLocation();
     return createElement(
       "output",
-      { "data-testid": "path" },
+      { "data-testid": "path", "data-state": JSON.stringify(location.state) },
       `${location.pathname}${location.search}`,
     );
   }
@@ -177,7 +179,7 @@ describe("NativeShellNavigator", () => {
     const { getByTestId } = renderNavigator();
     expect(lastMessage()).toEqual({
       type: "capabilities",
-      capabilities: ["navigate"],
+      capabilities: ["navigate", "shared-prompt"],
     });
     sendEvent({ type: "navigate", path: "/projects/p1/threads/thr_notified" });
     expect(getByTestId("path").textContent).toBe(
@@ -187,9 +189,37 @@ describe("NativeShellNavigator", () => {
     expect(getByTestId("path").textContent).toBe("/?initialPrompt=hello");
   });
 
-  it("ignores a navigation that leaves the app's own paths", () => {
+  it.each(["legacy", "current"])(
+    "opens a full-length prompt from a %s shell without putting the text in the page URL",
+    (peer) => {
+      installShell();
+      const { getByTestId } = renderNavigator();
+      const text = "界".repeat(INITIAL_PROMPT_MAX_LENGTH);
+      const path = "/?initialPrompt=" + encodeURIComponent(text);
+      const parsed = parsePageToShellMessage(posted.at(-1));
+      if (!parsed.ok || parsed.message.type !== "capabilities")
+        throw new Error("Missing capabilities");
+      const event =
+        peer === "legacy"
+          ? { type: "navigate", path }
+          : buildPageNavigationEvent(path, parsed.message.capabilities);
+      sendEvent(event);
+      const current = getByTestId("path");
+      expect(current.textContent).toBe("/");
+      expect(current.dataset.state).toBe(
+        JSON.stringify({ initialPrompt: text, replaceInitialPrompt: true }),
+      );
+    },
+  );
+
+  it("rejects oversized messages and off-app navigation", () => {
     installShell();
     const { getByTestId } = renderNavigator();
+    sendEvent({
+      type: "shared-prompt",
+      text: "界".repeat(INITIAL_PROMPT_MAX_LENGTH + 1),
+    });
+    sendEvent({ type: "navigate", path: "/" + "a".repeat(4096) });
     sendEvent({ type: "navigate", path: "//evil.example/threads" });
     sendEvent({ type: "navigate", path: "https://evil.example/" });
     expect(getByTestId("path").textContent).toBe(
