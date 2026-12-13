@@ -5,9 +5,95 @@ import {
 } from "@get-bb/plugin-sdk/testing";
 import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
-import { usageListMethod, usageFetchMethod } from "./usage-source-contract.js";
+import {
+  usageListMethod,
+  usageFetchMethod,
+  usageFetchInputSchema,
+} from "./usage-source-contract.js";
 
 const plugin = testFactory(entry);
+
+it("resumes an interrupted refresh in inventory order even after discovery order changes", async () => {
+  const controller = new AbortController();
+  const reads: string[] = [];
+  let order = ["beta"];
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "bb--provider-usage",
+    sdk: {
+      system: { config: async () => null },
+      hosts: { list: async () => [] },
+      providers: { catalog: async () => [] },
+      plugins: {
+        experimental_discoverRpc: async () =>
+          order.map((pluginId) => ({
+            pluginId,
+            displayName: pluginId,
+            method: usageListMethod,
+          })),
+        callRpc: async ({ method, pluginId, input }) => {
+          if (method === usageListMethod)
+            return {
+              resources: ["one", "two"].map((id) => ({
+                id,
+                providerId: "codex",
+                label: id,
+                scope: { kind: "shared" },
+              })),
+            };
+          reads.push(
+            pluginId + ":" + usageFetchInputSchema.parse(input).resourceId,
+          );
+          if (reads.length === 3) controller.abort();
+          return {
+            observedAt: 123,
+            usage: {
+              status: "ok",
+              accountEmail: null,
+              planLabel: pluginId,
+              windows: [],
+            },
+          };
+        },
+      },
+    },
+  });
+  try {
+    await plugin(bb);
+    const list = {
+      force: false,
+      machineIds: null,
+      providerIds: [],
+      maxAgeMs: 60_000,
+    };
+    const read = { ...list, providerIds: ["codex"] };
+    await harness.behavior.callRpc("getUsage", list);
+    order = ["alpha", "beta"];
+    await expect(
+      harness.behavior.callRpc(
+        "getUsage",
+        { ...read, force: true },
+        { signal: controller.signal },
+      ),
+    ).rejects.toMatchObject({ code: "handler_error" });
+    expect(reads).toEqual(["beta:one", "beta:two", "alpha:one"]);
+    expect(await harness.behavior.callRpc("getUsage", list)).toMatchObject({
+      machines: [
+        {
+          id: "source:beta",
+          providers: [{ usage: { status: "ok" } }, { usage: { status: "ok" } }],
+        },
+        {
+          id: "source:alpha",
+          providers: [{ usage: { status: "ok" } }, { usage: null }],
+        },
+      ],
+    });
+    await harness.behavior.callRpc("getUsage", read);
+    expect(reads).toEqual(["beta:one", "beta:two", "alpha:one", "alpha:two"]);
+  } finally {
+    await harness.dispose();
+  }
+});
 
 it.each([{ machineIds: null }, { machineIds: ["host"] }])(
   "resolves resource metadata without native usage support for $machineIds",
