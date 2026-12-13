@@ -56,6 +56,7 @@ import type {
 import { useSecondaryPanelResize } from "./useSecondaryPanelResize";
 import { threadSecondaryPanelResizingAtom } from "./threadSecondaryPanelAtoms";
 import {
+  BROWSER_COLLAPSED_HEADER_RESERVE_CLASS,
   CHROME_ROW_CLASS,
   getBbDesktopInfo,
   MACOS_CHROME_CONTROL_AXIS_CLASS,
@@ -156,13 +157,16 @@ export function resolveCollapsedPanelTrafficLightReserveClassName({
       MACOS_TITLE_BAR_COLLAPSED_SIDEBAR_RESERVE_CLASS
     );
   }
-  if (!reserveMacosTrafficLights) return false;
-  if (renderAsDrawer) return MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS;
+  if (renderAsDrawer) {
+    return reserveMacosTrafficLights && MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS;
+  }
   return (
     isConversationCollapsed &&
     isSidebarShowing === false &&
     !sidebarKeepsCollapsedRail &&
-    MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS
+    (reserveMacosTrafficLights
+      ? MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS
+      : BROWSER_COLLAPSED_HEADER_RESERVE_CLASS)
   );
 }
 

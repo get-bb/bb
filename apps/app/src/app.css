@@ -809,7 +809,7 @@
  * two of them, and the thread is always one of the two:
  *
  *   list spread    [ list         | thread ]
- *   panel spread   [ rail, thread | panel  ]
+ *   panel spread   [ thread       | panel  ]
  *
  * `data-fold-spread` on the app shell names the spread; `lib/book-fold.ts`
  * decides it. These rules only place the columns on the pages. Browsers

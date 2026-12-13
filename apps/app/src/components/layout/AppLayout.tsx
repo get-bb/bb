@@ -292,13 +292,16 @@ function resetSidebarResizeDocumentState(): void {
 
 function resolveSidebarTriggerLabel({
   isBookFold,
+  isSidebarOpen,
   panel,
 }: {
   isBookFold: boolean;
+  isSidebarOpen: boolean;
   panel: Pick<BookFoldPanel, "open"> | null;
 }): string {
   if (!isBookFold || panel === null) return "Toggle sidebar";
-  return panel.open ? "Show sidebar" : "Show side panel";
+  if (!panel.open) return "Show side panel";
+  return isSidebarOpen ? "Hide sidebar" : "Show sidebar";
 }
 
 const MACOS_SIDEBAR_TRIGGER_TRANSITION_CLASS =
@@ -314,7 +317,7 @@ function SidebarTriggerOverlay({
   usesDesktopChrome,
 }: SidebarTriggerOverlayProps) {
   const isCompactViewport = useIsCompactViewport();
-  const { openMobile } = useSidebar();
+  const { open: isSidebarOpen, openMobile } = useSidebar();
   const isFramed = useIsSidebarFramed();
   const panelShelfState = useFixedChromePanelShelfState({
     isCompactViewport,
@@ -325,6 +328,7 @@ function SidebarTriggerOverlay({
   const bookFoldPanel = useBookFoldPanel();
   const triggerLabel = resolveSidebarTriggerLabel({
     isBookFold,
+    isSidebarOpen,
     panel: bookFoldPanel,
   });
   const triggerProps = {
@@ -818,6 +822,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   const handleResizeStart = useCallback(
     (event: SidebarResizeStartEvent) => {
       if (event.button !== 0 || !event.isPrimary) return;
+      if (resizePointerIdRef.current !== null) return;
       resizePointerIdRef.current = event.pointerId;
       setIsSidebarResizing(true);
       startXRef.current = event.clientX;
@@ -829,14 +834,16 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   );
 
   const endSidebarResize = useCallback(
-    (width: number) => {
+    (committedWidth: number | null) => {
       if (animationFrameRef.current !== null) {
         window.cancelAnimationFrame(animationFrameRef.current);
         animationFrameRef.current = null;
       }
       resizePointerIdRef.current = null;
       flushSync(() => {
-        store.set(sidebarWidthAtom, width);
+        if (committedWidth !== null) {
+          store.set(sidebarWidthAtom, committedWidth);
+        }
         store.set(sidebarLiveWidthAtom, null);
       });
       dispatchBrowserViewBoundsSync();
@@ -849,7 +856,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     endSidebarResize(liveWidthRef.current);
   }, [endSidebarResize]);
   const cancelSidebarResize = useCallback(() => {
-    endSidebarResize(startWidthRef.current);
+    endSidebarResize(null);
   }, [endSidebarResize]);
 
   useEffect(() => {
