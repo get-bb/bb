@@ -37,10 +37,15 @@ export function createAsyncTtlMemo<TKey, TValue>({
   const pendingByKey = new Map<TKey, Promise<TValue>>();
   const entryLimit = Math.max(1, maxEntries);
 
+  let latestExpiry = -Infinity;
+  let unorderedUntil = -Infinity;
+
   function pruneExpired(currentTime: number): void {
     for (const [key, entry] of settledByKey) {
       if (entry.expiresAt <= currentTime) {
         settledByKey.delete(key);
+      } else if (currentTime >= unorderedUntil) {
+        break;
       }
     }
   }
@@ -67,7 +72,10 @@ export function createAsyncTtlMemo<TKey, TValue>({
           if (oldest.done) break;
           settledByKey.delete(oldest.value);
         }
-        settledByKey.set(key, { value, expiresAt: settledAt + ttl });
+        const expiresAt = settledAt + ttl;
+        if (expiresAt < latestExpiry) unorderedUntil = latestExpiry;
+        latestExpiry = Math.max(latestExpiry, expiresAt);
+        settledByKey.set(key, { value, expiresAt });
         if (previous !== undefined) onReplaced?.(previous.value, value);
         return value;
       })
@@ -82,6 +90,8 @@ export function createAsyncTtlMemo<TKey, TValue>({
 
   return {
     clear() {
+      latestExpiry = -Infinity;
+      unorderedUntil = -Infinity;
       settledByKey.clear();
       pendingByKey.clear();
     },
