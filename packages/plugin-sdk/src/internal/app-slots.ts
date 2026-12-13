@@ -1,4 +1,7 @@
-import type { PluginAppBuilder } from "../app-contract.js";
+import type {
+  PluginAppBuilder,
+  ExperimentalSidebarFooterDisclosureRegistration,
+} from "../app-contract.js";
 import { composerCommand, composerCustomization } from "./composer-slots.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
@@ -76,7 +79,11 @@ export function collectAppSlots(
     slots: core,
     commands,
     composer,
-  }: Pick<PluginAppBuilder, "slots" | "commands" | "composer">,
+    experimental_sidebarFooter: footer,
+  }: Pick<
+    PluginAppBuilder,
+    "slots" | "commands" | "composer" | "experimental_sidebarFooter"
+  >,
   pluginId?: string,
 ): AppSlots {
   const outlets = new Set<string>();
@@ -103,165 +110,185 @@ export function collectAppSlots(
       collected.push(declaration);
       return createOutlet(declaration);
     },
-    register(
-      target: string | targets.Slot<object> | targets.Interaction,
-      registration: {
-        id?: string;
-        order?: number;
-        component?: unknown;
-        invalid?: unknown;
-      },
-    ) {
-      const kind = "slots.register";
-      if (target === targets.composerCustomization) {
-        composer.customize(
-          composerCustomization(registration as targets.ComposerCustomization),
-        );
-        return;
-      }
-      if (target === targets.composerCommand) {
-        composer.experimental_registerCommand(
-          composerCommand(registration as targets.ComposerCommandRegistration),
-        );
-        return;
-      }
-      if (target === targets.command) {
-        const { id, title, defaultShortcut, run, isAvailable, keyScope } =
-          registration as targets.CommandRegistration;
-        requireFunction(kind, "run", run);
-        if (isAvailable !== undefined)
-          requireFunction(kind, "isAvailable", isAvailable);
-        commands.register({
-          id,
-          title,
-          ...(defaultShortcut === undefined ? {} : { defaultShortcut }),
-          ...(keyScope === undefined
-            ? {}
-            : { experimental_keyScope: keyScope }),
-          ...(isAvailable === undefined
-            ? {}
-            : {
-                isAvailable: ({ panel, projectId, threadId }) =>
-                  isAvailable({ panel, projectId, threadId }),
-              }),
-          run: ({ panel, projectId, threadId }) =>
-            run({ panel, projectId, threadId }),
-        });
-        return;
-      }
-      if (target === targets.threadAction) {
-        const {
-          id,
-          title,
-          group,
-          order,
-          icon,
-          placement,
-          useData,
-          item,
-          bulkItem,
-        } = registration as targets.ThreadActionRegistration<unknown>;
-        requireFunction(kind, "item", item);
-        if (useData !== undefined) requireFunction(kind, "useData", useData);
-        if (bulkItem !== undefined) requireFunction(kind, "bulkItem", bulkItem);
-        core.experimental_threadAction({
-          id,
-          title,
-          group,
-          icon,
-          ...(order === undefined ? {} : { order }),
-          ...(placement === undefined ? {} : { placement }),
-          ...(useData === undefined
-            ? {}
-            : {
-                useData: ({ threadIds, experimental_threads: threads }) =>
-                  useData({ threadIds, threads }),
-              }),
-          item: ({ thread, data, panel }) => item({ thread, data, panel }),
-          ...(bulkItem === undefined
-            ? {}
-            : {
-                experimental_bulkItem: ({ threads, data, panel }) =>
-                  bulkItem({ threads, data, panel }),
-              }),
-        });
-        return;
-      }
-      if (target === targets.fileOpener) {
-        const { filenames, component, ...fields } =
-          registration as targets.FileOpenerRegistration;
-        const Opener = requireComponent<ComponentType<targets.FileOpenerProps>>(
-          kind,
-          component,
-        );
-        core.fileOpener({
-          ...fields,
-          experimental_filenames: filenames,
-          component: function FileOpener({
-            source,
-            experimental_lineRange,
-            ...props
-          }) {
-            const plain = useMemo(() => {
-              const { experimental_hostId, ...rest } = source;
-              return experimental_hostId === undefined
-                ? rest
-                : { ...rest, hostId: experimental_hostId };
-            }, [source]);
-            return createElement(Opener, {
-              ...props,
-              source: plain,
-              lineRange: experimental_lineRange,
-            });
-          },
-        });
-        return;
-      }
-      if (typeof target === "string" && Object.hasOwn(builtins, target)) {
-        const key = target as keyof typeof builtins;
-        if (!registration || typeof registration !== "object")
-          throw new Error(kind + ": expected a registration");
-        Reflect.apply(core[builtins[key]], core, [
-          coreRegistration(key, registration),
-        ]);
-        return;
-      }
-      if (
-        typeof target === "object" &&
-        target &&
-        "input" in target &&
-        "output" in target
-      ) {
-        core.pendingInteraction({
-          id: target.id,
-          component: interactionRenderer(
-            target,
-            requireComponent(kind, registration?.component),
-            registration.invalid === undefined
-              ? undefined
-              : requireComponent(kind, registration.invalid),
-          ),
-        });
-        return;
-      }
-      if (typeof target === "object" && target) target = target.key;
-      if (
-        typeof target !== "string" ||
-        !/^[a-z0-9][a-z0-9-]*:[a-zA-Z0-9_-]+$/.test(target)
-      )
-        throw new Error("slots.register: expected plugin-id:slot-id");
-      const id = requireSlotId(kind, registration?.id);
-      requireUniqueId(kind, contributions, target + ":" + id);
-      const order = registration.order === undefined ? 0 : registration.order;
-      if (!Number.isFinite(order))
-        throw new Error("slots.register: expected finite order");
-      collected.push({
-        kind: "contribution",
-        target,
-        id,
-        order,
-        component: requireComponent(kind, registration.component),
-      });
-    },
+    register,
   };
+  function register(
+    target: typeof targets.sidebarFooter,
+    registration: ExperimentalSidebarFooterDisclosureRegistration,
+  ): targets.SidebarFooterController;
+  function register(
+    target: string | targets.Slot<object> | targets.Interaction,
+    registration: object,
+  ): void;
+  function register(
+    target: string | targets.Slot<object> | targets.Interaction,
+    registration: {
+      id?: string;
+      order?: number;
+      component?: unknown;
+      invalid?: unknown;
+    },
+  ) {
+    const kind = "slots.register";
+    if (target === targets.sidebarFooter) {
+      const item = registration as
+        | targets.SidebarFooterAction
+        | ExperimentalSidebarFooterDisclosureRegistration;
+      if (item.kind === "disclosure") return footer.register(item);
+      const { onActivate } = item;
+      requireFunction(kind, "onActivate", onActivate);
+      return footer.register({
+        ...item,
+        onActivate: ({ panel, openPluginDetails }) =>
+          onActivate({ panel, openPluginDetails }),
+      });
+    }
+    if (target === targets.composerCustomization) {
+      composer.customize(
+        composerCustomization(registration as targets.ComposerCustomization),
+      );
+      return;
+    }
+    if (target === targets.composerCommand) {
+      composer.experimental_registerCommand(
+        composerCommand(registration as targets.ComposerCommandRegistration),
+      );
+      return;
+    }
+    if (target === targets.command) {
+      const { id, title, defaultShortcut, run, isAvailable, keyScope } =
+        registration as targets.CommandRegistration;
+      requireFunction(kind, "run", run);
+      if (isAvailable !== undefined)
+        requireFunction(kind, "isAvailable", isAvailable);
+      commands.register({
+        id,
+        title,
+        ...(defaultShortcut === undefined ? {} : { defaultShortcut }),
+        ...(keyScope === undefined ? {} : { experimental_keyScope: keyScope }),
+        ...(isAvailable === undefined
+          ? {}
+          : {
+              isAvailable: ({ panel, projectId, threadId }) =>
+                isAvailable({ panel, projectId, threadId }),
+            }),
+        run: ({ panel, projectId, threadId }) =>
+          run({ panel, projectId, threadId }),
+      });
+      return;
+    }
+    if (target === targets.threadAction) {
+      const {
+        id,
+        title,
+        group,
+        order,
+        icon,
+        placement,
+        useData,
+        item,
+        bulkItem,
+      } = registration as targets.ThreadActionRegistration<unknown>;
+      requireFunction(kind, "item", item);
+      if (useData !== undefined) requireFunction(kind, "useData", useData);
+      if (bulkItem !== undefined) requireFunction(kind, "bulkItem", bulkItem);
+      core.experimental_threadAction({
+        id,
+        title,
+        group,
+        icon,
+        ...(order === undefined ? {} : { order }),
+        ...(placement === undefined ? {} : { placement }),
+        ...(useData === undefined
+          ? {}
+          : {
+              useData: ({ threadIds, experimental_threads: threads }) =>
+                useData({ threadIds, threads }),
+            }),
+        item: ({ thread, data, panel }) => item({ thread, data, panel }),
+        ...(bulkItem === undefined
+          ? {}
+          : {
+              experimental_bulkItem: ({ threads, data, panel }) =>
+                bulkItem({ threads, data, panel }),
+            }),
+      });
+      return;
+    }
+    if (target === targets.fileOpener) {
+      const { filenames, component, ...fields } =
+        registration as targets.FileOpenerRegistration;
+      const Opener = requireComponent<ComponentType<targets.FileOpenerProps>>(
+        kind,
+        component,
+      );
+      core.fileOpener({
+        ...fields,
+        experimental_filenames: filenames,
+        component: function FileOpener({
+          source,
+          experimental_lineRange,
+          ...props
+        }) {
+          const plain = useMemo(() => {
+            const { experimental_hostId, ...rest } = source;
+            return experimental_hostId === undefined
+              ? rest
+              : { ...rest, hostId: experimental_hostId };
+          }, [source]);
+          return createElement(Opener, {
+            ...props,
+            source: plain,
+            lineRange: experimental_lineRange,
+          });
+        },
+      });
+      return;
+    }
+    if (typeof target === "string" && Object.hasOwn(builtins, target)) {
+      const key = target as keyof typeof builtins;
+      if (!registration || typeof registration !== "object")
+        throw new Error(kind + ": expected a registration");
+      Reflect.apply(core[builtins[key]], core, [
+        coreRegistration(key, registration),
+      ]);
+      return;
+    }
+    if (
+      typeof target === "object" &&
+      target &&
+      "input" in target &&
+      "output" in target
+    ) {
+      core.pendingInteraction({
+        id: target.id,
+        component: interactionRenderer(
+          target,
+          requireComponent(kind, registration?.component),
+          registration.invalid === undefined
+            ? undefined
+            : requireComponent(kind, registration.invalid),
+        ),
+      });
+      return;
+    }
+    if (typeof target === "object" && target) target = target.key;
+    if (
+      typeof target !== "string" ||
+      !/^[a-z0-9][a-z0-9-]*:[a-zA-Z0-9_-]+$/.test(target)
+    )
+      throw new Error("slots.register: expected plugin-id:slot-id");
+    const id = requireSlotId(kind, registration?.id);
+    requireUniqueId(kind, contributions, target + ":" + id);
+    const order = registration.order === undefined ? 0 : registration.order;
+    if (!Number.isFinite(order))
+      throw new Error("slots.register: expected finite order");
+    collected.push({
+      kind: "contribution",
+      target,
+      id,
+      order,
+      component: requireComponent(kind, registration.component),
+    });
+  }
 }

@@ -13,7 +13,7 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
   "resolves resource metadata without native usage support for $machineIds",
   async ({ machineIds }) => {
     const host = createFakePluginHost({
-      pluginId: "provider-usage",
+      pluginId: "bb--provider-usage",
       sdk: {
         system: { config: async () => ({ primaryHostId: null }) },
         hosts: {
@@ -124,7 +124,7 @@ it.each([{ machineIds: null }, { machineIds: ["primary-host"] }])(
       serviceTiers: [],
     };
     const host = createFakePluginHost({
-      pluginId: "provider-usage",
+      pluginId: "bb--provider-usage",
       sdk: {
         system: { config: async () => ({ primaryHostId: "primary-host" }) },
         hosts: {
@@ -306,7 +306,7 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
     };
   });
   const host = createFakePluginHost({
-    pluginId: "provider-usage",
+    pluginId: "bb--provider-usage",
     sdk: {
       system: { config: async () => ({ primaryHostId: null }) },
       hosts: {
@@ -472,7 +472,7 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
 it("keeps an unconfigured shared group without hosts or measurement requests", async () => {
   const rpc = vi.fn(async () => ({ label: "Account Pooler", resources: [] }));
   const host = createFakePluginHost({
-    pluginId: "provider-usage",
+    pluginId: "bb--provider-usage",
     sdk: {
       system: { config: async () => ({ primaryHostId: null }) },
       hosts: { list: async () => [] },
@@ -513,6 +513,7 @@ it("keeps an unconfigured shared group without hosts or measurement requests", a
 
 it("collapses known account observations per machine, preserves unknown identities, and normalizes display labels", async () => {
   const { bb, harness } = createFakePluginHost({
+    pluginId: "bb--provider-usage",
     sdk: {
       system: { config: async () => ({ primaryHostId: null }) },
       hosts: {
@@ -596,6 +597,29 @@ it("collapses known account observations per machine, preserves unknown identiti
       ],
     });
     expect(JSON.stringify(snapshot)).not.toContain("81");
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
+
+it("keeps getUsage input validation and forwards caller cancellation without legacy", async () => {
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "bb--provider-usage",
+  });
+  await plugin(bb);
+  try {
+    await expect(
+      harness.behavior.callRpc("getUsage", { force: "yes" }),
+    ).rejects.toThrow();
+    const ctrl = new AbortController();
+    ctrl.abort(new Error("usage cancelled"));
+    await expect(
+      harness.behavior.callRpc(
+        "getUsage",
+        { force: false, providerIds: [], machineIds: null, maxAgeMs: 0 },
+        { signal: ctrl.signal },
+      ),
+    ).rejects.toThrow(/usage cancelled|abort/i);
   } finally {
     await harness.lifecycle.dispose();
   }

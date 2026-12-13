@@ -1,9 +1,15 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import {
+  definePlugin,
+  defineService,
+  remote,
+  type Context,
+  type Providers,
+} from "@get-bb/plugin-sdk/next";
 import {
   normalizeUsageMeasurement,
   selectUsageResources,
 } from "./usage-normalization.js";
-import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   usageSnapshotSchema,
@@ -90,9 +96,7 @@ function normalizedUsage(
 }
 
 type Provider = NonNullable<
-  Awaited<
-    ReturnType<BbPluginApi["sdk"]["providers"]["catalog"]>
-  >[number]["info"]
+  Awaited<ReturnType<Providers["catalog"]>>[number]["info"]
 >;
 type ProviderMetadata = Pick<
   Provider,
@@ -157,11 +161,20 @@ function resourceProvider(
   };
 }
 
-const inject = ["providers", "hosts", "legacy", "system"] as const;
-export default definePlugin({ inject, apply: providerUsagePlugin });
+const provides = {
+  usage: defineService("bb--provider-usage:usage", {
+    getUsage: remote({
+      ...providerUsageRpcContract.getUsage,
+      method: "getUsage",
+    }),
+  }),
+};
+const inject = ["providers", "hosts", "system"] as const;
+export default definePlugin({ inject, provides, apply: providerUsagePlugin });
 
-function providerUsagePlugin(ctx: Context<typeof inject>): void {
-  const bb = ctx.legacy;
+function providerUsagePlugin(
+  ctx: Context<typeof inject, typeof provides>,
+): void {
   const inventories = new Map<string, SourceResult>();
   const measurements = new Map<
     string,
@@ -394,8 +407,8 @@ function providerUsagePlugin(ctx: Context<typeof inject>): void {
       );
     return { machines };
   };
-  bb.rpc.register(providerUsageRpcContract, {
-    getUsage: (request, call) => readUsage(request, call.experimental_signal),
+  ctx.provide("usage", {
+    getUsage: (request, call) => readUsage(request, call.signal),
   });
   const markDirty = () => {
     for (const value of measurements.values()) value.loadedAt = 0;

@@ -95,7 +95,10 @@ export function defineAppPlugin<const I extends Imports = {}>(options: {
             },
             register(target: unknown, registration: object) {
               check();
-              Reflect.apply(slots.register, slots, [target, registration]);
+              return Reflect.apply(slots.register, slots, [
+                target,
+                registration,
+              ]);
             },
           },
         };

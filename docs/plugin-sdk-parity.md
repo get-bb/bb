@@ -412,3 +412,16 @@ the handling editor, not a global composer or a V1 action context. Of
 391 runtime paths, 249 are available, nine partial, 129 unmapped and
 four not applicable. The 258 test-linked paths comprise 201 shared
 implementations and 57 adapters.
+
+## Sidebar footer (SDK 0.6.317)
+
+Provider Usage and Server Switcher opt into Next for their disclosures.
+Provider Usage publishes its existing getUsage method as a service, so
+11 Next server entries request legacy instead of 12. No Next app or
+worker entries request it. Adoption is 18/54 server, 14/49 app, 1/15 host.
+
+Both footer registrations map to one target. Controllers use the same
+host runtime. Action input is deliberately narrower, so both paths count
+as partial. Of 391 runtime paths, 249 are available, 11 partial,
+127 unmapped and four not applicable. The 260 test-linked paths comprise
+201 shared implementations and 59 adapters.

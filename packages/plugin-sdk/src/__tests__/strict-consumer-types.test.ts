@@ -12,7 +12,7 @@ import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
 import { definePlugin, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
-import { composerCommand, composerCustomization, messageDirective, codeFenceRenderer, command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
+import { sidebarFooter, composerCommand, composerCustomization, messageDirective, codeFenceRenderer, command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
 declare module "@get-bb/plugin-sdk/next" {
@@ -73,6 +73,19 @@ const app = definePlugin({
     ctx.emit("data/changed",1);
     // @ts-expect-error
     ctx.on("data/unknown",()=>{});
+    const footer = ctx.slots.register(sidebarFooter, {
+      kind:"disclosure", id:"notes", label:"Notes", icon:"Settings", component: ({dismiss}) => { void dismiss; return null; },
+    });
+    footer.toggle();
+    const button = ctx.slots.register(sidebarFooter, {
+      kind:"action", id:"details", label:"Details", icon:"Settings", onActivate(input) {
+        input.openPluginDetails();
+        // @ts-expect-error
+        input.sdk;
+      },
+    });
+    // @ts-expect-error
+    button.open();
     ctx.slots.register(composerCommand, {
       id:"find", title:"Find", run(input) {
         input.composer.openPopup("find");

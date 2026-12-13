@@ -525,12 +525,6 @@
     "entries": ["method app.experimental_icons.register"]
   },
   {
-    "area": "app.experimental_sidebarFooter",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["method app.experimental_sidebarFooter.register"]
-  },
-  {
     "area": "app.slots",
     "disposition": "review",
     "availability": "unmapped",
@@ -554,8 +548,7 @@
       "method app.slots.experimental_threadRail",
       "method app.slots.experimental_threadRailOutline",
       "method app.slots.experimental_timelineRenderer",
-      "method app.slots.messageAction",
-      "method app.slots.sidebarFooterAction"
+      "method app.slots.messageAction"
     ]
   },
   {
@@ -1169,7 +1162,6 @@
       "member .#ExperimentalSearchPickerOptionsArgs.getLabel",
       "member .#ExperimentalServers.addServer",
       "member .#ExperimentalServers.switchTo",
-      "member .#ExperimentalSidebarFooter.register",
       "member .#ExperimentalSidebarFooterActionContext.openPluginDetails",
       "member .#ExperimentalSidebarFooterActionRegistration.onActivate",
       "member .#ExperimentalSidebarFooterDisclosureController.close",
@@ -1244,7 +1236,6 @@
       "member .#PluginAppSlots.messageAction",
       "member .#PluginAppSlots.navPanel",
       "member .#PluginAppSlots.settingsSection",
-      "member .#PluginAppSlots.sidebarFooterAction",
       "member .#PluginBackground.schedule",
       "member .#PluginBackground.service",
       "member .#PluginBbSdk.subscribe",
@@ -2190,7 +2181,6 @@
       "member ./app#ExperimentalSearchPickerOptionsArgs.getLabel",
       "member ./app#ExperimentalServers.addServer",
       "member ./app#ExperimentalServers.switchTo",
-      "member ./app#ExperimentalSidebarFooter.register",
       "member ./app#ExperimentalSidebarFooterActionContext.openPluginDetails",
       "member ./app#ExperimentalSidebarFooterActionRegistration.onActivate",
       "member ./app#ExperimentalSidebarFooterDisclosureController.close",
@@ -2258,7 +2248,6 @@
       "member ./app#PluginAppSlots.messageAction",
       "member ./app#PluginAppSlots.navPanel",
       "member ./app#PluginAppSlots.settingsSection",
-      "member ./app#PluginAppSlots.sidebarFooterAction",
       "member ./app#PluginBoundThreadAction.run",
       "member ./app#PluginBoundThreadsArea.archive",
       "member ./app#PluginBoundThreadsArea.archiveAll",
@@ -4446,6 +4435,37 @@
       [
         "member ./app#PluginAppComposer.experimental_registerCommand",
         "./next/app#composerCommand"
+      ]
+    ]
+  },
+  {
+    "area": "Sidebar footer contributions",
+    "disposition": "consolidate",
+    "availability": "partial",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-sidebar-footer.test.ts"],
+    "note": "Both V1 footer paths use the same host namespace. These mappings are partial: actions get the focused panel and openPluginDetails, not a browser SDK. Audit the callback scope and controller lifetime before stabilization.",
+    "entries": [
+      [
+        "method app.experimental_sidebarFooter.register",
+        "./next/app#sidebarFooter"
+      ],
+      [
+        "member .#ExperimentalSidebarFooter.register",
+        "./next/app#sidebarFooter"
+      ],
+      [
+        "member ./app#ExperimentalSidebarFooter.register",
+        "./next/app#sidebarFooter"
+      ],
+      ["method app.slots.sidebarFooterAction", "./next/app#sidebarFooter"],
+      [
+        "member .#PluginAppSlots.sidebarFooterAction",
+        "./next/app#sidebarFooter"
+      ],
+      [
+        "member ./app#PluginAppSlots.sidebarFooterAction",
+        "./next/app#sidebarFooter"
       ]
     ]
   },
