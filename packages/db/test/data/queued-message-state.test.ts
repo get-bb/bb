@@ -107,17 +107,15 @@ claims: [{ id: row.id, claimToken: claimed!.claimToken }],
     expect(getQueuedThreadMessage(db, row.id)?.state).toBe("failed_retrying");
 
     fail();
-    expect(fail()).toMatchObject({
+    const exhausted = fail();
+    expect(exhausted).toMatchObject({
       state: "failed_exhausted",
       failureCount: 3,
       nextAttemptAt: null,
     });
 
     expect(
-      clearQueuedThreadMessageWaitingOn(db, noopNotifier, {
-        id: row.id,
-        threadId,
-      }),
+      clearQueuedThreadMessageWaitingOn(db, noopNotifier, exhausted!),
     ).toMatchObject({
       state: "failed_exhausted",
       waitingOn: null,
@@ -136,6 +134,63 @@ claims: [{ id: row.id, claimToken: claimed!.claimToken }],
       failureCount: 0,
     });
   });
+
+  it("does not requeue a released lead over a newer wait", () => {
+    const { db, queue, threadId } = setup();
+    const row = queue(null, null);
+    const claims = claimQueuedThreadMessageGroup(db, noopNotifier, row.id, {
+      kind: "explicit-send",
+    })!;
+    releaseQueuedMessageClaim(db, noopNotifier, claims[0]!);
+    const current = setQueuedThreadMessageWaitingOn(db, noopNotifier, {
+      id: row.id,
+      threadId,
+      waitingOn: { kind: "provisioning" },
+    });
+
+    expect(
+      requeueClaimedQueuedThreadMessages(db, noopNotifier, {
+        claims,
+        threadId,
+        compactFirstDone: false,
+        preserveSchedule: true,
+        recheckAt: null,
+        waitingOn: { kind: "plugin", pluginId: "old", reason: "full" },
+      }),
+    ).toEqual([]);
+    expect(getQueuedThreadMessage(db, row.id)).toEqual(current);
+  });
+
+  it.each(["new holder", "failed"])(
+    "refuses a stale plugin release after a wait changed: %s",
+    (change) => {
+      const { db, queue, threadId } = setup();
+      const { id } = queue(
+        { kind: "plugin", pluginId: "old", reason: "full" },
+        null,
+      );
+      const ref = { id, threadId, waitHolder: "plugin:old" } as const;
+      const current =
+        change === "failed"
+          ? setQueuedThreadMessageFailureReason(db, noopNotifier, {
+              id,
+              threadId,
+              failureReason: "Unavailable",
+              now: 1_000,
+              retryDelaysMs: RETRY_DELAYS_MS,
+            })
+          : setQueuedThreadMessageWaitingOn(db, noopNotifier, {
+              id,
+              threadId,
+              waitingOn: { kind: "plugin", pluginId: "new", reason: "full" },
+            });
+
+      expect(
+        clearQueuedThreadMessageWaitingOn(db, noopNotifier, ref),
+      ).toBeNull();
+      expect(getQueuedThreadMessage(db, id)).toEqual(current);
+    },
+  );
 
   it("releases a stale claim back to the state the row was claimed from", () => {
     const { db, queue } = setup();
