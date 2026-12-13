@@ -3,7 +3,7 @@ import {
   printJsonResult,
   reportOperation,
 } from "../command-result.js";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { Command } from "commander";
 import type { ProjectSourceFolder } from "@bb/domain";
@@ -17,7 +17,7 @@ import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
 import { resolveLocalHostId } from "../daemon.js";
 import { columnWidths, printBorderlessTable } from "../table.js";
-import { confirmDestructiveAction } from "./helpers.js";
+import { confirmDestructiveAction, readClientAttachment } from "./helpers.js";
 import {
   resolveMachineEnvironmentRouting,
   resolveMachineHostId,
@@ -334,7 +334,7 @@ export function registerProjectCommands(
           if (filename.trim().length === 0) {
             throw new Error("Attachment filename must not be empty.");
           }
-          const bytes = await readFile(opts.clientFile);
+          const bytes = await readClientAttachment(opts.clientFile, filename);
           const uploaded = await createCliBbSdk(
             getUrl(),
           ).projects.attachments.upload({

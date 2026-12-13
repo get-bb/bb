@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { Environment, JsonValue } from "@bb/domain";
+import {
+  PROMPT_ATTACHMENT_MAX_BYTES,
+  type Environment,
+  type JsonValue,
+} from "@bb/domain";
 import { IDEMPOTENCY_KEY_HEADER } from "@bb/server-contract";
 import { createBbSdk } from "../src/core.js";
 import { createHttpTransport } from "../src/transport-http.js";
@@ -717,6 +721,42 @@ describe("@bb/sdk", () => {
     expect(uploaded.name).toBe("dropped.png");
     expect(uploaded.type).toBe("image/png");
     expect(new Uint8Array(await uploaded.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("rejects oversized uploads before reading known-size files or sending multipart data", async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 413 }));
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch,
+        runtime: "node",
+      }),
+    });
+    const bytes = new Uint8Array(PROMPT_ATTACHMENT_MAX_BYTES + 1);
+    const arrayBuffer = vi.fn(async () => bytes.buffer);
+    const file = { name: "large.bin", size: bytes.byteLength, arrayBuffer };
+    const message = "large.bin is 35.1MB, over the 35MB attachment limit";
+    await expect(
+      sdk.projects.attachments.upload({ projectId: "proj", clientFile: file }),
+    ).rejects.toThrow(message);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+
+    const dropped = new File([], file.name);
+    dropped.arrayBuffer = arrayBuffer;
+    await expect(
+      sdk.projects.attachments.upload({
+        projectId: "proj",
+        clientFile: dropped,
+      }),
+    ).rejects.toThrow(message);
+    await expect(
+      sdk.projects.attachments.upload({
+        projectId: "proj",
+        clientFile: bytes,
+        filename: file.name,
+      }),
+    ).rejects.toThrow(message);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("preserves project attachment error envelopes", async () => {

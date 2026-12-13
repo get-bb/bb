@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { PROMPT_ATTACHMENT_MAX_BYTES } from "@bb/domain";
+import { mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -165,6 +166,36 @@ describe("bb project command output", () => {
         mimeType: "application/octet-stream",
         sizeBytes: bytes.byteLength,
       });
+    } finally {
+      await rm(clientDir, { force: true, recursive: true });
+    }
+  });
+
+  it("rejects an oversized local attachment before uploading it", async () => {
+    const clientDir = await mkdtemp(join(tmpdir(), "bb-cli-attachment-"));
+    try {
+      const clientPath = join(clientDir, "local.bin");
+      await writeFile(clientPath, "");
+      await truncate(clientPath, PROMPT_ATTACHMENT_MAX_BYTES + 1);
+      await expect(
+        runCommand(
+          [
+            "project",
+            "attachment",
+            "upload",
+            "proj-remote",
+            "--client-file",
+            clientPath,
+            "--filename",
+            "large.bin",
+          ],
+          register,
+        ),
+      ).rejects.toThrow("process.exit:1");
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalledWith(
+        "Error: large.bin is 35.1MB, over the 35MB attachment limit",
+      );
     } finally {
       await rm(clientDir, { force: true, recursive: true });
     }

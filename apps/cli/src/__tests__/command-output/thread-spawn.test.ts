@@ -1,5 +1,5 @@
 import { createThreadRequestSchema } from "@bb/server-contract";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -236,7 +236,7 @@ describe("bb thread spawn command output", () => {
     },
   );
 
-  it.each(["missing", "directory", "upload"] as const)(
+  it.each(["missing", "directory", "upload", "oversized"] as const)(
     "does not create a thread when its local file fails: %s",
     async (failure) => {
       const clientDir = await mkdtemp(join(tmpdir(), "bb-cli-thread-file-"));
@@ -244,6 +244,10 @@ describe("bb thread spawn command output", () => {
         const filePath =
           failure === "directory" ? clientDir : join(clientDir, "report.pdf");
         if (failure === "upload") await writeFile(filePath, "report");
+        if (failure === "oversized") {
+          await writeFile(filePath, "");
+          await truncate(filePath, domain.PROMPT_ATTACHMENT_MAX_BYTES + 1);
+        }
         const post = vi.fn(async () => ({ ok: true }));
         stubServerApi({ "v1.threads.$post": post });
         vi.mocked(globalThis.fetch).mockResolvedValue(
