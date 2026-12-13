@@ -88,10 +88,7 @@ export function TabPill({
             closeAction &&
             enlargeCloseTargetOnCoarsePointer &&
             "touch:pl-3.5",
-          compact &&
-            (iconOnly
-              ? "w-7 justify-center touch:w-9"
-              : "px-2"),
+          compact && (iconOnly ? "w-7 justify-center touch:w-9" : "px-2"),
           compact && closeAction && !leadingVisual && "pl-8",
           compact &&
             closeAction &&

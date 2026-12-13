@@ -193,10 +193,8 @@ const ACTION_ROW_POSITION_CLASS =
 const ACTION_ROW_CLASS =
   "flex max-w-full items-center gap-2 overflow-hidden touch:-m-1.5 touch:gap-3 touch:p-1.5";
 
-export const BUBBLE_ALIGN_INSET_CLASS =
-  "pr-[13px] touch:pr-[11px]";
-const BUBBLE_ALIGN_OFFSET_CLASS =
-  "right-[13px] touch:right-[11px]";
+export const BUBBLE_ALIGN_INSET_CLASS = "pr-[13px] touch:pr-[11px]";
+const BUBBLE_ALIGN_OFFSET_CLASS = "right-[13px] touch:right-[11px]";
 const PROSE_ALIGN_INSET_CLASS = "-ml-1 touch:-ml-1.5";
 export const PROSE_COLUMN_INSET_CLASS = "px-2";
 
@@ -422,10 +420,7 @@ export function MessageActionBar({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div
-        ref={slotRef}
-        className={cn(slotClass, "h-5 touch:h-7")}
-      >
+      <div ref={slotRef} className={cn(slotClass, "h-5 touch:h-7")}>
         <div
           className={rowPositionClass}
           data-menu-open={isMenuOpen ? "" : undefined}
