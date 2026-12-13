@@ -53,13 +53,17 @@ export function createPushRegistrationController(
   let permission: PushPermissionState | null = null;
   let lastDeviceToken: string | null = null;
   let expoPushToken: string | null = null;
+  let tokenGeneration = 0;
   const syncDeps: PushSyncDeps = {
     ...deps,
     notifications: {
       ...deps.notifications,
       async getExpoPushToken(projectId) {
-        expoPushToken ??= await deps.notifications.getExpoPushToken(projectId);
-        return expoPushToken;
+        if (expoPushToken !== null) return expoPushToken;
+        const generation = tokenGeneration;
+        const token = await deps.notifications.getExpoPushToken(projectId);
+        if (generation === tokenGeneration) expoPushToken = token;
+        return token;
       },
     },
   };
@@ -127,6 +131,14 @@ export function createPushRegistrationController(
         tokenError === null ? syncDeps : withFailedToken(tokenError),
         profile,
       );
+      if (
+        tokenError === null &&
+        outcome.action === "failed" &&
+        outcome.step === "token"
+      ) {
+        tokenGeneration++;
+        expoPushToken = null;
+      }
       try {
         await releaseUnusedDeviceToken();
       } catch (error) {
