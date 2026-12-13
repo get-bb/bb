@@ -120,7 +120,7 @@ export function GitDiffTabContent({
   const { result, error, isLoading, isPlaceholder } = files;
   const mergeBaseRef =
     result?.outcome === "available" ? result.mergeBaseRef : null;
-  const onRequestFileContents = useDiffFileContentsRequester({
+  const requestContentsForRevision = useDiffFileContentsRequester({
     environmentId,
     target,
     mergeBaseRef,
@@ -206,7 +206,7 @@ export function GitDiffTabContent({
         onScrolledToPath={onClearPendingGitDiffIntent}
         onOpenFileInEditor={onOpenFileInEditor}
         onOpenFilePreview={onOpenFilePreview}
-        onRequestFileContents={onRequestFileContents}
+        requestContentsForRevision={requestContentsForRevision}
       />
     </div>
   );

@@ -5,7 +5,7 @@ import {
   type ExperimentalLiveFileTarget,
 } from "@get-bb/plugin-sdk/app";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
-import type { RequestDiffFileContents } from "@bb/shared-ui/git-diff/card-body";
+import type { RequestContentsForRevision } from "./useDiffFileContentsRequester.js";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
@@ -58,7 +58,7 @@ interface DiffFilesPanelProps {
   onScrolledToPath?: () => void;
   onOpenFileInEditor?: (path: string) => void;
   onOpenFilePreview?: (path: string) => void;
-  onRequestFileContents?: RequestDiffFileContents;
+  requestContentsForRevision?: RequestContentsForRevision;
 }
 
 export function DiffFilesPanel({
@@ -80,7 +80,7 @@ export function DiffFilesPanel({
   onScrolledToPath,
   onOpenFileInEditor,
   onOpenFilePreview,
-  onRequestFileContents,
+  requestContentsForRevision,
 }: DiffFilesPanelProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const paths = useMemo(() => files.map((file) => file.path), [files]);
@@ -203,7 +203,13 @@ export function DiffFilesPanel({
     }
     virtualizer.scrollToIndex(index, { align: "start" });
     onScrolledToPath?.();
-  }, [isPlaceholder, scrollToPath, visibleFiles, virtualizer, onScrolledToPath]);
+  }, [
+    isPlaceholder,
+    scrollToPath,
+    visibleFiles,
+    virtualizer,
+    onScrolledToPath,
+  ]);
 
   if (visibleFiles.length === 0) {
     return (
@@ -265,7 +271,7 @@ export function DiffFilesPanel({
                 retry={retry}
                 onOpenFileInEditor={onOpenFileInEditor}
                 onOpenFilePreview={onOpenFilePreview}
-                onRequestFileContents={onRequestFileContents}
+                requestContentsForRevision={requestContentsForRevision}
               />
             </div>
           );
@@ -346,7 +352,7 @@ interface DiffFileRowProps {
   retry: (path: string) => void;
   onOpenFileInEditor?: (path: string) => void;
   onOpenFilePreview?: (path: string) => void;
-  onRequestFileContents?: RequestDiffFileContents;
+  requestContentsForRevision?: RequestContentsForRevision;
 }
 
 function DiffFileRow({
@@ -368,12 +374,16 @@ function DiffFileRow({
   retry,
   onOpenFileInEditor,
   onOpenFilePreview,
-  onRequestFileContents,
+  requestContentsForRevision,
 }: DiffFileRowProps) {
   const canOpenFileExternally = useCanOpenFileExternally(
     resolveFileTarget(entry.path),
   );
 
+  const onRequestFileContents = useMemo(
+    () => requestContentsForRevision?.(entry.revision),
+    [entry.revision, requestContentsForRevision],
+  );
   const handleToggleCollapsed = useCallback(() => {
     const current =
       readDiffFileCardState(diffIdentity, entry.path) ??
