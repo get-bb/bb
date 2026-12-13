@@ -40,7 +40,7 @@ export function FileToolbar({
         <ToolbarButton
           label={isRefreshing ? "Reloading file" : "Reload from disk"}
           onClick={onRefresh}
-          disabled={isRefreshing}
+          disabled={isRefreshing || indicator === "saving"}
         >
           <ActivityMotion
             motion="spin"
