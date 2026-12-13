@@ -34,6 +34,8 @@ export function defineClientService<T extends object>(
 }
 
 export interface StreamRead {
+  keyed?: boolean;
+  tagsForKey?: (key: string) => readonly string[];
   pluginId: string;
   method: string;
   schema: PluginRpcMethodContract;

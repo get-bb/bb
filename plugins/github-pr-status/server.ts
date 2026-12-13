@@ -432,9 +432,10 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
     branch: (environmentId) => lookedUpBranches.get(environmentId) ?? null,
     load: loadPullRequest,
     publish: (environmentIds) => {
-      bb.rpc.experimental_invalidate(
-        environmentIds.map(environmentPullRequestTag),
-      );
+      if (environmentIds.length)
+        ctx.invalidate(statusService, "pullRequests", {
+          keys: [...environmentIds],
+        });
     },
     onCheckFailed: (environmentId, error) => {
       bb.log.debug(

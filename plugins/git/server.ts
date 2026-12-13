@@ -1,5 +1,7 @@
 import {
   definePlugin,
+  defineService,
+  stream,
   threads,
   hosts,
   legacy,
@@ -72,6 +74,25 @@ type WatchedMethod =
   | "branches"
   | "viewed";
 
+const { status: statusRead, ...otherMethods } = gitRpcContract;
+const statusService = defineService(
+  "bb--git:workingTree",
+  {
+    status: stream({
+      input: statusRead.input,
+      output: statusRead.output,
+      method: "status",
+      description: statusRead.experimental_description,
+      keyed: true,
+      tagsForKey: (key) => [gitStatusTag(key)],
+    }),
+  },
+  {
+    discoverable: true,
+    description:
+      "Git status, changed files, diffs and Viewed marks for bb environments.",
+  },
+);
 const dependencies = { legacy, files, environments, threads, hosts } as const;
 export default definePlugin({ inject: dependencies, apply: registerGit });
 function registerGit(
@@ -207,7 +228,12 @@ function registerGit(
           if (changed.includes(gitFilesTag(environmentId))) {
             servedFiles.delete(environmentId);
           }
-          bb.rpc.experimental_invalidate(changed);
+          if (
+            changed.length === 1 &&
+            changed[0] === gitStatusTag(environmentId)
+          )
+            ctx.invalidate(statusService, "status", { keys: [environmentId] });
+          else bb.rpc.experimental_invalidate(changed);
         }
         if (state.pending.size > 0) {
           invalidator.invalidate(environmentId, [...state.pending]);
@@ -460,21 +486,23 @@ function registerGit(
       : null;
   }
 
+  ctx.provide(statusService, {
+    async status({ keys }) {
+      const results = await Promise.all(
+        keys.map(
+          async (environmentId): Promise<readonly [string, GitStatusRow]> => {
+            const row = await statusRow(environmentId);
+            rememberStatus(environmentId, row);
+            return [environmentId, row];
+          },
+        ),
+      );
+      return Object.fromEntries(results);
+    },
+  });
   bb.rpc.register(
-    gitRpcContract,
+    otherMethods,
     {
-      async status({ keys }) {
-        const results = await Promise.all(
-          keys.map(
-            async (environmentId): Promise<readonly [string, GitStatusRow]> => {
-              const row = await statusRow(environmentId);
-              rememberStatus(environmentId, row);
-              return [environmentId, row];
-            },
-          ),
-        );
-        return Object.fromEntries(results);
-      },
       async otherRepoChanges({ keys }) {
         return Object.fromEntries(
           await Promise.all(
@@ -628,13 +656,10 @@ function registerGit(
     },
   );
 
-  for (const method of [
-    "status",
-    "files",
-    "patches",
-    "branches",
-    "viewed",
-  ] as const) {
+  ctx.whileObserved(statusService, "status", ({ key, signal }) =>
+    watchEnvironment(key, "status", signal),
+  );
+  for (const method of ["files", "patches", "branches", "viewed"] as const) {
     bb.rpc.experimental_whileWatched(method, (read, signal) => {
       if ("key" in read) {
         const environmentId =
