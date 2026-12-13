@@ -74,10 +74,10 @@ A plugin's commands and settings are documented in that plugin's own skill.
   deliverable, validation to perform, and what to report back.
 - Let threads work. Do not poll with shell sleeps or repeated log and status
   reads; use `bb thread wait <thread-id>` when you must block.
-- `bb thread tell` steers the active turn by default. Steer for a wrong
-  direction, a hard stop, or a critical clarification; use `--mode queue` for
-  non-urgent follow-ups. A send reported as `queued` is not a failure; do not
-  resend it.
+- `bb thread tell` defaults to `steer-if-supported` from an agent and `steer` from a
+  person. Follow the workspace's messaging policy. When it requires explicit
+  steering, use `bb thread tell <id> --mode steer` for every agent handoff.
+  A delivery reported as `queued` succeeded. Do not resend it.
 - For a review or fix pipeline, spawn the follow-up with
   `--environment <environment-id>` from `bb thread show <thread-id> --json` so
   it sees the same files.
