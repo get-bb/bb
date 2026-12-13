@@ -29,7 +29,7 @@ import type {
   WorkspaceFileListResponse,
 } from "@bb/server-contract";
 import { uploadedPromptAttachmentSchema } from "@bb/server-contract";
-import { assertPromptAttachmentSize } from "@bb/domain";
+import { assertPromptAttachmentSize } from "../prompt-attachment-size.js";
 import type {
   ProjectExecutionDefaults,
   ProjectSource,

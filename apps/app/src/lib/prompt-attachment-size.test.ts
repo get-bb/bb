@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { PROMPT_ATTACHMENT_MAX_BYTES } from "@bb/domain";
-import { BbHttpError, createBrowserBbSdk } from "@bb/sdk/browser";
 import {
+  BbHttpError,
+  createBrowserBbSdk,
   PromptAttachmentSizeError,
-  uploadWithinPromptAttachmentLimit,
-} from "./prompt-attachment-size";
+} from "@bb/sdk/browser";
+import { uploadWithinPromptAttachmentLimit } from "./prompt-attachment-size";
 
 const CLOUDFLARE_413_HTML =
   "<html>\r\n<head><title>413 Payload Too Large</title></head>\r\n<body>\r\n<center><h1>413 Payload Too Large</h1></center>\r\n<hr><center>cloudflare</center>\r\n</body>\r\n</html>\r\n";

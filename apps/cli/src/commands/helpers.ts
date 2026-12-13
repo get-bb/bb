@@ -1,7 +1,7 @@
 import { open } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
+import { assertPromptAttachmentSize } from "@bb/sdk";
 import {
-  assertPromptAttachmentSize,
   reasoningLevelSchema,
   reasoningLevelValues,
   type ReasoningLevel,

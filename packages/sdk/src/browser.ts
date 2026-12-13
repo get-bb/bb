@@ -47,6 +47,11 @@ export function createBrowserBbSdk(
 
 export { BbHttpError } from "./http-error.js";
 export { BbRequestTimeoutError } from "./response.js";
+export {
+  assertPromptAttachmentSize,
+  formatAttachmentMegabytes,
+  PromptAttachmentSizeError,
+} from "./prompt-attachment-size.js";
 export type { BbHttpErrorArgs } from "./http-error.js";
 export { createBbSdk, createBuiltinPlanCommandTextInput, createHttpTransport };
 export type { BbSdk, BbSdkAreas, BbSdkContext, BbSdkTransport };

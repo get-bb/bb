@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PromptDraftAttachment } from "@bb/client-core";
-import { BbHttpError } from "@bb/sdk/browser";
-import { PromptAttachmentSizeError } from "@/lib/prompt-attachment-size";
+import { BbHttpError, PromptAttachmentSizeError } from "@bb/sdk/browser";
 import { uploadDraftAttachments } from "./useComposerAttachmentUploads";
 
 const uploaded: PromptDraftAttachment = {
@@ -113,5 +112,4 @@ describe("uploadDraftAttachments", () => {
 
     expect(result.failureMessage).toBe("Failed to attach: inline.txt");
   });
-
 });

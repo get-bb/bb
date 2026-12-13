@@ -2,10 +2,8 @@ import {
   assertPromptAttachmentSize,
   formatAttachmentMegabytes,
   PromptAttachmentSizeError,
-} from "@bb/domain";
+} from "@bb/sdk/browser";
 import { BbHttpError } from "@/lib/sdk";
-
-export { PromptAttachmentSizeError };
 
 export async function uploadWithinPromptAttachmentLimit<T>(
   file: File,

@@ -7,7 +7,7 @@ import {
 } from "@/components/promptbox/usePendingAttachmentUploads";
 import { useUploadPromptAttachment } from "@/hooks/mutations/project-mutations";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
-import { PromptAttachmentSizeError } from "@/lib/prompt-attachment-size";
+import { PromptAttachmentSizeError } from "@bb/sdk/browser";
 import { BbHttpError } from "@/lib/sdk";
 import type { PromptDraftAttachment } from "@bb/client-core";
 import type { InlineComposerDraftSession } from "./useActiveComposerDraft";
