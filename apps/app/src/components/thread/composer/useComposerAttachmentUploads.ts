@@ -84,7 +84,8 @@ export function useDraftAttachmentUploads({
           if (uploaded) added.push(uploaded);
         } catch (error) {
           failedFiles.push(item.file.name);
-          rejectionReason ??= uploadRejectionReason(error);
+          if (rejectionReason === null)
+            rejectionReason = uploadRejectionReason(error);
         }
       }
       if (failedFiles.length > 0 && batch.isCurrent()) {

@@ -93,6 +93,37 @@ function subscribePendingAttachmentUploads(
   };
 }
 
+function createUploadBatch(
+  draft: AttachmentDraft,
+  projectId: string,
+  files: readonly File[],
+  mutateAsync: ReturnType<typeof useUploadPromptAttachment>["mutateAsync"],
+  isCurrent: () => boolean,
+) {
+  const uploads = createPendingAttachmentUploads(files);
+  writePendingAttachmentUploads(draft.storageKey, [
+    ...readPendingAttachmentUploads(draft.storageKey),
+    ...uploads,
+  ]);
+  return {
+    uploads,
+    isCurrent,
+    async upload(item: PendingAttachmentUpload) {
+      try {
+        const attachment = await mutateAsync({
+          projectId,
+          file: item.file,
+        });
+        addUploadedAttachment(draft, item, attachment);
+        return isCurrent() ? attachment : null;
+      } finally {
+        finishPendingAttachmentUploads(draft.storageKey, [item]);
+      }
+    },
+    finish: () => finishPendingAttachmentUploads(draft.storageKey, uploads),
+  };
+}
+
 export function usePendingAttachmentUploads(
   draft: AttachmentDraft | null,
   projectId: string,
@@ -128,29 +159,13 @@ export function usePendingAttachmentUploads(
     (files: readonly File[]) => {
       if (!draft || !projectId || files.length === 0) return null;
       setFailure(null);
-      const uploads = createPendingAttachmentUploads(files);
-      writePendingAttachmentUploads(draft.storageKey, [
-        ...readPendingAttachmentUploads(draft.storageKey),
-        ...uploads,
-      ]);
-      const isCurrent = () => currentKey.current === draft.storageKey;
-      return {
-        uploads,
-        isCurrent,
-        async upload(item: PendingAttachmentUpload) {
-          try {
-            const attachment = await mutateAsync({
-              projectId,
-              file: item.file,
-            });
-            addUploadedAttachment(draft, item, attachment);
-            return isCurrent() ? attachment : null;
-          } finally {
-            finishPendingAttachmentUploads(draft.storageKey, [item]);
-          }
-        },
-        finish: () => finishPendingAttachmentUploads(draft.storageKey, uploads),
-      };
+      return createUploadBatch(
+        draft,
+        projectId,
+        files,
+        mutateAsync,
+        () => currentKey.current === draft.storageKey,
+      );
     },
     [currentKey, draft, mutateAsync, projectId],
   );

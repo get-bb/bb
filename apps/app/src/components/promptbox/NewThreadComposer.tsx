@@ -1705,22 +1705,22 @@ export function NewThreadComposer({
       const batch = startBatch(files);
       if (!batch) return [];
       const added: PromptDraftAttachment[] = [];
-      try {
-        for (const item of batch.uploads) {
+      for (const item of batch.uploads) {
+        try {
           const uploaded = await batch.upload(item);
           if (uploaded) added.push(uploaded);
+        } catch (error) {
+          batch.finish();
+          if (batch.isCurrent()) {
+            setAttachmentError(
+              getMutationErrorMessage({
+                error,
+                fallbackMessage: "Attachment upload failed",
+              }),
+            );
+          }
+          break;
         }
-      } catch (error) {
-        if (batch.isCurrent()) {
-          setAttachmentError(
-            getMutationErrorMessage({
-              error,
-              fallbackMessage: "Attachment upload failed",
-            }),
-          );
-        }
-      } finally {
-        batch.finish();
       }
       return added;
     },
