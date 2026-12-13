@@ -124,6 +124,8 @@ describe("plugin bb.sdk bind gate", () => {
   let service: PluginService;
   let pluginHostArtifacts: PluginHostArtifactRegistry;
   let appUrl: string | null;
+  const notifyPluginSignal = vi.fn(() => 0);
+  const onWatchedTargets = vi.fn(() => () => {});
   const sharedPorts = {
     declareSharedPorts: vi.fn(),
     validateSharedPortDeclaration: vi.fn(
@@ -184,6 +186,8 @@ describe("plugin bb.sdk bind gate", () => {
   beforeEach(async () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-sdk-test-"));
+    notifyPluginSignal.mockClear();
+    onWatchedTargets.mockClear();
     sharedPorts.declareSharedPorts.mockClear();
     sharedPorts.validateSharedPortDeclaration.mockClear();
     sharedPorts.replaceDeclarationsForOwner.mockClear();
@@ -203,8 +207,8 @@ describe("plugin bb.sdk bind gate", () => {
       hub: {
         getDaemonSessionIdForHost: () => null,
         notifyPluginChanged: () => {},
-        onWatchedTargets: () => () => {},
-        notifyPluginSignal: () => 0,
+        onWatchedTargets,
+        notifyPluginSignal,
         notifySystem: () => {},
       },
       logger,
@@ -656,21 +660,268 @@ describe("plugin bb.sdk bind gate", () => {
         writer("two"),
       );
       expect(await service.reload("writer")).toMatchObject({ ok: true });
-      await vi.waitFor(() =>
-        expect(trace.slice(7)).toEqual([
-          "stop child",
-          "stop reader",
-          "stop one",
-          "read two",
-          "child two",
-        ]),
-      );
+      expect(trace.slice(7)).toEqual([
+        "read two",
+        "child two",
+        "stop child",
+        "stop reader",
+        "stop one",
+      ]);
       await service.stop();
       expect(trace.slice(12)).toEqual([
         "stop child",
         "stop reader",
         "stop two",
       ]);
+    });
+
+    it("keeps the whole diamond serving until every replacement is ready and rolls back a failed leaf", async () => {
+      const gate = createDeferredPromise<void>();
+      const entered = createDeferredPromise<void>();
+      const probe = {
+        gate: gate.promise,
+        entered: () => entered.resolve(),
+        stops: [] as string[],
+      };
+      vi.stubGlobal("__diamond", probe);
+      const source = (version: string, includeRight = true) =>
+        next(`
+        const state=globalThis.__diamond;
+        ctx.effect(()=>()=>state.stops.push("source:${version}"));
+        ctx.provide("source:left",{async read(){return "${version}"}});
+        ${includeRight ? 'ctx.provide("source:right",{async read(){return "' + version + '"}});' : ""}
+      `);
+      await install("source", source("one"));
+      for (const side of ["left", "right"])
+        await install(
+          side,
+          next(
+            `
+        const state=globalThis.__diamond;
+        const version=await ctx.input.read();
+        ctx.effect(()=>()=>state.stops.push("${side}:"+version));
+        ctx.provide("${side}:pass",{async read(){return ctx.input.read()}});
+      `,
+            `{input:"source:${side}"}`,
+          ),
+        );
+      await install(
+        "sink",
+        next(
+          `
+        const state=globalThis.__diamond;
+        if("legacy" in ctx || "storage" in ctx || "registry" in ctx || "fiber" in ctx) throw Error("unexpected capability");
+        const pair=async()=>[await ctx.a.read(),await ctx.b.read()].join("/");
+        const initial=await pair();
+        ctx.cli.register({name:"pair",summary:"Read both",async run(){return {exitCode:0,stdout:await pair()}}});
+        ctx.effect(()=>()=>state.stops.push("sink:"+initial));
+        if(initial==="bad/bad")throw Error("leaf rejected pair");
+        if(initial==="two/two"){state.entered();await state.gate}
+      `,
+          '{a:"left:pass",b:"right:pass",cli}',
+        ),
+      );
+      await install(
+        "unrelated",
+        next(
+          'trace.push("unrelated");ctx.effect(()=>()=>trace.push("stopped"));',
+        ),
+      );
+      const ids = ["source", "left", "right", "sink"];
+      const current = () => ids.map((id) => requireApi(service, id));
+      const old = current();
+      const unrelated = requireApi(service, "unrelated");
+      const read = () => service.runCliCommand("sink", ["pair"], {});
+      const reload = async (body: string) => {
+        await writeFile(join(workDir, "bb-plugin-source", "server.ts"), body);
+        return service.reload("source");
+      };
+      const unchanged = async () => {
+        current().forEach((api, i) => expect(api === old[i]).toBe(true));
+        expect(await read()).toMatchObject({ stdout: "one/one" });
+      };
+      await unchanged();
+      expect(await reload(source("bad"))).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("leaf rejected pair"),
+      });
+      await unchanged();
+      expect(probe.stops[0]).toBe("sink:bad/bad");
+      expect(probe.stops.slice(1, 3).sort()).toEqual(["left:bad", "right:bad"]);
+      expect(probe.stops[3]).toBe("source:bad");
+      expect(await reload(source("partial", false))).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("source:right"),
+      });
+      await unchanged();
+      expect(await reload(next("", '{input:"left:pass"}'))).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("Cyclic Context"),
+      });
+      await unchanged();
+      const pending = reload(source("two"));
+      try {
+        await entered.promise;
+        await unchanged();
+      } finally {
+        gate.resolve();
+      }
+      expect(await pending).toMatchObject({ ok: true });
+      current().forEach((api, i) => expect(api === old[i]).toBe(false));
+      expect(await read()).toMatchObject({ stdout: "two/two" });
+      expect(probe.stops.slice(-4)[0]).toBe("sink:one/one");
+      expect(probe.stops.at(-1)).toBe("source:one");
+      expect(requireApi(service, "unrelated") === unrelated).toBe(true);
+      expect(trace).toEqual(["unrelated"]);
+    });
+
+    it("serializes overlapping reloads against the latest committed inputs", async () => {
+      const gate = createDeferredPromise<void>();
+      const ready = createDeferredPromise<void>();
+      vi.stubGlobal("__group", {
+        paused: gate.promise,
+        entered: () => ready.resolve(),
+      });
+      const source = (name: string, n: number) =>
+        next(`ctx.provide("${name}:count",{async get(){return ${n}}});`);
+      for (const name of ["a", "b"]) await install(name, source(name, 1));
+      await install(
+        "pair",
+        next(
+          `
+        const value=String(await ctx.a.get())+String(await ctx.b.get());
+        trace.push(value);
+        if(value==="21"){globalThis.__group.entered();await globalThis.__group.paused}
+        if(value==="22")throw Error("unavailable pair");
+        ctx.cli.register({name:"value",summary:"Read pair",run:()=>({exitCode:0,stdout:value})});
+      `,
+          '{a:"a:count",b:"b:count",cli}',
+        ),
+      );
+      const read = async () =>
+        (await service.runCliCommand("pair", ["value"], {})).stdout;
+      const update = async (name: string, n: number) => {
+        await writeFile(
+          join(workDir, "bb-plugin-" + name, "server.ts"),
+          source(name, n),
+        );
+        return service.reload(name);
+      };
+      const first = update("a", 2);
+      await ready.promise;
+      const second = update("b", 2);
+      try {
+        expect(await read()).toBe("11");
+      } finally {
+        gate.resolve();
+      }
+      expect(await first).toMatchObject({ ok: true });
+      expect(await second).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("unavailable pair"),
+      });
+      expect(await read()).toBe("21");
+      expect(await update("b", 3)).toMatchObject({ ok: true });
+      expect(await read()).toBe("23");
+      expect(trace).toEqual(["11", "21", "22", "23"]);
+    });
+
+    it("does not expose staged watches, signals or exclusive services from a dependent", async () => {
+      await install("writer", writer("one"));
+      const old = requireApi(service, "writer");
+      await install(
+        "listener",
+        next(
+          `
+        const bb=ctx.legacy;
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const value=await ctx.text.read();
+        bb.rpc.register({snapshot:{input:schema,output:schema}},{snapshot:()=>value});
+        bb.rpc.experimental_whileWatched("snapshot",async()=>{});
+        if(value==="rejected"){
+          bb.realtime.publish("change",value);
+          throw Error("reject after registration");
+        }
+        if(value==="exclusive")bb.background.service("work",{async start(){trace.push("started")}});
+        ctx.cli.register({name:"notice",summary:"Notify",run(){
+          bb.realtime.publish("change",value);
+          return {exitCode:0,stdout:value};
+        }});
+      `,
+          '{text:"writer:text",legacy,cli}',
+        ),
+      );
+      const listener = requireApi(service, "listener");
+      const path = join(workDir, "bb-plugin-writer", "server.ts");
+      expect(onWatchedTargets).toHaveBeenCalledOnce();
+      for (const [version, reason] of [
+        ["rejected", "reject after registration"],
+        ["exclusive", "exclusive host registrations"],
+      ] as const) {
+        await writeFile(path, writer(version));
+        expect(await service.reload("writer")).toMatchObject({
+          ok: false,
+          error: expect.stringContaining(reason),
+        });
+        expect(requireApi(service, "writer") === old).toBe(true);
+        expect(requireApi(service, "listener") === listener).toBe(true);
+        expect(onWatchedTargets).toHaveBeenCalledOnce();
+        expect(notifyPluginSignal).not.toHaveBeenCalled();
+      }
+      expect(trace).not.toContain("started");
+      expect(
+        await service.runCliCommand("listener", ["notice"], {}),
+      ).toMatchObject({ stdout: "one" });
+      expect(notifyPluginSignal).toHaveBeenCalledExactlyOnceWith(
+        "listener",
+        "change",
+        "one",
+      );
+      await writeFile(path, writer("two"));
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      expect(onWatchedTargets).toHaveBeenCalledTimes(2);
+      expect(
+        await service.runCliCommand("listener", ["notice"], {}),
+      ).toMatchObject({ stdout: "two" });
+    });
+
+    it("rejects a result that finishes after the Context service changes hands", async () => {
+      const saved = vi.fn();
+      const gate = createDeferredPromise<void>();
+      vi.stubGlobal("__bbSave", saved);
+      vi.stubGlobal("__bbGate", gate.promise);
+      await install(
+        "writer",
+        next(`
+        ctx.provide("writer:text",{async read(){await globalThis.__bbGate;return "old"}})
+      `),
+      );
+      await install(
+        "observer",
+        next('globalThis.__bbSave(()=>ctx.get("writer:text")?.read());'),
+      );
+      const read = saved.mock.calls[0][0];
+      const previous = requireApi(service, "writer");
+      const result = read().then(
+        () => false,
+        () => true,
+      );
+      await writeFile(
+        join(workDir, "bb-plugin-writer", "server.ts"),
+        writer("new"),
+      );
+      const change = service.reload("writer");
+      try {
+        await vi.waitFor(() =>
+          expect(requireApi(service, "writer") !== previous).toBe(true),
+        );
+        expect(await read()).toBe("new");
+      } finally {
+        gate.resolve();
+      }
+      expect(await result).toBe(true);
+      expect(await change).toMatchObject({ ok: true });
+      expect(saved).toHaveBeenCalledOnce();
     });
 
     it("finishes a suspended consumer's activation before withdrawing its provider", async () => {
@@ -935,6 +1186,28 @@ describe("plugin bb.sdk bind gate", () => {
         ),
       ).toMatchObject({ status: "running" });
       expect(trace).toEqual(["request"]);
+      const optional = requireApi(service, "local-reader");
+      expect(
+        await install(
+          "retry-client",
+          next(
+            `
+        const request=(await ctx.retry.getDecision("thread")).requestId;
+        trace.push("required "+request);
+      `,
+            '{retry:"provider-retry:decisions"}',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      const required = requireApi(service, "retry-client");
+      expect(await service.reload(id)).toMatchObject({ ok: true });
+      expect(requireApi(service, "retry-client") === required).toBe(false);
+      expect(requireApi(service, "local-reader") === optional).toBe(true);
+      expect(trace).toEqual([
+        "request",
+        "required request",
+        "required request",
+      ]);
       expect(service.discoverRpc({ pluginId: id })).toMatchObject([
         {
           method: "decision.get",

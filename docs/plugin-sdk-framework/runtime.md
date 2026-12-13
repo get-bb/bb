@@ -1,8 +1,10 @@
 # Runtime comparison: keep the native binding for now
 
 Tested upstream `cordis@4.0.0-rc.12` (the Harness vendor baseline,
-not its patches), and bb at #9636. Run from the root, with a disposable
-npm prefix and no change to workspace dependencies:
+not its patches), and bb at #9636. To reproduce this historical probe,
+use the script and tree at `4f426f3540` (SDK 0.6.312). The current
+[loader comparison](native-loader.md) uses rc.15 and different arguments.
+Run from the root with a disposable npm prefix:
 
 ```sh
 pnpm exec turbo run build --filter=@get-bb/plugin-sdk

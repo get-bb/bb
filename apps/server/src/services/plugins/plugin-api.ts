@@ -322,6 +322,7 @@ export interface PluginApiHandle {
   mcpServersProvider: PluginMcpServersProvider | null;
   toolSource: NormalizedPluginToolSource | null;
   mentionProviders: PluginMentionProviderRecord[];
+  readonly canOverlap: boolean;
   activate(): void;
   closeWebSockets(): void;
   invalidate(): void;
@@ -675,6 +676,8 @@ export function createPluginApi(options: {
   let pendingNeedsConfiguration: string | null = null;
   const pendingRegistrationProblems: string[] = [];
   const pendingSharedPorts = new Map<string, readonly number[]>();
+  let declaredPorts = false;
+  const pendingWatches: Array<() => void> = [];
   const disposeHooks: Array<() => void | Promise<void>> = [];
   const installHandlers: Array<() => void | Promise<void>> = [];
   const settingsRecord: PluginApiHandle["settings"] = {
@@ -965,10 +968,14 @@ export function createPluginApi(options: {
       if (!record) throw new Error(`Unknown RPC method: ${method}`);
       if (record.whileWatched)
         throw new Error(`RPC producer already registered: ${method}`);
-      if (!options.whileRpcWatched)
-        throw new Error("RPC watching is unavailable");
+      const watch = options.whileRpcWatched;
+      if (!watch) throw new Error("RPC watching is unavailable");
       record.whileWatched = true;
-      disposeHooks.push(options.whileRpcWatched(method, handler));
+      const start = () => {
+        disposeHooks.push(watch(method, handler));
+      };
+      if (activated) start();
+      else pendingWatches.push(start);
     },
     experimental_invalidate(tags) {
       assertLive();
@@ -1269,6 +1276,7 @@ export function createPluginApi(options: {
     },
     declareSharedPorts(hostId, ports) {
       assertLive();
+      declaredPorts = true;
       if (activated) declareSharedPorts(hostId, ports);
       else {
         pendingSharedPorts.set(
@@ -1575,6 +1583,14 @@ export function createPluginApi(options: {
       return toolSource;
     },
     mentionProviders,
+    get canOverlap() {
+      return (
+        backgroundServices.length === 0 &&
+        providerRegistrations.values().length === 0 &&
+        aiServiceRegistrations.values().length === 0 &&
+        !declaredPorts
+      );
+    },
     activate() {
       if (activated) return;
       assertLive();
@@ -1583,6 +1599,7 @@ export function createPluginApi(options: {
       );
       providerRegistrations.flush();
       aiServiceRegistrations.flush();
+      for (const start of pendingWatches.splice(0)) start();
       activated = true;
       const cliWarning = cliRecord.registration
         ? pluginCliCollisionWarning(pluginId, cliRecord.registration.name)
