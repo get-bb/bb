@@ -1,6 +1,6 @@
 import { useChildThreads } from "@/hooks/queries/thread-queries";
 import { useCorePageTitle } from "./core-page-title";
-import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   lazy,
   Suspense,
@@ -83,6 +83,12 @@ import {
   type PluginNavPanelChrome,
 } from "@/lib/plugin-nav-panel-chrome";
 import type { PluginNavPanelSlot } from "@/lib/plugin-slots";
+import {
+  BOOK_FOLD_LEADING_PAGE_WIDTH,
+  resolveBookFoldSidebar,
+  useBookFold,
+  useBookFoldPanel,
+} from "@/lib/book-fold";
 import { createTabScopedStorage } from "@/lib/browser-storage";
 import {
   BROWSER_SIDEBAR_TRIGGER_INSET_CLASS,
@@ -204,38 +210,72 @@ interface SidebarStateBridgeProps {
   children: ReactNode;
 }
 
-type SidebarResizeMouseEvent = ReactMouseEvent<HTMLDivElement>;
+type SidebarResizeStartEvent = ReactPointerEvent<HTMLDivElement>;
 type SidebarOpenChangeHandler = (open: boolean) => void;
 
 function SidebarStateBridge({
   usesDesktopChrome,
   children,
 }: SidebarStateBridgeProps) {
-  const [open, setOpen] = useAtom(sidebarOpenAtom);
+  const [persistedOpen, setPersistedOpen] = useAtom(sidebarOpenAtom);
   const hasRail = useSidebarNavigationPlacement() === "rail";
   const sidebarWidth = useAtomValue(sidebarWidthAtom);
   const sidebarLiveWidth = useAtomValue(sidebarLiveWidthAtom);
+  const isBookFold = useBookFold();
+  const bookFoldPanel = useBookFoldPanel();
+  const { pathname } = useLocation();
+  const [overlayPathname, setOverlayPathname] = useState<string | null>(null);
+  const sidebar = resolveBookFoldSidebar({
+    isBookFold,
+    isOverlayOpen: overlayPathname === pathname,
+    isSidebarOpen: persistedOpen,
+    panel: bookFoldPanel,
+  });
+  if (
+    overlayPathname !== null &&
+    (!sidebar.overlay || overlayPathname !== pathname)
+  ) {
+    setOverlayPathname(null);
+  }
   const handleOpenChange = useCallback<SidebarOpenChangeHandler>(
     (nextOpen) => {
-      setOpen(nextOpen);
+      if (sidebar.overlay) {
+        setOverlayPathname(nextOpen ? pathname : null);
+      } else if (sidebar.spread === "list") {
+        if (!nextOpen) bookFoldPanel?.show();
+      } else {
+        setPersistedOpen(nextOpen);
+      }
       window.requestAnimationFrame(dispatchBrowserViewBoundsSync);
     },
-    [setOpen],
+    [
+      bookFoldPanel,
+      pathname,
+      setPersistedOpen,
+      sidebar.overlay,
+      sidebar.spread,
+    ],
   );
   useAppCommandHandler("sidebar.toggle", () => {
-    handleOpenChange(!open);
+    handleOpenChange(!sidebar.open);
     return true;
   });
   return (
     <SidebarProvider
-      width={`${sidebarLiveWidth ?? sidebarWidth}px`}
+      width={
+        sidebar.spread === null
+          ? `${sidebarLiveWidth ?? sidebarWidth}px`
+          : BOOK_FOLD_LEADING_PAGE_WIDTH
+      }
       collapsedRailWidth={
         hasRail ? NAV_RAIL_COLLAPSED_SIDEBAR_WIDTH : undefined
       }
       framed={usesDesktopChrome}
+      overlay={sidebar.overlay}
       data-testid="app-layout-root"
       data-app-shell=""
-      open={open}
+      data-fold-spread={sidebar.spread ?? undefined}
+      open={sidebar.open}
       onOpenChange={handleOpenChange}
     >
       {children}
@@ -267,11 +307,14 @@ function SidebarTriggerOverlay({
     isSidebarDrawerOpen: openMobile,
   });
   const shortcut = useAppCommandShortcut("sidebar.toggle");
+  const isBookFold = useBookFold();
+  const bookFoldPanel = useBookFoldPanel();
   const triggerProps = {
     "aria-label": shortcut
       ? `Toggle sidebar (${shortcut.label})`
       : "Toggle sidebar",
     "aria-keyshortcuts": shortcut?.ariaKeyshortcuts,
+    disabled: isBookFold && bookFoldPanel === null,
   };
   if (isFramed) {
     return (
@@ -753,9 +796,8 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     [],
   );
 
-  const handleResizeMouseDown = useCallback(
-    (event: SidebarResizeMouseEvent) => {
-      event.preventDefault();
+  const handleResizeStart = useCallback(
+    (event: SidebarResizeStartEvent) => {
       setIsSidebarResizing(true);
       startXRef.current = event.clientX;
       startWidthRef.current = store.get(sidebarWidthAtom);
@@ -790,7 +832,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       dispatchBrowserViewBoundsSync();
     };
 
-    const handleMouseMove = (event: MouseEvent) => {
+    const handlePointerMove = (event: PointerEvent) => {
       const delta = event.clientX - startXRef.current;
       liveWidthRef.current = clampSidebarWidth(startWidthRef.current + delta);
       if (animationFrameRef.current === null) {
@@ -805,13 +847,15 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       }
     };
 
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", finishSidebarResize);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", finishSidebarResize);
+    window.addEventListener("pointercancel", finishSidebarResize);
     window.addEventListener("blur", finishSidebarResize);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", finishSidebarResize);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", finishSidebarResize);
+      window.removeEventListener("pointercancel", finishSidebarResize);
       window.removeEventListener("blur", finishSidebarResize);
       window.removeEventListener("keydown", handleKeyDown);
       if (animationFrameRef.current !== null) {
@@ -856,7 +900,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
               <AppLayoutSidebar
                 routeSidebar={routeSidebar}
                 isSettingsActive={isGlobalSettingsView}
-                onResizeMouseDown={handleResizeMouseDown}
+                onResizeStart={handleResizeStart}
                 isResizing={isSidebarResizing}
                 settingsRoutePath={settingsRoutePath}
                 backToAppRoutePath={backToAppRoutePath}

@@ -369,7 +369,7 @@
     }
   }
 
-  @media (width < 48rem) and (pointer: coarse) {
+  @media (hover: none) and (pointer: coarse) {
     [data-new-thread-footer] button {
       min-block-size: 2.75rem;
     }
@@ -800,32 +800,68 @@
 }
 
 /*
- * Foldables. When a device is partly open like a book (iPhone Duo, Android
- * foldables), the screen reports two horizontal viewport segments. Apple's HIG
- * for iPhone Duo asks split views to align their columns with the fold, the
- * way Notes does: the sidebar takes the leading segment (plus the hinge) and
- * the thread starts on the trailing one, so no row or code block crosses it.
- * Browsers without the Viewport Segments API never match this query.
+ * Foldables. A device that is partly open like a book (iPhone Duo, Android
+ * foldables) reports two horizontal viewport segments with a hinge between
+ * them. Apple's HIG for iPhone Duo asks layouts to keep panes on one page
+ * each, the way Notes does, and to keep content out of the hinge.
+ *
+ * bb lays out three columns: thread list, thread, right panel. Two pages hold
+ * two of them, and the thread is always one of the two:
+ *
+ *   list spread    [ list         | thread ]
+ *   panel spread   [ rail, thread | panel  ]
+ *
+ * `data-fold-spread` on the app shell names the spread; `lib/book-fold.ts`
+ * decides it. These rules only place the columns on the pages. Browsers
+ * without the Viewport Segments API never match this query.
  */
 @media (horizontal-viewport-segments: 2) {
-  [data-sidebar="gap"],
-  [data-sidebar="panel"]:not([data-vaul-drawer-direction]) {
-    --sidebar-width: env(viewport-segment-left 1 0) !important;
+  :root {
+    --bb-fold-start: env(viewport-segment-right 0 0);
+    --bb-fold-end: env(viewport-segment-left 1 0);
+    --bb-fold-hinge: calc(var(--bb-fold-end) - var(--bb-fold-start));
   }
 
-  /* --sidebar-width does not inherit, and the expanded body sizes itself from
-     the stored width, so let it fill the folded panel instead. */
-  [data-sidebar="panel"]:not([data-vaul-drawer-direction])
-    [data-sidebar="collapsible-body"]
-    > div {
+  /* The sidebar is exactly the leading page, so the thread starts after the
+     hinge on the trailing one. */
+  [data-fold-spread="list"] [data-sidebar="inset"] {
+    margin-left: var(--bb-fold-hinge);
+  }
+
+  /* The thread ends at the hinge and the panel fills the trailing page. The
+     split is the fold, so the stored panel width does not apply and there is
+     nothing to drag. A panel the person expanded over the thread keeps the
+     whole screen, as it does when the device is flat. */
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel] {
+    flex: 1 1 0 !important;
+    margin-right: var(--bb-fold-hinge);
+  }
+
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel]:last-of-type {
+    flex: 0 0 calc(100vw - var(--bb-fold-end) - env(safe-area-inset-right, 0px)) !important;
+    margin-right: 0;
+  }
+
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel]:last-of-type
+    > aside {
     width: 100% !important;
   }
 
-  /* Keep rows and their highlight clear of the hinge itself. */
-  [data-sidebar="panel"]:not([data-vaul-drawer-direction])
-    > [data-sidebar="sidebar"] {
-    padding-inline-end: calc(
-      env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0)
-    );
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel-resize-snap-handle] {
+    display: none;
+  }
+
+  /* The leading page is the list's width here, so there is nothing to drag
+     on its edge either. */
+  [data-fold-spread] [data-sidebar-resize-handle] {
+    display: none;
   }
 }

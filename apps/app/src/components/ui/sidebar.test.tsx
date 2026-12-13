@@ -363,6 +363,51 @@ describe("desktop collapsed rail", () => {
   });
 });
 
+describe("desktop overlay", () => {
+  function renderOverlaySidebar(open: boolean, onOpenChange = vi.fn()) {
+    render(
+      <CompactViewportOverrideProvider isCompactViewport={false}>
+        <SidebarProvider
+          collapsedRailWidth="52px"
+          overlay
+          open={open}
+          onOpenChange={onOpenChange}
+        >
+          <Sidebar>Sidebar content</Sidebar>
+          <SidebarInset>Page</SidebarInset>
+        </SidebarProvider>
+      </CompactViewportOverrideProvider>,
+    );
+    return onOpenChange;
+  }
+
+  it("floats over the page without taking its width and closes from the scrim", () => {
+    const onOpenChange = renderOverlaySidebar(true);
+    const { root, gap, panel } = getDesktopSidebarParts();
+
+    expect(root.dataset.state).toBe("expanded");
+    expect(root.hasAttribute("data-overlay")).toBe(true);
+    expect(gap.className).toContain(
+      "group-data-[overlay]:w-[var(--sidebar-rail-width,0px)]",
+    );
+    expect(panel.className).toContain("group-data-[overlay]:z-[41]");
+
+    const scrim = document.querySelector('[data-sidebar="overlay-scrim"]');
+    if (!scrim) throw new Error("missing scrim");
+    fireEvent.click(scrim);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("leaves no scrim or overlay mark while it is closed", () => {
+    renderOverlaySidebar(false);
+
+    expect(getDesktopSidebarParts().root.hasAttribute("data-overlay")).toBe(
+      false,
+    );
+    expect(document.querySelector('[data-sidebar="overlay-scrim"]')).toBeNull();
+  });
+});
+
 describe("SidebarContent", () => {
   it("publishes its scrollbar lane and keeps it current when the scrollbar style changes", () => {
     const observers: {

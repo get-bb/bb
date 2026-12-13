@@ -23,13 +23,14 @@ import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { resetNativeShellForTests } from "@/lib/native-shell";
 import {
   useEffect,
-  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { AppLayout } from "./AppLayout";
+import { BOOK_FOLD_QUERY, useBookFoldPanelRegistration } from "@/lib/book-fold";
 import { setCompactSecondaryPanelPresentation } from "@/components/ui/secondary-panel-shelf-visibility";
 import { beginSplitDrag } from "@/lib/split-drag";
 
@@ -70,13 +71,13 @@ vi.mock("./AppLayoutSidebar", async () => {
   >("@/components/ui/sidebar");
   return {
     AppLayoutSidebar: ({
-      onResizeMouseDown,
+      onResizeStart,
     }: {
-      onResizeMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+      onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
     }) => (
       <Sidebar>
         <div data-testid="sidebar-body">App sidebar</div>
-        <div data-testid="resize-handle" onMouseDown={onResizeMouseDown} />
+        <div data-testid="resize-handle" onPointerDown={onResizeStart} />
       </Sidebar>
     ),
   };
@@ -526,6 +527,100 @@ describe("AppLayout sidebar state is scoped to this tab", () => {
   });
 });
 
+describe("AppLayout folded like a book", () => {
+  function foldLikeABook() {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === BOOK_FOLD_QUERY,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+  }
+
+  function RightPanel({ open, onShow }: { open: boolean; onShow: () => void }) {
+    useBookFoldPanelRegistration({ open, show: onShow });
+    return null;
+  }
+
+  function sidebarRoot() {
+    const gap = document.querySelector('[data-sidebar="gap"]');
+    if (!gap?.parentElement) throw new Error("missing sidebar");
+    return gap.parentElement;
+  }
+
+  function sidebarButton(): HTMLButtonElement {
+    return screen.getByRole("button", { name: /^Toggle sidebar/u });
+  }
+
+  it("keeps the list on the leading page of a screen with no right panel", () => {
+    window.localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, "false");
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    foldLikeABook();
+    renderLayout();
+
+    expect(getRoot().dataset.foldSpread).toBe("list");
+    expect(sidebarRoot().getAttribute("data-state")).toBe("expanded");
+    expect(widthVar(document.querySelector('[data-sidebar="gap"]'))).toBe(
+      "var(--bb-fold-start)",
+    );
+    expect(sidebarButton().disabled).toBe(true);
+  });
+
+  it("swaps the list for the right panel, then floats the list over the thread", () => {
+    foldLikeABook();
+    const onShow = vi.fn();
+    const view = renderLayout("/", <RightPanel open={false} onShow={onShow} />);
+    expect(getRoot().dataset.foldSpread).toBe("list");
+
+    fireEvent.click(sidebarButton());
+    expect(onShow).toHaveBeenCalledTimes(1);
+
+    view.rerender(layoutTree("/", <RightPanel open onShow={onShow} />));
+    expect(getRoot().dataset.foldSpread).toBe("panel");
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(sidebarRoot().hasAttribute("data-overlay")).toBe(false);
+
+    fireEvent.click(sidebarButton());
+    expect(sidebarRoot().getAttribute("data-state")).toBe("expanded");
+    expect(sidebarRoot().hasAttribute("data-overlay")).toBe(true);
+
+    const scrim = document.querySelector('[data-sidebar="overlay-scrim"]');
+    if (!scrim) throw new Error("missing scrim");
+    fireEvent.click(scrim);
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(window.localStorage.getItem(SIDEBAR_OPEN_STORAGE_KEY)).toBeNull();
+  });
+
+  it("puts the floating list away when the route changes", () => {
+    foldLikeABook();
+    renderLayout(APP_ROUTE, <RightPanel open onShow={() => {}} />);
+    fireEvent.click(sidebarButton());
+    expect(sidebarRoot().hasAttribute("data-overlay")).toBe(true);
+
+    fireEvent.click(screen.getByRole("link", { name: SETTINGS_ROUTE }));
+
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(sidebarRoot().hasAttribute("data-overlay")).toBe(false);
+  });
+
+  it("returns to the stored sidebar when the screen opens flat", () => {
+    window.localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, "false");
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    renderLayout("/", <RightPanel open onShow={() => {}} />);
+
+    expect(getRoot().dataset.foldSpread).toBeUndefined();
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(widthVar(document.querySelector('[data-sidebar="gap"]'))).toBe(
+      "320px",
+    );
+    expect(sidebarButton().disabled).toBe(false);
+  });
+});
+
 describe("AppLayout sidebar resize drag", () => {
   let frameCallbacks: FrameRequestCallback[];
 
@@ -551,7 +646,7 @@ describe("AppLayout sidebar resize drag", () => {
     (route) => {
       renderLayout(APP_ROUTE);
       fireEvent.click(screen.getByRole("link", { name: route }));
-      fireEvent.mouseDown(screen.getByTestId("resize-handle"), {
+      fireEvent.pointerDown(screen.getByTestId("resize-handle"), {
         clientX: 320,
       });
       expect(document.body.classList.contains("sidebar-resizing")).toBe(true);
@@ -581,10 +676,10 @@ describe("AppLayout sidebar resize drag", () => {
     const handle = document.querySelector('[data-testid="resize-handle"]');
     if (!handle) throw new Error("missing handle");
     act(() => {
-      fireEvent.mouseDown(handle, { clientX: 320 });
+      fireEvent.pointerDown(handle, { clientX: 320 });
     });
     act(() => {
-      fireEvent.mouseMove(window, { clientX: 360 });
+      fireEvent.pointerMove(window, { clientX: 360 });
     });
     flushFrames();
 
@@ -597,7 +692,7 @@ describe("AppLayout sidebar resize drag", () => {
     expect(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe("320");
 
     act(() => {
-      fireEvent.mouseUp(window);
+      fireEvent.pointerUp(window);
     });
 
     expect(widthVar(gap)).toBe("360px");
@@ -617,7 +712,7 @@ describe("AppLayout sidebar resize drag", () => {
     const handle = document.querySelector('[data-testid="resize-handle"]');
     if (!handle) throw new Error("missing handle");
     act(() => {
-      fireEvent.mouseDown(handle, { clientX: 320 });
+      fireEvent.pointerDown(handle, { clientX: 320 });
     });
 
     const overlay = document.querySelector(
@@ -631,7 +726,7 @@ describe("AppLayout sidebar resize drag", () => {
     expect(root.contains(overlay)).toBe(false);
 
     act(() => {
-      fireEvent.mouseUp(window);
+      fireEvent.pointerUp(window);
     });
     expect(
       document.querySelector('[data-testid="iframe-drag-guard-overlay"]'),

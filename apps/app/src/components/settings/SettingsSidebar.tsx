@@ -4,7 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -59,7 +59,7 @@ import { isImeComposing, isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
 interface SettingsSidebarProps {
   backTo: string | null;
-  onResizeMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void;
   isResizing: boolean;
 }
 
@@ -249,7 +249,7 @@ function SettingsSearchResults({
             SIDEBAR_ROW_BASE_CLASS,
             SIDEBAR_STANDARD_ROW_PADDING_CLASS,
             SIDEBAR_ROW_INTERACTIVE_STATE_CLASS,
-            "h-auto min-w-0 items-start justify-start overflow-hidden py-1.5 font-normal max-md:pointer-coarse:[&_[data-icon-root]]:size-5",
+            "h-auto min-w-0 items-start justify-start overflow-hidden py-1.5 font-normal touch:[&_[data-icon-root]]:size-5",
             index === activeIndex &&
               "bg-sidebar-accent text-sidebar-foreground",
           )}
@@ -275,7 +275,7 @@ function SettingsSearchResults({
 
 export function SettingsSidebarContent({
   backTo,
-  onResizeMouseDown,
+  onResizeStart,
   isResizing,
   navigation,
   pluginSettingSearch,
@@ -362,7 +362,7 @@ export function SettingsSidebarContent({
       backTo={backTo}
       title="Settings"
       isResizing={isResizing}
-      onResizeMouseDown={onResizeMouseDown}
+      onResizeStart={onResizeStart}
       testIdPrefix={testIdPrefix}
       headerSlot={
         <SettingsSearchField
@@ -485,7 +485,7 @@ export function SettingsSidebarContent({
 
 export function SettingsSidebar({
   backTo,
-  onResizeMouseDown,
+  onResizeStart,
   isResizing,
 }: SettingsSidebarProps) {
   const navigation = useSettingsNavState();
@@ -501,7 +501,7 @@ export function SettingsSidebar({
       backTo={backTo}
       isResizing={isResizing}
       navigation={navigation}
-      onResizeMouseDown={onResizeMouseDown}
+      onResizeStart={onResizeStart}
       pluginSettingSearch={{
         entries: pluginSettings.entries,
         isLoading: pluginSettings.isLoading,

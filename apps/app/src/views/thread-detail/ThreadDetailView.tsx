@@ -201,6 +201,11 @@ import {
 } from "./threadSecondaryPanelSelection";
 import { useRouteState } from "@/hooks/useRouteState";
 import { usePaneContext } from "./PaneContext";
+import {
+  useBookFold,
+  useBookFoldPanelRegistration,
+  useBookFoldPanelVisibility,
+} from "@/lib/book-fold";
 import { PaneThreadActionCommandHandler } from "./PaneThreadActionCommandHandler";
 
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
@@ -272,6 +277,7 @@ function ThreadDetailViewInternal(
     navigateInPane,
     onRequestClose,
     isBoundedPane,
+    secondaryPanelHost,
   } = usePaneContext();
   const navigate = useImmediateRouteNavigate();
   useFixedPanelTabsStorageMaintenance();
@@ -341,15 +347,29 @@ function ThreadDetailViewInternal(
   });
   const activeFixedSecondaryTabId = activeFixedSecondaryTab?.id ?? null;
   const renderSecondaryPanelAsDrawer = isCompactViewport;
-  const secondaryPanelDrawerVisibility =
-    useThreadSecondaryPanelDrawerVisibility({
-      isCompactViewport: renderSecondaryPanelAsDrawer,
-      threadId,
-    });
-  const isWorkspacePanelOpen = renderSecondaryPanelAsDrawer
+  const followsBookFoldCompanion = useBookFold() && secondaryPanelHost === null;
+  const usesTransientPanelVisibility =
+    renderSecondaryPanelAsDrawer || followsBookFoldCompanion;
+  const compactDrawerVisibility = useThreadSecondaryPanelDrawerVisibility({
+    isCompactViewport: renderSecondaryPanelAsDrawer,
+    threadId,
+  });
+  const bookFoldPanelVisibility = useBookFoldPanelVisibility();
+  const secondaryPanelDrawerVisibility = followsBookFoldCompanion
+    ? bookFoldPanelVisibility
+    : compactDrawerVisibility;
+  const isWorkspacePanelOpen = usesTransientPanelVisibility
     ? secondaryPanelDrawerVisibility.isDrawerVisible
     : isPersistedSecondaryPanelOpen;
   const isSecondaryPanelOpen = isWorkspacePanelOpen;
+  useBookFoldPanelRegistration(
+    followsBookFoldCompanion
+      ? {
+          open: isSecondaryPanelOpen,
+          show: bookFoldPanelVisibility.openDrawer,
+        }
+      : null,
+  );
   const touchFixedPanelTabsState = useTouchFixedPanelTabsState(
     threadId,
     threadId,
@@ -619,7 +639,7 @@ function ThreadDetailViewInternal(
     closePersistedPanel: closeThreadSecondaryPanel,
     drawerVisibility: secondaryPanelDrawerVisibility,
     isPersistedOpen: isPersistedSecondaryPanelOpen,
-    isCompactViewport: renderSecondaryPanelAsDrawer,
+    isCompactViewport: usesTransientPanelVisibility,
     openPersistedPanel: setThreadSecondaryPanel,
     openPersistedStorageFile: panelFiles.openStorageFile,
     openPersistedWorkspaceFile: panelFiles.openWorkspaceFile,
