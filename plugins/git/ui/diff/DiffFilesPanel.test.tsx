@@ -356,6 +356,40 @@ it("does not carry the scroll offset into the next file when hiding a Viewed fil
   expect(screen.getByRole("checkbox", { name: "c.ts" })).toBeTruthy();
 });
 
+it("keeps a scrolled-past file's header in view when marking it Viewed collapses it", async () => {
+  const files = ["a.ts", "b.ts", "c.ts"].map((path) =>
+    makeDiffFileEntry({ path, loadMode: "on_demand" }),
+  );
+  let viewed: GitViewedFile[] = [];
+  renderPanel(
+    { files },
+    {
+      viewed: () => ({ files: viewed }),
+      markViewed: ({ path, revision }) => {
+        viewed = [{ path, revision }];
+        return { ok: true };
+      },
+    },
+  );
+
+  const checkbox = screen.getByRole("checkbox", { name: "b.ts" });
+  await waitFor(() => expect(checkbox.hasAttribute("disabled")).toBe(false));
+  const viewport = checkbox.closest(".overflow-y-auto");
+  if (!viewport) throw new Error("Missing diff scroll container");
+  const secondFileStart = 40;
+  viewport.scrollTop = secondFileStart + 25;
+  fireEvent.click(checkbox);
+
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "Toggle b.ts" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false"),
+  );
+  expect(viewport.scrollTop).toBe(secondFileStart);
+});
+
 it("keeps a Viewed change in place while the write is pending and rolls it back when it fails", async () => {
   let rejectMark: (error: Error) => void = () => {};
   renderPanel(

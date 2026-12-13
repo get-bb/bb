@@ -287,9 +287,8 @@ export function DiffFilesPanel({
   });
 
   const beforeShrink = useCallback(
-    (entry: DiffFileEntry, reason: "collapse" | "viewed") => {
+    (entry: DiffFileEntry) => {
       anchor.current = null;
-      if (reason === "viewed" && filters.showViewed) return;
       const panel = scrollRef.current;
       const row = virtualizer
         .getVirtualItems()
@@ -298,7 +297,7 @@ export function DiffFilesPanel({
         panel.scrollTop = row.start;
       }
     },
-    [filters.showViewed, virtualizer, visibleFiles],
+    [virtualizer, visibleFiles],
   );
 
   const viewportProps = {
@@ -440,7 +439,7 @@ interface DiffFileRowProps {
   ignoreWhitespace: boolean;
   isViewed: boolean;
   isViewedDisabled: boolean;
-  beforeShrink: (entry: DiffFileEntry, reason: "collapse" | "viewed") => void;
+  beforeShrink: (entry: DiffFileEntry) => void;
   setViewed: (entry: DiffFileEntry, viewed: boolean) => void;
   filePathRoot?: string | null;
   resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
@@ -482,7 +481,7 @@ function DiffFileRow({
     const current =
       readDiffFileCardState(diffIdentity, entry.path) ??
       resolveDiffFileCardInitialState({ entry, fileCount });
-    if (!current.collapsed) beforeShrink(entry, "collapse");
+    if (!current.collapsed) beforeShrink(entry);
     writeDiffFileCardStates(diffIdentity, [
       [entry.path, { ...current, collapsed: !current.collapsed }],
     ]);
@@ -498,7 +497,7 @@ function DiffFileRow({
 
   const handleViewedChange = useCallback(
     (viewed: boolean) => {
-      if (viewed) beforeShrink(entry, "viewed");
+      if (viewed) beforeShrink(entry);
       setViewed(entry, viewed);
     },
     [beforeShrink, entry, setViewed],
