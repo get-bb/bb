@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import { getThreadRecentItemsStorageKey } from "./threadRecentItems";
 import { NewTabFileSearch } from "./NewTabFileSearch";
 
 vi.mock("@/hooks/useFileSearchSuggestions", () => ({
@@ -29,16 +30,18 @@ vi.mock("@/hooks/queries/host-browse-queries", () => ({
     useHostDirectory(hostId, path),
 }));
 
-vi.mock("./threadRecentItems", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./threadRecentItems")>();
-  return {
-    ...actual,
-    useThreadRecentItems: () => [],
-  };
-});
+vi.mock("@/hooks/queries/host-queries", () => ({
+  useHosts: () => ({
+    data: [
+      { id: "host_a", name: "Alpha" },
+      { id: "host_b", name: "Beta" },
+    ],
+  }),
+}));
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -120,6 +123,69 @@ describe("NewTabFileSearch", () => {
     act(() => nextFrame?.(0));
 
     expect(focusSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("loads machine files alongside existing history and selects the original machine", () => {
+    const path = "/tmp/mockup.html";
+    const threadId = "thr_recents";
+    window.localStorage.setItem(
+      getThreadRecentItemsStorageKey({ threadId }),
+      JSON.stringify([
+        {
+          source: "workspace",
+          environmentId: "env_a",
+          path: "plan.md",
+          openedAt: 5,
+        },
+        {
+          source: "workspace",
+          environmentId: "env_gone",
+          path: "stale.md",
+          openedAt: 4,
+        },
+        { source: "host", hostId: "host_a", path, openedAt: 3 },
+        { source: "host", hostId: "host_b", path, openedAt: 2 },
+        { source: "workspace", path: "README.md", openedAt: 1 },
+      ]),
+    );
+    const onSelect = vi.fn();
+    render(
+      <NewTabFileSearch
+        autoFocus={false}
+        projectId="proj_1"
+        environmentId={null}
+        currentThreadId={threadId}
+        worktrees={[
+          {
+            id: "env_a",
+            hostId: "host_a",
+            tag: "branch-a",
+            path: "/work",
+            unavailableLabel: null,
+          },
+        ]}
+        actions={[]}
+        onAutoFocusHandled={() => undefined}
+        onSelect={onSelect}
+      />,
+    );
+    const options = screen.getAllByRole("option");
+    expect(new Set(options.map((option) => option.id)).size).toBe(4);
+    expect(screen.queryByText("stale.md")).toBeNull();
+    fireEvent.click(screen.getByText("branch-a"));
+    expect(onSelect).toHaveBeenCalledWith({
+      source: "workspace",
+      environmentId: "env_a",
+      path: "plan.md",
+    });
+    expect(screen.getByText("README.md")).toBeTruthy();
+    expect(screen.getByText("Beta")).toBeTruthy();
+    fireEvent.click(screen.getByText("Alpha"));
+    expect(onSelect).toHaveBeenCalledWith({
+      source: "host",
+      hostId: "host_a",
+      path,
+    });
   });
 
   describe("typed host paths", () => {

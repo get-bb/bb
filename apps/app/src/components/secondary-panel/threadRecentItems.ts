@@ -11,54 +11,69 @@ const THREAD_RECENT_ITEMS_STORAGE_VERSION = 1;
 const THREAD_RECENT_ITEMS_MAX_STORED = 24;
 export const THREAD_RECENT_ITEMS_VISIBLE_LIMIT = 6;
 
-type RecentItemSource = "workspace" | "thread-storage";
-
-export interface ThreadRecentItem {
-  source: RecentItemSource;
-  path: string;
-  openedAt: number;
-}
-
-interface RecordRecentItemArgs {
-  items: readonly ThreadRecentItem[];
-  source: RecentItemSource;
-  path: string;
-  openedAt: number;
-  limit?: number;
-}
-
-interface RecordThreadRecentItemArgs {
-  source: RecentItemSource;
-  path: string;
-}
-
-interface ThreadRecentItemsStorageKeyArgs {
-  threadId: string;
-}
-
-const recentItemSchema = z
+const recentFile = z
   .object({
-    source: z.enum(["workspace", "thread-storage"]),
     path: z.string().min(1),
     openedAt: z.number().int().nonnegative(),
   })
   .strict();
 
-const recentItemsSchema = z.array(recentItemSchema);
+const recentItemsSchema = z.array(
+  z.discriminatedUnion("source", [
+    recentFile.extend({
+      source: z.literal("workspace"),
+      environmentId: z.string().min(1).optional(),
+    }),
+    recentFile.extend({
+      source: z.literal("host"),
+      hostId: z.string().min(1).nullable(),
+    }),
+    recentFile.extend({ source: z.literal("thread-storage") }),
+  ]),
+);
+
+export type ThreadRecentItem = z.infer<typeof recentItemsSchema>[number];
+
+export function threadRecentTarget({
+  openedAt: _,
+  ...target
+}: ThreadRecentItem) {
+  return target;
+}
+
+export type ThreadRecentTarget = ReturnType<typeof threadRecentTarget>;
+
+type RecordRecentItemArgs = ThreadRecentItem & {
+  items: readonly ThreadRecentItem[];
+  limit?: number;
+};
+
+interface ThreadRecentItemsStorageKeyArgs {
+  threadId: string;
+}
+
+export function threadRecentItemKey(item: ThreadRecentItem): string {
+  const scope =
+    item.source === "host"
+      ? item.hostId
+      : item.source === "workspace"
+        ? item.environmentId
+        : null;
+  return JSON.stringify([item.source, scope, item.path]);
+}
 
 const EMPTY_RECENT_ITEMS: readonly ThreadRecentItem[] = [];
 
 export function recordRecentItem({
   items,
-  source,
-  path,
-  openedAt,
   limit = THREAD_RECENT_ITEMS_MAX_STORED,
+  ...next
 }: RecordRecentItemArgs): ThreadRecentItem[] {
+  const key = threadRecentItemKey(next);
   const withoutExisting = items.filter(
-    (item) => item.source !== source || item.path !== path,
+    (item) => threadRecentItemKey(item) !== key,
   );
-  return [{ source, path, openedAt }, ...withoutExisting].slice(0, limit);
+  return [next, ...withoutExisting].slice(0, limit);
 }
 
 const recentItemsStorage = createLocalStorageSyncStorage<
@@ -117,15 +132,15 @@ export function useThreadRecentItems(
 
 export function useRecordThreadRecentItem(
   threadId: string | null | undefined,
-): (args: RecordThreadRecentItemArgs) => void {
+): (args: ThreadRecentTarget) => void {
   const setRecentItems = useSetAtom(getThreadRecentItemsAtom(threadId));
   return useCallback(
-    ({ source, path }: RecordThreadRecentItemArgs) => {
+    (target: ThreadRecentTarget) => {
       if (!hasThreadId(threadId)) {
         return;
       }
       setRecentItems((items) =>
-        recordRecentItem({ items, source, path, openedAt: Date.now() }),
+        recordRecentItem({ items, ...target, openedAt: Date.now() }),
       );
     },
     [setRecentItems, threadId],

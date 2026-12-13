@@ -28,6 +28,7 @@ export function NewTabPage({
   showFileSearch,
   startTerminalDisabled,
   startTerminalTrailing,
+  worktrees,
 }: NewTabPageProps) {
   const actions = useNewTabActions({
     onOpenBrowser,
@@ -56,6 +57,7 @@ export function NewTabPage({
         onSelect={onSelect}
         recentItemsThreadId={recentItemsThreadId}
         showFileSearch={showFileSearch}
+        worktrees={worktrees}
       />
     </div>
   );
