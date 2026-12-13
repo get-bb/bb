@@ -78,18 +78,18 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-const inject = ["providers", "settings", "status", "legacy"] as const;
+const inject = ["providers", "legacy"] as const;
 export default definePlugin({ inject, apply: plugin });
 async function plugin(ctx: Context<typeof inject>) {
-  const { legacy: bb, providers, pluginId, status } = ctx;
-  const settings = registerWorkflowSettings(ctx.settings);
+  const { legacy: bb, providers, pluginId } = ctx;
+  const settings = registerWorkflowSettings(bb);
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
   let initialSettings = DEFAULT_WORKFLOW_SETTINGS;
   try {
     initialSettings = await settings.get();
   } catch (error) {
-    status.needsConfiguration(
+    bb.status.needsConfiguration(
       `Workflow settings are invalid; defaults are active until the settings are corrected: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
@@ -97,7 +97,7 @@ async function plugin(ctx: Context<typeof inject>) {
   settings.onChange(
     (next) => service.updateSettings(next),
     (error) =>
-      status.needsConfiguration(
+      bb.status.needsConfiguration(
         `Workflow settings are invalid; the last valid values remain active: ${error.message}`,
       ),
   );

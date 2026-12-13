@@ -106,7 +106,6 @@ import {
   legacy,
   storage,
   logger,
-  status,
   settings,
   cli,
 } from "./injection.js";
@@ -114,7 +113,6 @@ export {
   legacy,
   logger,
   storage,
-  status,
   settings,
   cli,
   background,
@@ -279,7 +277,6 @@ type ServerServices = {
 } & Capabilities;
 interface Capabilities {
   readonly [logger]: BbPluginApi["log"];
-  readonly [status]: Pick<BbPluginApi["status"], "needsConfiguration">;
   readonly [settings]: {
     define<D extends Descriptors>(
       descriptors: D,
@@ -534,12 +531,6 @@ function defineServer<
           return bindBackground(bb.background, signal, () => registering);
         },
         [logger]: bb.log,
-        [status]: {
-          needsConfiguration(message) {
-            signal.throwIfAborted();
-            bb.status.needsConfiguration(message);
-          },
-        },
         [cli]: bb.cli,
         get [storage](): ServerServices[typeof storage] {
           return {

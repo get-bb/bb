@@ -1129,10 +1129,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Tell people what's missing in bb plugin list, and on this page when there are no settings",
           "Send them to Settings; saving a changed value loads the plugin again",
         ],
-        reference: [
-          'In a server Context (SDK 0.6.318+), use inject: ["status"] to call ctx.status.needsConfiguration(message). The warning clears on the next load unless reported again.',
-        ],
-        apiSymbols: ["PluginStatusApi", "status"],
+        apiSymbols: ["PluginStatusApi"],
         firstParty: [
           "Account Pooler [Experimental]",
           "GitHub",
@@ -1475,7 +1472,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "SDK 0.6.303+: Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.",
           "SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.",
           'SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.',
-          'SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Inject status to call ctx.status.needsConfiguration(message). Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup.',
+          'SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup.',
           'SDK 0.6.313+: Use ctx.on or ctx.once with thread/changed, project/changed, environment/changed, host/changed, system/changed or system/configChanged and the corresponding injection. connection/changed needs no product. Declare service events with defineService(key, methods, { events }). The publisher declares provides: { tasks }, calls ctx.provide("tasks", methods) and awaits ctx.emit("tasks/changed", payload). A required server reader or the owning app uses inject: { tasks } and ctx.on("tasks/changed", handler).',
           "SDK 0.6.313+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.tasks.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.",
           "SDK 0.6.276+ binds a thread without fetching it: const thread = ctx.threads.byId(id). Call thread.get(), send(text, options), wait(), output() or iterate thread.events.follow({ afterSeq, signal }). Spawn and fork return handles with an initial snapshot.",

@@ -55,21 +55,17 @@ ships as a `skills/` entry instead.
 
 Set `engines.bbPluginSdk` to `>=0.6.318` for these server features.
 Use the read-only `ctx.pluginId` instead of assuming a name from the
-package. A fork can have a different installed ID. Inject `status` only
-when you need to report missing configuration:
+package. A fork can have a different installed ID.
 
 ```ts
 import { definePlugin } from "@get-bb/plugin-sdk/next";
 
 export default definePlugin({
-  inject: ["settings", "status"],
-  async apply(ctx) {
-    const settings = ctx.settings.define({
-      region: { type: "string", label: "Region" },
+  inject: ["logger"],
+  apply(ctx) {
+    ctx.on("plugin/install", () => {
+      ctx.logger.info("Installed " + ctx.pluginId);
     });
-    if (!(await settings.get()).region) {
-      ctx.status.needsConfiguration("Choose a region for " + ctx.pluginId);
-    }
   },
 });
 ```

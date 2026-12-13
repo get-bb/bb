@@ -184,7 +184,6 @@ function inspectEntry(path, runtime) {
           "realtime",
           "agents",
           "environments",
-          "status",
           "logger",
           "settings",
           "storage",

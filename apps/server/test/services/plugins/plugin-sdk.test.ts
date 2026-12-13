@@ -308,30 +308,6 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual([...expected, ...expected]);
     });
 
-    it("clears the configuration warning when the server reloads with valid settings", async () => {
-      const source = next(
-        `
-        if ("legacy" in ctx) throw Error("unexpected legacy");
-        const settings = ctx.settings.define({ region: { type: "string", label: "Region" } });
-        if (!(await settings.get()).region)
-          ctx.status.needsConfiguration("Set a region for " + ctx.pluginId);
-        `,
-        '["settings", "status"]',
-      );
-      expect(await install("unconfigured", source)).toMatchObject({
-        id: "unconfigured",
-        status: "needs-configuration",
-        statusDetail: "Set a region for unconfigured",
-      });
-      await service.updateSettings("unconfigured", { region: "west" });
-      expect(
-        service.list().find((row) => row.id === "unconfigured"),
-      ).toMatchObject({
-        status: "running",
-        context: { requires: ["@bb/settings", "@bb/status"], missing: [] },
-      });
-    });
-
     it("keeps agent selection and instructions on the owning plugin generation", async () => {
       expect(
         await install(

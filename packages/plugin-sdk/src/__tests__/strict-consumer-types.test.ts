@@ -11,7 +11,7 @@ const CONSUMER_SOURCE = `
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
-import { definePlugin, defineService, local,remote,state,status } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
 import { sidebarFooter, composerCommand, composerCustomization, messageDirective, codeFenceRenderer, command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
@@ -21,9 +21,8 @@ declare module "@get-bb/plugin-sdk/next" {
     "local/handle"(n:number): false | undefined;
   }
 }
-definePlugin({inject:["status"],apply(ctx){
+definePlugin({apply(ctx){
   const id:string=ctx.pluginId;
-  ctx.status.needsConfiguration(id);
   const stop=ctx.on("plugin/install",async()=>{}, {signal:ctx.signal});
   stop();
   ctx.once("plugin/install",()=>{});
@@ -34,17 +33,8 @@ definePlugin({inject:["status"],apply(ctx){
   // @ts-expect-error
   ctx.emit("plugin/install",null);
 }});
-definePlugin({inject:{health:status},apply(ctx){
-  ctx.health.needsConfiguration("missing key");
-  // @ts-expect-error
-  ctx.status.needsConfiguration("undeclared alias");
-}});
-definePlugin({apply(ctx){
-  // @ts-expect-error
-  ctx.status.needsConfiguration("undeclared");
-}});
 // @ts-expect-error
-definePlugin({runtime:"app",inject:["status"],apply(){}});
+definePlugin({inject:["status"],apply(){}});
 definePlugin({runtime:"app",apply(ctx){
   // @ts-expect-error
   ctx.on("plugin/install",()=>{});

@@ -4,16 +4,14 @@ import {
   definePlugin,
   defineService,
   remote,
-  status,
+  logger,
   testFactory,
 } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 
-it("binds the installed identity without a grant and scopes configuration reports to their owner", async () => {
+it("binds the read-only installed identity without any grants", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "renamed-entry" });
-  let report!: (message: string) => void;
   const entry = definePlugin({
-    inject: { health: status },
     apply(ctx) {
       expect(ctx.pluginId).toBe("renamed-entry");
       expect(Reflect.set(ctx, "pluginId", "other")).toBe(false);
@@ -21,20 +19,11 @@ it("binds the installed identity without a grant and scopes configuration report
       expectTypeOf(ctx).not.toHaveProperty("status");
       expect(ctx).not.toHaveProperty("status");
       expect(ctx).not.toHaveProperty("legacy");
-      report = ctx.health.needsConfiguration;
-      report("");
-      report("Missing region");
     },
   });
-  expect(entry.inject).toEqual({ health: "@bb/status" });
+  expect(entry.inject).toEqual({});
   await testFactory(entry)(bb);
-  expect(harness.inspection.needsConfigurationMessages).toEqual([
-    "needs configuration",
-    "Missing region",
-  ]);
   await harness.lifecycle.dispose();
-  expect(() => report("stale")).toThrow();
-  expect(harness.inspection.needsConfigurationMessages).toHaveLength(2);
 });
 
 it("keeps install ordering and isolates failures, detached handlers and aborted listeners", async () => {
@@ -44,9 +33,6 @@ it("keeps install ordering and isolates failures, detached handlers and aborted 
   const controller = new AbortController();
   const entry = definePlugin({
     apply(ctx) {
-      expect(ctx.pluginId).toBe(bb.pluginId);
-      expect(ctx).not.toHaveProperty("status");
-      expectTypeOf(ctx).not.toHaveProperty("status");
       ctx.on("plugin/install", async () => {
         await Promise.resolve();
         calls.push("first");
@@ -81,7 +67,7 @@ it("does not allow grants or service events to shadow plugin metadata and instal
     { events: { install: v.string() } },
   );
   await expect(
-    testFactory(definePlugin({ inject: { pluginId: status }, apply() {} }))(bb),
+    testFactory(definePlugin({ inject: { pluginId: logger }, apply() {} }))(bb),
   ).rejects.toThrow(/Reserved Context alias: pluginId/);
   await expect(
     testFactory(definePlugin({ remotes: { pluginId: plugin }, apply() {} }))(

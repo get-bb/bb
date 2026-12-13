@@ -1,7 +1,6 @@
 export const legacy = "@bb/legacy";
 export const logger = "@bb/logger";
 export const storage = "@bb/storage";
-export const status = "@bb/status";
 export const settings = "@bb/settings";
 export const environments = "@bb/environments";
 export const projects = "@bb/projects";

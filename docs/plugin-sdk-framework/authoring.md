@@ -31,8 +31,7 @@ cannot depend on private methods or the different meanings of state.
   for optional local plugin services at the point of use.
 - On the server (SDK 0.6.318+), `ctx.pluginId` is read-only metadata and
   `ctx.on("plugin/install", handler)` runs only on a fresh user install.
-  Neither adds a dependency. To report missing configuration, inject
-  `status` and call `ctx.status.needsConfiguration(message)`.
+  Neither adds a dependency.
 - An app uses `inject: { tally }`. An explicit server RPC binding uses
   `remotes: { tally }`. Both receive `ctx.tally`. Never implicitly dispatch remotely if a
   local provider disappears. A server can also discover a provider by a

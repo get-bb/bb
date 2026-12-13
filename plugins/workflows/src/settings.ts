@@ -1,5 +1,8 @@
-import type { Context } from "@get-bb/plugin-sdk/next";
-import type { PluginSettingsValues } from "@get-bb/plugin-sdk";
+import type {
+  BbPluginApi,
+  PluginSettingDescriptors,
+  PluginSettingsValues,
+} from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
 interface IntegerField {
@@ -63,28 +66,26 @@ const workflowSettingsSchema = z.object({
 
 export type WorkflowSettings = z.infer<typeof workflowSettingsSchema>;
 
-type Settings = Context<["settings"]>["settings"];
-
 export const WORKFLOW_SETTING_DESCRIPTORS = {
   maxActiveRuns: {
     type: "number",
     label: "Maximum active runs",
     description: "Concurrent workflow runs across the plugin (1-32).",
-    schema: workflowSettingsSchema.shape.maxActiveRuns,
+    experimental_schema: workflowSettingsSchema.shape.maxActiveRuns,
     default: 4,
   },
   maxConcurrentAgents: {
     type: "number",
     label: "Per-run agent concurrency",
     description: "Agent calls that one workflow may run concurrently (1-64).",
-    schema: workflowSettingsSchema.shape.maxConcurrentAgents,
+    experimental_schema: workflowSettingsSchema.shape.maxConcurrentAgents,
     default: 8,
   },
   maxAgentCalls: {
     type: "number",
     label: "Maximum agent calls",
     description: "Agent calls allowed during one workflow run (1-1000).",
-    schema: workflowSettingsSchema.shape.maxAgentCalls,
+    experimental_schema: workflowSettingsSchema.shape.maxAgentCalls,
     default: 100,
   },
   totalRunTimeoutMs: {
@@ -92,14 +93,14 @@ export const WORKFLOW_SETTING_DESCRIPTORS = {
     label: "Total run timeout (milliseconds)",
     description:
       "Fail a workflow after this total duration in milliseconds (60000-604800000).",
-    schema: workflowSettingsSchema.shape.totalRunTimeoutMs,
+    experimental_schema: workflowSettingsSchema.shape.totalRunTimeoutMs,
     default: 86_400_000,
   },
   retentionDays: {
     type: "number",
     label: "Retention (days)",
     description: "Days to retain completed workflow data (1-3650).",
-    schema: workflowSettingsSchema.shape.retentionDays,
+    experimental_schema: workflowSettingsSchema.shape.retentionDays,
     default: 7,
   },
   maxNotificationBytes: {
@@ -107,10 +108,10 @@ export const WORKFLOW_SETTING_DESCRIPTORS = {
     label: "Maximum notification bytes",
     description:
       "Maximum UTF-8 size of a completion notification (1024-262144).",
-    schema: workflowSettingsSchema.shape.maxNotificationBytes,
+    experimental_schema: workflowSettingsSchema.shape.maxNotificationBytes,
     default: 16_384,
   },
-} as const satisfies Parameters<Settings["define"]>[0];
+} as const satisfies PluginSettingDescriptors;
 
 type DeclaredWorkflowSettings = PluginSettingsValues<
   typeof WORKFLOW_SETTING_DESCRIPTORS
@@ -172,9 +173,9 @@ interface WorkflowSettingsHandle {
 }
 
 export function registerWorkflowSettings(
-  settings: Settings,
+  bb: Pick<BbPluginApi, "settings">,
 ): WorkflowSettingsHandle {
-  const handle = settings.define(WORKFLOW_SETTING_DESCRIPTORS);
+  const handle = bb.settings.define(WORKFLOW_SETTING_DESCRIPTORS);
   let lastValid = DEFAULT_WORKFLOW_SETTINGS;
   return {
     async get() {

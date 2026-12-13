@@ -28,8 +28,6 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   for (const path of [
     "ctx.on",
     "ctx.pluginId",
-    "./next#status",
-    "ctx.status.needsConfiguration",
     "ctx.emit",
     "./next#Published.refresh",
     "./next#state",
@@ -51,8 +49,8 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
   for (const path of [
-    "appCtx.status.needsConfiguration",
-    "worker.status.needsConfiguration",
+    "./next#status",
+    "ctx.status.needsConfiguration",
     "appCtx.observe",
     "./next#stream",
     "./next#defineClientService",
@@ -72,12 +70,6 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(declared.has(path), path).toBe(false);
   for (const [name, target, availability, implementation] of [
     ["onInstall", "on", "available", "adapter"],
-    [
-      "status.needsConfiguration",
-      "status.needsConfiguration",
-      "available",
-      "adapter",
-    ],
     ["sdk.subscribe", "on", "available", "shared"],
     ["realtime.publish", "emit", "available", "adapter"],
     ["rpc.experimental_whileWatched", "provide", "available", "adapter"],
@@ -108,6 +100,12 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(
     rows.find((row) => row.key === "method bb.rpc.experimental_invalidateAll"),
   ).toMatchObject({ availability: "not-applicable", disposition: "omit" });
+  expect(
+    rows.find((row) => row.key === "method bb.status.needsConfiguration"),
+  ).toMatchObject({
+    disposition: "review",
+    availability: "unmapped",
+  });
   expect(rows.find((row) => row.key === "property bb.pluginId")).toMatchObject({
     target: "ctx.pluginId",
     availability: "available",

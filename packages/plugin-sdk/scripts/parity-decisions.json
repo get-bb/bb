@@ -66,17 +66,13 @@
   },
   {
     "area": "Configuration status",
-    "disposition": "expose",
-    "availability": "available",
-    "implementation": "adapter",
-    "note": "Only the server status grant can mark this generation as needing configuration without legacy.",
-    "tests": ["src/testing/__tests__/next-install.test.ts"],
+    "disposition": "review",
+    "availability": "unmapped",
+    "note": "Keep bb.status.needsConfiguration on V1. Reconsider whether settings validation and plugin-owned setup UI can cover these cases before adding a Context service.",
     "entries": [
-      ["method bb.status.needsConfiguration", "ctx.status.needsConfiguration"],
-      [
-        "member .#PluginStatusApi.needsConfiguration",
-        "ctx.status.needsConfiguration"
-      ]
+      "method bb.status.needsConfiguration",
+      "member .#PluginStatusApi.needsConfiguration",
+      "type .#PluginStatusApi"
     ]
   },
   {
@@ -1992,7 +1988,6 @@
       "type .#PluginSidebarThreadsState",
       "type .#PluginSourceCodeRendererProps",
       "type .#PluginSourceCodeRendererRegistration",
-      "type .#PluginStatusApi",
       "type .#PluginStorage",
       "type .#PluginThreadAction",
       "type .#PluginThreadActionBulkItemInput",

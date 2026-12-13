@@ -9,17 +9,17 @@ Use names in a list, or tokens from `@get-bb/plugin-sdk/next` for aliases.
 System-only tokens come from `/next/system`; UI tokens from `/next/app`.
 See client-context.md for shared readers, private hooks and named events.
 
-| Entry  | Available tokens                                                                                                                                                                                                                                                                                                                |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `status`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
-| App    | `hosts`, `environments`, `projects`, `providers`, `threads`, `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                                 |
-| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                          |
+| Entry  | Available tokens                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server | `platform`, `machineEnvironment`, `aiServices`, `systemSettings`, `preferences`, `system`, `terminals`, `files`, `workspace`, `mentions`, `interactions`, `sidebar`, `dialogs`, `providers`, `agents`, `logger`, `settings`, `storage`, `cli`, `background`, `hosts`, `environments`, `projects`, `threads`, `legacy` |
+| App    | `hosts`, `environments`, `projects`, `providers`, `threads`, `preferences`, `system`, `terminals`, `workspace`, `sidebar`, `dialogs`, `navigate`, `composer`, `slots`, `legacy`                                                                                                                                       |
+| Host   | `paths` on the worker; `legacy` on the individual call                                                                                                                                                                                                                                                                |
 
 Use `inject: ["storage", "logger"]` to bind `ctx.storage` and `ctx.logger`.
 For aliases, use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
 
-For `ctx.pluginId`, `status` and `plugin/install`, require SDK 0.6.318+.
+For `ctx.pluginId` and `plugin/install`, require SDK 0.6.318+.
 See backend-ui-lifecycle.md for an example.
 
 For a separate server entry function use

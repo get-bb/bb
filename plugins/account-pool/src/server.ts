@@ -104,14 +104,14 @@ export function helloResponse(): Response {
   return new Response(null, { status: 200 });
 }
 
-const inject = ["providers", "status", "legacy"] as const;
+const inject = ["providers", "legacy"] as const;
 
 export function createAccountPoolPlugin(
   options: AccountPoolPluginOptions = {},
 ) {
   return definePlugin({ inject, apply: accountPoolPlugin });
   async function accountPoolPlugin(ctx: Context<typeof inject>): Promise<void> {
-    const { legacy: bb, providers: directory, pluginId, status } = ctx;
+    const { legacy: bb, providers: directory, pluginId } = ctx;
     const storedConfig = z
       .record(z.string(), z.unknown())
       .parse((await bb.storage.kv.get("config")) ?? {});
@@ -266,7 +266,7 @@ export function createAccountPoolPlugin(
         operations.addCodexOAuth(authenticated, target),
     });
     if ((await accounts.list()).every((account) => !account.enabled)) {
-      status.needsConfiguration(
+      bb.status.needsConfiguration(
         "Add and enable a Claude or Codex account with `bb pool account add`.",
       );
     }

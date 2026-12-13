@@ -426,15 +426,18 @@ as partial. Of 391 runtime paths, 249 are available, 11 partial,
 127 unmapped and four not applicable. The 260 test-linked paths comprise
 201 shared implementations and 59 adapters.
 
-## Server identity, configuration and install (SDK 0.6.318)
+## Server identity and install (SDK 0.6.318)
 
-The installed ID is shared metadata, not a service dependency.
-Configuration reports and install subscriptions adapt the existing host
-APIs. Workflows and Account Pool use the status grant. Thread List uses
-the installed ID for its CLI name, including in forks. All three still
-declare legacy for other APIs. Bundled plugins do not run installation
-handlers, so the server tests exercise a user-installed entry instead.
+Workflows, Account Pool and Thread List use the installed ID as read-only
+metadata, not a service dependency. All three still declare legacy for
+other APIs. Install subscriptions adapt the existing host registrar.
+Bundled plugins do not receive these events, so server tests exercise a
+user-installed entry.
 
-Of 391 runtime paths, 252 are available, 11 partial, 124 unmapped and four
-not applicable. The 263 test-linked paths comprise 202 shared implementations
-and 61 adapters. Adoption remains 18/54 server, 14/49 app and 1/15 host.
+`bb.status.needsConfiguration` stays on V1 and counts as unmapped. Before
+adding a Next service, reconsider which cases settings validation or the
+plugin's own setup UI can handle.
+
+Of 391 runtime paths, 251 are available, 11 partial, 125 unmapped and four
+not applicable. The 262 test-linked paths comprise 202 shared implementations
+and 60 adapters. Adoption remains 18/54 server, 14/49 app and 1/15 host.

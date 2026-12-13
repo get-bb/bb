@@ -30,8 +30,7 @@ and activation effects. Keep using `/app` for shared hooks and components.
 
 From SDK 0.6.318, server entries can read `ctx.pluginId` and register
 `ctx.on("plugin/install", handler)` without a grant. The handler runs on a
-fresh user install, not on reload. Inject `status` to report missing setup
-with `ctx.status.needsConfiguration(message)`. See the
+fresh user install, not on reload. See the
 [server lifecycle guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-ui-lifecycle.md#server-context-sdk-06318).
 
 From SDK 0.6.273, inject `slots` and register core targets such as

@@ -437,7 +437,7 @@ lookups, remote calls and app slots are not required service edges.
 
 In SDK 0.6.272+, import core tokens from @get-bb/plugin-sdk/next and
 declare them in each entry. For example, inject: { cli, storage, bb: legacy }
-provides ctx.cli, ctx.storage and ctx.bb. Server tokens include cli, logger,
+provides ctx.cli, ctx.storage and ctx.bb. Server tokens are cli, logger,
 settings, storage and legacy. Apps can request slots, threads (0.6.277+) and legacy. Hosts
 can request paths on the worker and legacy on each invocation. The
 legacy token is never implicit. Look for @bb/legacy in the server graph;
@@ -511,7 +511,7 @@ SDK 0.6.316+: Import composerCustomization and composerCommand from @get-bb/plug
 
 SDK 0.6.317+: Import sidebarFooter from @get-bb/plugin-sdk/next/app and inject slots. Register a disclosure with ctx.slots.register(sidebarFooter, { kind: "disclosure", id, label, icon, component }) and keep its open, close and toggle controls. For a button use kind: "action" with onActivate instead of component.
 
-SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Inject status to call ctx.status.needsConfiguration(message). Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup. Set the SDK floor explicitly for these features. Doctor detects the status token import, not string grants or individual Context members.
+SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup. Set the SDK floor explicitly for these features. Doctor checks imported helpers, not individual Context members.
 
 SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.
 
