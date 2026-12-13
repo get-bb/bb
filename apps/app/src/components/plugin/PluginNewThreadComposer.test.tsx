@@ -70,6 +70,7 @@ import {
 import { createDeferredPromise } from "@bb/test-helpers";
 import type { PromptDraftAttachment } from "@bb/client-core";
 import { makeProjectWithThreadsResponse } from "@/test/fixtures/projects";
+import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { RootComposeView } from "@/views/RootComposeView";
 import { DefaultPaneContextProvider } from "@/views/thread-detail/PaneContext";
 import { ROOT_COMPOSE_FIXED_PANEL_STATE_ID } from "@/views/RootComposePanelTabContent";
@@ -224,6 +225,7 @@ vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
 vi.mock("@/lib/sdk", () => ({
   sdk: {
     environments: { get: vi.fn() },
+    threads: { spawn: vi.fn() },
     projects: { attachments: { copy: mocks.copyAttachments } },
     system: {
       experimental_recordTelemetryEvent: vi
@@ -2610,6 +2612,101 @@ describe("PluginNewThreadComposer seeding", () => {
       expect(latestPromptBoxProps().isSubmitting).toBe(false);
     });
     expect(promptBoxText()).toBe("review every PR for slop\n\nnext thread");
+  });
+
+  it.each([false, true])(
+    "keeps uploads with the root draft when opening another project (via thread: %s)",
+    async (viaThread) => {
+      const upload = createDeferredPromise<PromptDraftAttachment>();
+      mocks.uploadAttachment.mockReturnValueOnce(upload.promise);
+      const spawn = vi.mocked(sdk.threads.spawn).mockReset();
+      spawn.mockResolvedValue(makeThreadResponse({ projectId: "proj_2" }));
+      const store = createStore();
+      const router = createMemoryRouter([
+        { path: "/", element: <PanedRootComposeView /> },
+        { path: "/threads/:id", element: null },
+      ]);
+      const open = (projectId: string) =>
+        openNewThread({
+          store,
+          navigate: router.navigate,
+          isCompact: false,
+          projectId,
+        });
+      open("proj_1");
+      render(
+        <Provider store={store}>
+          <RouterProvider router={router} />
+        </Provider>,
+      );
+      const file = new File(["notes"], "notes.txt");
+      act(() => {
+        typeInPromptBox("Review this");
+        void latestPromptBoxProps().attachments.onAttachFiles([file]);
+      });
+      expect(mocks.uploadAttachment).toHaveBeenCalledWith({
+        projectId: "proj_1",
+        file,
+      });
+      if (viaThread) await act(async () => router.navigate("/threads/other"));
+      await act(async () => open("proj_2"));
+      const pending = latestPromptBoxProps();
+      expect(pending.project.value).toBe("proj_2");
+      await submit();
+
+      const attachment: PromptDraftAttachment = {
+        type: "localFile",
+        name: file.name,
+        path: ".bb/attachments/notes.txt",
+        sizeBytes: file.size,
+        sourceProjectId: "proj_1",
+      };
+      await act(async () => upload.resolve(attachment));
+      expect(spawn).not.toHaveBeenCalled();
+      expect(pending.attachments.pendingUploads).toMatchObject([{ file }]);
+      expect(pending.disabledReason).toBe("Uploading attachments...");
+      expect(latestPromptBoxProps().disabled).toBe(false);
+      await submit();
+      expect(spawn).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          projectId: "proj_2",
+          input: [
+            { type: "text", text: "Review this", mentions: [] },
+            attachment,
+          ],
+        }),
+      );
+      expect(promptBoxDraft().getCurrent().attachments).toEqual([]);
+    },
+  );
+
+  it("blocks an immediate submit and releases unattempted files after the first failure", async () => {
+    const onSubmit = vi.fn();
+    renderComposer(STORED_REQUEST, onSubmit, "upload-stop");
+    await waitFor(() => expect(latestPromptBoxProps().disabled).toBe(false));
+    const first: PromptDraftAttachment = {
+      type: "localFile",
+      path: "first.txt",
+      name: "first.txt",
+      sizeBytes: 1,
+    };
+    mocks.uploadAttachment
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new Error("upload refused"));
+    await act(async () => {
+      const pending = latestPromptBoxProps().attachments.onAttachFiles(
+        ["first.txt", "broken.txt", "skipped.txt"].map(
+          (name) => new File(["a"], name),
+        ),
+      );
+      pressSubmit();
+      expect(await pending).toEqual([first]);
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(mocks.uploadAttachment).toHaveBeenCalledTimes(2);
+    expect(latestPromptBoxProps().attachments.pendingUploads).toEqual([]);
+    expect(latestPromptBoxProps().attachments.error).toBe("upload refused");
+    expect(promptBoxDraft().getCurrent().attachments).toEqual([first]);
   });
 
   it("accepts overlapping uploads and stays busy until every batch settles", async () => {

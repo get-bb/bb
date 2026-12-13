@@ -1,4 +1,6 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
+import { useUploadPromptAttachment } from "@/hooks/mutations/project-mutations";
 import { nanoid } from "nanoid";
 import type { ExperimentalComposerPendingUpload } from "@get-bb/plugin-sdk";
 import type { PromptDraftAttachment } from "@bb/client-core";
@@ -6,8 +8,13 @@ import type { PromptDraftController } from "@/hooks/usePromptDraftStorage";
 
 export type PendingAttachmentUpload = ExperimentalComposerPendingUpload;
 
+export type AttachmentDraft = Pick<
+  PromptDraftController,
+  "storageKey" | "addAttachment"
+>;
+
 const EMPTY_UPLOADS: readonly PendingAttachmentUpload[] = [];
-const pendingUploadsByTarget = new Map<
+const pendingUploadsByDraft = new Map<
   string,
   readonly PendingAttachmentUpload[]
 >();
@@ -19,113 +26,156 @@ export function createPendingAttachmentUploads(
   return files.map((file) => ({ id: nanoid(), file }));
 }
 
-export function readPendingAttachmentUploads(
-  targetKey: string | null,
+function readPendingAttachmentUploads(
+  storageKey: string | null,
 ): readonly PendingAttachmentUpload[] {
-  if (targetKey === null) return EMPTY_UPLOADS;
-  return pendingUploadsByTarget.get(targetKey) ?? EMPTY_UPLOADS;
+  if (storageKey === null) return EMPTY_UPLOADS;
+  return pendingUploadsByDraft.get(storageKey) ?? EMPTY_UPLOADS;
 }
 
 function writePendingAttachmentUploads(
-  targetKey: string,
+  storageKey: string,
   uploads: readonly PendingAttachmentUpload[],
 ): void {
-  if (uploads.length === 0) pendingUploadsByTarget.delete(targetKey);
-  else pendingUploadsByTarget.set(targetKey, uploads);
-  for (const listener of pendingUploadListeners.get(targetKey) ?? []) {
+  if (uploads.length === 0) pendingUploadsByDraft.delete(storageKey);
+  else pendingUploadsByDraft.set(storageKey, uploads);
+  for (const listener of pendingUploadListeners.get(storageKey) ?? []) {
     listener();
   }
 }
 
-export function startPendingAttachmentUploads(
-  targetKey: string,
-  files: readonly File[],
-): PendingAttachmentUpload[] {
-  const uploads = createPendingAttachmentUploads(files);
-  writePendingAttachmentUploads(targetKey, [
-    ...readPendingAttachmentUploads(targetKey),
-    ...uploads,
-  ]);
-  return uploads;
-}
-
-export function addUploadedAttachment(
+function addUploadedAttachment(
+  draft: AttachmentDraft,
   upload: PendingAttachmentUpload,
   attachment: PromptDraftAttachment,
-  add: PromptDraftController["addAttachment"],
 ): void {
-  for (const [key, pending] of pendingUploadsByTarget) {
-    const index = pending.findIndex((item) => item.id === upload.id);
-    if (index < 0) continue;
-    const before = pending[index]?.followingPaths;
-    if (index > 0) {
-      const next = pending.map((item, i) => {
-        if (i >= index) return item;
-        const followingPaths = [
-          ...(item.followingPaths ?? []),
-          attachment.path,
-        ];
-        return { ...item, followingPaths };
-      });
-      writePendingAttachmentUploads(key, next);
-    }
-    if (before) return add(attachment, before);
-    break;
+  const pending = readPendingAttachmentUploads(draft.storageKey);
+  const index = pending.findIndex((item) => item.id === upload.id);
+  const before = pending[index]?.followingPaths;
+  if (index > 0) {
+    const next = pending.map((item, i) => {
+      if (i >= index) return item;
+      const followingPaths = [...(item.followingPaths ?? []), attachment.path];
+      return { ...item, followingPaths };
+    });
+    writePendingAttachmentUploads(draft.storageKey, next);
   }
-  add(attachment);
+  if (before) draft.addAttachment(attachment, before);
+  else draft.addAttachment(attachment);
 }
 
-export function finishPendingAttachmentUploads(
+function finishPendingAttachmentUploads(
+  storageKey: string,
   uploads: readonly PendingAttachmentUpload[],
 ): void {
+  const pending = readPendingAttachmentUploads(storageKey);
   const finishedIds = new Set(uploads.map((upload) => upload.id));
-  for (const [targetKey, pending] of [...pendingUploadsByTarget]) {
-    const remaining = pending.filter((upload) => !finishedIds.has(upload.id));
-    if (remaining.length !== pending.length) {
-      writePendingAttachmentUploads(targetKey, remaining);
-    }
+  const remaining = pending.filter((upload) => !finishedIds.has(upload.id));
+  if (remaining.length !== pending.length) {
+    writePendingAttachmentUploads(storageKey, remaining);
   }
 }
 
 function subscribePendingAttachmentUploads(
-  targetKey: string | null,
+  storageKey: string | null,
   listener: () => void,
 ): () => void {
-  if (targetKey === null) return () => {};
-  let listeners = pendingUploadListeners.get(targetKey);
+  if (storageKey === null) return () => {};
+  let listeners = pendingUploadListeners.get(storageKey);
   if (!listeners) {
     listeners = new Set();
-    pendingUploadListeners.set(targetKey, listeners);
+    pendingUploadListeners.set(storageKey, listeners);
   }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) pendingUploadListeners.delete(targetKey);
+    if (listeners.size === 0) pendingUploadListeners.delete(storageKey);
   };
 }
 
-export function usePendingAttachmentUploads(targetKey: string | null) {
+function createUploadBatch(
+  draft: AttachmentDraft,
+  projectId: string,
+  files: readonly File[],
+  mutateAsync: ReturnType<typeof useUploadPromptAttachment>["mutateAsync"],
+  isCurrent: () => boolean,
+) {
+  const uploads = createPendingAttachmentUploads(files);
+  writePendingAttachmentUploads(draft.storageKey, [
+    ...readPendingAttachmentUploads(draft.storageKey),
+    ...uploads,
+  ]);
+  return {
+    uploads,
+    isCurrent,
+    async upload(item: PendingAttachmentUpload) {
+      try {
+        const attachment = await mutateAsync({
+          projectId,
+          file: item.file,
+        });
+        addUploadedAttachment(draft, item, attachment);
+        return isCurrent() ? attachment : null;
+      } finally {
+        finishPendingAttachmentUploads(draft.storageKey, [item]);
+      }
+    },
+    finish: () => finishPendingAttachmentUploads(draft.storageKey, uploads),
+  };
+}
+
+export function usePendingAttachmentUploads(
+  draft: AttachmentDraft | null,
+  projectId: string,
+) {
+  const storageKey = draft?.storageKey ?? null;
+  const currentKey = useLatestRef(storageKey);
+  const { mutateAsync } = useUploadPromptAttachment();
   const pendingUploads = useSyncExternalStore(
     useCallback(
       (listener: () => void) =>
-        subscribePendingAttachmentUploads(targetKey, listener),
-      [targetKey],
+        subscribePendingAttachmentUploads(storageKey, listener),
+      [storageKey],
     ),
-    () => readPendingAttachmentUploads(targetKey),
+    () => readPendingAttachmentUploads(storageKey),
     () => EMPTY_UPLOADS,
   );
 
-  const startUploads = useCallback(
-    (files: File[]) =>
-      targetKey === null
-        ? createPendingAttachmentUploads(files)
-        : startPendingAttachmentUploads(targetKey, files),
-    [targetKey],
+  const [failure, setFailure] = useState<{
+    storageKey: string | null;
+    message: string;
+  } | null>(null);
+  const setAttachmentError = useCallback(
+    (message: string | null) =>
+      setFailure(message === null ? null : { storageKey, message }),
+    [storageKey],
+  );
+  const getPendingCount = useCallback(
+    () => readPendingAttachmentUploads(storageKey).length,
+    [storageKey],
+  );
+
+  const startBatch = useCallback(
+    (files: readonly File[]) => {
+      if (!draft || !projectId || files.length === 0) return null;
+      setFailure(null);
+      return createUploadBatch(
+        draft,
+        projectId,
+        files,
+        mutateAsync,
+        () => currentKey.current === draft.storageKey,
+      );
+    },
+    [currentKey, draft, mutateAsync, projectId],
   );
 
   return {
     pendingUploads,
-    startUploads,
-    finishUploads: finishPendingAttachmentUploads,
+    getPendingCount,
+    startBatch,
+    attachmentError:
+      failure?.storageKey === storageKey ? failure.message : null,
+    setAttachmentError,
   };
 }

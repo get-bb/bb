@@ -1,10 +1,6 @@
 import { useThreads } from "@/hooks/queries/thread-queries";
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
-import {
-  addUploadedAttachment,
-  readPendingAttachmentUploads,
-  usePendingAttachmentUploads,
-} from "./usePendingAttachmentUploads";
+import { usePendingAttachmentUploads } from "./usePendingAttachmentUploads";
 import {
   useInitialPromptDraft,
   type InitialPromptSeed,
@@ -97,7 +93,6 @@ import {
 import { newThreadEnvironmentArgsToSeed } from "@/components/plugin/new-thread-environment-seed";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
-import { useUploadPromptAttachment } from "@/hooks/mutations/project-mutations";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";
 import { useSystemMachineProviders } from "@/hooks/queries/machine-provider-queries";
 import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
@@ -381,6 +376,8 @@ export function resolveNewThreadSubmitDisabledReason(
   return resolveNewThreadBlocker(args)?.message ?? null;
 }
 
+const UPLOADING_ATTACHMENTS = "Uploading attachments...";
+
 export function resolveNewThreadBlocker({
   environmentProviderInputsBlocker,
   environmentSetupRequiredReason,
@@ -403,7 +400,7 @@ export function resolveNewThreadBlocker({
   if (isCopyingAttachments) {
     return pending("Moving attachments to the selected project...");
   }
-  if (isUploading) return pending("Uploading attachments...");
+  if (isUploading) return pending(UPLOADING_ATTACHMENTS);
   if (projectDefaultsUnavailable) {
     return projectDefaultsStatus === "error"
       ? {
@@ -627,66 +624,6 @@ async function applyNewThreadComposerSelection(
   }
   await settle(true);
   return readNewThreadComposerSelection(state);
-}
-
-async function uploadNewThreadAttachments({
-  files,
-  projectId,
-  promptDraft,
-  uploadPromptAttachment,
-  startUploads,
-  finishUploads,
-  currentUploadTargetRef,
-  setAttachmentError,
-}: {
-  files: File[];
-  projectId: string;
-  promptDraft: PromptDraftController;
-  uploadPromptAttachment: Pick<
-    ReturnType<typeof useUploadPromptAttachment>,
-    "mutateAsync"
-  >;
-  startUploads: ReturnType<typeof usePendingAttachmentUploads>["startUploads"];
-  finishUploads: ReturnType<
-    typeof usePendingAttachmentUploads
-  >["finishUploads"];
-  currentUploadTargetRef: RefObject<string>;
-  setAttachmentError: (error: string | null) => void;
-}): Promise<PromptDraftAttachment[]> {
-  const added: PromptDraftAttachment[] = [];
-  if (!projectId || files.length === 0) return added;
-  const capturedTarget = `${projectId}\0${promptDraft.storageKey}`;
-  setAttachmentError(null);
-  const uploads = startUploads(files);
-  try {
-    for (const upload of uploads) {
-      try {
-        const uploaded = await uploadPromptAttachment.mutateAsync({
-          projectId,
-          file: upload.file,
-        });
-        addUploadedAttachment(upload, uploaded, promptDraft.addAttachment);
-        if (currentUploadTargetRef.current === capturedTarget) {
-          added.push(uploaded);
-        }
-      } catch (error) {
-        if (currentUploadTargetRef.current === capturedTarget) {
-          setAttachmentError(
-            getMutationErrorMessage({
-              error,
-              fallbackMessage: "Attachment upload failed",
-            }),
-          );
-        }
-        break;
-      } finally {
-        finishUploads([upload]);
-      }
-    }
-  } finally {
-    finishUploads(uploads);
-  }
-  return added;
 }
 
 async function moveDraftToProject({
@@ -1751,40 +1688,43 @@ export function NewThreadComposer({
     if (!initialPromptDraft?.text) return;
     seedInitialPrompt(initialPromptDraft);
   }, [initialPromptDraft, seedInitialPrompt]);
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [isCopyingAttachments, setIsCopyingAttachments] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isCopyingAttachmentsRef = useRef(false);
   const isSubmittingRef = useRef(false);
-  const uploadPromptAttachment = useUploadPromptAttachment();
-  const uploadTargetKey = `${projectId}\0${promptDraft.storageKey}`;
-  const { pendingUploads, startUploads, finishUploads } =
-    usePendingAttachmentUploads(uploadTargetKey);
+  const {
+    pendingUploads,
+    getPendingCount,
+    startBatch,
+    attachmentError,
+    setAttachmentError,
+  } = usePendingAttachmentUploads(promptDraft, projectId);
   const isUploading = pendingUploads.length > 0;
-  const currentUploadTargetRef = useRef(uploadTargetKey);
-  useEffect(() => {
-    currentUploadTargetRef.current = uploadTargetKey;
-  }, [uploadTargetKey]);
   const handleAttachFiles = useCallback(
-    (files: File[]) =>
-      uploadNewThreadAttachments({
-        files,
-        projectId,
-        promptDraft,
-        uploadPromptAttachment,
-        startUploads,
-        finishUploads,
-        currentUploadTargetRef,
-        setAttachmentError,
-      }),
-    [
-      projectId,
-      promptDraft,
-      uploadPromptAttachment,
-      startUploads,
-      finishUploads,
-      setAttachmentError,
-    ],
+    async (files: File[]) => {
+      const batch = startBatch(files);
+      if (!batch) return [];
+      const added: PromptDraftAttachment[] = [];
+      for (const item of batch.uploads) {
+        try {
+          const uploaded = await batch.upload(item);
+          if (uploaded) added.push(uploaded);
+        } catch (error) {
+          batch.finish();
+          if (batch.isCurrent()) {
+            setAttachmentError(
+              getMutationErrorMessage({
+                error,
+                fallbackMessage: "Attachment upload failed",
+              }),
+            );
+          }
+          break;
+        }
+      }
+      return added;
+    },
+    [startBatch, setAttachmentError],
   );
   const changeProject = useCallback(
     async (nextProjectId: string | null): Promise<ProjectChangeOutcome> => {
@@ -1795,8 +1735,7 @@ export function NewThreadComposer({
       }
       if (
         isCopyingAttachmentsRef.current ||
-        readPendingAttachmentUploads(currentUploadTargetRef.current).length >
-          0 ||
+        getPendingCount() > 0 ||
         isSubmittingRef.current
       ) {
         return "refused";
@@ -1815,6 +1754,7 @@ export function NewThreadComposer({
       });
     },
     [
+      getPendingCount,
       onProjectChange,
       projectId,
       promptDraft,
@@ -1977,9 +1917,12 @@ export function NewThreadComposer({
     ) => {
       const submittedDraft = promptDraft.getCurrent();
       const input = promptDraftToInput(submittedDraft);
+      const blocker =
+        blockedReason ??
+        submissionReadinessReason ??
+        (getPendingCount() > 0 ? UPLOADING_ATTACHMENTS : null);
       if (
-        blockedReason !== null ||
-        submissionReadinessReason !== null ||
+        blocker !== null ||
         input.length === 0 ||
         isSubmittingRef.current ||
         projectDefaultsUnavailable ||
@@ -1988,8 +1931,7 @@ export function NewThreadComposer({
         !selectedThreadModel
       ) {
         throw new Error(
-          blockedReason ??
-            submissionReadinessReason ??
+          blocker ??
             (input.length === 0
               ? "Type a message first."
               : "This composer is not ready to submit yet."),
@@ -2032,6 +1974,7 @@ export function NewThreadComposer({
     [
       clearReuseEnvironment,
       executionInputSources,
+      getPendingCount,
       onSubmit,
       permissionMode,
       projectDefaultsUnavailable,

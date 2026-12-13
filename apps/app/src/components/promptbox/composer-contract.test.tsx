@@ -312,7 +312,11 @@ function followUpComposerSurface({
     render: ({ host, store, onSubmit, onModifierSubmit }) => (
       <FollowUpComposerBox
         host={host}
-        draft={store}
+        draft={{
+          ...store,
+          storageKey: host.textEffectKey,
+          addAttachment: vi.fn(),
+        }}
         threadIds={FOLLOW_UP_THREAD_IDS}
         projectId="proj_test"
         environmentId={null}

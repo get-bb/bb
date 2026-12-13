@@ -1,11 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { nanoid } from "nanoid";
 import {
-  addUploadedAttachment,
+  type AttachmentDraft,
   usePendingAttachmentUploads,
   type PendingAttachmentUpload,
 } from "@/components/promptbox/usePendingAttachmentUploads";
-import { useUploadPromptAttachment } from "@/hooks/mutations/project-mutations";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { PromptAttachmentSizeError } from "@/lib/prompt-attachment-size";
 import { BbHttpError } from "@/lib/sdk";
@@ -18,8 +17,7 @@ import {
 
 interface UseComposerAttachmentUploadsArgs {
   projectId: string;
-  draftStorageKey: string;
-  addDraftAttachment: PromptDraftController["addAttachment"];
+  promptDraft: PromptDraftController;
   inlineEditSessionId: number | null;
   inlineSessionRef: React.RefObject<InlineComposerDraftSession | null>;
 }
@@ -37,19 +35,9 @@ interface UseComposerAttachmentUploadsResult {
   inlinePendingUploads: readonly PendingAttachmentUpload[];
 }
 
-interface DraftAttachmentUploadTarget {
-  key: string;
-  addAttachment: PromptDraftController["addAttachment"];
-}
-
 interface UseDraftAttachmentUploadsArgs {
   projectId: string;
-  target: DraftAttachmentUploadTarget | null;
-}
-
-interface DraftAttachmentFailure {
-  targetKey: string | null;
-  message: string | null;
+  draft: AttachmentDraft | null;
 }
 
 interface UseDraftAttachmentUploadsResult {
@@ -77,100 +65,39 @@ function attachFailureMessage(
     : `Failed to attach ${names}: ${reason}`;
 }
 
-export async function uploadDraftAttachments({
-  uploads,
-  target,
-  upload,
-  getCurrentTarget,
-  onUploadSettled,
-}: {
-  uploads: readonly PendingAttachmentUpload[];
-  target: DraftAttachmentUploadTarget;
-  upload: (file: File) => Promise<PromptDraftAttachment>;
-  getCurrentTarget: () => DraftAttachmentUploadTarget | null;
-  onUploadSettled: (upload: PendingAttachmentUpload) => void;
-}): Promise<{
-  added: PromptDraftAttachment[];
-  failureMessage: string | null;
-}> {
-  const added: PromptDraftAttachment[] = [];
-  const failedFiles: string[] = [];
-  let rejectionReason: string | null = null;
-  for (const pendingUpload of uploads) {
-    try {
-      const uploaded = await upload(pendingUpload.file);
-      addUploadedAttachment(pendingUpload, uploaded, target.addAttachment);
-      if (getCurrentTarget()?.key === target.key) {
-        added.push(uploaded);
-      }
-    } catch (error) {
-      failedFiles.push(pendingUpload.file.name);
-      rejectionReason ??= uploadRejectionReason(error);
-    } finally {
-      onUploadSettled(pendingUpload);
-    }
-  }
-  return {
-    added,
-    failureMessage:
-      failedFiles.length > 0
-        ? attachFailureMessage(failedFiles, rejectionReason)
-        : null,
-  };
-}
-
 export function useDraftAttachmentUploads({
   projectId,
-  target,
+  draft,
 }: UseDraftAttachmentUploadsArgs): UseDraftAttachmentUploadsResult {
-  const uploadPromptAttachment = useUploadPromptAttachment();
-  const targetRef = useRef(target);
-  useLayoutEffect(() => {
-    targetRef.current = target;
-  });
-  const [failure, setFailure] = useState<DraftAttachmentFailure>({
-    targetKey: null,
-    message: null,
-  });
-  const targetKey = target?.key ?? null;
-  const { pendingUploads, startUploads, finishUploads } =
-    usePendingAttachmentUploads(
-      targetKey === null ? null : `${projectId}\0${targetKey}`,
-    );
-
-  const setAttachmentError = useCallback(
-    (message: string | null) => setFailure({ targetKey, message }),
-    [targetKey],
-  );
+  const { pendingUploads, startBatch, attachmentError, setAttachmentError } =
+    usePendingAttachmentUploads(draft, projectId);
   const handleAttachFiles = useCallback(
     async (files: File[]) => {
-      const activeTarget = targetRef.current;
-      if (!activeTarget || files.length === 0) return [];
-      setFailure({ targetKey: activeTarget.key, message: null });
-      const result = await uploadDraftAttachments({
-        uploads: startUploads(files),
-        target: activeTarget,
-        upload: (file) =>
-          uploadPromptAttachment.mutateAsync({ projectId, file }),
-        getCurrentTarget: () => targetRef.current,
-        onUploadSettled: (upload) => finishUploads([upload]),
-      });
-      if (
-        result.failureMessage !== null &&
-        targetRef.current?.key === activeTarget.key
-      ) {
-        setFailure({
-          targetKey: activeTarget.key,
-          message: result.failureMessage,
-        });
+      const batch = startBatch(files);
+      if (!batch) return [];
+      const added: PromptDraftAttachment[] = [];
+      const failedFiles: string[] = [];
+      let rejectionReason: string | null = null;
+      for (const item of batch.uploads) {
+        try {
+          const uploaded = await batch.upload(item);
+          if (uploaded) added.push(uploaded);
+        } catch (error) {
+          failedFiles.push(item.file.name);
+          if (rejectionReason === null)
+            rejectionReason = uploadRejectionReason(error);
+        }
       }
-      return result.added;
+      if (failedFiles.length > 0 && batch.isCurrent()) {
+        setAttachmentError(attachFailureMessage(failedFiles, rejectionReason));
+      }
+      return added;
     },
-    [projectId, uploadPromptAttachment, startUploads, finishUploads],
+    [setAttachmentError, startBatch],
   );
 
   return {
-    attachmentError: failure.targetKey === targetKey ? failure.message : null,
+    attachmentError,
     isAttachingFiles: pendingUploads.length > 0,
     setAttachmentError,
     handleAttachFiles,
@@ -180,8 +107,7 @@ export function useDraftAttachmentUploads({
 
 export function useComposerAttachmentUploads({
   projectId,
-  draftStorageKey,
-  addDraftAttachment,
+  promptDraft,
   inlineEditSessionId,
   inlineSessionRef,
 }: UseComposerAttachmentUploadsArgs): UseComposerAttachmentUploadsResult {
@@ -193,7 +119,7 @@ export function useComposerAttachmentUploads({
     pendingUploads: bottomPendingUploads,
   } = useDraftAttachmentUploads({
     projectId,
-    target: { key: draftStorageKey, addAttachment: addDraftAttachment },
+    draft: promptDraft,
   });
   const [inlineUploadScope] = useState(nanoid);
   const addInlineAttachment = useCallback<
@@ -218,10 +144,10 @@ export function useComposerAttachmentUploads({
     pendingUploads: inlinePendingUploads,
   } = useDraftAttachmentUploads({
     projectId,
-    target:
+    draft:
       inlineEditSessionId !== null
         ? {
-            key: `${inlineUploadScope}:${inlineEditSessionId}`,
+            storageKey: `${inlineUploadScope}:${inlineEditSessionId}`,
             addAttachment: addInlineAttachment,
           }
         : null,

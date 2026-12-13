@@ -661,8 +661,7 @@ export function ThreadDetailPromptArea({
     inlinePendingUploads,
   } = useComposerAttachmentUploads({
     projectId,
-    draftStorageKey: promptDraft.storageKey,
-    addDraftAttachment: promptDraft.addAttachment,
+    promptDraft,
     inlineEditSessionId: inlineDraftSession?.editSessionId ?? null,
     inlineSessionRef: inlineDraftSessionRef,
   });
@@ -673,9 +672,9 @@ export function ThreadDetailPromptArea({
     pendingUploads: sentMessagePendingUploads,
   } = useDraftAttachmentUploads({
     projectId,
-    target: sentMessageEdit
+    draft: sentMessageEdit
       ? {
-          key: sentMessageEdit.operationId,
+          storageKey: sentMessageEdit.operationId,
           addAttachment: addSentMessageEditAttachment,
         }
       : null,
