@@ -1,5 +1,6 @@
 import {
   readTags,
+  createContextRuntime,
   createWatch,
   isServerCapability,
 } from "@get-bb/plugin-sdk/internal/host-policy";
@@ -139,7 +140,7 @@ export class ContextServices {
         throw new Error("Cannot provide another plugin's service: " + key);
       if (mount.services.has(key))
         throw new Error("Duplicate Context service: " + key);
-      if (!isRecord(methods) || !Object.keys(methods).length)
+      if (!isRecord(methods) || (!scoped && !Object.keys(methods).length))
         throw new Error("Expected service methods: " + key);
       const wrapped = Object.entries(methods).map(([name, method]) => {
         if (typeof method !== "function" || name === "then")
@@ -178,9 +179,16 @@ export class ContextServices {
     return {
       apply: async () => {
         try {
+          const products = plugin.handle.products(signal);
           await entry.apply(plugin.handle.api, {
             signal,
-            products: plugin.handle.products(signal),
+            products,
+            runtime: createContextRuntime(
+              plugin.handle.api,
+              signal,
+              products,
+              entry.inject,
+            ),
             readTags,
             watch: createWatch(plugin.handle.api.rpc, signal),
             get,

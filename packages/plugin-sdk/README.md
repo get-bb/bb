@@ -158,6 +158,8 @@ SDK 0.6.308+: ctx.invalidate(service, method, input) refreshes a single wire inp
 
 SDK 0.6.309+: Import defineChannel and realtime from /next/realtime. Share a channel declared with defineChannel(name, schema). Inject realtime explicitly: await ctx.realtime.publish(channel, value) on the server; ctx.realtime.on(channel, listener) in the app returns a stop function. Use streams for durable state.
 
+SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged or connection.changed and the corresponding injected capability. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component
 or subscribe to the store outside React. See [observable thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md#observable-thread-handles-sdk-06277).

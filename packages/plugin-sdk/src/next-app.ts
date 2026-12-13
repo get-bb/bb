@@ -37,7 +37,26 @@ export type AppContext<
   I extends Imports = {},
 > = BaseAppContext<R> & Bound<I, AppServices>;
 interface BaseAppContext<R extends Namespaces> extends ClientContext {
-  readonly remote: Clients<R>;
+  readonly remote: {
+    readonly [K in keyof R]: Clients<R>[K] &
+      (R[K]["options"] extends { events?: infer E }
+        ? keyof E extends never
+          ? {}
+          : {
+              $on<N extends keyof E & string>(
+                name: N,
+                handler: (
+                  value: E[N] extends import("@get-bb/plugin-sdk").StandardSchemaV1
+                    ? import("@get-bb/plugin-sdk").StandardSchemaV1InferOutput<
+                        E[N]
+                      >
+                    : never,
+                ) => void,
+                options?: { signal?: AbortSignal },
+              ): () => void;
+            }
+        : {});
+  };
   /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
   effect(
     id: string,
@@ -108,7 +127,8 @@ export function defineAppPlugin<
             transport,
             () => !collecting,
             streams,
-          ),
+            client?.events,
+          ) as AppContext<R>["remote"],
           provide(service, model) {
             check();
             binding().provide(service, model);
