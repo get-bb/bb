@@ -1813,6 +1813,8 @@ function createFakePluginHostInternal(
       const controller = new AbortController();
       const abort = () => controller.abort();
       bb.onDispose(abort);
+      let initializing = true;
+      const optional = new Set<() => void>();
       const provided = new Map<string, object>();
       function check(key: string) {
         if (provided.has(key)) throw new Error("Duplicate service: " + key);
@@ -1828,6 +1830,32 @@ function createFakePluginHostInternal(
         readTags,
         watch: createWatch(bb.rpc, controller.signal),
         signal: controller.signal,
+        observe(keys, run) {
+          const scope = new AbortController();
+          const lifetime = AbortSignal.any([controller.signal, scope.signal]);
+          const start = () => {
+            if (!lifetime.aborted && keys.every((key) => services[key])) {
+              try {
+                run(
+                  lifetime,
+                  (key) => services[key],
+                  () => {
+                    throw Error("Missing service event source");
+                  },
+                );
+              } catch (error) {
+                scope.abort();
+                throw error;
+              }
+            }
+          };
+          if (initializing) optional.add(start);
+          else start();
+          return () => {
+            optional.delete(start);
+            scope.abort();
+          };
+        },
         get: (key) => provided.get(key) ?? services[key],
         publish(key, methods, { contract, handlers, options }) {
           if (key.split(":")[0] !== bb.pluginId)
@@ -1848,6 +1876,9 @@ function createFakePluginHostInternal(
           provided.set(key, value);
         },
       });
+      initializing = false;
+      for (const start of optional) start();
+      optional.clear();
       if (!controller.signal.aborted) bb.onDispose(abort);
     },
   });

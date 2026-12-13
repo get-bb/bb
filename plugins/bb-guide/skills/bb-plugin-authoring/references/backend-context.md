@@ -317,8 +317,9 @@ export default definePlugin({
 
 A server plugin that needs local access can declare `inject: { notes }`
 then call `ctx.notes.reset()`. Optional consumers use `ctx.get(notes)` at
-the point of use. These use the normal Context dependency graph. The
-service key is owner-qualified and the only binding identity across bundles.
+the point of use. SDK 0.6.319+: `ctx.inject([notes], child => { ... })` follows
+local providers. Synchronous setup can return cleanup. The child gets only
+declared services, on/once and signal. The parent stays up. Call the returned stop to detach.
 
 An app declares `inject: { notes }`. A server can explicitly select RPC
 with `remotes: { notes }` instead of creating a local dependency. Both

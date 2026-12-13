@@ -44,6 +44,28 @@ const tasks = defineService("tasks:data", {
   hidden:local<()=>Promise<void>>(),
   count: state({ input: z.null(), output: z.number() }),
 },{events:{changed:z.number()}});
+definePlugin({inject:["storage"],apply(ctx){
+  const stop=ctx.inject([tasks],child=>{
+    child.once("data/changed",async id=>{await child.data.read(id)});
+    // @ts-expect-error
+    child.storage.kv;
+    // @ts-expect-error
+    child.emit("data/changed",1);
+    // @ts-expect-error
+    child.on("plugin/install",()=>{});
+    // @ts-expect-error
+    child.data.read("oops");
+    return ()=>{};
+  });
+  stop();
+  ctx.inject({items:tasks},child=>{child.items.read(1)});
+  // @ts-expect-error
+  ctx.inject(["legacy"],()=>{});
+  // @ts-expect-error
+  ctx.inject([tasks],async ()=>{});
+  // @ts-expect-error
+  ctx.data.read(1);
+}});
 const listener=definePlugin({
   runtime:"shared",inject:[tasks],
   apply(ctx,report:(message:string)=>void){

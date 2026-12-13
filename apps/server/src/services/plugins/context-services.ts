@@ -50,6 +50,7 @@ export function parseContextEntry(value: unknown): Entry {
   };
 }
 
+type Subscribe = NonNullable<Parameters<typeof createContextRuntime>[4]>;
 type Binding = (consumer: AbortSignal) => object;
 interface Mount {
   plugin: LoadedPlugin;
@@ -84,6 +85,7 @@ function dependencies(source: Source) {
 export class ContextServices {
   private readonly nodes = new Map<string, Node>();
   private readonly consumers = new Map<string, Set<string>>();
+  private readonly optional = new Set<() => void>();
   private readonly lock = createKeyedLock<string>();
 
   constructor(private readonly host: Host) {}
@@ -131,6 +133,10 @@ export class ContextServices {
     };
   }
 
+  private refreshOptional() {
+    for (const check of [...this.optional]) check();
+  }
+
   private dependents(target: string) {
     const order = new Set<string>();
     const visit = (id: string) => {
@@ -164,6 +170,7 @@ export class ContextServices {
       node.mount = undefined;
       suspend.set(child, node.source);
     }
+    this.refreshOptional();
     for (const [child, source] of suspend) {
       const lost = this.missing(source)[0];
       await this.host.suspend(child, "Waiting for Context service: " + lost);
@@ -243,6 +250,7 @@ export class ContextServices {
             }
           }
         } finally {
+          this.refreshOptional();
           for (const plugin of replaced.reverse()) {
             if (!plugin.released.signal.aborted) await this.host.retire(plugin);
           }
@@ -314,14 +322,11 @@ export class ContextServices {
       const products = plugin.handle.products(signal);
       const current = () =>
         this.nodes.get(id)?.mount === mount && !signal.aborted;
-      mount.runtime = createContextRuntime(
-        plugin.handle.api,
-        signal,
-        products,
-        entry.inject,
+      const subscribe =
+        (keys: readonly string[]): Subscribe =>
         (service, name, listener, options) => {
           signal.throwIfAborted();
-          if (!Object.values(entry.inject).includes(service.key))
+          if (!keys.includes(service.key))
             throw Error("Undeclared service: " + service.key);
           const owner = provider(service.key);
           const source = (mount.draft?.get(owner) ?? this.nodes.get(owner))
@@ -360,12 +365,57 @@ export class ContextServices {
             lifetime,
           );
           return () => subscription.abort();
-        },
+        };
+      mount.runtime = createContextRuntime(
+        plugin.handle.api,
+        signal,
+        products,
+        entry.inject,
+        subscribe(Object.values(entry.inject)),
       );
       await entry.apply(plugin.handle.api, {
         signal,
         products,
         runtime: mount.runtime,
+        observe: (keys, run) => {
+          if (keys.some((key) => provider(key) === id))
+            throw Error("Cannot inject own service");
+          let active: AbortController | undefined;
+          let previous: (Binding | undefined)[] = [];
+          const stop = () => {
+            this.optional.delete(check);
+            signal.removeEventListener("abort", stop);
+            active?.abort();
+          };
+          const check = () => {
+            if (!this.optional.has(check) || mount.draft) return;
+            if (!current()) {
+              stop();
+              return;
+            }
+            const next = keys.map((key) => this.lookup(key));
+            if (next.every((binding, i) => binding === previous[i])) return;
+            previous = next;
+            active?.abort();
+            if (!this.optional.has(check) || next.includes(undefined)) return;
+            const child = new AbortController();
+            active = child;
+            void this.host
+              .invoke(plugin, "optional service setup", () => {
+                if (!child.signal.aborted)
+                  run(
+                    child.signal,
+                    (key) => next[keys.indexOf(key)]?.(child.signal),
+                    subscribe(keys),
+                  );
+              })
+              .catch(() => child.abort());
+          };
+          this.optional.add(check);
+          signal.addEventListener("abort", stop, { once: true });
+          check();
+          return stop;
+        },
         readTags,
         watch: createWatch(plugin.handle.api.rpc, signal),
         get,

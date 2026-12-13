@@ -50,6 +50,13 @@ Both V1 footer paths use the same host namespace. These mappings are partial: ac
 
 Docs: client-context.md.
 
+## Optional server integration (SDK 0.6.319)
+
+`ctx.inject([notes], child => { ... })` follows committed local providers,
+not RPC availability. The callback and optional returned cleanup are synchronous.
+Audit cleanup errors, service shape mismatch and alias collisions before stabilization.
+Docs: backend-context.md.
+
 ## Server identity and install (SDK 0.6.318)
 
 A server Context has a read-only `ctx.pluginId` even with no grants.

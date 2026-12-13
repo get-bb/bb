@@ -32,6 +32,55 @@ async function setup() {
   return { ctx: context, dispose: () => harness.dispose() };
 }
 
+it("grants only optional service members and cancels retained calls on explicit release", async () => {
+  const jobs = defineService("owner:jobs", {
+    read: local<() => Promise<string>>(),
+  });
+  const extra = defineService("owner:extra", {
+    get: local<() => Promise<string>>(),
+  });
+  const { bb, harness } = createFakePluginHost();
+  const cleanup = vi.fn();
+  let read!: () => Promise<string>;
+  let release!: () => void;
+  const absent = vi.fn();
+  await testFactory(
+    definePlugin({
+      inject: ["storage"],
+      apply(ctx) {
+        ctx.inject([jobs, extra], absent);
+        expect(() => ctx.inject(["legacy"] as never, () => {})).toThrow(
+          "Expected optional",
+        );
+        expect(() => ctx.inject({ signal: jobs }, () => {})).toThrow(
+          "Reserved",
+        );
+        release = ctx.inject({ work: jobs }, (scope) => {
+          expect(Object.keys(scope).sort()).toEqual([
+            "on",
+            "once",
+            "signal",
+            "work",
+          ]);
+          expect(Object.keys(scope.work)).toEqual(["read"]);
+          read = scope.work.read;
+          return cleanup;
+        });
+      },
+    }),
+    { "owner:jobs": { read: async () => "yes", private: vi.fn() } },
+  )(bb);
+  expect(absent).not.toHaveBeenCalled();
+  expect(await read()).toBe("yes");
+  const pending = read();
+  release();
+  release();
+  await expect(pending).rejects.toThrow();
+  await expect(read()).rejects.toThrow();
+  await harness.dispose();
+  expect(cleanup).toHaveBeenCalledOnce();
+});
+
 it("binds only requested service commands and named events, never a parent Context", async () => {
   const { bb, harness } = createFakePluginHost();
   const jobs = defineService("owner:jobs", {

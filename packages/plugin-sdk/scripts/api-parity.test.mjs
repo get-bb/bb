@@ -28,6 +28,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   for (const path of [
     "ctx.on",
     "ctx.pluginId",
+    "ctx.inject",
     "ctx.emit",
     "./next#Published.refresh",
     "./next#state",

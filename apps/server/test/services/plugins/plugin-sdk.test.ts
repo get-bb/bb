@@ -857,6 +857,91 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual(["11", "21", "22", "23"]);
     });
 
+    it("tracks only committed optional services without remounting or requiring the parent", async () => {
+      const contract = `
+        import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
+        const text={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const notices=defineService("source:notices",{read:local()},{events:{changed:text}});
+        const trace=globalThis.__bbContextTrace;
+      `;
+      const source = (version: string) =>
+        contract +
+        `
+        export default definePlugin({inject:["cli"],provides:{notices},apply(ctx){
+          ctx.provide("notices",{async read(){return "${version}"}});
+          ctx.cli.register({name:"send",summary:"Send",async run(){
+            await ctx.emit("notices/changed","sent");
+            return {exitCode:0,stdout:"ok"};
+          }});
+          if("${version}"==="bad")throw Error("rollback");
+        }});
+      `;
+      const save = vi.fn();
+      vi.stubGlobal("__bbSave", save);
+      await install(
+        "observer",
+        contract +
+          `
+        export default definePlugin({apply(ctx){
+          trace.push("parent");
+          const stop=ctx.inject([notices],child=>{
+            trace.push("start");
+            globalThis.__bbSave(child.notices.read);
+            child.on("notices/changed",async value=>trace.push(value+":"+await child.notices.read()));
+            child.once("notices/changed",()=>trace.push("once"));
+            return ()=>trace.push("stop:"+child.signal.aborted);
+          });
+          globalThis.__bbSave(stop);
+        }});
+      `,
+      );
+      const parent = requireApi(service, "observer");
+      expect(trace).toEqual(["parent"]);
+      await install("source", source("one"));
+      const send = () => service.runCliCommand("source", ["send"], {});
+      const reload = async (version: string) => {
+        await writeFile(
+          join(workDir, "bb-plugin-source", "server.ts"),
+          source(version),
+        );
+        return service.reload("source");
+      };
+      const read = save.mock.calls[1][0];
+      expect(await read()).toBe("one");
+      await send();
+      expect(await reload("bad")).toMatchObject({ ok: false });
+      await send();
+      expect(trace).toEqual([
+        "parent",
+        "start",
+        "sent:one",
+        "once",
+        "sent:one",
+      ]);
+      expect(await reload("two")).toMatchObject({ ok: true });
+      await expect(read()).rejects.toThrow();
+      await send();
+      await service.setEnabled("source", false);
+      expect(requireApi(service, "observer")).toBe(parent);
+      await service.setEnabled("source", true);
+      expect(trace.slice(5)).toEqual([
+        "stop:true",
+        "start",
+        "sent:two",
+        "once",
+        "stop:true",
+        "start",
+      ]);
+      save.mock.calls[0][0]();
+      await send();
+      await reload("three");
+      expect(trace.slice(11)).toEqual(["stop:true"]);
+      await service.reload("observer");
+      await service.setEnabled("observer", false);
+      await send();
+      expect(trace.slice(12)).toEqual(["parent", "start", "stop:true"]);
+    });
+
     it("routes declared plugin notices only to the committed reader and drops its previous generation", async () => {
       const contract = `
         import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
