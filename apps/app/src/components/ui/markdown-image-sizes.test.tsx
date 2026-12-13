@@ -61,23 +61,24 @@ describe("remembered Markdown image sizes", () => {
     expect(reservedSize(image)).toBe("1600x900");
   });
 
-  it("takes no space until a never-seen image reports its size", () => {
+  it("keeps a first-view frame through decode and uses the learned size on reopen", () => {
     const { image } = renderImage();
-    expect(image.className).toContain("[contain:size]");
-    expect(image.className).toContain("[contain-intrinsic-size:0_0]");
-    load(image, 1600, 900);
-    expect(image.className).not.toContain("[contain-intrinsic-size:0_0]");
-    expect(reservedSize(image)).toBe("1600x900");
+    const frame = image.className;
+    expect(frame).toContain("aspect-video");
+    expect(frame).toContain("object-scale-down");
+    expect(image.getAttribute("loading")).toBe("eager");
+    load(image, 180, 180);
+    expect(image.className).toBe(frame);
+    expect(reservedSize(image)).toBeNull();
+    reload();
+    expect(reservedSize(renderImage().image)).toBe("180x180");
   });
 
-  it("shows a never-seen image at its own size when it fails or reports no size", () => {
-    const failed = renderImage();
-    fireEvent.error(failed.image);
-    expect(failed.image.className).not.toContain("[contain:size]");
-    reload();
-    const unsized = renderImage();
-    load(unsized.image, 0, 0);
-    expect(unsized.image.className).not.toContain("[contain:size]");
+  it("keeps the first-view frame even when loading fails", () => {
+    const { image } = renderImage();
+    fireEvent.error(image);
+    expect(image.className).toContain("aspect-video");
+    expect(recallMarkdownImageSize(SRC)).toBeNull();
   });
 
   it("follows the image when it loads at a different size", () => {
@@ -104,15 +105,6 @@ describe("remembered Markdown image sizes", () => {
     expect(image.getAttribute("width")).toBe("1600");
     expect(image.getAttribute("height")).toBe("900");
     expect(image.getAttribute("loading")).toBe("lazy");
-  });
-
-  it("loads a never-seen image right away instead of lazily into an unsized box", () => {
-    const { image } = renderImage();
-    expect(image.getAttribute("loading")).toBe("eager");
-    expect(image.getAttribute("width")).toBeNull();
-    load(image, 1600, 900);
-    expect(image.getAttribute("width")).toBe("1600");
-    expect(image.getAttribute("height")).toBe("900");
   });
 
   it("leaves images the author sized alone", () => {

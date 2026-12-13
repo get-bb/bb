@@ -1192,7 +1192,8 @@ function MarkdownRenderedImage({
   const sourceUrl = typeof src === "string" ? src : "";
   const imageUrl = useRecheckedLocalImageSrc(sourceUrl, isLocalImage);
   const remembered = useRememberedImageSize(sourceUrl);
-  const size = remembered.size;
+  const [firstView] = useState(remembered.size === null);
+  const size = firstView ? null : remembered.size;
   const authorSized =
     imageAttributes.width !== undefined ||
     imageAttributes.height !== undefined ||
@@ -1204,7 +1205,7 @@ function MarkdownRenderedImage({
           "--markdown-image-width": String(size.width),
           "--markdown-image-height": String(size.height),
         };
-  const awaitingSize = !authorSized && remembered.awaitingSize;
+  const usePreviewFrame = !authorSized && firstView;
   const knowsBox =
     reservedStyle !== null ||
     (imageAttributes.width !== undefined &&
@@ -1222,7 +1223,8 @@ function MarkdownRenderedImage({
         "my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
         reservedStyle !== null &&
           "aspect-[var(--markdown-image-width)/var(--markdown-image-height)] h-auto w-[min(100%,calc(var(--markdown-image-width)*1px),calc(max(384px,50vh)*var(--markdown-image-width)/var(--markdown-image-height)))] [contain-intrinsic-size:calc(var(--markdown-image-width)*1px)_calc(var(--markdown-image-height)*1px)] [contain:size]",
-        awaitingSize && "[contain-intrinsic-size:0_0] [contain:size]",
+        usePreviewFrame &&
+          "aspect-video h-auto w-full object-scale-down object-left [contain:size]",
       )}
       style={reservedStyle ?? imageAttributes.style}
       loading={knowsBox ? "lazy" : "eager"}
@@ -1508,6 +1510,7 @@ function MarkdownImage({
   const sourceOffset = pieceOffset ?? node?.position?.start.offset;
   return (
     <MarkdownRenderedImage
+      key={src}
       alt={alt}
       isLocalImage={typeof src === "string" && localImageSources.has(src)}
       sourceOffset={sourceOffset}
