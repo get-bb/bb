@@ -344,16 +344,19 @@ export function createPluginUpdates(
     return common;
   }
 
-  function persistUpdateEntry(entry: PluginUpdateCheckEntry): void {
+  function persistUpdateEntry(
+    entry: PluginUpdateCheckEntry,
+    scope: "single" | "sweep" = "single",
+  ): PluginUpdateCheckEntry | null {
     const changed = setInstalledPluginUpdateState(deps.db, entry.id, {
       lastCheckAt: now(),
       availableCompatibleVersion: entry.candidate?.version ?? null,
       newestIncompatibleVersion: entry.blocked?.version ?? null,
       statusDetail: JSON.stringify(entry),
     });
-    if (!changed) {
-      throw new Error(`plugin "${entry.id}" disappeared during update check`);
-    }
+    if (changed) return entry;
+    if (scope === "sweep") return null;
+    throw new Error(`plugin "${entry.id}" disappeared during update check`);
   }
 
   async function legacyGitRefEvidence(args: {
@@ -640,9 +643,10 @@ export function createPluginUpdates(
 
   async function checkRows(
     rows: InstalledPluginRow[],
+    scope: "single" | "sweep",
   ): Promise<PluginUpdateCheckEntry[]> {
     rows.sort((a, b) => a.id.localeCompare(b.id));
-    const results: PluginUpdateCheckEntry[] = [];
+    const results: Array<PluginUpdateCheckEntry | null> = [];
     let next = 0;
     const worker = async () => {
       while (next < rows.length) {
@@ -651,6 +655,7 @@ export function createPluginUpdates(
         results[index] = await withLifecycleLock(row.id, async () => {
           const current = getInstalledPlugin(deps.db, row.id);
           if (!current) {
+            if (scope === "sweep") return null;
             throw new Error(
               `plugin "${row.id}" disappeared during update check`,
             );
@@ -672,8 +677,7 @@ export function createPluginUpdates(
             installedUpdateVersion(current),
             resolution,
           );
-          persistUpdateEntry(checked);
-          return checked;
+          return persistUpdateEntry(checked, scope);
         });
       }
     };
@@ -684,7 +688,7 @@ export function createPluginUpdates(
       ),
     );
     notifyPluginsChanged();
-    return results;
+    return results.filter((result) => result !== null);
   }
 
   const updates: PluginUpdates = {
@@ -708,9 +712,12 @@ export function createPluginUpdates(
       if (id !== undefined) {
         const row = getInstalledPlugin(deps.db, id);
         if (!row) throw new Error(`unknown plugin "${id}"`);
-        return checkRows([row]);
+        return checkRows([row], "single");
       }
-      inFlightSweep ??= checkRows(listInstalledPlugins(deps.db)).finally(() => {
+      inFlightSweep ??= checkRows(
+        listInstalledPlugins(deps.db),
+        "sweep",
+      ).finally(() => {
         inFlightSweep = null;
       });
       return inFlightSweep;

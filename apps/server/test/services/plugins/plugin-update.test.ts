@@ -43,6 +43,7 @@ import {
   upsertPluginMarketplace,
   type DbConnection,
 } from "@bb/db";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
 import { registerPluginRoutes } from "../../../src/routes/plugins.js";
@@ -1251,6 +1252,42 @@ describe("plugin update service and routes", () => {
       enabled: false,
     });
   }
+
+  it("keeps sweep results when a queued plugin is uninstalled", async () => {
+    const remaining = ["alpha", "beta", "delta", "gamma", "zulu"];
+    for (const id of [...remaining, "removed"])
+      upsertNpmRow(id, "https://registry.test");
+    const started = createDeferredPromise<void>();
+    const release = createDeferredPromise<void>();
+    vi.stubGlobal("fetch", async () => {
+      started.resolve();
+      await release.promise;
+      return Response.json({
+        versions: {
+          "1.0.0": { version: "1.0.0", dist: { integrity: "sha512-current" } },
+        },
+        "dist-tags": { latest: "1.0.0" },
+      });
+    });
+    const sweep = app.request("/plugins/updates/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    await started.promise;
+    try {
+      expect(await service.remove("removed")).toBe(true);
+    } finally {
+      release.resolve();
+    }
+    const response = await sweep;
+    const results = remaining.map((id) => ({ id, outcome: "current" }));
+    expect({
+      status: response.status,
+      ...(await response.json()),
+    }).toMatchObject({ status: 200, results });
+    expect(service.listUpdateResults()).toMatchObject(results);
+  });
 
   it("keeps the guarded registry policy for catalog installs during a check", async () => {
     upsertNpmRow("listed", "https://127.0.0.1", {
