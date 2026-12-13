@@ -44,6 +44,8 @@ import {
   waitForQueuedCommand,
 } from "../../helpers/commands.js";
 import { PluginHostArtifactRegistry } from "../../../src/services/plugins/plugin-host-artifact-registry.js";
+import { NotificationHub } from "../../../src/ws/hub.js";
+import { createMockHubSocket } from "../../helpers/mock-hub-socket.js";
 import { startTestServer, testLogger } from "../../helpers/test-app.js";
 import { installDefaultEnvironmentProviders } from "../../helpers/environment-provider.js";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
@@ -1182,6 +1184,52 @@ describe("plugin bb.sdk bind gate", () => {
       );
     });
 
+    it("sends one frame per subscribed client per refresh burst across reconnects", async () => {
+      const save = vi.fn<(refresh: () => void) => void>();
+      vi.stubGlobal("__bbSave", save);
+      await install(
+        "source",
+        `
+        import {definePlugin,defineService,state} from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const jobs=defineService("source:jobs",{rows:state({input:schema,output:schema})});
+        export default definePlugin({apply(ctx){
+          const view=ctx.provide(jobs,{rows:{read:async()=>1}});
+          globalThis.__bbSave(()=>view.refresh("rows","selected"));
+        }});
+      `,
+      );
+      const refresh = save.mock.calls[0]![0];
+      const hub = new NotificationHub();
+      notifyPluginChanged.mockImplementation((id, tags) =>
+        hub.notifyPluginChanged(id, tags),
+      );
+      const clients = Array.from({ length: 8 }, () => createMockHubSocket());
+      const target = { kind: "plugin", pluginId: "source" } as const;
+      for (const socket of clients) hub.subscribe(socket, target);
+      try {
+        for (const socket of clients) {
+          hub.unregisterClient(socket);
+          for (let n = 0; n < 64; n++) refresh();
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          for (const client of clients) {
+            const frames = client.messages.splice(0);
+            expect(frames).toHaveLength(client === socket ? 0 : 1);
+            if (client !== socket)
+              expect(JSON.parse(frames[0]!)).toMatchObject({
+                entity: "plugin",
+                pluginId: "source",
+                tags: [expect.stringMatching(/^read:jobs.rows:/)],
+              });
+          }
+          hub.subscribe(socket, target);
+        }
+      } finally {
+        for (const socket of clients) hub.unregisterClient(socket);
+        notifyPluginChanged.mockReset();
+      }
+    });
+
     it("does not expose staged watches, signals or exclusive services from a dependent", async () => {
       await install("writer", writer("one"));
       const old = requireApi(service, "writer");
@@ -1518,6 +1566,57 @@ describe("plugin bb.sdk bind gate", () => {
         await source("automations/src/provider-retry-contract.ts"),
       ).toEqual(await source("provider-retry/src/service-contract.ts"));
     });
+
+    it("profiles installed Provider Retry and keeps a single endpoint after reloads", async () => {
+      const id = "provider-retry";
+      const start = performance.now();
+      const plugin = await service.installOfficialPlugin(id);
+      const installMs = performance.now() - start;
+      expect(plugin.status).toBe("running");
+      const heap = async () => {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        globalThis.gc?.();
+        return process.memoryUsage().heapUsed;
+      };
+      const reload = async () => {
+        const previous = requireApi(service, id);
+        const t = performance.now();
+        const result = await service.reload(id);
+        const duration = performance.now() - t;
+        expect(result).toMatchObject({ ok: true });
+        expect(requireApi(service, id) === previous).toBe(false);
+        expect(
+          service.discoverRpc({ pluginId: id }).map((row) => row.method),
+        ).toEqual(["decision.get"]);
+        return duration;
+      };
+      const firstReloadMs = await reload();
+      const before = await heap();
+      const reloads: number[] = [];
+      for (let round = 0; round < 12; round++) reloads.push(await reload());
+      const after = await heap();
+      const idleStart = performance.now();
+      const cpu = process.cpuUsage();
+      await new Promise<void>((resolve) => setTimeout(resolve, 200));
+      const { user, system } = process.cpuUsage(cpu);
+      const idleMs = performance.now() - idleStart;
+      reloads.sort((a, b) => a - b);
+      console.log(
+        "Provider Retry profile",
+        JSON.stringify({
+          installMs,
+          firstReloadMs,
+          warmReloads: reloads.length,
+          medianReloadMs: (reloads[5]! + reloads[6]!) / 2,
+          forcedGc: typeof globalThis.gc === "function",
+          maxReloadMs: reloads.at(-1),
+          heapBeforeBytes: before,
+          heapAfterBytes: after,
+          idleMs,
+          idleCpuMs: (user + system) / 1000,
+        }),
+      );
+    }, 30_000);
 
     it("serves the same stored Provider Retry decision through Context, the legacy RPC and CLI", async () => {
       const id = "provider-retry";

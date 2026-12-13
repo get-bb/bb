@@ -1,3 +1,4 @@
+import { createDeferredPromise } from "@bb/test-helpers";
 import { it, expect, vi, expectTypeOf } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { invalidateTags, pluginTagScope } from "@bb/query-tags";
@@ -530,4 +531,56 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
     queryClient.clear();
     await harness.dispose();
   }
+});
+
+it("bounds RPC work and deliveries by input across observer fan-out and a refresh burst", async () => {
+  const { readTag } = await import("../../internal/read-tags.js");
+  const calls = vi.fn<RpcQueryHost["call"]>().mockResolvedValue(0);
+  const { mount, host, invalidate, release, unwatch } = fixture(calls);
+  const inputs = 8,
+    readers = 16,
+    listeners = 4;
+  const tag = readTag("data.count", { list: "0" });
+  const mounts = Array.from({ length: inputs * readers }, (_, i) =>
+    mount(String(i % inputs)),
+  );
+  const seen = mounts.map(({ count }) =>
+    Array.from({ length: listeners }, () => {
+      const snapshots: StreamSnapshot<number>[] = [];
+      count.subscribe(() => snapshots.push(count.getSnapshot()));
+      return snapshots;
+    }),
+  );
+  const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    await drain();
+    expect(calls).toHaveBeenCalledTimes(inputs);
+    expect(host.watch).toHaveBeenCalledTimes(mounts.length);
+    expect(host.subscribe).toHaveBeenCalledTimes(mounts.length);
+    const held = createDeferredPromise<number>();
+    calls.mockResolvedValueOnce(held.promise).mockResolvedValue(2);
+    const first = invalidate(tag);
+    await drain();
+    expect(calls).toHaveBeenCalledTimes(inputs + 1);
+    const burst = Array.from({ length: 64 }, () => invalidate(tag));
+    held.resolve(1);
+    await Promise.all([first, ...burst]);
+    await drain();
+    expect(calls).toHaveBeenCalledTimes(inputs + 2);
+    expect(calls.mock.calls.slice(inputs).map((call) => call[2])).toEqual([
+      { list: "0" },
+      { list: "0" },
+    ]);
+    for (const [i, viewers] of seen.entries()) {
+      const expected = [{ status: "ready", data: 0 }];
+      if (i % inputs === 0) expected.push({ status: "ready", data: 2 });
+      for (const snapshots of viewers) expect(snapshots).toEqual(expected);
+    }
+  } finally {
+    for (const { controller } of mounts) controller.abort();
+  }
+  expect(unwatch).toHaveBeenCalledTimes(mounts.length);
+  expect(release).toHaveBeenCalledTimes(mounts.length);
+  await invalidate(tag);
+  expect(calls).toHaveBeenCalledTimes(inputs + 2);
 });
