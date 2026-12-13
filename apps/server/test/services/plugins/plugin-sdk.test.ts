@@ -947,6 +947,128 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace.slice(12)).toEqual(["parent", "start", "stop:true"]);
     });
 
+    it("retains exactly one optional binding through repeated reload, rollback and withdrawal", async () => {
+      const contract = `
+        import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const jobs=defineService("source:jobs",{read:local()},{events:{notice:schema}});
+        const hooks=globalThis.__bbStress;
+      `;
+      const source = (version: number) =>
+        contract +
+        `
+        export default definePlugin({provides:{jobs},apply(ctx){
+          ctx.effect(()=>hooks.start("provider",ctx.signal));
+          ctx.provide(jobs,{async read(wait){if(wait)await wait;return ${version}}});
+          if(${version}<0)throw Error("rejected draft");
+          hooks.send=()=>ctx.emit("jobs/notice",${version});
+        }});
+      `;
+      type Read = (wait?: Promise<void>) => Promise<number>;
+      const active = new Map<AbortSignal, string>();
+      const violations: string[] = [];
+      const saved: Read[] = [];
+      const notices: number[] = [];
+      let unblock: (() => void) | undefined;
+      const hooks = {
+        start(kind: string, signal: AbortSignal) {
+          if (active.has(signal) || signal.aborted)
+            violations.push("duplicate start");
+          active.set(signal, kind);
+          return () => {
+            if (kind === "child") unblock?.();
+            if (!signal.aborted || !active.delete(signal))
+              violations.push("bad teardown");
+          };
+        },
+        save: (read: Read) => saved.push(read),
+        notice: (value: number) => notices.push(value),
+        send: async () => {
+          throw Error("no live source");
+        },
+      };
+      vi.stubGlobal("__bbStress", hooks);
+      await install(
+        "observer",
+        contract +
+          `
+        export default definePlugin({apply(ctx){
+          ctx.effect(()=>hooks.start("observer",ctx.signal));
+          ctx.inject([jobs],child=>{
+            hooks.save(child.jobs.read);
+            child.on("jobs/notice",value=>{hooks.notice(value)});
+            return hooks.start("child",child.signal);
+          });
+        }});
+      `,
+      );
+      let current = 1;
+      await install("source", source(current));
+      const file = join(workDir, "bb-plugin-source", "server.ts");
+      let seed = 0x821;
+      const choices = ["replace", "rollback", "withdraw", "consumer"] as const;
+      for (let round = 0; round < 6; round++) {
+        const actions = [...choices];
+        while (actions.length) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          const action = actions.splice((seed >>> 16) % actions.length, 1)[0]!;
+          const label = round + ":" + action;
+          const count = saved.length;
+          const read = saved.at(-1)!;
+          const previousSend = hooks.send;
+          const gate = createDeferredPromise<void>();
+          unblock = () => gate.resolve();
+          const pending = read(gate.promise).catch(() => "retired");
+          try {
+            if (action === "withdraw" || action === "consumer") {
+              const id = action === "withdraw" ? "source" : "observer";
+              await service.setEnabled(id, false);
+              expect([...active.values()], label).toEqual([
+                id === "source" ? "observer" : "provider",
+              ]);
+              await service.setEnabled(id, true);
+            } else {
+              const version = action === "rollback" ? -1 : current + 1;
+              await writeFile(file, source(version));
+              expect(await service.reload("source"), label).toMatchObject({
+                ok: version > 0,
+              });
+              if (version > 0) current = version;
+              else await writeFile(file, source(current));
+            }
+          } finally {
+            gate.resolve();
+            unblock = undefined;
+          }
+          if (action === "rollback") {
+            await expect(pending).resolves.toBe(current);
+            expect(saved, label).toHaveLength(count);
+            expect(hooks.send).toBe(previousSend);
+          } else {
+            expect(await pending, label).toBe("retired");
+            await expect(read()).rejects.toThrow();
+            expect(saved, label).toHaveLength(count + 1);
+          }
+          expect([...active.values()].sort(), label).toEqual([
+            "child",
+            "observer",
+            "provider",
+          ]);
+          expect(await saved.at(-1)!(), label).toBe(current);
+          await hooks.send();
+          expect(notices.splice(0), label).toEqual([current]);
+          expect(violations, label).toEqual([]);
+        }
+      }
+      await service.setEnabled("observer", false);
+      await hooks.send();
+      expect(notices).toEqual([]);
+      await service.setEnabled("source", false);
+      for (const read of saved) await expect(read()).rejects.toThrow();
+      expect(active.size).toBe(0);
+      expect(violations).toEqual([]);
+    }, 30_000);
+
     it("routes declared plugin notices only to the committed reader and drops its previous generation", async () => {
       const contract = `
         import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
