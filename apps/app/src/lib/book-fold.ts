@@ -100,17 +100,31 @@ function registerBookFoldPanel(panel: BookFoldPanel): () => void {
 export function useBookFoldPanelRegistration(
   panel: BookFoldPanel | null,
 ): void {
-  const open = panel?.open;
-  const showRef = useRef(panel?.show);
+  const isRegistered = panel !== null;
+  const open = panel?.open ?? false;
+  const latestRef = useRef(panel);
+  const entryRef = useRef<BookFoldPanel | null>(null);
   useLayoutEffect(() => {
-    showRef.current = panel?.show;
+    latestRef.current = panel;
   });
   useLayoutEffect(() => {
-    if (open === undefined) return;
-    return registerBookFoldPanel({
-      open,
-      show: () => showRef.current?.(),
-    });
+    if (!isRegistered) return;
+    const entry: BookFoldPanel = {
+      open: latestRef.current?.open ?? false,
+      show: () => latestRef.current?.show(),
+    };
+    entryRef.current = entry;
+    const unregister = registerBookFoldPanel(entry);
+    return () => {
+      entryRef.current = null;
+      unregister();
+    };
+  }, [isRegistered]);
+  useLayoutEffect(() => {
+    const entry = entryRef.current;
+    if (entry === null || entry.open === open) return;
+    entry.open = open;
+    publishBookFoldPanels();
   }, [open]);
 }
 

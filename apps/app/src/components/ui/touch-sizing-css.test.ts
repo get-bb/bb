@@ -100,12 +100,23 @@ describe("foldable layout", () => {
     expect(mediaPreludesDeclaring(appCss, "--sidebar-width")).toEqual([]);
   });
 
+  it("keeps a screen with no panel layout yet on the leading page", () => {
+    const fold = mediaBlocks(appCss).find(
+      (block) => block.prelude === BOOK_FOLD_QUERY,
+    );
+    expect(fold?.body).toMatch(
+      /\[data-fold-spread="panel"\]\s+\[data-sidebar="inset"\]:not\(:has\(\[data-secondary-panel-layout\]\)\)\s*\{\s*margin-right: calc\(100vw - var\(--bb-fold-start\)\);/u,
+    );
+  });
+
   it("only moves the panel split it is told is a split", () => {
     const fold = mediaBlocks(appCss).find(
       (block) => block.prelude === BOOK_FOLD_QUERY,
     );
     const panelRules = [
-      ...(fold?.body.matchAll(/\[data-secondary-panel-layout[^\]]*\]/gu) ?? []),
+      ...(fold?.body.matchAll(
+        /(?<!:has\()\[data-secondary-panel-layout[^\]]*\]/gu,
+      ) ?? []),
     ].map((match) => match[0]);
     expect(panelRules.length).toBeGreaterThan(0);
     for (const selector of panelRules) {

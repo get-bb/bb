@@ -362,14 +362,6 @@ function ThreadDetailViewInternal(
     ? secondaryPanelDrawerVisibility.isDrawerVisible
     : isPersistedSecondaryPanelOpen;
   const isSecondaryPanelOpen = isWorkspacePanelOpen;
-  useBookFoldPanelRegistration(
-    followsBookFoldCompanion
-      ? {
-          open: isSecondaryPanelOpen,
-          show: bookFoldPanelVisibility.openDrawer,
-        }
-      : null,
-  );
   const touchFixedPanelTabsState = useTouchFixedPanelTabsState(
     threadId,
     threadId,
@@ -1292,6 +1284,15 @@ function ThreadDetailViewInternal(
       });
     },
     [openLiveFilePreview, loadedThreadEnvironmentId],
+  );
+
+  useBookFoldPanelRegistration(
+    followsBookFoldCompanion && threadQueryState.status === "loading"
+      ? {
+          open: isSecondaryPanelOpen,
+          show: bookFoldPanelVisibility.openDrawer,
+        }
+      : null,
   );
 
   if (threadQueryState.status === "loading") {

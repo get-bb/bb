@@ -859,6 +859,13 @@
     display: none;
   }
 
+  /* A screen that is about to show its panel but is still loading keeps its
+     placeholder on the leading page instead of across the hinge. */
+  [data-fold-spread="panel"]
+    [data-sidebar="inset"]:not(:has([data-secondary-panel-layout])) {
+    margin-right: calc(100vw - var(--bb-fold-start));
+  }
+
   /* The leading page is the list's width here, so there is nothing to drag
      on its edge either. */
   [data-fold-spread] [data-sidebar-resize-handle] {

@@ -105,10 +105,11 @@ function extractThemeBlocks(css) {
 const PLUGIN_CUSTOM_VARIANTS = ["touch"];
 
 function extractCustomVariants(css, names) {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, "");
   return names.map((name) => {
     const match = new RegExp(
       `@custom-variant\\s+${name}\\s+\\([^;]*\\)\\s*;`,
-    ).exec(css);
+    ).exec(source);
     if (match === null) {
       throw new Error(
         `no @custom-variant ${name} statement found in ${themeCssPath}`,

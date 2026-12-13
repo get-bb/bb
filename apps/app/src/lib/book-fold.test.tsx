@@ -99,6 +99,29 @@ describe("book fold panel registration", () => {
     screen.unmount();
   });
 
+  it("keeps a panel registered, and first in line, while it opens and closes", () => {
+    const reader = renderHook(() => useBookFoldPanel());
+    const showFirst = vi.fn();
+    const showSecond = vi.fn();
+    const first = renderPanel({ open: false, show: showFirst });
+    const second = renderPanel({ open: false, show: showSecond });
+    const seen: (boolean | null)[] = [];
+    const watcher = renderHook(() => {
+      seen.push(useBookFoldPanel()?.open ?? null);
+    });
+
+    first.rerender({ panel: { open: true, show: showFirst } });
+    first.rerender({ panel: { open: false, show: showFirst } });
+    expect(seen).not.toContain(null);
+
+    act(() => reader.result.current?.show());
+    expect(showFirst).toHaveBeenCalledTimes(1);
+    expect(showSecond).not.toHaveBeenCalled();
+    watcher.unmount();
+    first.unmount();
+    second.unmount();
+  });
+
   it("is open while any registered panel is open", () => {
     const reader = renderHook(() => useBookFoldPanel());
     const loading = renderPanel({ open: true, show: () => {} });

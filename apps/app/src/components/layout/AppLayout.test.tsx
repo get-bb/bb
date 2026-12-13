@@ -552,8 +552,8 @@ describe("AppLayout folded like a book", () => {
     return gap.parentElement;
   }
 
-  function sidebarButton(): HTMLButtonElement {
-    return screen.getByRole("button", { name: /^Toggle sidebar/u });
+  function sidebarButton(name = "Toggle sidebar"): HTMLButtonElement {
+    return screen.getByRole("button", { name: new RegExp(`^${name}`, "u") });
   }
 
   it("keeps the list on the leading page of a screen with no right panel", () => {
@@ -576,15 +576,16 @@ describe("AppLayout folded like a book", () => {
     const view = renderLayout("/", <RightPanel open={false} onShow={onShow} />);
     expect(getRoot().dataset.foldSpread).toBe("list");
 
-    fireEvent.click(sidebarButton());
+    fireEvent.click(sidebarButton("Show side panel"));
     expect(onShow).toHaveBeenCalledTimes(1);
 
     view.rerender(layoutTree("/", <RightPanel open onShow={onShow} />));
     expect(getRoot().dataset.foldSpread).toBe("panel");
     expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(sidebarRoot().getAttribute("data-collapsible")).toBe("offcanvas");
     expect(sidebarRoot().hasAttribute("data-overlay")).toBe(false);
 
-    fireEvent.click(sidebarButton());
+    fireEvent.click(sidebarButton("Show sidebar"));
     expect(sidebarRoot().getAttribute("data-state")).toBe("expanded");
     expect(sidebarRoot().hasAttribute("data-overlay")).toBe(true);
 
@@ -595,10 +596,21 @@ describe("AppLayout folded like a book", () => {
     expect(window.localStorage.getItem(SIDEBAR_OPEN_STORAGE_KEY)).toBeNull();
   });
 
+  it("puts the floating list away on Escape", () => {
+    foldLikeABook();
+    renderLayout("/", <RightPanel open onShow={() => {}} />);
+    fireEvent.click(sidebarButton("Show sidebar"));
+    expect(sidebarRoot().hasAttribute("data-overlay")).toBe(true);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+  });
+
   it("puts the floating list away when the route changes", () => {
     foldLikeABook();
     renderLayout(APP_ROUTE, <RightPanel open onShow={() => {}} />);
-    fireEvent.click(sidebarButton());
+    fireEvent.click(sidebarButton("Show sidebar"));
     expect(sidebarRoot().hasAttribute("data-overlay")).toBe(true);
 
     fireEvent.click(screen.getByRole("link", { name: SETTINGS_ROUTE }));
@@ -633,6 +645,14 @@ describe("AppLayout sidebar resize drag", () => {
     vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
   });
 
+  const DRAG_POINTER = { pointerId: 1, isPrimary: true, button: 0 };
+
+  function resizeHandle(): Element {
+    const handle = document.querySelector('[data-testid="resize-handle"]');
+    if (!handle) throw new Error("missing handle");
+    return handle;
+  }
+
   function flushFrames() {
     const callbacks = frameCallbacks;
     frameCallbacks = [];
@@ -647,6 +667,7 @@ describe("AppLayout sidebar resize drag", () => {
       renderLayout(APP_ROUTE);
       fireEvent.click(screen.getByRole("link", { name: route }));
       fireEvent.pointerDown(screen.getByTestId("resize-handle"), {
+        ...DRAG_POINTER,
         clientX: 320,
       });
       expect(document.body.classList.contains("sidebar-resizing")).toBe(true);
@@ -676,10 +697,10 @@ describe("AppLayout sidebar resize drag", () => {
     const handle = document.querySelector('[data-testid="resize-handle"]');
     if (!handle) throw new Error("missing handle");
     act(() => {
-      fireEvent.pointerDown(handle, { clientX: 320 });
+      fireEvent.pointerDown(handle, { ...DRAG_POINTER, clientX: 320 });
     });
     act(() => {
-      fireEvent.pointerMove(window, { clientX: 360 });
+      fireEvent.pointerMove(window, { ...DRAG_POINTER, clientX: 360 });
     });
     flushFrames();
 
@@ -692,13 +713,79 @@ describe("AppLayout sidebar resize drag", () => {
     expect(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe("320");
 
     act(() => {
-      fireEvent.pointerUp(window);
+      fireEvent.pointerUp(window, DRAG_POINTER);
     });
 
     expect(widthVar(gap)).toBe("360px");
     expect(widthVar(panel)).toBe("360px");
     expect(widthVar(root)).toBe("");
     expect(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe("360");
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+  });
+
+  it("does not start a drag from a right-click or a second finger", () => {
+    renderLayout();
+
+    fireEvent.pointerDown(resizeHandle(), {
+      ...DRAG_POINTER,
+      button: 2,
+      clientX: 320,
+    });
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+
+    fireEvent.pointerDown(resizeHandle(), {
+      ...DRAG_POINTER,
+      pointerId: 2,
+      isPrimary: false,
+      clientX: 320,
+    });
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+  });
+
+  it("follows only the pointer that started the drag", () => {
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    renderLayout();
+    const gap = document.querySelector('[data-sidebar="gap"]');
+    act(() => {
+      fireEvent.pointerDown(resizeHandle(), { ...DRAG_POINTER, clientX: 320 });
+    });
+
+    act(() => {
+      fireEvent.pointerMove(window, { pointerId: 2, clientX: 420 });
+    });
+    flushFrames();
+    expect(widthVar(gap)).toBe("320px");
+
+    act(() => {
+      fireEvent.pointerUp(window, { pointerId: 2 });
+    });
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(true);
+
+    act(() => {
+      fireEvent.pointerUp(window, DRAG_POINTER);
+    });
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+  });
+
+  it("puts the width back when the browser takes the touch for scrolling", () => {
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    renderLayout();
+    const gap = document.querySelector('[data-sidebar="gap"]');
+    act(() => {
+      fireEvent.pointerDown(resizeHandle(), { ...DRAG_POINTER, clientX: 320 });
+    });
+    act(() => {
+      fireEvent.pointerMove(window, { ...DRAG_POINTER, clientX: 331 });
+    });
+    flushFrames();
+    expect(widthVar(gap)).toBe("331px");
+
+    act(() => {
+      fireEvent.pointerCancel(window, DRAG_POINTER);
+    });
+
+    expect(widthVar(gap)).toBe("320px");
+    expect(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY)).toBe("320");
     expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
   });
 
@@ -712,7 +799,7 @@ describe("AppLayout sidebar resize drag", () => {
     const handle = document.querySelector('[data-testid="resize-handle"]');
     if (!handle) throw new Error("missing handle");
     act(() => {
-      fireEvent.pointerDown(handle, { clientX: 320 });
+      fireEvent.pointerDown(handle, { ...DRAG_POINTER, clientX: 320 });
     });
 
     const overlay = document.querySelector(
@@ -726,7 +813,7 @@ describe("AppLayout sidebar resize drag", () => {
     expect(root.contains(overlay)).toBe(false);
 
     act(() => {
-      fireEvent.pointerUp(window);
+      fireEvent.pointerUp(window, DRAG_POINTER);
     });
     expect(
       document.querySelector('[data-testid="iframe-drag-guard-overlay"]'),

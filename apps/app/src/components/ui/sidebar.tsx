@@ -4,6 +4,7 @@ import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { Slot } from "@radix-ui/react-slot";
 
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
+import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Button } from "@bb/shared-ui/button";
@@ -283,7 +284,9 @@ const SidebarProvider = React.forwardRef<
       };
     }, [isCompactViewport, openMobile]);
 
+    const closeOverlayRef = React.useRef<() => void>(() => {});
     const closeMobileSidebar = React.useCallback(() => {
+      closeOverlayRef.current();
       if (!openMobileRef.current || mobileSettleTimeoutRef.current !== null) {
         return;
       }
@@ -405,6 +408,12 @@ const SidebarProvider = React.forwardRef<
       setOpen,
     ]);
 
+    React.useEffect(() => {
+      closeOverlayRef.current = () => {
+        if (isOverlay && open) setOpen(false);
+      };
+    }, [isOverlay, open, setOpen]);
+
     const state = open ? "expanded" : "collapsed";
 
     const contextValue = React.useMemo<SidebarContext>(
@@ -446,7 +455,9 @@ const SidebarProvider = React.forwardRef<
       ],
     );
 
-    const isSidebarShowing = isCompactViewport ? openMobile : open;
+    const isSidebarShowing = isCompactViewport
+      ? openMobile
+      : open && !isOverlay;
 
     return (
       <SidebarContext.Provider value={contextValue}>
@@ -533,6 +544,17 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
         : { "--sidebar-rail-width": collapsedRailWidth }),
     } as React.CSSProperties;
     const floatsOverContent = isOverlay && state === "expanded";
+    React.useEffect(() => {
+      if (!floatsOverContent) return;
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (!isNonImeKey(event, "Escape") || event.defaultPrevented) return;
+        setOpen(false);
+      };
+      window.addEventListener("keydown", handleKeyDown);
+      return () => {
+        window.removeEventListener("keydown", handleKeyDown);
+      };
+    }, [floatsOverContent, setOpen]);
     const handleOpenMobileChange = React.useCallback(
       (nextOpen: boolean) => {
         if (nextOpen) {
@@ -626,7 +648,7 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
             "group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:[transition:left_200ms_linear,right_200ms_linear,width_200ms_linear,visibility_0s_linear_200ms]",
             "left-(--bb-window-frame-leading-lip) group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]",
             "group-data-[collapsible=rail]:w-(--sidebar-rail-width)",
-            "group-data-[overlay]:z-[41]",
+            isOverlay && "z-[41]",
             "border-border-seam group-data-[side=left]:border-r",
             SIDEBAR_FRAMED_PANEL_CLASS,
             className,

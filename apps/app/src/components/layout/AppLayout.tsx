@@ -88,6 +88,7 @@ import {
   resolveBookFoldSidebar,
   useBookFold,
   useBookFoldPanel,
+  type BookFoldPanel,
 } from "@/lib/book-fold";
 import { createTabScopedStorage } from "@/lib/browser-storage";
 import {
@@ -268,7 +269,9 @@ function SidebarStateBridge({
           : BOOK_FOLD_LEADING_PAGE_WIDTH
       }
       collapsedRailWidth={
-        hasRail ? NAV_RAIL_COLLAPSED_SIDEBAR_WIDTH : undefined
+        hasRail && sidebar.spread !== "panel"
+          ? NAV_RAIL_COLLAPSED_SIDEBAR_WIDTH
+          : undefined
       }
       framed={usesDesktopChrome}
       overlay={sidebar.overlay}
@@ -285,6 +288,17 @@ function SidebarStateBridge({
 
 function resetSidebarResizeDocumentState(): void {
   document.body.classList.remove("sidebar-resizing");
+}
+
+function resolveSidebarTriggerLabel({
+  isBookFold,
+  panel,
+}: {
+  isBookFold: boolean;
+  panel: Pick<BookFoldPanel, "open"> | null;
+}): string {
+  if (!isBookFold || panel === null) return "Toggle sidebar";
+  return panel.open ? "Show sidebar" : "Show side panel";
 }
 
 const MACOS_SIDEBAR_TRIGGER_TRANSITION_CLASS =
@@ -309,10 +323,14 @@ function SidebarTriggerOverlay({
   const shortcut = useAppCommandShortcut("sidebar.toggle");
   const isBookFold = useBookFold();
   const bookFoldPanel = useBookFoldPanel();
+  const triggerLabel = resolveSidebarTriggerLabel({
+    isBookFold,
+    panel: bookFoldPanel,
+  });
   const triggerProps = {
     "aria-label": shortcut
-      ? `Toggle sidebar (${shortcut.label})`
-      : "Toggle sidebar",
+      ? `${triggerLabel} (${shortcut.label})`
+      : triggerLabel,
     "aria-keyshortcuts": shortcut?.ariaKeyshortcuts,
     disabled: isBookFold && bookFoldPanel === null,
   };
@@ -647,6 +665,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   const startWidthRef = useRef(0);
   const liveWidthRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
+  const resizePointerIdRef = useRef<number | null>(null);
   const showHeader = !isThreadView && !isRootView && pluginPanelRoute === null;
   const [desktopInfo] = useState(getBbDesktopInfo);
   const desktopWindowState = useDesktopWindowState();
@@ -798,6 +817,8 @@ function AppLayoutContent({ children }: AppLayoutProps) {
 
   const handleResizeStart = useCallback(
     (event: SidebarResizeStartEvent) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      resizePointerIdRef.current = event.pointerId;
       setIsSidebarResizing(true);
       startXRef.current = event.clientX;
       startWidthRef.current = store.get(sidebarWidthAtom);
@@ -807,19 +828,29 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     [store],
   );
 
+  const endSidebarResize = useCallback(
+    (width: number) => {
+      if (animationFrameRef.current !== null) {
+        window.cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+      resizePointerIdRef.current = null;
+      flushSync(() => {
+        store.set(sidebarWidthAtom, width);
+        store.set(sidebarLiveWidthAtom, null);
+      });
+      dispatchBrowserViewBoundsSync();
+      setIsSidebarResizing(false);
+      resetSidebarResizeDocumentState();
+    },
+    [store],
+  );
   const finishSidebarResize = useCallback(() => {
-    if (animationFrameRef.current !== null) {
-      window.cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-    flushSync(() => {
-      store.set(sidebarWidthAtom, liveWidthRef.current);
-      store.set(sidebarLiveWidthAtom, null);
-    });
-    dispatchBrowserViewBoundsSync();
-    setIsSidebarResizing(false);
-    resetSidebarResizeDocumentState();
-  }, [store]);
+    endSidebarResize(liveWidthRef.current);
+  }, [endSidebarResize]);
+  const cancelSidebarResize = useCallback(() => {
+    endSidebarResize(startWidthRef.current);
+  }, [endSidebarResize]);
 
   useEffect(() => {
     if (!isSidebarResizing) return;
@@ -832,13 +863,25 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       dispatchBrowserViewBoundsSync();
     };
 
+    const isResizePointer = (event: PointerEvent) =>
+      event.pointerId === resizePointerIdRef.current;
+
     const handlePointerMove = (event: PointerEvent) => {
+      if (!isResizePointer(event)) return;
       const delta = event.clientX - startXRef.current;
       liveWidthRef.current = clampSidebarWidth(startWidthRef.current + delta);
       if (animationFrameRef.current === null) {
         animationFrameRef.current =
           window.requestAnimationFrame(applyLiveWidth);
       }
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      if (isResizePointer(event)) finishSidebarResize();
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      if (isResizePointer(event)) cancelSidebarResize();
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -848,14 +891,14 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     };
 
     window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", finishSidebarResize);
-    window.addEventListener("pointercancel", finishSidebarResize);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerCancel);
     window.addEventListener("blur", finishSidebarResize);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", finishSidebarResize);
-      window.removeEventListener("pointercancel", finishSidebarResize);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
       window.removeEventListener("blur", finishSidebarResize);
       window.removeEventListener("keydown", handleKeyDown);
       if (animationFrameRef.current !== null) {
@@ -865,7 +908,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       store.set(sidebarLiveWidthAtom, null);
       resetSidebarResizeDocumentState();
     };
-  }, [finishSidebarResize, isSidebarResizing, store]);
+  }, [cancelSidebarResize, finishSidebarResize, isSidebarResizing, store]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
