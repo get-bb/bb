@@ -79,6 +79,7 @@ import { WorktreePicker } from "@/components/secondary-panel/WorktreePicker";
 import {
   resolvePickedWorktree,
   resolveWorktreeFileLink,
+  resolveWorktreeFileReference,
   useThreadWorktrees,
 } from "@/lib/thread-worktrees";
 import {
@@ -127,6 +128,7 @@ import {
 import { usePanelTabPresenter } from "@/components/secondary-panel/usePanelTabPresenter";
 import { createFileOpenerOriginalTab } from "@/components/plugin/file-opener-tabs";
 import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
+import { ReferenceActionsProvider } from "@/lib/reference-actions";
 import {
   resolveThreadEnvironmentAccess,
   useThreadTimelineTitleActions,
@@ -1021,6 +1023,7 @@ function ThreadDetailViewInternal(
       openPathInPreferredDirectoryTarget,
       preferredDirectoryTarget,
     },
+    resolveFileReference: resolveThreadFileReference,
     threadStorageRootPath,
   } = useThreadFileLinkOpener({
     environment,
@@ -1038,6 +1041,12 @@ function ThreadDetailViewInternal(
       return true;
     },
     [openLiveFilePreview, openThreadLocalFileLink, worktrees],
+  );
+  const resolveTimelineFileReference = useCallback(
+    (link: ThreadTimelineLocalFileLink) =>
+      resolveWorktreeFileReference(worktrees, link) ??
+      resolveThreadFileReference(link),
+    [resolveThreadFileReference, worktrees],
   );
   const handleSelectFileSearchResult = useCallback(
     (selection: FileSearchSelection) => {
@@ -1191,6 +1200,7 @@ function ThreadDetailViewInternal(
       if (openTargetItems.length > 0) {
         items.push({
           id: "open-in",
+          icon: "ExternalLink",
           items: openTargetItems,
           label: "Open in",
           type: "submenu",
@@ -1225,6 +1235,7 @@ function ThreadDetailViewInternal(
       items.push(
         {
           id: "copy-path",
+          icon: "Copy",
           label: "Copy file path",
           onSelect: () => {
             void copyToClipboardWithToast(link.path, {
@@ -1235,6 +1246,7 @@ function ThreadDetailViewInternal(
         },
         {
           id: "copy-name",
+          icon: "Copy",
           label: "Copy file name",
           onSelect: () => {
             void copyToClipboardWithToast(getFileBasename(link.path), {
@@ -1678,85 +1690,88 @@ function ThreadDetailViewInternal(
           : () => closeTab(tab.id),
     }));
   const threadDetailContent = (
-    <MarkdownLocalFileContextMenuContext.Provider
-      value={getLocalFileContextMenuItems}
-    >
-      <BrowserTabLifecycleObserver
-        browserTabs={browserTabs}
-        threadId={thread.id}
-      />
-      <ThreadTimelineNavigationProvider
-        environmentId={thread.environmentId}
-        hostId={environment?.hostId ?? null}
-        onOpenLocalFileLink={handleOpenTimelineLocalFileLink}
-        resolveMentionLink={resolveMentionLink}
-        threadId={thread.id}
-        workspaceRootPath={environment?.path ?? undefined}
+    <ReferenceActionsProvider threadId={thread.id}>
+      <MarkdownLocalFileContextMenuContext.Provider
+        value={getLocalFileContextMenuItems}
       >
-        <UrlOpenRoutingProvider openInAppBrowser={openBrowser}>
-          <AppNavigationSurfaceProvider
-            capabilities={appNavigationCapabilities}
-            isFocused={isFocused}
-          >
-            <AppNavigationHostCapture hostRef={surfaceHost} />
-            <AppPanelTabsPublisher
-              publish={panel.publishTabs}
-              activeTabId={activeFixedSecondaryTabId}
-              actionContext={THREAD_TAB_CONTEXT}
-              fixedTabs={secondaryPanelFixedTabs}
-              isOpen={isSecondaryPanelOpen}
-              tabs={panelTabs}
-            />
-            {threadFixedTabs.observers}
-            <ThreadDetailSecondaryContent
-              header={timelineHeader}
-              main={threadScreen}
-              threadId={thread.id}
-              environment={threadTabEnvironment}
-              isSecondaryPanelOpen={isSecondaryPanelOpen}
-              isConversationCollapsed={isConversationCollapsed}
-              isBoundedPane={isBoundedPane}
-              onToggleSecondaryPanel={toggleSecondaryPanel}
-              onToggleConversationCollapse={toggleConversationCollapse}
-              renderHostedPanel={(panel) => (
-                <MarkdownLocalFileContextMenuContext.Provider
-                  value={getLocalFileContextMenuItems}
-                >
-                  <MarkdownLocalFileOpenTargetsContext.Provider
-                    value={fileOpenTargets}
+        <BrowserTabLifecycleObserver
+          browserTabs={browserTabs}
+          threadId={thread.id}
+        />
+        <ThreadTimelineNavigationProvider
+          environmentId={thread.environmentId}
+          hostId={environment?.hostId ?? null}
+          onOpenLocalFileLink={handleOpenTimelineLocalFileLink}
+          resolveLocalFileReference={resolveTimelineFileReference}
+          resolveMentionLink={resolveMentionLink}
+          threadId={thread.id}
+          workspaceRootPath={environment?.path ?? undefined}
+        >
+          <UrlOpenRoutingProvider openInAppBrowser={openBrowser}>
+            <AppNavigationSurfaceProvider
+              capabilities={appNavigationCapabilities}
+              isFocused={isFocused}
+            >
+              <AppNavigationHostCapture hostRef={surfaceHost} />
+              <AppPanelTabsPublisher
+                publish={panel.publishTabs}
+                activeTabId={activeFixedSecondaryTabId}
+                actionContext={THREAD_TAB_CONTEXT}
+                fixedTabs={secondaryPanelFixedTabs}
+                isOpen={isSecondaryPanelOpen}
+                tabs={panelTabs}
+              />
+              {threadFixedTabs.observers}
+              <ThreadDetailSecondaryContent
+                header={timelineHeader}
+                main={threadScreen}
+                threadId={thread.id}
+                environment={threadTabEnvironment}
+                isSecondaryPanelOpen={isSecondaryPanelOpen}
+                isConversationCollapsed={isConversationCollapsed}
+                isBoundedPane={isBoundedPane}
+                onToggleSecondaryPanel={toggleSecondaryPanel}
+                onToggleConversationCollapse={toggleConversationCollapse}
+                renderHostedPanel={(panel) => (
+                  <MarkdownLocalFileContextMenuContext.Provider
+                    value={getLocalFileContextMenuItems}
                   >
-                    <UrlOpenRoutingProvider openInAppBrowser={openBrowser}>
-                      {panel}
-                    </UrlOpenRoutingProvider>
-                  </MarkdownLocalFileOpenTargetsContext.Provider>
-                </MarkdownLocalFileContextMenuContext.Provider>
-              )}
-              secondaryPanel={{
-                canNavigateTabs: isFocused,
-                activeTab: activeFixedSecondaryTab,
-                areFixedTabsReady: threadFixedTabs.isReady,
-                environmentId: thread.environmentId ?? undefined,
-                workspaceRootPath: environment?.path,
-                tabs: panelTabs,
-                fixedTabs: secondaryPanelFixedTabs,
-                splitPanelStateId: thread.id,
-                renderBrowserDeck,
-                isOpen: isSecondaryPanelOpen,
-                showFullScreenShortcut: true,
-                onClose: panel.close,
-                onCollapse: panel.close,
-                onOpenFileInEditor: handleOpenFileInEditor,
-                onTabReorder: reorderTab,
-                onOpenNewTab: handleOpenNewTab,
-                onOpenFilePreview: handleOpenFilePreview,
-                onSelectionAddToChat: handleSelectionAddToChat,
-                onPanelFocus: touchFixedPanelTabsState,
-              }}
-            />
-          </AppNavigationSurfaceProvider>
-        </UrlOpenRoutingProvider>
-      </ThreadTimelineNavigationProvider>
-    </MarkdownLocalFileContextMenuContext.Provider>
+                    <MarkdownLocalFileOpenTargetsContext.Provider
+                      value={fileOpenTargets}
+                    >
+                      <UrlOpenRoutingProvider openInAppBrowser={openBrowser}>
+                        {panel}
+                      </UrlOpenRoutingProvider>
+                    </MarkdownLocalFileOpenTargetsContext.Provider>
+                  </MarkdownLocalFileContextMenuContext.Provider>
+                )}
+                secondaryPanel={{
+                  canNavigateTabs: isFocused,
+                  activeTab: activeFixedSecondaryTab,
+                  areFixedTabsReady: threadFixedTabs.isReady,
+                  environmentId: thread.environmentId ?? undefined,
+                  workspaceRootPath: environment?.path,
+                  tabs: panelTabs,
+                  fixedTabs: secondaryPanelFixedTabs,
+                  splitPanelStateId: thread.id,
+                  renderBrowserDeck,
+                  isOpen: isSecondaryPanelOpen,
+                  showFullScreenShortcut: true,
+                  onClose: panel.close,
+                  onCollapse: panel.close,
+                  onOpenFileInEditor: handleOpenFileInEditor,
+                  onTabReorder: reorderTab,
+                  onOpenNewTab: handleOpenNewTab,
+                  onOpenFilePreview: handleOpenFilePreview,
+                  onSelectionAddToChat: handleSelectionAddToChat,
+                  onPanelFocus: touchFixedPanelTabsState,
+                }}
+              />
+            </AppNavigationSurfaceProvider>
+          </UrlOpenRoutingProvider>
+        </ThreadTimelineNavigationProvider>
+      </MarkdownLocalFileContextMenuContext.Provider>
+    </ReferenceActionsProvider>
   );
   return (
     <>

@@ -148,6 +148,7 @@ import {
   type ExperimentalThreadRowMetadataRegistration,
   type PluginThreadActionsOptions,
   type ExperimentalPluginBrowserToolbarActionRegistration,
+  type ExperimentalReferenceActionRegistration,
   type PluginThreadListRegistration,
   type PluginRpcContract,
   type StandardSchemaV1,
@@ -207,6 +208,7 @@ import { normalizePluginThreadRowStatus } from "../internal/composer-customizati
 import { normalizeExperimentalFileOpenOptions } from "../internal/file-navigation-validation.js";
 import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
 import { experimental_MESSAGE_ACTION_GROUPS } from "../message-action-groups.js";
+import { experimental_REFERENCE_ACTION_GROUPS } from "../reference-action-groups.js";
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
 import { experimental_threadDisplayTitle } from "../thread-display-title.js";
 import { experimental_machineIconName } from "../machine-icon-name.js";
@@ -2355,6 +2357,7 @@ const testPluginSdkApp = {
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
   experimental_MESSAGE_ACTION_GROUPS,
+  experimental_REFERENCE_ACTION_GROUPS,
   experimental_THREAD_CONTEXT_SEGMENT_GROUPS,
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
@@ -2575,6 +2578,7 @@ export interface CapturedPluginApp {
   messageDirectives: PluginMessageDirectiveRegistration[];
   codeFenceRenderers: ExperimentalCodeFenceRendererRegistration[];
   messageActions: PluginMessageActionRegistration<unknown>[];
+  referenceActions: ExperimentalReferenceActionRegistration[];
   messageMetadata: ExperimentalMessageMetadataRegistration[];
   providerIcons: CollectedPluginProviderIconRegistration[];
   icons: ExperimentalIconRegistration[];

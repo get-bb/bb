@@ -31,6 +31,7 @@ import type {
   ExperimentalComposerCommandRegistration,
   PluginComposerScope,
   PluginMessageActionRegistration,
+  ExperimentalReferenceActionRegistration,
   ExperimentalMessageActionPlacement,
   ExperimentalThreadChatMessageAction,
   ExperimentalMessageActionSurface,
@@ -654,6 +655,7 @@ export interface CollectedPluginAppRegistrations {
   messageDirectives: PluginMessageDirectiveRegistration[];
   codeFenceRenderers: ExperimentalCodeFenceRendererRegistration[];
   messageActions: CollectedPluginMessageActionRegistration[];
+  referenceActions: ExperimentalReferenceActionRegistration[];
   messageMetadata: ExperimentalMessageMetadataRegistration[];
   commandPaletteActions: CollectedPluginCommandRegistration[];
   providerIcons: CollectedPluginProviderIconRegistration[];
@@ -810,6 +812,7 @@ export function collectPluginAppRegistrations(
     messageDirectives: [],
     codeFenceRenderers: [],
     messageActions: [],
+    referenceActions: [],
     messageMetadata: [],
     commandPaletteActions: [],
     providerIcons: [],
@@ -857,6 +860,7 @@ export function collectPluginAppRegistrations(
     codeFenceRenderer: new Set<string>(),
     codeFenceLanguage: new Set<string>(),
     messageAction: new Set<string>(),
+    referenceAction: new Set<string>(),
     messageMetadata: new Set<string>(),
     command: new Set<string>(),
     providerIcon: new Set<string>(),
@@ -1702,6 +1706,28 @@ export function collectPluginAppRegistrations(
         const action = collectMessageActionRegistration(kind, registration);
         requireUniqueId(kind, seenIds.messageAction, action.id);
         collected.messageActions.push(action);
+      },
+      experimental_referenceAction(registration) {
+        const kind = "slots.experimental_referenceAction";
+        const id = requireSlotId(kind, registration?.id);
+        requireUniqueId(kind, seenIds.referenceAction, id);
+        if (typeof registration.item !== "function") {
+          throw new Error(`${kind}: "item" must be a function`);
+        }
+        collected.referenceActions.push({
+          id,
+          title: requireNonEmptyString(kind, "title", registration.title),
+          ...(registration.icon === undefined
+            ? {}
+            : { icon: requireNonEmptyString(kind, "icon", registration.icon) }),
+          ...(registration.group === undefined
+            ? {}
+            : {
+                group: requireNonEmptyString(kind, "group", registration.group),
+              }),
+          ...requireOptionalOrder(kind, registration.order),
+          item: registration.item,
+        });
       },
       experimental_messageMetadata(registration) {
         const kind = "slots.experimental_messageMetadata";

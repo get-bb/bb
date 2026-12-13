@@ -10,6 +10,7 @@ import { BbSourceCodeSplit } from "@/components/code/BbSourceCodeSplit";
 import { hashSourceContents } from "@/components/code/source-code-budget";
 import { useRequestPierreWorkerPool } from "@/lib/pierre-worker-pool-gate";
 import type { MarkdownLinkRouting } from "@/components/ui/markdown-link-routing.js";
+import type { ThreadFileReference } from "@/lib/thread-local-file-links";
 import { asHttpError, getHttpErrorMessage } from "@/lib/http-error";
 import { extractErrorMessage } from "@bb/core-ui";
 import type {
@@ -43,6 +44,7 @@ interface SecondaryPanelFilePreviewProps {
   statusLabel?: string | null;
   headerAccessory?: ReactNode;
   notFoundMessage?: string;
+  reference?: ThreadFileReference | null;
 }
 
 interface BuildTextPreviewFileArgs {
@@ -192,6 +194,7 @@ export function SecondaryPanelFilePreview({
   statusLabel = null,
   headerAccessory = null,
   notFoundMessage,
+  reference = null,
 }: SecondaryPanelFilePreviewProps) {
   const requestCodeWorkers = useRequestPierreWorkerPool();
   useEffect(() => {
@@ -233,6 +236,7 @@ export function SecondaryPanelFilePreview({
         }
         statusLabel={statusLabel}
         headerAccessory={headerAccessory}
+        reference={reference}
         {...(notFoundMessage === undefined ? {} : { notFoundMessage })}
         state={state}
       />

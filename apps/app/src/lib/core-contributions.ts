@@ -10,6 +10,7 @@ type CoreContributionKind =
   | "messageMetadata"
   | "threadContextItems"
   | "messageActions"
+  | "referenceActions"
   | "threadActions"
   | "threadRailOutlines"
   | "threadInfoRows"

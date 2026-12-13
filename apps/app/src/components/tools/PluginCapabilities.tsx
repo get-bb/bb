@@ -323,6 +323,12 @@ function pluginAppSurfaceItems(
     ),
     ...namedSlotItems(
       pluginId,
+      slots.referenceActions,
+      "reference-action",
+      "Adds an action to the menu on links in threads and on previewed files.",
+    ),
+    ...namedSlotItems(
+      pluginId,
       slots.threadHeaderActions,
       "thread-header",
       "Adds an action to thread headers.",

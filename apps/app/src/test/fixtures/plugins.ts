@@ -58,6 +58,7 @@ export function makePluginRegistrationSet(
     messageDirectives: [],
     codeFenceRenderers: [],
     messageActions: [],
+    referenceActions: [],
     commandPaletteActions: [],
     providerIcons: [],
     timelineRenderers: [],

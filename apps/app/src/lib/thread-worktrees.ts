@@ -11,7 +11,10 @@ import type { AppFilePreviewIntent } from "@/lib/app-navigation-host";
 import { environmentUnavailableLabel } from "@/lib/environment-availability";
 import { isHostAmbiguous } from "@/lib/environment-workspace-display";
 import { isRoutePath } from "@/lib/route-paths";
-import { toFileOpenLocation } from "@/lib/thread-local-file-links";
+import {
+  toFileOpenLocation,
+  type ThreadFileReference,
+} from "@/lib/thread-local-file-links";
 import { formatWorkspaceTag } from "@/lib/workspace-tag";
 
 export interface ThreadWorktree {
@@ -118,27 +121,56 @@ export function findWorktreeForPath(
   return best;
 }
 
-export function resolveWorktreeFileLink(
+function matchWorktreeFileLink(
   worktrees: readonly ThreadWorktree[],
   link: ThreadTimelineLocalFileLink,
-): AppFilePreviewIntent | null {
+): {
+  hostId: string;
+  path: string;
+  worktree: { worktree: ThreadWorktree; relativePath: string } | null;
+} | null {
   if (worktrees.length === 0 || isRoutePath({ path: link.path })) return null;
   const path = normalizeAbsoluteFilePath({ path: link.path });
   if (!path) return null;
-  const location = toFileOpenLocation(link.lineRange);
   const match = findWorktreeForPath(worktrees, path);
   if (match !== null) {
-    return {
-      target: {
-        kind: "workspace",
-        environmentId: match.worktree.id,
-        path: match.relativePath,
-      },
-      location,
-    };
+    return { hostId: match.worktree.hostId, path, worktree: match };
   }
   const hostIds = new Set(worktrees.map((worktree) => worktree.hostId));
   const [hostId] = hostIds;
   if (hostIds.size !== 1 || hostId === undefined) return null;
-  return { target: { kind: "host", hostId, path }, location };
+  return { hostId, path, worktree: null };
+}
+
+export function resolveWorktreeFileLink(
+  worktrees: readonly ThreadWorktree[],
+  link: ThreadTimelineLocalFileLink,
+): AppFilePreviewIntent | null {
+  const match = matchWorktreeFileLink(worktrees, link);
+  if (match === null) return null;
+  const location = toFileOpenLocation(link.lineRange);
+  if (match.worktree !== null) {
+    return {
+      target: {
+        kind: "workspace",
+        environmentId: match.worktree.worktree.id,
+        path: match.worktree.relativePath,
+      },
+      location,
+    };
+  }
+  return {
+    target: { kind: "host", hostId: match.hostId, path: match.path },
+    location,
+  };
+}
+
+export function resolveWorktreeFileReference(
+  worktrees: readonly ThreadWorktree[],
+  link: ThreadTimelineLocalFileLink,
+): ThreadFileReference | null {
+  const match = matchWorktreeFileLink(worktrees, link);
+  return match === null
+    ? null
+    : { hostId: match.hostId, path: match.path, lineRange: link.lineRange };
 }

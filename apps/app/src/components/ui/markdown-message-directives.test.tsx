@@ -577,6 +577,7 @@ describe("ConversationMessageContent assistant directives", () => {
         <RouteNavigationProvider>
           <ThreadTimelineNavigationProvider
             environmentId={null}
+            resolveLocalFileReference={() => null}
             onOpenLocalFileLink={onOpenLocalFileLink}
             resolveMentionLink={() => null}
             threadId="thr_a"
@@ -678,6 +679,7 @@ describe("ConversationMessageContent assistant directives", () => {
         <RouteNavigationProvider>
           <ThreadTimelineNavigationProvider
             environmentId={null}
+            resolveLocalFileReference={() => null}
             onOpenLocalFileLink={onOpenLocalFileLink}
             resolveMentionLink={() => null}
             threadId="thr_a"

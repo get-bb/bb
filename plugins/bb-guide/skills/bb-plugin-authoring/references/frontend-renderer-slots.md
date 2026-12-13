@@ -294,6 +294,35 @@
   works: an inline button on every user and assistant message and a
   selection-menu button, with `run({ threadId, message, selectedText?,
   composer })` plus the callback context.
+- `experimental_referenceAction` → an item in the menu bb opens on a
+  reference, from two surfaces: `"chat-link"`, the menu on a web link, a file
+  link or an inline-code file path in a thread's messages (right-click, or
+  long-press on touch screens), in bb's thread view and in embedded
+  `ThreadChat`; and `"file-preview"`, the File actions (⋯) menu in the header
+  of a file previewed in a thread's side panel. bb's own Open link and Copy
+  link are registrations of this shape; file links keep bb's file items
+  (Open in, Open with, Copy file path) above the slot's items. Host-rendered
+  chrome, no plugin component — registration: `{ id, title, icon?, group?,
+  order?, item }`. `item(input)` is pure and synchronous, called when bb
+  builds a reference's menu: return null to stay out of it, or `{ label,
+  icon?, disabled?, run }`. The input is the
+  [callback context](frontend-hooks-and-ui.md#callback-context) plus
+  `{ reference, surface, threadId, messageId, label }`. `reference` is
+  `{ kind: "url", url }` or `{ kind: "file", hostId, path, lineRange? }`:
+  `hostId` is the machine bb opens the file on (the thread's environment
+  machine, a work environment's machine, or the server's primary machine for
+  a thread without an environment), `path` is absolute there, and
+  `lineRange` is `{ startLine, endLine }`, one-based, when the link or
+  preview points at lines. `messageId` is the user or assistant message
+  holding the link, else null. `label` is the link's visible text, null for
+  file previews and links without text. Items sort by `group` (unset after every group), then
+  `order` (ascending; unset last), then registration order with bb's own
+  first; a separator divides groups. Join one of bb's groups with
+  `experimental_REFERENCE_ACTION_GROUPS` (`open`: Open link 10; `copy`: Copy
+  link 10; `save`, for items that keep the reference somewhere). A throw or a
+  malformed result from `item` hides the item and is logged once; errors
+  from `run` are contained and logged. Tests read registrations from
+  `loadPluginApp(...).referenceActions` in `@get-bb/plugin-sdk/testing`.
 - `app.commands.register` → a row in bb's quick palette (Mod+Shift+P), listed
   under "Plugins" beside bb's own commands. Host-rendered chrome, no plugin
   component — registration: `{ id, title, defaultShortcut?, experimental_keyScope?, isAvailable?, run }`. Both callbacks

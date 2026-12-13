@@ -186,6 +186,7 @@ describe("plugin SDK Markdown with a host document", () => {
             <ThreadTimelineNavigationProvider
               environmentId="env_other"
               hostId="host_other"
+              resolveLocalFileReference={() => null}
               onOpenLocalFileLink={onOpenLocalFileLink}
               resolveMentionLink={() => null}
               threadId="thr_other"

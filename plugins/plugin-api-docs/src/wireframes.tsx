@@ -1341,6 +1341,19 @@ function AppShellWireframeBody({
                   </span>{" "}
                   per test.
                 </p>
+                <Mark
+                  id="reference-actions"
+                  label="Plugin items in the menu on a link in a message"
+                  className="mt-1 inline-flex items-center gap-2 px-2 py-1 text-2xs"
+                >
+                  <span className="underline underline-offset-2">
+                    stripe.com/docs/testing
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5">
+                    <PluginGlyph className="size-3" />
+                    Your action
+                  </span>
+                </Mark>
               </div>
               <div className="flex h-7 items-start">
                 <Mark

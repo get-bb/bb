@@ -79,6 +79,7 @@ import {
   useThreadTimelineNavigation,
 } from "./ThreadTimelineNavigationContext";
 import { markStreamTrace } from "@/lib/stream-trace";
+import { ChatLinkReferenceActions } from "@/lib/reference-actions";
 
 interface ConversationMessageContentBaseProps {
   actionMetadata?: ReactNode;
@@ -528,7 +529,9 @@ function AssistantConversationMessage({
       <SelectableMessageProse onSelect={onSelectProse}>
         <StreamingMarkdownContext.Provider value={streaming}>
           <MessageCodeFences message={slotMessage} streaming={streaming}>
-            {markdown}
+            <ChatLinkReferenceActions messageId={id}>
+              {markdown}
+            </ChatLinkReferenceActions>
           </MessageCodeFences>
         </StreamingMarkdownContext.Provider>
       </SelectableMessageProse>

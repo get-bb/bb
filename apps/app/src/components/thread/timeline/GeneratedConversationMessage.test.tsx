@@ -56,6 +56,7 @@ function renderChildCompleted(text = MARKDOWN_BODY) {
         <ThreadTimelineNavigationProvider
           environmentId={null}
           hostId={null}
+          resolveLocalFileReference={() => null}
           onOpenLocalFileLink={() => false}
           resolveMentionLink={() => null}
           threadId="thr_parent"

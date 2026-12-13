@@ -4272,6 +4272,94 @@ export interface ExperimentalMessageActionSelectionInput<
   };
 }
 
+/**
+ * What a `slots.experimental_referenceAction` item is asked about. `url` is a
+ * web link's href as written in the message, before bb rewrites a localhost
+ * address for the host the app is viewed from; `navigate.openUrl` in an item
+ * applies that rewrite. `file` is a file on the machine `hostId` names, the
+ * machine bb opens it on when the person clicks it: the thread's environment
+ * machine, a work environment's machine, or, for a thread without an
+ * environment, the server's primary machine. `path` is absolute on that machine; `lineRange`
+ * is the one-based line or range the link or preview points at, when it
+ * points at one. Experimental: see docs/api_to_audit.md.
+ */
+export type ExperimentalReference =
+  | { kind: "url"; url: string }
+  | {
+      kind: "file";
+      hostId: string;
+      path: string;
+      lineRange?: { startLine: number; endLine: number };
+    };
+
+/**
+ * Where the reference's menu was opened: `chat-link` is the menu on a link or
+ * an inline-code file path in a thread's messages (right-click, or long-press
+ * on touch screens); `file-preview` is the File actions menu in the header of
+ * a file previewed in a thread's side panel. Experimental: see
+ * docs/api_to_audit.md.
+ */
+export type ExperimentalReferenceActionSurface = "chat-link" | "file-preview";
+
+/**
+ * What a `slots.experimental_referenceAction` `item` receives for one
+ * reference: the callback context, the reference, the surface its menu was
+ * opened from, the thread it belongs to, the message that holds the link
+ * (null for links outside a message and for file previews), and the link's
+ * visible text (null for file previews and for links without text).
+ * Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalReferenceActionItemInput extends ExperimentalPluginActionContext {
+  reference: ExperimentalReference;
+  surface: ExperimentalReferenceActionSurface;
+  threadId: string;
+  messageId: string | null;
+  label: string | null;
+}
+
+/**
+ * One evaluated reference action: a menu item for one reference.
+ * Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalReferenceAction {
+  label: string;
+  /** Defaults to the registration's `icon`. */
+  icon?: BbIconName;
+  /** Shows the item greyed out and ignores activation. */
+  disabled?: boolean;
+  /**
+   * Runs when the person picks the item. Errors (sync or async) are
+   * contained and logged; they never break the menu.
+   */
+  run(): void | Promise<void>;
+}
+
+/**
+ * An item in the menu bb opens on a reference: a link in a thread's messages
+ * or a file previewed in a thread's side panel. bb's own Open link and Copy
+ * link are registrations of this slot too. Items sort by `group` (string
+ * compare; unset sorts after every group), then `order` within the group
+ * (ascending; unset sorts last), then registration order with bb's own
+ * first; a separator divides groups.
+ * {@link PluginSdkApp.experimental_REFERENCE_ACTION_GROUPS} lists bb's groups.
+ * Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalReferenceActionRegistration {
+  id: string;
+  title: string;
+  icon?: BbIconName;
+  group?: string;
+  order?: number;
+  /**
+   * Pure and synchronous, called for each reference when its menu opens.
+   * Return null to stay out of that reference's menu. A throw or a malformed
+   * result hides the item and is logged once per registration.
+   */
+  item(
+    input: ExperimentalReferenceActionItemInput,
+  ): ExperimentalReferenceAction | null;
+}
+
 /** What an evaluated message action's `run` receives. */
 export interface ExperimentalMessageActionRunInput {
   invokedFrom: ExperimentalMessageActionInvocation;
@@ -4998,6 +5086,15 @@ export interface PluginAppSlots {
   ): void;
   messageAction<Data = undefined>(
     registration: PluginMessageActionRegistration<Data>,
+  ): void;
+  /**
+   * Add an item to the menu bb opens on a link in a thread's messages or on a
+   * file previewed in a thread's side panel (see
+   * {@link ExperimentalReferenceActionRegistration}). Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_referenceAction(
+    registration: ExperimentalReferenceActionRegistration,
   ): void;
   /** Register React message metadata. Experimental: see docs/api_to_audit.md. */
   experimental_messageMetadata(
@@ -7149,6 +7246,17 @@ export interface PluginSdkApp {
     readonly edit: "2_edit";
     readonly compose: "3_compose";
     readonly branch: "4_branch";
+  };
+  /**
+   * bb's reference menu groups, for a `slots.experimental_referenceAction`
+   * that joins one: `open` (Open link), `copy` (Copy link) and `save`, for
+   * items that keep the reference somewhere. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_REFERENCE_ACTION_GROUPS: {
+    readonly open: "1_open";
+    readonly copy: "2_copy";
+    readonly save: "3_save";
   };
   /**
    * bb's thread context segment groups, for an

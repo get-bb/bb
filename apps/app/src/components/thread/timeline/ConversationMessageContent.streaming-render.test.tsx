@@ -110,6 +110,7 @@ function assistant(
               <ThreadTimelineNavigationProvider
                 environmentId={null}
                 hostId={null}
+                resolveLocalFileReference={() => null}
                 onOpenLocalFileLink={onOpenLocalFileLink}
                 resolveMentionLink={() => null}
                 threadId="thr_stream"

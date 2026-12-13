@@ -156,8 +156,8 @@ import {
   type MessageActionDataSink,
 } from "@/components/plugin/MessageActionCollectors";
 import type { ExperimentalPluginActionContext } from "@get-bb/plugin-sdk";
-import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
-import { useAppNavigationHost } from "@/lib/app-navigation-host";
+import { useSurfacePluginActionContext } from "@/lib/plugin-action-context-provider";
+import { ChatLinkReferenceActions } from "@/lib/reference-actions";
 import { useSurfaceMessageActionSlots } from "@/lib/message-action-surface";
 import { usePluginComposerHost } from "@/components/plugin/plugin-composer-host";
 import { isPluginSideChatSenderThread } from "@/lib/side-chat-plugin.js";
@@ -934,33 +934,35 @@ const ConversationRowContent = memo(function ConversationRowContent({
     return (
       <>
         <MessageMetadata placement="above" {...metadata} />
-        <ConversationMessageContent
-          attachments={row.attachments}
-          initiator={row.initiator}
-          mentions={row.mentions}
-          mobileActionDisplay={mobileActionDisplay}
-          projectId={projectId}
-          resolveMentionLink={resolveMentionLink}
-          resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
-          role="user"
-          onTitleAction={onTitleAction}
-          senderThreadId={row.senderThreadId}
-          senderThreadProjectId={senderThreadMetadata?.projectId}
-          senderThreadTitle={senderThreadMetadata?.title ?? null}
-          senderIsPluginSideChat={isPluginSideChatSenderThread(
-            senderThreadMetadata,
-          )}
-          systemMessageKind={row.systemMessageKind}
-          systemMessageSubject={row.systemMessageSubject}
-          actions={actions}
-          actionMetadata={
-            <MessageMetadata placement="actionRow" {...metadata} />
-          }
-          text={row.text}
-          timestamp={row.startedAt}
-          threadId={row.threadId}
-          turnRequest={row.turnRequest}
-        />
+        <ChatLinkReferenceActions messageId={row.id}>
+          <ConversationMessageContent
+            attachments={row.attachments}
+            initiator={row.initiator}
+            mentions={row.mentions}
+            mobileActionDisplay={mobileActionDisplay}
+            projectId={projectId}
+            resolveMentionLink={resolveMentionLink}
+            resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
+            role="user"
+            onTitleAction={onTitleAction}
+            senderThreadId={row.senderThreadId}
+            senderThreadProjectId={senderThreadMetadata?.projectId}
+            senderThreadTitle={senderThreadMetadata?.title ?? null}
+            senderIsPluginSideChat={isPluginSideChatSenderThread(
+              senderThreadMetadata,
+            )}
+            systemMessageKind={row.systemMessageKind}
+            systemMessageSubject={row.systemMessageSubject}
+            actions={actions}
+            actionMetadata={
+              <MessageMetadata placement="actionRow" {...metadata} />
+            }
+            text={row.text}
+            timestamp={row.startedAt}
+            threadId={row.threadId}
+            turnRequest={row.turnRequest}
+          />
+        </ChatLinkReferenceActions>
       </>
     );
   }
@@ -2490,25 +2492,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   }, []);
   const [selectionMenuLayer, setSelectionMenuLayer] =
     useState<HTMLDivElement | null>(null);
-  const navigationHost = useAppNavigationHost();
-  const latestNavigationHost = useRef(navigationHost);
-  useLayoutEffect(() => {
-    latestNavigationHost.current = navigationHost;
-  });
-  const bindPluginActionContext = useBindPluginActionContext();
-  const [messageActionContext] = useState(() => {
-    const bound = new Map<string, ExperimentalPluginActionContext>();
-    return (pluginId: string) => {
-      const existing = bound.get(pluginId);
-      if (existing !== undefined) return existing;
-      const context = bindPluginActionContext(
-        pluginId,
-        () => latestNavigationHost.current,
-      );
-      bound.set(pluginId, context);
-      return context;
-    };
-  });
+  const messageActionContext = useSurfacePluginActionContext();
   const selectionActions = useMemo<
     readonly ThreadTimelineMessageAction[]
   >(() => {
@@ -2581,79 +2565,81 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   return (
     <MessageSlotRegistriesProvider>
       <SearchMessageLocationProvider threadId={props.threadId}>
-        <TimelineRendererStaticContext.Provider value={staticContextValue}>
-          <MessageActionDataContext.Provider value={messageActionData}>
-            {messageActionThreadId === undefined ? null : (
-              <MessageActionCollectors
-                slots={messageActionSlots}
-                threadId={messageActionThreadId}
-                sink={messageActionDataSink}
-              />
-            )}
-            <LatestActionableAssistantMessageIdContext.Provider
-              value={latestActionableAssistantMessageId}
-            >
-              <LatestActionableUserMessageIdContext.Provider
-                value={latestActionableUserMessageId}
+        <ChatLinkReferenceActions messageId={null}>
+          <TimelineRendererStaticContext.Provider value={staticContextValue}>
+            <MessageActionDataContext.Provider value={messageActionData}>
+              {messageActionThreadId === undefined ? null : (
+                <MessageActionCollectors
+                  slots={messageActionSlots}
+                  threadId={messageActionThreadId}
+                  sink={messageActionDataSink}
+                />
+              )}
+              <LatestActionableAssistantMessageIdContext.Provider
+                value={latestActionableAssistantMessageId}
               >
-                <StreamingAssistantMessageIdContext.Provider
-                  value={streamingAssistantMessageId}
+                <LatestActionableUserMessageIdContext.Provider
+                  value={latestActionableUserMessageId}
                 >
-                  <TimelineTurnStateContext.Provider
-                    value={turnStateContextValue}
+                  <StreamingAssistantMessageIdContext.Provider
+                    value={streamingAssistantMessageId}
                   >
-                    <TimelineWindowingMeasurementsContext.Provider
-                      value={windowingMeasurements}
+                    <TimelineTurnStateContext.Provider
+                      value={turnStateContextValue}
                     >
-                      <TimelineRollUpIdleLabelContext.Provider
-                        value={
-                          rollUpOpenStep ? props.rollUpIdleLabel : undefined
-                        }
+                      <TimelineWindowingMeasurementsContext.Provider
+                        value={windowingMeasurements}
                       >
-                        <div className="relative">
-                          <TimelineRowsList
-                            hasOlderTimelineRows={props.hasOlderTimelineRows}
-                            isCatchingUpTimeline={props.isCatchingUpTimeline}
-                            isLoadingOlderTimelineRows={
-                              props.isLoadingOlderTimelineRows
-                            }
-                            onLoadOlderRows={props.onLoadOlderRows}
-                            onPinnedToLatestRows={props.onPinnedToLatestRows}
-                            rows={rows}
-                            scopeActive={scopeActive}
-                            showAssistantMessageActions={true}
-                            compactActivityIntents={false}
-                            spacing="top-level"
-                            unreadDividerAutoScroll={
-                              props.unreadDividerAutoScroll ?? true
-                            }
-                            unreadDividerPlacement={
-                              props.unreadDividerPlacement ?? null
-                            }
-                          />
-                          {hasSelectionActions ? (
-                            <div
-                              ref={setSelectionMenuLayer}
-                              className="pointer-events-none absolute inset-0 z-10 [contain:layout]"
+                        <TimelineRollUpIdleLabelContext.Provider
+                          value={
+                            rollUpOpenStep ? props.rollUpIdleLabel : undefined
+                          }
+                        >
+                          <div className="relative">
+                            <TimelineRowsList
+                              hasOlderTimelineRows={props.hasOlderTimelineRows}
+                              isCatchingUpTimeline={props.isCatchingUpTimeline}
+                              isLoadingOlderTimelineRows={
+                                props.isLoadingOlderTimelineRows
+                              }
+                              onLoadOlderRows={props.onLoadOlderRows}
+                              onPinnedToLatestRows={props.onPinnedToLatestRows}
+                              rows={rows}
+                              scopeActive={scopeActive}
+                              showAssistantMessageActions={true}
+                              compactActivityIntents={false}
+                              spacing="top-level"
+                              unreadDividerAutoScroll={
+                                props.unreadDividerAutoScroll ?? true
+                              }
+                              unreadDividerPlacement={
+                                props.unreadDividerPlacement ?? null
+                              }
                             />
-                          ) : null}
-                        </div>
-                      </TimelineRollUpIdleLabelContext.Provider>
-                    </TimelineWindowingMeasurementsContext.Provider>
-                    {hasSelectionActions ? (
-                      <TimelineSelectionMenu
-                        selection={activeSelection?.selection ?? null}
-                        actions={selectionActions}
-                        onDismiss={dismissSelection}
-                        container={selectionMenuLayer}
-                      />
-                    ) : null}
-                  </TimelineTurnStateContext.Provider>
-                </StreamingAssistantMessageIdContext.Provider>
-              </LatestActionableUserMessageIdContext.Provider>
-            </LatestActionableAssistantMessageIdContext.Provider>
-          </MessageActionDataContext.Provider>
-        </TimelineRendererStaticContext.Provider>
+                            {hasSelectionActions ? (
+                              <div
+                                ref={setSelectionMenuLayer}
+                                className="pointer-events-none absolute inset-0 z-10 [contain:layout]"
+                              />
+                            ) : null}
+                          </div>
+                        </TimelineRollUpIdleLabelContext.Provider>
+                      </TimelineWindowingMeasurementsContext.Provider>
+                      {hasSelectionActions ? (
+                        <TimelineSelectionMenu
+                          selection={activeSelection?.selection ?? null}
+                          actions={selectionActions}
+                          onDismiss={dismissSelection}
+                          container={selectionMenuLayer}
+                        />
+                      ) : null}
+                    </TimelineTurnStateContext.Provider>
+                  </StreamingAssistantMessageIdContext.Provider>
+                </LatestActionableUserMessageIdContext.Provider>
+              </LatestActionableAssistantMessageIdContext.Provider>
+            </MessageActionDataContext.Provider>
+          </TimelineRendererStaticContext.Provider>
+        </ChatLinkReferenceActions>
       </SearchMessageLocationProvider>
     </MessageSlotRegistriesProvider>
   );

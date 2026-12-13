@@ -87,6 +87,7 @@ describe("ConversationMessageContent user images", () => {
           <ThreadTimelineNavigationProvider
             environmentId={null}
             hostId={null}
+            resolveLocalFileReference={() => null}
             onOpenLocalFileLink={() => false}
             resolveMentionLink={() => null}
             threadId="thr_image"

@@ -38,6 +38,7 @@ import {
   isAbsoluteFilePathWithinRoot,
 } from "@bb/shared-ui/lib/absolute-file-path";
 import { buildHostFileContentUrl } from "@/lib/file-content-urls";
+import { buildThreadFileReference } from "@/lib/thread-local-file-links";
 
 interface WorkspaceFilePreviewTabContentProps {
   activePath: string;
@@ -138,6 +139,25 @@ export function WorkspaceFilePreviewTabContent({
   );
   const environmentHostId = environmentQuery.data?.hostId ?? null;
   const environmentRootPath = environmentQuery.data?.path ?? null;
+  const isWorkingTree = source?.kind === "working-tree";
+  const reference = useMemo(
+    () =>
+      isWorkingTree
+        ? buildThreadFileReference({
+            hostId: environmentHostId,
+            path: activePath,
+            rootPath: environmentRootPath,
+            lineRange,
+          })
+        : null,
+    [
+      activePath,
+      environmentHostId,
+      environmentRootPath,
+      isWorkingTree,
+      lineRange,
+    ],
+  );
   const { openLink } = useThreadFileLinkOpener({
     environment: environmentQuery.data,
     openFilePreview: navigation.openFilePreview,
@@ -178,6 +198,7 @@ export function WorkspaceFilePreviewTabContent({
       markdownLinkRouting={markdownLinkRouting}
       onSelectionAddToChat={onSelectionAddToChat}
       onOpenInEditor={onOpenInEditor}
+      reference={reference}
       statusLabel={
         source === null ? null : getEnvironmentFilePreviewSourceRef(source)
       }
@@ -283,6 +304,16 @@ export function HostFilePreviewTabContent({
       openLink,
     });
   }, [activePath, environmentHostId, openLink, threadId, workspaceRootPath]);
+  const reference = useMemo(
+    () =>
+      buildThreadFileReference({
+        hostId: environmentHostId,
+        path: activePath,
+        rootPath: null,
+        lineRange,
+      }),
+    [activePath, environmentHostId, lineRange],
+  );
 
   return (
     <SecondaryPanelFilePreview
@@ -294,6 +325,7 @@ export function HostFilePreviewTabContent({
       markdownLinkRouting={markdownLinkRouting}
       onSelectionAddToChat={onSelectionAddToChat}
       onOpenInEditor={onOpenInEditor}
+      reference={reference}
       statusLabel={null}
     />
   );
@@ -375,6 +407,16 @@ function HostScopedFilePreview({
       }),
     [activePath, hostId, openLink],
   );
+  const reference = useMemo(
+    () =>
+      buildThreadFileReference({
+        hostId,
+        path: activePath,
+        rootPath: null,
+        lineRange,
+      }),
+    [activePath, hostId, lineRange],
+  );
   return (
     <SecondaryPanelFilePreview
       {...filePreviewQueryProps(hostFilePreviewQuery)}
@@ -387,6 +429,7 @@ function HostScopedFilePreview({
       {...(notFoundMessage === undefined ? {} : { notFoundMessage })}
       onOpenInEditor={onOpenInEditor}
       onSelectionAddToChat={onSelectionAddToChat}
+      reference={reference}
       statusLabel={null}
     />
   );
@@ -431,6 +474,16 @@ export function ThreadStorageFilePreviewTabContent({
       }),
     [activePath, openLink, storageHostId, storageRootPath, threadId],
   );
+  const reference = useMemo(
+    () =>
+      buildThreadFileReference({
+        hostId: storageHostId,
+        path: activePath,
+        rootPath: storageRootPath,
+        lineRange,
+      }),
+    [activePath, lineRange, storageHostId, storageRootPath],
+  );
 
   return (
     <SecondaryPanelFilePreview
@@ -442,6 +495,7 @@ export function ThreadStorageFilePreviewTabContent({
       markdownLinkRouting={markdownLinkRouting}
       onSelectionAddToChat={onSelectionAddToChat}
       onOpenInEditor={onOpenInEditor}
+      reference={reference}
       statusLabel={null}
     />
   );

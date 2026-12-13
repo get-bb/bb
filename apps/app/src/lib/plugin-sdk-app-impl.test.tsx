@@ -208,6 +208,7 @@ describe("plugin SDK Markdown", () => {
         <ThreadTimelineNavigationProvider
           environmentId={null}
           hostId={null}
+          resolveLocalFileReference={() => null}
           onOpenLocalFileLink={onOpenLocalFileLink}
           resolveMentionLink={() => null}
           threadId="thr_plugin"
@@ -269,6 +270,7 @@ describe("plugin SDK Markdown", () => {
             <ThreadTimelineNavigationProvider
               environmentId="env_other"
               hostId={null}
+              resolveLocalFileReference={() => null}
               onOpenLocalFileLink={() => {
                 throw new Error("Used ambient workspace");
               }}
@@ -324,6 +326,7 @@ describe("plugin SDK Markdown", () => {
           <ThreadTimelineNavigationProvider
             environmentId={null}
             hostId={null}
+            resolveLocalFileReference={() => null}
             onOpenLocalFileLink={onOpenLocalFileLink}
             resolveMentionLink={() => null}
             threadId="thr_document"

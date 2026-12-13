@@ -1,6 +1,7 @@
 import { SourceLoadingSkeleton } from "@/components/code/code-loading-skeletons";
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useContext,
   useEffect,
@@ -10,6 +11,8 @@ import {
   useState,
 } from "react";
 import { FilePreviewScrollPositionContext } from "./filePreviewScrollPositionContext";
+import { useFilePreviewReferenceActions } from "@/lib/reference-actions";
+import type { ThreadFileReference } from "@/lib/thread-local-file-links";
 import { FilePreviewRenderPreviewContext } from "./filePreviewRenderPreviewContext";
 import { Button } from "@bb/shared-ui/button";
 import {
@@ -130,6 +133,7 @@ interface FilePreviewProps {
   statusLabel?: string | null;
   headerAccessory?: ReactNode;
   notFoundMessage?: string;
+  reference?: ThreadFileReference | null;
 }
 
 interface FilePreviewBodyProps {
@@ -153,6 +157,7 @@ interface HtmlFilePreviewBodyProps {
 
 interface FilePreviewHeaderProps {
   accessory: ReactNode;
+  reference: ThreadFileReference | null;
   download: FilePreviewDownload | null;
   previewIcon: ReactNode;
   path: string;
@@ -469,6 +474,7 @@ export function FilePreview({
   statusLabel = null,
   headerAccessory = null,
   notFoundMessage = "File not found.",
+  reference = null,
 }: FilePreviewProps) {
   const iframeTarget = state.kind === "html" ? state.iframe : null;
   const iframeKey = JSON.stringify([
@@ -584,6 +590,7 @@ export function FilePreview({
       {headerMode === "file" ? (
         <FilePreviewHeader
           accessory={headerAccessory}
+          reference={reference}
           download={download}
           previewIcon={
             <FilePreviewIcon
@@ -707,6 +714,7 @@ function FilePreviewBody({
 
 function FilePreviewHeader({
   accessory,
+  reference,
   download,
   previewIcon,
   path,
@@ -730,6 +738,8 @@ function FilePreviewHeader({
   const isNarrow = width > 0 ? width < 560 : isCompactViewport;
   const showHeaderControls = showLineOverflowToggle || toggleKind !== null;
   const copyFileContentsLabel = getFileContentsCopyLabel(toggleKind);
+  const referenceActions = useFilePreviewReferenceActions(reference);
+  const showActionsMenu = isNarrow || referenceActions.length > 0;
 
   return (
     <FilePreviewHeaderFrame headerRef={headerRef}>
@@ -860,7 +870,7 @@ function FilePreviewHeader({
           ) : null}
         </TooltipProvider>
       </div>
-      {showHeaderControls || isNarrow || accessory !== null ? (
+      {showHeaderControls || showActionsMenu || accessory !== null ? (
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {accessory}
           <FilePreviewLineWrapButton
@@ -902,7 +912,7 @@ function FilePreviewHeader({
               </Button>
             </div>
           ) : null}
-          {isNarrow ? (
+          {showActionsMenu ? (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -926,48 +936,71 @@ function FilePreviewHeader({
                   {path}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={() => {
-                    void copyToClipboardWithToast(copyPath ?? path, {
-                      successMessage: "File path copied",
-                      errorMessage: "Failed to copy file path",
-                    });
-                  }}
-                >
-                  <Icon name="Copy" aria-hidden /> Copy file path
-                </DropdownMenuItem>
-                {rawContents !== null ? (
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      void copyToClipboardWithToast(rawContents, {
-                        successMessage: "Copied to clipboard",
-                        errorMessage: "Failed to copy file contents",
-                      });
-                    }}
-                  >
-                    <Icon name="Copy" aria-hidden /> {copyFileContentsLabel}
-                  </DropdownMenuItem>
+                {isNarrow ? (
+                  <>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        void copyToClipboardWithToast(copyPath ?? path, {
+                          successMessage: "File path copied",
+                          errorMessage: "Failed to copy file path",
+                        });
+                      }}
+                    >
+                      <Icon name="Copy" aria-hidden /> Copy file path
+                    </DropdownMenuItem>
+                    {rawContents !== null ? (
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          void copyToClipboardWithToast(rawContents, {
+                            successMessage: "Copied to clipboard",
+                            errorMessage: "Failed to copy file contents",
+                          });
+                        }}
+                      >
+                        <Icon name="Copy" aria-hidden /> {copyFileContentsLabel}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {download !== null ? (
+                      <DropdownMenuItem
+                        onSelect={() => void saveFile(download)}
+                      >
+                        <Icon name="Download" aria-hidden /> Download
+                      </DropdownMenuItem>
+                    ) : null}
+                    {onRefresh ? (
+                      <DropdownMenuItem
+                        disabled={isRefreshing}
+                        onSelect={onRefresh}
+                      >
+                        <Icon name="RotateCcw" aria-hidden />{" "}
+                        {isRefreshing ? "Refreshing file" : "Refresh file"}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {onOpenInEditor ? (
+                      <DropdownMenuItem onSelect={() => onOpenInEditor(path)}>
+                        <Icon name="ExternalLink" aria-hidden /> Open in editor
+                      </DropdownMenuItem>
+                    ) : null}
+                  </>
                 ) : null}
-                {download !== null ? (
-                  <DropdownMenuItem onSelect={() => void saveFile(download)}>
-                    <Icon name="Download" aria-hidden /> Download
-                  </DropdownMenuItem>
-                ) : null}
-                {onRefresh ? (
-                  <DropdownMenuItem
-                    disabled={isRefreshing}
-                    onSelect={onRefresh}
-                  >
-                    <Icon name="RotateCcw" aria-hidden />{" "}
-                    {isRefreshing ? "Refreshing file" : "Refresh file"}
-                  </DropdownMenuItem>
-                ) : null}
-                {onOpenInEditor ? (
-                  <DropdownMenuItem onSelect={() => onOpenInEditor(path)}>
-                    <Icon name="ExternalLink" aria-hidden /> Open in editor
-                  </DropdownMenuItem>
-                ) : null}
-                {showLineOverflowToggle ? (
+                {referenceActions.map((group, index) => (
+                  <Fragment key={group[0]?.key ?? index}>
+                    {isNarrow || index > 0 ? <DropdownMenuSeparator /> : null}
+                    {group.map((item) => (
+                      <DropdownMenuItem
+                        key={item.key}
+                        disabled={item.disabled}
+                        onSelect={item.run}
+                      >
+                        {item.icon === null ? null : (
+                          <Icon name={item.icon} aria-hidden />
+                        )}
+                        {item.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </Fragment>
+                ))}
+                {isNarrow && showLineOverflowToggle ? (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuCheckboxItem

@@ -114,7 +114,11 @@ describe("useThreadFileLinkOpener", () => {
         threadId: "thr_1",
       }),
     );
-    return { openFilePreview, openLink: result.current.openLink };
+    return {
+      openFilePreview,
+      openLink: result.current.openLink,
+      resolveFileReference: result.current.resolveFileReference,
+    };
   }
 
   it("opens a link of a thread with no environment on the server's machine", () => {
@@ -134,11 +138,35 @@ describe("useThreadFileLinkOpener", () => {
   });
 
   it("does not guess a machine while a thread's environment is loading", () => {
-    const { openFilePreview, openLink } = renderThreadOpener(false);
+    const { openFilePreview, openLink, resolveFileReference } =
+      renderThreadOpener(false);
 
     openLink({ lineRange: null, openTargetId: null, path: "/Users/me/a.md" });
 
     expect(openFilePreview).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalled();
+    expect(
+      resolveFileReference({
+        lineRange: null,
+        openTargetId: null,
+        path: "/Users/me/a.md",
+      }),
+    ).toBeNull();
+  });
+
+  it("puts a file link of a thread with no environment on the server's machine", () => {
+    const { resolveFileReference } = renderThreadOpener(true);
+
+    expect(
+      resolveFileReference({
+        lineRange: { startLineNumber: 4, endLineNumber: 4 },
+        openTargetId: null,
+        path: "/Users/me/report.md",
+      }),
+    ).toEqual({
+      hostId: "host_m4",
+      path: "/Users/me/report.md",
+      lineRange: { startLineNumber: 4, endLineNumber: 4 },
+    });
   });
 });

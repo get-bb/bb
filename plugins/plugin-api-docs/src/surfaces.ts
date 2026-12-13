@@ -490,6 +490,28 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         firstParty: ["Side chat"],
       },
       {
+        id: "reference-actions",
+        title: "Reference actions",
+        summary:
+          "Add an item to the menu on links in a thread and on previewed files. With this, a plugin can:",
+        bullets: [
+          "Appear when the person right-clicks or long-presses a web link, a file link or an inline-code file path in a message",
+          "Appear in the File actions menu of a file previewed in the thread's side panel",
+          "Receive the URL, or the file's machine, absolute path and lines, with the link's text, the thread and the message",
+          "Show, hide or disable itself per reference, in bb's groups beside Open link and Copy link",
+        ],
+        apiSymbols: [
+          "PluginAppSlots.experimental_referenceAction",
+          "ExperimentalReferenceActionRegistration",
+          "ExperimentalReferenceActionItemInput",
+          "ExperimentalReference",
+          "ExperimentalReferenceActionSurface",
+          "ExperimentalReferenceAction",
+          "experimental_REFERENCE_ACTION_GROUPS",
+        ],
+        experimental: true,
+      },
+      {
         id: "message-metadata",
         title: "Message metadata",
         summary:

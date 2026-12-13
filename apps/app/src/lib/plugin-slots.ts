@@ -35,6 +35,7 @@ import type {
   ExperimentalThreadContextCardRowRegistration,
   PluginThreadActionRegistration,
   ExperimentalPluginBrowserToolbarActionRegistration,
+  ExperimentalReferenceActionRegistration,
   PluginThreadListRegistration,
   PluginTimelineRendererRegistration,
 } from "@get-bb/plugin-sdk";
@@ -112,6 +113,7 @@ export interface PluginRegistrationSet {
   messageDirectives: readonly PluginMessageDirectiveRegistration[];
   codeFenceRenderers?: readonly ExperimentalCodeFenceRendererRegistration[];
   messageActions?: readonly CollectedPluginMessageActionRegistration[];
+  referenceActions?: readonly ExperimentalReferenceActionRegistration[];
   messageMetadata?: readonly ExperimentalMessageMetadataRegistration[];
   commandPaletteActions?: readonly CollectedPluginCommandRegistration[];
   providerIcons?: readonly CollectedPluginProviderIconRegistration[];
@@ -206,6 +208,8 @@ export interface PluginCodeFenceRendererSlot
   extends ExperimentalCodeFenceRendererRegistration, PluginSlotBase {}
 export type PluginMessageActionSlot = CollectedPluginMessageActionRegistration &
   PluginSlotBase;
+export interface PluginReferenceActionSlot
+  extends ExperimentalReferenceActionRegistration, PluginSlotBase {}
 export interface PluginMessageMetadataSlot
   extends ExperimentalMessageMetadataRegistration, PluginSlotBase {}
 export type PluginCommandPaletteActionSlot =
@@ -253,6 +257,7 @@ export interface PluginSlotSnapshot {
   messageDirectives: readonly PluginMessageDirectiveSlot[];
   codeFenceRenderers: readonly PluginCodeFenceRendererSlot[];
   messageActions: readonly PluginMessageActionSlot[];
+  referenceActions: readonly PluginReferenceActionSlot[];
   messageMetadata: readonly PluginMessageMetadataSlot[];
   commandPaletteActions: readonly PluginCommandPaletteActionSlot[];
   providerIcons: readonly PluginProviderIconSlot[];
@@ -295,6 +300,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   messageDirectives: [],
   codeFenceRenderers: [],
   messageActions: [],
+  referenceActions: [],
   messageMetadata: coreMessageMetadata,
   commandPaletteActions: [],
   providerIcons: [],
@@ -345,6 +351,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
   "messageDirectives",
   "codeFenceRenderers",
   "messageActions",
+  "referenceActions",
   "messageMetadata",
   "commandPaletteActions",
   "providerIcons",
@@ -483,6 +490,7 @@ function flattenRegistrations(
     messageDirectives: stamp(set.messageDirectives),
     codeFenceRenderers: stamp(set.codeFenceRenderers),
     messageActions: stamp(set.messageActions),
+    referenceActions: stamp(set.referenceActions),
     messageMetadata: stamp(set.messageMetadata),
     commandPaletteActions: stamp(set.commandPaletteActions),
     providerIcons: stamp(set.providerIcons),

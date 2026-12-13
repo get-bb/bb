@@ -92,6 +92,7 @@ function SurfaceHost({
               <ThreadTimelineNavigationProvider
                 environmentId={null}
                 hostId={null}
+                resolveLocalFileReference={() => null}
                 onOpenLocalFileLink={() => true}
                 resolveMentionLink={() => null}
                 threadId={THREAD_ID}

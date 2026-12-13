@@ -6,7 +6,10 @@ import type { ThreadTimelineLocalFileLink } from "@/components/thread/timeline";
 import type { FilePreviewLineRange } from "@bb/client-core";
 import { areHostPathsEqual, getRelativeHostPath } from "@bb/domain";
 import type { WorkspaceOpenTargetId } from "@bb/host-daemon-contract";
-import { normalizeAbsoluteFilePath } from "@bb/shared-ui/lib/absolute-file-path";
+import {
+  normalizeAbsoluteFilePath,
+  resolveAbsoluteFilePath,
+} from "@bb/shared-ui/lib/absolute-file-path";
 import { isRoutePath } from "./route-paths";
 
 const THREAD_LOCAL_FILE_LINK_UNAVAILABLE_DESCRIPTION =
@@ -36,6 +39,12 @@ export type ThreadLocalFileLinkResolution =
       targetId: WorkspaceOpenTargetId;
     }
   | { kind: "preview"; options: ExperimentalFileOpenOptions };
+
+export interface ThreadFileReference {
+  hostId: string;
+  path: string;
+  lineRange: FilePreviewLineRange | null;
+}
 
 export function toFileOpenLocation(
   lineRange: FilePreviewLineRange | null,
@@ -160,4 +169,34 @@ export function resolveThreadLocalFileLink({
     kind: "preview",
     options: { target: { kind: "host", hostId, path }, location },
   };
+}
+
+export function resolveThreadLocalFileReference(
+  args: ResolveThreadLocalFileLinkArgs,
+): ThreadFileReference | null {
+  const resolution = resolveThreadLocalFileLink(args);
+  if (resolution.kind === "app-route" || resolution.kind === "error") {
+    return null;
+  }
+  const path = normalizeAbsoluteFilePath({ path: args.link.path });
+  if (args.hostId === null || !path) return null;
+  return { hostId: args.hostId, path, lineRange: args.link.lineRange };
+}
+
+export function buildThreadFileReference({
+  hostId,
+  path,
+  rootPath,
+  lineRange,
+}: {
+  hostId: string | null;
+  path: string;
+  rootPath: string | null;
+  lineRange: FilePreviewLineRange | null;
+}): ThreadFileReference | null {
+  if (hostId === null) return null;
+  const absolutePath = resolveAbsoluteFilePath({ path, rootPath });
+  return absolutePath === null
+    ? null
+    : { hostId, path: absolutePath, lineRange };
 }

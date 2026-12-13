@@ -1,7 +1,8 @@
-import { useAtom } from "jotai";
+import { getDefaultStore, useAtom } from "jotai";
 import {
   REWRITE_LOCALHOST_LINKS_DEFAULT,
   REWRITE_LOCALHOST_LINKS_STORAGE_KEY,
+  rewriteLocalhostLinkHref,
 } from "@bb/client-core";
 import { createBooleanPreferenceAtom } from "./browser-storage";
 
@@ -14,4 +15,15 @@ const rewriteLocalhostLinksPreferenceAtom = createBooleanPreferenceAtom(
 
 export function useRewriteLocalhostLinksPreference() {
   return useAtom(rewriteLocalhostLinksPreferenceAtom);
+}
+
+export function rewriteLocalhostLinkForCurrentPage(href: string): string {
+  return (
+    rewriteLocalhostLinkHref({
+      currentHostname:
+        typeof window === "undefined" ? undefined : window.location.hostname,
+      enabled: getDefaultStore().get(rewriteLocalhostLinksPreferenceAtom),
+      href,
+    }) ?? href
+  );
 }
