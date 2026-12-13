@@ -675,6 +675,50 @@ describe("injected skill staging", () => {
     ).resolves.toEqual([]);
   });
 
+  it("indexes resident manifests once per overlapping batch and reuses newly published files", async () => {
+    const dataDir = await makeTempDir();
+    const resident = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        seedStoredTree(dataDir, createTreePayload(`resident-${i}`)),
+      ),
+    );
+    const manifests = new Set(
+      resident.map((root) => path.join(root, "manifest.json")),
+    );
+    const asset = {
+      path: "asset",
+      mode: 0o644,
+      content: Buffer.from("batch asset"),
+    };
+    const payloads = Array.from({ length: 12 }, (_, i) =>
+      createTreePayload(`new-${i}`, "v1", [asset]),
+    );
+    const skillTreeTransport = createTransport(...payloads);
+    const reads = vi.spyOn(fs, "readFile");
+    try {
+      await Promise.all(
+        payloads.map(({ treeHash }) =>
+          ensureStoredSkillTree({
+            dataDir,
+            treeHash,
+            skillTreeTransport,
+            logger: captureWarnings().logger,
+          }),
+        ),
+      );
+      expect(
+        reads.mock.calls.filter(([file]) => manifests.has(String(file))).length,
+      ).toBe(manifests.size);
+      for (const { treeHash } of payloads.slice(6)) {
+        expect(skillTreeTransport.fetchContent).toHaveBeenCalledWith(treeHash, [
+          "SKILL.md",
+        ]);
+      }
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it("downloads only files the local store does not already hold", async () => {
     const dataDir = await makeTempDir();
     const asset = {
