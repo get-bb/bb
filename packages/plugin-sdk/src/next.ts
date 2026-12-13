@@ -52,6 +52,12 @@ import type { System as SystemBinding } from "./system.js";
 export type { AppSystem } from "./system.js";
 import type { Preferences } from "./preferences.js";
 export type { Preferences, AppPreferences } from "./preferences.js";
+import {
+  injectOptional,
+  type ObserveServices,
+  type OptionalImports,
+  type OptionalContext,
+} from "./internal/optional.js";
 import { setupEffect } from "./effects.js";
 import type {
   Projects as ProjectsBinding,
@@ -350,6 +356,11 @@ interface ServerContext<I extends Imports, P extends Namespaces> {
     key: K,
     methods: Services[K] & Methods<Services[K]>,
   ): void;
+  /** Run synchronous child setup while every named local service is available. Returns a disposer. */
+  inject<const D extends OptionalImports>(
+    services: D,
+    setup: (ctx: OptionalContext<Contracts<D>>) => void | (() => void),
+  ): () => void;
   /** Look up an optional service at point of use, not once at activation. */
   get<S extends ServiceDefinition>(service: S): ServiceInstance<S> | undefined;
   get<K extends ServiceKey>(key: K): Services[K] | undefined;
@@ -369,6 +380,7 @@ export type ObservedRead<
       }
     : never);
 interface Binding {
+  observe?: ObserveServices;
   runtime?: ReturnType<
     typeof import("./internal/context-runtime.js").createContextRuntime
   >;
@@ -493,6 +505,13 @@ function defineServer<
         signal,
         remote,
         ...hooks,
+        inject(
+          services: OptionalImports,
+          setup: Parameters<typeof injectOptional>[2],
+        ) {
+          signal.throwIfAborted();
+          return injectOptional(binding.observe, services, setup);
+        },
         effect(setup: () => Cleanup) {
           bb.onDispose(setupEffect(signal, setup));
         },

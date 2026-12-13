@@ -426,6 +426,13 @@ as partial. Of 391 runtime paths, 249 are available, 11 partial,
 127 unmapped and four not applicable. The 260 test-linked paths comprise
 201 shared implementations and 59 adapters.
 
+## Optional service scopes (SDK 0.6.319)
+
+`ctx.inject` adds a server composition primitive, not a V1 replacement or a
+discovery mechanism. It follows local providers only. The installed server
+fixtures cover late arrival, withdrawal, failed replacement and cleanup;
+strict consumer tests check the child's narrower grants.
+
 ## Server identity and install (SDK 0.6.318)
 
 Workflows, Account Pool and Thread List use the installed ID as read-only

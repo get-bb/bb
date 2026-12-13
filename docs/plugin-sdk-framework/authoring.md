@@ -29,6 +29,11 @@ cannot depend on private methods or the different meanings of state.
 - Local list: `inject: ["threads", "logger"]`. Use a map for aliases. No ambient capabilities.
   Missing required services suspend server activation. Use `ctx.get(token)`
   for optional local plugin services at the point of use.
+- Server SDK 0.6.319+: use `ctx.inject([notes], child => { ... })` or a service
+  alias map to follow optional local providers. Setup runs after commit with
+  declared methods, service events and a signal, not the parent Context.
+  Return synchronous cleanup. Withdrawal aborts the child; replacement starts
+  a new one. Failed drafts are invisible. Calling the disposer stops following.
 - On the server (SDK 0.6.318+), `ctx.pluginId` is read-only metadata and
   `ctx.on("plugin/install", handler)` runs only on a fresh user install.
   Neither adds a dependency.

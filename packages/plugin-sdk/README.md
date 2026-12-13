@@ -28,6 +28,20 @@ legacy or a Context host entry. The worker still receives a v1 artifact.
 The `runtime: "app"` entry adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
+Server SDK 0.6.319+: `inject: [notes]` waits for a required local provider.
+Use `ctx.get(notes)` once at the point of use, or follow availability without
+stopping the parent:
+
+```ts
+const stop = ctx.inject([notes], (child) => {
+  child.on("notes/changed", handleChange);
+});
+```
+
+Only declared service methods, on/once and a signal enter the child. Setup
+can return synchronous cleanup. Withdrawal or replacement aborts the old
+scope; call `stop()` to detach permanently. This does not discover RPCs.
+
 From SDK 0.6.318, server entries can read `ctx.pluginId` and register
 `ctx.on("plugin/install", handler)` without a grant. The handler runs on a
 fresh user install, not on reload. See the
