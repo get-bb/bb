@@ -108,7 +108,7 @@
     "availability": "partial",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/remote.test.ts"],
-    "note": "Typed contract and exact-method discovery return callable clients. No unfiltered schema catalog or arbitrary method and output parser pair.",
+    "note": "Workflows can select the exact owner from typed decision.get clients. Keep raw method/output parser pairs and the unfiltered discovery catalog on V1; no pilot needs either on Next.",
     "entries": [
       ["method bb.sdk.plugins.callRpc", "ctx.remote.connect"],
       ["method bb.sdk.plugins.experimental_discoverRpc", "ctx.remote.discover"]
@@ -123,7 +123,7 @@
       "src/testing/__tests__/service.test.ts",
       "src/testing/__tests__/next-stream.test.ts"
     ],
-    "note": "Preserves wire names, descriptions, discoverability, schema transforms, remote user, caller and cancellation. Legacy cache-tag declarations beyond keyed aliases stay on the RPC contract.",
+    "note": "Preserves wire names, descriptions, discoverability, schema transforms, remote user, caller and cancellation. Git and Docs keep cross-method and output-derived tags on the legacy contract, not on the service.",
     "entries": [["method bb.rpc.register", "ctx.provide"]]
   },
   {
@@ -133,9 +133,11 @@
     "implementation": "adapter",
     "tests": [
       "src/testing/__tests__/service.test.ts",
-      "src/testing/__tests__/next-stream.test.ts"
+      "src/testing/__tests__/next-stream.test.ts",
+      "src/testing/__tests__/next-producers.test.ts",
+      "src/testing/__tests__/rpc-query-host.test.tsx"
     ],
-    "note": "Owned stream method, canonical input or intersecting keys; arbitrary cross-method tags and legacy untagged reads are outside this API.",
+    "note": "Published refresh targets an owned member, input or intersecting keys. ObservedRead.refresh follows one active input or key across current hooks. Arbitrary legacy tags and output-dependent routing remain outside Next.",
     "entries": [
       ["method bb.rpc.experimental_invalidate", "./next#Published.refresh"]
     ]

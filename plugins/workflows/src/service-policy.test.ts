@@ -12,7 +12,8 @@ import {
   migrations,
   ownWorker,
 } from "./data.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
+import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";
+import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 const plugin = testFactory(entry);
 import {
@@ -203,7 +204,19 @@ function setup(
   });
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
+  let read!: ReadDecision;
+  const installed = testFactory(
+    definePlugin({
+      apply(ctx) {
+        read = followRetryDecisions(ctx);
+      },
+    }),
+  )(bb);
   const context = {
+    readDecision: async (threadId: string) => {
+      await installed;
+      return read(threadId);
+    },
     legacy: bb,
     pluginId: bb.pluginId,
     providers: bb.sdk.providers,

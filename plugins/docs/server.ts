@@ -1,7 +1,8 @@
 import {
   definePlugin,
-  type Files,
-  type System,
+  defineService,
+  state,
+  type Context,
   type HostFiles,
 } from "@get-bb/plugin-sdk/next";
 import {
@@ -31,6 +32,7 @@ import {
   VAULTS_TAG,
   docsRpcContract,
   documentTag,
+  documentTags,
   errorMessage,
   openedFileTag,
   pathTags,
@@ -351,21 +353,18 @@ function waitForDelay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+const inject = ["legacy", "files", "system"] as const;
 export function createDocsPlugin(watchVault: WatchVault = watchNativeVault) {
   return definePlugin({
-    inject: ["legacy", "files", "system"],
+    inject,
     apply(ctx) {
-      return register(ctx.legacy, ctx.files, ctx.system, watchVault);
+      return register(ctx, watchVault);
     },
   });
 }
 export default createDocsPlugin();
-async function register(
-  bb: BbPluginApi,
-  files: Files,
-  info: System,
-  watchVault: WatchVault,
-) {
+async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
+  const { legacy: bb, files, system: info } = ctx;
   function fs(hostId: string | null | undefined) {
     return hostId == null ? files.defaultHost() : files.onHost(hostId);
   }
@@ -711,8 +710,27 @@ async function register(
     return result;
   }
 
+  const observers = new Map<string, Set<() => void>>();
+  function follow(tags: readonly string[], refresh: () => void) {
+    for (const tag of tags) {
+      const listeners = observers.get(tag) ?? new Set();
+      listeners.add(refresh);
+      observers.set(tag, listeners);
+    }
+    return () => {
+      for (const tag of tags) {
+        const listeners = observers.get(tag);
+        listeners?.delete(refresh);
+        if (!listeners?.size) observers.delete(tag);
+      }
+    };
+  }
+
   function invalidate(tags: string[]): void {
-    bb.rpc.experimental_invalidate([...new Set(tags)]);
+    const changed = new Set(tags);
+    for (const tag of changed)
+      for (const refresh of observers.get(tag) ?? []) refresh();
+    bb.rpc.experimental_invalidate([...changed]);
   }
 
   function treeChangedBy(
@@ -1418,7 +1436,7 @@ async function register(
     return (await readExistingFile(vault, desired)) === null ? desired : null;
   }
 
-  const handlers: PluginRpcHandlers<typeof docsRpcContract> = {
+  const handlers = {
     async readProposal(input) {
       return readProposal(getVault(input.vaultId).id, input.path);
     },
@@ -1783,9 +1801,93 @@ async function register(
       }
       return result;
     },
-  };
+  } satisfies PluginRpcHandlers<typeof docsRpcContract>;
 
-  bb.rpc.register(docsRpcContract, handlers);
+  const { listNotes, readDocument, preparePreview, openFile, ...otherMethods } =
+    docsRpcContract;
+  const {
+    listNotes: readList,
+    readDocument: readDoc,
+    preparePreview: preview,
+    openFile: open,
+    ...otherHandlers
+  } = handlers;
+  const documents = defineService(`${ctx.pluginId}:documents`, {
+    listNotes: state({ ...listNotes, method: "listNotes" }),
+    readDocument: state({ ...readDocument, method: "readDocument" }),
+    preparePreview: state({ ...preparePreview, method: "preparePreview" }),
+    openFile: state({ ...openFile, method: "openFile" }),
+  });
+  function watchVaultRead(
+    vaultId: string | undefined,
+    refresh: () => void,
+    path?: string,
+    renewPreview = false,
+  ) {
+    let current: Vault | undefined;
+    let release: (() => void) | undefined;
+    function select() {
+      const vault = listVaults().find(
+        (v) => vaultId === undefined || v.id === vaultId,
+      );
+      if (current?.id === vault?.id) return false;
+      release?.();
+      release = undefined;
+      current = vault;
+      if (vault) {
+        const watch = new AbortController();
+        watches.retain(vault.id, watch.signal);
+        if (renewPreview && path !== undefined)
+          void renewPreviewWhileWatched(vault, path, watch.signal);
+        const stop = follow(
+          path === undefined
+            ? [vaultTag(vault.id), treeTag(vault.id)]
+            : documentTags(vault.id, path),
+          refresh,
+        );
+        release = () => {
+          watch.abort();
+          stop();
+        };
+      }
+      return true;
+    }
+    select();
+    const stop = follow([VAULTS_TAG], () => {
+      if (select() || path === undefined) refresh();
+    });
+    return () => {
+      stop();
+      release?.();
+    };
+  }
+  ctx.provide(documents, {
+    listNotes: {
+      read: readList,
+      watch({ input, refresh }) {
+        return watchVaultRead(input.vaultId, refresh);
+      },
+    },
+    readDocument: {
+      read: readDoc,
+      watch({ input, refresh }) {
+        return watchVaultRead(input.vaultId, refresh, input.path, true);
+      },
+    },
+    preparePreview: {
+      read: preview,
+      watch({ input, refresh }) {
+        return watchVaultRead(input.vaultId, refresh, input.path);
+      },
+    },
+    openFile: {
+      read: open,
+      watch({ input, refresh }) {
+        return follow([openedFileTag(input.source, input.path)], refresh);
+      },
+    },
+  });
+  bb.rpc.register(otherMethods, otherHandlers);
 
   async function readHttpInput<Schema extends z.ZodType>(
     context: Parameters<Parameters<BbPluginApi["http"]["route"]>[2]>[0],
@@ -3225,30 +3327,6 @@ async function register(
             : "\n\nProposal version: none. Use bb docs propose to suggest changes for approval."),
       };
     },
-  });
-
-  bb.rpc.experimental_whileWatched("listNotes", (read, signal) => {
-    if (!("input" in read)) return;
-    const input = docsRpcContract.listNotes.input.safeParse(read.input);
-    if (!input.success) return;
-    const vault = listVaults().find((candidate) =>
-      input.data.vaultId === undefined
-        ? true
-        : candidate.id === input.data.vaultId,
-    );
-    if (vault) watches.retain(vault.id, signal);
-  });
-
-  bb.rpc.experimental_whileWatched("readDocument", (read, signal) => {
-    if (!("input" in read)) return;
-    const input = docsRpcContract.readDocument.input.safeParse(read.input);
-    if (!input.success) return;
-    const vault = listVaults().find(
-      (candidate) => candidate.id === input.data.vaultId,
-    );
-    if (!vault) return;
-    watches.retain(vault.id, signal);
-    void renewPreviewWhileWatched(vault, input.data.path, signal);
   });
 
   async function renewPreviewWhileWatched(

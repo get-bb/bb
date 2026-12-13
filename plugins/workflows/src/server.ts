@@ -4,6 +4,7 @@ import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
 import { migrations } from "./data.js";
 import { toJsonValue } from "./json-value.js";
+import { followRetryDecisions } from "./retry-handoff.js";
 import { createWorkflowService } from "./service.js";
 import {
   DEFAULT_WORKFLOW_SETTINGS,
@@ -93,7 +94,16 @@ async function plugin(ctx: Context<typeof inject>) {
       `Workflow settings are invalid; defaults are active until the settings are corrected: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const service = createWorkflowService(ctx, db, initialSettings);
+  const service = createWorkflowService(
+    {
+      legacy: bb,
+      providers,
+      pluginId,
+      readDecision: followRetryDecisions(ctx),
+    },
+    db,
+    initialSettings,
+  );
   settings.onChange(
     (next) => service.updateSettings(next),
     (error) =>
