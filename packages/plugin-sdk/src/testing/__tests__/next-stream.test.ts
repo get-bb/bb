@@ -9,7 +9,6 @@ import {
   remote,
   stream,
   defineAppPlugin,
-  defineClientService,
   type Observable,
   type StreamSnapshot,
 } from "../../next.js";
@@ -257,7 +256,7 @@ it("invalidates only published streams for the lifetime of their server owner", 
 });
 
 it("rejects foreign and duplicate client service publication", async () => {
-  const model = defineClientService<{ name: string }>("owner:model");
+  const model = defineService<{ name: string }>("owner:model");
   const entry = defineAppPlugin({
     apply(ctx) {
       ctx.provide(model, { name: "one" });

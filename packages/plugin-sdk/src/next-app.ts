@@ -8,7 +8,7 @@ import {
 import {
   mountServices,
   type Namespaces,
-  type Clients,
+  type AppClients,
   type Transport,
 } from "./service.js";
 import type {
@@ -38,7 +38,7 @@ export type AppContext<
 > = BaseAppContext<R> & Bound<I, AppServices>;
 interface BaseAppContext<R extends Namespaces> extends ClientContext {
   readonly remote: {
-    readonly [K in keyof R]: Clients<R>[K] &
+    readonly [K in keyof R]: AppClients<R>[K] &
       (R[K]["options"] extends { events?: infer E }
         ? keyof E extends never
           ? {}
@@ -127,8 +127,8 @@ export function defineAppPlugin<
             transport,
             () => !collecting,
             streams,
-            client?.events,
-          ) as AppContext<R>["remote"],
+            client,
+          ) as unknown as AppContext<R>["remote"],
           provide(service, model) {
             check();
             binding().provide(service, model);
