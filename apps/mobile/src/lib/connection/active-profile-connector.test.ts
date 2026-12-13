@@ -70,19 +70,36 @@ function fakeAppState(): AppStateLike & {
   };
 }
 
+const signedIn = { ...direct, access: { credentialId: "acc_phone" } };
+
+function deviceSession(token: string): DeviceBrowserSession {
+  return {
+    token,
+    cookieName: "bb_session_41999",
+    expiresAt: Date.now() + 60 * 60_000,
+  };
+}
+
+function delayedCookieStore(token: string, webKit: boolean) {
+  const gate = Promise.withResolvers<void>();
+  const cookies = new Map<string, string>();
+  const set = vi.fn<CookieStoreLike["set"]>(async (_url, cookie, useWebKit) => {
+    if (cookie.value === token && webKit === useWebKit) await gate.promise;
+    const key = `${cookie.domain}${cookie.path}${cookie.name}:${useWebKit}`;
+    if (Date.parse(cookie.expires) <= Date.now()) cookies.delete(key);
+    else cookies.set(key, cookie.value);
+    return true;
+  });
+  return { set, cookies, release: gate.resolve };
+}
+
 interface FakeDeviceAuth extends DirectDeviceAuth {
   mints: number;
   revoke(): void;
 }
 
 function fakeDeviceAuth(
-  sessions: DeviceBrowserSession[] = [
-    {
-      token: "bbs_child",
-      cookieName: "bb_session_41999",
-      expiresAt: Date.now() + 60 * 60_000,
-    },
-  ],
+  sessions: DeviceBrowserSession[] = [deviceSession("bbs_child")],
 ): FakeDeviceAuth {
   const listeners = new Set<() => void>();
   let revoked = false;
@@ -303,6 +320,169 @@ describe("createActiveProfileConnector", () => {
     });
     expect(socket.closes).toHaveLength(1);
   });
+
+  it("does not install a pending browser session after leaving its profile", async () => {
+    const deviceAuth = fakeDeviceAuth();
+    const set = vi.fn<CookieStoreLike["set"]>(async () => true);
+    const { connector, sockets } = setup({ deviceAuth, cookieStore: { set } });
+    connector.activate(signedIn);
+    await settle();
+    set.mockClear();
+
+    const refresh = connector.renewBrowserSession();
+    expect(deviceAuth.mints).toBe(2);
+    connector.activate(null);
+    expect(await refresh).toBe(false);
+    await settle();
+    expect(set.mock.calls.map(([, cookie]) => cookie.value)).toEqual(["", ""]);
+    expect(sockets.sockets).toHaveLength(1);
+  });
+
+  it("keeps a revoked phone signed out when an outstanding refresh finishes", async () => {
+    const deviceAuth = fakeDeviceAuth();
+    const { connector, sockets } = setup({ deviceAuth });
+    connector.activate(signedIn);
+    await settle();
+    sockets.latest().open();
+
+    const refresh = connector.renewBrowserSession();
+    expect(deviceAuth.mints).toBe(2);
+    deviceAuth.revoke();
+    expect(await refresh).toBe(false);
+    expect(connector.getSnapshot()?.session.status).toBe("auth-required");
+    expect(sockets.sockets).toHaveLength(1);
+  });
+
+  it.each([false, true])(
+    "retires both cookies after a native refresh write in flight (WebKit: %s)",
+    async (webKit) => {
+      const deviceAuth = fakeDeviceAuth([
+        deviceSession("first"),
+        deviceSession("late"),
+      ]);
+      const cookieStore = delayedCookieStore("late", webKit);
+      const { connector, sockets, appState } = setup({
+        deviceAuth,
+        cookieStore,
+      });
+      connector.activate(signedIn);
+      await settle();
+      sockets.latest().open();
+      expect([...cookieStore.cookies.values()]).toEqual(["first", "first"]);
+      cookieStore.set.mockClear();
+
+      const refresh = connector.renewBrowserSession();
+      await settle();
+      expect(cookieStore.set).toHaveBeenLastCalledWith(
+        direct.serverUrl,
+        expect.objectContaining({ value: "late" }),
+        webKit,
+      );
+      deviceAuth.revoke();
+      expect(connector.getSnapshot()?.session.status).toBe("auth-required");
+      expect(sockets.latest().closes).toHaveLength(1);
+      await settle();
+      expect(cookieStore.set).toHaveBeenCalledTimes(webKit ? 2 : 1);
+      cookieStore.release();
+      expect(await refresh).toBe(false);
+      await settle();
+      expect(cookieStore.cookies.size).toBe(0);
+      expect(
+        cookieStore.set.mock.calls.map(([, cookie]) => cookie.value),
+      ).toEqual(webKit ? ["late", "late", "", ""] : ["late", "", ""]);
+      appState.emit("active");
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(deviceAuth.mints).toBe(2);
+      expect(connector.getSnapshot()?.session.status).toBe("auth-required");
+      expect(sockets.sockets).toHaveLength(1);
+    },
+  );
+
+  it("joins overlapping renewals and retries after a refused native write", async () => {
+    const deviceAuth = fakeDeviceAuth();
+    const cookieStore = delayedCookieStore("bbs_child", true);
+    cookieStore.set.mockResolvedValueOnce(false);
+    const { connector, sockets, appState } = setup({ deviceAuth, cookieStore });
+    connector.activate(signedIn);
+    await settle();
+    expect(connector.getSnapshot()?.session.status).toBe("error");
+    expect(sockets.sockets).toHaveLength(0);
+
+    appState.emit("active");
+    await settle();
+    const renewed = connector.renewBrowserSession();
+    expect(deviceAuth.mints).toBe(2);
+    cookieStore.release();
+    expect(await renewed).toBe(true);
+    expect(sockets.sockets).toHaveLength(1);
+  });
+
+  it("waits for WebKit retirement even if the other store rejects expiry", async () => {
+    const deviceAuth = fakeDeviceAuth([
+      deviceSession("old"),
+      deviceSession("new"),
+    ]);
+    const cookieStore = delayedCookieStore("", true);
+    const { connector, sockets } = setup({ deviceAuth, cookieStore });
+    connector.activate(signedIn);
+    await settle();
+    cookieStore.set.mockRejectedValueOnce(new Error("expiry failed"));
+    connector.activate(null);
+    connector.activate(signedIn);
+    await settle();
+    expect(sockets.sockets).toHaveLength(1);
+    cookieStore.release();
+    await settle();
+    expect([...cookieStore.cookies.values()]).toEqual(["new", "new"]);
+    expect(sockets.sockets).toHaveLength(2);
+  });
+
+  it("orders a replacement credential after a pending WebKit write and retirement", async () => {
+    const deviceAuth = fakeDeviceAuth([
+      deviceSession("old"),
+      deviceSession("new"),
+    ]);
+    const cookieStore = delayedCookieStore("old", true);
+    const { connector, sockets } = setup({ deviceAuth, cookieStore });
+    connector.activate(signedIn);
+    await settle();
+    expect([...cookieStore.cookies.values()]).toEqual(["old"]);
+    connector.activate({ ...signedIn, access: { credentialId: "acc_new" } });
+    await settle();
+    expect(deviceAuth.mints).toBe(2);
+    expect(sockets.sockets).toHaveLength(0);
+    cookieStore.release();
+    await settle();
+    expect([...cookieStore.cookies.values()]).toEqual(["new", "new"]);
+    expect(sockets.sockets).toHaveLength(1);
+    expect(connector.getSnapshot()?.session.status).toBe("idle");
+  });
+
+  it.each([
+    ["http://10.0.0.5:41999", "bb_session_41999"],
+    ["http://127.0.0.1:42000", "bb_session_42000"],
+  ])(
+    "does not block or clear a different profile at %s",
+    async (serverUrl, cookieName) => {
+      const deviceAuth = fakeDeviceAuth([
+        deviceSession("old"),
+        { ...deviceSession("other"), cookieName },
+      ]);
+      const cookieStore = delayedCookieStore("old", false);
+      const { connector, sockets } = setup({ deviceAuth, cookieStore });
+      connector.activate(signedIn);
+      await settle();
+      expect(cookieStore.set).toHaveBeenCalledTimes(1);
+      connector.activate({ ...signedIn, id: "d2", serverUrl });
+      await settle();
+      expect([...cookieStore.cookies.values()]).toEqual(["other", "other"]);
+      cookieStore.release();
+      await settle();
+      expect([...cookieStore.cookies.values()]).toEqual(["other", "other"]);
+      expect(sockets.sockets).toHaveLength(1);
+      expect(connector.getSnapshot()?.profile.id).toBe("d2");
+    },
+  );
 
   it("asks to sign in again when this phone's stored key is missing", async () => {
     const { sockets, connector } = setup({ deviceAuth: null });

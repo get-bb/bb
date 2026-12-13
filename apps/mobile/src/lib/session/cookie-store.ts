@@ -66,35 +66,70 @@ export function deviceBrowserCookieSpec(
   };
 }
 
-async function installCookieSpec(
-  cookieStore: CookieStoreLike,
-  serverUrl: string,
-  spec: SessionCookieSpec,
-): Promise<void> {
-  await cookieStore.set(serverUrl, spec, false);
-  await cookieStore.set(serverUrl, spec, true);
-}
-
 export async function installSessionCookie(
   cookieStore: CookieStoreLike,
   serverUrl: string,
   session: DesktopSession,
 ): Promise<void> {
-  await installCookieSpec(
-    cookieStore,
-    serverUrl,
-    sessionCookieSpec(session, serverUrl),
-  );
+  const spec = sessionCookieSpec(session, serverUrl);
+  await cookieStore.set(serverUrl, spec, false);
+  await cookieStore.set(serverUrl, spec, true);
 }
 
-export async function installDeviceBrowserCookie(
-  cookieStore: CookieStoreLike,
-  serverUrl: string,
-  session: DeviceBrowserSession,
-): Promise<void> {
-  await installCookieSpec(
-    cookieStore,
-    serverUrl,
-    deviceBrowserCookieSpec(session, serverUrl),
-  );
+const EXPIRED_COOKIE_DATE = cookieExpiry(Date.UTC(2000, 0, 1));
+
+export function createDeviceBrowserCookieWriter(store: CookieStoreLike) {
+  const pendingByCookie = new Map<string, Promise<void>>();
+  function enqueue(spec: SessionCookieSpec, write: () => Promise<void>) {
+    const key = `${spec.domain}\0${spec.name}`;
+    const previous = pendingByCookie.get(key) ?? Promise.resolve();
+    const next = previous.then(write, write);
+    pendingByCookie.set(key, next);
+    const done = () => {
+      if (pendingByCookie.get(key) === next) pendingByCookie.delete(key);
+    };
+    void next.then(done, done);
+    return next;
+  }
+
+  return function open(serverUrl: string) {
+    let retired = false;
+    const expirations = new Map<string, SessionCookieSpec>();
+    return {
+      get retired() {
+        return retired;
+      },
+      install(session: DeviceBrowserSession): Promise<void> {
+        if (retired) return Promise.resolve();
+        const spec = deviceBrowserCookieSpec(session, serverUrl);
+        return enqueue(spec, async () => {
+          if (retired) return;
+          expirations.set(spec.name, {
+            ...spec,
+            value: "",
+            expires: EXPIRED_COOKIE_DATE,
+          });
+          for (const webKit of [false, true]) {
+            if (retired) return;
+            if ((await store.set(serverUrl, spec, webKit)) === false) {
+              throw new Error("Could not install this phone’s browser cookie");
+            }
+          }
+        });
+      },
+      retire(): void {
+        if (retired) return;
+        retired = true;
+        for (const expired of expirations.values()) {
+          void enqueue(expired, async () => {
+            await Promise.allSettled(
+              [false, true].map(async (webKit) =>
+                store.set(serverUrl, expired, webKit),
+              ),
+            );
+          });
+        }
+      },
+    };
+  };
 }
