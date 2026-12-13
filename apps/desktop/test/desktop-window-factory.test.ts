@@ -382,6 +382,36 @@ describe("desktop window factory", () => {
       .toEqual(window.bounds);
   });
 
+  it.each([0, 1, 5, 32])(
+    "reads one window-state snapshot when restoring %i saved windows",
+    async (count) => {
+      const { factory, userDataPath } = await createFactoryHarness();
+      const state = await import("../src/window-state.js");
+      const windows = Array.from({ length: count }, (_, i) => ({
+        stateKey: i === 0 ? "main" : `window-${i}`,
+        bounds: { x: i * 10, y: 20, width: 1100, height: 700 },
+        isFullScreen: false,
+        isMaximized: false,
+      }));
+      await state.writePersistedWindowStateFile({
+        userDataPath,
+        file: { windows, zoomFactor: 1.2 },
+      });
+      const read = vi.spyOn(state, "readPersistedWindowStateFile");
+      try {
+        const restored = await factory.restoreSavedWindows({
+          initialUrl: "https://one.example",
+        });
+        expect(restored).toHaveLength(Math.max(1, count));
+        for (const window of restored)
+          expect(window.webContents.getZoomFactor()).toBe(1.2);
+        expect(read).toHaveBeenCalledOnce();
+      } finally {
+        read.mockRestore();
+      }
+    },
+  );
+
   it("starts every saved page before any finishes and returns saved order", async () => {
     const original = await createFactoryHarness();
     for (const stateKey of ["primary", "window-second", "window-third"]) {
@@ -423,11 +453,21 @@ describe("desktop window factory", () => {
       await vi.waitFor(() => expect(completed).toEqual([started[2]]));
       releases[1]?.();
       releases[0]?.();
-      expect(
-        (await restoring).map((window) => window.getNormalBounds()),
-      ).toEqual(
-        original.createdWindows.map((window) => window.getNormalBounds()),
+      const restored = await restoring;
+      const bounds = original.createdWindows.map((window) =>
+        window.getNormalBounds(),
       );
+      expect(restored.map((window) => window.getNormalBounds())).toEqual(
+        bounds,
+      );
+      const focus = vi.spyOn(restored[0]!, "focus");
+      restarted.factory.focusFirstWindow();
+      expect(focus).toHaveBeenCalledOnce();
+      await restarted.factory.persistOpenWindows();
+      const saved = await readPersistedWindowStateFile({
+        userDataPath: restarted.userDataPath,
+      });
+      expect(saved.windows.map((window) => window.bounds)).toEqual(bounds);
     } finally {
       releaseAll = true;
       for (const release of releases) release();
