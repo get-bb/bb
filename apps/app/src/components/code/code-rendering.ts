@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+import type { FilePreviewLineRange } from "@bb/client-core";
 import type {
   CodeOverflowMode,
   DiffViewMode,
@@ -15,12 +17,25 @@ interface SourceCodePresentation {
   highlightedLines: SourceCodeLineRange | null;
 }
 
+export interface SourceCodePosition {
+  path: string;
+  scrollTop: number;
+  expandedFileKey: string | null;
+  overflow: CodeOverflowMode;
+  anchor: { lineNumber: number; offset: number } | null;
+  target: FilePreviewLineRange | SourceCodeLineRange | null;
+}
+
 export interface BbSourceCodeProps extends SourceCodePresentation {
   content: string;
   path: string;
   cacheKey?: string;
   className?: string;
   scrollToHighlightedLines?: boolean;
+  filePreview?: {
+    position: RefObject<SourceCodePosition | null>;
+    lineRange: FilePreviewLineRange | null;
+  };
   onSelectionAddToChat?: (text: string) => void;
 }
 

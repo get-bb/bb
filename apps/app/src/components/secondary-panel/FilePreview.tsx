@@ -9,7 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { FilePreviewScrollPositionContext } from "./filePreviewScrollPositionContext";
+import {
+  createFilePreviewScrollPosition,
+  type FilePreviewScrollPosition,
+  FilePreviewScrollPositionContext,
+} from "./filePreviewScrollPositionContext";
 import { FilePreviewRenderPreviewContext } from "./filePreviewRenderPreviewContext";
 import { Button } from "@bb/shared-ui/button";
 import {
@@ -178,6 +182,7 @@ interface FilePreviewLineWrapButtonProps {
 }
 
 interface MarkdownFilePreviewProps {
+  scrollPosition: FilePreviewScrollPosition;
   file: FilePreviewFile;
   onSelectionAddToChat?: (text: string) => void;
   markdownLinkRouting?: MarkdownLinkRouting;
@@ -208,6 +213,7 @@ interface FilePreviewMessageProps {
 }
 
 interface FilePreviewCodeProps {
+  position?: FilePreviewScrollPosition;
   file: FilePreviewFile;
   lineOverflowMode: CodeOverflowMode;
   lineRange: FilePreviewLineRange | null;
@@ -616,6 +622,7 @@ export function FilePreview({
         </div>
       ) : (
         <FilePreviewBody
+          key={path}
           iframePreview={iframePreview}
           notFoundMessage={notFoundMessage}
           state={state}
@@ -640,6 +647,11 @@ function FilePreviewBody({
   markdownLinkRouting,
   onSelectionAddToChat,
 }: FilePreviewBodyProps) {
+  const tabPosition = useContext(FilePreviewScrollPositionContext);
+  const position = useMemo(
+    () => tabPosition ?? createFilePreviewScrollPosition(),
+    [tabPosition],
+  );
   if (state.kind === "loading") {
     return <SourceLoadingSkeleton />;
   }
@@ -688,6 +700,7 @@ function FilePreviewBody({
   if (state.textPreviewKind === "markdown" && viewMode === "preview") {
     return (
       <MarkdownFilePreview
+        scrollPosition={position}
         file={state.file}
         markdownLinkRouting={markdownLinkRouting}
         onSelectionAddToChat={onSelectionAddToChat}
@@ -696,6 +709,7 @@ function FilePreviewBody({
   }
   return (
     <FilePreviewCode
+      position={position}
       file={state.file}
       lineOverflowMode={lineOverflowMode}
       lineRange={state.lineRange ?? null}
@@ -1062,17 +1076,17 @@ function HtmlFilePreviewBody({
 }
 
 function MarkdownFilePreview({
+  scrollPosition,
   file,
   onSelectionAddToChat,
   markdownLinkRouting,
 }: MarkdownFilePreviewProps) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const scrollPosition = useContext(FilePreviewScrollPositionContext);
   useLayoutEffect(() => {
     const container = contentRef.current?.closest<HTMLElement>(
       "[data-file-preview-scroll-container]",
     );
-    if (!container || !scrollPosition) return;
+    if (!container) return;
     container.scrollTop = scrollPosition.scrollTop;
     const savePosition = () => {
       scrollPosition.scrollTop = container.scrollTop;
@@ -1395,6 +1409,7 @@ function FilePreviewMessage({ message, role }: FilePreviewMessageProps) {
 }
 
 function FilePreviewCode({
+  position,
   file,
   lineOverflowMode,
   lineRange,
@@ -1416,6 +1431,9 @@ function FilePreviewCode({
       overflow={lineOverflowMode}
       highlightedLines={highlightedLines}
       scrollToHighlightedLines
+      filePreview={
+        position ? { position: position.source, lineRange } : undefined
+      }
       onSelectionAddToChat={onSelectionAddToChat}
     />
   );

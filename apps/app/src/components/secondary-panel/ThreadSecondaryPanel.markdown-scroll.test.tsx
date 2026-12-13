@@ -7,8 +7,10 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SOURCE_CODE_MAX_LINES } from "@/components/code/source-code-budget";
 import { PanelGroup } from "react-resizable-panels";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import {
@@ -50,6 +52,14 @@ vi.mock("@/hooks/queries/environment-queries", () => ({
   useEnvironment: () => ({ data: { path: "/workspace" } }),
 }));
 
+function previewContents(path: string) {
+  if (path === "large.ts")
+    return "large();\n".repeat(SOURCE_CODE_MAX_LINES + 500);
+  if (path === "source.ts") return "total += 42;\n".repeat(100);
+  if (path === "short.md") return "# Short";
+  return "# Reading\n\n[Visit](https://example.invalid/)\n\n".repeat(60);
+}
+
 vi.mock("@/hooks/queries/file-preview-queries", () => ({
   useEnvironmentFilePreview: (_environmentId: string, path: string) => {
     const isLoading = useLoading();
@@ -58,13 +68,8 @@ vi.mock("@/hooks/queries/file-preview-queries", () => ({
         ? undefined
         : {
             kind: "text",
-            content:
-              path === "short.md"
-                ? "# Short"
-                : "# Reading\n\n[Visit](https://example.invalid/)\n\n".repeat(
-                    60,
-                  ),
-            mimeType: "text/markdown",
+            content: previewContents(path),
+            mimeType: path.endsWith(".ts") ? "text/plain" : "text/markdown",
             name: path,
             path,
             url: `/content/${path}`,
@@ -88,17 +93,18 @@ function Harness({
   browserOnly?: boolean;
   contentFillsRegion?: boolean;
 }) {
-  const documents = ["reading.md", "short.md"].map((path) =>
-    createWorkspaceFilePreviewFixedPanelTab({
-      environmentId: "env_scroll",
-      projectId: "proj_scroll",
-      tab: {
-        path,
-        lineRange: null,
-        source: { kind: "working-tree" },
-        statusLabel: null,
-      },
-    }),
+  const documents = ["reading.md", "short.md", "source.ts", "large.ts"].map(
+    (path) =>
+      createWorkspaceFilePreviewFixedPanelTab({
+        environmentId: "env_scroll",
+        projectId: "proj_scroll",
+        tab: {
+          path,
+          lineRange: null,
+          source: { kind: "working-tree" },
+          statusLabel: null,
+        },
+      }),
   );
   const [browserTab] = useState(() =>
     createBrowserFixedPanelTab({ environmentId: null, url: "about:blank" }),
@@ -240,7 +246,40 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe("Markdown reading position in open secondary-panel tabs", () => {
+describe("Reading position in open secondary-panel tabs", () => {
+  it("restores independent source, expanded file and Markdown positions after loading", async () => {
+    renderHarness();
+    scrollTo(240);
+    selectTab("source.ts");
+    const viewport = () => {
+      const node = document.querySelector<HTMLElement>(
+        "[data-bb-source-code-viewport]",
+      );
+      if (!node) throw new Error("Missing source viewport");
+      return node;
+    };
+    const source = await waitFor(viewport);
+    expect(source.scrollTop).toBe(0);
+    fireEvent.scroll(source, { target: { scrollTop: 780 } });
+
+    selectTab("large.ts");
+    expect((await waitFor(viewport)).scrollTop).toBe(0);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load full file" }),
+    );
+    viewport().scrollTop = 94_000;
+    selectTab("reading.md");
+    expect(scrollContainer().scrollTop).toBe(240);
+    setLoading(true);
+    selectTab("source.ts");
+    expect(document.querySelector("[data-bb-source-code-viewport]")).toBeNull();
+    setLoading(false);
+    expect((await waitFor(viewport)).scrollTop).toBe(780);
+    selectTab("large.ts");
+    expect((await waitFor(viewport)).scrollTop).toBe(94_000);
+    expect(screen.queryByRole("button", { name: "Load full file" })).toBeNull();
+  });
+
   it("provides a bounded scroll container inside a full-height file opener", () => {
     renderHarness({ contentFillsRegion: true });
     const container = scrollContainer();

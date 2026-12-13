@@ -1,5 +1,13 @@
-import { createContext } from "react";
+import { createContext, createRef } from "react";
+import type { SourceCodePosition } from "@/components/code/code-rendering";
 
-export const FilePreviewScrollPositionContext = createContext<{
-  scrollTop: number;
-} | null>(null);
+export function createFilePreviewScrollPosition() {
+  return { scrollTop: 0, source: createRef<SourceCodePosition>() };
+}
+
+export type FilePreviewScrollPosition = ReturnType<
+  typeof createFilePreviewScrollPosition
+>;
+
+export const FilePreviewScrollPositionContext =
+  createContext<FilePreviewScrollPosition | null>(null);
