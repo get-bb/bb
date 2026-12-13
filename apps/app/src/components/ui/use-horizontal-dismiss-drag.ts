@@ -31,6 +31,7 @@ type DragSession = {
   velocityX: number;
   dragging: boolean;
   target: Element | null;
+  startPath: EventTarget[];
   boundary: Element;
 };
 
@@ -81,11 +82,14 @@ function trackedPoint(event: Event, session: DragSession): Point | null {
 }
 
 function startsInHorizontalScroller(session: DragSession): boolean {
-  let element = session.target;
-  while (element !== null) {
-    if (isHorizontallyScrollableElement(element)) return true;
-    if (element === session.boundary) return false;
-    element = element.parentElement;
+  for (const element of session.startPath) {
+    if (
+      element instanceof Element &&
+      isHorizontallyScrollableElement(element)
+    ) {
+      return true;
+    }
+    if (element === session.boundary) break;
   }
   return false;
 }
@@ -275,7 +279,7 @@ export function useHorizontalDismissDrag(options: Options) {
       id: number,
       x: number,
       y: number,
-      target: EventTarget | null,
+      event: Event,
       boundary: Element,
     ) => {
       if (hasTextSelectionWithin(boundary)) return;
@@ -300,7 +304,8 @@ export function useHorizontalDismissDrag(options: Options) {
         lastTime: Date.now(),
         velocityX: 0,
         dragging: false,
-        target: target instanceof Element ? target : null,
+        target: event.target instanceof Element ? event.target : null,
+        startPath: event.composedPath(),
         boundary,
       };
       sessionRef.current = session;
@@ -333,7 +338,7 @@ export function useHorizontalDismissDrag(options: Options) {
         event.pointerId,
         event.clientX,
         event.clientY,
-        event.target,
+        event,
         boundary,
       );
     },
@@ -358,7 +363,7 @@ export function useHorizontalDismissDrag(options: Options) {
         touch.identifier,
         touch.clientX,
         touch.clientY,
-        event.target,
+        event,
         boundary,
       );
     },

@@ -37,7 +37,11 @@ function fireTouch(
   type: "touchstart" | "touchmove" | "touchend",
   touch: Touch,
 ) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
+  const event = new Event(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  });
   Object.defineProperties(event, {
     touches: {
       value: type === "touchend" ? createTouchList() : createTouchList(touch),
@@ -497,6 +501,33 @@ describe("CompactSecondaryPanelShelf", () => {
 
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { scrollWidth: 620, dismissals: 0 },
+    { scrollWidth: 356, dismissals: 1 },
+  ])(
+    "respects shadow DOM diff scrolling at scrollWidth=$scrollWidth",
+    ({ scrollWidth, dismissals }) => {
+      const { onClose } = renderShelf(true);
+      const shelf = screen.getByTestId("secondary-panel-shelf");
+      Object.defineProperty(shelf, "clientWidth", { value: 390 });
+      const host = screen.getByTestId("panel-body");
+      const code = document.createElement("code");
+      code.style.overflowX = "auto";
+      const line = document.createElement("span");
+      code.append(line);
+      host.attachShadow({ mode: "open" }).append(code);
+      Object.defineProperties(code, {
+        clientWidth: { value: 356 },
+        scrollWidth: { value: scrollWidth },
+      });
+
+      fireTouch(line, "touchstart", createTouch(60, 160));
+      fireTouch(window, "touchmove", createTouch(240, 164));
+      fireTouch(window, "touchend", createTouch(240, 164));
+      expect(onClose).toHaveBeenCalledTimes(dismissals);
+    },
+  );
 
   it("navigates tab swipes without dismissing while preserving body dismissal", () => {
     const onClose = vi.fn();
