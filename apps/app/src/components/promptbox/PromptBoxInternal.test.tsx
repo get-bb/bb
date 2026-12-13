@@ -4380,6 +4380,44 @@ describe("ComposerBox mention triggers", () => {
     ).toBeNull();
   });
 
+  it("highlights only the file pill inside the current text selection", async () => {
+    const paths = ["client/index.ts", "server/index.ts"];
+    const text = paths.map((path) => `@${path}`).join(" and ");
+    renderPromptBox(text, {
+      initialMentionRanges: paths.map((path) => ({
+        start: text.indexOf(`@${path}`),
+        end: text.indexOf(path) + path.length,
+        resource: {
+          kind: "path",
+          source: "workspace",
+          entryKind: "file",
+          path,
+          label: "index.ts",
+        },
+      })),
+    });
+    await waitForPromptFocus();
+    const element = getPromptEditorElement() as TiptapEditorHTMLElement;
+    const editor = element.editor;
+    if (!editor) throw new Error("Composer editor is missing");
+
+    const select = async (from: number, to: number) => {
+      await act(async () => {
+        editor.commands.setTextSelection({ from, to });
+      });
+      return Array.from(
+        element.querySelectorAll(".prompt-mention-pill--selected"),
+        (pill) => pill.getAttribute("data-prompt-mention-serialized-text"),
+      );
+    };
+
+    const afterFirst = 2;
+    const end = editor.state.doc.content.size - 1;
+    expect(await select(afterFirst, end)).toEqual(["@server/index.ts"]);
+    expect(await select(1, afterFirst)).toEqual(["@client/index.ts"]);
+    expect(await select(afterFirst, afterFirst)).toEqual([]);
+  });
+
   it("offers a second file mention after picking one before existing whitespace", async () => {
     const { changes } = renderPromptBox("Compare before merging", {
       mentionSuggestions: ["App.tsx", "Login.tsx"].map((name) => ({

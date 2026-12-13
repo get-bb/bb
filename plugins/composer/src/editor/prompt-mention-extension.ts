@@ -34,7 +34,12 @@ export const PromptMentionExtension = Mention.extend({
     };
   },
   addNodeView() {
-    return ReactNodeViewRenderer(PromptMentionPillNodeView);
+    return ReactNodeViewRenderer(PromptMentionPillNodeView, {
+      update({ updateProps }) {
+        updateProps();
+        return true;
+      },
+    });
   },
   addProseMirrorPlugins() {
     const parentPlugins = this.parent?.() ?? [];
