@@ -17,6 +17,12 @@ Import messageDirective and codeFenceRenderer from @get-bb/plugin-sdk/next/app. 
 
 The existing host handles directive names, language conflicts, streaming updates and fallback. Check streaming identity and selection when stabilizing these targets.
 
+## Composer customization and commands (SDK 0.6.316)
+
+Import composerCustomization and composerCommand from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(composerCustomization, { id, plusMenu, popups }) or ctx.slots.register(composerCommand, { id, title, run }). Both menu and command handlers receive { composer } for the editor handling the action. Use composer.replace(update) or composer.openPopup(id) on that handle.
+
+These partial adapters share command IDs, popup IDs, scopes and validation with V1. The handling composer exposes draft editing, focus and popup controls, not the browser SDK, navigation or submission. Audit additional editor operations before widening it. Use the separately injected composer service for entry-level actions.
+
 ## One reader, two bindings
 
 A shared plugin can consume the same command and event in another server

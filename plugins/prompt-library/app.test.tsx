@@ -11,7 +11,11 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type { PluginComposerScope } from "@get-bb/plugin-sdk/app";
+import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import type {
+  PluginComposerApi,
+  PluginComposerScope,
+} from "@get-bb/plugin-sdk/app";
 import type {
   promptLibraryRpcContract,
   RecentPromptRow,
@@ -59,6 +63,19 @@ beforeEach(() => {
 
 const app = await loadPluginApp(() => import("./app"));
 const popup = app.composerCustomizations[0]!.experimental_popups![0]!;
+
+it("opens the library popup from both its menu and keyboard command", async () => {
+  const open = vi.fn(() => true);
+  const composer = {
+    experimental_openPopup: open,
+  } as Partial<PluginComposerApi> as PluginComposerApi;
+  const input = { ...experimental_makeActionContext(), composer };
+  const command = app.composerCommands[0]!;
+  expect(command.defaultShortcut).toMatchObject({ key: "r", control: true });
+  await app.composerCustomizations[0]!.plusMenu![0]!.run(input);
+  await command.run(input);
+  expect(open.mock.calls).toEqual([[popup.id], [popup.id]]);
+});
 
 function draft(value: string) {
   return { text: value, mentions: [] };

@@ -397,3 +397,18 @@ the only Next app entry still using the legacy builder.
 Of 391 runtime paths, 249 are available, seven partial, 131 unmapped
 and four not applicable. The 256 test-linked paths comprise 201 shared
 implementations and 55 adapters.
+
+## Composer contributions (SDK 0.6.316)
+
+Automations no longer requests legacy. Prompt Library also opts into
+Next for its menu, popup and keyboard command. All 12 of 49 app entries
+now on Next use explicit grants without legacy. Of 31 Next entries
+across app, server and host, the 12 remaining legacy grants are all on
+the server. These counts describe registration, not every hook called
+inside a component.
+
+Customization and command registration are partial adapters. Both use
+the handling editor, not a global composer or a V1 action context. Of
+391 runtime paths, 249 are available, nine partial, 129 unmapped and
+four not applicable. The 258 test-linked paths comprise 201 shared
+implementations and 57 adapters.

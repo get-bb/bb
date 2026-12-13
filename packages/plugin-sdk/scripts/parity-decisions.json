@@ -519,15 +519,6 @@
     "tests": ["src/testing/__tests__/next-react.test.tsx"]
   },
   {
-    "area": "app.composer",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method app.composer.customize",
-      "method app.composer.experimental_registerCommand"
-    ]
-  },
-  {
     "area": "app.experimental_icons",
     "disposition": "review",
     "availability": "unmapped",
@@ -1222,8 +1213,6 @@
       "member .#PluginAiServiceDeclaration.status",
       "member .#PluginAiServiceDeclaration.transcribe",
       "member .#PluginAiServices.register",
-      "member .#PluginAppComposer.customize",
-      "member .#PluginAppComposer.experimental_registerCommand",
       "member .#PluginAppContentScripts.register",
       "member .#PluginAppDefinition.setup",
       "member .#PluginAppSlots.experimental_appOverlay",
@@ -2238,8 +2227,6 @@
       "member ./app#ExperimentalVoiceRecordingBarProps.onSend",
       "member ./app#FollowUpComposerProps.onSubmit",
       "member ./app#NewThreadComposerProps.onSubmit",
-      "member ./app#PluginAppComposer.customize",
-      "member ./app#PluginAppComposer.experimental_registerCommand",
       "member ./app#PluginAppContentScripts.register",
       "member ./app#PluginAppDefinition.setup",
       "member ./app#PluginAppSlots.experimental_appOverlay",
@@ -4428,6 +4415,37 @@
       [
         "member ./app#PluginAppSlots.experimental_codeFenceRenderer",
         "./next/app#codeFenceRenderer"
+      ]
+    ]
+  },
+  {
+    "area": "Composer customization and commands",
+    "disposition": "consolidate",
+    "availability": "partial",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-composer-slots.test.ts"],
+    "note": "These partial adapters share command IDs, popup IDs, scopes and validation with V1. The handling composer exposes draft editing, focus and popup controls, not the browser SDK, navigation or submission. Audit additional editor operations before widening it. Use the separately injected composer service for entry-level actions.",
+    "entries": [
+      ["method app.composer.customize", "./next/app#composerCustomization"],
+      [
+        "member .#PluginAppComposer.customize",
+        "./next/app#composerCustomization"
+      ],
+      [
+        "member ./app#PluginAppComposer.customize",
+        "./next/app#composerCustomization"
+      ],
+      [
+        "method app.composer.experimental_registerCommand",
+        "./next/app#composerCommand"
+      ],
+      [
+        "member .#PluginAppComposer.experimental_registerCommand",
+        "./next/app#composerCommand"
+      ],
+      [
+        "member ./app#PluginAppComposer.experimental_registerCommand",
+        "./next/app#composerCommand"
       ]
     ]
   },
