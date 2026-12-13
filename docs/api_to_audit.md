@@ -437,11 +437,14 @@ makes clickable: `{ reference, syntax, label, start, end, inQuote }`.
 `reference` is `{ kind: "url", url }`, `{ kind: "file", path, lineRange }`,
 `{ kind: "thread", threadId, messageSeq }` or `{ kind: "project", projectId }`;
 `syntax` is `"link"`, `"image"`, `"url"` (bare URLs, emails and `<url>`
-autolinks), `"code"` (inline code) or `"text"` (prose mentions); `label` is the
-visible text; `start`/`end` are UTF-16 offsets into the original `text`, not
-into the text after chat's repairs (prompt-mention substitution, local file
-link repair, frontmatter and math fences). Code blocks, raw HTML, definitions
-and math are never labelled.
+autolinks), `"code"` (inline code) or `"text"` (prose mentions and bare file
+paths: absolute or `~/` paths ending in a file name with an extension, with an
+optional `:line`, `:start-end`, `:line:col` or `#Lline` suffix; `~/` paths keep
+the `~` in `path`, and chat resolves them against the host's home directory);
+`label` is the visible text; `start`/`end` are UTF-16 offsets into the
+original `text`, not into the text after chat's repairs (prompt-mention
+substitution, local file link repair, frontmatter and math fences). Code
+blocks, raw HTML, definitions and math are never labelled.
 
 `experimental_MarkdownParseOptions` selects chat's per-surface settings. Every
 field is optional and the defaults read text like an agent reply in chat:

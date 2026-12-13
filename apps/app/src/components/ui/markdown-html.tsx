@@ -14,6 +14,7 @@ const MARKDOWN_HTML_SCHEMA = {
   tagNames: [
     ...(defaultSchema.tagNames ?? []),
     "video",
+    "bb-file-path",
     "bb-thread-mention",
     "bb-project-mention",
     "bb-prompt-mention",
@@ -51,6 +52,7 @@ const MARKDOWN_HTML_SCHEMA = {
       "dataCodeFenceOffset",
       "dataCodeFenceClosed",
     ],
+    "bb-file-path": ["dataFilePath"],
     "bb-thread-mention": [
       "dataThreadId",
       "dataRawThreadId",

@@ -3,6 +3,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { PATHS_EXIST_MAX_PATHS } from "@bb/host-daemon-contract";
 import { sdk } from "@/lib/sdk";
 import {
+  hostDirectoryQueryKey,
   hostPathExistenceQueryKey,
   hostPathExistsQueryKey,
 } from "./query-keys";
@@ -15,6 +16,7 @@ interface HostPathExistsBatch {
 }
 
 const HOST_PATH_EXISTENCE_STALE_TIME_MS = 10_000;
+const HOST_HOME_DIRECTORY_STALE_TIME_MS = 30_000;
 
 const pendingHostPathExistsBatches = new Map<string, HostPathExistsBatch>();
 
@@ -84,6 +86,16 @@ export function useHostPathExists(hostId: string, path: string): boolean {
     staleTime: HOST_PATH_EXISTENCE_STALE_TIME_MS,
   });
   return query.data === true;
+}
+
+export function useHostHomeDirectory(hostId: string): string | null {
+  const query = useQuery({
+    queryKey: hostDirectoryQueryKey(hostId, null),
+    queryFn: ({ signal }) => sdk.hosts.directory({ hostId, signal }),
+    select: (listing) => listing.directory,
+    staleTime: HOST_HOME_DIRECTORY_STALE_TIME_MS,
+  });
+  return query.data ?? null;
 }
 
 export function isHostPathMissing(

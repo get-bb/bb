@@ -64,6 +64,7 @@ function markdownProcessor(options: ResolvedMarkdownParseOptions) {
   const pluginOptions: MarkdownRemarkPluginOptions = {
     breaks: options.breaks,
     directives: options.directives,
+    filePaths: options.localFileLinks,
     headingIds: options.headingIds,
     promptMentions: options.promptMentions !== null,
     threadMentions: options.threadMentions,

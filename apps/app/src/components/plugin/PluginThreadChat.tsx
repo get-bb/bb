@@ -195,12 +195,13 @@ function PluginThreadChatBody({
     thread !== undefined &&
     thread.environmentId === timelineNavigation?.environmentId;
   const navigation = useAppNavigationHost();
-  const onOpenLocalFileLink = useThreadFileLinkOpener({
-    environment,
-    isHostless: thread?.environmentId === null,
-    openFilePreview: navigation.openFilePreview,
-    threadId: thread?.id,
-  }).openLink;
+  const { hostId: fileLinkHostId, openLink: onOpenLocalFileLink } =
+    useThreadFileLinkOpener({
+      environment,
+      isHostless: thread?.environmentId === null,
+      openFilePreview: navigation.openFilePreview,
+      threadId: thread?.id,
+    });
   const handleTimelineTitleAction = useThreadTimelineTitleActions({
     threadId,
     projectId: thread?.projectId ?? "",
@@ -326,7 +327,7 @@ function PluginThreadChatBody({
       <PluginComposerHostScopeProvider>
         <ThreadTimelineNavigationProvider
           environmentId={thread.environmentId}
-          hostId={environment?.hostId ?? null}
+          hostId={fileLinkHostId}
           onOpenLocalFileLink={onOpenLocalFileLink}
           resolveMentionLink={resolveMentionLink}
           threadId={thread.id}

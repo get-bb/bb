@@ -117,12 +117,13 @@ export function useThreadFileLinkOpener({
     }).data?.storageRootPath ?? null;
   const serverHostId =
     useSystemConfig({ enabled: isHostless }).data?.primaryHostId ?? null;
+  const hostId = environment?.hostId ?? (isHostless ? serverHostId : null);
   const opener = useLocalFileLinkOpener({
     canOpenInEditor:
       environment != null &&
       environment.hostLifecycle === "active" &&
       environment.status !== "destroyed",
-    hostId: environment?.hostId ?? (isHostless ? serverHostId : null),
+    hostId,
     openFilePreview,
     threadStorage:
       threadId === undefined || threadStorageRootPath === null
@@ -133,5 +134,5 @@ export function useThreadFileLinkOpener({
         ? null
         : { environmentId: environment.id, rootPath: environment.path },
   });
-  return { ...opener, threadStorageRootPath };
+  return { ...opener, hostId, threadStorageRootPath };
 }

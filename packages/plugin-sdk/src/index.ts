@@ -79,8 +79,9 @@ export { sliceUtf16Head as experimental_sliceUtf16Head } from "@bb/text-utils";
  * Reads Markdown the way bb's chat does (GFM, math, directives, thread and
  * project mentions, local file links) and returns a label for every
  * reference chat makes clickable: links, bare URLs and `<url>` autolinks,
- * images, inline-code file paths, `@thread:`/`thr_` thread mentions and
- * `@project:` project mentions. Each label carries the reference, its syntax,
+ * images, inline-code file paths, bare `/` and `~/` file paths in prose
+ * (`syntax: "text"`; `~/` paths keep the `~`), `@thread:`/`thr_` thread
+ * mentions and `@project:` project mentions. Each label carries the reference, its syntax,
  * its visible label, its `start`/`end` offsets in the input string and whether
  * it sits inside a block quote. `options` defaults to an agent reply in chat:
  * local file links, thread mentions and directives on; heading ids and soft
