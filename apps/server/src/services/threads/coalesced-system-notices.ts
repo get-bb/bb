@@ -1,5 +1,6 @@
 import {
   createQueuedThreadMessageInTransaction,
+  claimSystemNoticeDeduplicationInTransaction,
   getThread,
   deleteCoalescedQueuedThreadMessageInTransaction,
   getPendingCoalescedQueuedThreadMessage,
@@ -26,6 +27,7 @@ export interface CoalescedNotice<State> {
 
 export interface PostCoalescedSystemNoticeArgs<State> {
   coalesceKey: string;
+  deduplicationKey?: string;
   execution: ResolvedThreadExecutionOptions;
   merge: (previous: State | null) => CoalescedNotice<State> | null;
   parseState: (stored: string) => State;
@@ -40,7 +42,7 @@ type CoalescedNoticeWrite =
   | { kind: "none" };
 
 export function postCoalescedSystemNotice<State>(
-  deps: Pick<AppDeps, "db" | "hub">,
+  deps: Pick<AppDeps, "db"> & { hub: Pick<AppDeps["hub"], "notifyThread"> },
   args: PostCoalescedSystemNoticeArgs<State>,
 ): QueuedThreadMessageRow | null {
   const sendAt = Date.now() + args.windowMs;
@@ -71,6 +73,14 @@ export function postCoalescedSystemNotice<State>(
           ? { kind: "none" }
           : { kind: "withdrawn", row: withdrawn };
       }
+      if (
+        args.deduplicationKey !== undefined &&
+        !claimSystemNoticeDeduplicationInTransaction(tx, {
+          threadId: args.threadId,
+          key: args.deduplicationKey,
+        })
+      )
+        return { kind: "none" };
       const merged =
         pending === null
           ? null

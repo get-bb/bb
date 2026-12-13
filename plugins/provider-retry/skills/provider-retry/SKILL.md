@@ -45,6 +45,15 @@ pending retry for accepted input: when another accepted turn fails while a
 retry waits, the waiting retry moves to the new time instead of a second
 "Please continue." row. Input the provider never accepted keeps its own row.
 
+Parent failure notices are durable per child, original request and failure
+signature, rather than repeated for every automatic retry. Dispatching a notice
+or restarting bb does not reset that identity. New input, a changed failure,
+completion and manual interruption remain visible. If the queue already contains
+the owner retry, the notice says so; inspect that queue and the actual retry
+decision before starting recovery. A stale failure cannot notify over a running,
+stopped, archived or reparented child. This does not change retry limits or
+subscription cooldowns, and never restarts a user-stopped thread.
+
 ```sh
 bb provider-retry status [thread-id] [--json]
 bb provider-retry explain [thread-id] [--json]

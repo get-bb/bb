@@ -1,12 +1,18 @@
+import { createHash } from "node:crypto";
 import {
   childThreadOutcomeSchema,
   threadEventTurnStatusSchema,
   type PromptInput,
+  type ProviderErrorInfo,
   type SystemMessageSubject,
   type ThreadEventTurnStatus,
   type ChildThreadOutcome,
 } from "@bb/domain";
-import { getThread, listActiveBackgroundTaskCountsByThreadIds } from "@bb/db";
+import {
+  getThread,
+  hasQueuedRetryOfTurnRequest,
+  listActiveBackgroundTaskCountsByThreadIds,
+} from "@bb/db";
 import { renderTemplate } from "@bb/templates";
 import { z } from "zod";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
@@ -31,6 +37,11 @@ import {
   getLastThreadErrorMessage,
   getTurnFinalOutput,
 } from "./thread-data.js";
+import {
+  buildTurnFailedEvent,
+  loadFailedTurn,
+  retryChain,
+} from "./turn-failed.js";
 import { sliceUtf16Head } from "@bb/text-utils";
 
 export type ChildThreadNotificationSource = ParentSystemThreadMentionSource;
@@ -46,6 +57,7 @@ const childThreadTurnNotificationBatchItemSchema = z.object({
   turnStatus: threadEventTurnStatusSchema,
   failureContext: z.string().optional(),
   failureReason: z.string().optional(),
+  retryQueued: z.boolean().optional(),
   interruption: childThreadOutcomeSchema.shape.interruption,
 });
 const childThreadTurnNotificationBatchSchema = z.array(
@@ -117,7 +129,11 @@ function childThreadTurnStatusLabel(
     case "completed":
       return "completed";
     case "failed":
-      return item.failureReason ? `failed: ${item.failureReason}` : "failed";
+      return `${item.failureReason ? `failed: ${item.failureReason}` : "failed"}${
+        item.retryQueued
+          ? " (an owner retry is already queued; do not start another)"
+          : ""
+      }`;
     case "interrupted":
       return `was interrupted${childThreadInterruptionCauseText(item.interruption)}`;
     default: {
@@ -470,6 +486,21 @@ function mergeChildThreadTurnNotificationItem(
   );
 }
 
+export function childFailureNotificationKey(args: {
+  childId: string;
+  originalRequestId: string;
+  signature: readonly [ProviderErrorInfo | null, string | null, string | null];
+}): string {
+  return (
+    "child-failure:" +
+    createHash("sha256")
+      .update(
+        JSON.stringify([args.childId, args.originalRequestId, args.signature]),
+      )
+      .digest("hex")
+  );
+}
+
 async function queueChildThreadTurnNotificationBatchItem(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: QueueChildThreadTurnNotificationArgs,
@@ -482,6 +513,10 @@ async function queueChildThreadTurnNotificationBatchItem(
   ) {
     return;
   }
+  const requestBefore =
+    args.turnStatus === "failed"
+      ? loadFailedTurn(deps.db, args.childThread.id)?.request.requestId
+      : undefined;
   const failureReason = getChildThreadFailureReason(deps, args);
   const item: ChildThreadTurnNotificationBatchItem = {
     activeWorkflowCount: getChildThreadActiveWorkflowCount(deps, args),
@@ -497,10 +532,42 @@ async function queueChildThreadTurnNotificationBatchItem(
     {},
     { threadId: parentThread.id },
   );
+  let deduplicationKey: string | undefined;
+  if (args.turnStatus === "failed") {
+    const child = getThread(deps.db, args.childThread.id);
+    if (
+      !child ||
+      child.status !== "error" ||
+      child.archivedAt !== null ||
+      child.deletedAt !== null ||
+      child.parentThreadId !== parentThread.id
+    )
+      return;
+    const failed = loadFailedTurn(deps.db, child.id);
+    const failure = buildTurnFailedEvent(deps.db, child.id);
+    if (failed?.request.requestId !== requestBefore) return;
+    if (failed !== null && failure !== null) {
+      if (args.turnId !== null && failure.turnId !== args.turnId) return;
+      deduplicationKey = childFailureNotificationKey({
+        childId: child.id,
+        originalRequestId: retryChain(failed.request).originalRequestId,
+        signature: [
+          failure.errorInfo,
+          args.failureContext ?? null,
+          failureReason,
+        ],
+      });
+      item.retryQueued = hasQueuedRetryOfTurnRequest(deps.db, {
+        threadId: child.id,
+        retryOfTurnRequestId: retryChain(failed.request).originalRequestId,
+      });
+    }
+  }
   const row = postCoalescedSystemNotice<ChildThreadTurnNotificationBatchItem[]>(
     deps,
     {
       coalesceKey: CHILD_THREAD_TURN_NOTIFICATION_COALESCE_KEY,
+      ...(deduplicationKey === undefined ? {} : { deduplicationKey }),
       execution,
       merge: (previous) => {
         const items = mergeChildThreadTurnNotificationItem(

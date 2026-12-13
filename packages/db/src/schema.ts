@@ -1227,6 +1227,18 @@ export const promptHistoryEntries = sqliteTable(
   ],
 );
 
+export const systemNoticeDeduplications = sqliteTable(
+  "system_notice_deduplications",
+  {
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.threadId, table.key] })],
+);
+
 export const queuedThreadMessages = sqliteTable(
   "queued_thread_messages",
   {
