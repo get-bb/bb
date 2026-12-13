@@ -47,6 +47,7 @@ import { collectPluginAppRegistrations } from "@get-bb/plugin-sdk/internal/plugi
 import { LocationProbe } from "@/test/location-probe";
 import { PluginActionContextProvider } from "@/lib/plugin-action-context-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { compactSidebarPagesQueryKey } from "@/hooks/queries/query-keys";
 import { settleLazyModules } from "@/test/lazy-modules";
 
 const PALETTE_SHORTCUT = {
@@ -120,6 +121,7 @@ const testState = vi.hoisted(() => ({
 }));
 const modeState = vi.hoisted(() => ({
   activeRecents: [] as ThreadListEntry[],
+  compactCursor: null as string | null,
   archivedRecents: [] as ThreadListEntry[],
   archivedRecentsEnabled: false,
   threadDraftIds: new Set<string>(),
@@ -247,8 +249,12 @@ vi.mock("@/hooks/usePromptDraftStorage", () => ({
 }));
 
 vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
-  useSidebarNavigation: () => ({
+  useSidebarNavigation: (options?: { view?: string }) => ({
     data: {
+      page:
+        options?.view !== "full" && modeState.compactCursor !== null
+          ? { nextCursor: modeState.compactCursor }
+          : undefined,
       projects: [
         {
           id: "project-1",
@@ -382,6 +388,7 @@ function renderPalette({
   layout?: SplitLayout | null;
   lifecycles?: ThreadArchiveFilter[];
 } = {}) {
+  const queryClient = new QueryClient();
   const store = createStore();
   store.set(splitLayoutAtom, layout);
   store.set(paletteThreadLifecyclesAtom, lifecycles);
@@ -389,7 +396,7 @@ function renderPalette({
     <Provider store={store}>
       <CompactViewportOverrideProvider isCompactViewport={compact}>
         <MemoryRouter>
-          <QueryClientProvider client={new QueryClient()}>
+          <QueryClientProvider client={queryClient}>
             <PluginActionContextProvider>
               <AppCommandProvider>
                 <button type="button" data-testid="origin">
@@ -412,7 +419,7 @@ function renderPalette({
     </Provider>,
   );
   screen.getByTestId("origin").focus();
-  return { ...result, store };
+  return { ...result, store, queryClient };
 }
 
 async function openPalette(): Promise<KeyboardEvent> {
@@ -468,6 +475,7 @@ afterEach(() => {
   testState.showKeyboardHints = true;
   testState.plugins.length = 0;
   modeState.activeRecents = [];
+  modeState.compactCursor = null;
   modeState.archivedRecents = [];
   modeState.archivedRecentsEnabled = false;
   modeState.threadDraftIds.clear();
@@ -1740,6 +1748,30 @@ describe("CommandPalette", () => {
     expect(screen.queryByText("Couldn’t load threads")).toBeNull();
     fireEvent.change(input, { target: { value: "zz" } });
     await screen.findByText("Couldn’t load threads");
+  });
+
+  it("matches titles and project names from already loaded compact sidebar pages", async () => {
+    modeState.compactCursor = "start";
+    const { queryClient } = renderPalette();
+    queryClient.setQueryData(compactSidebarPagesQueryKey(), {
+      pages: [
+        {
+          startCursor: "start",
+          nextCursor: null,
+          threads: [makeThread("later", { title: "Zebra" })],
+        },
+      ],
+      pageParams: [null],
+    });
+    await openThreadSearch();
+    const input = await screen.findByRole("combobox", {
+      name: "Search threads",
+    });
+
+    fireEvent.change(input, { target: { value: "z" } });
+    expect(selectedOption()?.textContent).toContain("Zebra");
+    fireEvent.change(input, { target: { value: "pal" } });
+    expect(selectedOption()?.textContent).toContain("Zebra");
   });
 
   it("highlights the project name for threads listed by project", async () => {

@@ -32,6 +32,7 @@ import {
   normalizeThreadLifecycleFilter,
   type ThreadArchiveFilter,
 } from "@/lib/thread-lifecycle-filter";
+import { useCompactSidebarPages } from "@/hooks/queries/compact-sidebar-pages";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { startThreadOpenReads } from "@/hooks/queries/thread-queries";
 import { usePaletteRecentArchivedThreads } from "@/hooks/queries/palette-thread-queries";
@@ -146,6 +147,7 @@ export function ThreadSearchPaletteMode({
   const navigation = useSidebarNavigation(
     trimmedQuery.length === 0 ? { view: "full" } : undefined,
   );
+  const { data: loadedNavigation } = useCompactSidebarPages(navigation.data);
   const threadSearch = useThreadSearch({ active: true, query });
   const archived = usePaletteRecentArchivedThreads({
     enabled: trimmedQuery.length === 0 && lifecycles.includes("archived"),
@@ -166,13 +168,13 @@ export function ThreadSearchPaletteMode({
   const recentThreads = useMemo(
     () => [
       ...[
-        ...(navigation.data?.projects.flatMap((project) => project.threads) ??
+        ...(loadedNavigation?.projects.flatMap((project) => project.threads) ??
           []),
-        ...(navigation.data?.personalProject.threads ?? []),
+        ...(loadedNavigation?.personalProject.threads ?? []),
       ],
       ...(lifecycles.includes("archived") ? (archived.data ?? []) : []),
     ],
-    [archived.data, lifecycles, navigation.data],
+    [archived.data, lifecycles, loadedNavigation],
   );
   const buildRows = useMemo(
     () =>
