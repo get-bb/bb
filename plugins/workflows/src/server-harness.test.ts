@@ -1022,7 +1022,12 @@ describe("workflows plugin", () => {
     const db = bb.storage.database();
     bb.storage.migrate(db, migrations);
     const service = createWorkflowService(
-      { legacy: bb, pluginId: bb.pluginId, providers: bb.sdk.providers },
+      {
+        legacy: bb,
+        pluginId: bb.pluginId,
+        readDecision: async () => "absent" as const,
+        providers: bb.sdk.providers,
+      },
       db,
     );
     const source = `export const meta = {
@@ -1143,6 +1148,7 @@ describe("workflow resume cache integration", () => {
     const context = {
       legacy: bb,
       pluginId: bb.pluginId,
+      readDecision: async () => "absent" as const,
       providers: bb.sdk.providers,
     };
     const service = createWorkflowService(context, db);

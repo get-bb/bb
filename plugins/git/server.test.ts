@@ -1,4 +1,13 @@
-import { testFactory } from "@get-bb/plugin-sdk/next";
+import {
+  testFactory,
+  definePlugin,
+  defineService,
+  state as observedState,
+  type Observable,
+  type StreamSnapshot,
+} from "@get-bb/plugin-sdk/next";
+import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
+import { gitRpcContract } from "./rpc-contract.js";
 import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
@@ -631,6 +640,7 @@ describe("Git plugin workspace change refreshes", () => {
     await vi.waitFor(() =>
       expect(fake.harness.experimental_rpcInvalidations.flat()).toEqual([
         expect.stringMatching(/^read:status:/),
+        expect.stringMatching(/^read:files:/),
       ]),
     );
     fake.harness.experimental_rpcInvalidations.length = 0;
@@ -656,6 +666,119 @@ describe("Git plugin workspace change refreshes", () => {
       ]);
     return { fake, state, workspaceChanged, hostCalls, readBoth };
   }
+
+  it("serves a stable Git reader and a live Next store from the same working tree snapshot", async () => {
+    const { fake, state, workspaceChanged, readBoth } = await changeHarness();
+    const { harness } = fake;
+    const control = new AbortController();
+    const git = defineService("bb--git:workingTree", {
+      files: observedState({
+        method: "files",
+        input: gitRpcContract.files.input,
+        output: gitRpcContract.files.output,
+      }),
+    });
+    let store!: Observable<
+      StreamSnapshot<import("./contract.js").GitFilesResult>
+    >;
+    let update!: (tags: readonly string[] | null) => void;
+    const call = vi.fn(
+      (_id: string, method: string, input: unknown, signal: AbortSignal) =>
+        harness.callRpc(method, input, { signal }),
+    );
+    await loadPluginApp(
+      definePlugin({
+        runtime: "app",
+        inject: { git },
+        apply(ctx) {
+          store = ctx.git.files(filesInput);
+        },
+      }),
+      {
+        remote: {
+          signal: control.signal,
+          call,
+          onInvalidate(_id, listener) {
+            update = listener;
+            return () => {};
+          },
+        },
+      },
+    );
+    try {
+      const snapshot = (revision: string) => ({
+        status: "ready",
+        data: { files: [{ revision }] },
+      });
+      store.subscribe(() => {});
+      await vi.waitFor(() =>
+        expect(store.getSnapshot()).toMatchObject(snapshot(state.revision)),
+      );
+      await readBoth();
+      state.revision = "100644:aaa:100644:ccc";
+      workspaceChanged();
+      await vi.waitFor(() =>
+        expect(harness.experimental_rpcInvalidations.flat()).toContainEqual(
+          expect.stringMatching(/^read:files:/),
+        ),
+      );
+      const changes = harness.experimental_rpcInvalidations
+        .flat()
+        .filter((tag): tag is string => tag !== null);
+      expect(changes).toContain(gitFilesTag("env-1"));
+      update(changes);
+      await vi.waitFor(() =>
+        expect(store.getSnapshot()).toMatchObject(snapshot(state.revision)),
+      );
+      expect(call).toHaveBeenCalledTimes(2);
+      expect(store.getSnapshot()).toEqual({
+        status: "ready",
+        data: (await readBoth())[1],
+      });
+    } finally {
+      control.abort();
+      await harness.dispose();
+    }
+  });
+
+  it("shares a changed environment across files, diff and repos but not other environments or released inputs", async () => {
+    const { fake, state, workspaceChanged, readBoth } = await changeHarness();
+    const { harness } = fake;
+    const watch = harness.experimental_watchRpc;
+    const stop = watch("diff", {
+      input: { environmentId: "env-1", target: filesInput.target },
+    });
+    const repo = watch("repos", { input: { environmentId: "env-1" } });
+    const unrelated = watch("repos", { input: { environmentId: "env-2" } });
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations.flat()).toHaveLength(3),
+    );
+    const [diff, first, other] = harness.experimental_rpcInvalidations.flat();
+    harness.experimental_rpcInvalidations.length = 0;
+    await readBoth();
+    state.revision = "100644:aaa:100644:ccc";
+    workspaceChanged();
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations.flat()).toEqual(
+        expect.arrayContaining([
+          gitFilesTag("env-1"),
+          diff,
+          first,
+          expect.stringMatching(/^read:files:/),
+        ]),
+      ),
+    );
+    expect(harness.experimental_rpcInvalidations.flat()).not.toContain(other);
+    stop();
+    harness.experimental_rpcInvalidations.length = 0;
+    await harness.callRpc("refresh", { environmentId: "env-1" });
+    expect(harness.experimental_rpcInvalidations.flat()).toContain(first);
+    expect(harness.experimental_rpcInvalidations.flat()).not.toContain(diff);
+    expect(harness.experimental_rpcInvalidations.flat()).not.toContain(other);
+    repo();
+    unrelated();
+    await harness.dispose();
+  });
 
   it("checks a burst of workspace writes with one host snapshot and refreshes nothing while the diff is unchanged", async () => {
     const { fake, workspaceChanged, hostCalls, readBoth } =
@@ -811,7 +934,7 @@ describe("Git plugin workspace change refreshes", () => {
     workspaceChanged();
     await vi.waitFor(
       () =>
-        expect(fake.harness.experimental_rpcInvalidations.at(-1)).toContain(
+        expect(fake.harness.experimental_rpcInvalidations.flat()).toContain(
           gitFilesTag("env-1"),
         ),
       { timeout: 3_000 },

@@ -75,25 +75,16 @@ async function loadNotebook(
       hosts: { list: async () => [] },
     },
   });
-  const watchedReads = new Map<
-    string,
-    Parameters<typeof host.bb.rpc.experimental_whileWatched>[1]
-  >();
-  const whileWatched = host.bb.rpc.experimental_whileWatched.bind(host.bb.rpc);
-  host.bb.rpc.experimental_whileWatched = (method, handler) => {
-    watchedReads.set(method, handler);
-    whileWatched(method, handler);
-  };
   await testFactory(createDocsPlugin(watchVault))(host.bb);
   host.bb.storage
     .database()
     .prepare("UPDATE vaults SET root_path = ? WHERE id = 'personal'")
     .run(directory);
   host.harness.sdk.calls.length = 0;
-  const watchRead = (method: string, input: Record<string, string>) => {
-    const controller = new AbortController();
-    void watchedReads.get(method)!({ input }, controller.signal);
-    return controller;
+  const watchRead = async (method: string, input: Record<string, string>) => {
+    const abort = host.harness.experimental_watchRpc(method, { input });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return { abort };
   };
   return { ...host, directory, watchRead };
 }
@@ -1707,11 +1698,11 @@ describe("Docs vault operations", () => {
       watchVault,
     );
     expect(watchers).toHaveLength(0);
-    const first = watchRead("readDocument", {
+    const first = await watchRead("readDocument", {
       vaultId: "personal",
       path: "plan.md",
     });
-    const second = watchRead("listNotes", { vaultId: "personal" });
+    const second = await watchRead("listNotes", { vaultId: "personal" });
     expect(watchers.map((watcher) => watcher.rootPath)).toEqual([directory]);
     const provider = harness.registrations.mentionProviders[0]!;
     const context = {
@@ -1729,6 +1720,7 @@ describe("Docs vault operations", () => {
     await vi.waitFor(() =>
       expect(harness.experimental_rpcInvalidations).toEqual([
         ["doc:personal:plan.md", "folder:personal:plan.md"],
+        [expect.stringMatching(/^read:readDocument:/)],
       ]),
     );
     await writeFile(path.join(directory, "plan.md"), "# Updated");
@@ -1738,6 +1730,10 @@ describe("Docs vault operations", () => {
     await vi.waitFor(() =>
       expect(harness.experimental_rpcInvalidations).toEqual([
         ["tree:personal", "doc:personal:plan.md", "folder:personal:plan.md"],
+        [
+          expect.stringMatching(/^read:listNotes:/),
+          expect.stringMatching(/^read:readDocument:/),
+        ],
       ]),
     );
     expect(await provider.search(context)).toMatchObject([
@@ -1749,13 +1745,64 @@ describe("Docs vault operations", () => {
     expect(watchers[0]!.close).toHaveBeenCalledOnce();
   });
 
+  it("keeps peer document reads isolated when a preview and editor share a vault", async () => {
+    const { watchVault, watchers } = fakeWatchers();
+    const { harness, watchRead, directory } = await loadNotebook(
+      { "plan.md": "# Plan", "other.md": "# Other" },
+      watchVault,
+    );
+    const input = { vaultId: "personal", path: "plan.md" };
+    const plan = await watchRead("readDocument", input);
+    const preview = await watchRead("preparePreview", input);
+    const other = await watchRead("readDocument", {
+      ...input,
+      path: "other.md",
+    });
+    const [editor, lease, unrelated] =
+      harness.experimental_rpcInvalidations.flat();
+    expect(editor).not.toBe(unrelated);
+    expect(lease).toMatch(/^read:preparePreview:/);
+    harness.experimental_rpcInvalidations.length = 0;
+    await writeFile(path.join(directory, "plan.md"), "# Updated");
+    watchers[0]!.onChange("plan.md");
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations.flat()).toEqual(
+        expect.arrayContaining([editor, lease, "doc:personal:plan.md"]),
+      ),
+    );
+    expect(harness.experimental_rpcInvalidations.flat()).not.toContain(
+      unrelated,
+    );
+    plan.abort();
+    preview.abort();
+    other.abort();
+    expect(watchers[0]!.close).toHaveBeenCalledOnce();
+    await harness.dispose();
+  });
+
+  it("moves an implicit list watch when the vault selected by the read changes", async () => {
+    const { watchVault, watchers } = fakeWatchers();
+    const { harness, watchRead } = await loadNotebook({}, watchVault);
+    const listing = await watchRead("listNotes", {});
+    const other = await mkdtemp(path.join(os.tmpdir(), "bb-simple-notes-"));
+    temporaryDirectories.push(other);
+    await harness.callRpc("createVault", { name: "Work", rootPath: other });
+    await harness.callRpc("removeVault", { vaultId: "personal" });
+    expect(watchers[0]!.close).toHaveBeenCalledOnce();
+    expect(watchers[1]!.rootPath).toBe(other);
+    expect(watchers[1]!.close).not.toHaveBeenCalled();
+    listing.abort();
+    expect(watchers[1]!.close).toHaveBeenCalledOnce();
+    await harness.dispose();
+  });
+
   it("drops the watcher echo of its own save but publishes a later external edit", async () => {
     const { watchers, watchVault } = fakeWatchers();
     const { harness, directory, watchRead } = await loadNotebook(
       { "plan.md": "# Plan" },
       watchVault,
     );
-    const watching = watchRead("readDocument", {
+    const watching = await watchRead("readDocument", {
       vaultId: "personal",
       path: "plan.md",
     });
@@ -1780,13 +1827,14 @@ describe("Docs vault operations", () => {
     });
     expect(harness.experimental_rpcInvalidations).toEqual([
       ["doc:personal:plan.md"],
+      [expect.stringMatching(/^read:readDocument:/)],
     ]);
     harness.experimental_rpcInvalidations.length = 0;
     await new Promise((resolve) => setTimeout(resolve, 20));
     await writeFile(path.join(directory, "plan.md"), "# Plan edited outside");
     watchers[0]!.onChange("plan.md");
     await vi.waitFor(() =>
-      expect(harness.experimental_rpcInvalidations).toHaveLength(1),
+      expect(harness.experimental_rpcInvalidations).toHaveLength(2),
     );
     watching.abort();
   });
@@ -1800,8 +1848,8 @@ describe("Docs vault operations", () => {
     const other = await mkdtemp(path.join(os.tmpdir(), "bb-simple-notes-"));
     temporaryDirectories.push(other);
     await harness.callRpc("createVault", { name: "Work", rootPath: other });
-    const personal = watchRead("listNotes", { vaultId: "personal" });
-    const work = watchRead("listNotes", { vaultId: "work" });
+    const personal = await watchRead("listNotes", { vaultId: "personal" });
+    const work = await watchRead("listNotes", { vaultId: "work" });
     harness.experimental_rpcInvalidations.length = 0;
     watchers[0]!.onChange("plan.md");
     watchers[1]!.onChange("notes.md");

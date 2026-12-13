@@ -176,7 +176,7 @@ hatch for external state, not a general cache API on Context.
 const published = ctx.provide(git, {
   status: {
     read: ({ keys }) => readStatuses(keys),
-    watch: ({ key, signal }) => watchRepository(key, signal),
+    watch: ({ key, signal, refresh }) => watchRepository(key, signal, refresh),
   },
 });
 published.refresh("status", { keys: [changedId] });
@@ -188,6 +188,13 @@ unused render must not leak a permanent registry entry. Keep data and
 errors scoped to the owner. Preserve the old wire method and tag aliases
 for mixed clients. Only reload intersecting keys. A one-off server call
 remains an ordinary call, not an app store.
+
+See [Git, Docs and Workflows](../plugin-sdk-parity.md#reactive-pilots-and-rpc-review-m6183)
+for the compatibility boundary. Keep tag translation inside an existing
+plugin that still serves old clients; new services can use the scoped
+callback directly. Use optional local injection for a live service and
+typed discovery for an RPC-only installation. A rejected local call is
+not a reason to issue the same operation a second time over RPC.
 
 ## Migrating an earlier preview entry
 

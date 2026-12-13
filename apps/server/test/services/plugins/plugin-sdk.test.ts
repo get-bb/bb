@@ -125,7 +125,11 @@ describe("plugin bb.sdk bind gate", () => {
   let pluginHostArtifacts: PluginHostArtifactRegistry;
   let appUrl: string | null;
   const notifyPluginSignal = vi.fn(() => 0);
-  const onWatchedTargets = vi.fn(() => () => {});
+  const notifyPluginChanged =
+    vi.fn<PluginServiceDeps["hub"]["notifyPluginChanged"]>();
+  const onWatchedTargets = vi.fn<PluginServiceDeps["hub"]["onWatchedTargets"]>(
+    () => () => {},
+  );
   const sharedPorts = {
     declareSharedPorts: vi.fn(),
     validateSharedPortDeclaration: vi.fn(
@@ -187,6 +191,7 @@ describe("plugin bb.sdk bind gate", () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-sdk-test-"));
     notifyPluginSignal.mockClear();
+    notifyPluginChanged.mockClear();
     onWatchedTargets.mockClear();
     sharedPorts.declareSharedPorts.mockClear();
     sharedPorts.validateSharedPortDeclaration.mockClear();
@@ -206,7 +211,7 @@ describe("plugin bb.sdk bind gate", () => {
       ensureSharedPortTunnel,
       hub: {
         getDaemonSessionIdForHost: () => null,
-        notifyPluginChanged: () => {},
+        notifyPluginChanged,
         onWatchedTargets,
         notifyPluginSignal,
         notifySystem: () => {},
@@ -996,6 +1001,63 @@ describe("plugin bb.sdk bind gate", () => {
         "once:two",
         "two:two",
       ]);
+    });
+
+    it("sends one change for exact reads and legacy aliases and ignores a released watch", async () => {
+      const save = vi.fn<(refresh: () => void) => void>();
+      vi.stubGlobal("__bbSave", save);
+      await install(
+        "catalog",
+        `
+        import {definePlugin,defineService,state} from "@get-bb/plugin-sdk/next";
+        const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+        const catalog=defineService("catalog:data",{rows:state({method:"rows",input:schema,output:schema})});
+        export default definePlugin({apply(ctx){
+          ctx.provide(catalog,{rows:{read:async()=>1,watch({refresh}){globalThis.__bbSave(refresh)}}});
+        }});
+      `,
+      );
+      const notify = onWatchedTargets.mock.calls[0]![1];
+      const target = {
+        kind: "plugin-read",
+        pluginId: "catalog",
+        method: "rows",
+        read: { input: "one" },
+      } as const;
+      notifyPluginChanged.mockClear();
+      notify({ started: [target], stopped: [] });
+      await vi.waitFor(() =>
+        expect(notifyPluginChanged).toHaveBeenCalledExactlyOnceWith("catalog", [
+          expect.stringMatching(/^read:rows:/),
+        ]),
+      );
+      const refresh = save.mock.calls[0]![0];
+      const tag = notifyPluginChanged.mock.calls[0]![1]![0];
+      notifyPluginChanged.mockClear();
+      const rpc = requireApi(service, "catalog").rpc;
+      refresh();
+      rpc.experimental_invalidate(["legacy", "other"]);
+      rpc.experimental_invalidate(["legacy"]);
+      await vi.waitFor(() =>
+        expect(notifyPluginChanged).toHaveBeenCalledExactlyOnceWith("catalog", [
+          "legacy",
+          "other",
+          tag,
+        ]),
+      );
+      notifyPluginChanged.mockClear();
+      notify({ started: [], stopped: [target] });
+      refresh();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(notifyPluginChanged).not.toHaveBeenCalled();
+      rpc.experimental_invalidate(["legacy"]);
+      rpc.experimental_invalidateAll();
+      await vi.waitFor(() =>
+        expect(notifyPluginChanged).toHaveBeenCalledExactlyOnceWith(
+          "catalog",
+          null,
+        ),
+      );
     });
 
     it("does not expose staged watches, signals or exclusive services from a dependent", async () => {

@@ -426,21 +426,6 @@ as partial. Of 391 runtime paths, 249 are available, 11 partial,
 127 unmapped and four not applicable. The 260 test-linked paths comprise
 201 shared implementations and 59 adapters.
 
-## Scoped refresh (SDK 0.6.320)
-
-`ObservedRead.refresh()` uses the subscribed wire identity, not a transformed
-schema result. Current V1 hooks and Next observations understand the same
-internal read identity. Existing aliases, including cross-method and
-output-derived tags, are distinct: a scoped refresh does not broadcast to
-all their users. Coverage: next-producers, next-stream, rpc-query-host.
-
-## Optional service scopes (SDK 0.6.319)
-
-`ctx.inject` adds a server composition primitive, not a V1 replacement or a
-discovery mechanism. It follows local providers only. The installed server
-fixtures cover late arrival, withdrawal, failed replacement and cleanup;
-strict consumer tests check the child's narrower grants.
-
 ## Server identity and install (SDK 0.6.318)
 
 Workflows, Account Pool and Thread List use the installed ID as read-only
@@ -456,3 +441,52 @@ plugin's own setup UI can handle.
 Of 391 runtime paths, 251 are available, 11 partial, 125 unmapped and four
 not applicable. The 262 test-linked paths comprise 202 shared implementations
 and 60 adapters. Adoption remains 18/54 server, 14/49 app and 1/15 host.
+
+## Optional service scopes (SDK 0.6.319)
+
+`ctx.inject` adds a server composition primitive, not a V1 replacement or a
+discovery mechanism. It follows local providers only. The installed server
+fixtures cover late arrival, withdrawal, failed replacement and cleanup;
+strict consumer tests check the child's narrower grants.
+
+## Scoped refresh (SDK 0.6.320)
+
+`ObservedRead.refresh()` uses the subscribed wire identity, not a transformed
+schema result. Current V1 hooks and Next observations understand the same
+internal read identity. Existing aliases, including cross-method and
+output-derived tags, are distinct: a scoped refresh does not broadcast to
+all their users. Coverage: next-producers, next-stream, rpc-query-host.
+
+## Reactive pilots and RPC review (M6.18.3)
+
+- **Git**: files, diff, repos and otherRepoChanges join status as service
+  state. One environment subscription feeds multiple reads. The existing
+  snapshot probe suppresses unchanged files. Stable readers still depend on
+  `gitFilesTag`. See [mixed snapshot test](../plugins/git/server.test.ts).
+- **Docs**: listNotes, readDocument, preparePreview and openFile use state.
+  Vault-backed observers share a watcher; tree, document and ancestor folder
+  changes have distinct readers. The default list follows vault replacement.
+  Keep the V1 contract's output-derived tags and the UI's explicit refetch
+  for edit/conflict handling. See [vault tests](../plugins/docs/server.test.ts).
+- **Workflows**: follow the local Provider Retry service without requiring it.
+  Use typed discovery for RPC-only installations; select only provider-retry.
+  No provider, no decision yet, a final decline and a failed read are distinct.
+  A failed local request is not silently replayed. See [handoff tests](../plugins/workflows/src/retry-handoff.test.ts).
+
+The server combines same-turn exact and legacy notifications for a committed
+Context generation. V1 factories and protocol messages are unchanged.
+The [installed fixture](../apps/server/test/services/plugins/plugin-sdk.test.ts)
+checks that a viewer matching both gets one change, not two.
+
+| V1 path                                   | Next choice                                       | Why still partial                                      |
+| ----------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| `bb.rpc.register`                         | `ctx.provide`                                     | Output-based cache metadata stays on legacy contracts. |
+| `bb.rpc.experimental_invalidate`          | Watch `refresh()` or `Published.refresh`          | No arbitrary cross-method tag fanout.                  |
+| `bb.sdk.plugins.callRpc`                  | Typed `ctx.remote.connect` or a discovered client | No untyped method/parser pairs.                        |
+| `bb.sdk.plugins.experimental_discoverRpc` | `ctx.remote.discover` by declared method          | No unrestricted schema catalog.                        |
+
+These are intentional boundaries, not proposals for parity wrappers. No
+credit for removing individual calls inside an entry that still uses legacy:
+33/118 Next entries across 24 packages, 11 server entries using legacy.
+The 391-path breakdown remains 251 available, 11 partial, 125 unmapped
+and four not applicable; 202 shared, 60 adapters, 262 test-linked.

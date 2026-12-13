@@ -2034,6 +2034,17 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       current: {},
     };
     const stopping = new AbortController();
+    let changed: Set<string> | null | undefined;
+    function flushChanged() {
+      const tags = changed;
+      changed = undefined;
+      if (
+        tags !== undefined &&
+        !stopping.signal.aborted &&
+        loaded.get(row.id) === plugin
+      )
+        deps.hub.notifyPluginChanged(row.id, tags === null ? null : [...tags]);
+    }
     const handle = createPluginApi({
       recordPluginUse: () => capturePluginUse(deps, row.id),
       pluginId: row.id,
@@ -2054,8 +2065,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       getLoopbackBaseUrl: () => boundLoopbackBaseUrl,
       rpcCaller: rpcCallers.issue(row.id),
       invalidateRpc: (tags) => {
-        if (!preview || loaded.get(row.id) === plugin)
-          deps.hub.notifyPluginChanged(row.id, tags);
+        if (!preview) return deps.hub.notifyPluginChanged(row.id, tags);
+        if (loaded.get(row.id) !== plugin || stopping.signal.aborted) return;
+        if (changed === undefined) {
+          changed = new Set();
+          setImmediate(flushChanged);
+        }
+        if (tags === null) changed = null;
+        else for (const tag of tags) changed?.add(tag);
       },
       whileRpcWatched: (method, handler) => {
         const active = new Map<string, AbortController>();
