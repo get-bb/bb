@@ -749,7 +749,7 @@ origin filtering, and render isolation during streaming and across messages.
 
 ## Reference actions (`slots.experimental_referenceAction`, `@get-bb/plugin-sdk/app`)
 
-Requires SDK 0.6.275.
+Requires SDK 0.6.315.
 
 `app.slots.experimental_referenceAction({ id, title, icon?, group?, order?, item })`
 adds an item to the menu bb opens on a reference. `item(input)` is pure and
