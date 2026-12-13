@@ -798,3 +798,23 @@
     transform: scaleX(1);
   }
 }
+
+@layer utilities {
+  [data-footer-first]:has(> [data-composer-placeholder="loading"]) {
+    display: flex;
+    flex-direction: column;
+
+    margin-bottom: var(--shell-bottom);
+
+    > :is([data-new-thread-footer], [data-footer-skeleton]) {
+      height: var(--shell-footer);
+      margin: 0 0 var(--shell-gap);
+      padding-inline: var(--shell-inset);
+    }
+
+    > [data-composer-placeholder] {
+      order: 1;
+      height: var(--shell-card);
+    }
+  }
+}

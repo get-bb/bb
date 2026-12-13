@@ -104,6 +104,7 @@ import {
 import { toUserAttachmentImageSrc } from "@/lib/user-attachment-images";
 import { useOptionalPaneContext } from "@/views/thread-detail/PaneContext";
 import { ComposerPlaceholder } from "./ComposerPlaceholder";
+import { rememberNewThreadShell } from "./new-thread-shell";
 import { PluginComposerPopup } from "@/components/plugin/PluginComposerPopup";
 import {
   ComposerContributionsContext,
@@ -736,6 +737,13 @@ export function ComposerBox(props: ComposerBoxProps) {
     replacement.kind === "plugin" ? replacement.registration : null;
   const fallback = replacement.kind === "plugin" ? replacement.fallback : null;
   const pluginId = registration?.pluginId ?? null;
+  const boxRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (props.surface !== "new-thread" || !registration) return;
+    const draft = props.draft.getCurrent();
+    if (draft.text || draft.attachments.length) return;
+    return rememberNewThreadShell(boxRef.current);
+  }, [props.surface, props.draft, registration]);
   const handleReload = useCallback(() => {
     if (pluginId !== null) resetCrashedPluginSlots(pluginId);
     setAttempt((current) => current + 1);
@@ -786,7 +794,7 @@ export function ComposerBox(props: ComposerBoxProps) {
   const FallbackComposer = fallback?.component;
   return (
     <ComposerRendererHostProvider {...props}>
-      <div data-composer-box="" className="w-full">
+      <div data-composer-box="" className="w-full" ref={boxRef}>
         <PluginSlotMount
           key={`${registration.pluginId}/${registration.id}/${registration.generation}/${attempt}`}
           pluginId={registration.pluginId}
