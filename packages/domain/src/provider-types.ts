@@ -30,6 +30,7 @@ export const availableModelSchema = z.object({
   model: z.string(),
   displayName: z.string(),
   routeProviderId: z.string().min(1).optional(),
+  routeProviderLabel: z.string().min(1).optional(),
   description: z.string(),
   reasoningDiscovery: z.enum(["unknown", "known"]).default("known"),
   supportedReasoningEfforts: z.array(modelReasoningEffortSchema),

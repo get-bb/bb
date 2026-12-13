@@ -37,7 +37,10 @@ import {
 import type { PickerOption } from "@bb/shared-ui/option-picker";
 import { PickerLoadingRows } from "./PickerLoadingRows";
 import { Skeleton } from "@bb/shared-ui/skeleton";
-import type { ModelPickerOption } from "./model-picker-option";
+import {
+  routeProviderLabel,
+  type ModelPickerOption,
+} from "./model-picker-option";
 import {
   MODEL_PICKER_MENU_WIDTH_CLASS_NAME,
   splitModelLabelTag,
@@ -70,6 +73,7 @@ export interface ModelReasoningMenuProps {
   navRows: readonly ModelNavRow[];
   highlightedIndex: number;
   isSearching: boolean;
+  showRouteProvider: boolean;
   showMoreModels: boolean;
   onToggleMoreModels: () => void;
   moreModelOptions: readonly ModelPickerOption[];
@@ -110,6 +114,7 @@ export function ModelReasoningMenu({
   navRows,
   highlightedIndex,
   isSearching,
+  showRouteProvider,
   showMoreModels,
   onToggleMoreModels,
   moreModelOptions,
@@ -218,6 +223,7 @@ export function ModelReasoningMenu({
                       isPreviewing={isPreviewing}
                       modelValue={modelValue}
                       options={moreModelOptions}
+                      showRouteProvider={showRouteProvider}
                       onSelect={onModelSelect}
                     />
                   );
@@ -241,7 +247,9 @@ export function ModelReasoningMenu({
                     role={listboxId ? "option" : undefined}
                     isActive={active}
                     label={stripModelBrandPrefix(option.label, brandPrefix)}
-                    qualifier={option.routeProviderId}
+                    qualifier={
+                      showRouteProvider ? routeProviderLabel(option) : undefined
+                    }
                     selected={!isPreviewing && option.value === modelValue}
                     disabled={selectionBlocked || option.disabled === true}
                     disabledReason={option.disabledReason}
@@ -566,6 +574,7 @@ function MoreModelsSubmenu({
   openedBy,
   onOpenedByChange,
   activeBrandPrefix,
+  showRouteProvider,
   isPreviewing,
   modelValue,
   options,
@@ -576,6 +585,7 @@ function MoreModelsSubmenu({
   openedBy: MoreModelsOpenedBy | null;
   onOpenedByChange: (openedBy: MoreModelsOpenedBy | null) => void;
   activeBrandPrefix: string | undefined;
+  showRouteProvider: boolean;
   isPreviewing: boolean;
   modelValue: string;
   options: readonly ModelPickerOption[];
@@ -716,7 +726,9 @@ function MoreModelsSubmenu({
             <MenuRowButton
               key={option.value}
               label={stripModelBrandPrefix(option.label, activeBrandPrefix)}
-              qualifier={option.routeProviderId}
+              qualifier={
+                showRouteProvider ? routeProviderLabel(option) : undefined
+              }
               selected={!isPreviewing && option.value === modelValue}
               onClick={() => onSelect(option.value)}
             />
@@ -755,6 +767,7 @@ function MenuRowButton({
       type="button"
       id={id}
       role={role}
+      title={disabledReason ?? (qualifier ? `${label} · ${qualifier}` : label)}
       disabled={disabled}
       aria-selected={role === "option" ? Boolean(isActive) : undefined}
       onClick={onClick}
@@ -769,21 +782,16 @@ function MenuRowButton({
       )}
       {...hoverProps}
     >
-      <span
-        className="truncate"
-        title={
-          disabledReason ?? (qualifier ? `${label} · ${qualifier}` : label)
-        }
-      >
+      <span className="truncate">
         {base}
         {tag ? (
           <span className="ml-1.5 text-subtle-foreground">{tag}</span>
         ) : null}
-        {qualifier ? (
-          <span className="ml-1.5 text-subtle-foreground">{qualifier}</span>
-        ) : null}
       </span>
-      <span className="flex shrink-0 items-center gap-1.5">
+      <span className="flex max-w-[50%] shrink-0 items-center gap-1.5">
+        {qualifier ? (
+          <span className="truncate text-subtle-foreground">{qualifier}</span>
+        ) : null}
         <Icon
           name="Check"
           className={cn(

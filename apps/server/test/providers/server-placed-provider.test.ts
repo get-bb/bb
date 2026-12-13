@@ -119,6 +119,12 @@ describe("a provider placed in the bb server", () => {
       expect(offered.selectedOnlyModels.map((model) => model.model)).toEqual([
         "dated-20251001",
       ]);
+      for (const model of [...offered.models, ...offered.selectedOnlyModels]) {
+        expect(model).toMatchObject({
+          routeProviderId: "echo-route",
+          routeProviderLabel: "Echo Route",
+        });
+      }
       const unnamed = await createThread(harness, "which model am I");
       await waitForTimeline(harness, unnamed.id, "echo: which model am I");
       expect(modelAsked(unnamed.id)).toEqual(["second-default"]);

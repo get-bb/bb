@@ -76,6 +76,8 @@ export interface AccountOption {
 export interface OfferedModel {
   id: string;
   displayName: string;
+  routeProviderId?: string;
+  routeProviderLabel?: string;
   description: string;
   supportedReasoningEfforts: { reasoningEffort: string; description: string }[];
   defaultReasoningEffort: string;
@@ -392,6 +394,8 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
     return {
       id: `${model.provider}/${model.id}`,
       displayName: model.name,
+      routeProviderId: provider.id,
+      routeProviderLabel: nameOf(provider),
       description: `${nameOf(provider)}, ${windowWords(model.contextWindow)}`,
       supportedReasoningEfforts: efforts.map((level) => ({
         reasoningEffort: level,
