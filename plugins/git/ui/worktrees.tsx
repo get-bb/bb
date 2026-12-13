@@ -70,7 +70,7 @@ export function usePickedWorktree(threadId: string): string | null {
 }
 
 const useGitContext = createContextHook<{
-  contextType: AppContext<{}, { threads: typeof threads }>;
+  contextType: AppContext<{ threads: typeof threads }>;
 }>();
 
 export function useThreadWorktreeIds(

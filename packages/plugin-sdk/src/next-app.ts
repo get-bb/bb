@@ -3,11 +3,14 @@ import {
   legacy,
   threads,
   slots as slotToken,
+  declarations,
+  type Grants,
+  type Named,
+  type Contracts,
   type Bound,
 } from "./injection.js";
 import {
-  mountServices,
-  type Namespaces,
+  type ServiceDefinition,
   type AppClients,
   type Transport,
 } from "./service.js";
@@ -26,32 +29,15 @@ interface AppServices extends Omit<AppProducts, "@bb/realtime"> {
   readonly [threads]: ClientBinding["threads"];
   readonly [slotToken]: AppSlots;
 }
-type Imports = Readonly<Record<string, keyof AppServices>>;
-export type AppContext<
-  R extends Namespaces = {},
-  I extends Imports = {},
-> = BaseAppContext<R> & Bound<I, AppServices>;
-interface BaseAppContext<R extends Namespaces> extends ClientContext {
-  readonly remote: {
-    readonly [K in keyof R]: AppClients<R>[K] &
-      (R[K]["options"] extends { events?: infer E }
-        ? keyof E extends never
-          ? {}
-          : {
-              $on<N extends keyof E & string>(
-                name: N,
-                handler: (
-                  value: E[N] extends import("@get-bb/plugin-sdk").StandardSchemaV1
-                    ? import("@get-bb/plugin-sdk").StandardSchemaV1InferOutput<
-                        E[N]
-                      >
-                    : never,
-                ) => void,
-                options?: { signal?: AbortSignal },
-              ): () => void;
-            }
-        : {});
-  };
+import type { ServiceEvents } from "./plugin-events.js";
+export type AppInjection = keyof AppServices;
+export type AppImports = Imports;
+type Imports = Grants<keyof AppServices, ServiceDefinition>;
+export type AppContext<I extends Imports = {}> = BaseAppContext &
+  Bound<Named<I>, AppServices> &
+  AppClients<Contracts<I>> &
+  ServiceEvents<Contracts<I>>;
+interface BaseAppContext extends ClientContext {
   /** Run at activation, not collection. The entry signal aborts before reverse-order cleanup. */
   effect(
     id: string,
@@ -65,18 +51,14 @@ interface BaseAppContext<R extends Namespaces> extends ClientContext {
 }
 
 /** Opt one bb.app entry into Context without changing its bundle ABI. */
-export function defineAppPlugin<
-  const R extends Namespaces = {},
-  const I extends Imports = {},
->(options: {
+export function defineAppPlugin<const I extends Imports = {}>(options: {
   inject?: I;
-  remotes?: R;
-  apply(ctx: AppContext<R, I>): void;
+  apply(ctx: AppContext<I>): void;
 }): PluginAppDefinition & {
-  readonly inject: Readonly<I>;
-  readonly contextType?: AppContext<R, I>;
+  readonly inject: Readonly<Record<string, string>>;
+  readonly contextType?: AppContext<I>;
 } {
-  const inject = Object.freeze({ ...options.inject }) as Readonly<I>;
+  const { inject, services: contracts } = declarations(options.inject);
   return Object.freeze({
     inject,
     __bbPluginApp: true as const,
@@ -86,7 +68,7 @@ export function defineAppPlugin<
       slots?: AppServices[typeof slotToken],
       transport?: Transport,
       client?: ClientBinding,
-      capture?: (context: AppContext<R, I>) => void,
+      capture?: (context: AppContext<I>) => void,
     ) {
       if (!slots) throw new Error("Requires bb Plugin SDK >=0.6.266");
       let collecting = true;
@@ -117,14 +99,17 @@ export function defineAppPlugin<
             },
           },
         };
-        const ctx: BaseAppContext<R> = {
-          remote: mountServices(
-            options.remotes,
-            transport,
-            () => !collecting,
-
-            client,
-          ) as unknown as AppContext<R>["remote"],
+        const projection = client?.bindPlugin?.(
+          contracts,
+          transport,
+          () => !collecting,
+        );
+        if (!projection && (client || Object.keys(contracts).length))
+          throw new Error("Requires bb Plugin SDK >=0.6.313");
+        if (Object.hasOwn(inject, "remote"))
+          throw Error("Reserved Context alias: remote");
+        const ctx: BaseAppContext = {
+          ...projection?.hooks,
           provide(service, model) {
             check();
             binding().provide(service, model);
@@ -147,11 +132,12 @@ export function defineAppPlugin<
             });
           },
         };
-        const context = bind<BaseAppContext<R>, I, AppServices>(
+        const context = bind(
           ctx,
           inject,
           services,
-        );
+          (_key, alias) => projection?.clients[alias],
+        ) as AppContext<I>;
         const result: unknown = options.apply(context);
         if (result instanceof Promise) {
           void result.catch(() => {});

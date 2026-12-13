@@ -25,12 +25,12 @@ async function bundle(contents: string) {
   };
 }
 
-it("keeps the private native authoring helpers independent of Cordis", async () => {
+it("keeps SDK plugin entries independent of Cordis", async () => {
   const scope = await bundle(
-    'export {components,events} from "./native-scope.ts";',
+    'export {definePlugin} from "@get-bb/plugin-sdk/next";',
   );
   expect(scope.copies).toBe(0);
-  console.log("Native scope, browser ESM bytes", JSON.stringify(scope));
+  console.log("SDK plugin, browser ESM bytes", JSON.stringify(scope));
 });
 
 it("does not bundle the framework into the panel and includes it once in a shared browser host", async () => {

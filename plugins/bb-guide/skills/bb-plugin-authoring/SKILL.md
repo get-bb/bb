@@ -76,7 +76,7 @@ the API inventory in the same change.
 
 ### Frontend
 
-- Read references/frontend-registration.md for definePluginApp, defineAppPlugin,
+- Read references/frontend-registration.md for definePluginApp, definePlugin,
   plugin-owned slots, thread header and Browser toolbar controls.
 - Read references/frontend-thread-list.md to replace the sidebar thread list
   (`experimental_threadList`), read live threads, and window rows against the

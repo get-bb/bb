@@ -1,12 +1,6 @@
 import { expect, it, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
-import {
-  definePlugin,
-  defineAppPlugin,
-  defineService,
-  hosts,
-  testFactory,
-} from "../../next.js";
+import { definePlugin, defineService, hosts, testFactory } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 import {
   createClientRegistry,
@@ -45,11 +39,12 @@ it("shares a validated declaration for local and forwarded service events withou
       }),
     },
   );
-  const client = defineAppPlugin({
-    remotes: { notices },
+  const client = definePlugin({
+    runtime: "app",
+    inject: { notices },
     apply(ctx) {
-      expectTypeOf(ctx.remote.notices).not.toHaveProperty("emit");
-      ctx.remote.notices.$on("received", (n) => {
+      expectTypeOf(ctx.notices).not.toHaveProperty("emit");
+      ctx.on("notices/received", (n) => {
         expectTypeOf(n).toEqualTypeOf<number>();
         app(n);
       });
@@ -65,20 +60,21 @@ it("shares a validated declaration for local and forwarded service events withou
   runtime.commit();
   await testFactory(
     definePlugin({
+      provides: { notices },
       apply: async (ctx) => {
-        await expect(
-          ctx.emit(notices, "received", "not ready"),
-        ).rejects.toThrow("owned");
-        ctx.provide(notices, {});
-        const off = ctx.on(notices, "received", (n) => {
+        await expect(ctx.emit("notices/received", "not ready")).rejects.toThrow(
+          "owned",
+        );
+        ctx.provide("notices", {});
+        const off = ctx.on("notices/received", (n) => {
           expectTypeOf(n).toEqualTypeOf<number>();
           local(n);
         });
-        await ctx.emit(notices, "received", "abc");
+        await ctx.emit("notices/received", "abc");
         off();
-        await ctx.emit(notices, "received", "done");
+        await ctx.emit("notices/received", "done");
         await expect(
-          Reflect.apply(ctx.emit, ctx, [notices, "received", true]),
+          Reflect.apply(ctx.emit, ctx, ["notices/received", true]),
         ).rejects.toThrow("Invalid event");
       },
     }),
@@ -103,10 +99,10 @@ it("uses injected identities rather than aliases and rejects undeclared change e
     definePlugin({
       inject: { machines: hosts },
       apply(ctx) {
-        const release = ctx.on("host.changed", () => {}, { hostId: "h" });
+        const release = ctx.on("host/changed", () => {}, { hostId: "h" });
         release();
         expect(() =>
-          Reflect.apply(ctx.on, ctx, ["thread.changed", vi.fn()]),
+          Reflect.apply(ctx.on, ctx, ["thread/changed", vi.fn()]),
         ).toThrow("dependency");
       },
     }),

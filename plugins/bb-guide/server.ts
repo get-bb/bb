@@ -1,8 +1,8 @@
-import { agents, definePlugin, settings } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { introduction } from "./introduction.js";
 
 export default definePlugin({
-  inject: { agents, settings },
+  inject: ["agents", "settings"],
   async apply(ctx) {
     const settings = ctx.settings.define({
       introduction: {

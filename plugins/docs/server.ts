@@ -1,9 +1,6 @@
 import {
   definePlugin,
-  legacy,
-  files,
   type Files,
-  system,
   type System,
   type HostFiles,
 } from "@get-bb/plugin-sdk/next";
@@ -356,7 +353,7 @@ function waitForDelay(ms: number, signal: AbortSignal): Promise<void> {
 
 export function createDocsPlugin(watchVault: WatchVault = watchNativeVault) {
   return definePlugin({
-    inject: { legacy, files, system },
+    inject: ["legacy", "files", "system"],
     apply(ctx) {
       return register(ctx.legacy, ctx.files, ctx.system, watchVault);
     },

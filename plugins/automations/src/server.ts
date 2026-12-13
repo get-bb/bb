@@ -1,15 +1,4 @@
-import {
-  background,
-  legacy,
-  logger,
-  storage,
-  threads,
-  projects,
-  providers,
-  files,
-  system,
-  definePlugin,
-} from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -26,17 +15,17 @@ import { remoteRetryDecision } from "./retry-handoff.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
 export default definePlugin({
-  inject: {
-    files,
-    system,
-    background,
-    legacy,
-    logger,
-    storage,
-    threads,
-    projects,
-    providers,
-  },
+  inject: [
+    "files",
+    "system",
+    "background",
+    "legacy",
+    "logger",
+    "storage",
+    "threads",
+    "projects",
+    "providers",
+  ],
   async apply(ctx) {
     const bb = ctx.legacy;
     const fallback = remoteRetryDecision(ctx.remote);
@@ -71,7 +60,7 @@ export default definePlugin({
         ).read({ path }),
     });
 
-    ctx.on("thread.settled", (event) => {
+    ctx.on("thread/settled", (event) => {
       settleAutomationRunsForThread(bb, db, event);
     });
 

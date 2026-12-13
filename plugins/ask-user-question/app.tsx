@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import type { InteractionProps } from "@get-bb/plugin-sdk/next/app";
 import { Button } from "@/components/ui/button";
 import { QuestionForm } from "@/components/ui/question-form";
@@ -47,8 +47,9 @@ function AskUserQuestionInteraction({ interaction, submit, cancel }: Props) {
     />
   );
 }
-export default defineAppPlugin({
-  inject: { slots },
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
   apply(ctx) {
     ctx.slots.register(question, {
       component: AskUserQuestionInteraction,

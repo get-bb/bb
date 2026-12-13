@@ -1,12 +1,13 @@
-import { defineAppPlugin, type Navigation } from "@get-bb/plugin-sdk/next";
-import { navigate } from "@get-bb/plugin-sdk/next/app";
+import { definePlugin, type Navigation } from "@get-bb/plugin-sdk/next";
+
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
-let navigation: Navigation;
+let navigate: Navigation;
 await loadPluginApp(
-  defineAppPlugin({
-    inject: { navigate },
+  definePlugin({
+    runtime: "app",
+    inject: ["navigate"],
     apply(ctx) {
-      navigation = ctx.navigate;
+      navigate = ctx.navigate;
     },
   }),
 );
@@ -21,12 +22,12 @@ export function threadContext(
   states: Record<string, ThreadSnapshot> = {},
   environment = { path: "/work/app", hostId: "host-1" },
 ): {
-  navigation: Navigation;
+  navigate: Navigation;
   threads: AppThreads;
   environments: AppEnvironments;
 } {
   return {
-    navigation,
+    navigate,
     environments: {
       byId(id) {
         const snapshot = {

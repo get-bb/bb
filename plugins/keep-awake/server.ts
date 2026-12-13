@@ -1,12 +1,4 @@
-import {
-  background,
-  cli,
-  hosts,
-  logger,
-  storage,
-  definePlugin,
-  type Context,
-} from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
 import * as v from "valibot";
 import {
@@ -51,7 +43,7 @@ function normalizeConfiguration(
   };
 }
 
-const inject = { background, cli, hosts, logger, storage } as const;
+const inject = ["background", "cli", "hosts", "logger", "storage"] as const;
 export default definePlugin({ inject, apply: keepAwakePlugin });
 
 async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
@@ -315,7 +307,7 @@ async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
       wakeWaiter = null;
     });
     run.effect(() =>
-      ctx.on("host.changed", (event) => {
+      ctx.on("host/changed", (event) => {
         publication.refresh("getConfiguration");
         if (
           event.type === "reconnected" ||

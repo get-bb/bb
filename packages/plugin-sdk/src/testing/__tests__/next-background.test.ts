@@ -115,7 +115,7 @@ it("still cancels a fake activation disposed before apply finishes", async () =>
   const { bb, harness } = createFakePluginHost();
   let cancelled = false;
   const entry = definePlugin({
-    inject: { background },
+    inject: ["background"],
     async apply(ctx) {
       await new Promise<void>((resolve) =>
         ctx.signal.addEventListener("abort", () => resolve(), { once: true }),
@@ -135,7 +135,7 @@ it("signals cron cancellation before activation effects dispose", async () => {
   const seen: boolean[] = [];
   await testFactory(
     definePlugin({
-      inject: { background },
+      inject: ["background"],
       apply(ctx) {
         ctx.effect(() => () => {
           seen.push(aborted);

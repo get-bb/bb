@@ -28,7 +28,7 @@ function ConnectedFile({
   target: HostFile;
   children: (file: SkillFileAccess) => ReactNode;
 }) {
-  const navigate = useEntry().navigation;
+  const navigate = useEntry().navigate;
   const canOpen = experimental_useCanOpenFileExternally(target);
   return children({
     hostId: target.hostId,

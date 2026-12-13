@@ -9,6 +9,8 @@ import type {
 } from "../client.js";
 
 import { canonicalPluginReadInput } from "@bb/domain";
+import { pluginEvents } from "../plugin-events.js";
+import { mountServices } from "../service.js";
 import { eventChannel } from "./channels.js";
 type Listener = () => void;
 type Watch = (
@@ -132,6 +134,17 @@ export function createClientRegistry() {
       const staged = new Map<string, object>();
       const binding: ClientBinding = {
         products,
+        bindPlugin(services, transport, ready) {
+          return {
+            hooks: pluginEvents(
+              signal,
+              services,
+              (service, name, fn, options) =>
+                binding.events!(service)(name, fn, options),
+            ),
+            clients: mountServices(services, transport, ready, binding),
+          };
+        },
         events: (service) => (name, handler, options) => {
           const events = products["@bb/realtime"];
           if (!events) throw Error("Missing plugin event transport");

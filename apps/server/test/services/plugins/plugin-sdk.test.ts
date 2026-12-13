@@ -826,6 +826,62 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual(["11", "21", "22", "23"]);
     });
 
+    it("routes declared plugin notices only to the committed reader and drops its previous generation", async () => {
+      const contract = `
+        import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
+        const text={"~standard":{version:1,vendor:"fixture",validate(value){return typeof value==="string"?{value}:{issues:[{message:"text required"}]}}}};
+        const notices=defineService("source:notices",{read:local()},{events:{changed:text}});
+      `;
+      const source = (version: string) =>
+        contract +
+        `
+        export default definePlugin({inject:["cli"],provides:{notices},apply(ctx){
+          ctx.provide("notices",{async read(){return "${version}"}});
+          ctx.cli.register({name:"notice",summary:"Publish",async run(){
+            await ctx.emit("notices/changed","${version}");
+            return {exitCode:0,stdout:"sent"};
+          }});
+        }});
+      `;
+      const reader =
+        contract +
+        `
+        export default definePlugin({inject:[notices],async apply(ctx){
+          const value=await ctx.notices.read();
+          ctx.on("notices/changed",async input=>globalThis.__bbContextTrace.push(value+":"+input));
+          ctx.once("notices/changed",async input=>globalThis.__bbContextTrace.push("once:"+input));
+          if(value==="bad")throw Error("failed reader");
+        }});
+      `;
+      await install("source", source("one"));
+      await install("reader", reader);
+      const send = async () =>
+        expect(
+          await service.runCliCommand("source", ["notice"], {}),
+        ).toMatchObject({ stdout: "sent" });
+      await send();
+      const reload = async (version: string) => {
+        await writeFile(
+          join(workDir, "bb-plugin-source", "server.ts"),
+          source(version),
+        );
+        return service.reload("source");
+      };
+      expect(await reload("bad")).toMatchObject({ ok: false });
+      await send();
+      expect(await reload("two")).toMatchObject({ ok: true });
+      await send();
+      await send();
+      expect(trace).toEqual([
+        "one:one",
+        "once:one",
+        "one:one",
+        "two:two",
+        "once:two",
+        "two:two",
+      ]);
+    });
+
     it("does not expose staged watches, signals or exclusive services from a dependent", async () => {
       await install("writer", writer("one"));
       const old = requireApi(service, "writer");
@@ -1081,7 +1137,7 @@ describe("plugin bb.sdk bind gate", () => {
           export default definePlugin({inject:{docs,bb:legacy},remotes:{records:docs},apply(ctx){
             ctx.bb.rpc.register({both:{input:schema,output:schema}},{
               async both(){
-                return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.remote.records.read("b")];
+                return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.records.read("b")];
               }
             });
           }});

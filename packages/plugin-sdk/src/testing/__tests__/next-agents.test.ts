@@ -56,7 +56,7 @@ it("exports the input shape, validates defaults and cancels calls by invocation 
   const calls: AbortSignal[] = [];
   await testFactory(
     definePlugin({
-      inject: { agents },
+      inject: ["agents"],
       apply(ctx) {
         ctx.agents.tool({
           name: "note",
@@ -105,7 +105,7 @@ it("stops between asynchronous validation and execution and rejects non-discover
   let executed = false;
   await testFactory(
     definePlugin({
-      inject: { agents },
+      inject: ["agents"],
       apply(ctx) {
         const name = "deferred";
         const description = "Deferred parser";
@@ -160,7 +160,7 @@ it("owns dynamic tool listings and MCP servers and aborts retained calls", async
   let lifetime: AbortSignal | undefined;
   await testFactory(
     definePlugin({
-      inject: { agents },
+      inject: ["agents"],
       apply(ctx) {
         ctx.agents.mcpServers(({ project }) =>
           project.id === "p"

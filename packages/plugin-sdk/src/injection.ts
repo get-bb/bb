@@ -20,8 +20,57 @@ export const cli = "@bb/cli";
 export const slots = "@bb/slots";
 export const paths = "@bb/paths";
 
+import type { ServiceDefinition, Namespaces } from "./service.js";
+type Short<K> = K extends `@bb/${infer N}` ? N : never;
+export type Grants<K extends string, S = never> =
+  | readonly (Short<K> | S)[]
+  | Readonly<Record<string, K | S>>;
+type Name<D> = D extends ServiceDefinition
+  ? D["key"] extends `${string}:${infer N}`
+    ? N
+    : never
+  : D extends string
+    ? D
+    : never;
+export type Named<I> = I extends readonly unknown[]
+  ? {
+      readonly [D in I[number] as Name<D>]: D extends string ? `@bb/${D}` : D;
+    }
+  : I;
+export type Contracts<I> = {
+  [
+    A in keyof Named<I> as Named<I>[A] extends ServiceDefinition ? A : never
+  ]: Extract<Named<I>[A], ServiceDefinition>;
+};
+export function declarations(
+  input?:
+    | readonly (string | ServiceDefinition)[]
+    | Readonly<Record<string, string | ServiceDefinition>>,
+) {
+  const inject: Record<string, string> = Object.create(null);
+  const services: Record<string, ServiceDefinition> = Object.create(null);
+  for (const [key, value] of Object.entries(input ?? {})) {
+    const list = Array.isArray(input);
+    const id =
+      typeof value === "string" ? (list ? "@bb/" + value : value) : value.key;
+    const alias = list
+      ? typeof value === "string"
+        ? value
+        : id.slice(id.indexOf(":") + 1)
+      : key;
+    if (!alias || alias.includes("/") || Object.hasOwn(inject, alias))
+      throw Error("Invalid injection: " + alias);
+    inject[alias] = id;
+    if (typeof value !== "string") services[alias] = value;
+  }
+  return {
+    inject: Object.freeze(inject),
+    services: Object.freeze(services) as Namespaces,
+  };
+}
+
 export type Dependencies = Readonly<Record<string, string>>;
-export type Bound<I extends Dependencies, Services> = {
+export type Bound<I, Services> = {
   readonly [
     K in keyof I as I[K] extends keyof Services ? K : never
   ]: Services[I[K] & keyof Services];
@@ -35,7 +84,7 @@ export function bind<
   ctx: T,
   inject: I,
   services: Partial<S>,
-  lookup?: (key: string) => unknown,
+  lookup?: (key: string, alias: string) => unknown,
   skip?: string,
 ): T & Bound<I, S> {
   for (const [alias, key] of Object.entries(inject)) {
@@ -44,7 +93,7 @@ export function bind<
       throw new Error("Reserved Context alias: " + alias);
     const value: unknown = Object.hasOwn(services, key)
       ? Reflect.get(services, key)
-      : lookup?.(key);
+      : lookup?.(key, alias);
     if (value === undefined) throw new Error("Missing service: " + key);
     Object.defineProperty(ctx, alias, { value, enumerable: true });
   }

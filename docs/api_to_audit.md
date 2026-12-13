@@ -18,6 +18,33 @@ For all Next APIs, the `/next` import path marks the preview. Use unprefixed
 names for exports, members, options and events. Keep audit entries until
 stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 
+## Context plugins (SDK 0.6.313)
+
+`definePlugin` now covers all three preview entry lifetimes. The default
+is server; `runtime: "app"` and `"host"` select app collection and worker
+setup. Shared plugins (`runtime: "shared"`, `ctx.use`) see the explicitly
+injected command/event subset, not local methods, live state or parent
+capabilities. The returned disposer aborts the child. Audit parent
+retirement, repeated mounting and mixed-version consumers before stabilizing.
+
+`ServerInjection` and `AppInjection` enumerate product tokens. List injection
+normalizes short names and literal service keys to the existing ABI. Explicit
+maps remain for aliases. Audit alias collisions, hidden host capabilities and
+the distinction between required local services and projected RPC clients.
+
+`Events` augments private `local/name` hooks; `on`, `once`, `emit`, `parallel`,
+`serial`, `bail` and `waterfall` belong to one activation. Lifecycle and
+resource listeners now use slash names. For service signals the publisher
+declares `provides` and emits a validated event; declared server readers
+and its app use `on` or `once`. Only the explicitly projected occurrence
+crosses the wire. Review ordering, schema drift, observer errors, lifecycle
+and service namespace conflicts, and staged/retired delivery. The old app
+and server binding methods stay for compiled bundles, not preview source.
+
+Docs: backend-context.md, client-context.md, distribution.md, resources.md;
+[plugin reference](plugin-sdk-framework/authoring.md). Earlier audit
+sections describe their respective releases, not additional supported APIs.
+
 ## Preview source reduction (SDK 0.6.312)
 
 Historical audit entries below describe the version introduced, not exported

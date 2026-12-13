@@ -1,4 +1,7 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { BbPluginApi, PluginThreadEventName } from "@get-bb/plugin-sdk";
+import { pluginEvents, type Subscribe } from "../plugin-events.js";
+import { createRemote, serverTransport } from "../remote.js";
+import { mountServices, type Namespaces, type Clients } from "../service.js";
 import type { definePlugin } from "../next.js";
 type Products = NonNullable<
   Parameters<ReturnType<typeof definePlugin>["apply"]>[1]["products"]
@@ -15,6 +18,28 @@ import { createWatch, type Watch } from "./stream-owner.js";
 import { readTags } from "./read-tags.js";
 
 import { eventChannel } from "./channels.js";
+type EventKey<K> = K extends `experimental_${infer Name}` ? Name : K;
+const events: { [K in PluginThreadEventName as EventKey<K>]: K } = {
+  "environment.removed": "experimental_environment.removed",
+  "thread.events": "experimental_thread.events",
+  "thread.parentChanged": "experimental_thread.parentChanged",
+  "thread.read": "experimental_thread.read",
+  "terminal.input": "experimental_terminal.input",
+  "host.deleted": "experimental_host.deleted",
+  "thread.settled": "experimental_thread.settled",
+  "thread.created": "thread.created",
+  "thread.active": "thread.active",
+  "thread.idle": "thread.idle",
+  "thread.failed": "thread.failed",
+  "thread.archived": "thread.archived",
+  "thread.unarchived": "thread.unarchived",
+  "thread.deleted": "thread.deleted",
+  "interaction.pending": "interaction.pending",
+  "message.queued": "message.queued",
+  "message.dispatched": "message.dispatched",
+  "turn.failed": "turn.failed",
+  "message.cancelled": "message.cancelled",
+};
 const routes = {
   "thread.changed": ["@bb/threads", "onChange"],
   "environment.changed": ["@bb/environments", "onChange"],
@@ -37,9 +62,11 @@ export function createContextRuntime(
   signal: AbortSignal,
   products: Products,
   inject: Readonly<Record<string, string>>,
+  listen?: Subscribe,
 ) {
   const published = new Map<string, ServiceDefinition>();
   const handlers = new Map<string, Set<Listener>>();
+  const consumers = new Map<string, Set<Listener>>();
   function owned(service: ServiceDefinition, method: string) {
     signal.throwIfAborted();
     const member = published.get(service.key)?.methods[method];
@@ -57,7 +84,89 @@ export function createContextRuntime(
       throw new Error("Expected an owned service");
     return eventChannel(bb.pluginId, service, name);
   }
+  function subscribe(
+    key: string,
+    fn: Listener,
+    lifetime: AbortSignal,
+    map = handlers,
+  ) {
+    lifetime.throwIfAborted();
+    const set = map.get(key) ?? new Set<Listener>();
+    map.set(key, set);
+    const listener: Listener = (payload) => {
+      if (!lifetime.aborted && set.has(listener)) return fn(payload);
+    };
+    set.add(listener);
+    function stop() {
+      set.delete(listener);
+      lifetime.removeEventListener("abort", stop);
+    }
+    lifetime.addEventListener("abort", stop, { once: true });
+    return stop;
+  }
   return {
+    bindPlugin(
+      services: Namespaces,
+      provides: Namespaces,
+      remotes?: Namespaces,
+    ): {
+      hooks: ReturnType<typeof pluginEvents>;
+      remote: Readonly<ReturnType<typeof createRemote>>;
+      clients: Clients<Namespaces>;
+    } {
+      for (const bindings of [services, provides]) {
+        for (const [alias, service] of Object.entries(bindings)) {
+          for (const event of Object.keys(service.options.events ?? {})) {
+            const name = alias + "." + event;
+            if (Object.hasOwn(events, name) || Object.hasOwn(routes, name))
+              throw Error("Reserved Context event: " + alias + "/" + event);
+          }
+        }
+      }
+      return {
+        hooks: pluginEvents(
+          signal,
+          services,
+          (service, name, fn, options) => {
+            if (Object.values(services).includes(service)) {
+              if (!listen || !Object.values(inject).includes(service.key))
+                throw Error("Missing service event source: " + service.key);
+              return listen(service, name, fn, options);
+            }
+            return subscribe(
+              channel(service, name).name,
+              fn,
+              scoped(signal, options),
+            );
+          },
+          (name, fn, options) => {
+            if (Object.hasOwn(routes, name)) return this.on(name, fn, options);
+            if (!Object.hasOwn(events, name))
+              throw Error("Undeclared event: " + name);
+            return this.on(events[name as keyof typeof events], fn, options);
+          },
+          provides,
+          (service, name, value) => this.emit(service, name, value),
+        ),
+        remote: Object.freeze(createRemote(bb, signal)),
+        clients: mountServices(remotes, serverTransport(bb, signal)),
+      };
+    },
+    receive(
+      key: string,
+      name: string,
+      handler: Listener,
+      lifetime: AbortSignal,
+    ) {
+      const service = published.get(key);
+      if (!service) throw Error("Missing service event source: " + key);
+      return subscribe(
+        key + "/" + name,
+        handler,
+        AbortSignal.any([signal, lifetime]),
+        consumers,
+      );
+    },
     get products() {
       const { "@bb/realtime": _legacy, ...visible } = products;
       return {
@@ -150,16 +259,7 @@ export function createContextRuntime(
         if (typeof handler !== "string" || typeof options !== "function")
           throw new TypeError("Expected service event and listener");
         const key = channel(event, handler).name;
-        const set = handlers.get(key) ?? new Set<Listener>();
-        handlers.set(key, set);
-        const listener: Listener = (payload) => options(payload);
-        set.add(listener);
-        function stop() {
-          set.delete(listener);
-          signal.removeEventListener("abort", stop);
-        }
-        signal.addEventListener("abort", stop, { once: true });
-        return stop;
+        return subscribe(key, options, signal);
       }
       if (typeof handler !== "function" || typeof options === "function")
         throw new TypeError("Expected event listener");
@@ -171,7 +271,7 @@ export function createContextRuntime(
         return Reflect.apply(Reflect.get(product, method), product, [
           handler,
           options,
-        ]);
+        ]) as () => void;
       }
       const lifetime = scoped(signal, options);
       let active = true;
@@ -198,6 +298,10 @@ export function createContextRuntime(
       bb.realtime.publish(desc.name, raw);
       for (const callback of [...(handlers.get(desc.name) ?? [])])
         if (!signal.aborted) await callback(parsed.value);
+      for (const callback of [
+        ...(consumers.get(service.key + "/" + name) ?? []),
+      ])
+        if (!signal.aborted) await callback(wireInput(raw, name));
     },
   };
 }

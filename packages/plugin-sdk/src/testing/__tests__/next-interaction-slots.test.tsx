@@ -2,7 +2,7 @@
 import { it, expect, vi, afterEach } from "vitest";
 import * as v from "valibot";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { defineAppPlugin, slots } from "../../next.js";
+import { definePlugin } from "../../next.js";
 import {
   defineInteraction,
   type InteractionProps,
@@ -23,8 +23,9 @@ it("pairs a validated card with the original wire submission and rejects stale c
     ),
   });
   let answer: InteractionProps<typeof contract>["submit"] | undefined;
-  const entry = defineAppPlugin({
-    inject: { slots },
+  const entry = definePlugin({
+    runtime: "app",
+    inject: ["slots"],
     apply(ctx) {
       ctx.slots.register(contract, {
         component({ interaction, submit }) {

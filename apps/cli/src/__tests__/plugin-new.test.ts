@@ -99,8 +99,8 @@ describe("bb plugin new dependency install", () => {
       "definePlugin({ inject, apply })",
     );
     const app = await readFile(join(dir, "app.tsx"), "utf8");
-    expect(app).toContain("defineAppPlugin(");
-    expect(app).toContain("useObserve(remote.todos.list())");
+    expect(app).toContain('runtime: "app"');
+    expect(app).toContain("useObserve(todos.list())");
     const server = await readFile(join(dir, "server.ts"), "utf8");
     expect(server).toContain("items.set(");
     expect(server).not.toContain("ctx.invalidate");

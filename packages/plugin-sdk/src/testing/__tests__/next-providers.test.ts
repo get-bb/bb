@@ -97,7 +97,7 @@ it("shares declaration validation, cleanup and contribution ownership with stabl
   } as const;
   await testFactory(
     definePlugin({
-      inject: { providers },
+      inject: ["providers"],
       apply(ctx) {
         expect(() =>
           ctx.providers.register({ ...base, id: "Bad_Id!" }),

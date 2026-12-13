@@ -1,4 +1,4 @@
-type Handler = (...args: never[]) => unknown;
+export type Handler = (...args: never[]) => unknown;
 type Hooks<E> = { [K in keyof E]: Handler };
 type Synchronous<E extends Hooks<E>> = {
   [K in keyof E]: Extract<ReturnType<E[K]>, PromiseLike<unknown>> extends never
@@ -10,7 +10,7 @@ type Waterfalls<E extends Hooks<E>> = {
   [K in keyof E]: Parameters<E[K]> extends [() => ReturnType<E[K]>] ? K : never;
 }[keyof E];
 
-export function events<E extends Hooks<E>>(signal: AbortSignal) {
+export function localEvents<E extends Hooks<E>>(signal: AbortSignal) {
   const hooks = new Map<keyof E, Set<Handler>>();
   const clear = () => {
     for (const group of hooks.values()) group.clear();
@@ -93,26 +93,5 @@ export function events<E extends Hooks<E>>(signal: AbortSignal) {
       }
       return dispatch();
     },
-  };
-}
-
-export function components<S extends object, E extends Hooks<E>>() {
-  type Scope = Pick<ReturnType<typeof events<E>>, "on" | "once">;
-  return function defineComponent<const K extends keyof S, P>(spec: {
-    inject: readonly K[];
-    apply(ctx: Scope & Pick<S, K>, config: P): void;
-  }) {
-    return {
-      use(services: Pick<S, K>, hooks: Scope, config: P) {
-        const grants = Object.fromEntries(
-          spec.inject.map((key) => {
-            if (key === "on" || key === "once" || !Object.hasOwn(services, key))
-              throw new Error("Invalid injection: " + String(key));
-            return [key, services[key]];
-          }),
-        ) as Pick<S, K>;
-        spec.apply({ ...grants, on: hooks.on, once: hooks.once }, config);
-      },
-    };
   };
 }

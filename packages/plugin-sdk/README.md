@@ -12,18 +12,20 @@ the built-in `bb-plugin-authoring` skill synchronized with those declarations.
 ## Context preview
 
 The `/next` path marks the preview; its APIs use plain names without an
-`experimental_` prefix. Opt in per server entry with `definePlugin` from
-`@get-bb/plugin-sdk/next` (minimum SDK 0.6.263). Existing server factories,
-app bundles and host entries do not need to change. See the
+`experimental_` prefix. The current plugin API requires SDK 0.6.313.
+Use `definePlugin` from `@get-bb/plugin-sdk/next`. Existing stable entries
+and built preview bundles do not need to change. When rebuilding earlier
+preview source, switch to the [plugin API](https://github.com/get-bb/bb/blob/main/docs/plugin-sdk-framework/authoring.md#migrating-an-earlier-preview-entry)
+and set the plugin SDK floor to `>=0.6.313`. See the
 [authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#server-context-preview)
 for required and optional dependencies, cleanup, and test doubles.
 From SDK 0.6.264, `defineRemote` names existing RPC methods for
 `ctx.remote.connect`, `ctx.remote.discover` and app query hooks. Remote calls
 do not expose or depend on the local service registry.
-From SDK 0.6.265, `defineHostPlugin` provides worker-scoped effects on
+The `runtime: "host"` entry provides worker-scoped effects on
 `bb.host`. The server can use `ctx.remote.host(contract)` with either a
 legacy or a Context host entry. The worker still receives a v1 artifact.
-From SDK 0.6.266, `defineAppPlugin` adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
+The `runtime: "app"` entry adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
 From SDK 0.6.273, inject `slots` and register core targets such as
@@ -36,8 +38,9 @@ observable and `useService` for an optional client model. See the
 
 From SDK 0.6.269, share one `defineService("owner:name", ...)` declaration
 between entries. A provider calls `ctx.provide(service, implementation)`;
-use `inject: { service }` for required local access or `remotes: { service }`
-for `ctx.remote.service` on a server or app. Methods marked `remote` or
+use `inject: { serviceName: service }` on both sides. The server gets a required
+local binding; its app gets the projected client as `ctx.serviceName`.
+Use `remotes: { serviceName: service }` to require RPC on the server instead. Methods marked `remote` or
 `state` become RPC endpoints. `local` methods stay private to the server runtime.
 See [declared services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#declared-services-and-remote-namespaces).
 
@@ -48,15 +51,15 @@ synchronous Valibot schemas on the server, not in the app bundle.
 
 Mark a snapshot read with `state({ input, output })`. Publish an observable
 cell or an external read source. In the app, use
-`const items = ctx.remote.service.list()`. Read with
+`const items = ctx.serviceName.list()`. Read with
 `items.getSnapshot()` and subscribe with `items.subscribe(listener)`.
 Only subscribed reads stay live. Use ordinary methods for commands.
 Share a model with `defineService<Model>("owner:model")`,
 `ctx.provide(token, model)` and `ctx.service(token)` in app entries.
 See [client services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/client-context.md).
 
-**SDK 0.6.272 changes the preview source API.** Declare core dependencies
-per entry. Most tokens come from `@get-bb/plugin-sdk/next`. Import
+Declare core dependencies by name, e.g. `inject: ["storage", "threads"]`.
+For explicit aliases use a token map. Most tokens come from `@get-bb/plugin-sdk/next`. Import
 `systemSettings`, `platform`, `aiServices` and `machineEnvironment` from
 `@get-bb/plugin-sdk/next/system` (server only). Import `mentions`,
 `interactions`, `sidebar`, `dialogs`, `navigate` and `composer` from
@@ -92,7 +95,7 @@ for commands, and `thread.events.follow({ afterSeq, signal })` for ordered
 event history. `spawn` and `fork` return handles with an `initial` snapshot.
 See [thread handles](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#thread-handles).
 
-SDK 0.6.312+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host.changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
+SDK 0.6.313+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host/changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
 In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
 
 SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
@@ -147,9 +150,11 @@ SDK 0.6.303+: Inject platform from /next/system on the server for explicit admin
 
 SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.
 
-SDK 0.6.310+: Use ctx.on with thread.changed, project.changed, environment.changed, host.changed, system.changed, system.configChanged with the corresponding injected capability. Connection lifecycle uses connection.changed without product injection from SDK 0.6.312. Declare service events with defineService(key, methods, { events }). The owner calls await ctx.emit(service, name, payload); its app calls ctx.remote.alias.$on(name, handler).
+SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.
 
-SDK 0.6.311+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.remote.alias.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
+Use ctx.on or ctx.once with thread/changed, project/changed, environment/changed, host/changed, system/changed or system/configChanged and the corresponding injection. connection/changed needs no product. Declare service events with defineService(key, methods, { events }). The publisher declares provides: { tasks }, calls ctx.provide("tasks", methods) and awaits ctx.emit("tasks/changed", payload). A required server reader or the owning app uses inject: { tasks } and ctx.on("tasks/changed", handler).
+
+SDK 0.6.313+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.tasks.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.
 
 SDK 0.6.277 adds read-only app handles for the same `threads` token.
 Call `useObserve(ctx.threads.byId(id).observe())` in a mounted component

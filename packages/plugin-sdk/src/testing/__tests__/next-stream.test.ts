@@ -8,7 +8,6 @@ import {
   testFactory,
   remote,
   state,
-  defineAppPlugin,
   type Observable,
   type StreamSnapshot,
 } from "../../next.js";
@@ -54,14 +53,15 @@ function fixture(call: RpcQueryHost["call"]) {
       (read, signal, publish) => watchRpcStream(host, read, signal, publish),
     );
     let count!: Observable<StreamSnapshot<number>>;
-    const app = defineAppPlugin({
-      remotes: { tasks },
+    const app = definePlugin({
+      runtime: "app",
+      inject: { tasks },
       apply(ctx) {
         const input = { list };
-        const value = ctx.remote.tasks.count(input);
+        const value = ctx.tasks.count(input);
         expectTypeOf(value).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
-        expectTypeOf(ctx.remote.tasks.clear).not.toMatchTypeOf<
-          typeof ctx.remote.tasks.count
+        expectTypeOf(ctx.tasks.clear).not.toMatchTypeOf<
+          typeof ctx.tasks.count
         >();
         expect(ctx).not.toHaveProperty("observe");
         count = value;
@@ -250,7 +250,8 @@ it("invalidates only published streams for the lifetime of their server owner", 
 
 it("rejects foreign and duplicate client service publication", async () => {
   const model = defineService<{ name: string }>("owner:model");
-  const entry = defineAppPlugin({
+  const entry = definePlugin({
+    runtime: "app",
     apply(ctx) {
       ctx.provide(model, { name: "one" });
       ctx.provide(model, { name: "two" });
@@ -402,11 +403,11 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
   const batches = [["a", "b"], ["b", "c"], ["d"]];
   const stores: Observable<StreamSnapshot<Record<string, number>>>[] = [];
   collectPluginAppRegistrations(
-    defineAppPlugin({
-      remotes: { metrics },
+    definePlugin({
+      runtime: "app",
+      inject: { metrics },
       apply(ctx) {
-        for (const keys of batches)
-          stores.push(ctx.remote.metrics.rows({ keys }));
+        for (const keys of batches) stores.push(ctx.metrics.rows({ keys }));
       },
     }),
     undefined,

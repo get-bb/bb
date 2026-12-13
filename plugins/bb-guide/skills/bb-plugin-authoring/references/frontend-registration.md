@@ -2,16 +2,15 @@
 
 ## Frontend Context preview
 
-With SDK `>=0.6.273`, opt in just the app entry with `defineAppPlugin`.
-The build bundles the `/next` helper. React and `/app` hooks stay shared.
-Inject `legacy` only when you need the existing builder. For example, in plugin `board`:
+SDK `>=0.6.313` bundles the plugin helper. For plugin `board`:
 
 ```tsx
-import { defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { defineSlot, settingsSection } from "@get-bb/plugin-sdk/next/app";
 
-export default defineAppPlugin({
-  inject: { slots },
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
   apply(ctx) {
     const items = defineSlot<{ label: string }>("board:items");
     const Items = ctx.slots.declare(items);
@@ -26,10 +25,10 @@ export default defineAppPlugin({
 Share the slot contract when possible; do not import the owner's UI. A string target still works:
 
 ```tsx
-import { defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
-
-export default defineAppPlugin({
-  inject: { slots },
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
   apply(ctx) {
     ctx.slots.register("board:items", {
       id: "summary",

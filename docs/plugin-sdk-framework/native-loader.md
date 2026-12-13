@@ -1,5 +1,9 @@
 # Native service transactions versus Cordis
 
+This comparison describes [#9658](https://github.com/get-bb/bb/pull/9658)
+(`210e7b821e`). See [Context plugins](authoring.md) for the public
+preview that replaced the private helper.
+
 **Keep bb's registry and borrow the component syntax.** The same reader
 works on both sides of the connection. That does not require the same
 scheduler on both sides. The native loader passed the same replacement
@@ -10,9 +14,9 @@ These are sibling experiments on [#9644](https://github.com/get-bb/bb/pull/9644)
 (`4f426f3540`), not two registries behind a flag. The [other loader](https://github.com/get-bb/bb/blob/ea78b50779/docs/plugin-sdk-framework/cordis-loader.md)
 ([#9655](https://github.com/get-bb/bb/pull/9655)) uses unmodified Cordis
 4.0.0-rc.15. The two branches have byte-identical
-[host activation](../../apps/server/src/services/plugins/plugin-runtime.ts),
-[registration guards](../../apps/server/src/services/plugins/plugin-api.ts)
-and [loader tests](../../apps/server/test/services/plugins/plugin-sdk.test.ts).
+[host activation](https://github.com/get-bb/bb/blob/210e7b821e/apps/server/src/services/plugins/plugin-runtime.ts),
+[registration guards](https://github.com/get-bb/bb/blob/210e7b821e/apps/server/src/services/plugins/plugin-api.ts)
+and [loader tests](https://github.com/get-bb/bb/blob/210e7b821e/apps/server/test/services/plugins/plugin-sdk.test.ts).
 This branch has no production Cordis dependency. Both change real server
 Context loading if merged. Neither changes the public SDK, CLI, app
 protocol or host daemon protocol.
@@ -24,7 +28,7 @@ then discover that a dependent could not start. A call started just before
 retirement could also return a stale result. Both experiments change
 the order: prepare the replacement group before retiring the old group.
 
-[Native ContextServices](../../apps/server/src/services/plugins/context-services.ts)
+[Native ContextServices](https://github.com/get-bb/bb/blob/210e7b821e/apps/server/src/services/plugins/context-services.ts)
 keeps installed definitions and indexes their required dependents,
 including waiters. For a change to A in A → B,C → D:
 
@@ -79,7 +83,7 @@ Node 22.23.2, median milliseconds:
 |      54 | Cordis   |       4.509 |       7.292 |           7.365 |          7.165 |
 |      54 | Native   |       0.340 |       0.006 |           0.029 |          0.037 |
 
-The [paired probe](../../packages/plugin-sdk/scripts/compare-context.mjs)
+The [paired probe](https://github.com/get-bb/bb/blob/210e7b821e/packages/plugin-sdk/scripts/compare-context.mjs)
 loads each actual registry against identical fake host bindings, with one
 four-entry diamond among otherwise independent providers. Two warm-ups,
 then nine runs. Installation is a total; replacement and rejection are
@@ -93,8 +97,8 @@ reload latency or a general performance claim about Cordis.
 
 ## Can we keep the author experience?
 
-Yes for the reader. This [private component](../../tests/cordis-trial/native-retry.ts)
-uses the same body as the [Cordis reader](../../tests/cordis-trial/retry.ts):
+Yes for the reader. This [private component](https://github.com/get-bb/bb/blob/210e7b821e/tests/cordis-trial/native-retry.ts)
+uses the same body as the [Cordis reader](https://github.com/get-bb/bb/blob/210e7b821e/tests/cordis-trial/retry.ts):
 
 ```ts
 const readDecision = defineComponent({
@@ -118,7 +122,7 @@ The difference is in the binding, not the read:
   same narrow read capability to the component. An unknown channel or
   invalid payload cannot trigger an app read. Disposing the reader stops
   delivery. No new transport or plugin-specific SDK types.
-- The [private helper](../../tests/cordis-trial/native-scope.ts) selects
+- The [private helper](https://github.com/get-bb/bb/blob/210e7b821e/tests/cordis-trial/native-scope.ts) selects
   injected properties at runtime as well as in TypeScript. Listeners
   receive `on` and `once`, not a root, ambient host or dispatch authority.
   The scope owner can use ordered, awaitable `emit` (bb semantics, not
@@ -161,11 +165,11 @@ and RPC.
 
 The full server suite passed 4,958 tests (3 skipped). The SDK, Provider
 Retry, Automations, Keep Awake and private trial passed another 845,
-including [dispatch, capability and app tests](../../tests/cordis-trial/native.test.tsx).
-The private [bundle test](../../tests/cordis-trial/bundle.test.ts) measures
+including [dispatch, capability and app tests](https://github.com/get-bb/bb/blob/210e7b821e/tests/cordis-trial/native.test.tsx).
+The private [bundle test](https://github.com/get-bb/bb/blob/210e7b821e/tests/cordis-trial/bundle.test.ts) measures
 the helpers separately from the upstream browser host.
 
-From this branch with dependencies installed and the sibling commit fetched:
+From a checkout of `210e7b821e` with dependencies installed and the sibling commit fetched:
 
 ```sh
 pnpm exec turbo run build --filter=@bb/server --filter=@get-bb/plugin-sdk

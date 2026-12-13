@@ -2,7 +2,6 @@ import { expect, expectTypeOf, it } from "vitest";
 import {
   definePlugin,
   testFactory,
-  settings,
   storage,
   legacy,
   cli,
@@ -92,9 +91,9 @@ it("exposes plain names and translates only at the legacy boundary", async () =>
   const { bb, harness } = createFakePluginHost();
   const sequences: number[] = [];
   const entry = definePlugin({
-    inject: { settings, storage },
+    inject: ["settings", "storage"],
     async apply(ctx) {
-      ctx.on("thread.events", ({ sequence }) => {
+      ctx.on("thread/events", ({ sequence }) => {
         sequences.push(sequence);
       });
       const settings = ctx.settings.define({

@@ -1,5 +1,15 @@
 import { createEffects } from "./effects.js";
-import { bind, legacy, paths, type Bound } from "./injection.js";
+import { localEvents } from "./local-events.js";
+import type { LocalEvents, PrivateEvents } from "./plugin-events.js";
+import {
+  bind,
+  legacy,
+  paths,
+  declarations,
+  type Grants,
+  type Named,
+  type Bound,
+} from "./injection.js";
 import type {
   ExperimentalHostEntry,
   ExperimentalHostPaths,
@@ -17,9 +27,10 @@ export type HostWorkerLease = ExperimentalHostWorkerLease;
 
 /** One per worker generation. A cancelled request doesn't end this scope. */
 export type HostContext<I extends Imports = {}> = WorkerContext &
-  Bound<I, { [paths]: ExperimentalHostPaths }>;
-type Imports = Readonly<Record<string, typeof paths | typeof legacy>>;
-interface WorkerContext {
+  Bound<Named<I>, { [paths]: ExperimentalHostPaths }>;
+export type HostImports = Imports;
+type Imports = Grants<typeof paths | typeof legacy>;
+interface WorkerContext extends LocalEvents {
   readonly signal: AbortSignal;
   effect(setup: () => Cleanup): void;
 }
@@ -28,7 +39,8 @@ interface WorkerContext {
 export type HostCall<
   S extends ExperimentalHostSignals = {},
   I extends Imports = {},
-> = Invocation<S> & Bound<I, { [legacy]: ExperimentalHostRpcContext<S> }>;
+> = Invocation<S> &
+  Bound<Named<I>, { [legacy]: ExperimentalHostRpcContext<S> }>;
 interface Invocation<S extends ExperimentalHostSignals> {
   readonly signal: AbortSignal;
   readonly watch: ExperimentalHostRpcContext<S>["experimental_watch"];
@@ -59,8 +71,10 @@ export function defineHostPlugin<
   contract: C;
   signals?: S;
   apply(ctx: HostContext<I>): HostHandlers<C, S, I>;
-}): ExperimentalHostEntry<C, S> & { readonly inject: Readonly<I> } {
-  const inject = Object.freeze({ ...options.inject }) as Readonly<I>;
+}): ExperimentalHostEntry<C, S> & {
+  readonly inject: Readonly<Record<string, string>>;
+} {
+  const { inject } = declarations(options.inject);
   let mounted: HostHandlers<C, S, I> | undefined;
   let closing: Promise<void> | undefined;
   const lifetime = createEffects();
@@ -88,6 +102,7 @@ export function defineHostPlugin<
         ]);
         try {
           const ctx: WorkerContext = {
+            ...localEvents<PrivateEvents>(signal),
             signal,
             effect: lifetime.bind(signal),
           };
@@ -98,7 +113,7 @@ export function defineHostPlugin<
               { [paths]: call.experimental_paths },
               undefined,
               legacy,
-            ),
+            ) as HostContext<I>,
           );
         } catch (error) {
           await dispose();
@@ -113,7 +128,13 @@ export function defineHostPlugin<
       };
       return mounted[method](
         input,
-        bind(invocation, inject, { [legacy]: call }, undefined, paths),
+        bind(
+          invocation,
+          inject,
+          { [legacy]: call },
+          undefined,
+          paths,
+        ) as HostCall<S, I>,
       );
     };
   }

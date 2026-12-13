@@ -1,11 +1,4 @@
-import {
-  providers,
-  system,
-  hosts,
-  legacy,
-  definePlugin,
-  type Context,
-} from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import {
   normalizeUsageMeasurement,
   selectUsageResources,
@@ -164,7 +157,7 @@ function resourceProvider(
   };
 }
 
-const inject = { providers, hosts, legacy, system } as const;
+const inject = ["providers", "hosts", "legacy", "system"] as const;
 export default definePlugin({ inject, apply: providerUsagePlugin });
 
 function providerUsagePlugin(ctx: Context<typeof inject>): void {
@@ -407,6 +400,6 @@ function providerUsagePlugin(ctx: Context<typeof inject>): void {
   const markDirty = () => {
     for (const value of measurements.values()) value.loadedAt = 0;
   };
-  ctx.on("thread.idle", markDirty);
-  ctx.on("thread.failed", markDirty);
+  ctx.on("thread/idle", markDirty);
+  ctx.on("thread/failed", markDirty);
 }

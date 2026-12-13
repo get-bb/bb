@@ -1,6 +1,6 @@
 import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
 import {
-  defineHostPlugin,
+  definePlugin,
   type HostContext,
   type HostHandlers,
   type HostWorkerLease,
@@ -61,7 +61,7 @@ interface KeepAwakeHostDependencies {
 }
 
 export function keepAwakeHost(
-  ctx: HostContext,
+  ctx: Pick<HostContext, "effect" | "signal">,
   deps: KeepAwakeHostDependencies,
 ): HostHandlers<typeof keepAwakeHostContract> {
   let child: KeepAwakeChild | null = null;
@@ -163,7 +163,8 @@ export function keepAwakeHost(
   };
 }
 
-export default defineHostPlugin({
+export default definePlugin({
+  runtime: "host",
   contract: keepAwakeHostContract,
   apply: (ctx) =>
     keepAwakeHost(ctx, {

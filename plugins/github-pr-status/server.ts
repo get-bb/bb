@@ -2,8 +2,6 @@ import {
   definePlugin,
   defineService,
   state,
-  legacy,
-  environments,
   type Context,
 } from "@get-bb/plugin-sdk/next";
 import {
@@ -142,7 +140,7 @@ const statusService = defineService(
     description: "GitHub pull request status and actions for bb environments.",
   },
 );
-const dependencies = { legacy, environments } as const;
+const dependencies = ["legacy", "environments"] as const;
 export default definePlugin({
   inject: dependencies,
   apply: githubPrStatusPlugin,
@@ -470,7 +468,7 @@ function githubPrStatusPlugin(ctx: Context<typeof dependencies>): void {
   let stopEnvironmentEvents: (() => void) | null = null;
   function retainEnvironmentEvents(): () => void {
     watchedCount += 1;
-    stopEnvironmentEvents ??= ctx.on("environment.changed", (event) => {
+    stopEnvironmentEvents ??= ctx.on("environment/changed", (event) => {
       const environmentId = event.id;
       if (environmentId === undefined || !store.isWatched(environmentId))
         return;

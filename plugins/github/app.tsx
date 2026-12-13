@@ -83,7 +83,7 @@ function relativeTime(iso: string): string {
 const PANEL_PATH = "github";
 
 function useSubPathRoute(subPath: string): [Route, (route: Route) => void] {
-  const bbNavigate = useGitHubContext().navigation;
+  const bbNavigate = useGitHubContext().navigate;
   const route = useMemo(() => parseSubPath(subPath), [subPath]);
   const navigate = useCallback(
     (next: Route) => {
@@ -144,7 +144,7 @@ function useSpawn(): {
   spawningKey: string | null;
 } {
   const rpc = useRpc<typeof githubRpcContract>();
-  const navigate = useGitHubContext().navigation;
+  const navigate = useGitHubContext().navigate;
   const [spawningKey, setSpawningKey] = useState<string | null>(null);
   const spawn = useCallback(
     (method: "startWork" | "startReview", repo: string, number: number) => {
@@ -566,7 +566,7 @@ function StatusCell({ item }: { item: Item }) {
 }
 
 function RowMenu({ item }: { item: Item }) {
-  const navigate = useGitHubContext().navigation;
+  const navigate = useGitHubContext().navigate;
   const viewer = useViewer();
   const { setIssueState, setAssignees } = useIssueMutations();
   const assignedToMe = viewer !== null && item.assignees.includes(viewer);
@@ -2348,15 +2348,12 @@ function GithubPanelBody({
   );
 }
 
-import { workspace, defineAppPlugin, slots } from "@get-bb/plugin-sdk/next";
-import {
-  navigate as navigationService,
-  navigation,
-  tab,
-} from "@get-bb/plugin-sdk/next/app";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { navigation, tab } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
-const entry = defineAppPlugin({
-  inject: { workspace, slots, navigation: navigationService },
+const entry = definePlugin({
+  runtime: "app",
+  inject: ["workspace", "slots", "navigate"],
   apply(ctx) {
     ctx.slots.register(navigation, {
       id: "github",

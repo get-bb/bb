@@ -31,15 +31,11 @@ function useAutomationsPageTitle({ subPath }: PluginNavPanelProps) {
     : { title: subPath === "browse" ? "Browse" : "Installed" };
 }
 
-import { defineAppPlugin, legacy, slots } from "@get-bb/plugin-sdk/next";
-import {
-  navigate,
-  navigation,
-  composer,
-  threadInfoSection,
-} from "@get-bb/plugin-sdk/next/app";
-export default defineAppPlugin({
-  inject: { legacy, slots, navigate, composer },
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { navigation, threadInfoSection } from "@get-bb/plugin-sdk/next/app";
+export default definePlugin({
+  runtime: "app",
+  inject: ["legacy", "slots", "navigate", "composer"],
   apply(ctx) {
     const app = ctx.legacy;
     app.composer.customize(composerCustomization);

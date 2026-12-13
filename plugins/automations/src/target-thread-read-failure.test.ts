@@ -5,7 +5,6 @@ import { createScriptRunScope } from "./script-runner.js";
 import {
   testFactory,
   definePlugin,
-  threads,
   type Threads,
 } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
@@ -82,7 +81,7 @@ async function createHost(
   let work: Threads | undefined;
   await testFactory(
     definePlugin({
-      inject: { threads },
+      inject: ["threads"],
       apply(ctx) {
         work = ctx.threads;
       },

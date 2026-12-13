@@ -845,10 +845,10 @@ ${
 import { randomUUID } from "node:crypto";
 ${
   next
-    ? `import { definePlugin, observable, cli, logger, settings, storage, type Context } from "@get-bb/plugin-sdk/next";
+    ? `import { definePlugin, observable, type Context } from "@get-bb/plugin-sdk/next";
 import { todoService, type Todo } from "./todos";
 
-const inject = { cli, logger, settings, storage } as const;
+const inject = ["cli", "logger", "settings", "storage"] as const;
 export default definePlugin({ inject, apply });
 
 async function apply(ctx: Context<typeof inject>) {
@@ -1061,7 +1061,7 @@ export default async function plugin(bb: BbPluginApi) {
 
   ${
     next
-      ? `// For a worker, also import and inject background (SDK 0.6.274+).
+      ? `// For a worker, add "background" to inject.
   // ctx.background.service("worker", async (run) => {
   //   while (!run.signal.aborted) {
   //     ctx.logger.info("worker running");
@@ -1108,7 +1108,7 @@ import { ${next ? "" : "useCallback, useEffect, "}useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 ${
   next
-    ? `import { defineAppPlugin, slots, type AppOutlet } from "@get-bb/plugin-sdk/next";
+    ? `import { definePlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
 import { defineSlot, navigation } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import { todoService, type Todo } from "./todos";`
@@ -1126,12 +1126,12 @@ ${
     ? `const useBB = createContextHook<typeof app>();
 
 function useTodos() {
-  const { remote } = useBB();
-  const list = useObserve(remote.todos.list());
+  const { todos } = useBB();
+  const list = useObserve(todos.list());
   const [failure, setFailure] = useState<string | null>(null);
   const report = (cause: unknown) => setFailure(cause instanceof Error ? cause.message : String(cause));
   return {
-    rpc: remote.todos,
+    rpc: todos,
     todos: list.status === "ready" ? list.data.todos : null,
     error: list.status === "error" ? list.error.message : failure,
     report,
@@ -1313,9 +1313,9 @@ ${
   next
     ? `const extras = defineSlot<{ count: number }>("${id}:extras");
 
-const app = defineAppPlugin({
-  inject: { slots },
-  remotes: { todos: todoService },
+const app = definePlugin({
+  runtime: "app",
+  inject: ["slots", todoService],
   apply(ctx) {
     const Extras = ctx.slots.declare(extras);
     ctx.slots.register(navigation, {

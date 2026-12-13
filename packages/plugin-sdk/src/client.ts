@@ -69,6 +69,11 @@ export interface AppProducts {
   readonly [hosts]: AppHosts;
 }
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
+  bindPlugin?(
+    services: import("./service.js").Namespaces,
+    transport: import("./service.js").Transport | undefined,
+    ready: () => boolean,
+  ): { hooks: object; clients: Readonly<Record<string, object>> };
   events?(
     service: import("./service.js").ServiceDefinition,
   ): (

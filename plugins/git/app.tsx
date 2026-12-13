@@ -1,5 +1,4 @@
 import {
-  navigate,
   defineSlot,
   type AppSlots,
   threadContextItem,
@@ -8,14 +7,7 @@ import {
   appOverlay,
   tab,
 } from "@get-bb/plugin-sdk/next/app";
-import {
-  legacy,
-  slots,
-  threads,
-  environments,
-  defineAppPlugin,
-  type AppOutlet,
-} from "@get-bb/plugin-sdk/next";
+import { definePlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
 import { useState } from "react";
 import {
   type PluginAppBuilder,
@@ -62,8 +54,9 @@ const diffActions = defineSlot<{ environmentId: string }>(
   "bb--git:diff-actions",
 );
 
-export default defineAppPlugin({
-  inject: { navigation: navigate, legacy, slots, threads, environments },
+export default definePlugin({
+  runtime: "app",
+  inject: ["navigate", "legacy", "slots", "threads", "environments"],
   apply(ctx) {
     registerGit(ctx.legacy, ctx.slots, ctx.slots.declare(diffActions));
   },

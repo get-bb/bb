@@ -53,6 +53,7 @@ export function parseContextEntry(value: unknown): Entry {
 type Binding = (consumer: AbortSignal) => object;
 interface Mount {
   plugin: LoadedPlugin;
+  runtime?: ReturnType<typeof createContextRuntime>;
   draft?: Map<string, Node>;
   services: Map<string, Binding>;
 }
@@ -311,15 +312,60 @@ export class ContextServices {
 
     try {
       const products = plugin.handle.products(signal);
+      const current = () =>
+        this.nodes.get(id)?.mount === mount && !signal.aborted;
+      mount.runtime = createContextRuntime(
+        plugin.handle.api,
+        signal,
+        products,
+        entry.inject,
+        (service, name, listener, options) => {
+          signal.throwIfAborted();
+          if (!Object.values(entry.inject).includes(service.key))
+            throw Error("Undeclared service: " + service.key);
+          const owner = provider(service.key);
+          const source = (mount.draft?.get(owner) ?? this.nodes.get(owner))
+            ?.mount;
+          const schema = service.options.events?.[name];
+          if (
+            !source?.runtime ||
+            !schema ||
+            !Object.hasOwn(service.options.events!, name)
+          )
+            throw Error("Unknown service event: " + name);
+          const subscription = new AbortController();
+          const lifetime = AbortSignal.any([
+            signal,
+            subscription.signal,
+            ...(options?.signal ? [options.signal] : []),
+          ]);
+          const active = () =>
+            current() &&
+            !lifetime.aborted &&
+            this.nodes.get(owner)?.mount === source;
+          source.runtime.receive(
+            service.key,
+            name,
+            async (value) => {
+              if (!active()) return;
+              await this.host.invoke(
+                plugin,
+                service.key + "/" + name,
+                async () => {
+                  const result = await schema["~standard"].validate(value);
+                  if (!result.issues && active()) await listener(result.value);
+                },
+              );
+            },
+            lifetime,
+          );
+          return () => subscription.abort();
+        },
+      );
       await entry.apply(plugin.handle.api, {
         signal,
         products,
-        runtime: createContextRuntime(
-          plugin.handle.api,
-          signal,
-          products,
-          entry.inject,
-        ),
+        runtime: mount.runtime,
         readTags,
         watch: createWatch(plugin.handle.api.rpc, signal),
         get,

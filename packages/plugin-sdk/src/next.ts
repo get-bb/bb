@@ -86,6 +86,10 @@ import { bindBackground, type Background } from "./background.js";
 export type { Background, BackgroundRun } from "./background.js";
 import {
   bind,
+  declarations,
+  type Grants,
+  type Named,
+  type Contracts,
   preferences,
   system,
   terminals,
@@ -127,7 +131,6 @@ export {
   paths,
 } from "./injection.js";
 import {
-  mountServices,
   type StreamKey,
   type Clients,
   type Namespaces,
@@ -157,15 +160,21 @@ export {
   type Observable,
   type StreamSnapshot,
 } from "./client.js";
-import { createRemote, serverTransport, type Remote } from "./remote.js";
-export {
+import type { Remote } from "./remote.js";
+import {
   defineAppPlugin,
+  type AppImports,
   type AppContext,
-  type AppOutlet,
 } from "./next-app.js";
+export { type AppContext, type AppOutlet } from "./next-app.js";
 export { defineRemote, type Remote } from "./remote.js";
-export {
+import {
   defineHostPlugin,
+  type HostImports,
+  type HostContext,
+  type HostHandlers,
+} from "./next-host.js";
+export {
   type HostContext,
   type HostCall,
   type HostHandlers,
@@ -183,9 +192,12 @@ import type {
 export interface Services {}
 
 type ServiceKey = keyof Services & `${string}:${string}`;
-type Imports = Readonly<
-  Record<string, ServiceKey | ServiceDefinition | keyof ServerServices>
->;
+type Imports = Grants<keyof ServerServices | ServiceKey, ServiceDefinition>;
+import type { ServiceEvents } from "./plugin-events.js";
+/** Entry-private hooks. Use local/name keys; return values never cross RPC. */
+export interface Events {}
+export type ServerInjection = keyof ServerServices;
+export type { AppInjection } from "./next-app.js";
 type Cleanup = () => void | Promise<void>;
 
 /** Local services are records of asynchronous methods, never the provider's bound API. */
@@ -197,19 +209,9 @@ type Renamed<K extends string> = {
   [P in Extract<K, `experimental_${string}`> as PlainName<P>]: true;
 };
 
-const events: Renamed<PluginThreadEventName> = {
-  "environment.removed": true,
-  "thread.events": true,
-  "thread.parentChanged": true,
-  "thread.read": true,
-  "terminal.input": true,
-  "host.deleted": true,
-  "thread.settled": true,
-};
 type EventName = PlainName<PluginThreadEventName>;
-type LegacyEvent<E extends EventName> = E extends keyof typeof events
-  ? `experimental_${E}`
-  : E;
+type LegacyEvent<E extends EventName> =
+  `experimental_${E}` extends PluginThreadEventName ? `experimental_${E}` : E;
 
 function legacyName(table: object, key: string) {
   return Object.hasOwn(table, key) ? `experimental_${key}` : key;
@@ -300,41 +302,37 @@ type ResourceEvents = {
     import("./internal/legacy-realtime.js").Realtime["onConnection"],
   ];
 };
+type Slash<T> = T extends `${infer A}.${infer B}` ? `${A}/${B}` : T;
 type Allowed<I extends Imports> = {
-  [K in keyof ResourceEvents]: ResourceEvents[K][0] extends I[keyof I]
-    ? K
-    : never;
+  [
+    K in keyof ResourceEvents
+  ]: ResourceEvents[K][0] extends Named<I>[keyof Named<I>] ? K : never;
 }[keyof ResourceEvents];
-type Events<S extends ServiceDefinition> = NonNullable<S["options"]["events"]>;
-export type Context<I extends Imports = {}> = ServerContext<I> & Injected<I>;
-interface ServerContext<I extends Imports> {
+export type Context<
+  I extends Imports = {},
+  P extends Namespaces = {},
+> = ServerContext<I, P> & Injected<Named<I>> & ServiceEvents<Contracts<I>, P>;
+type Lifecycle<I extends Imports> = {
+  [E in EventName as Slash<E>]: [
+    handler: PluginThreadEventHandler<LegacyEvent<E> & PluginThreadEventName>,
+    options?: { signal?: AbortSignal },
+  ];
+} & {
+  [E in Allowed<I> as Slash<E>]: Parameters<ResourceEvents[E][1]>;
+};
+type Listen<T> = <E extends keyof T & string>(
+  event: E,
+  ...args: T[E] extends unknown[] ? T[E] : never
+) => () => void;
+interface ServerContext<I extends Imports, P extends Namespaces> {
   readonly signal: AbortSignal;
   readonly remote: Remote;
-  on<E extends EventName>(
-    event: E,
-    handler: PluginThreadEventHandler<LegacyEvent<E>>,
-    options?: { signal?: AbortSignal },
-  ): () => void;
-  on<E extends Allowed<I>>(
-    event: E,
-    ...args: Parameters<ResourceEvents[E][1]>
-  ): () => void;
-  on<S extends ServiceDefinition, K extends keyof Events<S> & string>(
-    service: S,
-    event: K,
-    handler: (
-      value: import("@get-bb/plugin-sdk").StandardSchemaV1InferOutput<
-        Events<S>[K]
-      >,
-    ) => void,
-  ): () => void;
-  emit<S extends ServiceDefinition, K extends keyof Events<S> & string>(
-    service: S,
-    event: K,
-    value: import("@get-bb/plugin-sdk").StandardSchemaV1InferInput<
-      Events<S>[K]
-    >,
-  ): Promise<void>;
+  on: Listen<Lifecycle<I>>;
+  once: Listen<Lifecycle<I>>;
+  provide<K extends keyof P & string>(
+    name: K,
+    implementation: ServiceImplementation<P[K]>,
+  ): import("./service.js").Published<P[K]>;
   /** Synchronous setup; return cleanup for failed activation, replacement, disable or shutdown. */
   effect(setup: () => Cleanup): void;
   provide<S extends ServiceDefinition>(
@@ -385,7 +383,7 @@ interface Definition {
 type PublicService<T> = T extends { onChange: unknown }
   ? Omit<T, "onChange" | "onConfigChange">
   : T;
-type Injected<I extends Imports> = {
+type Injected<I> = {
   readonly [K in keyof I]: I[K] extends ServiceDefinition
     ? ServiceInstance<I[K]>
     : I[K] extends keyof ServerServices
@@ -395,80 +393,109 @@ type Injected<I extends Imports> = {
         : never;
 };
 
-/** Opt a server entry into the context preview. Required services are bound by alias. */
+type ServerOptions<
+  I extends Imports,
+  P extends Namespaces,
+  R extends Namespaces,
+> = {
+  runtime?: "server";
+  inject?: I;
+  provides?: P;
+  remotes?: R;
+  apply(ctx: Context<I, P> & Clients<R>): void | Promise<void>;
+};
+import type {
+  PluginRpcContract,
+  ExperimentalHostSignals,
+} from "@get-bb/plugin-sdk";
+import type { Shared } from "./plugin-events.js";
+/** Define a scoped plugin. Server is the default; app and host retain their own lifetimes. */
+export function definePlugin<
+  const I extends Namespaces | readonly ServiceDefinition[],
+  C = undefined,
+>(options: {
+  runtime: "shared";
+  inject: I;
+  apply: Shared<Contracts<I>, C>["apply"];
+}): Shared<Contracts<I>, C>;
+export function definePlugin<const I extends AppImports = {}>(options: {
+  runtime: "app";
+  inject?: I;
+  apply(ctx: AppContext<NoInfer<I>>): void;
+}): ReturnType<typeof defineAppPlugin<I>>;
+export function definePlugin<
+  const C extends PluginRpcContract,
+  const S extends ExperimentalHostSignals = {},
+  const I extends HostImports = {},
+>(options: {
+  runtime: "host";
+  inject?: I;
+  contract: C;
+  signals?: S;
+  apply(ctx: HostContext<I>): HostHandlers<C, S, I>;
+}): ReturnType<typeof defineHostPlugin<C, S, I>>;
 export function definePlugin<
   const I extends Imports = {},
+  const P extends Namespaces = {},
   const R extends Namespaces = {},
->(options: {
-  inject?: I;
-  remotes?: R;
-  apply(
-    ctx: Context<I> & { readonly remote: Remote & Clients<R> },
-  ): void | Promise<void>;
-}): Definition {
-  const inject = Object.freeze(
-    Object.fromEntries(
-      Object.entries(options.inject ?? {}).map(([alias, key]) => [
-        alias,
-        typeof key === "string" ? key : key.key,
-      ]),
-    ),
-  );
+>(options: ServerOptions<I, P, R>): Definition;
+export function definePlugin(options: { runtime?: string }): unknown {
+  switch (options.runtime) {
+    case "shared":
+      return Object.freeze({
+        ...options,
+        inject: declarations((options as Shared<Namespaces, unknown>).inject)
+          .services,
+      });
+    case "app":
+      return defineAppPlugin(options as Parameters<typeof defineAppPlugin>[0]);
+    case "host":
+      return defineHostPlugin(
+        options as Parameters<typeof defineHostPlugin>[0],
+      );
+    case undefined:
+    case "server":
+      return defineServer(
+        options as ServerOptions<Imports, Namespaces, Namespaces>,
+      );
+    default:
+      throw Error("Unknown plugin runtime");
+  }
+}
+function defineServer<
+  I extends Imports,
+  P extends Namespaces,
+  R extends Namespaces,
+>(options: ServerOptions<I, P, R>): Definition {
+  const { inject, services: contracts } = declarations(options.inject);
+  const provides: Namespaces = Object.freeze({ ...options.provides });
   return Object.freeze({
     apiVersion: "context-preview.1",
     inject,
     async apply(bb: BbPluginApi, binding: Binding) {
       let registering = true;
       const { signal } = binding;
-      function runtime() {
-        if (!binding.runtime)
-          throw new Error("Requires bb Plugin SDK >=0.6.310");
-        return binding.runtime;
-      }
-      const ctx: Context = {
+      if (!binding.runtime?.bindPlugin)
+        throw Error("Requires bb Plugin SDK >=0.6.313");
+      const { hooks, remote, clients } = binding.runtime.bindPlugin(
+        contracts,
+        provides,
+        options.remotes,
+      );
+      const ctx = {
         signal,
-        remote: Object.freeze({
-          ...createRemote(bb, signal),
-          ...mountServices(options.remotes, serverTransport(bb, signal)),
-        }),
-        on: ((
-          event: string | ServiceDefinition,
-          handler: unknown,
-          options: unknown,
-        ) => {
-          if (binding.runtime)
-            return Reflect.apply(binding.runtime.on, undefined, [
-              typeof event === "string" ? legacyName(events, event) : event,
-              handler,
-              options,
-            ]);
-          if (typeof event !== "string")
-            throw new Error("Requires bb Plugin SDK >=0.6.310");
-          let live = true;
-          Reflect.apply(bb.events.on, bb.events, [
-            legacyName(events, event),
-            (...args: unknown[]) => {
-              if (live && !signal.aborted)
-                return Reflect.apply(
-                  handler as (...args: unknown[]) => unknown,
-                  undefined,
-                  args,
-                );
-            },
-          ]);
-          return () => {
-            live = false;
-          };
-        }) as Context["on"],
-        emit(service, name, value) {
-          return runtime().emit(service, name, value);
-        },
-        effect(setup) {
+        remote,
+        ...hooks,
+        effect(setup: () => Cleanup) {
           bb.onDispose(setupEffect(signal, setup));
         },
         provide: ((key: ServiceKey | ServiceDefinition, methods: object) => {
           signal.throwIfAborted();
-          if (typeof key === "string") return binding.provide(key, methods);
+          if (typeof key === "string") {
+            if (!Object.hasOwn(provides, key))
+              return binding.provide(key, methods);
+            key = provides[key]!;
+          }
           if (!binding.publish)
             throw new Error("Requires bb Plugin SDK >=0.6.269");
           if (!binding.runtime?.prepare)
@@ -485,7 +512,7 @@ export function definePlugin<
           signal.throwIfAborted();
           return binding.get(typeof key === "string" ? key : key.key);
         }) as Context["get"],
-      };
+      } as unknown as Context;
       const services: Capabilities & Partial<ServerServices> = {
         ...(binding.runtime?.products ?? binding.products),
         [legacy]: bb,
@@ -507,10 +534,16 @@ export function definePlugin<
         },
       };
       try {
+        for (const [alias, client] of Object.entries(clients)) {
+          if (alias in ctx) throw Error("Reserved Context alias: " + alias);
+          Object.defineProperty(ctx, alias, {
+            value: client,
+            enumerable: true,
+          });
+        }
         await options.apply(
-          bind(ctx, inject, services, binding.get) as Context<I> & {
-            readonly remote: Remote & Clients<R>;
-          },
+          bind(ctx, inject, services, binding.get) as Context<I, P> &
+            Clients<R>,
         );
       } finally {
         registering = false;

@@ -1,6 +1,6 @@
 import { it, expect, expectTypeOf, vi } from "vitest";
 import {
-  defineAppPlugin,
+  definePlugin,
   providers,
   slots,
   legacy,
@@ -15,7 +15,8 @@ import { loadPluginApp } from "../app.js";
 import { experimental_lazy } from "../../app.js";
 
 it("exposes the builder only under its declared alias and reports the token", () => {
-  const entry = defineAppPlugin({
+  const entry = definePlugin({
+    runtime: "app",
     inject: { builder: legacy },
     apply(ctx) {
       expectTypeOf(ctx).not.toHaveProperty("legacy");
@@ -28,15 +29,22 @@ it("exposes the builder only under its declared alias and reports the token", ()
   expect(entry.inject).toEqual({ builder: "@bb/legacy" });
   collect(entry);
   expect(() =>
-    collect(defineAppPlugin({ inject: { remote: legacy }, apply() {} })),
+    collect(
+      definePlugin({
+        runtime: "app",
+        inject: { remote: legacy },
+        apply() {},
+      }),
+    ),
   ).toThrow(/Reserved/);
 });
 
 it("waits for lazy parts that close over an outlet during collection", async () => {
   const loaded = vi.fn();
   await loadPluginApp(
-    defineAppPlugin({
-      inject: { slots, legacy },
+    definePlugin({
+      runtime: "app",
+      inject: ["slots", "legacy"],
       apply(ctx) {
         const Items = ctx.slots.declare("items");
         ctx.legacy.slots.settingsSection({
@@ -56,9 +64,10 @@ it("waits for lazy parts that close over an outlet during collection", async () 
 it("collects fresh child outlets and legacy slots without running effects", async () => {
   const component = ({ value }: { value: number }) => String(value);
   const mount = vi.fn(() => vi.fn());
-  let late: AppContext<{}, { slots: typeof slots }> | undefined;
-  const entry = defineAppPlugin({
-    inject: { slots, legacy },
+  let late: AppContext<{ slots: typeof slots }> | undefined;
+  const entry = definePlugin({
+    runtime: "app",
+    inject: ["slots", "legacy"],
     apply(ctx) {
       late = ctx;
       const Extra = ctx.slots.declare<{ value: number }>("extras");
@@ -86,8 +95,8 @@ it("collects fresh child outlets and legacy slots without running effects", asyn
 
 it("rejects duplicate slots, invalid targets, invalid orders and async registration", () => {
   const run =
-    (apply: (ctx: AppContext<{}, { slots: typeof slots }>) => unknown) => () =>
-      collect(defineAppPlugin({ inject: { slots }, apply }));
+    (apply: (ctx: AppContext<{ slots: typeof slots }>) => unknown) => () =>
+      collect(definePlugin({ runtime: "app", inject: ["slots"], apply }));
   const registration = { id: "one", component: () => null };
   expect(
     run(({ slots }) => {
@@ -124,7 +133,8 @@ it("rejects duplicate slots, invalid targets, invalid orders and async registrat
 it("injects a read-only provider roster without leaking server controls", async () => {
   const snapshot = { status: "ready", data: [] } as const;
   const roster = { getSnapshot: () => snapshot, subscribe: () => () => {} };
-  const entry = defineAppPlugin({
+  const entry = definePlugin({
+    runtime: "app",
     inject: { directory: providers },
     apply(ctx) {
       expectTypeOf(ctx.directory).not.toHaveProperty("register");

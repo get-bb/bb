@@ -1,8 +1,7 @@
-import { defineAppPlugin, legacy, slots } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
   fileOpener,
   type FileOpenerProps,
-  navigate,
   type FileOpenerSource,
 } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
@@ -892,8 +891,9 @@ function InlineVisPageOpener({ path, source, Original }: FileOpenerProps) {
   );
 }
 
-const entry = defineAppPlugin({
-  inject: { legacy, slots, navigate },
+const entry = definePlugin({
+  runtime: "app",
+  inject: ["legacy", "slots", "navigate"],
   apply(ctx) {
     const app = ctx.legacy;
     const previewCache: PreviewCache = new Map();

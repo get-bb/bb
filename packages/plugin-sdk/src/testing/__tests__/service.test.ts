@@ -1,7 +1,6 @@
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import {
-  defineAppPlugin,
   definePlugin,
   defineService,
   local,
@@ -93,17 +92,13 @@ it("keeps required local edges distinct from remote aliases, even for one servic
     remotes: { notes },
     async apply(ctx) {
       expectTypeOf(ctx.store).toEqualTypeOf<ServiceInstance<typeof notes>>();
-      expectTypeOf(ctx.remote.notes).toEqualTypeOf<
-        ServiceClient<typeof notes>
-      >();
-      expectTypeOf(ctx.remote.notes).not.toHaveProperty("copy");
-      expectTypeOf(ctx.remote.notes.read).returns.toEqualTypeOf<
-        Promise<string>
-      >();
-      expect(ctx.remote.notes).not.toHaveProperty("copy");
+      expectTypeOf(ctx.notes).toEqualTypeOf<ServiceClient<typeof notes>>();
+      expectTypeOf(ctx.notes).not.toHaveProperty("copy");
+      expectTypeOf(ctx.notes.read).returns.toEqualTypeOf<Promise<string>>();
+      expect(ctx.notes).not.toHaveProperty("copy");
       expect(ctx.get(notes)).toBe(ctx.store);
       expect(await ctx.store.copy(1)).toBe("private");
-      retained = ctx.remote.notes;
+      retained = ctx.notes;
       const caller = new AbortController();
       await expect(
         retained.read({ id: 2 }, { signal: caller.signal }),
@@ -190,10 +185,11 @@ it("makes app namespaces generation-owned and forbids calls during collection", 
   let read: ServiceClient<typeof notes>["read"] | undefined;
   let early: Promise<string> | undefined;
   await loadPluginApp(
-    defineAppPlugin({
-      remotes: { notes },
+    definePlugin({
+      runtime: "app",
+      inject: { notes },
       apply(ctx) {
-        read = ctx.remote.notes.read;
+        read = ctx.notes.read;
         early = read({ id: 1 });
       },
     }),
