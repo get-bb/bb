@@ -892,6 +892,39 @@ describe("ProjectRow interactions", () => {
   );
 
   it.each([false, true])(
+    "creates in the worktree's project under a parent from another project (split: %s)",
+    (split) => {
+      const parent = makeThread({ id: "thr_parent" });
+      const children = ENVIRONMENT_THREADS.map((thread) => ({
+        ...thread,
+        projectId: "proj_child",
+        parentThreadId: parent.id,
+      }));
+      const { navigateCalls } = renderProjectRow(vi.fn(), {
+        status: "ready",
+        threads: [parent, ...children],
+      });
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "New thread in environment" }),
+        { metaKey: split },
+      );
+      expect(navigateCalls).toEqual([
+        {
+          method: "toCompose",
+          options: {
+            projectId: "proj_child",
+            environmentId: "env_test",
+            ...(split ? { split: true } : {}),
+            placement: { sectionId: null, pinned: false },
+            focusPrompt: true,
+          },
+        },
+      ]);
+    },
+  );
+
+  it.each([false, true])(
     "keeps environment actions touch-accessible when collapsed=%s",
     async (isCollapsed) => {
       const update = vi.fn(sdkResult({ ok: true }));
