@@ -102,7 +102,9 @@ const ROW_ITEMS = {
   withThread: (_item: unknown, thread: Fields) => thread,
 };
 
-const SIDEBAR: ViewFamily = {
+export const THREAD_ENTITIES = new KeyedCollection<ThreadEntity>("threads");
+
+const SIDEBAR = threadView({
   facet: "list",
   membership: () => "active",
   slots(data) {
@@ -135,7 +137,7 @@ const SIDEBAR: ViewFamily = {
     };
   },
   ...ROW_ITEMS,
-};
+});
 
 function projectSlot(project: unknown, index: number): string {
   return isRecord(project) && typeof project.id === "string"
@@ -149,7 +151,7 @@ function projectThreads(project: unknown): readonly unknown[] {
     : [];
 }
 
-const THREAD_LISTS: ViewFamily = {
+const THREAD_LIST_FAMILY: ViewFamily = {
   facet: "list",
   membership(queryKey) {
     const scope = queryKey[1];
@@ -194,12 +196,13 @@ const THREAD_LISTS: ViewFamily = {
   ...ROW_ITEMS,
 };
 
-const SIDEBAR_PAGES: ViewFamily = {
-  ...THREAD_LISTS,
+const THREAD_LISTS = threadView(THREAD_LIST_FAMILY);
+const SIDEBAR_PAGES = threadView({
+  ...THREAD_LIST_FAMILY,
   membership: () => "active",
-};
+});
 
-const SEARCH: ViewFamily = {
+const SEARCH = threadView({
   facet: "list",
   membership: () => "any",
   slots(data) {
@@ -226,9 +229,9 @@ const SEARCH: ViewFamily = {
   },
   threadOf: (item) => (isRecord(item) ? threadRow(item.thread) : undefined),
   withThread: (item, thread) => (isRecord(item) ? { ...item, thread } : item),
-};
+});
 
-const DETAIL: ViewFamily = {
+const DETAIL = threadView({
   facet: "detail",
   membership: () => "any",
   slots: (data) =>
@@ -237,9 +240,9 @@ const DETAIL: ViewFamily = {
       : [{ key: "detail", items: [data] }],
   rebuild: (data, items) => items.get("detail")?.[0] ?? data,
   ...ROW_ITEMS,
-};
+});
 
-function familyOf(queryKey: QueryKey): ViewFamily | undefined {
+function threadViewOf(queryKey: QueryKey): KeyedView<ThreadEntity> | undefined {
   const [head] = queryKey;
   if (head === sidebarNavigationQueryKey()[0]) {
     if (queryKey[1] === "compact-pages") return SIDEBAR_PAGES;
@@ -306,8 +309,6 @@ function isNewer(incoming: unknown, current: unknown, fresh: boolean): boolean {
   return fresh;
 }
 
-export const THREAD_ENTITIES = new KeyedCollection<ThreadEntity>("threads");
-
 function threadView(family: ViewFamily): KeyedView<ThreadEntity> {
   const { facet } = family;
   return {
@@ -358,18 +359,6 @@ function threadView(family: ViewFamily): KeyedView<ThreadEntity> {
     },
     shows: (entity, queryKey) => isMember(entity, family.membership(queryKey)),
   };
-}
-
-const VIEWS = new Map(
-  [SIDEBAR, THREAD_LISTS, SEARCH, DETAIL].map((family) => [
-    family,
-    threadView(family),
-  ]),
-);
-
-function threadViewOf(queryKey: QueryKey): KeyedView<ThreadEntity> | undefined {
-  const family = familyOf(queryKey);
-  return family === undefined ? undefined : VIEWS.get(family);
 }
 
 export function registerThreadEntityViews(client: QueryClient): void {
