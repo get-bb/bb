@@ -1043,7 +1043,7 @@ describe("thread runtime config", () => {
         expect.objectContaining({
           type: "host.read_workspace_agent_context",
           rootPath: workspacePath,
-          folderPaths: [],
+          folders: [],
         }),
       ]);
       expect(runtimeConfig.additionalWorkspaceFolders).toEqual([]);
@@ -1100,7 +1100,7 @@ describe("thread runtime config", () => {
               projectSkills: [],
               projectSkillsTruncated: false,
               sharedSkills: [],
-              folders: command.folderPaths.map((folderPath) => ({
+              folders: command.folders.map(({ path: folderPath }) => ({
                 path: folderPath,
                 exists: existing.has(folderPath),
                 isGitRepo: folderPath !== "/work/docs",
@@ -1166,8 +1166,11 @@ describe("thread runtime config", () => {
       expect(responder.requests.map(({ command }) => command)).toEqual([
         expect.objectContaining({
           type: "host.read_workspace_agent_context",
-          instructionScope: "main",
-          folderPaths: ["/work/app", "/work/api", "/work/gone", "/work/docs"],
+          includeAgentInstructions: true,
+          folders: ["/work/app", "/work/api", "/work/gone", "/work/docs"].map(
+            (path) => ({ path, instructionFiles: [] }),
+          ),
+          additionalSkillRoots: [],
         }),
         expect.objectContaining({
           type: "host.find_git_repos",
@@ -1241,20 +1244,14 @@ describe("thread runtime config", () => {
               projectSkills: [],
               projectSkillsTruncated: false,
               sharedSkills: [],
-              folders: command.folderPaths.map((folderPath) => ({
-                path: folderPath,
+              folders: command.folders.map(({ path, instructionFiles }) => ({
+                path,
                 exists: true,
                 isGitRepo: true,
-                instructionFiles:
-                  folderPath !== workspacePath &&
-                  command.instructionScope === "all"
-                    ? [
-                        {
-                          relativePath: "AGENTS.md" as const,
-                          content: `Rules for ${folderPath}`,
-                        },
-                      ]
-                    : undefined,
+                instructionFiles: instructionFiles.map((relativePath) => ({
+                  relativePath,
+                  content: `Rules for ${path}`,
+                })),
               })),
             },
           };
@@ -1293,15 +1290,34 @@ describe("thread runtime config", () => {
           model: "test-model",
         });
       updateProject(harness.db, harness.hub, project.id, {
-        loadAdditionalFolderInstructions: true,
+        folderContextSources: [
+          "AGENTS.md",
+          "DESIGN.md",
+          ".agents/skills",
+          ".bb/skills",
+        ],
       });
       const runtimeConfig = await resolve();
 
       expect(responder.requests.map(({ command }) => command)).toEqual([
         expect.objectContaining({
           type: "host.read_workspace_agent_context",
-          instructionScope: "all",
-          folderPaths: [workspacePath, "/work/web", "/worktrees/thr-1/api"],
+          includeAgentInstructions: true,
+          folders: [
+            { path: workspacePath, instructionFiles: ["DESIGN.md"] },
+            { path: "/work/web", instructionFiles: ["AGENTS.md", "DESIGN.md"] },
+            {
+              path: "/worktrees/thr-1/api",
+              instructionFiles: ["AGENTS.md", "DESIGN.md"],
+            },
+          ],
+          additionalSkillRoots: ["/work/web", "/worktrees/thr-1/api"].flatMap(
+            (folderPath) =>
+              [".bb/skills", ".agents/skills"].map((relativePath) => ({
+                folderPath,
+                relativePath,
+              })),
+          ),
         }),
         expect.objectContaining({
           type: "host.find_git_repos",
@@ -1316,13 +1332,16 @@ describe("thread runtime config", () => {
       expect(runtimeConfig.instructions).toContain(
         `The following instructions from .bb/AGENTS.md apply only within ${workspacePath}:\n\nMain rules`,
       );
+      expect(runtimeConfig.instructions).toContain(
+        `The following instructions from DESIGN.md apply only within ${workspacePath}:\n\nRules for ${workspacePath}`,
+      );
       for (const folder of runtimeConfig.additionalWorkspaceFolders) {
         expect(runtimeConfig.instructions).toContain(
           `The following instructions from AGENTS.md apply only within ${folder}:\n\nRules for ${folder}`,
         );
       }
       updateProject(harness.db, harness.hub, project.id, {
-        loadAdditionalFolderInstructions: false,
+        folderContextSources: [],
       });
       expect((await resolve()).instructions).not.toContain("Rules for");
     });
@@ -1608,7 +1627,7 @@ describe("thread runtime config", () => {
         expect(responder.requests.map(({ command }) => command)).toMatchObject([
           {
             type: "host.read_workspace_agent_context",
-            instructionScope: "main",
+            includeAgentInstructions: true,
             projectSkillRead: {
               limit: 1_000,
               maxFileBytes: 10 * 1024 * 1024,

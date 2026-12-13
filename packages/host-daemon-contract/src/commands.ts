@@ -22,6 +22,8 @@ import {
   jsonObjectSchema,
   jsonValueSchema,
   providerNativeRootsSchema,
+  folderInstructionFileSchema,
+  folderSkillRootSchema,
   FILE_LIST_EXCLUDE_NAME_MAX_LENGTH,
   FILE_LIST_EXCLUDE_NAMES_MAX,
   FILE_LIST_LIMIT_MAX,
@@ -850,24 +852,41 @@ const discoveredSkillSchema = z.object({
 });
 export type DiscoveredSkill = z.infer<typeof discoveredSkillSchema>;
 
+const additionalSkillRootSchema = z
+  .object({
+    folderPath: z.string().min(1),
+    relativePath: folderSkillRootSchema,
+  })
+  .strict();
+export type AdditionalSkillRoot = z.infer<typeof additionalSkillRootSchema>;
+
 const hostListSkillsCommandSchema = z
   .object({
     type: z.literal("host.list_skills"),
     cwd: z.string().min(1).nullable(),
     providers: z.array(hostNativeRootScanSchema),
     sharedRoots: providerNativeRootsSchema,
+    additionalSkillRoots: z.array(additionalSkillRootSchema),
     resolution: hostNativeRootResolutionSchema,
   })
   .strict();
 
-const instructionScopeSchema = z.enum(["none", "main", "all"]);
-export type WorkspaceInstructionScope = z.infer<typeof instructionScopeSchema>;
+const workspaceFolderRequestSchema = z
+  .object({
+    path: z.string().min(1),
+    instructionFiles: z.array(folderInstructionFileSchema),
+  })
+  .strict();
+export type WorkspaceFolderRequest = z.infer<
+  typeof workspaceFolderRequestSchema
+>;
 
 const hostReadWorkspaceAgentContextCommandSchema = z
   .object({
     type: z.literal("host.read_workspace_agent_context"),
-    instructionScope: instructionScopeSchema,
-    folderPaths: z.array(z.string().min(1)),
+    includeAgentInstructions: z.boolean(),
+    folders: z.array(workspaceFolderRequestSchema),
+    additionalSkillRoots: z.array(additionalSkillRootSchema),
     projectSkillRead: z
       .object({
         limit: z.number().int().positive(),
@@ -1205,7 +1224,7 @@ const workspaceFolderStatusSchema = z
       .array(
         z
           .object({
-            relativePath: z.enum(["AGENTS.md", ".bb/AGENTS.md"]),
+            relativePath: folderInstructionFileSchema,
             content: z.string(),
           })
           .strict(),

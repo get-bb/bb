@@ -2727,6 +2727,38 @@ describe("createRealtimeCacheEffects", () => {
     effects.dispose();
   });
 
+  it.each(["project-updated", "project-sources-changed"] as const)(
+    "refreshes only the affected project's command catalog on %s",
+    (change) => {
+      const { effects, queryClient } = createRealtimeEffectsTestContext();
+      const changed = projectCommandsQueryKey(
+        "project-1",
+        "codex",
+        null,
+        "host-1",
+      );
+      const other = projectCommandsQueryKey(
+        "project-2",
+        "codex",
+        null,
+        "host-1",
+      );
+      queryClient.setQueryData(changed, { commands: [] });
+      queryClient.setQueryData(other, { commands: [] });
+
+      effects.handleChanged({
+        type: "changed",
+        entity: "project",
+        id: "project-1",
+        changes: [change],
+      });
+
+      expect(queryClient.getQueryState(changed)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+      effects.dispose();
+    },
+  );
+
   it("invalidates project source dependent queries for the changed project", () => {
     const { effects, queryClient } = createRealtimeEffectsTestContext();
     const projectsKey = projectsQueryKey();

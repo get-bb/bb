@@ -1,3 +1,4 @@
+import { updateProject, setEnvironmentColumns } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -159,6 +160,83 @@ function legacyCommand(
 }
 
 describe("public project command typeahead route", () => {
+  it("offers the first matching additional skill from the active worktrees", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "host-folder-commands",
+      });
+      seedPrimaryHost(harness.deps, host.id);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/work/web",
+      });
+      const environment = seedEnvironment(harness.deps, {
+        projectId: project.id,
+        hostId: host.id,
+        path: "/work/web",
+      });
+      setEnvironmentColumns(harness.db, environment.id, {
+        additionalPaths: [
+          { path: "/tree/api", replaces: "/work/api" },
+          { path: "/work/docs", replaces: null },
+        ],
+      });
+      updateProject(harness.db, harness.hub, project.id, {
+        folderContextSources: ["DESIGN.md", ".bb/skills"],
+      });
+      const paths = ["/tree/api", "/work/docs"];
+      const skill = (
+        index: number,
+        folder: string,
+        name: string,
+        description: string,
+      ): DiscoveredSkill => {
+        const filePath = `${folder}/.bb/skills/${name}/SKILL.md`;
+        const hash = String(index).repeat(64);
+        return {
+          id: `skill_${hash}`,
+          filePath,
+          realPath: filePath,
+          name,
+          description,
+          rootKind: "shared-project",
+          linked: false,
+          contentSha256: hash,
+        };
+      };
+      const stub = registerCommandRpc(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        commands: [],
+        skills: [
+          skill(0, "/tree/api", "bad_name", "Invalid name"),
+          skill(1, "/tree/api", "deploy", "Deploy API"),
+          skill(2, "/work/docs", "deploy", "Deploy docs"),
+          skill(3, "/work/docs", "oversized", "x".repeat(1025)),
+        ],
+      });
+      const result = await harness.app.request(
+        `/api/v1/projects/${project.id}/commands?provider=pi&environmentId=${environment.id}`,
+      );
+      const body = commandListResponseSchema.parse(await readJson(result));
+      expect(
+        body.commands
+          .filter((cmd) => cmd.name === "deploy")
+          .map((cmd) => cmd.description),
+      ).toEqual(["Deploy API"]);
+      expect(body.commands.map((cmd) => cmd.name)).not.toContain("bad_name");
+      expect(body.commands.map((cmd) => cmd.name)).not.toContain("oversized");
+      expect(stub.skillRequests[0]?.command).toMatchObject({
+        folders: [],
+        includeAgentInstructions: false,
+        additionalSkillRoots: paths.map((folderPath) => ({
+          folderPath,
+          relativePath: ".bb/skills",
+        })),
+      });
+    });
+  });
+
   it("adds configured shared skills to the provider-neutral catalog", async () => {
     await withTestHarness(
       {
@@ -210,7 +288,8 @@ describe("public project command typeahead route", () => {
           submitOnSelect: false,
         });
         expect(stub.skillRequests[0]?.command).toMatchObject({
-          instructionScope: "none",
+          includeAgentInstructions: false,
+          folders: [],
           type: "host.read_workspace_agent_context",
           rootPath: "/tmp/shared-skills",
           sharedSkillRoots: {

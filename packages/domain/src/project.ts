@@ -2,6 +2,18 @@ import { z } from "zod";
 
 export const PERSONAL_PROJECT_ID = "proj_personal";
 
+export const folderInstructionFileSchema = z.enum([
+  "AGENTS.md",
+  ".bb/AGENTS.md",
+  "DESIGN.md",
+]);
+export const folderSkillRootSchema = z.enum([".bb/skills", ".agents/skills"]);
+export const folderContextSourceSchema = z.enum([
+  ...folderInstructionFileSchema.options,
+  ...folderSkillRootSchema.options,
+]);
+export type FolderContextSource = z.infer<typeof folderContextSourceSchema>;
+
 const projectKindValues = ["standard", "personal"] as const;
 const projectKindSchema = z.enum(projectKindValues);
 export type ProjectKind = z.infer<typeof projectKindSchema>;

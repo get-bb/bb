@@ -180,6 +180,7 @@ describe("native-root listings", () => {
             registration(harness, "declared"),
           ],
           sharedRoots,
+          additionalSkillRoots: [],
           hostId: "host-a",
           cwd: "/work/one",
         });

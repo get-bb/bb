@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fc126837-e2d9-4373-b903-a45fdfa64f51",
+  "id": "eaf5f955-7714-4e7e-a74c-cfcccd32c35a",
   "prevId": "3a9880af-1305-4c74-840d-3a3bb3021380",
   "tables": {
     "access_credentials": {
@@ -3689,13 +3689,13 @@
           "notNull": false,
           "autoincrement": false
         },
-        "load_additional_folder_instructions": {
-          "name": "load_additional_folder_instructions",
-          "type": "integer",
+        "folder_context_sources": {
+          "name": "folder_context_sources",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": false
+          "default": "'[]'"
         },
         "sort_key": {
           "name": "sort_key",

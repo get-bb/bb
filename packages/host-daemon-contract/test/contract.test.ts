@@ -1522,6 +1522,7 @@ describe("host-daemon command schemas", () => {
         cwd: "/tmp/workspace",
         providers: [],
         sharedRoots: { ...emptyRoots, user: [root(".agents/skills")] },
+        additionalSkillRoots: [],
         resolution,
       }),
     ).toMatchObject({

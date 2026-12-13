@@ -62,7 +62,7 @@ async function writeInjectedSkillSource(
   );
   return {
     kind: "host-path",
-    sourceType: "shared-user",
+    sourceType: "shared-project",
     name: "release-notes",
     description: "Use release-notes when command dispatch tests run.",
     sourceRootPath,
@@ -86,6 +86,7 @@ async function setupBusySkillCatalogEnvironment(args: {
     provisionWorkspace: async () => createWorkspace(),
   });
   const entry = await manager.ensureEnvironment({
+    additionalWorkspaceFolders: [dataDir],
     environmentId: "env-1",
     injectedSkillSources: [source],
     workspacePath: WORKSPACE_PATH,
@@ -2384,7 +2385,7 @@ describe("dispatchCommand", () => {
         permissionEscalation: null,
       },
       instructions: "Be concise.",
-      additionalWorkspaceFolders: [],
+      additionalWorkspaceFolders: [fixture.dataDir],
       dynamicTools: [],
       mcpServers: [],
       contributedEnv: [],
@@ -2469,7 +2470,7 @@ describe("dispatchCommand", () => {
         providerThreadId: "provider-thread-1",
         providerThreadPrompted: true,
         instructions: "Be concise.",
-        additionalWorkspaceFolders: [],
+        additionalWorkspaceFolders: [fixture.dataDir],
         dynamicTools: [],
         mcpServers: [],
         contributedEnv: [],

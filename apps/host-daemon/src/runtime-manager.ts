@@ -57,7 +57,7 @@ interface RuntimeSkillConfig {
 
 interface CreateEntryArgs extends Omit<
   EnsureEnvironmentArgs,
-  "injectedSkillSources" | "targetThreadId"
+  "additionalWorkspaceFolders" | "injectedSkillSources" | "targetThreadId"
 > {
   provisionSignal: AbortSignal;
   skillConfig: RuntimeSkillConfig | null;
@@ -142,6 +142,7 @@ interface InjectedSkillsChangedNotification {
 }
 
 export interface EnsureEnvironmentArgs {
+  additionalWorkspaceFolders?: readonly string[];
   environmentId: string;
   injectedSkillSources?: readonly HostDaemonInjectedSkillSource[];
   targetThreadId?: string;
@@ -654,6 +655,7 @@ export class RuntimeManager {
       throw new Error("Runtime skill staging requires a host dataDir");
     }
     return stageInjectedSkillSources({
+      additionalWorkspaceFolders: args.additionalWorkspaceFolders ?? [],
       workspacePath:
         args.workspacePath ??
         this.entries.get(args.environmentId)?.path ??

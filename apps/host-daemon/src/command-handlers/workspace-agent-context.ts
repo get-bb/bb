@@ -40,15 +40,13 @@ function isMissingPathError(error: unknown): boolean {
 async function readAgentInstructions(
   rootPath: string,
   relativePath: string,
-  seen?: Set<string>,
+  seen: Set<string>,
 ): Promise<string | null> {
   const filePath = path.join(rootPath, relativePath);
   try {
-    if (seen) {
-      const realPath = await fs.realpath(filePath);
-      if (seen.has(realPath)) return null;
-      seen.add(realPath);
-    }
+    const realPath = await fs.realpath(filePath);
+    if (seen.has(realPath)) return null;
+    seen.add(realPath);
     const file = await readFileForTransport({
       followRootSymlink: false,
       resolvedPath: filePath,
@@ -194,7 +192,7 @@ async function inspectWorkspaceFolder(
   if (!path.isAbsolute(folderPath)) {
     throw new CommandDispatchError(
       "invalid_path",
-      "folderPaths entries must be absolute",
+      "Folder paths must be absolute",
     );
   }
   try {
@@ -208,25 +206,32 @@ async function inspectWorkspaceFolder(
   }
 }
 
-async function readWorkspaceFolders(
+async function readWorkspaceInstructions(
   command: CommandOf<"host.read_workspace_agent_context">,
-): Promise<WorkspaceFolderStatus[]> {
-  const folders = await Promise.all(
-    command.folderPaths.map(inspectWorkspaceFolder),
-  );
-  if (command.instructionScope !== "all") return folders;
+) {
+  const seenFiles = new Set<string>();
+  const [agentInstructions, folders] = await Promise.all([
+    command.includeAgentInstructions
+      ? readAgentInstructions(command.rootPath, BB_INSTRUCTIONS, seenFiles)
+      : null,
+    Promise.all(
+      command.folders.map((folder) => inspectWorkspaceFolder(folder.path)),
+    ),
+  ]);
+  if (!command.folders.some((folder) => folder.instructionFiles.length > 0))
+    return { agentInstructions, folders };
 
   const seenRoots = new Set<string>();
-  const seenFiles = new Set<string>();
-  for (const folder of folders) {
+  for (const [index, folder] of folders.entries()) {
     if (!folder.exists) continue;
     const rootPath = await fs.realpath(folder.path);
     if (seenRoots.has(rootPath)) continue;
     seenRoots.add(rootPath);
-    if (folder.path === command.rootPath) continue;
+    const files = command.folders[index]!.instructionFiles;
+    if (files.length === 0) continue;
 
     folder.instructionFiles = [];
-    for (const relativePath of ["AGENTS.md", BB_INSTRUCTIONS] as const) {
+    for (const relativePath of files) {
       const content = await readAgentInstructions(
         rootPath,
         relativePath,
@@ -235,7 +240,7 @@ async function readWorkspaceFolders(
       if (content) folder.instructionFiles.push({ relativePath, content });
     }
   }
-  return folders;
+  return { agentInstructions, folders };
 }
 
 export async function readWorkspaceAgentContext(
@@ -244,23 +249,19 @@ export async function readWorkspaceAgentContext(
   if (!path.isAbsolute(command.rootPath)) {
     throw new CommandDispatchError("invalid_path", "rootPath must be absolute");
   }
-  const [projectSkills, agentInstructions, sharedSkills, folders] =
-    await Promise.all([
-      readProjectSkillFiles(command.rootPath, command.projectSkillRead),
-      command.instructionScope !== "none"
-        ? readAgentInstructions(command.rootPath, BB_INSTRUCTIONS)
-        : Promise.resolve(null),
-      listSharedSkills({
-        cwd: command.rootPath,
-        roots: command.sharedSkillRoots,
-      }),
-      readWorkspaceFolders(command),
-    ]);
+  const [projectSkills, sharedSkills, instructions] = await Promise.all([
+    readProjectSkillFiles(command.rootPath, command.projectSkillRead),
+    listSharedSkills({
+      cwd: command.rootPath,
+      roots: command.sharedSkillRoots,
+      additionalSkillRoots: command.additionalSkillRoots,
+    }),
+    readWorkspaceInstructions(command),
+  ]);
   return {
-    agentInstructions,
+    ...instructions,
     projectSkills: projectSkills.skills,
     projectSkillsTruncated: projectSkills.truncated,
     sharedSkills,
-    folders,
   };
 }

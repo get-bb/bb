@@ -202,6 +202,7 @@ describe("listHostSkills", () => {
             scan("one", { user: [declared(".one/skills")] }),
             scan("resolving", {}, "provider-resolving"),
           ],
+          additionalSkillRoots: [],
           sharedRoots: { user: [declared(".agents/skills")], project: [] },
           resolution: { contributedEnv: [], timeoutMs: 5_000 },
         },
@@ -255,6 +256,7 @@ describe("listHostSkills", () => {
           "provider-resolving",
         ),
       ],
+      additionalSkillRoots: [],
       sharedRoots: { user: [], project: [] },
       resolution: { contributedEnv: [], timeoutMs: 5_000 },
     };
@@ -306,6 +308,7 @@ describe("listHostSkills", () => {
         type: "host.list_skills",
         cwd: fixture.cwd,
         providers: [scan("resolving", {}, "provider-resolving")],
+        additionalSkillRoots: [],
         sharedRoots: { user: [], project: [] },
         resolution: { contributedEnv: [], timeoutMs: 5_000 },
       },

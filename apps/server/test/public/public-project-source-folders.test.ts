@@ -56,7 +56,7 @@ function seedFolderProject(harness: TestAppHarness) {
 }
 
 describe("project source folders", () => {
-  it("keeps additional folder instructions off until enabled and preserves the setting on rename", async () => {
+  it("defaults to no folder sources, rejects unknown or repeated sources and preserves the selection on rename", async () => {
     await withTestHarness(async (harness) => {
       const { project } = seedFolderProject(harness);
       const url = `/api/v1/projects/${project.id}`;
@@ -67,24 +67,29 @@ describe("project source folders", () => {
           body: JSON.stringify(body),
         });
       expect(await readJson(await harness.app.request(url))).toMatchObject({
-        loadAdditionalFolderInstructions: false,
+        folderContextSources: [],
       });
+      for (const folderContextSources of [
+        ["../secrets"],
+        ["AGENTS.md", "AGENTS.md"],
+      ]) {
+        expect((await update({ folderContextSources })).status).toBe(400);
+      }
       expect(
-        (await update({ loadAdditionalFolderInstructions: "false" })).status,
-      ).toBe(400);
-      expect(
-        (await update({ loadAdditionalFolderInstructions: true })).status,
+        (
+          await update({
+            folderContextSources: ["AGENTS.md", "DESIGN.md", ".agents/skills"],
+          })
+        ).status,
       ).toBe(200);
       expect(await readJson(await update({ name: "Renamed" }))).toMatchObject({
-        loadAdditionalFolderInstructions: true,
+        folderContextSources: ["AGENTS.md", "DESIGN.md", ".agents/skills"],
       });
       expect(
-        await readJson(
-          await update({ loadAdditionalFolderInstructions: false }),
-        ),
+        await readJson(await update({ folderContextSources: [] })),
       ).toMatchObject({
         name: "Renamed",
-        loadAdditionalFolderInstructions: false,
+        folderContextSources: [],
       });
     });
   });

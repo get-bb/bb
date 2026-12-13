@@ -1,13 +1,21 @@
 import {
+  folderSkillRootSchema,
+  type FolderContextSource,
   normalizeProviderNativeRoots,
   providerNativeRootsAreEmpty,
   type ProviderNativeRoots,
 } from "@bb/domain";
-import type { DiscoveredSkill } from "@bb/host-daemon-contract";
+import type {
+  AdditionalSkillRoot,
+  DiscoveredSkill,
+} from "@bb/host-daemon-contract";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { hostPathDirname } from "../lib/host-path.js";
 import { listNativeRootSkills } from "../providers/native-roots.js";
-import type { SharedInjectedSkillSource } from "./injected-skills.js";
+import {
+  skillFrontmatterSchema,
+  type SharedInjectedSkillSource,
+} from "./injected-skills.js";
 import type { SkillRegistration } from "./skill-listing.js";
 
 export interface ResolvedSharedSkills {
@@ -27,12 +35,16 @@ function toSharedSkill(
   if (sourceType !== "shared-user" && sourceType !== "shared-project") {
     return null;
   }
-  if (skill.description === null) {
+  const metadata = skillFrontmatterSchema.safeParse({
+    name: skill.name,
+    description: skill.description,
+  });
+  if (!metadata.success) {
     deps.logger.warn(
       {
         filePath: skill.filePath,
         name: skill.name,
-        reason: "Shared skill description is missing",
+        reason: metadata.error.message,
       },
       "Skipping invalid shared skill",
     );
@@ -43,14 +55,14 @@ function toSharedSkill(
       kind: "host-path",
       sourceType,
       name: skill.name,
-      description: skill.description,
+      description: metadata.data.description,
       sourceRootPath: hostPathDirname(skill.filePath),
       skillFilePath: skill.filePath,
     },
     summary: {
       id: skill.id,
       name: skill.name,
-      description: skill.description,
+      description: metadata.data.description,
       provider: null,
       scope: sourceType,
       pluginId: null,
@@ -59,6 +71,18 @@ function toSharedSkill(
       registrySkillId: null,
     },
   };
+}
+
+export function additionalSkillRoots(
+  sources: readonly FolderContextSource[],
+  folderPaths: readonly string[],
+): AdditionalSkillRoot[] {
+  const roots = folderSkillRootSchema.options.filter((root) =>
+    sources.includes(root),
+  );
+  return folderPaths.flatMap((folderPath) =>
+    roots.map((relativePath) => ({ folderPath, relativePath })),
+  );
 }
 
 export function sharedSkillNativeRoots(
@@ -78,6 +102,7 @@ export async function resolveSharedSkills(
   const result = await listNativeRootSkills(deps, {
     registrations: [],
     sharedRoots: roots,
+    additionalSkillRoots: [],
     hostId: args.hostId,
     cwd: args.cwd,
   });

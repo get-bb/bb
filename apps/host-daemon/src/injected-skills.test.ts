@@ -1411,6 +1411,50 @@ describe("injected skill staging", () => {
     ).resolves.toContain("name: shared-review");
   });
 
+  it("confines shared project skills to their owning workspace folder", async () => {
+    const dataDir = await makeTempDir();
+    const workspacePath = path.join(dataDir, "frontend");
+    const worktree = path.join(dataDir, "backend");
+    const nested = path.join(worktree, "package");
+    const main = await writeSkill({
+      rootPath: path.join(workspacePath, ".agents", "skills"),
+      name: "design",
+    });
+    const sibling = await writeSkill({
+      rootPath: path.join(worktree, ".bb", "skills"),
+      name: "deploy",
+    });
+    const foreign = await writeSkill({
+      rootPath: path.join(dataDir, "backend-private", ".bb", "skills"),
+      name: "private",
+    });
+    const escape = path.join(nested, ".agents", "skills", "escape");
+    await mkdir(path.dirname(escape), { recursive: true });
+    await symlink(sibling, escape, "dir");
+
+    const staged = await stageInjectedSkillSources({
+      dataDir,
+      workspacePath,
+      additionalWorkspaceFolders: [worktree, nested],
+      injectedSkillSources: [main, sibling, foreign, escape].map(
+        (sourceRootPath): HostDaemonInjectedSkillSource => ({
+          kind: "host-path",
+          sourceType: "shared-project",
+          name: path.basename(sourceRootPath),
+          description: "Shared project skill",
+          sourceRootPath,
+          skillFilePath: path.join(sourceRootPath, "SKILL.md"),
+        }),
+      ),
+    });
+
+    const root = requireSkillRoot(staged.skillRoots);
+    expect(root.skills.map((skill) => skill.name)).toEqual([
+      "deploy",
+      "design",
+    ]);
+  });
+
   it("changes the catalog hash when skill content changes", async () => {
     const dataDir = await makeTempDir();
     const sourceRootPath = path.join(dataDir, "source-skills");

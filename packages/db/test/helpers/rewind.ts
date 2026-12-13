@@ -298,14 +298,8 @@ export function dropUsersSchema(db: DbConnection): void {
   const columns = db.$client
     .prepare<[], { name: string }>("PRAGMA table_info(projects)")
     .all();
-  if (
-    columns.some(
-      (column) => column.name === "load_additional_folder_instructions",
-    )
-  ) {
-    db.$client.exec(
-      "ALTER TABLE projects DROP COLUMN load_additional_folder_instructions",
-    );
+  if (columns.some((column) => column.name === "folder_context_sources")) {
+    db.$client.exec("ALTER TABLE projects DROP COLUMN folder_context_sources");
   }
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")

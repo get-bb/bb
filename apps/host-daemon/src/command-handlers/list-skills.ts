@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import os from "node:os";
+import { resolveSkillPath } from "@bb/skill-index";
 import path from "node:path";
 import { resolveDataDirSkillsRootPath } from "@bb/config/skill-storage-paths";
 import {
@@ -9,6 +10,7 @@ import {
   type ProviderNativeRoots,
 } from "@bb/domain";
 import type {
+  AdditionalSkillRoot,
   DiscoveredSkill,
   HostDaemonOnlineRpcResult,
 } from "@bb/host-daemon-contract";
@@ -107,8 +109,12 @@ async function listWorkspaceSkills(
 export async function listSharedSkills(args: {
   cwd: string | null;
   roots: ProviderNativeRoots;
+  additionalSkillRoots: readonly AdditionalSkillRoot[];
 }): Promise<DiscoveredSkill[]> {
-  if (providerNativeRootsAreEmpty(args.roots)) {
+  if (
+    providerNativeRootsAreEmpty(args.roots) &&
+    args.additionalSkillRoots.length === 0
+  ) {
     return [];
   }
   const roots = await resolveSkillScanRoots({
@@ -121,6 +127,30 @@ export async function listSharedSkills(args: {
       resolved: EMPTY_PROVIDER_RESOLVED_NATIVE_ROOTS,
     },
   });
+  const main =
+    args.cwd !== null && args.additionalSkillRoots.length > 0
+      ? await resolveSkillPath(args.cwd, null)
+      : null;
+  const seen = new Set<string>();
+  for (const { folderPath, relativePath } of args.additionalSkillRoots) {
+    if (!path.isAbsolute(folderPath)) {
+      throw new CommandDispatchError(
+        "invalid_path",
+        "Skill folder must be absolute",
+      );
+    }
+    const folder = await resolveSkillPath(folderPath, null);
+    if (folder === null || folder === main) continue;
+    const key = path.join(folder, relativePath);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rootPath = path.join(folderPath, relativePath);
+    roots.push({
+      ...createBbSkillScanRoot(rootPath),
+      identitySeed: `shared-project:${rootPath}`,
+      rootKind: "shared-project",
+    });
+  }
   return discoverSkills({ roots });
 }
 
@@ -136,7 +166,11 @@ export async function listHostSkills(
   const homeDir = os.homedir();
   const [workspaceSkills, sharedSkills, providers] = await Promise.all([
     listWorkspaceSkills(cwd),
-    listSharedSkills({ cwd, roots: command.sharedRoots }),
+    listSharedSkills({
+      cwd,
+      roots: command.sharedRoots,
+      additionalSkillRoots: command.additionalSkillRoots,
+    }),
     Promise.all(
       command.providers.map(async (provider) => ({
         providerId: provider.providerId,

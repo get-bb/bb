@@ -5,6 +5,7 @@ import {
 import { THREAD_TOKEN_ENV_NAME } from "@bb/config/app-surface";
 import { getEnvironment, getHost, getProject } from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
+import { folderInstructionFileSchema } from "@bb/domain";
 import type {
   DynamicTool,
   DynamicToolNamespace,
@@ -31,6 +32,7 @@ import {
   resolvePluginMcpServers,
   resolvePluginProviderEnv,
 } from "../plugins/plugin-agent-contributions.js";
+import { additionalSkillRoots } from "../skills/shared-skills.js";
 import { resolveSkillCatalog } from "../skills/skill-catalog.js";
 import { discoverPluginSkillIds } from "../skills/injected-skills.js";
 import { UPDATE_ENVIRONMENT_DIRECTORY_TOOL } from "./thread-environment-directory.js";
@@ -280,12 +282,25 @@ export async function resolveThreadRuntimeCommandConfig(
     mainPath: workspacePath,
     projectId: project.id,
   });
+  const instructionFiles = folderInstructionFileSchema.options.filter((file) =>
+    project.folderContextSources.includes(file),
+  );
+  const mainFiles = instructionFiles.filter((file) => file === "DESIGN.md");
   const workspaceAgentContext = await readWorkspaceAgentContext(deps, {
-    instructionScope: project.loadAdditionalFolderInstructions ? "all" : "main",
+    includeAgentInstructions: true,
+    additionalSkillRoots: additionalSkillRoots(
+      project.folderContextSources,
+      candidateFolders,
+    ),
     hostId: args.environment.hostId,
     workspacePath,
-    folderPaths:
-      candidateFolders.length > 0 ? [workspacePath, ...candidateFolders] : [],
+    folders:
+      candidateFolders.length > 0 || mainFiles.length > 0
+        ? [
+            { path: workspacePath, instructionFiles: mainFiles },
+            ...candidateFolders.map((path) => ({ path, instructionFiles })),
+          ]
+        : [],
   });
   markTurnTraceSpan("runtimeConfig.workspaceRead");
   const [, ...additionalFolderStatuses] = workspaceAgentContext.folders;
@@ -446,8 +461,7 @@ export async function resolveThreadRuntimeCommandConfig(
   }
   if (workspaceAgentContext.agentInstructions) {
     instructionSections.push(
-      project.loadAdditionalFolderInstructions &&
-        additionalWorkspaceFolders.length > 0
+      instructionFiles.length > 0 && additionalWorkspaceFolders.length > 0
         ? folderInstructionHeader(
             workspacePath,
             WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH,
@@ -456,7 +470,7 @@ export async function resolveThreadRuntimeCommandConfig(
       workspaceAgentContext.agentInstructions,
     );
   }
-  for (const folder of additionalFolderStatuses) {
+  for (const folder of workspaceAgentContext.folders) {
     for (const file of folder.instructionFiles ?? []) {
       instructionSections.push(
         folderInstructionHeader(folder.path, file.relativePath),

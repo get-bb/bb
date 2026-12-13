@@ -7,11 +7,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { Host } from "@bb/domain";
+import { defaultExperiments, type Host } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
+import { compactSidebarPagesQueryKey } from "@/hooks/queries/query-keys";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { makeProjectResponse } from "@/test/fixtures/projects";
@@ -88,7 +89,7 @@ function stubSidebarBootstrapFetch(
                 id: projectId,
                 kind: "standard",
                 name: "bb",
-                loadAdditionalFolderInstructions: false,
+                folderContextSources: [],
                 gitRemoteUrl: "git@github.com:get-bb/bb.git",
                 createdAt: NOW - 86_400_000,
                 updatedAt: NOW,
@@ -110,7 +111,7 @@ function stubSidebarBootstrapFetch(
               id: "proj_personal",
               kind: "personal",
               name: "Personal",
-              loadAdditionalFolderInstructions: false,
+              folderContextSources: [],
               gitRemoteUrl: null,
               createdAt: NOW,
               updatedAt: NOW,
@@ -129,8 +130,8 @@ function stubSidebarBootstrapFetch(
 }
 
 function renderView(projectId = "proj_bb") {
-  const { wrapper } = createQueryClientTestHarness();
-  return render(
+  const { wrapper, queryClient } = createQueryClientTestHarness();
+  render(
     <MemoryRouter initialEntries={[`/settings/projects/${projectId}`]}>
       <Routes>
         <Route
@@ -142,6 +143,7 @@ function renderView(projectId = "proj_bb") {
     </MemoryRouter>,
     { wrapper },
   );
+  return queryClient;
 }
 
 beforeEach(() => {
@@ -170,26 +172,50 @@ afterEach(() => {
 });
 
 describe("ProjectDetailSettingsView", () => {
-  it("opts the current project into additional folder instructions", async () => {
+  it("keeps independent folder choices while the compact sidebar refreshes", async () => {
     stubSidebarBootstrapFetch([]);
-    vi.mocked(sdk.projects.update).mockResolvedValue(
-      makeProjectResponse({
-        id: "proj_bb",
-        loadAdditionalFolderInstructions: true,
+    vi.mocked(sdk.system.config).mockResolvedValue(
+      makeSystemConfig({
+        experiments: { ...defaultExperiments, sidebarPagination: true },
       }),
     );
-    renderView();
-    const toggle = await screen.findByRole("switch", {
-      name: "Load agent instructions from all project folders",
+    vi.mocked(sdk.projects.update).mockImplementation(
+      async ({ projectId, folderContextSources = [] }) =>
+        makeProjectResponse({ id: projectId, folderContextSources }),
+    );
+    const queryClient = renderView();
+    const pagesKey = compactSidebarPagesQueryKey();
+    const pages = {
+      pages: [{ threads: [], nextCursor: null, startCursor: "next" }],
+      pageParams: [null],
+    };
+    queryClient.setQueryData(pagesKey, pages);
+    const instructions = await screen.findByRole("switch", {
+      name: "AGENTS.md",
+      checked: false,
     });
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(sdk.projects.update).toHaveBeenCalledWith({
-        projectId: "proj_bb",
-        loadAdditionalFolderInstructions: true,
-      }),
-    );
+    const skills = screen.getByRole("switch", {
+      name: ".agents/skills",
+      checked: false,
+    });
+    vi.mocked(fetch).mockImplementation(() => new Promise<Response>(() => {}));
+
+    fireEvent.click(instructions);
+    await screen.findByRole("switch", { name: "AGENTS.md", checked: true });
+    fireEvent.click(skills);
+    await screen.findByRole("switch", {
+      name: ".agents/skills",
+      checked: true,
+    });
+    expect(instructions.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(instructions);
+    await screen.findByRole("switch", { name: "AGENTS.md", checked: false });
+    expect(sdk.projects.update).toHaveBeenLastCalledWith({
+      projectId: "proj_bb",
+      folderContextSources: [".agents/skills"],
+    });
+    expect(queryClient.getQueryData(pagesKey)).toEqual(pages);
+    expect(queryClient.getQueryState(pagesKey)?.isInvalidated).toBe(true);
   });
 
   it("distinguishes a failed defaults load from an empty one", async () => {

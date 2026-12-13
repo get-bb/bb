@@ -28,6 +28,7 @@ import {
   getProjectListInvalidationQueryKeys,
   getProjectPromptHistoryInvalidationQueryKeys,
   getProjectSourceDependentInvalidationQueryKeys,
+  getProjectUpdateInvalidationQueryKeys,
   getThreadDetailInvalidationQueryKeys,
   getThreadListInvalidationQueryKeys,
   getThreadPendingInteractionInvalidationQueryKeys,
@@ -60,11 +61,14 @@ export function invalidateProjectUpdateQueries({
   projectId,
   queryClient,
 }: ProjectArg): void {
-  invalidateProjectListQueries({ queryClient });
-  void queryClient.invalidateQueries({
-    queryKey: projectPathsQueryKeyPrefix(projectId),
+  invalidateQueryKeys({
+    queryClient,
+    queryKeys: [
+      ...getProjectUpdateInvalidationQueryKeys({ projectId }),
+      projectPathsQueryKeyPrefix(projectId),
+      threadsQueryKey(),
+    ],
   });
-  void queryClient.invalidateQueries({ queryKey: threadsQueryKey() });
 }
 
 export function invalidateProjectDeleteQueries({

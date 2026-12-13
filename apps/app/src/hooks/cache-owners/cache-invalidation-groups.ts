@@ -11,6 +11,7 @@ import {
   allThreadTimelineQueryKeyPrefix,
   allThreadTimelineTurnSummaryDetailsQueryKeyPrefix,
   hostPathExistenceQueryKeyPrefix,
+  projectCommandsQueryKeyPrefix,
   projectPathsQueryKeyPrefix,
   projectPromptHistoryQueryKey,
   projectPromptHistoryQueryKeyPrefix,
@@ -50,6 +51,15 @@ export function getProjectListInvalidationQueryKeys(): QueryKey[] {
   ];
 }
 
+export function getProjectUpdateInvalidationQueryKeys({
+  projectId,
+}: ProjectScopedInvalidationArgs): QueryKey[] {
+  return [
+    ...getProjectListInvalidationQueryKeys(),
+    projectCommandsQueryKeyPrefix(projectId),
+  ];
+}
+
 export function getProjectPromptHistoryInvalidationQueryKeys({
   projectId,
 }: ProjectScopedInvalidationArgs): QueryKey[] {
@@ -65,6 +75,7 @@ export function getProjectSourceDependentInvalidationQueryKeys({
     projectsQueryKey(),
     sidebarNavigationQueryKey(),
     hostPathExistenceQueryKeyPrefix(),
+    projectCommandsQueryKeyPrefix(projectId),
   ];
   if (!projectId) {
     return [

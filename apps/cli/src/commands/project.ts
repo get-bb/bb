@@ -6,7 +6,11 @@ import {
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { Command, Option } from "commander";
-import type { ProjectSourceFolder } from "@bb/domain";
+import {
+  folderContextSourceSchema,
+  type FolderContextSource,
+  type ProjectSourceFolder,
+} from "@bb/domain";
 import type {
   CreateProjectSourceRequest,
   HostDiscoveredRepo,
@@ -80,7 +84,8 @@ function addProjectWorkspaceRoutingOptions(command: Command): Command {
 
 interface ProjectUpdateCommandOptions {
   name?: string;
-  folderInstructions?: "on" | "off";
+  folderContextSources?: FolderContextSource[];
+  clearFolderContextSources?: boolean;
   json?: boolean;
 }
 
@@ -612,26 +617,32 @@ export function registerProjectCommands(
     .option("--name <name>", "Set the project name")
     .addOption(
       new Option(
-        "--folder-instructions <mode>",
-        "Load agent instructions from additional folders",
-      ).choices(["on", "off"]),
+        "--folder-context-sources <sources...>",
+        "Replace the folder instruction and skill sources for new sessions",
+      )
+        .choices(folderContextSourceSchema.options)
+        .conflicts("clearFolderContextSources"),
+    )
+    .option(
+      "--clear-folder-context-sources",
+      "Restore default instruction and skill discovery",
     )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (id: string, opts: ProjectUpdateCommandOptions) => {
-        if (!opts.name && opts.folderInstructions === undefined) {
+        const folderContextSources = opts.clearFolderContextSources
+          ? []
+          : opts.folderContextSources;
+        if (!opts.name && folderContextSources === undefined) {
           throw new Error(
-            "No changes requested. Provide --name or --folder-instructions.",
+            "No changes requested. Provide --name, --folder-context-sources, or --clear-folder-context-sources.",
           );
         }
         const sdk = createCliBbSdk(getUrl());
         const updated = await sdk.projects.update({
           projectId: id,
           name: opts.name,
-          loadAdditionalFolderInstructions:
-            opts.folderInstructions === undefined
-              ? undefined
-              : opts.folderInstructions === "on",
+          folderContextSources,
         });
         if (outputJson(opts, updated)) return;
         console.log(`Project ${updated.id} updated`);
@@ -947,7 +958,7 @@ function printProject(project: ProjectResponse): void {
   console.log(`  Created:  ${new Date(project.createdAt).toLocaleString()}`);
   console.log(`  Updated:  ${new Date(project.updatedAt).toLocaleString()}`);
   console.log(
-    `  Additional folder instructions: ${project.loadAdditionalFolderInstructions ? "on" : "off"}`,
+    `  Folder context sources: ${project.folderContextSources.join(", ") || "none"}`,
   );
   if (project.sources.length > 0) {
     console.log("  Sources:");

@@ -138,7 +138,7 @@ function toProjectResponseProjectFields(
     kind: project.kind,
     name: project.name,
     gitRemoteUrl: project.gitRemoteUrl,
-    loadAdditionalFolderInstructions: project.loadAdditionalFolderInstructions,
+    folderContextSources: project.folderContextSources,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
   };
@@ -881,7 +881,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
 
   get(routes.commands, async (context, query) => {
     const projectId = context.req.param("id");
-    requirePublicProject(deps.db, projectId);
+    const project = requirePublicProject(deps.db, projectId);
 
     const registration = deps.providerRegistry.get(query.provider);
     if (registration === null || !providerHasCommandSurface(registration)) {
@@ -889,7 +889,7 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     }
 
     const workspace = resolveProjectCommandWorkspace(deps, {
-      projectId,
+      project,
       environmentId: query.environmentId,
       hostId: query.hostId,
     });
@@ -917,8 +917,9 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
         : readWorkspaceAgentContext(deps, {
             hostId: workspace.hostId,
             workspacePath: workspace.cwd,
-            instructionScope: "none",
-            folderPaths: [],
+            includeAgentInstructions: false,
+            folders: [],
+            additionalSkillRoots: workspace.additionalSkillRoots,
           });
     const [result, liveCommands, workspaceSkills] = await Promise.all([
       listProviderCommands(),
@@ -949,9 +950,8 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     projectId: string,
     environmentId: string | null,
   ) => {
-    requirePublicProject(deps.db, projectId);
     return resolveProjectSkillWorkspace(deps, {
-      projectId,
+      project: requirePublicProject(deps.db, projectId),
       environmentId: environmentId ?? undefined,
     });
   };

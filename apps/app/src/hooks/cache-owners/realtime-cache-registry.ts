@@ -83,6 +83,7 @@ import {
   getProjectListInvalidationQueryKeys,
   getProjectPromptHistoryInvalidationQueryKeys,
   getProjectSourceDependentInvalidationQueryKeys,
+  getProjectUpdateInvalidationQueryKeys,
   getThreadConversationOutlineInvalidationQueryKeys,
   getThreadDetailInvalidationQueryKeys,
   getThreadPendingInteractionInvalidationQueryKeys,
@@ -498,7 +499,7 @@ export const REALTIME_PROJECT_CHANGE_REGISTRY = {
     dirty: [getProjectListInvalidationQueryKeys],
   },
   "project-updated": {
-    dirty: [getProjectListInvalidationQueryKeys],
+    dirty: [getProjectUpdateInvalidationQueryKeys],
   },
   "project-deleted": {
     dirty: [getProjectListInvalidationQueryKeys],

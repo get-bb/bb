@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
 import {
   findLocalPathProjectSourceForHost,
+  folderContextSourceSchema,
   getHostPathBasename,
   type Host,
   type LocalPathProjectSource,
@@ -634,24 +635,40 @@ export function ProjectDetailSettingsView() {
               </span>
             </button>
           ) : null}
-          <SettingsRow>
-            <SettingsWithControl
-              label="Load agent instructions from all project folders"
-              description="When a session starts, include AGENTS.md and .bb/AGENTS.md from each additional folder. Each file applies to its own folder."
-            >
-              <Switch
-                aria-label="Load agent instructions from all project folders"
-                checked={project.loadAdditionalFolderInstructions}
-                disabled={updateProject.isPending}
-                onCheckedChange={(enabled) =>
-                  updateProject.mutate({
-                    id: project.id,
-                    loadAdditionalFolderInstructions: enabled,
-                  })
-                }
-              />
-            </SettingsWithControl>
-          </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Folder context"
+          description="Choose which instructions and skills bb loads from additional folders and their worktrees. Each instruction file applies to its own folder."
+        >
+          <SettingsRowList>
+            {folderContextSourceSchema.options.map((source) => (
+              <SettingsRow key={source}>
+                <SettingsWithControl
+                  label={source}
+                  labelBadge={
+                    source === "DESIGN.md" ? "Includes main folder" : undefined
+                  }
+                >
+                  <Switch
+                    aria-label={source}
+                    checked={project.folderContextSources.includes(source)}
+                    disabled={updateProject.isPending}
+                    onCheckedChange={(enabled) =>
+                      updateProject.mutate({
+                        id: project.id,
+                        folderContextSources: enabled
+                          ? [...project.folderContextSources, source]
+                          : project.folderContextSources.filter(
+                              (entry) => entry !== source,
+                            ),
+                      })
+                    }
+                  />
+                </SettingsWithControl>
+              </SettingsRow>
+            ))}
+          </SettingsRowList>
         </SettingsSection>
 
         <SettingsSection
