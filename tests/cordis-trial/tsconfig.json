@@ -1,0 +1,14 @@
+{
+  "extends": "@bb/tsconfig/base.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "outDir": "dist",
+    "noEmit": true
+  },
+  "include": ["./*.ts", "./*.tsx"]
+}
