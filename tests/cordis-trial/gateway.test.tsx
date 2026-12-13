@@ -4,7 +4,7 @@ import { it, expect, vi } from "vitest";
 import * as v from "valibot";
 import { makeTurnFailedEvent } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { defineComponent, defineService, slots } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, slots } from "@get-bb/plugin-sdk/next";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
 import { decisions } from "bb-plugin-provider-retry/src/diagnostics.js";
 import { diagnostics, readDecision } from "./retry.js";
@@ -36,7 +36,7 @@ it("runs the same native consumer on server and app, forwarding only validated d
   try {
     await slot.replace(diagnostics);
     const entry = await loadPluginApp(
-      defineComponent({
+      definePlugin({
         runtime: "app",
         inject: { slots, decisions, events },
         apply(ctx) {

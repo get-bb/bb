@@ -845,11 +845,11 @@ ${
 import { randomUUID } from "node:crypto";
 ${
   next
-    ? `import { defineComponent, observable, type Context } from "@get-bb/plugin-sdk/next";
+    ? `import { definePlugin, observable, type Context } from "@get-bb/plugin-sdk/next";
 import { todoService, type Todo } from "./todos";
 
 const inject = ["cli", "logger", "settings", "storage"] as const;
-export default defineComponent({ inject, apply });
+export default definePlugin({ inject, apply });
 
 async function apply(ctx: Context<typeof inject>) {
   ctx.logger.info("loaded");`
@@ -1108,7 +1108,7 @@ import { ${next ? "" : "useCallback, useEffect, "}useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 ${
   next
-    ? `import { defineComponent, type AppOutlet } from "@get-bb/plugin-sdk/next";
+    ? `import { definePlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
 import { defineSlot, navigation } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import { todoService, type Todo } from "./todos";`
@@ -1313,7 +1313,7 @@ ${
   next
     ? `const extras = defineSlot<{ count: number }>("${id}:extras");
 
-const app = defineComponent({
+const app = definePlugin({
   runtime: "app",
   inject: ["slots", todoService],
   apply(ctx) {

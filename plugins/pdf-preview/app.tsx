@@ -1,4 +1,4 @@
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { fileOpener, type FileOpenerProps } from "@get-bb/plugin-sdk/next/app";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityMotion } from "@/components/ui/activity-motion";
@@ -131,7 +131,7 @@ function PdfFileOpener({ path, source, Original }: FileOpenerProps) {
   );
 }
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["slots"],
   apply(ctx) {

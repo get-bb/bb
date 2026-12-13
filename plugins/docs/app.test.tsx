@@ -11,11 +11,11 @@ import {
   type RenderSlotOptions,
 } from "@get-bb/plugin-sdk/testing/app";
 
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 
 let combinedSurface: object | undefined;
 await loadPluginApp(
-  defineComponent({
+  definePlugin({
     runtime: "app",
     inject: ["navigate"],
     apply(ctx) {

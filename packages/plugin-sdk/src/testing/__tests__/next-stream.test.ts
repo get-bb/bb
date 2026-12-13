@@ -4,7 +4,7 @@ import { invalidateTags, pluginTagScope } from "@bb/query-tags";
 import * as v from "valibot";
 import {
   defineService,
-  defineComponent,
+  definePlugin,
   testFactory,
   remote,
   state,
@@ -53,7 +53,7 @@ function fixture(call: RpcQueryHost["call"]) {
       (read, signal, publish) => watchRpcStream(host, read, signal, publish),
     );
     let count!: Observable<StreamSnapshot<number>>;
-    const app = defineComponent({
+    const app = definePlugin({
       runtime: "app",
       inject: { tasks },
       apply(ctx) {
@@ -227,7 +227,7 @@ it("invalidates only published streams for the lifetime of their server owner", 
   const host = createFakePluginHost({ pluginId: "tasks" });
   let refresh!: () => void;
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         const owned = ctx.provide(tasks, {
           count: { read: async () => 1 },
@@ -250,7 +250,7 @@ it("invalidates only published streams for the lifetime of their server owner", 
 
 it("rejects foreign and duplicate client service publication", async () => {
   const model = defineService<{ name: string }>("owner:model");
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     apply(ctx) {
       ctx.provide(model, { name: "one" });
@@ -275,7 +275,7 @@ it("invalidates only the chosen input across independent clients while retaining
   await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
   const host = createFakePluginHost({ pluginId: "tasks" });
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         ctx
           .provide(tasks, {
@@ -362,7 +362,7 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
     calls: string[][] = [];
   let refresh!: (key: string) => void;
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         const publication = ctx.provide(metrics, {
           rows: {
@@ -403,7 +403,7 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
   const batches = [["a", "b"], ["b", "c"], ["d"]];
   const stores: Observable<StreamSnapshot<Record<string, number>>>[] = [];
   collectPluginAppRegistrations(
-    defineComponent({
+    definePlugin({
       runtime: "app",
       inject: { metrics },
       apply(ctx) {

@@ -15,7 +15,7 @@ import {
   type NotificationLevel,
 } from "./preferences.js";
 import { createPushNotificationsApply, inject, provides } from "./server.js";
-import { defineComponent, testFactory } from "@get-bb/plugin-sdk/next";
+import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
 import type {
   ExpoAlertPushMessage,
   ExpoPushMessage,
@@ -30,7 +30,7 @@ function createPushNotificationsPlugin(
   options: Parameters<typeof createPushNotificationsApply>[0],
 ) {
   return testFactory(
-    defineComponent({
+    definePlugin({
       inject,
       provides,
       apply: createPushNotificationsApply(options),

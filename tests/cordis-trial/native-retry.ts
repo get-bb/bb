@@ -1,4 +1,4 @@
-import { defineComponent, defineService } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService } from "@get-bb/plugin-sdk/next";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
 import * as v from "valibot";
 import {
@@ -17,7 +17,7 @@ const decisions = defineService("provider-retry:decisions", contract.methods, {
   channels: { changed: "decision.changed" },
 });
 
-const readDecision = defineComponent({
+const readDecision = definePlugin({
   runtime: "shared",
   inject: [decisions],
   apply(ctx, report: Report) {
@@ -31,7 +31,7 @@ const readDecision = defineComponent({
   },
 });
 
-export const diagnostics = defineComponent({
+export const diagnostics = definePlugin({
   inject: ["storage"],
   provides: { decisions },
   apply(ctx) {
@@ -61,7 +61,7 @@ export const diagnostics = defineComponent({
 });
 
 export function serverReader(report: Report) {
-  return defineComponent({
+  return definePlugin({
     inject: [decisions],
     apply(ctx) {
       ctx.use(readDecision, report);
@@ -70,7 +70,7 @@ export function serverReader(report: Report) {
 }
 
 export function appReader(report: Report) {
-  return defineComponent({
+  return definePlugin({
     runtime: "app",
     inject: ["slots", decisions],
     apply(ctx) {

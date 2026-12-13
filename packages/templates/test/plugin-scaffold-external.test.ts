@@ -121,7 +121,7 @@ import * as v from "valibot";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 import {
-  defineService, state, observable, local, defineComponent, testFactory, type Observable, type StreamSnapshot,
+  defineService, state, observable, local, definePlugin, testFactory, type Observable, type StreamSnapshot,
   type ServiceInstance,
 } from "@get-bb/plugin-sdk/next";
 
@@ -133,7 +133,7 @@ const counter = defineService("counter:items", {
 it("uses the public declaration on both sides without publishing local methods", async () => {
   const host = createFakePluginHost({ pluginId: "counter" });
   try {
-    await testFactory(defineComponent({
+    await testFactory(definePlugin({
       apply(ctx) {
         const current = observable(3);
         ctx.provide(counter, {
@@ -150,7 +150,7 @@ it("uses the public declaration on both sides without publishing local methods",
       { method: "items.current", inputSchema: { type: "null" }, outputSchema: { type: "number" } },
     ]);
     let client: Observable<StreamSnapshot<number>> | undefined;
-    await loadPluginApp(defineComponent({
+    await loadPluginApp(definePlugin({
       runtime: "app", inject: [counter],
       apply(ctx) {
         expectTypeOf(ctx.items).not.toHaveProperty("increment");
@@ -171,7 +171,7 @@ it("uses the public declaration on both sides without publishing local methods",
     const stop = client?.subscribe(() => {});
     await vi.waitFor(() => expect(client?.getSnapshot()).toEqual({status: "ready", data: 3}));
     stop?.();
-    const consumer = defineComponent({
+    const consumer = definePlugin({
       inject: { counter },
       remotes: { other: counter },
       apply(ctx) {

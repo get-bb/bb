@@ -1,4 +1,4 @@
-import { defineComponent, defineService, state } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, state } from "@get-bb/plugin-sdk/next";
 import { resolveEnvironmentMergeBaseBranch } from "@bb/domain";
 import { experimental_PluginRpcRefusal } from "@get-bb/plugin-sdk";
 import {
@@ -91,7 +91,7 @@ const dependencies = [
   "threads",
   "hosts",
 ] as const;
-export default defineComponent({ inject: dependencies, apply: registerGit });
+export default definePlugin({ inject: dependencies, apply: registerGit });
 function registerGit(
   ctx: import("@get-bb/plugin-sdk/next").Context<typeof dependencies>,
 ) {

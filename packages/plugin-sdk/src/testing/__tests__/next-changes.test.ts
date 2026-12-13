@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { defineComponent, testFactory } from "../../next.js";
+import { definePlugin, testFactory } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 it("scopes resource filters and suppresses late changes after manual, signal and owner cleanup", async () => {
   const release = vi.fn(),
@@ -24,7 +24,7 @@ it("scopes resource filters and suppresses late changes after manual, signal and
     },
   });
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: ["system", "threads", "hosts", "projects", "environments"],
       apply(ctx) {
         expect(ctx).not.toHaveProperty("invalidate");
@@ -112,7 +112,7 @@ it("preserves initial connection, disconnect and reconnect events until the shor
     },
   });
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         ctx.on("connection/changed", listen, { signal: owner.signal });
       },

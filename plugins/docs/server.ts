@@ -1,5 +1,5 @@
 import {
-  defineComponent,
+  definePlugin,
   type Files,
   type System,
   type HostFiles,
@@ -352,7 +352,7 @@ function waitForDelay(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createDocsPlugin(watchVault: WatchVault = watchNativeVault) {
-  return defineComponent({
+  return definePlugin({
     inject: ["legacy", "files", "system"],
     apply(ctx) {
       return register(ctx.legacy, ctx.files, ctx.system, watchVault);

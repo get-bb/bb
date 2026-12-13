@@ -1,6 +1,6 @@
 import { it, expect, expectTypeOf, vi } from "vitest";
 import {
-  defineComponent,
+  definePlugin,
   providers,
   slots,
   legacy,
@@ -15,7 +15,7 @@ import { loadPluginApp } from "../app.js";
 import { experimental_lazy } from "../../app.js";
 
 it("exposes the builder only under its declared alias and reports the token", () => {
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: { builder: legacy },
     apply(ctx) {
@@ -30,7 +30,7 @@ it("exposes the builder only under its declared alias and reports the token", ()
   collect(entry);
   expect(() =>
     collect(
-      defineComponent({
+      definePlugin({
         runtime: "app",
         inject: { remote: legacy },
         apply() {},
@@ -42,7 +42,7 @@ it("exposes the builder only under its declared alias and reports the token", ()
 it("waits for lazy parts that close over an outlet during collection", async () => {
   const loaded = vi.fn();
   await loadPluginApp(
-    defineComponent({
+    definePlugin({
       runtime: "app",
       inject: ["slots", "legacy"],
       apply(ctx) {
@@ -65,7 +65,7 @@ it("collects fresh child outlets and legacy slots without running effects", asyn
   const component = ({ value }: { value: number }) => String(value);
   const mount = vi.fn(() => vi.fn());
   let late: AppContext<{ slots: typeof slots }> | undefined;
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: ["slots", "legacy"],
     apply(ctx) {
@@ -96,7 +96,7 @@ it("collects fresh child outlets and legacy slots without running effects", asyn
 it("rejects duplicate slots, invalid targets, invalid orders and async registration", () => {
   const run =
     (apply: (ctx: AppContext<{ slots: typeof slots }>) => unknown) => () =>
-      collect(defineComponent({ runtime: "app", inject: ["slots"], apply }));
+      collect(definePlugin({ runtime: "app", inject: ["slots"], apply }));
   const registration = { id: "one", component: () => null };
   expect(
     run(({ slots }) => {
@@ -133,7 +133,7 @@ it("rejects duplicate slots, invalid targets, invalid orders and async registrat
 it("injects a read-only provider roster without leaking server controls", async () => {
   const snapshot = { status: "ready", data: [] } as const;
   const roster = { getSnapshot: () => snapshot, subscribe: () => () => {} };
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: { directory: providers },
     apply(ctx) {

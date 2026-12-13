@@ -1,17 +1,12 @@
 import { expect, it } from "vitest";
-import {
-  testFactory,
-  defineComponent,
-  system,
-  type System,
-} from "../../next.js";
+import { testFactory, definePlugin, system, type System } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 it("binds scoped system reads without an ambient SDK or settings access", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "config" });
   const { sdk } = harness;
   let client: System | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { info: system },
       apply(ctx) {
         client = ctx.info;

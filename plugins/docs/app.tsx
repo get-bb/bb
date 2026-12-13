@@ -1,4 +1,4 @@
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
   fileOpener,
   type FileOpenerProps,
@@ -2696,7 +2696,7 @@ function NotesNavigationPanel(props: PluginNavPanelProps) {
   return <NotesWorkspace {...props} navigationOnly />;
 }
 
-const entry = defineComponent({
+const entry = definePlugin({
   runtime: "app",
   inject: ["legacy", "slots", "navigate"],
   apply(ctx) {

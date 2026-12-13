@@ -1,6 +1,6 @@
 import { useObserve, useService } from "@get-bb/plugin-sdk/next/react";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createSettingsModel, settingsModel } from "./model.js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -175,7 +175,7 @@ function KeepAwakeSettings() {
   );
 }
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["slots", keepAwake],
   apply(ctx) {

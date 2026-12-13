@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {
-  defineComponent,
+  definePlugin,
   defineService,
   legacy as legacyBuilder,
   slots,
@@ -341,7 +341,7 @@ describe("Context child slots", () => {
       getSnapshot(): string;
       subscribe(listener: () => void): () => void;
     }>("owner:status");
-    const page = defineComponent({
+    const page = definePlugin({
       runtime: "app",
       inject: ["slots"],
       apply(ctx) {
@@ -360,7 +360,7 @@ describe("Context child slots", () => {
       return {
         default: url.includes("/reader/")
           ? page
-          : defineComponent({
+          : definePlugin({
               runtime: "app",
               apply(ctx) {
                 ctx.provide(model, {
@@ -400,7 +400,7 @@ describe("Context child slots", () => {
       if (url.includes("/legacy/")) return pluginModule("old");
       if (url.includes("/owner/"))
         return {
-          default: defineComponent({
+          default: definePlugin({
             runtime: "app",
             inject: { legacy: legacyBuilder, slots },
             apply(ctx) {
@@ -420,7 +420,7 @@ describe("Context child slots", () => {
         };
       const version = url.split("?h=")[1];
       return {
-        default: defineComponent({
+        default: definePlugin({
           runtime: "app",
           inject: ["slots"],
           apply(ctx) {
@@ -500,7 +500,7 @@ describe("Context child slots", () => {
     deps.importModule.mockImplementation(async (url) => {
       const id = url.split("/plugins/")[1].split("/")[0];
       return {
-        default: defineComponent({
+        default: definePlugin({
           runtime: "app",
           inject: { legacy: legacyBuilder, slots },
           apply(ctx) {

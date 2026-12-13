@@ -1,7 +1,7 @@
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import {
-  defineComponent,
+  definePlugin,
   defineService,
   local,
   remote,
@@ -30,7 +30,7 @@ it("projects only declared endpoints and preserves the RPC caller, aliases and w
   const host = createFakePluginHost({ pluginId: "owner" });
   const seen = vi.fn();
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         ctx.provide(notes, {
           async copy(index) {
@@ -87,7 +87,7 @@ it("keeps required local edges distinct from remote aliases, even for one servic
   );
   const host = createFakePluginHost({ sdk: { plugins: { callRpc: call } } });
   let retained: ServiceClient<typeof notes> | undefined;
-  const consumer = defineComponent({
+  const consumer = definePlugin({
     inject: { store: notes },
     remotes: { notes },
     async apply(ctx) {
@@ -154,18 +154,16 @@ it("rejects collisions, private-only projections and publication by another owne
       copy: notes.methods.copy,
     });
     await expect(
-      testFactory(defineComponent({ remotes: { host: notes }, apply() {} }))(
+      testFactory(definePlugin({ remotes: { host: notes }, apply() {} }))(
         host.bb,
       ),
     ).rejects.toThrow(/Reserved/);
     await expect(
-      testFactory(defineComponent({ remotes: { hidden }, apply() {} }))(
-        host.bb,
-      ),
+      testFactory(definePlugin({ remotes: { hidden }, apply() {} }))(host.bb),
     ).rejects.toThrow(/no remote/);
     await expect(
       testFactory(
-        defineComponent({
+        definePlugin({
           apply(ctx) {
             ctx.provide(hidden, {
               async copy() {
@@ -187,7 +185,7 @@ it("makes app namespaces generation-owned and forbids calls during collection", 
   let read: ServiceClient<typeof notes>["read"] | undefined;
   let early: Promise<string> | undefined;
   await loadPluginApp(
-    defineComponent({
+    definePlugin({
       runtime: "app",
       inject: { notes },
       apply(ctx) {

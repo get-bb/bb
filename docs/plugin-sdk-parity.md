@@ -1,6 +1,6 @@
 # Plugin SDK parity inventory
 
-The current authoring model is [Context components](plugin-sdk-framework/authoring.md).
+The current authoring model is [Context plugins](plugin-sdk-framework/authoring.md).
 Use this report when changing the existing SDK or planning a Context service.
 A decision for every API is the goal. A duplicate of every method on `/next`
 is not. This is repository tooling, not a change to the default plugin starter.
@@ -353,9 +353,9 @@ implementations and 50 adapters. Typed watch and publish adapt existing
 registrars rather than inverting them. Context adoption is 18/54 server,
 11/49 app and 1/15 host entries, including entries that still inject legacy.
 
-## Component rewrite (SDK 0.6.313)
+## Unified plugin entries (SDK 0.6.313)
 
-All 30 entries already on Next now use `defineComponent` (22 packages).
+All 30 entries already on Next now use `definePlugin` (22 packages).
 Twelve server and five app entries still explicitly request legacy; none
 of the worker entries on Next do. The rewrite changes the programming
 model, not the availability or implementation counts above.
@@ -366,7 +366,7 @@ increase from 732 to 774. That count also includes types and members,
 including local dispatch on each Context. Neither count measures how
 many stable APIs have been replaced.
 
-Scoped dispatch and shared component binding use the same implementation
+Scoped dispatch and shared plugin binding use the same implementation
 on server and app. The worker uses the same private hook dispatcher.
 Server service subscriptions depend on the active provider and consumer
 generations. App subscriptions use the existing owner-scoped realtime

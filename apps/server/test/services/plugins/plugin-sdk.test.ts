@@ -230,8 +230,8 @@ describe("plugin bb.sdk bind gate", () => {
   describe("server Context preview", () => {
     const trace: string[] = [];
     const next = (body: string, inject = "{}") => `
-      import { defineComponent,legacy,storage,cli } from "@get-bb/plugin-sdk/next";
-      export default defineComponent({
+      import { definePlugin,legacy,storage,cli } from "@get-bb/plugin-sdk/next";
+      export default definePlugin({
         inject: ${inject},
         async apply(ctx) {
           const trace = globalThis.__bbContextTrace;
@@ -410,8 +410,8 @@ describe("plugin bb.sdk bind gate", () => {
           "resources",
           `
         import {systemSettings} from "@get-bb/plugin-sdk/next/system";
-        import {defineComponent,preferences,system,terminals,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
-        export default defineComponent({
+        import {definePlugin,preferences,system,terminals,files,hosts,environments,projects} from "@get-bb/plugin-sdk/next";
+        export default definePlugin({
           inject:{edit:systemSettings,preferences,system,terminals,files,hosts,environments,projects},
           apply(ctx){globalThis.__captureResources(ctx)}
         });
@@ -508,8 +508,8 @@ describe("plugin bb.sdk bind gate", () => {
         await install(
           "retry-service",
           `
-        import {defineComponent,threads} from "@get-bb/plugin-sdk/next";
-        export default defineComponent({
+        import {definePlugin,threads} from "@get-bb/plugin-sdk/next";
+        export default definePlugin({
           inject:{work:threads},
           apply(ctx){globalThis.__captureThreads(ctx.work)}
         });
@@ -826,16 +826,16 @@ describe("plugin bb.sdk bind gate", () => {
       expect(trace).toEqual(["11", "21", "22", "23"]);
     });
 
-    it("routes declared component notices only to the committed reader and drops its previous generation", async () => {
+    it("routes declared plugin notices only to the committed reader and drops its previous generation", async () => {
       const contract = `
-        import {defineComponent,defineService,local} from "@get-bb/plugin-sdk/next";
+        import {definePlugin,defineService,local} from "@get-bb/plugin-sdk/next";
         const text={"~standard":{version:1,vendor:"fixture",validate(value){return typeof value==="string"?{value}:{issues:[{message:"text required"}]}}}};
         const notices=defineService("source:notices",{read:local()},{events:{changed:text}});
       `;
       const source = (version: string) =>
         contract +
         `
-        export default defineComponent({inject:["cli"],provides:{notices},apply(ctx){
+        export default definePlugin({inject:["cli"],provides:{notices},apply(ctx){
           ctx.provide("notices",{async read(){return "${version}"}});
           ctx.cli.register({name:"notice",summary:"Publish",async run(){
             await ctx.emit("notices/changed","${version}");
@@ -846,7 +846,7 @@ describe("plugin bb.sdk bind gate", () => {
       const reader =
         contract +
         `
-        export default defineComponent({inject:[notices],async apply(ctx){
+        export default definePlugin({inject:[notices],async apply(ctx){
           const value=await ctx.notices.read();
           ctx.on("notices/changed",async input=>globalThis.__bbContextTrace.push(value+":"+input));
           ctx.once("notices/changed",async input=>globalThis.__bbContextTrace.push("once:"+input));
@@ -1105,7 +1105,7 @@ describe("plugin bb.sdk bind gate", () => {
       const server = await startTestServer();
       const plugins = server.pluginService;
       const declaration = `
-        import { defineComponent,defineService,local,remote,legacy } from "@get-bb/plugin-sdk/next";
+        import { definePlugin,defineService,local,remote,legacy } from "@get-bb/plugin-sdk/next";
         const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
         const docs=defineService("author:docs",{
           secret:local(), read:remote({input:schema,output:schema,method:"v1.read"})
@@ -1114,7 +1114,7 @@ describe("plugin bb.sdk bind gate", () => {
       const writerSource =
         declaration +
         `
-        export default defineComponent({inject:{legacy},apply(ctx){
+        export default definePlugin({inject:{legacy},apply(ctx){
           ctx.provide(docs,{
             async secret(){return "private"},
             async read(input,call){
@@ -1134,7 +1134,7 @@ describe("plugin bb.sdk bind gate", () => {
           serverSource:
             declaration +
             `
-          export default defineComponent({inject:{docs,bb:legacy},remotes:{records:docs},apply(ctx){
+          export default definePlugin({inject:{docs,bb:legacy},remotes:{records:docs},apply(ctx){
             ctx.bb.rpc.register({both:{input:schema,output:schema}},{
               async both(){
                 return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.records.read("b")];

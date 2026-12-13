@@ -1,4 +1,4 @@
-import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
 import * as v from "valibot";
 import {
@@ -44,7 +44,7 @@ function normalizeConfiguration(
 }
 
 const inject = ["background", "cli", "hosts", "logger", "storage"] as const;
-export default defineComponent({ inject, apply: keepAwakePlugin });
+export default definePlugin({ inject, apply: keepAwakePlugin });
 
 async function keepAwakePlugin(ctx: Context<typeof inject>): Promise<void> {
   const host = ctx.remote.host(keepAwakeHostContract);

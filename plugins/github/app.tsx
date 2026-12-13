@@ -2348,10 +2348,10 @@ function GithubPanelBody({
   );
 }
 
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { navigation, tab } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
-const entry = defineComponent({
+const entry = definePlugin({
   runtime: "app",
   inject: ["workspace", "slots", "navigate"],
   apply(ctx) {

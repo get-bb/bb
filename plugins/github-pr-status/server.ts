@@ -1,5 +1,5 @@
 import {
-  defineComponent,
+  definePlugin,
   defineService,
   state,
   type Context,
@@ -141,7 +141,7 @@ const statusService = defineService(
   },
 );
 const dependencies = ["legacy", "environments"] as const;
-export default defineComponent({
+export default definePlugin({
   inject: dependencies,
   apply: githubPrStatusPlugin,
 });

@@ -69,7 +69,7 @@ export interface AppProducts {
   readonly [hosts]: AppHosts;
 }
 export type ClientBinding = Pick<ClientContext, "service" | "provide"> & {
-  component?(
+  bindPlugin?(
     services: import("./service.js").Namespaces,
     transport: import("./service.js").Transport | undefined,
     ready: () => boolean,

@@ -1,7 +1,7 @@
 import { expect, it, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
 import {
-  defineComponent,
+  definePlugin,
   defineService,
   local,
   remote,
@@ -23,7 +23,7 @@ async function setup() {
   const { bb, harness } = createFakePluginHost();
   let context!: Context;
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         context = ctx;
       },
@@ -38,7 +38,7 @@ it("binds only requested service commands and named events, never a parent Conte
     read: remote({ input: v.null(), output: v.string() }),
     hidden: local<() => Promise<string>>(),
   });
-  const child = defineComponent({
+  const child = definePlugin({
     runtime: "shared",
     inject: { jobs },
     apply(ctx, report: (v: string) => void) {
@@ -58,7 +58,7 @@ it("binds only requested service commands and named events, never a parent Conte
   });
   const report = vi.fn();
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: ["storage", jobs],
       apply(ctx) {
         const stop = ctx.use(child, report);
@@ -77,7 +77,7 @@ it("cancels child calls and rejects late results without disposing the parent", 
     read: remote({ input: v.null(), output: v.string() }),
   });
   let read!: () => Promise<string>;
-  const child = defineComponent({
+  const child = definePlugin({
     runtime: "shared",
     inject: [jobs],
     apply(ctx) {
@@ -86,7 +86,7 @@ it("cancels child calls and rejects late results without disposing the parent", 
   });
   const calls: AbortSignal[] = [];
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: [jobs],
       async apply(ctx) {
         const stop = ctx.use(child);
@@ -119,7 +119,7 @@ it("does not let service events shadow resource or lifecycle subscriptions", asy
       {},
       { events: { [name]: v.string() } },
     );
-    const entry = defineComponent({ inject: [thread], apply() {} });
+    const entry = definePlugin({ inject: [thread], apply() {} });
     await expect(
       testFactory(entry, { "owner:thread": {} })(bb),
     ).rejects.toThrow("Reserved Context event: thread/" + name);

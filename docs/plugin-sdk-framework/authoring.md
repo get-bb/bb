@@ -1,4 +1,4 @@
-# Context components (SDK 0.6.313)
+# Context plugins (SDK 0.6.313)
 
 One entry builder, one injection vocabulary and one listener surface.
 The [native loader comparison](native-loader.md) explains the engine choice.
@@ -17,7 +17,7 @@ Use cursor-based history if missing an occurrence would be a correctness bug.
 
 ## Core
 
-Use `defineComponent` with server (default), `runtime: "app"` or
+Use `definePlugin` with server (default), `runtime: "app"` or
 `runtime: "host"`. Keep their distinct lifetimes: asynchronous server
 activation, synchronous app registration with mounted effects, and
 a daemon worker with shorter calls. A [shared reader](../../tests/cordis-trial/native-retry.ts)
@@ -46,7 +46,7 @@ cannot depend on private methods or the different meanings of state.
   Do not manually wrap a registration already owned by the generation.
 
 ```ts
-export default defineComponent({
+export default definePlugin({
   inject: ["threads", "logger"],
   apply(ctx) {
     ctx.on("thread/changed", ({ id }) => {
@@ -83,10 +83,10 @@ export const tally = defineService(
 ```
 
 ```ts
-import { defineComponent, observable } from "@get-bb/plugin-sdk/next";
+import { definePlugin, observable } from "@get-bb/plugin-sdk/next";
 import { tally } from "./contract.js";
 
-export default defineComponent({
+export default definePlugin({
   provides: { tally },
   apply(ctx) {
     const count = observable(0);
@@ -106,12 +106,12 @@ export default defineComponent({
 
 ```tsx
 import { useEffect, useState } from "react";
-import { defineComponent, slots } from "@get-bb/plugin-sdk/next";
+import { definePlugin, slots } from "@get-bb/plugin-sdk/next";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import { tally } from "./contract.js";
 
-const app = defineComponent({
+const app = definePlugin({
   runtime: "app",
   inject: { slots, tally },
   apply(ctx) {
@@ -179,8 +179,8 @@ remains an ordinary call, not an app store.
 
 ## Migrating an earlier preview entry
 
-- Replace `definePlugin`, `defineAppPlugin` and `defineHostPlugin` with
-  `defineComponent`. Set `runtime` for app and host. Keep the entry's
+- Keep `definePlugin` for server entries. Replace `defineAppPlugin` and
+  `defineHostPlugin` with `definePlugin` and set `runtime` to `"app"` or `"host"`. Keep the entry's
   activation, mount and worker-call lifetimes separate.
 - Use a list for default names. `inject: [tally]` binds `ctx.main` because
   the key is `tally:main`; the explicit alias in the example binds

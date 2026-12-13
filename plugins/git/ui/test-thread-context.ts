@@ -1,9 +1,9 @@
-import { defineComponent, type Navigation } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Navigation } from "@get-bb/plugin-sdk/next";
 
 import { loadPluginApp } from "@get-bb/plugin-sdk/testing/app";
 let navigate: Navigation;
 await loadPluginApp(
-  defineComponent({
+  definePlugin({
     runtime: "app",
     inject: ["navigate"],
     apply(ctx) {

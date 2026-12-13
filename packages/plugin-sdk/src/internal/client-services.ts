@@ -9,7 +9,7 @@ import type {
 } from "../client.js";
 
 import { canonicalPluginReadInput } from "@bb/domain";
-import { componentEvents } from "../component-events.js";
+import { pluginEvents } from "../plugin-events.js";
 import { mountServices } from "../service.js";
 import { eventChannel } from "./channels.js";
 type Listener = () => void;
@@ -134,9 +134,9 @@ export function createClientRegistry() {
       const staged = new Map<string, object>();
       const binding: ClientBinding = {
         products,
-        component(services, transport, ready) {
+        bindPlugin(services, transport, ready) {
           return {
-            hooks: componentEvents(
+            hooks: pluginEvents(
               signal,
               services,
               (service, name, fn, options) =>

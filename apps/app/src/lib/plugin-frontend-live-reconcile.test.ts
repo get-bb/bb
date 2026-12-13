@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  defineComponent,
+  definePlugin,
   type Observable,
   defineService,
   remote,
@@ -75,7 +75,7 @@ describe("live plugin frontend reconcile", () => {
     const runtime = deps(() => current);
     let service!: Observable<{ name: string } | undefined>;
     const changed = vi.fn();
-    const reader = defineComponent({
+    const reader = definePlugin({
       runtime: "app",
       apply(ctx) {
         service = ctx.service(token);
@@ -83,7 +83,7 @@ describe("live plugin frontend reconcile", () => {
       },
     });
     let name = "first";
-    const owner = defineComponent({
+    const owner = definePlugin({
       runtime: "app",
       apply(ctx) {
         ctx.provide(defineService<{ name: string }>("owner:model"), {
@@ -126,7 +126,7 @@ describe("live plugin frontend reconcile", () => {
     });
     let latest!: Observable<StreamSnapshot<number>>;
     runtime.importModule = async () => ({
-      default: defineComponent({
+      default: definePlugin({
         runtime: "app",
         inject: [records],
         apply(ctx) {
@@ -198,7 +198,7 @@ describe("live plugin frontend reconcile", () => {
     });
     let list: (() => Promise<string>) | undefined;
     runtime.importModule = async () => ({
-      default: defineComponent({
+      default: definePlugin({
         runtime: "app",
         inject: [data],
         apply(ctx) {

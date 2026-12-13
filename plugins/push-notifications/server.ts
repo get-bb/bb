@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
-import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 import {
   addPushSubscriptionInputSchema,
@@ -627,7 +627,7 @@ export function createPushNotificationsApply(
   };
 }
 
-export default defineComponent({
+export default definePlugin({
   inject,
   provides,
   apply: createPushNotificationsApply(),

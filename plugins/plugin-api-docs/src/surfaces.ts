@@ -1470,7 +1470,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "SDK 0.6.302+: On the server inject systemSettings from /next/system separately from system reads. Use updateGeneral with a complete settings object, replaceKeyboard with the full override list, updateExperiments with a patch, or reload() to reload configuration. These commands change bb, not plugin-owned settings.",
           "SDK 0.6.303+: Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.",
           "SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.",
-          'SDK 0.6.313+: defineComponent from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" component mounted with ctx.use(reader, config) only receives its declared commands and events.',
+          'SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.',
           'SDK 0.6.313+: Use ctx.on or ctx.once with thread/changed, project/changed, environment/changed, host/changed, system/changed or system/configChanged and the corresponding injection. connection/changed needs no product. Declare service events with defineService(key, methods, { events }). The publisher declares provides: { tasks }, calls ctx.provide("tasks", methods) and awaits ctx.emit("tasks/changed", payload). A required server reader or the owning app uses inject: { tasks } and ctx.on("tasks/changed", handler).',
           "SDK 0.6.313+: Declare state({ input, output }) next to remote methods. Implement a null-input member with observable(initial), or supply { read, watch } for externally owned data. The app calls useObserve(ctx.tasks.member(input)); no request starts during render. Use defineService<Model>(key) for app-local models.",
           "SDK 0.6.276+ binds a thread without fetching it: const thread = ctx.threads.byId(id). Call thread.get(), send(text, options), wait(), output() or iterate thread.events.follow({ afterSeq, signal }). Spawn and fork return handles with an initial snapshot.",
@@ -1478,7 +1478,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           'With SDK 0.6.313+, inject: ["cli", "storage", "settings"] binds ctx.cli.register, ctx.storage.directory and ctx.settings.define to this plugin. The original API is available as ctx.bb only if you also declare bb: legacy.',
         ],
         apiSymbols: [
-          "defineComponent",
+          "definePlugin",
           "Events",
           "ServerInjection",
           "Context.once",
@@ -1771,7 +1771,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_runVcsProcess",
           "ExperimentalVcsProcessOptions",
           "ExperimentalVcsProcessPriority",
-          "defineComponent",
+          "definePlugin",
           "HostContext",
           "paths",
           "HostContext.effect",
@@ -2221,7 +2221,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         tagline: "Let plugins extend your UI",
         title: "Frontend Context preview",
         summary:
-          'Use defineComponent with runtime: "app" from @get-bb/plugin-sdk/next to opt in just the app entry. A plugin can:',
+          'Use definePlugin with runtime: "app" from @get-bb/plugin-sdk/next to opt in just the app entry. A plugin can:',
         bullets: [
           "Register navigation, settings, tabs and thread UI with typed targets from @get-bb/plugin-sdk/next/app",
           "In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.",
@@ -2242,7 +2242,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Contributors use their own settings, RPC and CSS. Loading them first is safe: they only render inside a live owner. Inject legacy explicitly to use ctx.legacy.slots.",
         ],
         apiSymbols: [
-          "defineComponent",
+          "definePlugin",
           "AppInjection",
           "AppContext.on",
           "AppContext.once",

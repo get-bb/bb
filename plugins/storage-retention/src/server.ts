@@ -1,4 +1,4 @@
-import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import { createStorage } from "./storage.js";
 
 import { storageRpc, type Policy } from "./contract.js";
@@ -7,7 +7,7 @@ import { createService } from "./service.js";
 import { registerCli } from "./cli.js";
 
 const inject = ["legacy", "hosts"] as const;
-export default defineComponent({ inject, apply: register });
+export default definePlugin({ inject, apply: register });
 function register(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
   const coldStorage = createColdStorage(bb);

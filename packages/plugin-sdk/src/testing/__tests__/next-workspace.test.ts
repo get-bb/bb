@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  defineComponent,
+  definePlugin,
   workspace,
   testFactory,
   type Workspace,
@@ -11,7 +11,7 @@ it("binds the target once, forwards UI commands and closes on disposal", async (
   const { sdk } = harness;
   let service: Workspace | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { views: workspace },
       apply(ctx) {
         service = ctx.views;
@@ -53,7 +53,7 @@ it("uses existing bootstrap, cursor and picker requests and respects cancellatio
   ])
     sdk.stub(path, async () => null);
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { sidebar, dialogs },
       async apply(ctx) {
         await ctx.sidebar.bootstrap({ view: "compact", limit: 3 });

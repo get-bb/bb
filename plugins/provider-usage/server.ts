@@ -1,4 +1,4 @@
-import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import {
   normalizeUsageMeasurement,
   selectUsageResources,
@@ -158,7 +158,7 @@ function resourceProvider(
 }
 
 const inject = ["providers", "hosts", "legacy", "system"] as const;
-export default defineComponent({ inject, apply: providerUsagePlugin });
+export default definePlugin({ inject, apply: providerUsagePlugin });
 
 function providerUsagePlugin(ctx: Context<typeof inject>): void {
   const bb = ctx.legacy;

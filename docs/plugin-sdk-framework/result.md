@@ -1,6 +1,6 @@
 # Context reduction decision (SDK 0.6.312)
 
-For the current preview, see [Context components](authoring.md).
+For the current preview, see [Context plugins](authoring.md).
 The measurements and source examples below refer to 0.6.312.
 
 Follow-up: the [Cordis-native trial](cordis-trial.md) tests the framework

@@ -96,7 +96,7 @@ describe("bb plugin new dependency install", () => {
     expect(pkg.dependencies.valibot).toBeDefined();
     expect(pkg.dependencies.zod).toBeUndefined();
     expect(await readFile(join(dir, "server.ts"), "utf8")).toContain(
-      "defineComponent({ inject, apply })",
+      "definePlugin({ inject, apply })",
     );
     const app = await readFile(join(dir, "app.tsx"), "utf8");
     expect(app).toContain('runtime: "app"');

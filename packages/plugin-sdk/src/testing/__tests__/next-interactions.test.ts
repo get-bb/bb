@@ -1,6 +1,6 @@
 import { it, vi, expect } from "vitest";
 import * as v from "valibot";
-import { defineComponent, testFactory } from "../../next.js";
+import { definePlugin, testFactory } from "../../next.js";
 import {
   defineInteraction,
   interactions,
@@ -19,7 +19,7 @@ async function setup() {
   const { bb, harness } = createFakePluginHost({ pluginId: "forms" });
   let ui: Interactions | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { ui: interactions },
       apply(ctx) {
         ui = ctx.ui;
@@ -86,7 +86,7 @@ it("routes mention lookups with caller and lifetime signals and translates image
   ] as const;
   let searchSignal: AbortSignal | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { mentions },
       apply(ctx) {
         ctx.mentions.register({

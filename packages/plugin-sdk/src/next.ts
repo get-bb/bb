@@ -193,7 +193,7 @@ export interface Services {}
 
 type ServiceKey = keyof Services & `${string}:${string}`;
 type Imports = Grants<keyof ServerServices | ServiceKey, ServiceDefinition>;
-import type { ServiceEvents } from "./component-events.js";
+import type { ServiceEvents } from "./plugin-events.js";
 /** Entry-private hooks. Use local/name keys; return values never cross RPC. */
 export interface Events {}
 export type ServerInjection = keyof ServerServices;
@@ -408,9 +408,9 @@ import type {
   PluginRpcContract,
   ExperimentalHostSignals,
 } from "@get-bb/plugin-sdk";
-import type { Shared } from "./component-events.js";
-/** Define a scoped component. Server is the default; app and host retain their own lifetimes. */
-export function defineComponent<
+import type { Shared } from "./plugin-events.js";
+/** Define a scoped plugin. Server is the default; app and host retain their own lifetimes. */
+export function definePlugin<
   const I extends Namespaces | readonly ServiceDefinition[],
   C = undefined,
 >(options: {
@@ -418,12 +418,12 @@ export function defineComponent<
   inject: I;
   apply: Shared<Contracts<I>, C>["apply"];
 }): Shared<Contracts<I>, C>;
-export function defineComponent<const I extends AppImports = {}>(options: {
+export function definePlugin<const I extends AppImports = {}>(options: {
   runtime: "app";
   inject?: I;
   apply(ctx: AppContext<NoInfer<I>>): void;
 }): ReturnType<typeof defineAppPlugin<I>>;
-export function defineComponent<
+export function definePlugin<
   const C extends PluginRpcContract,
   const S extends ExperimentalHostSignals = {},
   const I extends HostImports = {},
@@ -434,12 +434,12 @@ export function defineComponent<
   signals?: S;
   apply(ctx: HostContext<I>): HostHandlers<C, S, I>;
 }): ReturnType<typeof defineHostPlugin<C, S, I>>;
-export function defineComponent<
+export function definePlugin<
   const I extends Imports = {},
   const P extends Namespaces = {},
   const R extends Namespaces = {},
 >(options: ServerOptions<I, P, R>): Definition;
-export function defineComponent(options: { runtime?: string }): unknown {
+export function definePlugin(options: { runtime?: string }): unknown {
   switch (options.runtime) {
     case "shared":
       return Object.freeze({
@@ -459,7 +459,7 @@ export function defineComponent(options: { runtime?: string }): unknown {
         options as ServerOptions<Imports, Namespaces, Namespaces>,
       );
     default:
-      throw Error("Unknown component runtime");
+      throw Error("Unknown plugin runtime");
   }
 }
 function defineServer<
@@ -475,9 +475,9 @@ function defineServer<
     async apply(bb: BbPluginApi, binding: Binding) {
       let registering = true;
       const { signal } = binding;
-      if (!binding.runtime?.component)
+      if (!binding.runtime?.bindPlugin)
         throw Error("Requires bb Plugin SDK >=0.6.313");
-      const { hooks, remote, clients } = binding.runtime.component(
+      const { hooks, remote, clients } = binding.runtime.bindPlugin(
         contracts,
         provides,
         options.remotes,

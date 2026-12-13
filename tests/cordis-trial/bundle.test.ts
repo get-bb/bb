@@ -25,12 +25,12 @@ async function bundle(contents: string) {
   };
 }
 
-it("keeps SDK component entries independent of Cordis", async () => {
+it("keeps SDK plugin entries independent of Cordis", async () => {
   const scope = await bundle(
-    'export {defineComponent} from "@get-bb/plugin-sdk/next";',
+    'export {definePlugin} from "@get-bb/plugin-sdk/next";',
   );
   expect(scope.copies).toBe(0);
-  console.log("SDK component, browser ESM bytes", JSON.stringify(scope));
+  console.log("SDK plugin, browser ESM bytes", JSON.stringify(scope));
 });
 
 it("does not bundle the framework into the panel and includes it once in a shared browser host", async () => {

@@ -18,11 +18,11 @@ For all Next APIs, the `/next` import path marks the preview. Use unprefixed
 names for exports, members, options and events. Keep audit entries until
 stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 
-## Context components (SDK 0.6.313)
+## Context plugins (SDK 0.6.313)
 
-`defineComponent` replaces the three preview entry helpers. The default
+`definePlugin` now covers all three preview entry lifetimes. The default
 is server; `runtime: "app"` and `"host"` select app collection and worker
-setup. Shared components (`runtime: "shared"`, `ctx.use`) see the explicitly
+setup. Shared plugins (`runtime: "shared"`, `ctx.use`) see the explicitly
 injected command/event subset, not local methods, live state or parent
 capabilities. The returned disposer aborts the child. Audit parent
 retirement, repeated mounting and mixed-version consumers before stabilizing.
@@ -42,7 +42,7 @@ and service namespace conflicts, and staged/retired delivery. The old app
 and server binding methods stay for compiled bundles, not preview source.
 
 Docs: backend-context.md, client-context.md, distribution.md, resources.md;
-[component reference](plugin-sdk-framework/authoring.md). Earlier audit
+[plugin reference](plugin-sdk-framework/authoring.md). Earlier audit
 sections describe their respective releases, not additional supported APIs.
 
 ## Preview source reduction (SDK 0.6.312)

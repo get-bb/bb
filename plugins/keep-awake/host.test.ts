@@ -1,11 +1,11 @@
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { keepAwakeHostContract } from "./contract.js";
 import { keepAwakeHost } from "./host.js";
 
 function createKeepAwakeHostEntry(deps: Parameters<typeof keepAwakeHost>[1]) {
-  return defineComponent({
+  return definePlugin({
     runtime: "host",
     contract: keepAwakeHostContract,
     apply: (ctx) => keepAwakeHost(ctx, deps),

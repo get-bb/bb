@@ -1,11 +1,6 @@
 import { expect, it, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
-import {
-  defineComponent,
-  defineService,
-  hosts,
-  testFactory,
-} from "../../next.js";
+import { definePlugin, defineService, hosts, testFactory } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 import {
   createClientRegistry,
@@ -44,7 +39,7 @@ it("shares a validated declaration for local and forwarded service events withou
       }),
     },
   );
-  const client = defineComponent({
+  const client = definePlugin({
     runtime: "app",
     inject: { notices },
     apply(ctx) {
@@ -64,7 +59,7 @@ it("shares a validated declaration for local and forwarded service events withou
   );
   runtime.commit();
   await testFactory(
-    defineComponent({
+    definePlugin({
       provides: { notices },
       apply: async (ctx) => {
         await expect(ctx.emit("notices/received", "not ready")).rejects.toThrow(
@@ -101,7 +96,7 @@ it("uses injected identities rather than aliases and rejects undeclared change e
     sdk: { subscribe: () => () => {} },
   });
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { machines: hosts },
       apply(ctx) {
         const release = ctx.on("host/changed", () => {}, { hostId: "h" });

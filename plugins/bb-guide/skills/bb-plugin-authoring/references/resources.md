@@ -10,9 +10,9 @@ commands automatically.
 ## Machines (SDK 0.6.313 example)
 
 ```ts
-import { background, defineComponent, hosts } from "@get-bb/plugin-sdk/next";
+import { background, definePlugin, hosts } from "@get-bb/plugin-sdk/next";
 
-export default defineComponent({
+export default definePlugin({
   inject: { background, machines: hosts },
   apply(ctx) {
     ctx.background.service("watch", async (run) => {
@@ -165,7 +165,7 @@ Same plugin only. Delivery is live, ordered per listener and not replayed after 
 
 ## Service events and change listeners (SDK 0.6.310)
 
-SDK 0.6.313+: defineComponent from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" component mounted with ctx.use(reader, config) only receives its declared commands and events.
+SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.
 
 Use ctx.on or ctx.once with thread/changed, project/changed, environment/changed, host/changed, system/changed or system/configChanged and the corresponding injection. connection/changed needs no product. Declare service events with defineService(key, methods, { events }). The publisher declares provides: { tasks }, calls ctx.provide("tasks", methods) and awaits ctx.emit("tasks/changed", payload). A required server reader or the owning app uses inject: { tasks } and ctx.on("tasks/changed", handler).
 

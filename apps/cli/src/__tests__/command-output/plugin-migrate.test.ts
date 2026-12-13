@@ -351,9 +351,32 @@ describe("legacy vendored SDK layout", () => {
 });
 
 describe("Next packaging", () => {
+  it("keeps the earlier server-only definePlugin floor for an older SDK pin", async () => {
+    await writeManifest({
+      name: "bb-plugin-notes",
+      version: "1.0.0",
+      engines: { bbPluginSdk: ">=0.6.272" },
+      bb: {
+        name: "Notes",
+        description: "Notes plugin",
+        branding: { icon: "Zap" },
+        server: "server.ts",
+      },
+      dependencies: { "@get-bb/plugin-sdk": "0.6.312" },
+    });
+    await writeFile(
+      join(rootDir, "server.ts"),
+      'import {definePlugin, logger} from "@get-bb/plugin-sdk/next";export default definePlugin({inject:{logger},apply(){}});',
+    );
+    await runCommand(["plugin", "doctor", rootDir, "--json"], register);
+    expect(
+      JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
+    ).toMatchObject({ ok: true, minimumNextSdk: "0.6.272" });
+  });
+
   it.each([
     ["remote", "0.6.269"],
-    ["defineComponent as entry", "0.6.313"],
+    ["definePlugin as entry", "0.6.313"],
     ["state", "0.6.311"],
     ["observable", "0.6.311"],
     ["defineService", "0.6.311"],

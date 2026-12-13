@@ -1,4 +1,4 @@
-import { defineComponent, type Context } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import {
   defineRpcContract,
   PluginCliError,
@@ -188,7 +188,7 @@ function formatHostLine(host: {
 }
 
 const inject = ["legacy", "hosts"] as const;
-export default defineComponent({ inject, apply: register });
+export default definePlugin({ inject, apply: register });
 async function register(ctx: Context<typeof inject>) {
   const bb = ctx.legacy;
   const hostClient = bb.hosts.experimental_client({

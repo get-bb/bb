@@ -1,11 +1,6 @@
 import * as v from "valibot";
 import { expect, it } from "vitest";
-import {
-  agents,
-  defineComponent,
-  testFactory,
-  type Agents,
-} from "../../next.js";
+import { agents, definePlugin, testFactory, type Agents } from "../../next.js";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
@@ -18,7 +13,7 @@ it("uses the owner registration, permits partial selections and rejects stale re
   });
   let area: Agents | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { agent: agents },
       apply(ctx) {
         expect(ctx).not.toHaveProperty("agents");
@@ -60,7 +55,7 @@ it("exports the input shape, validates defaults and cancels calls by invocation 
   const { bb, harness } = createFakePluginHost({ pluginId: "notes" });
   const calls: AbortSignal[] = [];
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: ["agents"],
       apply(ctx) {
         ctx.agents.tool({
@@ -109,7 +104,7 @@ it("stops between asynchronous validation and execution and rejects non-discover
   const controller = new AbortController();
   let executed = false;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: ["agents"],
       apply(ctx) {
         const name = "deferred";
@@ -164,7 +159,7 @@ it("owns dynamic tool listings and MCP servers and aborts retained calls", async
   const { bb, harness } = createFakePluginHost({ pluginId: "dynamic" });
   let lifetime: AbortSignal | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: ["agents"],
       apply(ctx) {
         ctx.agents.mcpServers(({ project }) =>

@@ -1,23 +1,19 @@
 # Client services and live reads
 
-The component preview requires SDK 0.6.313; use it only for opt-in entries.
+The plugin preview requires SDK 0.6.313; use it only for opt-in entries.
 Import from `@get-bb/plugin-sdk/next`.
 A state member returns the **latest snapshot** in an app store. On the server
 it is a one-shot read. For individual occurrences declare service events.
 
 ## One reader, two bindings
 
-A component can consume the same command and event in another server
+A shared plugin can consume the same command and event in another server
 entry and in the publisher's app. Keep the declaration and reader in a
 shared, runtime-independent file. A service in an injection list is
 named after the suffix of its key. Use a map to rename it.
 
 ```ts
-import {
-  defineComponent,
-  defineService,
-  remote,
-} from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, remote } from "@get-bb/plugin-sdk/next";
 import * as v from "valibot";
 
 export const jobs = defineService(
@@ -26,7 +22,7 @@ export const jobs = defineService(
   { events: { changed: v.string() } },
 );
 
-export const reader = defineComponent({
+export const reader = definePlugin({
   runtime: "shared",
   inject: [jobs],
   apply(ctx, show: (count: number) => void) {
@@ -79,11 +75,11 @@ server command API. A handle is synchronous, does not fetch in render,
 and returns an observable of the latest sidebar or detail state.
 
 ```tsx
-import { defineComponent, slots, threads } from "@get-bb/plugin-sdk/next";
+import { definePlugin, slots, threads } from "@get-bb/plugin-sdk/next";
 import { navigation } from "@get-bb/plugin-sdk/next/app";
 import { useObserve, usePluginContext } from "@get-bb/plugin-sdk/next/react";
 
-const app = defineComponent({
+const app = definePlugin({
   runtime: "app",
   inject: { slots, work: threads },
   apply(ctx) {
@@ -123,7 +119,7 @@ counter provided by another entry. Keep the service declaration in a shared
 contract file.
 
 ```tsx
-import { defineComponent, defineService, state } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, state } from "@get-bb/plugin-sdk/next";
 import { navigation } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 import * as v from "valibot";
@@ -132,7 +128,7 @@ const counter = defineService("counter:values", {
   current: state({ input: v.null(), output: v.number() }),
 });
 
-const app = defineComponent({
+const app = definePlugin({
   runtime: "app",
   inject: ["slots", counter],
   apply(ctx) {
@@ -180,7 +176,7 @@ This counter example shows both entries together. In a plugin, keep
 
 ```ts
 import {
-  defineComponent,
+  definePlugin,
   observable,
   defineService,
   remote,
@@ -201,7 +197,7 @@ type Model = {
 };
 export const counterModel = defineService<Model>("counter:model");
 
-export const server = defineComponent({
+export const server = definePlugin({
   apply(ctx) {
     const current = observable(0);
     ctx.provide(counter, {
@@ -214,7 +210,7 @@ export const server = defineComponent({
   },
 });
 
-export const app = defineComponent({
+export const app = definePlugin({
   runtime: "app",
   inject: [counter],
   apply(ctx) {

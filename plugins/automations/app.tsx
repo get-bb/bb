@@ -31,9 +31,9 @@ function useAutomationsPageTitle({ subPath }: PluginNavPanelProps) {
     : { title: subPath === "browse" ? "Browse" : "Installed" };
 }
 
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { navigation, threadInfoSection } from "@get-bb/plugin-sdk/next/app";
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["legacy", "slots", "navigate", "composer"],
   apply(ctx) {

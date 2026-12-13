@@ -1,10 +1,10 @@
 import type { BbPluginApi, PluginThreadEventName } from "@get-bb/plugin-sdk";
-import { componentEvents, type Subscribe } from "../component-events.js";
+import { pluginEvents, type Subscribe } from "../plugin-events.js";
 import { createRemote, serverTransport } from "../remote.js";
 import { mountServices, type Namespaces, type Clients } from "../service.js";
-import type { defineComponent } from "../next.js";
+import type { definePlugin } from "../next.js";
 type Products = NonNullable<
-  Parameters<ReturnType<typeof defineComponent>["apply"]>[1]["products"]
+  Parameters<ReturnType<typeof definePlugin>["apply"]>[1]["products"]
 >;
 import {
   scoped,
@@ -105,12 +105,12 @@ export function createContextRuntime(
     return stop;
   }
   return {
-    component(
+    bindPlugin(
       services: Namespaces,
       provides: Namespaces,
       remotes?: Namespaces,
     ): {
-      hooks: ReturnType<typeof componentEvents>;
+      hooks: ReturnType<typeof pluginEvents>;
       remote: Readonly<ReturnType<typeof createRemote>>;
       clients: Clients<Namespaces>;
     } {
@@ -124,7 +124,7 @@ export function createContextRuntime(
         }
       }
       return {
-        hooks: componentEvents(
+        hooks: pluginEvents(
           signal,
           services,
           (service, name, fn, options) => {

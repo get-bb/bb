@@ -1,7 +1,7 @@
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { piProviderDeclaration } from "./src/declaration.js";
 
-export default defineComponent({
+export default definePlugin({
   inject: ["providers"],
   apply(ctx) {
     ctx.providers.register(piProviderDeclaration());

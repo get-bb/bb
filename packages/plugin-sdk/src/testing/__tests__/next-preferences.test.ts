@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import {
   testFactory,
-  defineComponent,
+  definePlugin,
   preferences,
   type Preferences,
 } from "../../next.js";
@@ -11,7 +11,7 @@ it("passes through typed preferences, revisions and conflicts without retrying s
   const { sdk } = harness;
   let prefs: Preferences | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { prefs: preferences },
       apply(ctx) {
         prefs = ctx.prefs;

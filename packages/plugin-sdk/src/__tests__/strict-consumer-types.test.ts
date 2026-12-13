@@ -11,7 +11,7 @@ const CONSUMER_SOURCE = `
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
-import { defineComponent, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
 import { navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
@@ -26,7 +26,7 @@ const tasks = defineService("tasks:data", {
   hidden:local<()=>Promise<void>>(),
   count: state({ input: z.null(), output: z.number() }),
 },{events:{changed:z.number()}});
-const listener=defineComponent({
+const listener=definePlugin({
   runtime:"shared",inject:[tasks],
   apply(ctx,report:(message:string)=>void){
     ctx.once("data/changed",async id=>report(await ctx.data.read(id)));
@@ -40,7 +40,7 @@ const listener=defineComponent({
     ctx.emit("data/changed",1);
   }
 });
-defineComponent({inject:[tasks],apply(ctx){
+definePlugin({inject:[tasks],apply(ctx){
   ctx.use(listener,()=>{});
   ctx.on("local/request",async n=>n+1);
   ctx.bail("local/handle",1);
@@ -53,7 +53,7 @@ defineComponent({inject:[tasks],apply(ctx){
   // @ts-expect-error
   ctx.use(listener,42);
 }});
-defineComponent({provides:{tasks},apply(ctx){
+definePlugin({provides:{tasks},apply(ctx){
   ctx.emit("tasks/changed",2);
   // @ts-expect-error
   ctx.emit("tasks/changed","2");
@@ -61,9 +61,9 @@ defineComponent({provides:{tasks},apply(ctx){
   ctx.use(listener,()=>{});
 }});
 // @ts-expect-error
-defineComponent({runtime:"app",inject:["storage"],apply(){}});
+definePlugin({runtime:"app",inject:["storage"],apply(){}});
 const items = defineSlot<{ id: string }>("tasks:items");
-const app = defineComponent({
+const app = definePlugin({
   runtime:"app",inject:["slots",tasks],
   apply(ctx) {
     ctx.use(listener,()=>{});

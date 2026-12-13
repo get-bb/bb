@@ -6,7 +6,7 @@
    `bb plugin migrate` and review the diff. This changes packaging, not
    entry style. For a new project, `bb plugin new hello --next` opts both
    the server and app into Context; omitting the flag keeps legacy defaults.
-2. Pick one entry. Use `defineComponent` on the server (the default),
+2. Pick one entry. Use `definePlugin` on the server (the default),
    `runtime: "host"` for a worker or `runtime: "app"` in the app. See backend-context.md and
    frontend-registration.md. Keep the other entries unchanged. Keep RPC
    method names and stored data compatible. Test server definitions with
@@ -19,7 +19,7 @@
 4. Run `bb plugin types`, inspect the package.json diff, reinstall and
    commit the lockfile. This updates the pin and raises a missing or low
    `engines.bbPluginSdk` floor to the detected minimum, never lowers it.
-   The current `defineComponent` requires SDK 0.6.313. This is a preview
+   The current `definePlugin` requires SDK 0.6.313. This is a preview
    source change. Existing bundles keep their adapters. Before rebuilding,
    switch the entry helper, replace dotted Context event names with `scope/event`,
    and inject declared clients directly in apps. Keep original RPC method,

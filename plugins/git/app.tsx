@@ -7,7 +7,7 @@ import {
   appOverlay,
   tab,
 } from "@get-bb/plugin-sdk/next/app";
-import { defineComponent, type AppOutlet } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type AppOutlet } from "@get-bb/plugin-sdk/next";
 import { useState } from "react";
 import {
   type PluginAppBuilder,
@@ -54,7 +54,7 @@ const diffActions = defineSlot<{ environmentId: string }>(
   "bb--git:diff-actions",
 );
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["navigate", "legacy", "slots", "threads", "environments"],
   apply(ctx) {

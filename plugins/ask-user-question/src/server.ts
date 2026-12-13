@@ -13,7 +13,7 @@ import {
   validateToolInput,
 } from "./translate.js";
 
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 
 export const TOOL_NAME = "AskUserQuestion";
 
@@ -57,7 +57,7 @@ function errorResult(message: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
-export default defineComponent({
+export default definePlugin({
   inject: ["agents", "settings", "interactions"],
   apply(ctx) {
     const settings = ctx.settings.define({

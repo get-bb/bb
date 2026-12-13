@@ -1,7 +1,7 @@
 # Native service transactions versus Cordis
 
 This comparison describes [#9658](https://github.com/get-bb/bb/pull/9658)
-(`210e7b821e`). See [Context components](authoring.md) for the public
+(`210e7b821e`). See [Context plugins](authoring.md) for the public
 preview that replaced the private helper.
 
 **Keep bb's registry and borrow the component syntax.** The same reader

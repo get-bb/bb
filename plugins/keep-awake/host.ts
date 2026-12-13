@@ -1,6 +1,6 @@
 import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
 import {
-  defineComponent,
+  definePlugin,
   type HostContext,
   type HostHandlers,
   type HostWorkerLease,
@@ -163,7 +163,7 @@ export function keepAwakeHost(
   };
 }
 
-export default defineComponent({
+export default definePlugin({
   runtime: "host",
   contract: keepAwakeHostContract,
   apply: (ctx) =>

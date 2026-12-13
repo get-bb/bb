@@ -6,7 +6,7 @@ import {
   threadInfoSection,
   threadRowMetadata,
 } from "@get-bb/plugin-sdk/next/app";
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
   experimental_THREAD_INFO_ROW_GROUPS,
@@ -32,7 +32,7 @@ const diffActions = defineSlot<{ environmentId: string }>(
   "bb--git:diff-actions",
 );
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["slots", "threads"],
   apply(ctx) {

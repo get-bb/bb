@@ -64,7 +64,7 @@ export type Shared<I extends Namespaces, C> = {
 };
 export type ServiceEvents<I, P = {}> = LocalEvents & {
   use<S extends Namespaces, C>(
-    component: Shared<S, C> & (I extends S ? unknown : never),
+    plugin: Shared<S, C> & (I extends S ? unknown : never),
     ...config: undefined extends C
       ? [config?: NoInfer<C>]
       : [config: NoInfer<C>]
@@ -81,7 +81,7 @@ export type Subscribe = (
   handler: Listener,
   options?: ListenerOptions,
 ) => () => void;
-export function componentEvents(
+export function pluginEvents(
   signal: AbortSignal,
   services: Namespaces,
   subscribe: Subscribe,
@@ -130,16 +130,15 @@ export function componentEvents(
     ...local,
     use(
       this: Record<string, Record<string, unknown>>,
-      component: Shared<Namespaces, unknown>,
+      plugin: Shared<Namespaces, unknown>,
       config: unknown,
     ) {
       signal.throwIfAborted();
       const controller = new AbortController();
       const lifetime = AbortSignal.any([signal, controller.signal]);
       const stop = () => controller.abort();
-      if (component.runtime !== "shared")
-        throw Error("Expected shared component");
-      const names = Object.keys(component.inject);
+      if (plugin.runtime !== "shared") throw Error("Expected shared plugin");
+      const names = Object.keys(plugin.inject);
       const listenTo =
         (once: boolean) =>
         (name: string, handler: Listener, options?: ListenerOptions) => {
@@ -149,9 +148,9 @@ export function componentEvents(
             !event ||
             !names.includes(alias) ||
             !Object.hasOwn(services[alias]!.options.events ?? {}, event) ||
-            !Object.hasOwn(component.inject[alias]!.options.events ?? {}, event)
+            !Object.hasOwn(plugin.inject[alias]!.options.events ?? {}, event)
           )
-            throw Error("Undeclared component event: " + name);
+            throw Error("Undeclared plugin event: " + name);
           const child = scoped(lifetime, options);
           const off = listen(
             name,
@@ -166,9 +165,9 @@ export function componentEvents(
       const grants = Object.fromEntries(
         names.map((alias) => {
           const service = services[alias];
-          if (!service || service.key !== component.inject[alias]!.key)
-            throw Error("Missing component service: " + alias);
-          const requested = component.inject[alias]!.methods;
+          if (!service || service.key !== plugin.inject[alias]!.key)
+            throw Error("Missing plugin service: " + alias);
+          const requested = plugin.inject[alias]!.methods;
           const commands = Object.entries(service.methods).filter(
             ([key, method]) => {
               const allowed = requested[key];
@@ -188,7 +187,7 @@ export function componentEvents(
                 commands.map(([key]) => {
                   const call = this[alias]![key];
                   if (typeof call !== "function")
-                    throw Error("Missing component command: " + key);
+                    throw Error("Missing plugin command: " + key);
                   return [
                     key,
                     async (input?: unknown, options?: ListenerOptions) => {
@@ -209,13 +208,13 @@ export function componentEvents(
         }),
       );
       try {
-        const result: unknown = component.apply(
+        const result: unknown = plugin.apply(
           {
             ...grants,
             signal: lifetime,
             on: listenTo(false),
             once: listenTo(true),
-          } as Parameters<typeof component.apply>[0],
+          } as Parameters<typeof plugin.apply>[0],
           config,
         );
         if (result instanceof Promise) {

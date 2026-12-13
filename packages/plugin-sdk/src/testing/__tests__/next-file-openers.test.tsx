@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { it, expect } from "vitest";
-import { defineComponent } from "../../next.js";
+import { definePlugin } from "../../next.js";
 import { fileOpener, type FileOpenerProps } from "../../slot-contracts.js";
 import { loadPluginApp, renderSlot } from "../app.js";
 it("uses native opener selection and preserves range identity and fallback", async () => {
   const seen: FileOpenerProps[] = [];
   const app = await loadPluginApp(
-    defineComponent({
+    definePlugin({
       runtime: "app",
       inject: ["slots"],
       apply(ctx) {
@@ -48,7 +48,7 @@ it("uses native opener selection and preserves range identity and fallback", asy
 it("does not bypass native uniqueness checks", async () => {
   await expect(
     loadPluginApp(
-      defineComponent({
+      definePlugin({
         runtime: "app",
         inject: ["slots"],
         apply(ctx) {

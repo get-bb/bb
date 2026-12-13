@@ -18,7 +18,7 @@ import {
 } from "./client.js";
 import { notificationsThreadAction } from "./notificationsAction.js";
 
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createContextHook } from "@get-bb/plugin-sdk/next/react";
 function NotificationDelivery() {
   const events = useEntry();
@@ -191,7 +191,7 @@ function NotificationSettings() {
   );
 }
 
-const entry = defineComponent({
+const entry = definePlugin({
   runtime: "app",
   inject: ["legacy", notifications],
   apply({ legacy: app }) {

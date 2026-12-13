@@ -29,7 +29,7 @@ interface AppServices extends Omit<AppProducts, "@bb/realtime"> {
   readonly [threads]: ClientBinding["threads"];
   readonly [slotToken]: AppSlots;
 }
-import type { ServiceEvents } from "./component-events.js";
+import type { ServiceEvents } from "./plugin-events.js";
 export type AppInjection = keyof AppServices;
 export type AppImports = Imports;
 type Imports = Grants<keyof AppServices, ServiceDefinition>;
@@ -99,7 +99,7 @@ export function defineAppPlugin<const I extends Imports = {}>(options: {
             },
           },
         };
-        const projection = client?.component?.(
+        const projection = client?.bindPlugin?.(
           contracts,
           transport,
           () => !collecting,

@@ -1,4 +1,4 @@
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { navigation } from "@get-bb/plugin-sdk/next/app";
 import { Button } from "@bb/shared-ui/button";
 import { PROJECT_LIST_ACTION_BUTTON_CLASS } from "@bb/shared-ui/sidebar-row-classes";
@@ -55,7 +55,7 @@ function SkillsSidebar({ subPath }: PluginNavPanelProps) {
   );
 }
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["system", "hosts", "providers", "slots", "composer", "navigate"],
   apply(ctx) {

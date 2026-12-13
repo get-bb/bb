@@ -4,11 +4,11 @@ import {
   createWatch,
   isServerCapability,
 } from "@get-bb/plugin-sdk/internal/host-policy";
-import type { defineComponent } from "@get-bb/plugin-sdk/next";
+import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
-type Entry = ReturnType<typeof defineComponent>;
+type Entry = ReturnType<typeof definePlugin>;
 type Invoke = (
   owner: LoadedPlugin,
   label: string,

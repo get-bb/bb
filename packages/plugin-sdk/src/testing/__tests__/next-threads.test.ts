@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  defineComponent,
+  definePlugin,
   testFactory,
   threads,
   type Threads,
@@ -14,7 +14,7 @@ import {
 async function mount(id: string) {
   const host = createFakePluginHost({ pluginId: id });
   let bound: Threads | undefined;
-  const entry = defineComponent({
+  const entry = definePlugin({
     inject: { work: threads },
     apply(ctx) {
       expect(ctx).not.toHaveProperty("legacy");

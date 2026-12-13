@@ -1,7 +1,7 @@
 import { expect, it, vi, expectTypeOf } from "vitest";
 import * as v from "valibot";
 import {
-  defineComponent,
+  definePlugin,
   defineService,
   state,
   observable,
@@ -27,7 +27,7 @@ it("bridges a plain cell through the existing read and invalidation wire without
   const { bb, harness } = createFakePluginHost({ pluginId: "tally" });
   const count = observable(0);
   await testFactory(
-    defineComponent({
+    definePlugin({
       provides: { tally },
       apply(ctx) {
         ctx.provide("tally", {
@@ -50,7 +50,7 @@ it("bridges a plain cell through the existing read and invalidation wire without
   let add!: (amount: number) => Promise<number>;
   let refresh!: (tags: readonly string[] | null) => void;
   await loadPluginApp(
-    defineComponent({
+    definePlugin({
       runtime: "app",
       inject: { tally },
       apply(ctx) {
@@ -119,7 +119,7 @@ it("ties external watches to demand and refresh to a live publication", async ()
     end = vi.fn();
   let update!: () => void;
   await testFactory(
-    defineComponent({
+    definePlugin({
       apply(ctx) {
         const published = ctx.provide(source, {
           files: {

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import * as v from "valibot";
 import {
-  defineComponent,
+  definePlugin,
   threads,
   hosts,
   type ThreadSnapshot,
@@ -29,7 +29,7 @@ import { loadPluginApp, renderSlot } from "../app.js";
 afterEach(cleanup);
 
 it("injects read-only app products only under declared names", async () => {
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: { machines: hosts },
     apply(ctx) {
@@ -74,7 +74,7 @@ it("binds nested components to each mount, keeps equivalent inputs subscribed an
         ? 2
         : 1,
   );
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: { ui: slots, tasks },
     apply(ctx) {
@@ -142,7 +142,7 @@ it("rejects foreign outlets and collisions across both registration paths", asyn
   const actions = defineSlot<{ id: string }>("owner:actions");
   await expect(
     loadPluginApp(
-      defineComponent({
+      definePlugin({
         runtime: "app",
         inject: ["slots"],
         apply(ctx) {
@@ -154,7 +154,7 @@ it("rejects foreign outlets and collisions across both registration paths", asyn
   ).rejects.toThrow(/owned slot/);
   await expect(
     loadPluginApp(
-      defineComponent({
+      definePlugin({
         runtime: "app",
         inject: ["slots", "legacy"],
         apply(ctx) {
@@ -168,7 +168,7 @@ it("rejects foreign outlets and collisions across both registration paths", asyn
 });
 
 it("reuses native field validation and does not give a slot another entry's dependencies", async () => {
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: ["slots"],
     apply(ctx) {
@@ -206,7 +206,7 @@ it("reuses native field validation and does not give a slot another entry's depe
 });
 
 it("observes only declared app handles and releases on unmount", async () => {
-  const entry = defineComponent({
+  const entry = definePlugin({
     runtime: "app",
     inject: { work: threads, slots },
     apply(ctx) {

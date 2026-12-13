@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { defineComponent, testFactory } from "../../next.js";
+import { definePlugin, testFactory } from "../../next.js";
 import { platform, type Platform } from "../../next-system.js";
 import { createFakePluginHost } from "../index.js";
 it("uses existing platform routes and preserves confirmations and host targets", async () => {
@@ -7,7 +7,7 @@ it("uses existing platform routes and preserves confirmations and host targets",
   const { sdk } = harness;
   let surface: Platform | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { device: platform },
       apply(ctx) {
         surface = ctx.device;

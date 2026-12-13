@@ -1,4 +1,4 @@
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -14,7 +14,7 @@ import { createAutomationService } from "./service.js";
 import { remoteRetryDecision } from "./retry-handoff.js";
 import { sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
-export default defineComponent({
+export default definePlugin({
   inject: [
     "files",
     "system",

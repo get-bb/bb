@@ -2,13 +2,13 @@
 
 ## Frontend Context preview
 
-SDK `>=0.6.313` bundles the component helper. For plugin `board`:
+SDK `>=0.6.313` bundles the plugin helper. For plugin `board`:
 
 ```tsx
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { defineSlot, settingsSection } from "@get-bb/plugin-sdk/next/app";
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: ["slots"],
   apply(ctx) {
@@ -25,8 +25,8 @@ export default defineComponent({
 Share the slot contract when possible; do not import the owner's UI. A string target still works:
 
 ```tsx
-import { defineComponent } from "@get-bb/plugin-sdk/next";
-export default defineComponent({
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+export default definePlugin({
   runtime: "app",
   inject: ["slots"],
   apply(ctx) {

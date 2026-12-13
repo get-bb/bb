@@ -1,5 +1,5 @@
 import type { Context, Component } from "cordis";
-import { defineComponent, observable } from "@get-bb/plugin-sdk/next";
+import { definePlugin, observable } from "@get-bb/plugin-sdk/next";
 import { settingsSection } from "@get-bb/plugin-sdk/next/app";
 import { useObserve } from "@get-bb/plugin-sdk/next/react";
 import { keepAwake } from "bb-plugin-keep-awake/configuration.js";
@@ -51,7 +51,7 @@ export function mountPanel(app: Context, signal: AbortSignal) {
     visible.set(ctx.model);
     ctx.effect(() => () => visible.set(undefined));
   });
-  const mount = defineComponent({
+  const mount = definePlugin({
     runtime: "app",
     inject: ["slots", keepAwake],
     apply(ctx) {

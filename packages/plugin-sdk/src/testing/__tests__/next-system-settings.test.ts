@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { testFactory, defineComponent, system } from "../../next.js";
+import { testFactory, definePlugin, system } from "../../next.js";
 import { systemSettings, type SystemSettings } from "../../next-system.js";
 import { createFakePluginHost } from "../index.js";
 it("requires explicit settings injection and forwards whole settings, overrides and experiment patches", async () => {
@@ -16,7 +16,7 @@ it("requires explicit settings injection and forwards whole settings, overrides 
     sdk.stub("system." + method, async () => ({}));
   let retained: SystemSettings | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { system, edit: systemSettings },
       async apply(ctx) {
         retained = ctx.edit;

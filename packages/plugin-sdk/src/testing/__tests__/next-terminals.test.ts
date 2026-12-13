@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
   testFactory,
-  defineComponent,
+  definePlugin,
   terminals,
   type Terminals,
 } from "../../next.js";
@@ -11,7 +11,7 @@ it("binds terminal operations to the returned session and leaves user sessions a
   const { sdk } = harness;
   let sessions: Terminals | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { sessions: terminals },
       apply(ctx) {
         sessions = ctx.sessions;

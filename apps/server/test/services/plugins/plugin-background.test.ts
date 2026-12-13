@@ -123,8 +123,8 @@ describe("plugin background services", () => {
       const rootDir = await writePlugin(workDir, {
         name: "bb-plugin-scoped",
         serverSource: `
-          import {defineComponent,background} from "@get-bb/plugin-sdk/next";
-          export default defineComponent({
+          import {definePlugin,background} from "@get-bb/plugin-sdk/next";
+          export default definePlugin({
             inject:{jobs:background},
             apply(ctx){
               const trace=globalThis.__bgTrace;

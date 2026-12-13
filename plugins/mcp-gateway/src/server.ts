@@ -4,7 +4,7 @@ import {
   experimental_PluginRpcRefusal,
 } from "@get-bb/plugin-sdk";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { defineComponent, type Agents } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Agents } from "@get-bb/plugin-sdk/next";
 import type { Context } from "hono";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
@@ -309,7 +309,7 @@ export interface GatewayPluginOptions {
 }
 
 export function gatewayEntry(options: GatewayPluginOptions) {
-  return defineComponent({
+  return definePlugin({
     inject: ["agents", "legacy"],
     apply(ctx) {
       setUpGateway(ctx.legacy, options, ctx.agents);

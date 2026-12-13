@@ -1,11 +1,11 @@
 import { it, expect } from "vitest";
-import { defineComponent, files, testFactory, type Files } from "../../next.js";
+import { definePlugin, files, testFactory, type Files } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
 async function setup() {
   const { bb, harness } = createFakePluginHost({ pluginId: "reader" });
   let area: Files | undefined;
   await testFactory(
-    defineComponent({
+    definePlugin({
       inject: { fs: files },
       apply(ctx) {
         area = ctx.fs;

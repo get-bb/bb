@@ -1,6 +1,6 @@
 import { createEffects } from "./effects.js";
 import { localEvents } from "./local-events.js";
-import type { LocalEvents, PrivateEvents } from "./component-events.js";
+import type { LocalEvents, PrivateEvents } from "./plugin-events.js";
 import {
   bind,
   legacy,

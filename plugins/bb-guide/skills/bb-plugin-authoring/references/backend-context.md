@@ -3,7 +3,7 @@
 ## Server Context preview
 
 Keep the existing factory or opt in just `bb.server`. Set
-`engines.bbPluginSdk` to `>=0.6.313` when rebuilding with `defineComponent`.
+`engines.bbPluginSdk` to `>=0.6.313` when rebuilding with `definePlugin`.
 Declare dependencies per entry. Undeclared services are absent at runtime.
 Use names in a list, or tokens from `@get-bb/plugin-sdk/next` for aliases.
 System-only tokens come from `/next/system`; UI tokens from `/next/app`.
@@ -21,7 +21,7 @@ Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
 
 For a separate server entry function use
 `const inject = ["legacy", "logger"] as const` and type its parameter as
-`Context<typeof inject>`. Pass that same `inject` to `defineComponent`.
+`Context<typeof inject>`. Pass that same `inject` to `definePlugin`.
 Shared services keep their normal plugin-qualified keys. Built-in tokens
 are bound to the consumer, not a global plugin. They appear as `@bb/...`
 in `bb plugin graph` but cannot wait on another plugin.
@@ -49,10 +49,10 @@ declare module "@get-bb/plugin-sdk/next" {
 
 ```ts
 // server.ts in bb-plugin-greeter
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {} from "./contracts.js";
 
-export default defineComponent({
+export default definePlugin({
   apply(ctx) {
     ctx.provide("greeter:greeting", {
       async greet(name) {
@@ -65,10 +65,10 @@ export default defineComponent({
 
 ```ts
 // server.ts in the consumer
-import { defineComponent, logger } from "@get-bb/plugin-sdk/next";
+import { definePlugin, logger } from "@get-bb/plugin-sdk/next";
 import type {} from "bb-plugin-greeter/contracts";
 
-export default defineComponent({
+export default definePlugin({
   inject: { logger, greeting: "greeter:greeting" },
   async apply(ctx) {
     ctx.logger.info(await ctx.greeting.greet("world"));
@@ -157,12 +157,12 @@ retry and workspace queue methods remain available.
 
 ```ts
 import {
-  defineComponent,
+  definePlugin,
   threads,
   type ThreadQueue,
 } from "@get-bb/plugin-sdk/next";
 
-export default defineComponent({
+export default definePlugin({
   inject: { threads },
   apply(ctx) {
     ctx.on("turn/failed", async (event) => {
@@ -220,12 +220,12 @@ whole activation and `run.effect` for resources owned by one attempt.
 ```ts
 import {
   background,
-  defineComponent,
+  definePlugin,
   logger,
   storage,
 } from "@get-bb/plugin-sdk/next";
 
-export default defineComponent({
+export default definePlugin({
   inject: { background, logger, storage },
   apply(ctx) {
     ctx.background.service("monitor", async (run) => {
@@ -290,10 +290,10 @@ export const notes = defineService("notes:store", {
 
 ```ts
 // server.ts, plugin id notes
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { notes } from "./contract.js";
 
-export default defineComponent({
+export default definePlugin({
   apply(ctx) {
     const values = new Map<string, string>();
     ctx.provide(notes, {
@@ -323,10 +323,10 @@ use `ctx.notes`. Use an alias to avoid collisions. The client
 gets only `count` and `read`; no transport setup or discovery is needed.
 
 ```ts
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { notes } from "./contract.js";
 
-export default defineComponent({
+export default definePlugin({
   runtime: "app",
   inject: { notebook: notes },
   apply(ctx) {
@@ -422,10 +422,10 @@ independently installed plugins.
 
 ```ts
 // host.ts
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { hostContract, hostSignals } from "./contract.js";
 
-export default defineComponent({
+export default definePlugin({
   runtime: "host",
   contract: hostContract,
   signals: hostSignals,

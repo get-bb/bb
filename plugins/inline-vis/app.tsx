@@ -1,4 +1,4 @@
-import { defineComponent } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
   fileOpener,
   type FileOpenerProps,
@@ -891,7 +891,7 @@ function InlineVisPageOpener({ path, source, Original }: FileOpenerProps) {
   );
 }
 
-const entry = defineComponent({
+const entry = definePlugin({
   runtime: "app",
   inject: ["legacy", "slots", "navigate"],
   apply(ctx) {
