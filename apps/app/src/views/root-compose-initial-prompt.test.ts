@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { INITIAL_PROMPT_MAX_LENGTH } from "@bb/mobile-bridge";
 import {
-  INITIAL_PROMPT_MAX_LENGTH,
   readInitialPromptFromSearch,
   stripInitialPromptFromSearch,
 } from "./root-compose-initial-prompt";

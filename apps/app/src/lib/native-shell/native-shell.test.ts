@@ -4,6 +4,7 @@ import {
   buildBridgeInjectionScript,
   buildBridgeEventScript,
   buildPageNavigationEvent,
+  INITIAL_PROMPT_MAX_LENGTH,
   parsePageToShellMessage,
   type NativeShellHandshake,
 } from "@bb/mobile-bridge";
@@ -13,7 +14,6 @@ import {
   resolveApplicationUrlConfirmation,
 } from "../application-url";
 import { appToast } from "@/components/ui/app-toast";
-import { INITIAL_PROMPT_MAX_LENGTH } from "@/views/root-compose-initial-prompt";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";

@@ -1,8 +1,6 @@
 import { INITIAL_PROMPT_MAX_LENGTH } from "@bb/mobile-bridge";
 import { sliceUtf16Head } from "@bb/text-utils";
 
-export { INITIAL_PROMPT_MAX_LENGTH };
-
 export const INITIAL_PROMPT_SEARCH_PARAM = "initialPrompt";
 
 export function readInitialPromptFromSearch(search: string): string | null {
