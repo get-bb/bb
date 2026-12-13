@@ -383,6 +383,7 @@ describe("Next packaging", () => {
     ["composerCustomization as current", "0.6.316", "/app"],
     ["messageDirective, composerCommand as current", "0.6.316", "/app"],
     ["sidebarFooter as current", "0.6.317", "/app"],
+    ["definePlugin, status as health", "0.6.318"],
     ["definePlugin as entry", "0.6.313"],
     ["state", "0.6.311"],
     ["observable", "0.6.311"],

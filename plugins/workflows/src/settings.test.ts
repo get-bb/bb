@@ -1,3 +1,4 @@
+import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,6 +9,19 @@ import {
   validateWorkflowSettings,
   type WorkflowSettings,
 } from "./settings.js";
+
+async function loadSettings(bb: ReturnType<typeof createFakePluginHost>["bb"]) {
+  let settings!: ReturnType<typeof registerWorkflowSettings>;
+  await testFactory(
+    definePlugin({
+      inject: ["settings"],
+      apply(ctx) {
+        settings = registerWorkflowSettings(ctx.settings);
+      },
+    }),
+  )(bb);
+  return settings;
+}
 
 function rawSettings(overrides: Partial<WorkflowSettings> = {}) {
   return {
@@ -77,11 +91,16 @@ describe("workflow settings policy", () => {
         maxAgentCalls: "250",
       },
     });
-    const settings = registerWorkflowSettings(bb);
+    const settings = await loadSettings(bb);
 
-    expect(harness.registrations.settingsDescriptors).toEqual(
+    for (const [key, { schema, ...descriptor }] of Object.entries(
       WORKFLOW_SETTING_DESCRIPTORS,
-    );
+    )) {
+      expect(harness.registrations.settingsDescriptors?.[key]).toEqual({
+        ...descriptor,
+        experimental_schema: schema,
+      });
+    }
     await expect(settings.get()).resolves.toEqual({
       ...DEFAULT_WORKFLOW_SETTINGS,
       maxActiveRuns: 6,
@@ -106,14 +125,14 @@ describe("workflow settings policy", () => {
       settings: { retentionDays: "forever" },
     });
 
-    await expect(registerWorkflowSettings(bb).get()).resolves.toMatchObject({
+    await expect((await loadSettings(bb)).get()).resolves.toMatchObject({
       retentionDays: 7,
     });
   });
 
   it("rejects string and out-of-range updates", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "workflows" });
-    const settings = registerWorkflowSettings(bb);
+    const settings = await loadSettings(bb);
     const changes: WorkflowSettings[] = [];
     const errors: string[] = [];
     settings.onChange(

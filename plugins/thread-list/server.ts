@@ -1,4 +1,8 @@
-import { definePlugin, type Preferences } from "@get-bb/plugin-sdk/next";
+import {
+  definePlugin,
+  type Context,
+  type Preferences,
+} from "@get-bb/plugin-sdk/next";
 import {
   cliCommand,
   defineCli,
@@ -200,13 +204,14 @@ const JSON_OPTION = {
   description: "Emit machine-readable JSON",
 } as const;
 
-export default definePlugin({
-  inject: ["legacy", "preferences"],
-  apply(ctx) {
-    return threadListPlugin(ctx.legacy, ctx.preferences);
-  },
-});
-async function threadListPlugin(bb: BbPluginApi, source: Preferences) {
+const inject = ["cli", "legacy", "preferences"] as const;
+export default definePlugin({ inject, apply: threadListPlugin });
+async function threadListPlugin({
+  legacy: bb,
+  cli,
+  pluginId,
+  preferences: source,
+}: Context<typeof inject>) {
   const store = createPreferenceStore(bb);
 
   bb.rpc.register(threadListRpcContract, {
@@ -221,9 +226,9 @@ async function threadListPlugin(bb: BbPluginApi, source: Preferences) {
     },
   });
 
-  bb.cli.register(
+  cli.register(
     defineCli({
-      name: bb.pluginId,
+      name: pluginId,
       summary:
         "Inspect and change the sidebar thread list's layout preferences",
       description:

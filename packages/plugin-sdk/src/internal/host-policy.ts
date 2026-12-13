@@ -3,6 +3,7 @@ import {
   cli,
   legacy,
   logger,
+  status,
   settings,
   storage,
   threads,
@@ -4495,6 +4496,7 @@ const serverCapabilities = new Set<string>([
   legacy,
   logger,
   storage,
+  status,
   settings,
 ]);
 export function isServerCapability(key: string) {

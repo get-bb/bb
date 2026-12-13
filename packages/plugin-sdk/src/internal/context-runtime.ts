@@ -40,6 +40,7 @@ const events: { [K in PluginThreadEventName as EventKey<K>]: K } = {
   "turn.failed": "turn.failed",
   "message.cancelled": "message.cancelled",
 };
+const installEvent = "plugin.install";
 const routes = {
   "thread.changed": ["@bb/threads", "onChange"],
   "environment.changed": ["@bb/environments", "onChange"],
@@ -118,7 +119,11 @@ export function createContextRuntime(
         for (const [alias, service] of Object.entries(bindings)) {
           for (const event of Object.keys(service.options.events ?? {})) {
             const name = alias + "." + event;
-            if (Object.hasOwn(events, name) || Object.hasOwn(routes, name))
+            if (
+              name === installEvent ||
+              Object.hasOwn(events, name) ||
+              Object.hasOwn(routes, name)
+            )
               throw Error("Reserved Context event: " + alias + "/" + event);
           }
         }
@@ -140,7 +145,8 @@ export function createContextRuntime(
             );
           },
           (name, fn, options) => {
-            if (Object.hasOwn(routes, name)) return this.on(name, fn, options);
+            if (name === installEvent || Object.hasOwn(routes, name))
+              return this.on(name, fn, options);
             if (!Object.hasOwn(events, name))
               throw Error("Undeclared event: " + name);
             return this.on(events[name as keyof typeof events], fn, options);
@@ -275,14 +281,17 @@ export function createContextRuntime(
       }
       const lifetime = scoped(signal, options);
       let active = true;
-      const name = event;
-      Reflect.apply(bb.events.on, bb.events, [
-        name,
-        (...args: unknown[]) => {
-          if (active && !lifetime.aborted)
-            return Reflect.apply(handler, undefined, args);
-        },
-      ]);
+      const listener = (...args: unknown[]) => {
+        if (active && !lifetime.aborted)
+          return Reflect.apply(handler, undefined, args);
+      };
+      if (event === installEvent) {
+        bb.onInstall(async () => {
+          await listener();
+        });
+      } else {
+        Reflect.apply(bb.events.on, bb.events, [event, listener]);
+      }
       return () => {
         active = false;
       };

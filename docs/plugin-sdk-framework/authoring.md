@@ -29,6 +29,10 @@ cannot depend on private methods or the different meanings of state.
 - Local list: `inject: ["threads", "logger"]`. Use a map for aliases. No ambient capabilities.
   Missing required services suspend server activation. Use `ctx.get(token)`
   for optional local plugin services at the point of use.
+- On the server (SDK 0.6.318+), `ctx.pluginId` is read-only metadata and
+  `ctx.on("plugin/install", handler)` runs only on a fresh user install.
+  Neither adds a dependency. To report missing configuration, inject
+  `status` and call `ctx.status.needsConfiguration(message)`.
 - An app uses `inject: { tally }`. An explicit server RPC binding uses
   `remotes: { tally }`. Both receive `ctx.tally`. Never implicitly dispatch remotely if a
   local provider disappears. A server can also discover a provider by a

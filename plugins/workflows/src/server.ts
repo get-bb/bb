@@ -1,4 +1,4 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import type { PluginAgentToolResult } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
@@ -78,30 +78,26 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-export default definePlugin({
-  inject: ["providers", "legacy"],
-  apply: ({ legacy: bb, providers }) => plugin(bb, providers),
-});
-async function plugin(
-  bb: import("@get-bb/plugin-sdk").BbPluginApi,
-  providers: import("@get-bb/plugin-sdk/next").Providers,
-) {
-  const settings = registerWorkflowSettings(bb);
+const inject = ["providers", "settings", "status", "legacy"] as const;
+export default definePlugin({ inject, apply: plugin });
+async function plugin(ctx: Context<typeof inject>) {
+  const { legacy: bb, providers, pluginId, status } = ctx;
+  const settings = registerWorkflowSettings(ctx.settings);
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
   let initialSettings = DEFAULT_WORKFLOW_SETTINGS;
   try {
     initialSettings = await settings.get();
   } catch (error) {
-    bb.status.needsConfiguration(
+    status.needsConfiguration(
       `Workflow settings are invalid; defaults are active until the settings are corrected: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const service = createWorkflowService(bb, providers, db, initialSettings);
+  const service = createWorkflowService(ctx, db, initialSettings);
   settings.onChange(
     (next) => service.updateSettings(next),
     (error) =>
-      bb.status.needsConfiguration(
+      status.needsConfiguration(
         `Workflow settings are invalid; the last valid values remain active: ${error.message}`,
       ),
   );
@@ -222,7 +218,7 @@ async function plugin(
           : { instructions: worker.instructions }),
       };
     }
-    if (context.origin.pluginId === bb.pluginId) {
+    if (context.origin.pluginId === pluginId) {
       return {
         tools: ["bb_workflow_result"],
         skills: [],
@@ -248,7 +244,7 @@ async function plugin(
         service.onThreadFailed(threadId, event.error);
         return;
       case "cancelled":
-        if (event.entry.originPluginId === bb.pluginId) {
+        if (event.entry.originPluginId === pluginId) {
           service.onWorkerMessageCancelled(threadId);
         }
         return;

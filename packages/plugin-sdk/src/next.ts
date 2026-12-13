@@ -106,6 +106,7 @@ import {
   legacy,
   storage,
   logger,
+  status,
   settings,
   cli,
 } from "./injection.js";
@@ -113,6 +114,7 @@ export {
   legacy,
   logger,
   storage,
+  status,
   settings,
   cli,
   background,
@@ -277,6 +279,7 @@ type ServerServices = {
 } & Capabilities;
 interface Capabilities {
   readonly [logger]: BbPluginApi["log"];
+  readonly [status]: Pick<BbPluginApi["status"], "needsConfiguration">;
   readonly [settings]: {
     define<D extends Descriptors>(
       descriptors: D,
@@ -313,6 +316,11 @@ export type Context<
   P extends Namespaces = {},
 > = ServerContext<I, P> & Injected<Named<I>> & ServiceEvents<Contracts<I>, P>;
 type Lifecycle<I extends Imports> = {
+  "plugin/install": [
+    handler: Parameters<BbPluginApi["onInstall"]>[0],
+    options?: { signal?: AbortSignal },
+  ];
+} & {
   [E in EventName as Slash<E>]: [
     handler: PluginThreadEventHandler<LegacyEvent<E> & PluginThreadEventName>,
     options?: { signal?: AbortSignal },
@@ -325,6 +333,8 @@ type Listen<T> = <E extends keyof T & string>(
   ...args: T[E] extends unknown[] ? T[E] : never
 ) => () => void;
 interface ServerContext<I extends Imports, P extends Namespaces> {
+  /** The installed id of this server entry, including when installed under a different name. */
+  readonly pluginId: string;
   readonly signal: AbortSignal;
   readonly remote: Remote;
   on: Listen<Lifecycle<I>>;
@@ -513,6 +523,10 @@ function defineServer<
           return binding.get(typeof key === "string" ? key : key.key);
         }) as Context["get"],
       } as unknown as Context;
+      Object.defineProperty(ctx, "pluginId", {
+        value: bb.pluginId,
+        enumerable: true,
+      });
       const services: Capabilities & Partial<ServerServices> = {
         ...(binding.runtime?.products ?? binding.products),
         [legacy]: bb,
@@ -520,6 +534,12 @@ function defineServer<
           return bindBackground(bb.background, signal, () => registering);
         },
         [logger]: bb.log,
+        [status]: {
+          needsConfiguration(message) {
+            signal.throwIfAborted();
+            bb.status.needsConfiguration(message);
+          },
+        },
         [cli]: bb.cli,
         get [storage](): ServerServices[typeof storage] {
           return {
