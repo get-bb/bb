@@ -1550,6 +1550,13 @@ export class ServerMoveService {
       await removeImportedServerFiles({
         dataDir,
         importedEntries: state.importedEntries,
+        persistRestoreCheckpoint: () =>
+          writeIncomingMoveState(dataDir, {
+            ...state,
+            importedEntries: [],
+            pendingServer: null,
+            preparedAt: null,
+          }),
       });
     }
     await this.removeStaleConnectHold();
