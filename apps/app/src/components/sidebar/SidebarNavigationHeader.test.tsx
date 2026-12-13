@@ -88,6 +88,57 @@ afterEach(() => {
 });
 
 describe("SidebarNavigationHeader", () => {
+  it.each([0, 28])(
+    "preserves a %ipx compact header while its provider loads",
+    (height) => {
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(
+        240,
+      );
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+        function (this: HTMLElement) {
+          return this.querySelector("[data-testid=header-fixture]")
+            ? height
+            : 0;
+        },
+      );
+      const slot = navigationSlot(height ? HeaderFixture : () => null);
+      const view = (loading: boolean) => (
+        <Provider>
+          <MemoryRouter>
+            <SidebarProvider>
+              <SidebarNavigationHeader
+                fitToContent
+                resolved={
+                  loading
+                    ? {
+                        kind: "loading",
+                        placement: "list",
+                        providerKey: "garden/icons",
+                      }
+                    : { kind: "plugin", slot, fallback: null }
+                }
+              />
+              <div data-testid="list" />
+            </SidebarProvider>
+          </MemoryRouter>
+        </Provider>
+      );
+      const { rerender } = render(view(false));
+      const list = screen.getByTestId("list");
+      const header = screen.getByTestId("sidebar-header-slot");
+      expect(header.classList.contains("min-h-0!")).toBe(true);
+      expect(header.offsetHeight).toBe(height);
+      rerender(view(true));
+      expect(list.previousElementSibling?.getAttribute("style") ?? null).toBe(
+        height ? "height: 28px;" : null,
+      );
+      rerender(view(false));
+      expect(screen.getByTestId("sidebar-header-slot").offsetHeight).toBe(
+        height,
+      );
+    },
+  );
+
   it("drops a crashing provider and reports it once", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});

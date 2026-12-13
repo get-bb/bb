@@ -15,6 +15,7 @@ import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
+import { CHROME_ROW_HEIGHT_CLASS } from "@/lib/bb-desktop";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import {
@@ -185,6 +186,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   commands.handlers.clear();
   commands.jump = null;
   commands.rowIds = [];
@@ -200,11 +202,28 @@ describe("AppSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
     const rail = await screen.findByTestId("sidebar-navigation-rail");
     expect(rail.querySelector(':scope > [aria-hidden="true"]')).toBeNull();
-    expect(screen.queryByTestId("app-sidebar-top-reserve-row")).toBeNull();
+    const row = screen.getByTestId("app-sidebar-top-reserve-row");
+    expect(row.classList.contains(CHROME_ROW_HEIGHT_CLASS)).toBe(false);
+    expect(screen.getByRole("button", { name: "Go back" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Go forward" })).toBeDefined();
     const slot = screen.getByTestId("sidebar-header-slot");
     expect(slot.querySelector("button")).not.toBeNull();
     expect(slot.classList.contains("h-full")).toBe(false);
-    expect(slot.classList.contains("flex-1")).toBe(false);
+  });
+
+  it("keeps both chrome rows above compact macOS window content", async () => {
+    vi.stubGlobal("bbDesktop", { platform: "macos" });
+    renderSidebarAtThread(["thr_a"], true);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    const rail = await screen.findByTestId("sidebar-navigation-rail");
+    expect(
+      rail.firstElementChild?.classList.contains(CHROME_ROW_HEIGHT_CLASS),
+    ).toBe(true);
+    expect(
+      screen
+        .getByTestId("app-sidebar-top-reserve-row")
+        .classList.contains(CHROME_ROW_HEIGHT_CLASS),
+    ).toBe(true);
   });
 
   it("advances from the thread a shortcut just opened, before the route commits, without clicking rows", () => {

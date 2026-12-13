@@ -42,9 +42,11 @@ export const MACOS_DRAWER_HEADER_RESERVE_CLASS =
 export function SidebarTopReserveRow({
   testId,
   headerSlot,
+  fitToContent = false,
 }: {
   testId: string;
   headerSlot?: ReactNode;
+  fitToContent?: boolean;
 }) {
   const closeOnMobile = useCloseMobileSidebar();
   const isFramed = useIsSidebarFramed();
@@ -65,7 +67,7 @@ export function SidebarTopReserveRow({
     <div
       data-testid={testId}
       className={cn(
-        CHROME_ROW_CLASS,
+        fitToContent ? "flex items-center" : CHROME_ROW_CLASS,
         "shrink-0 justify-end gap-1 px-2",
         isFramed && FRAMED_CARD_TOP_BORDER_OFFSET_CLASS,
         usesDesktopChrome && !isFramed && MACOS_WINDOW_DRAG_CLASS,
@@ -75,7 +77,7 @@ export function SidebarTopReserveRow({
           MACOS_DRAWER_HEADER_RESERVE_CLASS,
       )}
     >
-      {isFramed || hasRail || headerSlot === undefined ? (
+      {fitToContent || isFramed || hasRail || headerSlot === undefined ? (
         headerSlot
       ) : (
         <div

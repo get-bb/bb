@@ -117,6 +117,8 @@ export function AppSidebar({
   const openNewThread = useOpenNewThread();
   const closeOnMobile = useCloseMobileSidebar();
   const { isCompactViewport, open, openMobile } = useSidebar();
+  const fitHeaderToContent =
+    isCompactViewport && !shouldUseMacosDesktopChrome(desktopInfo);
   const isThreadListVisible =
     !isBodyHidden && (isCompactViewport ? openMobile : open);
   const [isFooterCustomizing, setFooterCustomizing] = useState(false);
@@ -249,7 +251,7 @@ export function AppSidebar({
       customize={navigationCustomize}
       className={className}
     >
-      {placement === "rail" && !isFramed && !isCompactViewport ? (
+      {placement === "rail" && !isFramed && !fitHeaderToContent ? (
         <div
           aria-hidden="true"
           className={cn(
@@ -344,22 +346,22 @@ export function AppSidebar({
     </SidebarFooter>
   );
 
-  const headerSlot =
-    navigation.kind === "plugin" &&
-    navigation.slot.headerComponent !== undefined ? (
-      <SidebarNavigationHeader resolved={navigation} />
-    ) : undefined;
-
   const body = (
     <>
-      {isCompactViewport ? (
-        headerSlot
-      ) : (
-        <SidebarTopReserveRow
-          testId="app-sidebar-top-reserve-row"
-          headerSlot={headerSlot}
-        />
-      )}
+      <SidebarTopReserveRow
+        testId="app-sidebar-top-reserve-row"
+        fitToContent={fitHeaderToContent}
+        headerSlot={
+          (navigation.kind === "plugin" &&
+            navigation.slot.headerComponent !== undefined) ||
+          (fitHeaderToContent && navigation.kind === "loading") ? (
+            <SidebarNavigationHeader
+              resolved={navigation}
+              fitToContent={fitHeaderToContent}
+            />
+          ) : undefined
+        }
+      />
       {placement === "list" ? navigationRegion("shrink-0") : null}
       <ThreadActionSurfaceVisibility visible={isThreadListVisible}>
         <SidebarThreadListContent

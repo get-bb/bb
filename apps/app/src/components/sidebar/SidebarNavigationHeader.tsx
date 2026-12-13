@@ -1,4 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { z } from "zod";
+import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import { createLastKnownCache } from "@/lib/last-known-cache";
+import { replacementProviderKey } from "@/lib/plugin-replacement-preference";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import type { ExperimentalSidebarHeaderProps } from "@get-bb/plugin-sdk";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -19,15 +23,43 @@ function readControlSize(element: HTMLElement): number {
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_CONTROL_SIZE;
 }
 
+const headerHeights = createLastKnownCache({
+  prefix: "bb.sidebar-header-height",
+  version: "1",
+  maxEntries: 16,
+  schema: z.number().nonnegative(),
+});
+
 export function SidebarNavigationHeader({
   resolved,
+  fitToContent = false,
 }: {
   resolved: ResolvedSidebarNavigation;
+  fitToContent?: boolean;
 }) {
+  const pointer = usePointerCoarse() ? "coarse" : "fine";
+  if (
+    fitToContent &&
+    resolved.kind === "loading" &&
+    resolved.providerKey !== null
+  ) {
+    const height = headerHeights.read(
+      headerHeights.key(resolved.providerKey, pointer),
+    );
+    return height ? <div aria-hidden="true" style={{ height }} /> : null;
+  }
   if (resolved.kind !== "plugin") return null;
   if (resolved.slot.headerComponent === undefined) return null;
   return (
-    <PluginNavigationHeader slot={resolved.slot} fallback={resolved.fallback} />
+    <PluginNavigationHeader
+      slot={resolved.slot}
+      fallback={resolved.fallback}
+      heightKey={
+        fitToContent
+          ? headerHeights.key(replacementProviderKey(resolved.slot), pointer)
+          : null
+      }
+    />
   );
 }
 
@@ -59,7 +91,9 @@ function HeaderSlot({
 function PluginNavigationHeader({
   slot,
   fallback,
+  heightKey,
 }: {
+  heightKey: string | null;
   slot: ExperimentalSidebarNavigationSlot;
   fallback: ExperimentalSidebarNavigationSlot | null;
 }) {
@@ -74,14 +108,25 @@ function PluginNavigationHeader({
   useLayoutEffect(() => {
     const element = slotRef.current;
     if (element === null) return;
+    let lastHeight = heightKey === null ? null : headerHeights.read(heightKey);
     const measure = (width: number) =>
-      element.hidden ? null : { width, controlSize: readControlSize(element) };
-    const apply = (next: { width: number; controlSize: number } | null) => {
+      element.hidden
+        ? null
+        : {
+            width,
+            controlSize: readControlSize(element),
+            height: heightKey === null ? 0 : element.offsetHeight,
+          };
+    const apply = (next: ReturnType<typeof measure>) => {
       if (next === null) return;
+      if (heightKey !== null && next.width > 0 && next.height !== lastHeight) {
+        headerHeights.write(heightKey, next.height);
+        lastHeight = next.height;
+      }
       setSize((current) =>
         current.width === next.width && current.controlSize === next.controlSize
           ? current
-          : next,
+          : { width: next.width, controlSize: next.controlSize },
       );
     };
     const measureClientWidth = () =>
@@ -94,7 +139,7 @@ function PluginNavigationHeader({
           : measure(Math.floor(entry.contentRect.width)),
       write: apply,
     });
-  }, [isCompactViewport]);
+  }, [heightKey, isCompactViewport]);
 
   const props = {
     width: size.width,
@@ -109,8 +154,8 @@ function PluginNavigationHeader({
       data-testid="sidebar-header-slot"
       data-sidebar-header-slot=""
       className={cn(
-        "flex min-w-0 items-center overflow-hidden",
-        isCompactViewport ? "shrink-0 px-2" : ["h-full flex-1", axisClass],
+        "flex min-w-0 flex-1 items-center overflow-hidden",
+        heightKey === null ? ["h-full", axisClass] : "min-h-0!",
       )}
     >
       <HeaderSlot
