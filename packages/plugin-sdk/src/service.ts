@@ -20,6 +20,9 @@ type Local<F extends Fn = Fn> = {
 };
 type Endpoint = Pick<PluginRpcMethodContract, "input" | "output"> & {
   readonly method?: string;
+  readonly description?: string;
+  readonly keyed?: boolean;
+  readonly tagsForKey?: (key: string) => readonly string[];
 };
 type Projected = Endpoint & { readonly kind: "remote"; readonly live?: true };
 type Members = Readonly<Record<string, Projected | Local>>;
@@ -90,7 +93,7 @@ export function defineService<const M extends Members>(
   });
 }
 
-function wireName(key: string, name: string, member: Projected) {
+export function wireName(key: string, name: string, member: Projected) {
   return member.method ?? key.slice(key.indexOf(":") + 1) + "." + name;
 }
 
@@ -291,7 +294,14 @@ export function projectService(
           Reflect.apply(fn, implementation, args),
       ];
     const method = wireName(service.key, name, member);
-    contract[method] = { input: member.input, output: member.output };
+    contract[method] = {
+      input: member.input,
+      output: member.output,
+      ...(member.description === undefined
+        ? {}
+        : { experimental_description: member.description }),
+      ...(member.tagsForKey ? { keyTags: member.tagsForKey } : {}),
+    };
     const run = (input: unknown, call: ServiceCall) =>
       Reflect.apply(fn, implementation, [input, call]);
     handlers[method] = (input, context) =>

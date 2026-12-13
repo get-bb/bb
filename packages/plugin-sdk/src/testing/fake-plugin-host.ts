@@ -1,4 +1,6 @@
-import { testProducts } from "../injection.js";
+import { createWatch } from "../internal/stream-owner.js";
+import type { definePlugin } from "../next.js";
+import { testApply, testProducts } from "../injection.js";
 import { createProducts } from "../internal/thread-service.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import {
@@ -6,7 +8,11 @@ import {
   rpcResponseTags,
   type ContractTagDeclarations,
 } from "../internal/rpc-tags.js";
-import { deepFreezePluginMetadata, validatePluginMetadata } from "@bb/domain";
+import {
+  canonicalPluginReadInput,
+  deepFreezePluginMetadata,
+  validatePluginMetadata,
+} from "@bb/domain";
 import {
   environmentCompositionSchema,
   validateServerAccessProviderDeclaration,
@@ -443,7 +449,7 @@ export interface FakePluginBehaviorDrivers {
   /**
    * Start a client watch of one read, as the first client of a watched read
    * does: runs the method's `experimental_whileWatched` producer. The returned
-   * function ends the watch and aborts the producer's signal; disposing the
+   * function releases one viewer; the last release aborts the producer. Disposing the
    * plugin aborts every watch still running.
    */
   experimental_watchRpc(
@@ -976,12 +982,17 @@ function createFakePluginHostInternal(
     string,
     Parameters<PluginRpc["experimental_whileWatched"]>[1]
   >();
-  const activeWatches = new Set<AbortController>();
+  const activeWatches = new Map<
+    string,
+    { controller: AbortController; count: number }
+  >();
   const rpc: PluginRpc = {
     experimental_whileWatched(method, handler) {
       assertLive();
       if (!rpcHandlers.has(method))
         throw new Error(`Unknown RPC method: ${method}`);
+      if (watchProducers.has(method))
+        throw new Error("RPC producer already registered: " + method);
       watchProducers.set(method, handler);
     },
     experimental_invalidate(tags) {
@@ -1786,12 +1797,50 @@ function createFakePluginHostInternal(
   };
 
   const hostLifetime = new AbortController();
-  Object.defineProperty(bb, testProducts, {
-    value: createProducts(
-      () => sdk,
-      threadEventHandlers["experimental_thread.events"],
-      { agents, providers, ui },
-    ).bind(hostLifetime.signal),
+  const products = createProducts(
+    () => sdk,
+    threadEventHandlers["experimental_thread.events"],
+    { agents, providers, ui },
+  ).bind(hostLifetime.signal);
+  Object.defineProperty(bb, testProducts, { value: products });
+  Object.defineProperty(bb, testApply, {
+    value: async (
+      entry: ReturnType<typeof definePlugin>,
+      services: Readonly<Record<string, object | undefined>>,
+    ) => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      bb.onDispose(abort);
+      const provided = new Map<string, object>();
+      function check(key: string) {
+        if (provided.has(key)) throw new Error("Duplicate service: " + key);
+      }
+      await entry.apply(bb, {
+        products,
+        watch: createWatch(bb.rpc, controller.signal),
+        signal: controller.signal,
+        get: (key) => provided.get(key) ?? services[key],
+        publish(key, methods, { contract, handlers, options }) {
+          if (key.split(":")[0] !== bb.pluginId)
+            throw new Error("Service of another plugin: " + key);
+          check(key);
+          const local = Object.fromEntries(
+            Object.entries(methods).map(([name, fn]) => [
+              name,
+              fn.bind(undefined, controller.signal),
+            ]),
+          );
+          if (Object.keys(contract).length)
+            bb.rpc.register(contract, handlers, options);
+          provided.set(key, Object.freeze(local));
+        },
+        provide: (key, value) => {
+          check(key);
+          provided.set(key, value);
+        },
+      });
+      if (!controller.signal.aborted) bb.onDispose(abort);
+    },
   });
 
   async function disposeHost(cleanupStorage: boolean): Promise<void> {
@@ -1809,7 +1858,7 @@ function createFakePluginHostInternal(
     // Host order: services first, then hooks LIFO (isolated), then
     // vended database handles, then handle invalidation.
     for (const controller of serviceControllers) controller.abort();
-    for (const controller of activeWatches) controller.abort();
+    for (const { controller } of activeWatches.values()) controller.abort();
     activeWatches.clear();
     for (const hook of [...disposeHooks].reverse()) {
       try {
@@ -2083,12 +2132,33 @@ function createFakePluginHostInternal(
       if (producer === undefined) {
         throw new Error(`rpc method "${method}" has no watch producer`);
       }
-      const controller = new AbortController();
-      activeWatches.add(controller);
-      void producer(read, controller.signal);
+      assertLive();
+      const key = canonicalPluginReadInput({ method, read });
+      let active = activeWatches.get(key);
+      if (!active) {
+        const controller = new AbortController();
+        active = { controller, count: 1 };
+        activeWatches.set(key, active);
+        try {
+          const failed = (error: unknown) => {
+            if (!controller.signal.aborted)
+              emitLog("warn", "watched RPC failed: " + errorMessage(error));
+          };
+          void Promise.resolve(producer(read, controller.signal)).catch(failed);
+        } catch (error) {
+          activeWatches.delete(key);
+          controller.abort();
+          throw error;
+        }
+      } else active.count++;
+      const current = active;
+      let released = false;
       return () => {
-        activeWatches.delete(controller);
-        controller.abort();
+        if (released) return;
+        released = true;
+        if (--current.count !== 0) return;
+        activeWatches.delete(key);
+        current.controller.abort();
       };
     },
 

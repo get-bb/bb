@@ -97,7 +97,7 @@ import {
   environments,
   hosts,
   threads,
-  testProducts,
+  testApply,
   background,
   legacy,
   storage,
@@ -129,6 +129,7 @@ export {
 import {
   mountServices,
   streamTag,
+  wireName,
   type StreamKey,
   projectService,
   type Clients,
@@ -295,6 +296,12 @@ interface ServerContext {
   ): void;
   /** Synchronous setup; return cleanup for failed activation, replacement, disable or shutdown. */
   effect(setup: () => Cleanup): void;
+  /** Start work for each distinct watched stream. Stop on final unwatch or unload. */
+  whileObserved<S extends ServiceDefinition, K extends StreamKey<S>>(
+    service: S,
+    method: K,
+    start: (read: ObservedRead<S, K>) => void | (() => void),
+  ): void;
   /** Refresh subscribed clients after the authoritative state changes, including CLI writes. */
   invalidate<S extends ServiceDefinition>(
     service: S,
@@ -313,7 +320,21 @@ interface ServerContext {
   get<K extends ServiceKey>(key: K): Services[K] | undefined;
 }
 
+export type ObservedRead<
+  S extends ServiceDefinition,
+  K extends StreamKey<S>,
+> = { readonly signal: AbortSignal } & (S["methods"][K] extends { keyed: true }
+  ? { readonly key: string }
+  : S["methods"][K] extends {
+        input: infer Schema extends
+          import("@get-bb/plugin-sdk").StandardSchemaV1;
+      }
+    ? {
+        readonly input: import("@get-bb/plugin-sdk").StandardSchemaV1InferOutput<Schema>;
+      }
+    : never);
 interface Binding {
+  watch?: import("./internal/stream-owner.js").Watch;
   products?: Products | undefined;
   signal: AbortSignal;
   get(key: string): unknown;
@@ -363,6 +384,17 @@ export function definePlugin<
       let registering = true;
       const { signal } = binding;
       const published = new Map<string, ServiceDefinition>();
+      function owned(service: ServiceDefinition, method: string) {
+        signal.throwIfAborted();
+        const member = published.get(service.key)?.methods[method];
+        if (
+          member?.kind !== "remote" ||
+          !member.live ||
+          published.get(service.key) !== service
+        )
+          throw new Error("Expected an owned stream");
+        return member;
+      }
       const ctx: Context = {
         signal,
         remote: Object.freeze({
@@ -379,11 +411,18 @@ export function definePlugin<
         effect(setup) {
           bb.onDispose(setupEffect(signal, setup));
         },
+        whileObserved(service, method, start) {
+          const member = owned(service, method);
+          if (!binding.watch)
+            throw new Error("Requires bb Plugin SDK >=0.6.307");
+          binding.watch(
+            wireName(service.key, method, member),
+            member,
+            start as unknown as Parameters<NonNullable<Binding["watch"]>>[2],
+          );
+        },
         invalidate(service, method) {
-          signal.throwIfAborted();
-          const member = published.get(service.key)?.methods[method];
-          if (member?.kind !== "remote" || !member.live)
-            throw new Error("Expected an owned stream");
+          const member = owned(service, method);
           bb.rpc.experimental_invalidate([
             streamTag(service.key, method, member),
           ]);
@@ -441,39 +480,13 @@ export function testFactory(
   services: Partial<Services> &
     Readonly<Record<string, object | undefined>> = {},
 ) {
-  return async (bb: BbPluginApi) => {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    bb.onDispose(abort);
-    const provided = new Map<string, object>();
-    function check(key: string) {
-      if (provided.has(key)) throw new Error("Duplicate service: " + key);
-    }
-    await entry.apply(bb, {
-      products: (bb as BbPluginApi & { [testProducts]?: Products })[
-        testProducts
-      ],
-      signal: controller.signal,
-      get: (key) => provided.get(key) ?? services[key as ServiceKey],
-      publish(key, methods, { contract, handlers, options }) {
-        if (key.split(":")[0] !== bb.pluginId)
-          throw new Error("Service of another plugin: " + key);
-        check(key);
-        const local = Object.fromEntries(
-          Object.entries(methods).map(([name, fn]) => [
-            name,
-            fn.bind(undefined, controller.signal),
-          ]),
-        );
-        if (Object.keys(contract).length)
-          bb.rpc.register(contract, handlers, options);
-        provided.set(key, Object.freeze(local));
-      },
-      provide: (key, value) => {
-        check(key);
-        provided.set(key, value);
-      },
-    });
-    if (!controller.signal.aborted) bb.onDispose(abort);
-  };
+  return (bb: BbPluginApi) =>
+    (
+      bb as BbPluginApi & {
+        [testApply]: (
+          entry: Definition,
+          services: Readonly<Record<string, object | undefined>>,
+        ) => Promise<void>;
+      }
+    )[testApply](entry, services);
 }

@@ -144,3 +144,9 @@ Listeners stop on unload. These are change notifications, not snapshots; reread 
 Inject realtime from /next/realtime on the server for onConnection(listener, { signal }). Inspect state and reconnected separately. For host invalidation, hosts.onChange already includes a reconnected event; do not install a second connection listener.
 
 Use the worker signal for a shorter lifetime. Stop early with the returned function; unloading always releases the subscription.
+
+## Observed stream producers (SDK 0.6.307)
+
+After ctx.provide(service, methods), register ctx.whileObserved(service, method, ({ input, signal }) => cleanup). The first watcher starts the producer and the last one aborts its signal. For a keyed stream, use { key, signal } instead. Registration does not start work.
+
+Use synchronous setup with an optional cleanup function. Pass signal to async work and resource listeners. Input is validated and transformed with the declared schema. A keyed stream accepts a keys array and returns a record; each watched key is checked as a single-key read.

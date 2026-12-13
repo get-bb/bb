@@ -1,4 +1,7 @@
-import { isServerCapability } from "@get-bb/plugin-sdk/internal/host-policy";
+import {
+  createWatch,
+  isServerCapability,
+} from "@get-bb/plugin-sdk/internal/host-policy";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
@@ -177,6 +180,7 @@ export class ContextServices {
           await entry.apply(plugin.handle.api, {
             signal,
             products: plugin.handle.products(signal),
+            watch: createWatch(plugin.handle.api.rpc, signal),
             get,
             provide,
             publish(key, methods, { contract, handlers, options }) {
