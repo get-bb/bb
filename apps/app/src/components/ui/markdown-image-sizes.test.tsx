@@ -63,12 +63,14 @@ describe("remembered Markdown image sizes", () => {
 
   it("keeps a first-view frame through decode and uses the learned size on reopen", () => {
     const { image } = renderImage();
-    const frame = image.className;
-    expect(frame).toContain("aspect-video");
-    expect(frame).toContain("object-scale-down");
+    const frame = image.parentElement;
+    expect(frame?.className).toContain("aspect-video");
+    expect(frame?.className).not.toContain("cursor-zoom-in");
+    expect(image.className).toContain("cursor-zoom-in");
+    expect(image.classList.contains("w-full")).toBe(false);
     expect(image.getAttribute("loading")).toBe("eager");
     load(image, 180, 180);
-    expect(image.className).toBe(frame);
+    expect(image.parentElement).toBe(frame);
     expect(reservedSize(image)).toBeNull();
     reload();
     expect(reservedSize(renderImage().image)).toBe("180x180");
@@ -77,7 +79,7 @@ describe("remembered Markdown image sizes", () => {
   it("keeps the first-view frame even when loading fails", () => {
     const { image } = renderImage();
     fireEvent.error(image);
-    expect(image.className).toContain("aspect-video");
+    expect(image.parentElement?.className).toContain("aspect-video");
     expect(recallMarkdownImageSize(SRC)).toBeNull();
   });
 

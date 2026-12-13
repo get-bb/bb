@@ -119,12 +119,6 @@ export function useThreadUnreadDividerState({
     setSnapshot(currentSnapshot);
   }
 
-  if (currentSnapshot === null && trackedThread !== null) {
-    return {
-      ...NO_UNREAD_DIVIDER_STATE,
-      placement: buildUnreadDividerPlacement(trackedThread),
-    };
-  }
   if (currentSnapshot === null) {
     return NO_UNREAD_DIVIDER_STATE;
   }

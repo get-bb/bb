@@ -125,24 +125,6 @@ describe("useThreadUnreadDividerState", () => {
     });
   });
 
-  it("reserves a pending unread boundary without marking read or scrolling", () => {
-    const { result, show } = renderDividerState(
-      { id: "thr_a", lastReadAt: 100, latestAttentionAt: 200 },
-      false,
-    );
-    expect(result.current).toEqual({
-      ready: false,
-      autoScroll: false,
-      placement: { cutoffAt: 100 },
-    });
-    show({ id: "thr_a", lastReadAt: 150, latestAttentionAt: 200 });
-    expect(result.current).toEqual({
-      ready: true,
-      autoScroll: true,
-      placement: { cutoffAt: 150 },
-    });
-  });
-
   it("opens a read thread without a divider", () => {
     const { renders } = renderDividerState({
       id: "thr_a",

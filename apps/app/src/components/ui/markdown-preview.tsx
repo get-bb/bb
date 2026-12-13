@@ -1211,7 +1211,7 @@ function MarkdownRenderedImage({
     (imageAttributes.width !== undefined &&
       imageAttributes.height !== undefined);
   if (!imageUrl) return null;
-  return (
+  const image = (
     <img
       {...imageAttributes}
       {...(reservedStyle !== null && size !== null
@@ -1220,11 +1220,12 @@ function MarkdownRenderedImage({
       src={imageUrl}
       alt={typeof alt === "string" ? alt : "Image"}
       className={cn(
-        "my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
+        "max-w-full cursor-zoom-in object-contain",
+        usePreviewFrame
+          ? "h-auto max-h-full w-auto"
+          : "my-2 max-h-[max(384px,50vh)]",
         reservedStyle !== null &&
           "aspect-[var(--markdown-image-width)/var(--markdown-image-height)] h-auto w-[min(100%,calc(var(--markdown-image-width)*1px),calc(max(384px,50vh)*var(--markdown-image-width)/var(--markdown-image-height)))] [contain-intrinsic-size:calc(var(--markdown-image-width)*1px)_calc(var(--markdown-image-height)*1px)] [contain:size]",
-        usePreviewFrame &&
-          "aspect-video h-auto w-full object-scale-down object-left [contain:size]",
       )}
       style={reservedStyle ?? imageAttributes.style}
       loading={knowsBox ? "lazy" : "eager"}
@@ -1254,6 +1255,13 @@ function MarkdownRenderedImage({
         });
       }}
     />
+  );
+  return usePreviewFrame ? (
+    <span className="my-2 flex aspect-video max-h-[max(384px,50vh)] w-full items-center">
+      {image}
+    </span>
+  ) : (
+    image
   );
 }
 
