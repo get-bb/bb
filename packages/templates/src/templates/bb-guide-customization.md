@@ -33,6 +33,14 @@ bb theme reset Back to the default theme; preserve favicon color
 bb theme favicon set <color> Set favicon color; preserve the active theme
 bb theme favicon reset Reset favicon color; preserve the active theme
 
+With SDK 0.6.310+, a plugin can add this field to a `bb.themes[]` entry:
+`"cssVariables": [{"property":"--ui-font","setting":"font","values":{"system":"system-ui, sans-serif"}}]`.
+Define `font` as a select setting. Change it with `bb plugin config <id> set font system`
+and inspect the result with `bb theme show --css`. bb appends the mapped value on
+`:root` and caches the CSS for subsequent loads. Unmapped options leave the
+stylesheet unchanged. Use up to 16 bindings and simple literal values (letters,
+digits, spaces, quotes, commas, periods, %, #, underscores and hyphens).
+
 To author a custom theme, run `bb theme dir`, write <that-dir>/<name>/theme.css,
 then `bb theme set <name>`. A name has at most 64 characters, starts with a
 letter or digit, then uses letters, digits, `.`, `_`, or `-`; avoid built-in

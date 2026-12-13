@@ -107,6 +107,28 @@ const pluginBbManifestSchema = z
             name: requiredManifestString,
             description: requiredManifestString.optional(),
             css: requiredManifestString,
+            cssVariables: z
+              .array(
+                z
+                  .object({
+                    property: z
+                      .string()
+                      .max(128)
+                      .regex(/^--[A-Za-z][A-Za-z0-9_-]*$/),
+                    setting: requiredManifestString.max(128),
+                    values: z.record(
+                      z.string().max(128),
+                      z
+                        .string()
+                        .min(1)
+                        .max(512)
+                        .regex(/^[a-zA-Z0-9 "'.,%#_-]+$/),
+                    ),
+                  })
+                  .strict(),
+              )
+              .max(16)
+              .optional(),
             codeTheme: uiCodeThemeDeclarationSchema.optional(),
           })
           .strict(),

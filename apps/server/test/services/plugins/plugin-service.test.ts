@@ -233,6 +233,50 @@ describe("plugin service", () => {
     },
   );
 
+  it("only publishes mapped select options in the owning theme CSS", async () => {
+    const root = await writePlugin(workDir, {
+      name: "bb-plugin-palette",
+      bb: {
+        themes: [
+          { id: "plain", name: "Plain", css: "./theme.css" },
+          {
+            id: "custom",
+            name: "Custom",
+            css: "./theme.css",
+            cssVariables: [
+              {
+                property: "--font",
+                setting: "font",
+                values: { "large; }": "SF Pro" },
+              },
+              {
+                property: "--other",
+                setting: "other",
+                values: { large: "red" },
+              },
+            ],
+          },
+        ],
+      },
+      serverSource: `export default function plugin(bb: any) {
+        bb.settings.define({
+          font:{type:"select",label:"Font",options:["normal","large; }","constructor"],default:"normal"},
+          other:{type:"string",label:"Other",default:"large"}
+        })
+      }`,
+    });
+    const base = ":root { --canvas: blue; }";
+    await writeFile(join(root, "theme.css"), base);
+    await service.installPath(root);
+    const read = () => service.readThemeCss("plugin:palette:custom");
+    expect(await read()).toBe(base);
+    await service.updateSettings("palette", { font: "large; }" });
+    expect(await read()).toBe(base + "\n:root { --font: SF Pro; }");
+    expect(await service.readThemeCss("plugin:palette:plain")).toBe(base);
+    await service.updateSettings("palette", { font: "constructor" });
+    expect(await read()).toBe(base);
+  });
+
   it("summarizes user-facing capabilities and drops the live ones when disabled", async () => {
     const rootDir = join(workDir, "bb-plugin-capabilities");
     await mkdir(join(rootDir, "skills", "review"), { recursive: true });

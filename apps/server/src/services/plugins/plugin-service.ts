@@ -170,6 +170,7 @@ import { logPluginBuildWarnings, readPluginLogTail } from "./plugin-log.js";
 import {
   buildPluginSettingsView,
   readPluginSettingsValues,
+  readPluginSettingsValuesSync,
   writePluginSettingsUpdate,
   PluginSettingsValidationError,
   type PluginSettingsView,
@@ -934,14 +935,17 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     });
   }
 
-  function findLoadedTheme(
-    themeId: string,
-  ): PluginManifest["themes"][number] | undefined {
+  function findLoadedTheme(themeId: string) {
     for (const [pluginId, plugin] of loaded) {
       const theme = plugin.manifest.themes.find(
         (entry) => formatPluginThemeId(pluginId, entry.id) === themeId,
       );
-      if (theme) return theme;
+      if (theme)
+        return {
+          theme,
+          pluginId,
+          descriptors: plugin.handle.settings.descriptors,
+        };
     }
     return undefined;
   }
@@ -1600,10 +1604,31 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async readThemeCss(themeId) {
-      const theme = findLoadedTheme(themeId);
-      if (!theme) return null;
+      const found = findLoadedTheme(themeId);
+      if (!found) return null;
+      const { theme } = found;
       try {
-        const css = await readFile(theme.cssPath, "utf8");
+        let css = await readFile(theme.cssPath, "utf8");
+        if (theme.cssVariables?.length) {
+          const { pluginId, descriptors } = found;
+          const settings = readPluginSettingsValuesSync({
+            db: deps.db,
+            pluginId,
+            descriptors,
+          });
+          for (const { property, setting, values } of theme.cssVariables) {
+            const descriptor = descriptors[setting];
+            const option = settings[setting];
+            if (
+              descriptor?.type === "select" &&
+              typeof option === "string" &&
+              descriptor.options.includes(option) &&
+              Object.hasOwn(values, option)
+            ) {
+              css += `\n:root { ${property}: ${values[option]}; }`;
+            }
+          }
+        }
         return css.length <= CUSTOM_THEME_CSS_MAX_LENGTH ? css : null;
       } catch {
         return null;
@@ -1611,8 +1636,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     readThemeCodeTheme(themeId) {
-      const theme = findLoadedTheme(themeId);
-      if (!theme) return null;
+      const found = findLoadedTheme(themeId);
+      if (!found) return null;
+      const { theme } = found;
       return readPluginThemeCodeTheme(
         themeId,
         theme.codeTheme ?? undefined,

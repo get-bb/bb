@@ -38,6 +38,26 @@ describe("plugin manifest", () => {
     );
   }
 
+  it.each([
+    ["color", "blue"],
+    ["--color", "red; color: blue"],
+    ["--font", "url(example)"],
+  ])("rejects invalid theme binding %s = %s", async (property, value) => {
+    await writeFile(join(rootDir, "theme.css"), "");
+    await writeManifest(undefined, {
+      ...validBb,
+      themes: [
+        {
+          id: "test",
+          name: "Test",
+          css: "./theme.css",
+          cssVariables: [{ setting: "choice", property, values: { a: value } }],
+        },
+      ],
+    });
+    await expect(readPluginManifest(rootDir)).rejects.toThrow(/cssVariables/);
+  });
+
   it("accepts a valid engines.bbPluginSdk range", async () => {
     await writeManifest("^0.2.0 || >=2.0.0");
     expect((await readPluginManifest(rootDir)).bbPluginSdkRange).toBe(

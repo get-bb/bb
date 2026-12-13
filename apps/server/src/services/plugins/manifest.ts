@@ -8,6 +8,7 @@ import {
   isPluginOwnedIconPath,
   pluginPackageJsonSchema,
   type UiCodeThemeDeclaration,
+  type PluginPackageJson,
 } from "@bb/domain";
 import { resolvePluginCodeThemePath } from "../system/code-themes.js";
 import {
@@ -45,6 +46,9 @@ export interface PluginManifest {
     name: string;
     description: string | null;
     cssPath: string;
+    cssVariables: NonNullable<
+      PluginPackageJson["bb"]["themes"]
+    >[number]["cssVariables"];
     codeTheme: UiCodeThemeDeclaration | null;
     codeThemePaths: { dark?: string; light?: string };
   }>;
@@ -189,6 +193,7 @@ export async function readPluginManifest(
       id: theme.id,
       name: theme.name,
       description: theme.description ?? null,
+      cssVariables: theme.cssVariables,
       cssPath: resolveManifestPath(
         rootDir,
         theme.css,
