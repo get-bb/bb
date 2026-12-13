@@ -719,6 +719,70 @@ describe("Workspace.diffPatch", () => {
     expect(patches[0]?.patch).not.toContain("beta.txt");
   });
 
+  it.concurrent("treats a tracked route as a literal path, not a pattern matching another file", async ({
+    onTestFinished,
+  }) => {
+    const repoPath = await initRepo(
+      await makeTempDir(onTestFinished, "bb-diff-repo-"),
+      { commit: false },
+    );
+    const route = "app/[id]/page.ts";
+    const sibling = "app/i/page.ts";
+    await write(repoPath, route, "original\n");
+    await write(repoPath, sibling, "original\n");
+    await commitAll(repoPath, "base");
+    await write(repoPath, route, "selected\n");
+    await write(repoPath, sibling, "unrelated\n");
+
+    const workspace = new WorkspaceReads(repoPath, tmpdir());
+    onTestFinished(() => workspace.dispose());
+    const [result] = await workspace.diffPatch({
+      freshness: fresh(),
+      target: UNCOMMITTED,
+      paths: [route],
+      maxBytesPerFile: BIG_BUDGET,
+      ignoreWhitespace: false,
+    });
+
+    expect(result?.patch).toContain("+selected");
+    expect(result?.patch).toBe(
+      await fullDiffSectionFor(workspace, UNCOMMITTED, route),
+    );
+  });
+
+  it.concurrent("reads a commit page with a rename and a repo-root edit from a subfolder", async ({
+    onTestFinished,
+  }) => {
+    const repoPath = await initRepo(
+      await makeTempDir(onTestFinished, "bb-diff-repo-"),
+      { commit: false },
+    );
+    await write(repoPath, "app/[id].ts", "route\n");
+    await write(repoPath, "edit.txt", "root\n");
+    await write(repoPath, "app/edit.txt", "nested\n");
+    await commitAll(repoPath, "base");
+    await runGit(["mv", "app/[id].ts", "app/[slug].ts"], { cwd: repoPath });
+    await write(repoPath, "edit.txt", "selected\n");
+    await write(repoPath, "app/edit.txt", "unrelated\n");
+    await commitAll(repoPath, "rename and edit");
+
+    const workspace = new WorkspaceReads(path.join(repoPath, "app"), tmpdir());
+    onTestFinished(() => workspace.dispose());
+    const target: WorkspaceDiffTarget = { type: "commit", sha: "HEAD" };
+    const [rename, edit] = await workspace.diffPatch({
+      freshness: fresh(),
+      target,
+      paths: ["app/[slug].ts", "edit.txt"],
+      maxBytesPerFile: BIG_BUDGET,
+      ignoreWhitespace: false,
+    });
+
+    expect(rename?.patch).toContain("rename from app/[id].ts");
+    expect(rename?.patch).toContain("rename to app/[slug].ts");
+    expect(edit?.patch).toContain("+selected");
+    expect(edit?.patch).not.toContain("unrelated");
+  });
+
   it.concurrent("returns a tracked binary patch byte-equal to git diff --binary in a multi-file page", async ({
     onTestFinished,
   }) => {
@@ -763,7 +827,7 @@ describe("Workspace.diffPatch", () => {
     expect(binary?.patch).not.toContain("alpha.txt");
   });
 
-  it.concurrent("renders untracked files via the alternate-index path", async ({
+  it.concurrent("selects one literal untracked file via the alternate-index path", async ({
     onTestFinished,
   }) => {
     const repoPath = await initRepo(
@@ -777,9 +841,18 @@ describe("Workspace.diffPatch", () => {
     const untrackedPath = "odd [name] file.txt";
     await write(repoPath, untrackedPath, "new\nfile\nhere\n");
 
+    await write(repoPath, "odd n file.txt", "unrelated\n");
     const workspace = new WorkspaceReads(repoPath, tmpdir());
+    onTestFinished(() => workspace.dispose());
+    const freshness = fresh();
+    await workspace.diffFiles({
+      freshness,
+      target: UNCOMMITTED,
+      maxFiles: 10,
+      ignoreWhitespace: false,
+    });
     const patches = await workspace.diffPatch({
-      freshness: fresh(),
+      freshness,
       target: UNCOMMITTED,
       paths: [untrackedPath],
       maxBytesPerFile: BIG_BUDGET,
@@ -791,6 +864,7 @@ describe("Workspace.diffPatch", () => {
     expect(patches[0]?.patch).toContain("+new");
     expect(patches[0]?.patch).toContain("+file");
     expect(patches[0]?.patch).toContain("+here");
+    expect(patches[0]?.patch).not.toContain("unrelated");
     expect(patches[0]?.patch.length).toBeGreaterThan(0);
   });
 

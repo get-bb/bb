@@ -533,6 +533,34 @@ describe.concurrent("WorkspaceReads", () => {
   );
 
   it(
+    "recognizes a squash merge from a worktree subfolder",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const { primaryRepo, worktreePath } =
+        await createPrimaryAndFeatureWorktree(onTestFinished);
+      const app = path.join(worktreePath, "app");
+      await fs.mkdir(app);
+      await fs.writeFile(path.join(app, "feature.txt"), "extra\n");
+      await runGit(["add", "app/feature.txt"], { cwd: worktreePath });
+      await runGit(["commit", "-m", "Add app feature"], { cwd: worktreePath });
+      await mergeFeatureIntoMainWithSquash(primaryRepo, "Squash app feature");
+
+      const workspace = new WorkspaceReads(app, tmpdir());
+      onTestFinished(() => workspace.dispose());
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+      });
+      expect(status.mergeBase).toMatchObject({
+        squashMergeCheckComplete: true,
+        hasCommittedUnmergedChanges: false,
+        aheadCount: 0,
+        files: [],
+      });
+    },
+  );
+
+  it(
     "recognizes squash-merged branch after main advances past the squash commit",
     { concurrent: false },
     async ({ onTestFinished }) => {
