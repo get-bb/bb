@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type {
+  PluginMessageDirectiveProps,
+  ExperimentalCodeFenceRendererProps,
   PluginFileOpenerProps,
   PluginAppBuilder,
   PluginCommandRegistration,
@@ -31,6 +33,8 @@ export type {
 export const mentions = "@bb/mentions";
 export const composer = "@bb/composer";
 export const navigate = "@bb/navigate";
+export const messageDirective = "@bb/messageDirective";
+export const codeFenceRenderer = "@bb/codeFenceRenderer";
 export const fileOpener = "@bb/fileOpener";
 export const navigation = "@bb/navigation";
 export const settingsSection = "@bb/settingsSection";
@@ -51,6 +55,8 @@ type Plain<T> = T extends object
   : never;
 
 type Native = PluginAppBuilder["slots"];
+export type MessageDirectiveProps = PluginMessageDirectiveProps;
+export type CodeFenceRendererProps = ExperimentalCodeFenceRendererProps;
 export type FileOpenerSource = Plain<PluginFileOpenerProps["source"]>;
 export type FileOpenerProps = Omit<Plain<PluginFileOpenerProps>, "source"> & {
   source: FileOpenerSource;
@@ -88,6 +94,8 @@ export type ThreadActionRegistration<Data = undefined> = Omit<
 };
 interface Builtins {
   [command]: CommandRegistration;
+  [messageDirective]: Parameters<Native["messageDirective"]>[0];
+  [codeFenceRenderer]: Parameters<Native["experimental_codeFenceRenderer"]>[0];
   [fileOpener]: FileOpenerRegistration;
   [navigation]: Plain<Parameters<Native["navPanel"]>[0]>;
   [settingsSection]: Plain<Parameters<Native["settingsSection"]>[0]>;

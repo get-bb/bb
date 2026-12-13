@@ -32,6 +32,8 @@ export type CreateAppOutlet = (
 ) => AppOutlet<object>;
 
 const builtins = {
+  [targets.messageDirective]: "messageDirective",
+  [targets.codeFenceRenderer]: "experimental_codeFenceRenderer",
   [targets.navigation]: "navPanel",
   [targets.settingsSection]: "settingsSection",
   [targets.homepageSection]: "homepageSection",

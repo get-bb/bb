@@ -2237,6 +2237,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         ],
         reference: [
           'SDK 0.6.314+: Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.',
+          "SDK 0.6.315+: Import messageDirective and codeFenceRenderer from @get-bb/plugin-sdk/next/app. Inject slots, then call ctx.slots.register(messageDirective, { id, component }) or ctx.slots.register(codeFenceRenderer, { id, languages, component }). Treat message content as untrusted. Render Original for a fence you cannot display.",
           "Declare state for a snapshot. The app calls useObserve(ctx.tasks.list()). Only subscribers keep the read active.",
           "Use defineService<Model>(key) to name an app model. ctx.provide(token, model) publishes it after activation. ctx.service(token) observes the model or undefined when the owner is absent.",
           "ctx.slots.declare('diff-actions') returns an outlet. Git renders it with the active environment id. GitHub PR Status uses ctx.slots.register('bb--git:diff-actions', { id, component }) to show a link when that worktree has a pull request.",
@@ -2367,6 +2368,10 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "threadAction",
           "ThreadActionRegistration",
           "ThreadActionDataInput",
+          "messageDirective",
+          "MessageDirectiveProps",
+          "codeFenceRenderer",
+          "CodeFenceRendererProps",
           "AppSlots.register",
           "mentions",
           "Mentions",

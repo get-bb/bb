@@ -1,5 +1,7 @@
 import { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
+  messageDirective,
+  type MessageDirectiveProps,
   fileOpener,
   type FileOpenerProps,
   navigation,
@@ -25,7 +27,6 @@ import {
   experimental_useRpcQuery as useRpcQuery,
   useComposer,
   useRpc,
-  type PluginMessageDirectiveProps,
   type PluginNavPanelProps,
   type ExperimentalThreadActionTabProps,
   type ExperimentalLiveFileTarget,
@@ -1318,7 +1319,7 @@ function InlineDocument({
   );
 }
 
-function DocsDirectiveCard({ attributes }: PluginMessageDirectiveProps) {
+function DocsDirectiveCard({ attributes }: MessageDirectiveProps) {
   const { navigate } = useEntry();
   const panel = experimental_useAppPanel();
   const document = parseDocumentRef(attributes);
@@ -2698,9 +2699,8 @@ function NotesNavigationPanel(props: PluginNavPanelProps) {
 
 const entry = definePlugin({
   runtime: "app",
-  inject: ["legacy", "slots", "navigate"],
+  inject: ["slots", "navigate"],
   apply(ctx) {
-    const app = ctx.legacy;
     ctx.slots.register(navigation, {
       id: "docs",
       title: "Docs",
@@ -2732,7 +2732,10 @@ const entry = definePlugin({
       extensions: ["md", "mdx", "markdown"],
       component: DocsFileOpener,
     });
-    app.slots.messageDirective({ id: "docs", component: DocsDirectiveCard });
+    ctx.slots.register(messageDirective, {
+      id: "docs",
+      component: DocsDirectiveCard,
+    });
   },
 });
 const useEntry = createContextHook<typeof entry>();
