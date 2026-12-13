@@ -2,6 +2,7 @@ import { ByteBudgetCache } from "./byte-budget-cache.js";
 import {
   parsePatchId,
   parseRawDiffEntriesZ,
+  withLiteralRepoPaths,
   type RawDiffEntry,
 } from "./git.js";
 import type {
@@ -17,7 +18,7 @@ const COMMIT_CHANGES_CACHE_BYTES = 64 * 1024 * 1024;
 const COMMIT_CHANGES_MAX_ENTRY_BYTES = 1024 * 1024;
 const PATCH_ID_CACHE_BYTES = 8 * 1024 * 1024;
 const UNTOUCHED_COMMIT_CACHE_BYTES = 8 * 1024 * 1024;
-const PATHSPEC_MAX_CHARS = 16 * 1024;
+const FILTERED_LOG_MAX_CHARS = 16 * 1024;
 const CACHE_ENTRY_OVERHEAD_BYTES = 64;
 const COMMIT_CHANGES_BATCH_SIZE = 256;
 const COMMIT_CHANGES_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -127,8 +128,17 @@ export async function readCommitsTouchingPaths(
 ): Promise<string[] | null> {
   const pathSet = new Set(paths);
   if (commits.length === 0 || pathSet.size === 0) return [];
-  const pathspecs = [...pathSet].map((path) => `:(literal)${path}`);
-  if (pathspecs.join(" ").length > PATHSPEC_MAX_CHARS) return commits;
+  const logArgs = withLiteralRepoPaths(
+    [
+      "log",
+      ...COMMIT_LOG_ARGS,
+      "--no-renames",
+      "--name-only",
+      "--format=%x01%H",
+    ],
+    [...pathSet],
+  );
+  if (logArgs.join(" ").length > FILTERED_LOG_MAX_CHARS) return commits;
   const touching = new Set<string>();
   const unknown: string[] = [];
   for (const commit of commits) {
@@ -148,18 +158,7 @@ export async function readCommitsTouchingPaths(
     }
   }
   if (unknown.length > 0) {
-    const log = await run(
-      [
-        "log",
-        ...COMMIT_LOG_ARGS,
-        "--no-renames",
-        "--name-only",
-        "--format=%x01%H",
-        "--",
-        ...pathspecs,
-      ],
-      { input: `${unknown.join("\n")}\n` },
-    );
+    const log = await run(logArgs, { input: `${unknown.join("\n")}\n` });
     if (log.exitCode !== 0) return null;
     let shown: string | undefined;
     for (const line of log.stdout.split("\n")) {

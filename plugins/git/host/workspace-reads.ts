@@ -14,6 +14,7 @@ import {
   type RawDiffEntry,
   type NumstatEntry,
   summarizeNumstat,
+  withLiteralRepoPaths,
 } from "./git.js";
 import {
   parsePorcelainV2StatusZ,
@@ -573,16 +574,8 @@ function truncateOutputToMaxBytes(
   return { value: truncateToMaxBytes(value, maxBytes), truncated: true };
 }
 
-function withDiffPathspec(
-  args: string[],
-  paths: string[] | undefined,
-): string[] {
-  if (paths === undefined) {
-    return args;
-  }
-  const withoutSeparator =
-    args[args.length - 1] === "--" ? args.slice(0, -1) : args;
-  return [...withoutSeparator, "--", ...paths];
+function literalWorkspacePathspec(relativePath: string): string {
+  return `:(literal)${relativePath}`;
 }
 
 const COMBINED_PAGE_PER_FILE_HEADROOM_BYTES = 4 * 1024;
@@ -1212,14 +1205,10 @@ export class WorkspaceReads {
     const sinceBaseNumstatRead =
       committedBaseRef !== null && rediffedPaths?.length !== 0
         ? this.runGit(
-            [
-              "diff",
-              "--numstat",
-              "-z",
-              committedBaseRef,
-              "--",
-              ...(rediffedPaths ?? []).map((path) => `:(top,literal)${path}`),
-            ],
+            withLiteralRepoPaths(
+              ["diff", "--numstat", "-z", committedBaseRef],
+              rediffedPaths ?? [],
+            ),
             {
               cwd: this.path,
               timeoutMs: WORKSPACE_STATUS_GIT_TIMEOUT_MS,
@@ -2265,9 +2254,7 @@ export class WorkspaceReads {
       env: NodeJS.ProcessEnv,
       indexedPaths: readonly string[],
     ): Promise<Map<string, string>> => {
-      const pathspec = indexedPaths.map(
-        (relativePath) => `:(literal)${relativePath}`,
-      );
+      const pathspec = indexedPaths.map(literalWorkspacePathspec);
       if (indexedPaths.length === 0) return new Map();
       const [onlyPath] = indexedPaths;
       if (indexedPaths.length === 1 && onlyPath !== undefined) {
@@ -2323,7 +2310,7 @@ export class WorkspaceReads {
             "--binary",
             ...whitespaceArgs,
             "--",
-            `:(literal)${relativePath}`,
+            literalWorkspacePathspec(relativePath),
           ],
           {
             ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
@@ -2359,6 +2346,20 @@ export class WorkspaceReads {
     const runRangeGit = this.rangeGitRunner(range, this.gitRunner);
     const whitespaceArgs = whitespaceDiffArgs(args.ignoreWhitespace);
 
+    const patchArgs =
+      (output: "binary" | "numstat", repoPaths: readonly string[]) =>
+      (rangeArgs: string[]) =>
+        withLiteralRepoPaths(
+          [
+            ...range.baseArgs,
+            ...(output === "binary" ? ["--binary"] : ["--numstat", "-z"]),
+            "-M",
+            ...whitespaceArgs,
+            ...rangeArgs,
+          ],
+          repoPaths,
+        );
+
     const requested = new Set(args.paths);
     const knownEntries = await this.trackedEntriesByDiff
       .get(JSON.stringify([args.freshness.work, args.target]))
@@ -2392,65 +2393,28 @@ export class WorkspaceReads {
       (previousPath): previousPath is string =>
         previousPath !== null && !requested.has(previousPath),
     );
-    const pagePathspec = [...new Set([...args.paths, ...renameSources])];
-    const [onlyPath] = pagePathspec;
-    if (pagePathspec.length === 1 && onlyPath !== undefined) {
-      const patch = await runRangeGit(
-        (rangeArgs) =>
-          withDiffPathspec(
-            [
-              ...range.baseArgs,
-              "--binary",
-              "-M",
-              ...whitespaceArgs,
-              ...rangeArgs,
-            ],
-            pagePathspec,
-          ),
-        {
-          ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
-          signal: args.signal,
-        },
-      );
+    const pagePaths = [...new Set([...args.paths, ...renameSources])];
+    const [onlyPath] = pagePaths;
+    if (pagePaths.length === 1 && onlyPath !== undefined) {
+      const patch = await runRangeGit(patchArgs("binary", pagePaths), {
+        ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
+        signal: args.signal,
+      });
       return new Map([[onlyPath, patch.stdout]]);
     }
 
     const [numstat, patch] = await Promise.all([
-      runRangeGit(
-        (rangeArgs) =>
-          withDiffPathspec(
-            [
-              ...range.baseArgs,
-              "--numstat",
-              "-z",
-              "-M",
-              ...whitespaceArgs,
-              ...rangeArgs,
-            ],
-            pagePathspec,
-          ),
-        { cwd: this.path, signal: args.signal },
-      ),
-      runRangeGit(
-        (rangeArgs) =>
-          withDiffPathspec(
-            [
-              ...range.baseArgs,
-              "--binary",
-              "-M",
-              ...whitespaceArgs,
-              ...rangeArgs,
-            ],
-            pagePathspec,
-          ),
-        {
-          ...buildDiffOutputGitOptions(
-            this.path,
-            combinedPageBufferBudget(pagePathspec.length, args.maxBytesPerFile),
-          ),
-          signal: args.signal,
-        },
-      ),
+      runRangeGit(patchArgs("numstat", pagePaths), {
+        cwd: this.path,
+        signal: args.signal,
+      }),
+      runRangeGit(patchArgs("binary", pagePaths), {
+        ...buildDiffOutputGitOptions(
+          this.path,
+          combinedPageBufferBudget(pagePaths.length, args.maxBytesPerFile),
+        ),
+        signal: args.signal,
+      }),
     ]);
 
     const entries = parseNumstatEntriesZ(numstat.stdout);
@@ -2464,27 +2428,14 @@ export class WorkspaceReads {
     const patchEntries = await Promise.all(
       args.paths.map(async (relativePath) => {
         const previousPath = previousPathByPath.get(relativePath);
-        const pathspec =
+        const repoPaths =
           previousPath != null && previousPath !== relativePath
             ? [previousPath, relativePath]
             : [relativePath];
-        const result = await runRangeGit(
-          (rangeArgs) =>
-            withDiffPathspec(
-              [
-                ...range.baseArgs,
-                "--binary",
-                "-M",
-                ...whitespaceArgs,
-                ...rangeArgs,
-              ],
-              pathspec,
-            ),
-          {
-            ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
-            signal: args.signal,
-          },
-        );
+        const result = await runRangeGit(patchArgs("binary", repoPaths), {
+          ...buildDiffOutputGitOptions(this.path, args.maxBytesPerFile),
+          signal: args.signal,
+        });
         return [relativePath, result.stdout] as const;
       }),
     );
@@ -2569,7 +2520,9 @@ export class WorkspaceReads {
         }
         await fs.writeFile(
           pathspecPath,
-          candidates.map((value) => `:(literal)${value}\0`).join(""),
+          candidates
+            .map((value) => `${literalWorkspacePathspec(value)}\0`)
+            .join(""),
         );
         const add = await this.runGit(
           [

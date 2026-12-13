@@ -24,6 +24,13 @@ export function gitPriority(): ExperimentalVcsProcessPriority | undefined {
   return priorityStore.getStore();
 }
 
+export function withLiteralRepoPaths(
+  args: readonly string[],
+  repoPaths: readonly string[],
+): string[] {
+  return [...args, "--", ...repoPaths.map((name) => `:(top,literal)${name}`)];
+}
+
 export type GitNullRecordFormat =
   | "single"
   | "name-status"
