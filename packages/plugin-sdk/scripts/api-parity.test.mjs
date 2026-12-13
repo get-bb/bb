@@ -112,6 +112,20 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       targetDeclared: true,
     });
   }
+  for (const [name, target] of [
+    ["app.slots.messageDirective", "messageDirective"],
+    ["app.slots.experimental_codeFenceRenderer", "codeFenceRenderer"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "available",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
   const systemMethods = rows.filter(
     (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
   );

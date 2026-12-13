@@ -378,6 +378,8 @@ describe("Next packaging", () => {
     ["remote", "0.6.269"],
     ["command as current", "0.6.314", "/app"],
     ["threadAction as current", "0.6.314", "/app"],
+    ["command, messageDirective as current", "0.6.315", "/app"],
+    ["codeFenceRenderer as current", "0.6.315", "/app"],
     ["definePlugin as entry", "0.6.313"],
     ["state", "0.6.311"],
     ["observable", "0.6.311"],

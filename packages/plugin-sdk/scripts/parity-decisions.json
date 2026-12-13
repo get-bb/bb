@@ -545,7 +545,6 @@
     "availability": "unmapped",
     "entries": [
       "method app.slots.experimental_browserToolbarAction",
-      "method app.slots.experimental_codeFenceRenderer",
       "method app.slots.experimental_composer",
       "method app.slots.experimental_diffRenderer",
       "method app.slots.experimental_environmentProviderInputs",
@@ -565,7 +564,6 @@
       "method app.slots.experimental_threadRailOutline",
       "method app.slots.experimental_timelineRenderer",
       "method app.slots.messageAction",
-      "method app.slots.messageDirective",
       "method app.slots.sidebarFooterAction"
     ]
   },
@@ -1230,7 +1228,6 @@
       "member .#PluginAppDefinition.setup",
       "member .#PluginAppSlots.experimental_appOverlay",
       "member .#PluginAppSlots.experimental_browserToolbarAction",
-      "member .#PluginAppSlots.experimental_codeFenceRenderer",
       "member .#PluginAppSlots.experimental_composer",
       "member .#PluginAppSlots.experimental_diffRenderer",
       "member .#PluginAppSlots.experimental_environmentProviderInputs",
@@ -1256,7 +1253,6 @@
       "member .#PluginAppSlots.experimental_timelineRenderer",
       "member .#PluginAppSlots.homepageSection",
       "member .#PluginAppSlots.messageAction",
-      "member .#PluginAppSlots.messageDirective",
       "member .#PluginAppSlots.navPanel",
       "member .#PluginAppSlots.settingsSection",
       "member .#PluginAppSlots.sidebarFooterAction",
@@ -2248,7 +2244,6 @@
       "member ./app#PluginAppDefinition.setup",
       "member ./app#PluginAppSlots.experimental_appOverlay",
       "member ./app#PluginAppSlots.experimental_browserToolbarAction",
-      "member ./app#PluginAppSlots.experimental_codeFenceRenderer",
       "member ./app#PluginAppSlots.experimental_composer",
       "member ./app#PluginAppSlots.experimental_diffRenderer",
       "member ./app#PluginAppSlots.experimental_environmentProviderInputs",
@@ -2274,7 +2269,6 @@
       "member ./app#PluginAppSlots.experimental_timelineRenderer",
       "member ./app#PluginAppSlots.homepageSection",
       "member ./app#PluginAppSlots.messageAction",
-      "member ./app#PluginAppSlots.messageDirective",
       "member ./app#PluginAppSlots.navPanel",
       "member ./app#PluginAppSlots.settingsSection",
       "member ./app#PluginAppSlots.sidebarFooterAction",
@@ -4403,6 +4397,37 @@
       [
         "member ./app#PluginAppSlots.experimental_threadAction",
         "./next/app#threadAction"
+      ]
+    ]
+  },
+  {
+    "area": "Message renderers",
+    "disposition": "consolidate",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-message-renderers.test.ts"],
+    "note": "The existing host handles directive names, language conflicts, streaming updates and fallback. Check streaming identity and selection when stabilizing these targets.",
+    "entries": [
+      ["method app.slots.messageDirective", "./next/app#messageDirective"],
+      [
+        "member .#PluginAppSlots.messageDirective",
+        "./next/app#messageDirective"
+      ],
+      [
+        "member ./app#PluginAppSlots.messageDirective",
+        "./next/app#messageDirective"
+      ],
+      [
+        "method app.slots.experimental_codeFenceRenderer",
+        "./next/app#codeFenceRenderer"
+      ],
+      [
+        "member .#PluginAppSlots.experimental_codeFenceRenderer",
+        "./next/app#codeFenceRenderer"
+      ],
+      [
+        "member ./app#PluginAppSlots.experimental_codeFenceRenderer",
+        "./next/app#codeFenceRenderer"
       ]
     ]
   },

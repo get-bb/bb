@@ -26,6 +26,14 @@ The existing collector owns duplicate IDs, shortcut rules and header placement. 
 
 Docs: client-context.md.
 
+## Message renderers (SDK 0.6.315)
+
+Import messageDirective and codeFenceRenderer from @get-bb/plugin-sdk/next/app. Inject slots, then call ctx.slots.register(messageDirective, { id, component }) or ctx.slots.register(codeFenceRenderer, { id, languages, component }). Treat message content as untrusted. Render Original for a fence you cannot display.
+
+The existing host handles directive names, language conflicts, streaming updates and fallback. Check streaming identity and selection when stabilizing these targets.
+
+Docs: client-context.md.
+
 ## Context plugins (SDK 0.6.313)
 
 `definePlugin` now covers all three preview entry lifetimes. The default

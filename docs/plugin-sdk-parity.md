@@ -386,3 +386,14 @@ collectors but do not pass the ambient browser SDK into callbacks.
 Of 391 runtime paths, 247 are available, seven partial, 133 unmapped
 and four not applicable. The 254 test-linked paths comprise 201 shared
 implementations and 53 adapters.
+
+## Message renderers (SDK 0.6.315)
+
+Docs and Inline Vis register directives and fenced code renderers through
+the same host as V1. Both paths are available through the typed slots
+adapter. No renderer selection or fallback logic moved. Automations is
+the only Next app entry still using the legacy builder.
+
+Of 391 runtime paths, 249 are available, seven partial, 131 unmapped
+and four not applicable. The 256 test-linked paths comprise 201 shared
+implementations and 55 adapters.
