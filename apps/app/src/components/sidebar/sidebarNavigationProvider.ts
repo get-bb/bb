@@ -28,7 +28,11 @@ export type ResolvedSidebarNavigation =
       slot: ExperimentalSidebarNavigationSlot;
       fallback: ExperimentalSidebarNavigationSlot | null;
     }
-  | { kind: "loading"; placement: ExperimentalSidebarNavigationPlacement }
+  | {
+      kind: "loading";
+      providerKey: string | null;
+      placement: ExperimentalSidebarNavigationPlacement;
+    }
   | { kind: "failed" }
   | { kind: "missing" };
 
@@ -88,6 +92,7 @@ export function resolveSidebarNavigation({
           : preference;
       return {
         kind: "loading",
+        providerKey: awaitedKey ?? null,
         placement:
           lastResolved !== null && lastResolved.key === awaitedKey
             ? lastResolved.placement
@@ -99,6 +104,10 @@ export function resolveSidebarNavigation({
       if (!settled) {
         return {
           kind: "loading",
+          providerKey:
+            preference === AUTOMATIC_REPLACEMENT_PROVIDER
+              ? (lastResolved?.key ?? null)
+              : preference,
           placement: lastResolved?.placement ?? "rail",
         };
       }

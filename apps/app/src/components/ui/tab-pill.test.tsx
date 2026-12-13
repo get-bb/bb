@@ -7,26 +7,6 @@ import { TabPill } from "./tab-pill";
 afterEach(cleanup);
 
 describe("TabPill", () => {
-  it("keeps the status inside the reserved width as the terminal starts", () => {
-    const props = {
-      title: "Terminal",
-      label: "Terminal",
-      buttonWidthClass: "w-44",
-      isActive: true,
-      onSelect: vi.fn(),
-      closeAction: null,
-    };
-    const { rerender } = render(
-      <TabPill {...props} secondaryLabel="(starting)" />,
-    );
-    const button = screen.getByRole("button");
-    expect(button.classList.contains("w-44")).toBe(true);
-    expect(button.contains(screen.getByText("(starting)"))).toBe(true);
-    rerender(<TabPill {...props} label="fish" />);
-    expect(screen.getByRole("button").classList.contains("w-44")).toBe(true);
-    expect(screen.queryByText("(starting)")).toBeNull();
-  });
-
   it("closes a closable tab after a middle click", () => {
     const onClose = vi.fn();
     const onSelect = vi.fn();

@@ -210,7 +210,10 @@ function RailHarness({
         </>
       ) : (
         <>
-          <SidebarNavigationRegion placement="rail" customize={customize}>
+          <SidebarNavigationRegion
+            resolved={{ kind: "plugin", slot, fallback: null }}
+            customize={customize}
+          >
             <SidebarNavigationProviderMount
               resolved={{ kind: "plugin", slot, fallback: null }}
             />

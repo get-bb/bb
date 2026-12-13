@@ -78,7 +78,14 @@ function ListHarness({ splitEnabled }: { splitEnabled: boolean }) {
       onOpenCustomize={customize.open}
       splitEnabled={splitEnabled}
     >
-      <SidebarNavigationRegion placement="list" customize={customize}>
+      <SidebarNavigationRegion
+        resolved={{
+          kind: "plugin",
+          slot: bundledNavigationSlot("top-list"),
+          fallback: null,
+        }}
+        customize={customize}
+      >
         <SidebarNavigationProviderMount
           resolved={{
             kind: "plugin",

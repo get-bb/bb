@@ -6,7 +6,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { ExperimentalSidebarNavigationPlacement } from "@get-bb/plugin-sdk";
+import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import { replacementProviderKey } from "@/lib/plugin-replacement-preference";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { z } from "zod";
 import { createLastKnownCache } from "@/lib/last-known-cache";
@@ -18,7 +19,10 @@ import { schedulePluginFrontendReconcile } from "@/lib/plugin-frontend-lazy";
 import { useSidebar } from "@/components/ui/sidebar.js";
 import type { ExperimentalSidebarNavigationSlot } from "@/lib/plugin-slots";
 import { SidebarNavigationCustomizePopoverContent } from "./SidebarNavigationCustomizePopover";
-import type { ResolvedSidebarNavigation } from "./sidebarNavigationProvider";
+import {
+  sidebarNavigationPlacement,
+  type ResolvedSidebarNavigation,
+} from "./sidebarNavigationProvider";
 
 const SIDEBAR_NAVIGATION_SLOT_KIND = "sidebarNavigation";
 const OPEN_MENU_SELECTOR = '[role="menu"]';
@@ -126,13 +130,10 @@ function NavigationProviderSlot({
 
 const listHeights = createLastKnownCache({
   prefix: "bb.sidebar-navigation-height",
-  version: "1",
-  schema: z.number().positive().finite(),
+  version: "2",
+  maxEntries: 16,
+  schema: z.number().int().positive().max(2048),
 });
-
-function listHeightKey(compact: boolean) {
-  return listHeights.key(compact ? "compact" : "desktop");
-}
 
 export function SidebarNavigationProviderMount({
   resolved,
@@ -140,13 +141,7 @@ export function SidebarNavigationProviderMount({
   resolved: ResolvedSidebarNavigation;
 }) {
   const { isCompactViewport } = useSidebar();
-  if (resolved.kind === "loading") {
-    if (resolved.placement === "rail") return null;
-    const height = listHeights.read(listHeightKey(isCompactViewport));
-    return height === null ? null : (
-      <div aria-hidden="true" style={{ height }} />
-    );
-  }
+  if (resolved.kind === "loading") return null;
   if (resolved.kind === "missing") {
     return (
       <div
@@ -205,40 +200,56 @@ export function SidebarNavigationProviderMount({
 }
 
 export function SidebarNavigationRegion({
-  placement,
+  resolved,
   customize,
   className,
   children,
 }: {
-  placement: ExperimentalSidebarNavigationPlacement;
+  resolved: ResolvedSidebarNavigation;
   customize: SidebarNavigationCustomize;
   className?: string;
   children: ReactNode;
 }) {
+  const placement = sidebarNavigationPlacement(resolved);
   const isRail = placement === "rail";
   const { isCompactViewport } = useSidebar();
   const { isCustomizing, setCustomizing, containerRef, focusReturnRef } =
     customize;
+  const coarse = usePointerCoarse();
+  const providerKey =
+    resolved.kind === "plugin"
+      ? replacementProviderKey(resolved.slot)
+      : resolved.kind === "loading"
+        ? resolved.providerKey
+        : null;
+  const key =
+    isRail || !providerKey
+      ? null
+      : listHeights.key(
+          providerKey,
+          isCompactViewport ? "compact" : "desktop",
+          coarse ? "coarse" : "fine",
+        );
+  const height =
+    resolved.kind === "loading" && key ? listHeights.read(key) : null;
+  const measuring = resolved.kind === "plugin";
   useEffect(() => {
     const nav = containerRef.current;
-    if (isRail || !nav) return;
-    const key = listHeightKey(isCompactViewport);
+    if (!measuring || !key || !nav) return;
     return observeSharedResize(nav, {
-      read: () =>
-        nav.querySelector("[data-sidebar-navigation-placeholder]")
-          ? 0
-          : nav.offsetHeight,
-      write: (height) => {
-        if (height > 0 && height !== listHeights.read(key))
-          listHeights.write(key, height);
+      read: () => nav.offsetHeight,
+      write: (value) => {
+        if (value > 0 && value <= 2048 && value !== listHeights.read(key))
+          listHeights.write(key, value);
       },
     });
-  }, [containerRef, isCompactViewport, isRail]);
+  }, [containerRef, key, measuring]);
   return (
     <Popover open={isCustomizing} onOpenChange={setCustomizing}>
       <PopoverAnchor asChild>
         <nav
           ref={containerRef}
+          style={height === null ? undefined : { height }}
           aria-label="Sidebar navigation"
           data-testid={
             isRail ? "sidebar-navigation-rail" : "sidebar-navigation-region"

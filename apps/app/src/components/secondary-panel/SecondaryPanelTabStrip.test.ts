@@ -7,6 +7,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { createTerminalFixedPanelTab } from "@bb/client-core";
 import { createElement } from "react";
 import { afterEach, vi } from "vitest";
 import { describe, expect, it } from "vitest";
@@ -20,6 +21,42 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("reserves the whole terminal button through startup and shell title changes", () => {
+  const tab = createTerminalFixedPanelTab({ terminalId: "test" });
+  const strip = (label: string, statusLabel: string | null) =>
+    createElement(SecondaryPanelTabStrip, {
+      activeTabId: tab.id,
+      tabs: [
+        {
+          label,
+          statusLabel,
+          tab,
+          isPinned: false,
+          leadingVisual: null,
+          onSelect: vi.fn(),
+          onClose: vi.fn(),
+          renderContent: () => null,
+        },
+      ],
+      onReorderTab: vi.fn(),
+      usesDesktopChrome: false,
+      isPanelOpen: true,
+    });
+  const { rerender } = render(strip("Terminal", null));
+  const button = screen.getByText("Terminal").closest("button");
+  expect(button?.classList.contains("w-44")).toBe(true);
+  rerender(strip("Terminal 1", "starting"));
+  expect(screen.getByText("(starting)").closest("button")).toBe(button);
+  expect(button?.classList.contains("w-44")).toBe(true);
+  for (const title of ["fish", "~/projects/long-terminal-directory"]) {
+    rerender(strip(title, null));
+    expect(
+      screen.getByText(title).closest("button")?.classList.contains("w-44"),
+    ).toBe(true);
+    expect(screen.queryByText("(starting)")).toBeNull();
+  }
 });
 
 describe("secondary panel tab-strip edge fades", () => {

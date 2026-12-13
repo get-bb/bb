@@ -245,7 +245,7 @@ export function AppSidebar({
 
   const navigationRegion = (className: string) => (
     <SidebarNavigationRegion
-      placement={placement}
+      resolved={navigation}
       customize={navigationCustomize}
       className={className}
     >

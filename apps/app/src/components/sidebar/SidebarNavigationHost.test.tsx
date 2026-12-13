@@ -40,6 +40,7 @@ import {
   findPaneByContent,
   type SplitLayout,
 } from "@/lib/split-layout";
+import { stubResizeObserverDeliveries } from "@/test/resize-observer-deliveries";
 import { registerNavigationPlugin } from "@/test/fixtures/navigation-plugin";
 import {
   SidebarNavigationProviderMount,
@@ -48,7 +49,7 @@ import {
 } from "./SidebarNavigationHost";
 import { SidebarNavigationModelProvider } from "./SidebarNavigationModel";
 import {
-  sidebarNavigationPlacement,
+  type ResolvedSidebarNavigation,
   sidebarNavigationProviderAtom,
   useResolvedSidebarNavigation,
 } from "./sidebarNavigationProvider";
@@ -135,10 +136,7 @@ function Harness({ splitEnabled = false }: { splitEnabled?: boolean }) {
       onOpenCustomize={customize.open}
       splitEnabled={splitEnabled}
     >
-      <SidebarNavigationRegion
-        placement={sidebarNavigationPlacement(resolved)}
-        customize={customize}
-      >
+      <SidebarNavigationRegion resolved={resolved} customize={customize}>
         <SidebarNavigationProviderMount resolved={resolved} />
       </SidebarNavigationRegion>
       <output data-testid="pathname">
@@ -212,6 +210,7 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   resetAllCrashedPluginSlotsForTest();
   resetPluginSlotStoreForTest();
   resetPluginFrontendBootStateForTest();
@@ -219,33 +218,59 @@ afterEach(() => {
 });
 
 describe("sidebar navigation providers", () => {
-  it.each([false, true])(
-    "reserves the last list height only for the matching viewport (compact %s)",
-    (compact) => {
-      localStorage.setItem("bb.sidebar-navigation-height.1.desktop", "123");
-      localStorage.setItem("bb.sidebar-navigation-height.1.compact", "136");
-      const { container } = render(
+  it("restores measured list height only for the same provider and viewport", () => {
+    const deliver = stubResizeObserverDeliveries();
+    function Navigation({ resolved }: { resolved: ResolvedSidebarNavigation }) {
+      const customize = useSidebarNavigationCustomize();
+      return (
+        <SidebarNavigationRegion resolved={resolved} customize={customize}>
+          <SidebarNavigationProviderMount resolved={resolved} />
+        </SidebarNavigationRegion>
+      );
+    }
+    function mount(resolved: ResolvedSidebarNavigation, compact = false) {
+      return render(
         <CompactViewportOverrideProvider isCompactViewport={compact}>
           <TooltipProvider>
             <SidebarProvider>
-              <SidebarNavigationProviderMount
-                resolved={{ kind: "loading", placement: "list" }}
-              />
-              <SidebarNavigationProviderMount
-                resolved={{ kind: "loading", placement: "rail" }}
-              />
+              <Navigation resolved={resolved} />
             </SidebarProvider>
           </TooltipProvider>
         </CompactViewportOverrideProvider>,
       );
-      const boxes = container.querySelectorAll<HTMLElement>(
-        'div[aria-hidden="true"][style]',
-      );
-      expect(Array.from(boxes, (box) => box.style.height)).toEqual([
-        compact ? "136px" : "123px",
-      ]);
-    },
-  );
+    }
+    const pending = {
+      kind: "loading",
+      placement: "list",
+      providerKey: "compact/nav",
+    } as const;
+    const miss = mount(pending);
+    expect(region().style.height).toBe("");
+    miss.unmount();
+    const active = mount({
+      kind: "plugin",
+      slot: {
+        pluginId: "compact",
+        id: "nav",
+        generation: 1,
+        title: "Compact",
+        placement: "list",
+        component: () => <div>Navigation</div>,
+      },
+      fallback: null,
+    });
+    Object.defineProperty(region(), "offsetHeight", { value: 123 });
+    deliver();
+    active.unmount();
+    const other = mount({ ...pending, providerKey: "other/nav" });
+    expect(region().style.height).toBe("");
+    other.unmount();
+    const phone = mount(pending, true);
+    expect(region().style.height).toBe("");
+    phone.unmount();
+    mount(pending);
+    expect(region().style.height).toBe("123px");
+  });
 
   describe.each(["navigation/rail", "navigation/top-list"])(
     "%s destination activation",
