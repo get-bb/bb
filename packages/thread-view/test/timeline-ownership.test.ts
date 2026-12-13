@@ -50,6 +50,31 @@ function fixture() {
 }
 
 describe("timeline source ownership", () => {
+  it.each([1, 2, 3, 4])(
+    "coalesces step changes identically with %i entries per batch",
+    (size) => {
+      const { factory, render } = fixture();
+      const entries = [
+        { type: "step", key: "setup", text: "Starting", status: "started" },
+        { type: "output", key: "setup", text: "progress" },
+        { type: "output", key: "setup", text: "progress" },
+        { type: "step", key: "setup", text: "Ready", status: "completed" },
+      ] as const;
+      const events: ThreadEventRow[] = [];
+      for (let i = 0; i < entries.length; i += size) {
+        events.push(
+          factory.threadProvisioning({
+            status: "active",
+            entries: entries.slice(i, i + size),
+          }),
+        );
+      }
+      const { rows } = render(events, "active");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ detail: "Ready\nprogress\nprogress" });
+    },
+  );
+
   it("merges provisioning companions across intervening events and preserves both details", () => {
     const { factory, failed, error, render } = fixture();
     const { rows } = render([
