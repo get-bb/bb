@@ -218,6 +218,10 @@ export interface PluginServerBridgeHost {
 export interface PluginServerBridgeModel {
   id: string;
   displayName: string;
+  /** Underlying provider for a bridge that offers models from multiple sources. */
+  routeProviderId?: string;
+  /** Human-readable name for the picker; defaults to the route provider ID. */
+  routeProviderLabel?: string;
   description: string;
   /** Lowest to highest. Non-empty. */
   supportedReasoningEfforts: readonly {

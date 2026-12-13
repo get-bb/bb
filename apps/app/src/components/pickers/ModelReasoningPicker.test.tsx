@@ -1326,6 +1326,64 @@ describe("ModelReasoningPicker", () => {
     expect(onModelChange).toHaveBeenCalledWith(apiModel);
   });
 
+  it("keeps provider names visible when searching duplicate harness models by route", async () => {
+    const label = "Claude Opus 5.5";
+    const anthropic = {
+      value: "anthropic/claude-opus-5-5",
+      label,
+      routeProviderId: "anthropic",
+      routeProviderLabel: "Anthropic",
+    };
+    const zen = {
+      value: "opencode/claude-opus-5-5",
+      label,
+      routeProviderId: "opencode",
+      routeProviderLabel: "OpenCode Zen",
+    };
+    const { onModelChange } = renderPicker({
+      pickerProviderOptions: [{ value: "bb-harness", label: "bb harness" }],
+      selectedProviderId: "bb-harness",
+      modelOptions: [anthropic],
+      moreModelOptions: [zen],
+      compact: true,
+    });
+    const trigger = screen.getByRole("button", {
+      name: "Provider, model and reasoning",
+    });
+    expect(trigger.textContent).not.toContain("Anthropic");
+    expect(
+      screen.getByTitle(
+        "bb harness: Claude Opus 5.5 · Anthropic · Medium reasoning",
+      ),
+    ).not.toBeNull();
+    fireEvent.click(trigger);
+    const search = await screen.findByPlaceholderText("Search models");
+    fireEvent.change(search, { target: { value: "opus" } });
+    expect(screen.getByText("Anthropic")).not.toBeNull();
+    expect(screen.getByText("OpenCode Zen")).not.toBeNull();
+    fireEvent.change(search, { target: { value: "opus zen" } });
+    expect(screen.queryByText("Anthropic")).toBeNull();
+    fireEvent.click(screen.getByText("OpenCode Zen"));
+    expect(onModelChange).toHaveBeenCalledWith(zen.value);
+  });
+
+  it("omits redundant route names when the catalog has only one route", () => {
+    renderPicker({
+      modelOptions: [
+        {
+          value: "anthropic/opus",
+          label: "Opus",
+          routeProviderId: "anthropic",
+          routeProviderLabel: "Anthropic",
+        },
+      ],
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
+    expect(screen.queryByText(/anthropic/i)).toBeNull();
+  });
+
   it("ranks primary and selected-only model matches together", () => {
     const looseMatch = "Super GPT-4 Compatibility";
     const directMatch = "GPT-4 Turbo";
