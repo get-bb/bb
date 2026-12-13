@@ -1,4 +1,5 @@
 import type { PluginAppBuilder } from "../app-contract.js";
+import { composerCommand, composerCustomization } from "./composer-slots.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
 import { createElement, useMemo, type ComponentType } from "react";
@@ -71,7 +72,11 @@ function coreRegistration(target: keyof typeof builtins, registration: object) {
 export function collectAppSlots(
   collected: CollectedAppSlot[],
   createOutlet: CreateAppOutlet,
-  { slots: core, commands }: Pick<PluginAppBuilder, "slots" | "commands">,
+  {
+    slots: core,
+    commands,
+    composer,
+  }: Pick<PluginAppBuilder, "slots" | "commands" | "composer">,
   pluginId?: string,
 ): AppSlots {
   const outlets = new Set<string>();
@@ -108,6 +113,18 @@ export function collectAppSlots(
       },
     ) {
       const kind = "slots.register";
+      if (target === targets.composerCustomization) {
+        composer.customize(
+          composerCustomization(registration as targets.ComposerCustomization),
+        );
+        return;
+      }
+      if (target === targets.composerCommand) {
+        composer.experimental_registerCommand(
+          composerCommand(registration as targets.ComposerCommandRegistration),
+        );
+        return;
+      }
       if (target === targets.command) {
         const { id, title, defaultShortcut, run, isAvailable, keyScope } =
           registration as targets.CommandRegistration;

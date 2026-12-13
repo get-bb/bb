@@ -1,5 +1,5 @@
+import type { ComposerCustomization } from "@get-bb/plugin-sdk/next/app";
 import type {
-  ComposerCustomization,
   ComposerDraftReplacement,
   ComposerDraftSnapshot,
 } from "@get-bb/plugin-sdk/app";

@@ -126,6 +126,20 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       targetDeclared: true,
     });
   }
+  for (const [name, target] of [
+    ["app.composer.customize", "composerCustomization"],
+    ["app.composer.experimental_registerCommand", "composerCommand"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "partial",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
   const systemMethods = rows.filter(
     (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
   );

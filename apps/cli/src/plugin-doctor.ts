@@ -29,6 +29,8 @@ export function minimumNextSdk(
   const app = imports.flatMap(({ specifier, nextHelpers }) =>
     specifier.endsWith("/plugin-sdk/next/app") ? (nextHelpers ?? []) : [],
   );
+  if (app.includes("composerCustomization") || app.includes("composerCommand"))
+    return "0.6.316";
   if (app.includes("messageDirective") || app.includes("codeFenceRenderer"))
     return "0.6.315";
   if (app.includes("command") || app.includes("threadAction")) return "0.6.314";

@@ -12,7 +12,7 @@ import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
 import { definePlugin, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
-import { messageDirective, codeFenceRenderer, command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
+import { composerCommand, composerCustomization, messageDirective, codeFenceRenderer, command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
 declare module "@get-bb/plugin-sdk/next" {
@@ -73,6 +73,18 @@ const app = definePlugin({
     ctx.emit("data/changed",1);
     // @ts-expect-error
     ctx.on("data/unknown",()=>{});
+    ctx.slots.register(composerCommand, {
+      id:"find", title:"Find", run(input) {
+        input.composer.openPopup("find");
+        // @ts-expect-error
+        input.sdk;
+        // @ts-expect-error
+        input.composer.submit();
+      },
+    });
+    ctx.slots.register(composerCustomization, {
+      id:"add", plusMenu:[{id:"add", label:"Add", run: ({composer})=>composer.replace(draft=>draft)}],
+    });
     ctx.slots.register(messageDirective, {
       id:"card", component: ({ attributes, source }) => attributes.title ?? source,
     });

@@ -1,5 +1,9 @@
 import type { ComponentType, ReactNode } from "react";
 import type {
+  PluginComposerApi,
+  ComposerCustomization as NativeCustomization,
+  ComposerPlusMenuItem,
+  ExperimentalComposerCommandRegistration,
   PluginMessageDirectiveProps,
   ExperimentalCodeFenceRendererProps,
   PluginFileOpenerProps,
@@ -31,6 +35,8 @@ export type {
   MentionContext,
 } from "./mentions.js";
 export const mentions = "@bb/mentions";
+export const composerCustomization = "@bb/composerCustomization";
+export const composerCommand = "@bb/composerCommand";
 export const composer = "@bb/composer";
 export const navigate = "@bb/navigate";
 export const messageDirective = "@bb/messageDirective";
@@ -92,7 +98,33 @@ export type ThreadActionRegistration<Data = undefined> = Omit<
     >,
   ): PluginThreadAction | null;
 };
+export type ComposerTarget = Pick<
+  PluginComposerApi,
+  "key" | "scope" | "draft" | "isEmpty" | "replace" | "insert" | "focus"
+> &
+  Pick<Plain<PluginComposerApi>, "openPopup" | "closePopup">;
+type ComposerInput = { composer: ComposerTarget };
+type ComposerMenuItem = Omit<ComposerPlusMenuItem, "disabled" | "run"> & {
+  disabled?: boolean | ((composer: ComposerTarget) => boolean);
+  run(input: ComposerInput): void | Promise<void>;
+};
+export type ComposerCustomization = Omit<
+  Plain<NativeCustomization>,
+  "plusMenu" | "sendMenu"
+> & {
+  plusMenu?: readonly ComposerMenuItem[];
+  sendMenu?: readonly ComposerMenuItem[];
+};
+export type ComposerCommandRegistration = Omit<
+  ExperimentalComposerCommandRegistration,
+  "run" | "isAvailable"
+> & {
+  isAvailable?(input: ComposerInput): boolean;
+  run(input: ComposerInput): void | Promise<void>;
+};
 interface Builtins {
+  [composerCustomization]: ComposerCustomization;
+  [composerCommand]: ComposerCommandRegistration;
   [command]: CommandRegistration;
   [messageDirective]: Parameters<Native["messageDirective"]>[0];
   [codeFenceRenderer]: Parameters<Native["experimental_codeFenceRenderer"]>[0];
