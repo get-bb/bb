@@ -533,12 +533,11 @@ const WORKFLOWS_CASES: readonly QueryCostCase<WorkflowsSeed>[] = [
   {
     name: `${WORKFLOWS}#settleCall`,
     run: (db, _fixture, seed) =>
-      settleCall(db.$client, {
-        id: seed.runningCallId,
-        status: "succeeded",
-        result: { findings: [] },
-        error: null,
-      }),
+      settleCall(
+        db.$client,
+        { id: seed.runningCallId, childThreadId: seed.runningChildThreadId },
+        { status: "succeeded", result: { findings: [] } },
+      ),
   },
   {
     name: `${WORKFLOWS}#cancelRun`,

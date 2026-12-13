@@ -52,6 +52,7 @@ import {
   updateRunPhase,
   type Db,
   type WorkflowCallCounts,
+  type WorkflowCallOutcome,
   type WorkflowCallRow,
   type WorkflowRunRow,
 } from "./data.js";
@@ -431,14 +432,10 @@ export function createWorkflowService(
   }
   const controllers = new Map<string, AbortController>();
   const idleHandlers = new Set<string>();
-  const handlerTasks = new Set<Promise<void>>();
   const idleHandlerTasks = new Map<string, Promise<void>>();
   const childStops = new Map<string, Promise<void>>();
   const resultCleanupDeadlines = new Map<string, number>();
-  const waiters = new Map<
-    string,
-    { resolve: (value: JsonValue) => void; reject: (error: Error) => void }
-  >();
+  const waiters = new Map<string, () => void>();
 
   function throwIfCancelled(signal: AbortSignal): void {
     if (signal.aborted) throw new Error("Workflow cancelled");
@@ -827,33 +824,34 @@ export function createWorkflowService(
     return run.replaySafetyVersion === 1;
   }
 
-  function waitForCall(
+  function finishCall(
+    call: WorkflowCallRow,
+    outcome: WorkflowCallOutcome,
+  ): boolean {
+    if (!settleCall(db, call, outcome)) return false;
+    waiters.get(call.id)?.();
+    publishRunProgress(call.runId);
+    return true;
+  }
+
+  async function waitForCall(
     call: WorkflowCallRow,
     signal: AbortSignal,
   ): Promise<JsonValue> {
-    if (signal.aborted) return Promise.reject(new Error("Workflow cancelled"));
-    const latest = getCall(db, call.runId, call.callIndex);
+    throwIfCancelled(signal);
+    let latest = getCall(db, call.runId, call.callIndex);
+    if (latest?.status === "running") {
+      await new Promise<void>((resolve) => {
+        waiters.set(call.id, resolve);
+      });
+      waiters.delete(call.id);
+      throwIfCancelled(signal);
+      latest = getCall(db, call.runId, call.callIndex);
+    }
     if (latest?.status === "succeeded" && latest.resultJson !== null) {
-      return Promise.resolve(
-        parseJson(latest.resultJson, "workflow call result"),
-      );
+      return parseJson(latest.resultJson, "workflow call result");
     }
-    if (latest?.status === "failed" || latest?.status === "cancelled") {
-      return Promise.reject(
-        new Error(latest.error ?? `Workflow call ${latest.status}`),
-      );
-    }
-    return new Promise((resolve, reject) => {
-      waiters.set(call.id, { resolve, reject });
-      signal.addEventListener(
-        "abort",
-        () => {
-          waiters.delete(call.id);
-          reject(new Error("Workflow cancelled"));
-        },
-        { once: true },
-      );
-    });
+    throw new Error(latest?.error ?? "Workflow call failed");
   }
 
   async function runAgentCall(
@@ -867,7 +865,7 @@ export function createWorkflowService(
       selection: ResolvedSelection;
     }>,
     replayDecision: { previous: Promise<void>; release: () => void },
-    signal: AbortSignal,
+    { runSignal, signal }: { runSignal: AbortSignal; signal: AbortSignal },
   ): Promise<JsonValue> {
     await replayDecision.previous;
     let call: WorkflowCallRow;
@@ -882,6 +880,7 @@ export function createWorkflowService(
         );
       }
       const resolvedIdentity = await identity;
+      throwIfCancelled(signal);
       const cacheKey = resolvedIdentity.cacheKey;
       selection = resolvedIdentity.selection;
       const sameRunCall = getCall(db, run.id, callIndex);
@@ -956,6 +955,42 @@ export function createWorkflowService(
     } finally {
       replayDecision.release();
     }
+
+    const abort = () => {
+      const current = getCall(db, run.id, callIndex);
+      if (runSignal.aborted) {
+        waiters.get(call.id)?.();
+      } else if (current !== null) {
+        finishCall(current, {
+          status: "cancelled",
+          error: "Parent workflow finished before this call",
+        });
+      }
+      if (current?.status === "running" && current.childThreadId !== null) {
+        void stopChild(current.childThreadId);
+      }
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      return await runAttempts(run, call, options, selection, signal);
+    } catch (error) {
+      if (!signal.aborted) {
+        finishCall(call, { status: "failed", error: message(error) });
+      }
+      throw error;
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  }
+
+  async function runAttempts(
+    run: WorkflowRunRow,
+    call: WorkflowCallRow,
+    options: WorkflowAgentOptions,
+    selection: ResolvedSelection,
+    signal: AbortSignal,
+  ): Promise<JsonValue> {
+    const { callIndex, prompt } = call;
     while (true) {
       try {
         throwIfCancelled(signal);
@@ -984,12 +1019,7 @@ export function createWorkflowService(
           visibility: "hidden",
         });
         ownWorker(db, child.id, run.id, call.id, run.originThreadId);
-        if (signal.aborted) {
-          await stopChild(child.id);
-          throw new Error("Workflow cancelled");
-        }
-        const attached = attachCallThread(db, call.id, child.id);
-        if (!attached || signal.aborted) {
+        if (signal.aborted || !attachCallThread(db, call.id, child.id)) {
           await stopChild(child.id);
           throw new Error("Workflow cancelled");
         }
@@ -1100,8 +1130,6 @@ export function createWorkflowService(
     signal: AbortSignal,
     origin: "spawned" | "handed-off",
   ): Promise<JsonValue> {
-    const stopOnAbort = () => void stopChild(threadId);
-    signal.addEventListener("abort", stopOnAbort, { once: true });
     if (origin === "handed-off") {
       try {
         const current = await bb.sdk.threads.get({ threadId });
@@ -1126,57 +1154,27 @@ export function createWorkflowService(
           );
         }
       } catch (error) {
-        if (signal.aborted) {
-          await stopChild(threadId);
-          throw error;
-        }
+        if (signal.aborted) throw error;
         bb.log.warn(
           `Could not reconcile workflow worker ${threadId}: ${message(error)}`,
         );
       }
     }
-    try {
-      return await waitForCall(call, signal);
-    } finally {
-      signal.removeEventListener("abort", stopOnAbort);
-    }
-  }
-
-  function wakeCall(call: WorkflowCallRow): void {
-    publishRunProgress(call.runId);
-    const waiter = waiters.get(call.id);
-    if (waiter === undefined) return;
-    waiters.delete(call.id);
-    const latest = getCall(db, call.runId, call.callIndex);
-    if (latest?.status === "succeeded" && latest.resultJson !== null) {
-      try {
-        waiter.resolve(parseJson(latest.resultJson, "workflow call result"));
-      } catch (error) {
-        waiter.reject(
-          error instanceof Error ? error : new Error(message(error)),
-        );
-      }
-      return;
-    }
-    waiter.reject(new Error(latest?.error ?? "Workflow call failed"));
+    return waitForCall(call, signal);
   }
 
   async function handleThreadIdle(
+    call: WorkflowCallRow,
     threadId: string,
     output: string | null,
   ): Promise<void> {
-    const call = getCallByChildThread(db, threadId);
-    if (call === null || call.status !== "running") return;
     const options = parseStoredAgentOptions(JSON.parse(call.optionsJson));
     if (options.outputSchema !== null) {
       if (call.resultJson !== null) {
-        settleCall(db, {
-          id: call.id,
+        finishCall(call, {
           status: "succeeded",
           result: parseJson(call.resultJson, "structured result"),
-          error: null,
         });
-        wakeCall(call);
         return;
       }
 
@@ -1209,22 +1207,13 @@ export function createWorkflowService(
       if (fallback.parsed && fallback.validation.valid) {
         const stored = storeStructuredResult(db, call.id, fallback.value);
         if (stored === "accepted" || stored === "idempotent") {
-          settleCall(db, {
-            id: call.id,
-            status: "succeeded",
-            result: fallback.value,
-            error: null,
-          });
-          wakeCall(call);
+          finishCall(call, { status: "succeeded", result: fallback.value });
           return;
         }
       }
 
       const attempts = incrementRepairAttempts(db, call.id);
-      if (attempts === null) {
-        wakeCall(call);
-        return;
-      }
+      if (attempts === null) return;
       publishRunProgress(call.runId);
       const detail = fallback.parsed
         ? fallback.validation.valid
@@ -1233,8 +1222,7 @@ export function createWorkflowService(
         : fallback.error;
       if (attempts > MAX_REPAIR_ATTEMPTS) {
         const error = `Structured output failed after ${MAX_REPAIR_ATTEMPTS} corrective turns: ${detail}`;
-        settleCall(db, { id: call.id, status: "failed", result: null, error });
-        wakeCall(call);
+        finishCall(call, { status: "failed", error });
         await stopChild(threadId);
         return;
       }
@@ -1251,35 +1239,24 @@ export function createWorkflowService(
             },
           ],
         });
-        return;
       } catch (error) {
         const correctionError = `Could not request structured-output correction: ${message(error)}`;
-        settleCall(db, {
-          id: call.id,
-          status: "failed",
-          result: null,
-          error: correctionError,
-        });
-        wakeCall(call);
-        await stopChild(threadId);
+        if (finishCall(call, { status: "failed", error: correctionError })) {
+          await stopChild(threadId);
+        }
       }
     } else {
-      settleCall(db, {
-        id: call.id,
-        status: "succeeded",
-        result: output ?? "",
-        error: null,
-      });
+      finishCall(call, { status: "succeeded", result: output ?? "" });
     }
-    wakeCall(call);
   }
 
   function onThreadIdle(threadId: string, output: string | null): void {
     if (resultCleanupDeadlines.delete(threadId)) wakeWorker();
+    if (idleHandlers.has(threadId)) return;
     const call = getCallByChildThread(db, threadId);
-    if (call === null || idleHandlers.has(call.id)) return;
-    idleHandlers.add(call.id);
-    const task = handleThreadIdle(threadId, output)
+    if (call?.status !== "running") return;
+    idleHandlers.add(threadId);
+    const task = handleThreadIdle(call, threadId, output)
       .catch((error) => {
         bb.log.error(
           `Could not handle idle workflow worker ${threadId}: ${message(error)}`,
@@ -1290,12 +1267,10 @@ export function createWorkflowService(
         );
       })
       .finally(() => {
-        idleHandlers.delete(call.id);
-        idleHandlerTasks.delete(call.id);
-        handlerTasks.delete(task);
+        idleHandlers.delete(threadId);
+        idleHandlerTasks.delete(threadId);
       });
-    handlerTasks.add(task);
-    idleHandlerTasks.set(call.id, task);
+    idleHandlerTasks.set(threadId, task);
   }
 
   function failWorkerThread(threadId: string, error: string): void {
@@ -1308,8 +1283,7 @@ export function createWorkflowService(
     if (resultCleanupDeadlines.delete(threadId)) wakeWorker();
     const call = getCallByChildThread(db, threadId);
     if (call === null || call.status !== "running") return;
-    settleCall(db, { id: call.id, status: "failed", result: null, error });
-    wakeCall(call);
+    finishCall(call, { status: "failed", error });
   }
 
   async function submitStructuredResult(
@@ -1341,13 +1315,7 @@ export function createWorkflowService(
           threadId,
           Date.now() + STRUCTURED_RESULT_CLEANUP_GRACE_MS,
         );
-        settleCall(db, {
-          id: call.id,
-          status: "succeeded",
-          result: resolved.value,
-          error: null,
-        });
-        wakeCall(call);
+        finishCall(call, { status: "succeeded", result: resolved.value });
         return { ok: true };
       }
       if (stored === "idempotent") {
@@ -1385,8 +1353,7 @@ export function createWorkflowService(
         threadId,
         Date.now() + STRUCTURED_RESULT_CLEANUP_GRACE_MS,
       );
-      settleCall(db, { id: call.id, status: "failed", result: null, error });
-      wakeCall(call);
+      finishCall(call, { status: "failed", error });
       return { ok: false, terminal: true, error };
     }
     return {
@@ -1486,7 +1453,6 @@ export function createWorkflowService(
     const settled = getRun(db, args.id);
     if (settled !== null) publishRunsChanged(settled.originThreadId);
     controllers.get(args.id)?.abort();
-    for (const call of outstanding) wakeCall(call);
     await stopChildren(
       outstanding.flatMap((call) =>
         call.childThreadId === null ? [] : [call.childThreadId],
@@ -1550,15 +1516,11 @@ export function createWorkflowService(
           replay,
           identity,
           { previous: priorDecision, release: releaseDecision },
-          callSignal,
+          { runSignal: signal, signal: callSignal },
         );
         inFlightCalls.add(call);
-        void call.catch(() => undefined);
-        void call
-          .finally(() => {
-            inFlightCalls.delete(call);
-          })
-          .catch(() => undefined);
+        const done = () => inFlightCalls.delete(call);
+        void call.then(done, done);
         return call;
       },
       async workflow(
@@ -1692,7 +1654,7 @@ export function createWorkflowService(
         } else if (thread.status === "idle") {
           const output = await bb.sdk.threads.output({ threadId });
           onThreadIdle(threadId, output.output);
-          await idleHandlerTasks.get(call.id);
+          await idleHandlerTasks.get(threadId);
         } else if (thread.status === "error") {
           failThreadCall(threadId, "Workflow worker is in an error state");
         }
@@ -1842,7 +1804,7 @@ export function createWorkflowService(
     shuttingDown = true;
     for (const controller of controllers.values()) controller.abort();
     await Promise.allSettled(active);
-    await Promise.allSettled(handlerTasks);
+    await Promise.allSettled(idleHandlerTasks.values());
     await stopChildren(recoverInterruptedRuns(db));
     await Promise.allSettled(childStops.values());
   }
