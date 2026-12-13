@@ -190,7 +190,6 @@ async function readProjectSkillFiles(
 
 async function inspectWorkspaceFolder(
   folderPath: string,
-  includeInstructions: boolean,
 ): Promise<WorkspaceFolderStatus> {
   if (!path.isAbsolute(folderPath)) {
     throw new CommandDispatchError(
@@ -200,30 +199,43 @@ async function inspectWorkspaceFolder(
   }
   try {
     const folder = await provisionWorkspace({ path: folderPath });
-    const result: WorkspaceFolderStatus = {
-      path: folderPath,
-      exists: true,
-      isGitRepo: folder.isGitRepo,
-    };
-    if (includeInstructions) {
-      const seen = new Set<string>();
-      result.instructionFiles = [];
-      for (const relativePath of ["AGENTS.md", BB_INSTRUCTIONS] as const) {
-        const content = await readAgentInstructions(
-          folderPath,
-          relativePath,
-          seen,
-        );
-        if (content) result.instructionFiles.push({ relativePath, content });
-      }
-    }
-    return result;
+    return { path: folderPath, exists: true, isGitRepo: folder.isGitRepo };
   } catch (error) {
     if (error instanceof WorkspaceError && error.code === "path_not_found") {
       return { path: folderPath, exists: false, isGitRepo: false };
     }
     throw error;
   }
+}
+
+async function readWorkspaceFolders(
+  command: CommandOf<"host.read_workspace_agent_context">,
+): Promise<WorkspaceFolderStatus[]> {
+  const folders = await Promise.all(
+    command.folderPaths.map(inspectWorkspaceFolder),
+  );
+  if (command.instructionScope !== "all") return folders;
+
+  const seenRoots = new Set<string>();
+  const seenFiles = new Set<string>();
+  for (const folder of folders) {
+    if (!folder.exists) continue;
+    const rootPath = await fs.realpath(folder.path);
+    if (seenRoots.has(rootPath)) continue;
+    seenRoots.add(rootPath);
+    if (folder.path === command.rootPath) continue;
+
+    folder.instructionFiles = [];
+    for (const relativePath of ["AGENTS.md", BB_INSTRUCTIONS] as const) {
+      const content = await readAgentInstructions(
+        rootPath,
+        relativePath,
+        seenFiles,
+      );
+      if (content) folder.instructionFiles.push({ relativePath, content });
+    }
+  }
+  return folders;
 }
 
 export async function readWorkspaceAgentContext(
@@ -242,15 +254,7 @@ export async function readWorkspaceAgentContext(
         cwd: command.rootPath,
         roots: command.sharedSkillRoots,
       }),
-      Promise.all(
-        command.folderPaths.map((folderPath) =>
-          inspectWorkspaceFolder(
-            folderPath,
-            command.instructionScope === "all" &&
-              folderPath !== command.rootPath,
-          ),
-        ),
-      ),
+      readWorkspaceFolders(command),
     ]);
   return {
     agentInstructions,

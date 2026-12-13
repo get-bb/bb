@@ -114,6 +114,29 @@ describe("readWorkspaceAgentContext", () => {
     ]);
   });
 
+  it("keeps the selected alias for a linked folder and reads its rules only once", async () => {
+    const root = await makeWorkspace();
+    const extra = await makeWorkspace();
+    const alias = path.join(await makeWorkspace(), "linked");
+    await fs.symlink(extra, alias, "junction");
+    await writeFile(path.join(extra, "AGENTS.md"), "Linked rules");
+    const result = await readWorkspaceAgentContext({
+      ...readOptions,
+      type: "host.read_workspace_agent_context",
+      instructionScope: "all",
+      rootPath: root,
+      folderPaths: [root, alias, extra],
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    });
+    expect(result.folders[1]).toMatchObject({
+      path: alias,
+      instructionFiles: [
+        { relativePath: "AGENTS.md", content: "Linked rules" },
+      ],
+    });
+    expect(result.folders[2].instructionFiles ?? []).toEqual([]);
+  });
+
   it("reads a linked instruction file once and rejects links outside the additional folder", async () => {
     const root = await makeWorkspace();
     const extra = await makeWorkspace();
