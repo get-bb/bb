@@ -659,7 +659,9 @@ function PanelTab({
       title={title}
       isActive={isActive}
       onSelect={tab.onSelect}
-      labelMaxWidthClass="max-w-[160px]"
+      labelMaxWidthClass={
+        tab.tab.kind === "terminal" ? "w-28" : "max-w-[160px]"
+      }
       enlargeCloseTargetOnCoarsePointer={
         tab.tab.kind === "workspace-file-preview" ||
         tab.tab.kind === "host-file-preview" ||

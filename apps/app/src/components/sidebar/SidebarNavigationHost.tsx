@@ -7,6 +7,9 @@ import {
   type RefObject,
 } from "react";
 import type { ExperimentalSidebarNavigationPlacement } from "@get-bb/plugin-sdk";
+import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import { z } from "zod";
+import { createLastKnownCache } from "@/lib/last-known-cache";
 import { Button } from "@bb/shared-ui/button";
 import { Popover, PopoverAnchor } from "@bb/shared-ui/popover";
 import { PluginReplacementSlot } from "@/components/plugin/PluginReplacementSlot";
@@ -121,13 +124,29 @@ function NavigationProviderSlot({
   );
 }
 
+const listHeights = createLastKnownCache({
+  prefix: "bb.sidebar-navigation-height",
+  version: "1",
+  schema: z.number().positive().finite(),
+});
+
+function listHeightKey(compact: boolean) {
+  return listHeights.key(compact ? "compact" : "desktop");
+}
+
 export function SidebarNavigationProviderMount({
   resolved,
 }: {
   resolved: ResolvedSidebarNavigation;
 }) {
   const { isCompactViewport } = useSidebar();
-  if (resolved.kind === "loading") return null;
+  if (resolved.kind === "loading") {
+    if (resolved.placement === "rail") return null;
+    const height = listHeights.read(listHeightKey(isCompactViewport));
+    return height === null ? null : (
+      <div aria-hidden="true" style={{ height }} />
+    );
+  }
   if (resolved.kind === "missing") {
     return (
       <div
@@ -197,8 +216,24 @@ export function SidebarNavigationRegion({
   children: ReactNode;
 }) {
   const isRail = placement === "rail";
+  const { isCompactViewport } = useSidebar();
   const { isCustomizing, setCustomizing, containerRef, focusReturnRef } =
     customize;
+  useEffect(() => {
+    const nav = containerRef.current;
+    if (isRail || !nav) return;
+    const key = listHeightKey(isCompactViewport);
+    return observeSharedResize(nav, {
+      read: () =>
+        nav.querySelector("[data-sidebar-navigation-placeholder]")
+          ? 0
+          : nav.offsetHeight,
+      write: (height) => {
+        if (height > 0 && height !== listHeights.read(key))
+          listHeights.write(key, height);
+      },
+    });
+  }, [containerRef, isCompactViewport, isRail]);
   return (
     <Popover open={isCustomizing} onOpenChange={setCustomizing}>
       <PopoverAnchor asChild>

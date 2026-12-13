@@ -219,6 +219,34 @@ afterEach(() => {
 });
 
 describe("sidebar navigation providers", () => {
+  it.each([false, true])(
+    "reserves the last list height only for the matching viewport (compact %s)",
+    (compact) => {
+      localStorage.setItem("bb.sidebar-navigation-height.1.desktop", "123");
+      localStorage.setItem("bb.sidebar-navigation-height.1.compact", "136");
+      const { container } = render(
+        <CompactViewportOverrideProvider isCompactViewport={compact}>
+          <TooltipProvider>
+            <SidebarProvider>
+              <SidebarNavigationProviderMount
+                resolved={{ kind: "loading", placement: "list" }}
+              />
+              <SidebarNavigationProviderMount
+                resolved={{ kind: "loading", placement: "rail" }}
+              />
+            </SidebarProvider>
+          </TooltipProvider>
+        </CompactViewportOverrideProvider>,
+      );
+      const boxes = container.querySelectorAll<HTMLElement>(
+        'div[aria-hidden="true"][style]',
+      );
+      expect(Array.from(boxes, (box) => box.style.height)).toEqual([
+        compact ? "136px" : "123px",
+      ]);
+    },
+  );
+
   describe.each(["navigation/rail", "navigation/top-list"])(
     "%s destination activation",
     (layout) => {
