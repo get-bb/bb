@@ -184,6 +184,23 @@ describe("createAsyncTtlMemo", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("prunes short-lived entries before evicting older live results across expiry windows", async () => {
+    let now = 0;
+    const memo = createAsyncTtlMemo<string, number>({
+      ttlMs: (ttl) => ttl,
+      maxEntries: 3,
+      now: () => now,
+    });
+    await memo.run("keep", async () => 100);
+    await memo.run("medium", async () => 10);
+    await memo.run("short", async () => 5);
+    now = 5;
+    await memo.run("first", async () => 100);
+    now = 10;
+    await memo.run("second", async () => 100);
+    expect(await memo.run("keep", async () => 0)).toBe(100);
+  });
+
   it("keys entries independently and clears them on demand", async () => {
     const memo = createAsyncTtlMemo<string, string>({ ttlMs: 60_000 });
     await expect(memo.run("a", async () => "A")).resolves.toBe("A");
