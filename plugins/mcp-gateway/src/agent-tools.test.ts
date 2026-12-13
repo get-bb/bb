@@ -27,6 +27,17 @@ const tools = [
 ];
 
 describe("searching tools", () => {
+  it("matches normalized non-ASCII words without returning unrelated tools", () => {
+    const translated = [
+      ...tools,
+      tool("notes__list", "Список заметок"),
+      tool("cafe", "café"),
+    ];
+    expect(rankTools(translated, "ЗАМЕТКИ")).toEqual([]);
+    expect(rankTools(translated, "ЗАМЕТ")).toEqual([translated[4]]);
+    expect(rankTools(translated, "cafe\u0301")).toEqual([translated[5]]);
+  });
+
   it("puts a tool whose name matches before one that only mentions the word", () => {
     expect(rankTools(tools, "create issue").map((entry) => entry.name)).toEqual(
       ["linear__create_issue", "linear__list_issues", "docs__search"],
