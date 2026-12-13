@@ -172,7 +172,20 @@ export function MarketplacesSettingsSection() {
               })
             }
           >
-            {add.isPending ? "Adding…" : "Add"}
+            <span className="grid justify-items-center">
+              <span
+                aria-hidden={add.isPending}
+                className={`col-start-1 row-start-1 ${add.isPending ? "invisible" : ""}`}
+              >
+                Add
+              </span>
+              <span
+                aria-hidden={!add.isPending}
+                className={`col-start-1 row-start-1 ${add.isPending ? "" : "invisible"}`}
+              >
+                Adding…
+              </span>
+            </span>
           </Button>
         </div>
         <p className="text-2xs text-subtle-foreground">

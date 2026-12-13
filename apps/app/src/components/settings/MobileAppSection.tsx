@@ -83,7 +83,10 @@ export function MobileAppSection() {
               <dd>{Math.ceil(android.size / 1024 / 1024)} MB</dd>
             </dl>
           ) : (
-            <p className="text-sm text-subtle-foreground" role="status">
+            <p
+              className="min-h-[calc(3lh+2*var(--spacing))] text-sm text-subtle-foreground"
+              role="status"
+            >
               {releases.isPending
                 ? "Checking the latest release…"
                 : "Release details are unavailable. You can still download the APK."}
