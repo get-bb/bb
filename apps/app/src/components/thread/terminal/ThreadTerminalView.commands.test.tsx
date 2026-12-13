@@ -184,13 +184,14 @@ async function writeOutput(seq: number, text: string) {
   );
 }
 
-async function mount() {
+async function mount(onSelectionAddToChat?: (text: string) => void) {
   const view = render(
     <AppCommandProvider>
       <AppCommandSpies />
       <ThreadTerminalView
         autoFocus
         isPanelOpen
+        onSelectionAddToChat={onSelectionAddToChat}
         session={makeTerminalSession({ status: "running" })}
       />
     </AppCommandProvider>,
@@ -208,6 +209,37 @@ async function mount() {
   textarea.focus();
   return { textarea };
 }
+
+it("keeps Add to chat available when the timeline scrolls beside a terminal selection", async () => {
+  const timeline = render(<div />).container;
+  const open = vi.spyOn(Terminal.prototype, "open");
+  const addToChat = vi.fn();
+  const { textarea } = await mount(addToChat);
+  const terminal = open.mock.contexts.at(-1);
+  if (!(terminal instanceof Terminal)) throw new Error("Expected a terminal");
+  act(() => {
+    terminal.scrollToTop();
+    terminal.selectLines(0, 1);
+  });
+  const action = await screen.findByRole("button", { name: "Add to chat" });
+
+  fireEvent.scroll(timeline);
+  fireEvent.click(action);
+
+  expect(addToChat).toHaveBeenCalledExactlyOnceWith("needle first\nother");
+  expect(terminal.hasSelection()).toBe(false);
+
+  act(() => terminal.selectLines(1, 2));
+  await screen.findByRole("button", { name: "Add to chat" });
+  fireEvent.scroll(timeline);
+  const escape = { key: "Escape", code: "Escape", keyCode: 27 };
+  fireEvent.keyDown(textarea, escape);
+  fireEvent.keyUp(textarea, escape);
+  expect(state.input).not.toHaveBeenCalled();
+  expect(terminal.hasSelection()).toBe(false);
+  expect(screen.queryByRole("button", { name: "Add to chat" })).toBeNull();
+  expect(addToChat).toHaveBeenCalledTimes(1);
+});
 
 it("finds scrollback without copying matches, navigates them, and returns focus on Escape", async () => {
   const select = vi.spyOn(Terminal.prototype, "select");

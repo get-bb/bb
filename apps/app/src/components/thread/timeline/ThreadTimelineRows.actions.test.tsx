@@ -695,8 +695,8 @@ describe("ThreadTimelineRows actions", () => {
     expect(composer.draft().text).toBe("> earlier answer\n");
   });
 
-  it("shows the floating selection menu on coarse pointers", async () => {
-    mockSelectionMenuMedia({ isPointerCoarse: true });
+  it("layers touch selection actions above the sticky composer on phones", async () => {
+    mockSelectionMenuMedia({ isCompactViewport: true, isPointerCoarse: true });
     const composer = testComposer();
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       callback(performance.now());
@@ -733,6 +733,8 @@ describe("ThreadTimelineRows actions", () => {
     const addToChat = await screen.findByRole("button", {
       name: "Add to chat",
     });
+    const layer = addToChat.closest('[class~="[contain:layout]"]');
+    expect(layer?.classList).toContain("max-md:pointer-coarse:z-30");
     fireEvent.click(addToChat);
     expect(composer.draft().text).toBe("> chat actions\n");
   });

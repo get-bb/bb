@@ -97,7 +97,10 @@ function createSelectionAnchor(
     bounds === null
       ? pointTop
       : clampWithin(pointTop, bounds.top + inset, bounds.bottom - inset);
-  const range = typeof window === "undefined" ? null : liveSelectionRange();
+  const range =
+    selection.virtualRoot || typeof window === "undefined"
+      ? null
+      : liveSelectionRange();
   const start = range?.startContainer ?? null;
   const contextElement =
     start instanceof Element ? start : (start?.parentElement ?? undefined);
@@ -164,7 +167,6 @@ function ActionButton({
   const activate = () => {
     flushSync(() => {
       action.activate();
-      window.getSelection()?.removeAllRanges();
       onDismiss();
     });
   };
@@ -213,7 +215,20 @@ export function TimelineSelectionMenu({
 
   useEffect(() => {
     if (selection === null || typeof window === "undefined") return;
-    const dismissWhenSelectionLeaves = () => {
+    const dismissWhenSelectionLeaves = (event: Event) => {
+      const root = selection.virtualRoot;
+      if (root) {
+        const target = event.target;
+        if (
+          !root.isConnected ||
+          !(target instanceof Element) ||
+          root.contains(target) ||
+          target.contains(root)
+        ) {
+          onDismiss();
+        }
+        return;
+      }
       const range = liveSelectionRange();
       const rect = range === null ? null : firstClientRect(range);
       if (rect === null || rect.bottom < 0 || rect.top > window.innerHeight) {
@@ -247,6 +262,10 @@ export function TimelineSelectionMenu({
 
   if (!selection) return null;
 
+  const dismissAfterAction = () => {
+    if (!selection.virtualRoot) window.getSelection()?.removeAllRanges();
+    onDismiss();
+  };
   const buttons: SelectionMenuButton[] = [
     ...(onAddToChat
       ? [
@@ -262,7 +281,11 @@ export function TimelineSelectionMenu({
             label: "Add to chat",
             disabled: false,
             activate: () =>
-              onAddToChat(readSelectedMessageMarkdown() ?? selection.text),
+              onAddToChat(
+                selection.virtualRoot
+                  ? selection.text
+                  : (readSelectedMessageMarkdown() ?? selection.text),
+              ),
           },
         ]
       : []),
@@ -292,7 +315,9 @@ export function TimelineSelectionMenu({
           className={SELECTION_MENU_CONTENT_CLASS}
           onPointerEnter={() => virtualAnchor.hold()}
           onPointerLeave={() => virtualAnchor.release()}
-          onEscapeKeyDown={() => onDismiss()}
+          onEscapeKeyDown={(event) => {
+            if (selection.virtualRoot) event.stopPropagation();
+          }}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
@@ -304,7 +329,7 @@ export function TimelineSelectionMenu({
                   className="mx-0.5 h-4 w-px bg-border"
                 />
               ) : null}
-              <ActionButton action={action} onDismiss={onDismiss} />
+              <ActionButton action={action} onDismiss={dismissAfterAction} />
             </div>
           ))}
         </PopoverPrimitive.Content>

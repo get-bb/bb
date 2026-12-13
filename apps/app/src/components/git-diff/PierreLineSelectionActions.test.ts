@@ -1,9 +1,43 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+} from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { usePierreLineSelectionActions } from "./PierreLineSelectionActions";
 
 afterEach(cleanup);
+
+it.each(["source", "diff"])(
+  "dismisses a %s gutter selection only when its own panel scrolls",
+  (kind) => {
+    const { container: timeline } = render(null);
+    const { container: panel } = render(null);
+    const child = document.createElement("div");
+    panel.append(child);
+    const containerRef = { current: kind === "source" ? panel : child };
+    const scroller = kind === "source" ? child : panel;
+    const { result } = renderHook(() =>
+      usePierreLineSelectionActions({
+        containerRef,
+        enabled: true,
+        buildSelectionText: () => "src/invoice.ts:14-15\nselected lines",
+        onSelectionAddToChat: () => {},
+      }),
+    );
+    const range = { start: 14, end: 15 };
+    act(() => result.current.onGutterUtilityClick(range));
+    render(result.current.menu);
+
+    for (let i = 0; i < 3; i++) fireEvent.scroll(timeline);
+    expect(result.current.selectedRange).toEqual(range);
+    fireEvent.scroll(scroller);
+    expect(result.current.selectedRange).toBeNull();
+  },
+);
 
 it("anchors Add to chat in the selected split column when Pierre marks both sides", () => {
   const container = document.createElement("div");

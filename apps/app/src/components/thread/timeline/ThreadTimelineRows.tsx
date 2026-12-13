@@ -2634,7 +2634,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                           {hasSelectionActions ? (
                             <div
                               ref={setSelectionMenuLayer}
-                              className="pointer-events-none absolute inset-0 z-10 [contain:layout]"
+                              className="pointer-events-none absolute inset-0 z-10 [contain:layout] max-md:pointer-coarse:z-30"
                             />
                           ) : null}
                         </div>
