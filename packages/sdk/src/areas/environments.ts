@@ -2,6 +2,7 @@ import {
   operationResponseSchema,
   type OperationResponse,
 } from "@bb/server-contract";
+import { waitForNextPoll } from "../job-wait.js";
 import { createPluginsArea } from "./plugins.js";
 import { createRetiredEnvironmentMembers } from "./retired-environment-members.js";
 import {
@@ -322,7 +323,7 @@ export function createEnvironmentsArea(
           throw new Error(
             environment.statusMessage ?? "Environment creation failed",
           );
-        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+        await waitForNextPoll(1000, input.signal);
         environment = await this.get({
           environmentId: environment.id,
           signal: input.signal,
