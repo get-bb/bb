@@ -102,6 +102,22 @@ function extractThemeBlocks(css) {
   return blocks;
 }
 
+const PLUGIN_CUSTOM_VARIANTS = ["touch"];
+
+function extractCustomVariants(css, names) {
+  return names.map((name) => {
+    const match = new RegExp(
+      `@custom-variant\\s+${name}\\s+\\([^;]*\\)\\s*;`,
+    ).exec(css);
+    if (match === null) {
+      throw new Error(
+        `no @custom-variant ${name} statement found in ${themeCssPath}`,
+      );
+    }
+    return match[0].replace(/\s+/g, " ");
+  });
+}
+
 async function compileHostTailwind(input) {
   const require = createRequire(import.meta.url);
   const tailwindThemePath = require.resolve("tailwindcss/theme.css");
@@ -188,10 +204,10 @@ const [themeCss, twAnimateCss, twAnimatePackageJson] = await Promise.all([
   readFile(path.join(twAnimateDir, "package.json"), "utf8"),
 ]);
 const twAnimateVersion = JSON.parse(twAnimatePackageJson).version;
-const customVariants = themeCss.match(/^@custom-variant [^\n]+;$/gm) ?? [];
-const themeBlocks = [...customVariants, ...extractThemeBlocks(themeCss)].join(
-  "\n\n",
-);
+const themeBlocks = [
+  ...extractCustomVariants(themeCss, PLUGIN_CUSTOM_VARIANTS),
+  ...extractThemeBlocks(themeCss),
+].join("\n\n");
 const hostTailwindCss = await compileHostTailwind(
   [
     `@layer theme, utilities;`,

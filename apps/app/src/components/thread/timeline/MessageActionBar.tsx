@@ -11,7 +11,10 @@ import {
 import { Icon } from "@bb/shared-ui/icon";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import {
+  usePointerCoarse,
+  useTouchInput,
+} from "@bb/shared-ui/hooks/use-pointer-coarse";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -184,7 +187,7 @@ export const ACTION_ROW_METADATA_CLASS = cn(
 );
 const MOBILE_INLINE_ACTION_CLASS =
   "touch:-m-1.5 touch:size-10 touch:rounded-md touch:active:bg-state-hover touch:active:text-foreground touch:[&_[data-icon-root]]:size-4";
-const MOBILE_OVERFLOW_ACTION_CLASS = "touch:hidden";
+const MOBILE_OVERFLOW_ACTION_CLASS = "max-md:pointer-coarse:hidden";
 const ACTION_TOOLTIP_SIDE = "bottom";
 const MENU_CONTENT_WIDTH_CLASS = "max-w-[min(16rem,calc(100vw-1rem))]";
 
@@ -347,11 +350,12 @@ export function MessageActionBar({
     HTMLElement | undefined
   >();
   const isCompactTouch = isCompactViewport && isPointerCoarse;
+  const usesTouchRow = useTouchInput() || isCompactTouch;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const mobileDirectActionClass =
-    mobileActionDisplay === "inline"
-      ? MOBILE_INLINE_ACTION_CLASS
-      : MOBILE_OVERFLOW_ACTION_CLASS;
+  const mobileDirectActionClass = cn(
+    MOBILE_INLINE_ACTION_CLASS,
+    mobileActionDisplay === "overflow" && MOBILE_OVERFLOW_ACTION_CLASS,
+  );
   const inlineCandidates = useMemo(
     () => actions.filter((action) => action.placement === "inline"),
     [actions],
@@ -364,7 +368,7 @@ export function MessageActionBar({
   } = useMessageActionRowFit({
     enabled: !usesOverflowOnly,
     actionCount: inlineCandidates.length,
-    metrics: isCompactTouch
+    metrics: usesTouchRow
       ? TOUCH_MESSAGE_ACTION_ROW_METRICS
       : DESKTOP_MESSAGE_ACTION_ROW_METRICS,
   });
@@ -384,7 +388,7 @@ export function MessageActionBar({
   }, [actions, inlineCandidates, inlineCount, isCompactViewport]);
   const inlineActions = useMemo(
     () =>
-      isCompactTouch ? (
+      usesTouchRow ? (
         <MobileInlineActions actions={inlineCandidates.slice(0, inlineCount)} />
       ) : (
         inlineCandidates
@@ -402,8 +406,8 @@ export function MessageActionBar({
       collisionBoundary,
       inlineCandidates,
       inlineCount,
-      isCompactTouch,
       mobileDirectActionClass,
+      usesTouchRow,
     ],
   );
 

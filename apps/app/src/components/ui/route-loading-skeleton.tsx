@@ -88,7 +88,7 @@ export function RouteLoadingSkeleton({
           )}
         >
           <ComposerLoadingSkeleton shape="new-thread" />
-          <div className="mt-1 flex h-8 shrink-0 items-center justify-between px-3.5 max-md:mt-0 max-md:px-1 max-md:pointer-coarse:h-11">
+          <div className="mt-1 flex h-8 shrink-0 items-center justify-between px-3.5 max-md:mt-0 max-md:px-1 touch:h-11">
             <Skeleton className="h-3 w-24" />
             <Skeleton className="h-3 w-24 max-md:w-12" />
           </div>
@@ -102,7 +102,7 @@ export function RouteLoadingSkeleton({
             {isCompactViewport ? (
               <ComposerLoadingSkeleton shape="thread-compact" />
             ) : (
-              <div className="pb-7 max-md:pb-6 max-md:pointer-coarse:pb-11">
+              <div className="pb-7 max-md:pb-6 touch:pb-12">
                 <ComposerLoadingSkeleton shape="thread" />
               </div>
             )}

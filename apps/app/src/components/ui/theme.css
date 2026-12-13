@@ -13,9 +13,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Touch-first screens at any width: iPhone, iPad without a trackpad, and both
+ * Screens whose primary input is a finger, at any width: iPhone, iPad, both
  * displays of a foldable. Use it for hit targets and type size. Layout that
- * only suits a narrow screen stays on `max-md:pointer-coarse:`.
+ * only suits a narrow screen stays on `max-md:` or `max-md:pointer-coarse:`.
+ * `useTouchInput()` is the same query for code that has to agree with it.
  */
 @custom-variant touch (@media (hover: none) and (pointer: coarse));
 
@@ -118,11 +119,9 @@
  * Typography scale overrides.
  *
  * Desktop gets tighter copy (~13px text-sm, ~15px text-base) for denser UI.
- * On narrow touch viewports (<768px with a coarse pointer) we bump xs/sm/base
- * back up so dense copy lands at a legible size. The 767px breakpoint matches
- * Tailwind's md:, where the sidebar switches to a drawer and the rest of the
- * app's responsive sizing fires. Keeping these in sync avoids an
- * intermediate state where icons have grown but text hasn't.
+ * Touch screens of any width bump xs/sm/base back up so dense copy lands at
+ * a legible size. The query is the `touch` variant's, so type and hit targets
+ * grow together: no state where icons have grown but text hasn't.
  *
  * Overriding the --text-* tokens (rather than the .text-* classes) ensures
  * responsive variants like md:text-sm resolve to the same value and don't

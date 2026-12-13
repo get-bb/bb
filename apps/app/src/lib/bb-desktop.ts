@@ -24,9 +24,9 @@ export const MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS =
   "pl-(--bb-macos-collapsed-top-left-reserve)";
 
 export const BROWSER_SIDEBAR_TRIGGER_INSET_CLASS =
-  "pl-[calc(var(--bb-sidebar-rail-padding)-2px)] max-md:pointer-coarse:pl-(--bb-sidebar-rail-padding)";
+  "pl-[calc(var(--bb-sidebar-rail-padding)-2px)] touch:pl-(--bb-sidebar-rail-padding)";
 export const BROWSER_COLLAPSED_HEADER_RESERVE_CLASS =
-  "pl-[32px] max-md:pointer-coarse:pl-[40px]";
+  "pl-[32px] touch:pl-[40px]";
 export const MACOS_WINDOW_DRAG_CLASS =
   "select-none [app-region:drag] [-webkit-app-region:drag]";
 export const MACOS_APP_REGION_NO_DRAG_CLASS =

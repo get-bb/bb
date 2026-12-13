@@ -174,14 +174,10 @@ export function ThreadRowActionsEditor({
         type="button"
         size="sm"
         aria-label="Done"
-        className="ml-0.5 h-6 shrink-0 gap-0.5 rounded-md px-1.5 text-xs font-normal focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-background/60 @max-[10rem]/row-actions:w-6 @max-[10rem]/row-actions:px-0 max-md:pointer-coarse:size-8 max-md:pointer-coarse:px-0"
+        className="ml-0.5 h-6 shrink-0 gap-0.5 rounded-md px-1.5 text-xs font-normal focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-background/60 @max-[10rem]/row-actions:w-6 @max-[10rem]/row-actions:px-0 touch:h-8 max-md:pointer-coarse:size-8 max-md:pointer-coarse:px-0"
         onClick={() => onDone(true)}
       >
-        <Icon
-          name="Check"
-          className="size-3 max-md:pointer-coarse:size-4"
-          aria-hidden
-        />
+        <Icon name="Check" className="size-3 touch:size-4" aria-hidden />
         <span className="@max-[10rem]/row-actions:hidden max-md:pointer-coarse:hidden">
           Done
         </span>
@@ -266,7 +262,7 @@ function RowActionSlotPicker({
             title={label}
             className={cn(
               SIDEBAR_CONTROL_BUTTON_CLASS,
-              "flex size-6 touch-none items-center justify-center border focus-visible:bg-state-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sidebar-ring/60 max-md:pointer-coarse:size-8",
+              "flex size-6 touch-none items-center justify-center border focus-visible:bg-state-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sidebar-ring/60 touch:size-8",
               value === null
                 ? "border-dashed border-sidebar-foreground/25"
                 : "border-sidebar-foreground/15",
@@ -282,7 +278,7 @@ function RowActionSlotPicker({
             <RegisteredIcon
               name={value === null ? "Plus" : (registration?.icon ?? "Puzzle")}
               className={cn(
-                "size-3.5 max-md:pointer-coarse:size-4",
+                "size-3.5 touch:size-4",
                 value === null && "text-muted-foreground",
               )}
             />

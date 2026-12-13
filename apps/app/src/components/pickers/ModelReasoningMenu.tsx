@@ -253,7 +253,7 @@ export function ModelReasoningMenu({
                 <div
                   className={cn(
                     "px-2 text-xs text-muted-foreground",
-                    "py-[0.3125rem] max-md:pointer-coarse:py-2",
+                    "py-[0.3125rem] touch:py-2",
                   )}
                 >
                   No models match your search
@@ -264,7 +264,7 @@ export function ModelReasoningMenu({
             <div
               className={cn(
                 "px-2 text-xs leading-relaxed text-muted-foreground",
-                "pb-2 pt-1.5 max-md:pointer-coarse:pb-3 max-md:pointer-coarse:pt-2",
+                "pb-2 pt-1.5 touch:pb-3 touch:pt-2",
               )}
               title={
                 modelLoadError
@@ -393,7 +393,7 @@ export function ModelReasoningMenu({
                       title={option.description}
                       className={cn(
                         "h-6 min-w-0 flex-auto shrink-0 whitespace-nowrap rounded-sm px-1 text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground data-[state=on]:bg-state-active data-[state=on]:text-foreground data-[state=on]:hover:bg-state-active",
-                        "max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm",
+                        "touch:h-9 touch:text-sm",
                         LIST_HOVER_TRANSITION,
                       )}
                     >
@@ -472,7 +472,7 @@ export function ModelReasoningMenu({
                         title={item.description ?? undefined}
                         className={cn(
                           "h-6 min-w-0 flex-auto shrink-0 whitespace-nowrap rounded-sm px-1 text-xs font-normal shadow-none hover:bg-state-hover hover:text-foreground data-[state=on]:bg-state-active data-[state=on]:text-foreground data-[state=on]:hover:bg-state-active",
-                          "max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm",
+                          "touch:h-9 touch:text-sm",
                           LIST_HOVER_TRANSITION,
                         )}
                       >
@@ -514,7 +514,7 @@ function MenuSectionLabel({
     <div
       className={cn(
         "sticky top-0 z-10 bg-background px-2 text-xs font-medium text-muted-foreground",
-        "pb-[0.3125rem] pt-2 max-md:pointer-coarse:pb-1.5",
+        "pb-[0.3125rem] pt-2 touch:pb-1.5",
         className,
       )}
     >
@@ -547,7 +547,7 @@ function MoreModelsToggleRow({
         MENU_ITEM_LAST_HOVERED_CLASS,
         MENU_ROW_FOCUS_VISIBLE_CLASS,
         isActive && "bg-state-active",
-        "py-[0.3125rem] max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] touch:py-2",
       )}
       {...hoverProps}
     >
@@ -765,7 +765,7 @@ function MenuRowButton({
         MENU_ROW_FOCUS_VISIBLE_CLASS,
         isActive && "bg-state-active",
         disabled && "cursor-not-allowed opacity-60",
-        "py-[0.3125rem] max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] touch:py-2",
       )}
       {...hoverProps}
     >
@@ -816,7 +816,7 @@ function MenuActionButton({
         LIST_HOVER_TRANSITION,
         MENU_ITEM_LAST_HOVERED_CLASS,
         MENU_ROW_FOCUS_VISIBLE_CLASS,
-        "py-[0.3125rem] max-md:pointer-coarse:py-2",
+        "py-[0.3125rem] touch:py-2",
       )}
       {...hoverProps}
     >
