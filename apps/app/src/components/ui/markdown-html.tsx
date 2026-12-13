@@ -5,7 +5,7 @@ import { useMemo, type ComponentType } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import { EDITOR_FILE_URL_SCHEMES } from "@bb/markdown";
+import { EDITOR_FILE_URL_SCHEMES, splitMachinePrefix } from "@bb/markdown";
 
 type MarkdownRehypePlugins = NonNullable<Options["rehypePlugins"]>;
 
@@ -74,8 +74,12 @@ function sanitizeMarkdownHtml() {
     const schemes = new Set(MARKDOWN_HTML_SCHEMA.protocols.href);
     visit(tree, "element", (node) => {
       if (node.tagName !== "a") return;
-      const target = parseApplicationUrl(node.properties.href);
+      const { href } = node.properties;
+      const target = parseApplicationUrl(href);
       if (target !== null) schemes.add(target.scheme);
+      const machine =
+        typeof href === "string" ? splitMachinePrefix(href)?.machine : null;
+      if (machine != null) schemes.add(machine);
     });
     return rehypeSanitize({
       ...MARKDOWN_HTML_SCHEMA,

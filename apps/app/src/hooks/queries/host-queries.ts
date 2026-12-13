@@ -5,6 +5,7 @@ import { sdk } from "@/lib/sdk";
 import { useHostListRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { keepNewerByUpdatedAt } from "@/hooks/cache-owners/cache-effect-utils";
+import { resolveMachineHostId } from "@/lib/machine-host-ids";
 import { hostCloneDefaultPathQueryKey, hostsQueryKey } from "./query-keys";
 import type { QueryOptions } from "./query-helpers";
 
@@ -71,6 +72,14 @@ export function usePrimaryHost(options?: QueryOptions): Host | null {
   return useMemo(
     () => selectPrimaryHost(hosts, primaryHostId),
     [hosts, primaryHostId],
+  );
+}
+
+export function useMachineHostId(machine: string): string | null {
+  const { data: hosts } = useHosts();
+  return useMemo(
+    () => (hosts === undefined ? null : resolveMachineHostId(hosts, machine)),
+    [hosts, machine],
   );
 }
 

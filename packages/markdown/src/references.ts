@@ -6,7 +6,8 @@ import { bareFilePathOf, FILE_PATH_HAST_NAME } from "./file-paths.js";
 import {
   parseWrittenHomeFilePath,
   parseWrittenLocalFilePath,
-  type MarkdownLocalFilePath,
+  splitMachinePrefix,
+  type MarkdownWrittenFilePath,
 } from "./local-file-link.js";
 import { referenceForMention } from "./mention-references.js";
 import { INLINE_MENTION_PATTERN } from "./inline-mentions.js";
@@ -34,6 +35,15 @@ const INLINE_CODE_PATH_PREFIX_PATTERN =
   /^(?:[/\\]|~\/|\.{1,2}[/\\]|[a-zA-Z]:[/\\]|file:\/\/)/u;
 const FILE_EXTENSION_PATTERN = /\.[\p{L}\p{N}_-]+$/u;
 
+function fileReference(file: MarkdownWrittenFilePath): MarkdownReference {
+  return {
+    kind: "file",
+    path: file.path,
+    lineRange: file.lineRange,
+    machine: file.machine,
+  };
+}
+
 export function referenceForInlineCode(code: string): MarkdownReference | null {
   const mentionMatch = INLINE_MENTION_PATTERN.exec(code);
   const mention =
@@ -46,26 +56,31 @@ export function referenceForInlineCode(code: string): MarkdownReference | null {
   if (code.length === 0 || /\s/u.test(code)) {
     return null;
   }
-  const file = code.startsWith("~/")
-    ? parseWrittenHomeFilePath(code)
-    : parseWrittenLocalFilePath(code);
+  const file =
+    parseWrittenHomeFilePath(code) ?? parseWrittenLocalFilePath(code);
   return file !== null &&
-    (INLINE_CODE_PATH_PREFIX_PATTERN.test(code) ||
+    (INLINE_CODE_PATH_PREFIX_PATTERN.test(
+      splitMachinePrefix(code)?.rest ?? code,
+    ) ||
       FILE_EXTENSION_PATTERN.test(file.path) ||
       file.lineRange !== null)
-    ? { kind: "file", path: file.path, lineRange: file.lineRange }
+    ? fileReference(file)
     : null;
 }
 
 export interface MarkdownLinkClassification {
   applicationUrl: boolean;
-  file: MarkdownLocalFilePath | null;
+  file: MarkdownWrittenFilePath | null;
 }
 
 export function classifyMarkdownLink(href: string): MarkdownLinkClassification {
+  const file =
+    parseWrittenHomeFilePath(href) ?? parseWrittenLocalFilePath(href);
   return {
-    applicationUrl: parseApplicationUrl(href) !== null,
-    file: parseWrittenLocalFilePath(href),
+    applicationUrl:
+      (file === null || file.machine === null) &&
+      parseApplicationUrl(href) !== null,
+    file,
   };
 }
 
@@ -75,7 +90,7 @@ export function referenceForLink(href: string): MarkdownReference | null {
   }
   const { applicationUrl, file } = classifyMarkdownLink(href);
   if (file !== null) {
-    return { kind: "file", path: file.path, lineRange: file.lineRange };
+    return fileReference(file);
   }
   return applicationUrl ||
     SAFE_URL_PROTOCOL_PATTERN.test(href) ||
@@ -94,7 +109,12 @@ function referenceForPromptMention(
     case "project":
       return { kind: "project", projectId: resource.projectId };
     case "path":
-      return { kind: "file", path: resource.path, lineRange: null };
+      return {
+        kind: "file",
+        path: resource.path,
+        lineRange: null,
+        machine: null,
+      };
     default:
       return null;
   }
@@ -226,10 +246,7 @@ function labelText(node: Text, context: LabelContext, inQuote: boolean): void {
     label(node, context, {
       inQuote,
       label: node.value,
-      reference:
-        file === null
-          ? null
-          : { kind: "file", path: file.path, lineRange: file.lineRange },
+      reference: file === null ? null : fileReference(file),
       syntax: "text",
     });
     return;

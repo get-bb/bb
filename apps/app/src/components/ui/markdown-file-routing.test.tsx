@@ -94,11 +94,22 @@ describe("Markdown file preview image routing", () => {
     expect(openLink.mock.calls.map(([link]) => link)).toEqual([
       {
         lineRange: { startLineNumber: 3, endLineNumber: 3 },
+        machine: null,
         openTargetId: null,
         path: "/workspace/docs/notes.md",
       },
-      { lineRange: null, openTargetId: null, path: "/workspace/README.md" },
-      { lineRange: null, openTargetId: null, path: "/workspace/src/a.ts" },
+      {
+        lineRange: null,
+        machine: null,
+        openTargetId: null,
+        path: "/workspace/README.md",
+      },
+      {
+        lineRange: null,
+        machine: null,
+        openTargetId: null,
+        path: "/workspace/src/a.ts",
+      },
     ]);
   });
 

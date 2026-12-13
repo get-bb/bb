@@ -66,4 +66,36 @@ describe("resolveMarkdownLinkTarget", () => {
     });
     expect(kindOf("%20a.ts")).toEqual({ kind: "url", href: "%20a.ts" });
   });
+
+  it("reads ~/ links, with or without a machine, as files in a home directory", () => {
+    expect(kindOf("~/notes/todo.md:12")).toEqual({
+      kind: "home-file",
+      home: { homeRelativePath: "notes/todo.md:12", machine: null },
+    });
+    expect(kindOf("M4:~/.claude/CLAUDE.md")).toEqual({
+      kind: "home-file",
+      home: { homeRelativePath: ".claude/CLAUDE.md", machine: "M4" },
+    });
+    expect(kindWithoutRouting("~/notes/todo.md")).toEqual({
+      kind: "url",
+      href: "~/notes/todo.md",
+    });
+    expect(kindOf("~user/notes.md")).toEqual({
+      kind: "url",
+      href: "~user/notes.md",
+    });
+    expect(kindOf("~/notes/")).toEqual({ kind: "url", href: "~/notes/" });
+  });
+
+  it("opens machine-prefixed absolute links as files on that machine", () => {
+    expect(kindOf("M4:/repo/a.ts:3")).toEqual({
+      kind: "local-file",
+      link: {
+        path: "/repo/a.ts",
+        lineRange: { startLineNumber: 3, endLineNumber: 3 },
+        machine: "M4",
+        openTargetId: null,
+      },
+    });
+  });
 });

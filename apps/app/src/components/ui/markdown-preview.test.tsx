@@ -18,7 +18,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { sdk } from "@/lib/sdk";
+import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { highlightMarkdownCode } from "./markdown-code-highlight";
 import { MarkdownPreview } from "./markdown-preview";
 import { WIDE_BLOCK_START_OFFSET_VARIABLE } from "./wide-block";
@@ -572,6 +574,7 @@ describe("MarkdownPreview", () => {
         path,
         lineRange:
           line === null ? null : { startLineNumber: line, endLineNumber: line },
+        machine: null,
         openTargetId: null,
       });
     },
@@ -663,7 +666,7 @@ describe("MarkdownPreview", () => {
     );
     fireEvent.click(link);
     expect(inlineCodeLinkRouting.localFile.onOpenLink).toHaveBeenLastCalledWith(
-      { path: report, lineRange: null, openTargetId: null },
+      { path: report, lineRange: null, machine: null, openTargetId: null },
     );
     expect(pathsExist).toHaveBeenCalledOnce();
     expect([...pathsExist.mock.calls[0]![0].paths].sort()).toEqual([
@@ -764,6 +767,223 @@ describe("MarkdownPreview", () => {
         await screen.findByRole("link", { name: "/tmp/REPORT.md" })
       ).getAttribute("href"),
     ).toBe("file:///tmp/REPORT.md");
+  });
+
+  describe("machine-prefixed file paths", () => {
+    const MACHINE_HOSTS = [
+      { id: "host_m4", name: "M4" },
+      { id: "host_m5", name: "M5" },
+      { id: "host_intel", name: "Intel" },
+    ];
+    const REPORT = "/Users/me/x/REPORT.md";
+    const NOTES = "/Users/me/x/NOTES.md";
+
+    function machineHostWrapper(files: Record<string, readonly string[]>) {
+      vi.spyOn(sdk.hosts, "list").mockResolvedValue(
+        MACHINE_HOSTS.map((host) =>
+          makeHost({ ...host, createdAt: 1, updatedAt: 1 }),
+        ),
+      );
+      const pathsExist = vi
+        .spyOn(sdk.hosts, "pathsExist")
+        .mockImplementation(async ({ hostId, paths }) => ({
+          existence: Object.fromEntries(
+            paths.map((path) => [path, files[hostId]?.includes(path) ?? false]),
+          ),
+        }));
+      const { wrapper } = createQueryClientTestHarness();
+      return { pathsExist, wrapper };
+    }
+
+    function checkedPaths(
+      pathsExist: ReturnType<typeof machineHostWrapper>["pathsExist"],
+    ): Record<string, string[]> {
+      const checked: Record<string, string[]> = {};
+      for (const [{ hostId, paths }] of pathsExist.mock.calls) {
+        checked[hostId] = [...(checked[hostId] ?? []), ...paths].sort();
+      }
+      return checked;
+    }
+
+    it("links paths on known machines that exist there, in a thread without a host", async () => {
+      const { pathsExist, wrapper } = machineHostWrapper({
+        host_m4: [REPORT, NOTES],
+        host_intel: ["/repo/a.ts"],
+      });
+      const content = `Report: M4:${REPORT}. Code \`intel:/repo/a.ts:3\`, [notes](M4:${NOTES}), missing M4:/tmp/missing.md, wrong machine Intel:${REPORT}, unknown M9:${REPORT}, \`M9:/repo/a.ts\` and [u](M9:${NOTES}).`;
+      const { container } = render(
+        <MarkdownPreview
+          content={content}
+          linkRouting={workspaceLinkRouting}
+        />,
+        { wrapper },
+      );
+
+      const report = await screen.findByRole("link", {
+        name: `M4:${REPORT}`,
+      });
+      expect(report.getAttribute("href")).toBe(`M4:${REPORT}`);
+      expect(
+        (
+          await screen.findByRole("link", { name: "intel:/repo/a.ts:3" })
+        ).getAttribute("href"),
+      ).toBe("intel:/repo/a.ts:3");
+      await screen.findByRole("link", { name: "notes" });
+      expect(screen.getAllByRole("link")).toHaveLength(3);
+      expect(container.textContent).toBe(
+        content
+          .replaceAll("`", "")
+          .replace(`[notes](M4:${NOTES})`, "notes")
+          .replace(`[u](M9:${NOTES})`, "u"),
+      );
+      fireEvent.click(report);
+      expect(
+        workspaceLinkRouting.localFile.onOpenLink,
+      ).toHaveBeenLastCalledWith({
+        path: REPORT,
+        lineRange: null,
+        machine: "M4",
+        openTargetId: null,
+      });
+      expect(checkedPaths(pathsExist)).toEqual({
+        host_intel: [REPORT, "/repo/a.ts"],
+        host_m4: [REPORT, "/tmp/missing.md"],
+      });
+    });
+
+    it("keeps machine links through the sanitized HTML path", async () => {
+      const { wrapper } = machineHostWrapper({ host_m4: [REPORT] });
+      render(
+        <MarkdownPreview
+          allowHtml
+          content={`<b>Done</b> [report](M4:${REPORT}) [u](M9:${REPORT}) and M4:${REPORT}`}
+          linkRouting={inlineCodeLinkRouting}
+        />,
+        { wrapper },
+      );
+      expect(
+        (await screen.findByRole("link", { name: "report" })).getAttribute(
+          "href",
+        ),
+      ).toBe(`M4:${REPORT}`);
+      await screen.findByRole("link", { name: `M4:${REPORT}` });
+      expect(screen.queryByRole("link", { name: "u" })).toBeNull();
+    });
+
+    it("resolves ~/ against the named machine's home directory", async () => {
+      const directory = vi.spyOn(sdk.hosts, "directory").mockResolvedValue({
+        directory: "/home/m5",
+        parent: "/home",
+        entries: [],
+        roots: ["/"],
+      });
+      const { pathsExist, wrapper } = machineHostWrapper({
+        host_m5: ["/home/m5/notes/todo.md"],
+      });
+      render(
+        <MarkdownPreview
+          content="Notes in M5:~/notes/todo.md:3."
+          linkRouting={inlineCodeLinkRouting}
+        />,
+        { wrapper },
+      );
+      expect(
+        (
+          await screen.findByRole("link", { name: "M5:~/notes/todo.md:3" })
+        ).getAttribute("href"),
+      ).toBe("M5:/home/m5/notes/todo.md:3");
+      expect(directory).toHaveBeenCalledOnce();
+      expect(directory.mock.calls[0]![0]).toMatchObject({ hostId: "host_m5" });
+      expect(checkedPaths(pathsExist)).toEqual({
+        host_m5: ["/home/m5/notes/todo.md"],
+      });
+    });
+
+    it("opens ~/ links from the home directory of the thread's machine or the named one", async () => {
+      const directory = vi
+        .spyOn(sdk.hosts, "directory")
+        .mockImplementation(async ({ hostId }) => ({
+          directory: hostId === "host_m5" ? "/home/m5" : "/home/me",
+          parent: "/home",
+          entries: [],
+          roots: ["/"],
+        }));
+      const { pathsExist, wrapper } = machineHostWrapper({});
+      for (const allowHtml of [false, true]) {
+        const { unmount } = render(
+          <MarkdownPreview
+            allowHtml={allowHtml}
+            content="[todo](~/notes/todo.md:3), [m5](M5:~/a.md), [m9](M9:~/a.md) and [dir](~/notes/)."
+            linkRouting={inlineCodeLinkRouting}
+          />,
+          { wrapper },
+        );
+        expect(
+          (await screen.findByRole("link", { name: "todo" })).getAttribute(
+            "href",
+          ),
+        ).toBe("file:///home/me/notes/todo.md#L3");
+        expect(
+          (await screen.findByRole("link", { name: "m5" })).getAttribute(
+            "href",
+          ),
+        ).toBe("M5:/home/m5/a.md");
+        expect(screen.queryByRole("link", { name: "m9" })).toBeNull();
+        fireEvent.click(screen.getByRole("link", { name: "m5" }));
+        expect(
+          inlineCodeLinkRouting.localFile.onOpenLink,
+        ).toHaveBeenLastCalledWith({
+          path: "/home/m5/a.md",
+          lineRange: null,
+          machine: "M5",
+          openTargetId: null,
+        });
+        unmount();
+      }
+      expect(
+        [...new Set(directory.mock.calls.map(([{ hostId }]) => hostId))].sort(),
+      ).toEqual([LOCAL_FILE_TEST_HOST_ID, "host_m5"]);
+      expect(pathsExist).not.toHaveBeenCalled();
+    });
+
+    it("keeps unprefixed ~/ links plain without a host for the thread", () => {
+      const directory = vi.spyOn(sdk.hosts, "directory");
+      const { wrapper } = machineHostWrapper({});
+      const { container } = render(
+        <MarkdownPreview
+          content="[todo](~/notes/todo.md)"
+          linkRouting={workspaceLinkRouting}
+        />,
+        { wrapper },
+      );
+      expect(screen.queryByRole("link")).toBeNull();
+      expect(container.textContent).toBe("todo");
+      expect(directory).not.toHaveBeenCalled();
+    });
+
+    it("keeps machine paths plain where links stay inside a root", async () => {
+      const { pathsExist, wrapper } = machineHostWrapper({
+        host_m4: ["/workspace/a.md"],
+      });
+      render(
+        <MarkdownPreview
+          content="See M4:/workspace/a.md and [a](M4:/workspace/a.md) and /workspace/a.md."
+          linkRouting={{
+            localFile: {
+              ...inlineCodeLinkRouting.localFile,
+              hostId: "host_m4",
+              absoluteLinks: { kind: "contained", rootPath: "/workspace" },
+            },
+          }}
+        />,
+        { wrapper },
+      );
+      await screen.findByRole("link", { name: "/workspace/a.md" });
+      expect(screen.getAllByRole("link")).toHaveLength(1);
+      expect(checkedPaths(pathsExist)).toEqual({
+        host_m4: ["/workspace/a.md"],
+      });
+    });
   });
 
   it("preserves inline commands ending in Markdown paths as code", () => {
@@ -1117,6 +1337,7 @@ describe("MarkdownPreview", () => {
       [
         {
           lineRange: null,
+          machine: null,
           openTargetId: "devin-desktop",
           path: "/Users/me/.bb/artifacts/thr_1/review.diff",
         },
@@ -1124,6 +1345,7 @@ describe("MarkdownPreview", () => {
       [
         {
           lineRange: { endLineNumber: 12, startLineNumber: 12 },
+          machine: null,
           openTargetId: "cursor",
           path: "/workspace/My App.ts",
         },
@@ -1159,11 +1381,19 @@ describe("MarkdownPreview", () => {
       [
         {
           lineRange: null,
+          machine: null,
           openTargetId: "devin-desktop",
           path: "/tmp/review.diff",
         },
       ],
-      [{ lineRange: null, openTargetId: "vscode", path: "/tmp/a.ts" }],
+      [
+        {
+          lineRange: null,
+          machine: null,
+          openTargetId: "vscode",
+          path: "/tmp/a.ts",
+        },
+      ],
     ]);
   });
 

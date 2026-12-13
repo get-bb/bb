@@ -9,6 +9,7 @@ export {
   parseLocalFileHref,
   parseWrittenLocalFilePath,
   resolveRelativeLocalFileHref,
+  splitMachinePrefix,
 } from "./local-file-link.js";
 export type {
   MarkdownAbsoluteLocalFileLinkRouting,
@@ -17,6 +18,7 @@ export type {
   MarkdownLocalFileLink,
   MarkdownLocalFilePath,
   MarkdownRelativeLocalFileLinkRouting,
+  MarkdownWrittenFilePath,
 } from "./local-file-link.js";
 export { normalizeLocalFileMarkdownLinks } from "./local-file-link-normalize.js";
 export {

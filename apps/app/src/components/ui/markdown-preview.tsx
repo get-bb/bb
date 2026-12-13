@@ -71,14 +71,18 @@ import {
   markdownRemarkPlugins,
   prepareMarkdown,
   referenceForInlineCode,
+  splitMachinePrefix,
   splitRawThreadIdsInText,
   type MarkdownAbsoluteLocalFileLinkRouting,
   type MarkdownRelativeLocalFileLinkRouting,
 } from "@bb/markdown";
 import {
   openMarkdownLinkTarget,
+  resolveMarkdownHomeFileTarget,
   resolveMarkdownLinkTarget,
   resolveMarkdownLocalFileTarget,
+  type MarkdownHomeFileTarget,
+  type MarkdownLinkTarget,
   type ResolvedMarkdownLocalFileTarget,
 } from "./markdown-link-target.js";
 import {
@@ -134,6 +138,7 @@ import {
   useHostHomeDirectory,
   useHostPathExists,
 } from "@/hooks/queries/host-path-queries";
+import { useMachineHostId } from "@/hooks/queries/host-queries";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { PromptMentionPill } from "@/components/thread/timeline/ConversationMessageMentions.js";
@@ -172,6 +177,11 @@ interface MarkdownAnchorProps
   extends ComponentPropsWithoutRef<"a">, ExtraProps {
   linkRouting?: MarkdownLinkRouting;
   rewriteLocalhostLinks?: boolean;
+}
+
+interface MarkdownAnchorElementProps extends MarkdownAnchorProps {
+  linkTarget: MarkdownLinkTarget | null;
+  rewrittenHref: string | undefined;
 }
 
 interface BuildMarkdownComponentsArgs {
@@ -509,6 +519,9 @@ function buildLocalAwareUrlTransform({
 }: BuildLocalAwareUrlTransformArgs): UrlTransform {
   return (value, key, node) => {
     if (key === "href" && localFileRouting !== undefined) {
+      if (resolveMarkdownHomeFileTarget(value) !== null) {
+        return value;
+      }
       const localFile = resolveMarkdownLocalFileTarget(
         value,
         localFileRouting.absoluteLinks,
@@ -619,28 +632,120 @@ function appendMarkdownLinkIcon(
   );
 }
 
-function MarkdownAnchor({
-  children,
-  href,
-  linkRouting,
-  rewriteLocalhostLinks,
-  ...anchorProps
-}: MarkdownAnchorProps) {
-  const navigation = useAppNavigationHost();
+function MarkdownAnchor(props: MarkdownAnchorProps) {
   const rewrittenHref = rewriteLocalhostLinkHref({
     currentHostname:
       typeof window === "undefined" ? undefined : window.location.hostname,
-    enabled: rewriteLocalhostLinks ?? false,
-    href,
+    enabled: props.rewriteLocalhostLinks ?? false,
+    href: props.href,
   });
   const linkTarget = rewrittenHref
     ? resolveMarkdownLinkTarget({
         currentOrigin:
           typeof window === "undefined" ? null : window.location.origin,
         href: rewrittenHref,
-        localFileRouting: linkRouting?.localFile,
+        localFileRouting: props.linkRouting?.localFile,
       })
     : null;
+  if (linkTarget?.kind === "home-file") {
+    return <MarkdownHomeAnchor {...props} home={linkTarget.home} />;
+  }
+  const machine =
+    linkTarget?.kind === "local-file" ? linkTarget.link.machine : null;
+  return machine === null ? (
+    <MarkdownAnchorElement
+      {...props}
+      linkTarget={linkTarget}
+      rewrittenHref={rewrittenHref}
+    />
+  ) : (
+    <MarkdownMachineAnchor
+      {...props}
+      linkTarget={linkTarget}
+      machine={machine}
+      rewrittenHref={rewrittenHref}
+    />
+  );
+}
+
+function MarkdownHomeAnchor({
+  home,
+  ...props
+}: MarkdownAnchorProps & { home: MarkdownHomeFileTarget }) {
+  const hostId = props.linkRouting?.localFile?.hostId ?? null;
+  if (home.machine !== null) {
+    return (
+      <MarkdownMachineHomeAnchor
+        {...props}
+        home={home}
+        machine={home.machine}
+      />
+    );
+  }
+  return hostId === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownResolvedHomeAnchor {...props} home={home} hostId={hostId} />
+  );
+}
+
+function MarkdownMachineHomeAnchor({
+  machine,
+  ...props
+}: MarkdownAnchorProps & { home: MarkdownHomeFileTarget; machine: string }) {
+  const hostId = useMachineHostId(machine);
+  return hostId === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownResolvedHomeAnchor {...props} hostId={hostId} />
+  );
+}
+
+function MarkdownResolvedHomeAnchor({
+  home,
+  hostId,
+  ...props
+}: MarkdownAnchorProps & { home: MarkdownHomeFileTarget; hostId: string }) {
+  const homeDirectory = useHostHomeDirectory(hostId);
+  const path =
+    homeDirectory === null
+      ? null
+      : joinHostPath({
+          rootPath: homeDirectory,
+          relativePath: home.homeRelativePath,
+        });
+  return path === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownAnchor
+      {...props}
+      href={home.machine === null ? path : `${home.machine}:${path}`}
+    />
+  );
+}
+
+function MarkdownMachineAnchor({
+  machine,
+  ...props
+}: MarkdownAnchorElementProps & { machine: string }) {
+  const hostId = useMachineHostId(machine);
+  return hostId === null ? (
+    <span id={props.id}>{props.children}</span>
+  ) : (
+    <MarkdownAnchorElement {...props} />
+  );
+}
+
+function MarkdownAnchorElement({
+  children,
+  href: _href,
+  linkRouting,
+  linkTarget,
+  rewriteLocalhostLinks: _rewriteLocalhostLinks,
+  rewrittenHref,
+  ...anchorProps
+}: MarkdownAnchorElementProps) {
+  const navigation = useAppNavigationHost();
   const localFileLink =
     linkTarget?.kind === "local-file" ? linkTarget.link : null;
   const anchorHref = buildLocalFileAnchorHref(localFileLink, rewrittenHref);
@@ -925,12 +1030,11 @@ function MarkdownCode({
   if (
     linkRouting === undefined ||
     localFileRouting === undefined ||
-    localFileRouting.hostId === null ||
     referenceForInlineCode(codeText)?.kind !== "file"
   ) {
     return code;
   }
-  return renderWrittenFileLink({
+  return renderWrittenFile({
     fallback: code,
     hostId: localFileRouting.hostId,
     inlineCode: true,
@@ -951,12 +1055,11 @@ function MarkdownFilePathElement({
   if (
     written === undefined ||
     linkRouting === undefined ||
-    localFileRouting === undefined ||
-    localFileRouting.hostId === null
+    localFileRouting === undefined
   ) {
     return children;
   }
-  return renderWrittenFileLink({
+  return renderWrittenFile({
     fallback: children,
     hostId: localFileRouting.hostId,
     inlineCode: false,
@@ -984,24 +1087,75 @@ function resolveWrittenFileLink(
   );
 }
 
-function renderWrittenFileLink(props: MarkdownWrittenFileLinkProps): ReactNode {
-  return props.written.startsWith("~/") ? (
-    <MarkdownHomeFileLink {...props} />
+function renderWrittenFile({
+  hostId,
+  ...props
+}: Omit<MarkdownWrittenFileLinkProps, "hostId"> & {
+  hostId: string | null;
+}): ReactNode {
+  const prefixed = splitMachinePrefix(props.written);
+  if (prefixed !== null) {
+    return (
+      <MarkdownMachineFileLink
+        {...props}
+        machine={prefixed.machine}
+        path={prefixed.rest}
+      />
+    );
+  }
+  return hostId === null
+    ? props.fallback
+    : renderWrittenFileLink({ ...props, hostId }, null, props.written);
+}
+
+function MarkdownMachineFileLink({
+  machine,
+  path,
+  ...props
+}: Omit<MarkdownWrittenFileLinkProps, "hostId"> & {
+  machine: string;
+  path: string;
+}) {
+  const hostId = useMachineHostId(machine);
+  return hostId === null
+    ? props.fallback
+    : renderWrittenFileLink({ ...props, hostId }, machine, path);
+}
+
+function renderWrittenFileLink(
+  props: MarkdownWrittenFileLinkProps,
+  machine: string | null,
+  path: string,
+): ReactNode {
+  return path.startsWith("~/") ? (
+    <MarkdownHomeFileLink {...props} homePath={path} machine={machine} />
   ) : (
     resolveWrittenFileLink(props, props.written)
   );
 }
 
-function MarkdownHomeFileLink(props: MarkdownWrittenFileLinkProps) {
+function MarkdownHomeFileLink({
+  homePath,
+  machine,
+  ...props
+}: MarkdownWrittenFileLinkProps & {
+  homePath: string;
+  machine: string | null;
+}) {
   const homeDirectory = useHostHomeDirectory(props.hostId);
-  const href =
+  const path =
     homeDirectory === null
       ? null
       : joinHostPath({
           rootPath: homeDirectory,
-          relativePath: props.written.slice(2),
+          relativePath: homePath.slice(2),
         });
-  return href === null ? props.fallback : resolveWrittenFileLink(props, href);
+  return path === null
+    ? props.fallback
+    : resolveWrittenFileLink(
+        props,
+        machine === null ? path : `${machine}:${path}`,
+      );
 }
 
 function MarkdownExistingFileLink({

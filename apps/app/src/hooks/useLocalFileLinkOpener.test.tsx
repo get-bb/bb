@@ -25,6 +25,15 @@ vi.mock("@/hooks/queries/system-queries", () => ({
   }),
 }));
 
+vi.mock("@/hooks/queries/host-queries", () => ({
+  useHosts: () => ({
+    data: [
+      { id: "host_m4", name: "M4" },
+      { id: "host_intel", name: "Intel" },
+    ],
+  }),
+}));
+
 vi.mock("@/hooks/queries/thread-panel-queries", () => ({
   useThreadStorageLocation: () => ({ data: undefined }),
 }));
@@ -49,7 +58,11 @@ function renderOpener(hostId: string | null) {
       workspace: { environmentId: "env_1", rootPath: "/repo" },
     }),
   );
-  return { openFilePreview, openLink: result.current.openLink };
+  return {
+    openFilePreview,
+    openLink: result.current.openLink,
+    resolveLinkHostId: result.current.resolveLinkHostId,
+  };
 }
 
 describe("useLocalFileLinkOpener", () => {
@@ -60,6 +73,7 @@ describe("useLocalFileLinkOpener", () => {
       openLink({
         lineRange: { startLineNumber: 7, endLineNumber: 9 },
         openTargetId: "cursor",
+        machine: null,
         path: "/repo/src/a.ts",
       }),
     ).toBe(true);
@@ -77,7 +91,12 @@ describe("useLocalFileLinkOpener", () => {
     const { openFilePreview, openLink } = renderOpener("host_1");
 
     openLink(
-      { lineRange: null, openTargetId: null, path: "/repo/README.md" },
+      {
+        lineRange: null,
+        openTargetId: null,
+        machine: null,
+        path: "/repo/README.md",
+      },
       { viewer: "builtin" },
     );
 
@@ -92,7 +111,12 @@ describe("useLocalFileLinkOpener", () => {
     const { openFilePreview, openLink } = renderOpener(null);
 
     expect(
-      openLink({ lineRange: null, openTargetId: null, path: "/etc/hosts" }),
+      openLink({
+        lineRange: null,
+        openTargetId: null,
+        machine: null,
+        path: "/etc/hosts",
+      }),
     ).toBe(true);
 
     expect(mocks.toastError).toHaveBeenCalledWith(
@@ -100,6 +124,48 @@ describe("useLocalFileLinkOpener", () => {
       expect.objectContaining({ description: expect.any(String) }),
     );
     expect(openFilePreview).not.toHaveBeenCalled();
+  });
+});
+
+describe("machine-prefixed links", () => {
+  it("open on the named machine instead of the thread's workspace", () => {
+    const { openFilePreview, openLink, resolveLinkHostId } =
+      renderOpener("host_m4");
+
+    expect(
+      openLink({
+        lineRange: { startLineNumber: 2, endLineNumber: 2 },
+        openTargetId: null,
+        machine: "intel",
+        path: "/repo/README.md",
+      }),
+    ).toBe(true);
+
+    expect(openFilePreview).toHaveBeenCalledWith({
+      target: { kind: "host", hostId: "host_intel", path: "/repo/README.md" },
+      location: { kind: "range", startLine: 2, endLine: 2 },
+    });
+    expect(resolveLinkHostId({ machine: "intel" })).toBe("host_intel");
+    expect(resolveLinkHostId({ machine: null })).toBe("host_m4");
+  });
+
+  it("refuse a machine bb does not know", () => {
+    const { openFilePreview, openLink, resolveLinkHostId } =
+      renderOpener("host_m4");
+
+    openLink({
+      lineRange: null,
+      openTargetId: null,
+      machine: "M9",
+      path: "/repo/README.md",
+    });
+
+    expect(openFilePreview).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Failed to open file locally",
+      { description: "No machine is named M9." },
+    );
+    expect(resolveLinkHostId({ machine: "M9" })).toBeNull();
   });
 });
 
@@ -121,6 +187,26 @@ describe("useThreadFileLinkOpener", () => {
     };
   }
 
+  it("opens a machine link of a thread with no environment on that machine", () => {
+    const { openFilePreview, openLink } = renderThreadOpener(true);
+
+    openLink({
+      lineRange: null,
+      openTargetId: null,
+      machine: "Intel",
+      path: "/Users/me/report.md",
+    });
+
+    expect(openFilePreview).toHaveBeenCalledWith({
+      target: {
+        kind: "host",
+        hostId: "host_intel",
+        path: "/Users/me/report.md",
+      },
+      location: null,
+    });
+  });
+
   it("opens a link of a thread with no environment on the server's machine", () => {
     const { hostId, openFilePreview, openLink } = renderThreadOpener(true);
     expect(hostId).toBe("host_m4");
@@ -128,6 +214,7 @@ describe("useThreadFileLinkOpener", () => {
     openLink({
       lineRange: { startLineNumber: 4, endLineNumber: 4 },
       openTargetId: null,
+      machine: null,
       path: "/Users/me/report.md",
     });
 
@@ -142,7 +229,12 @@ describe("useThreadFileLinkOpener", () => {
     const { hostId, openFilePreview, openLink } = renderThreadOpener(false);
     expect(hostId).toBeNull();
 
-    openLink({ lineRange: null, openTargetId: null, path: "/Users/me/a.md" });
+    openLink({
+      lineRange: null,
+      openTargetId: null,
+      machine: null,
+      path: "/Users/me/a.md",
+    });
 
     expect(openFilePreview).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalled();

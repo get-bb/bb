@@ -23,6 +23,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: null,
     });
@@ -33,6 +34,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 12 },
     });
@@ -43,6 +45,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 12 },
     });
@@ -53,6 +56,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 15 },
     });
@@ -63,6 +67,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 15 },
     });
@@ -73,6 +78,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 12 },
     });
@@ -83,6 +89,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/app.ts",
       lineRange: { startLineNumber: 12, endLineNumber: 15 },
     });
@@ -93,6 +100,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/src/file-url.ts",
       lineRange: { startLineNumber: 4, endLineNumber: 4 },
     });
@@ -103,6 +111,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/work space/app.ts",
       lineRange: { startLineNumber: 3, endLineNumber: 3 },
     });
@@ -126,26 +135,31 @@ describe("parseLocalFileHref", () => {
       {
         lineRange: null,
         openTargetId: "devin-desktop",
+        machine: null,
         path: "/Users/me/.bb/artifacts/thr_1/review.diff",
       },
       {
         lineRange: { startLineNumber: 12, endLineNumber: 12 },
         openTargetId: "devin-desktop",
+        machine: null,
         path: "/Users/me/app.ts",
       },
       {
         lineRange: { startLineNumber: 12, endLineNumber: 12 },
         openTargetId: "vscode",
+        machine: null,
         path: "/Users/me/My Notes.md",
       },
       {
         lineRange: null,
         openTargetId: "vscode-insiders",
+        machine: null,
         path: "/Users/me/app.ts",
       },
       {
         lineRange: null,
         openTargetId: "cursor",
+        machine: null,
         path: "/Users/me/README",
       },
     ]);
@@ -182,6 +196,7 @@ describe("parseLocalFileHref", () => {
     ).toEqual({
       lineRange: { startLineNumber: 4, endLineNumber: 4 },
       openTargetId: "vscode",
+      machine: null,
       path: "/workspace/app.ts",
     });
     expect(
@@ -200,6 +215,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       lineRange: null,
       path: "/workspace/README",
     });
@@ -210,6 +226,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       lineRange: null,
       path: "/workspace/README",
     });
@@ -259,6 +276,7 @@ describe("parseLocalFileHref", () => {
       }),
     ).toEqual({
       openTargetId: null,
+      machine: null,
       path: "/workspace/app.ts",
       lineRange: null,
     });
@@ -285,6 +303,7 @@ describe("buildLocalFileAnchorHref", () => {
           path: "apps/app/main.tsx",
           lineRange: { startLineNumber: 4, endLineNumber: 4 },
           openTargetId: null,
+          machine: null,
         },
         "apps/app/main.tsx:4",
       ),
@@ -295,19 +314,30 @@ describe("buildLocalFileAnchorHref", () => {
           path: "/workspace/src/app.ts",
           lineRange: { startLineNumber: 12, endLineNumber: 12 },
           openTargetId: null,
+          machine: null,
         },
         "/workspace/src/app.ts:12",
       ),
     ).toBe("file:///workspace/src/app.ts#L12");
     expect(
       buildLocalFileAnchorHref(
-        { path: "/workspace/README.md", lineRange: null, openTargetId: null },
+        {
+          path: "/workspace/README.md",
+          lineRange: null,
+          openTargetId: null,
+          machine: null,
+        },
         "/workspace/README.md",
       ),
     ).toBe("file:///workspace/README.md");
     expect(
       buildLocalFileAnchorHref(
-        { path: "/workspace/README.md", lineRange: null, openTargetId: null },
+        {
+          path: "/workspace/README.md",
+          lineRange: null,
+          openTargetId: null,
+          machine: null,
+        },
         "/workspace/README.md#intro",
       ),
     ).toBe("file:///workspace/README.md");
@@ -317,6 +347,7 @@ describe("buildLocalFileAnchorHref", () => {
           path: "/work space/app.ts",
           lineRange: { startLineNumber: 3, endLineNumber: 3 },
           openTargetId: null,
+          machine: null,
         },
         "/work space/app.ts:3",
       ),
@@ -327,6 +358,7 @@ describe("buildLocalFileAnchorHref", () => {
           path: "/work space/app.ts",
           lineRange: { startLineNumber: 3, endLineNumber: 5 },
           openTargetId: null,
+          machine: null,
         },
         "/work space/app.ts#L3-L5",
       ),
@@ -340,6 +372,7 @@ describe("buildLocalFileAnchorHref", () => {
           path: "/workspace/no-extension",
           lineRange: null,
           openTargetId: null,
+          machine: null,
         },
         "file:///workspace/no-extension",
       ),
@@ -457,6 +490,7 @@ describe("Windows drive paths", () => {
     ).toEqual({
       lineRange: { startLineNumber: 12, endLineNumber: 12 },
       openTargetId: null,
+      machine: null,
       path: "C:/src/repo/src/app.ts",
     });
     expect(
@@ -467,6 +501,7 @@ describe("Windows drive paths", () => {
     ).toEqual({
       lineRange: null,
       openTargetId: null,
+      machine: null,
       path: "C:\\src\\repo\\src\\app.ts",
     });
     expect(
@@ -477,6 +512,7 @@ describe("Windows drive paths", () => {
     ).toEqual({
       lineRange: { startLineNumber: 3, endLineNumber: 3 },
       openTargetId: null,
+      machine: null,
       path: "C:/src/repo/My Notes/plan.md",
     });
   });
@@ -531,6 +567,7 @@ describe("Windows drive paths", () => {
       buildLocalFileAnchorHref(
         {
           lineRange: { startLineNumber: 5, endLineNumber: 9 },
+          machine: null,
           openTargetId: null,
           path: "C:\\src\\repo\\My Notes\\plan.md",
         },

@@ -275,6 +275,7 @@ export function ConversationAttachments({
                 onClick={() => {
                   onOpenLocalFileLink({
                     lineRange: null,
+                    machine: null,
                     openTargetId: null,
                     path,
                   });

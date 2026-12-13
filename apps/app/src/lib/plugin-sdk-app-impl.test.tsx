@@ -224,6 +224,7 @@ describe("plugin SDK Markdown", () => {
     fireEvent.click(fileLink);
     expect(onOpenLocalFileLink).toHaveBeenCalledWith({
       lineRange: null,
+      machine: null,
       openTargetId: null,
       path: "/workspace/README.md",
     });
@@ -359,6 +360,7 @@ describe("plugin SDK Markdown", () => {
     expect(onOpenLocalFileLink).toHaveBeenCalledWith({
       path: "/outside.md",
       lineRange: null,
+      machine: null,
       openTargetId: null,
     });
     expect(

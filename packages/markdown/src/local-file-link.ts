@@ -18,6 +18,7 @@ export type MarkdownEditorOpenTargetId =
 
 export interface MarkdownLocalFileLink {
   lineRange: MarkdownLineRange | null;
+  machine: string | null;
   openTargetId: MarkdownEditorOpenTargetId | null;
   path: string;
 }
@@ -58,6 +59,15 @@ export interface MarkdownRelativeLocalFileLinkRouting {
 export interface MarkdownLocalFilePath {
   lineRange: MarkdownLineRange | null;
   path: string;
+}
+
+export interface MarkdownWrittenFilePath extends MarkdownLocalFilePath {
+  machine: string | null;
+}
+
+interface MachinePrefixedText {
+  machine: string;
+  rest: string;
 }
 
 interface LocalFileUrlParts {
@@ -297,6 +307,28 @@ const URI_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 
 const HOME_RELATIVE_PATH_PATTERN = /^~(?:[^/]*\/|$)/u;
 
+const MACHINE_PREFIX_PATTERN =
+  /^([A-Za-z0-9][A-Za-z0-9._-]*):(?=\/(?!\/)|~\/)/u;
+
+const NON_MACHINE_URL_SCHEMES = new Set([
+  "file",
+  "http",
+  "https",
+  ...EDITOR_FILE_URL_SCHEMES,
+]);
+
+export function splitMachinePrefix(text: string): MachinePrefixedText | null {
+  const machine = MACHINE_PREFIX_PATTERN.exec(text)?.[1];
+  if (
+    machine === undefined ||
+    /^[A-Za-z]$/u.test(machine) ||
+    NON_MACHINE_URL_SCHEMES.has(machine.toLowerCase())
+  ) {
+    return null;
+  }
+  return { machine, rest: text.slice(machine.length + 1) };
+}
+
 export function resolveRelativeLocalFileHref({
   baseDir,
   href,
@@ -415,6 +447,17 @@ export function parseLocalFileHref({
     return null;
   }
 
+  const prefixed = splitMachinePrefix(href);
+  if (prefixed !== null) {
+    const parts =
+      absoluteLinks.kind === "trusted-host"
+        ? parseAbsoluteLocalFileHref(prefixed.rest, true)
+        : null;
+    return parts === null || isWindowsDriveLocalFilePath(parts.path)
+      ? null
+      : { ...parts, machine: prefixed.machine, openTargetId: null };
+  }
+
   const isUrl =
     URI_SCHEME_PATTERN.test(href) && !isWindowsDriveLocalFilePath(href);
   const urlParts = isUrl ? parseLocalFileUrl(href) : null;
@@ -428,7 +471,11 @@ export function parseLocalFileHref({
   const link =
     parts === null
       ? null
-      : { ...parts, openTargetId: urlParts?.openTargetId ?? null };
+      : {
+          ...parts,
+          machine: null,
+          openTargetId: urlParts?.openTargetId ?? null,
+        };
 
   if (link === null || absoluteLinks.kind === "trusted-host") {
     return link;
@@ -460,6 +507,9 @@ export function buildLocalFileAnchorHref(
   link: MarkdownLocalFileLink | null,
   originalHref: string | undefined,
 ): string | undefined {
+  if (link !== null && link.machine !== null) {
+    return originalHref;
+  }
   if (link && isWindowsDriveLocalFilePath(link.path)) {
     const [drive = "", ...segments] = link.path.split(/[\\/]+/u);
     return `file:///${drive}/${segments
@@ -475,21 +525,34 @@ export function buildLocalFileAnchorHref(
   )}`;
 }
 
+function withoutMachine(
+  file: MarkdownLocalFilePath | null,
+): MarkdownWrittenFilePath | null {
+  return file === null ? null : { ...file, machine: null };
+}
+
 export function parseWrittenLocalFilePath(
   href: string,
-): MarkdownLocalFilePath | null {
+): MarkdownWrittenFilePath | null {
   if (href.length === 0 || href.trim() !== href) {
     return null;
+  }
+  const prefixed = splitMachinePrefix(href);
+  if (prefixed !== null) {
+    const file = parseAbsoluteLocalFileHref(prefixed.rest, false);
+    return file === null || !file.path.startsWith("/")
+      ? null
+      : { ...file, machine: prefixed.machine };
   }
   const urlParts =
     URI_SCHEME_PATTERN.test(href) && !isWindowsDriveLocalFilePath(href)
       ? parseLocalFileUrl(href)
       : null;
   if (urlParts !== null) {
-    return parseAbsoluteLocalFileHref(urlParts.path, false);
+    return withoutMachine(parseAbsoluteLocalFileHref(urlParts.path, false));
   }
   if (isAbsoluteLocalFilePathStart(href)) {
-    return parseAbsoluteLocalFileHref(href, false);
+    return withoutMachine(parseAbsoluteLocalFileHref(href, false));
   }
   const decoded = safeDecodeURIComponent(href);
   const parsed = parseLineSuffix(decoded);
@@ -505,17 +568,23 @@ export function parseWrittenLocalFilePath(
   ) {
     return null;
   }
-  return parsed;
+  return { ...parsed, machine: null };
 }
 
 export function parseWrittenHomeFilePath(
   text: string,
-): MarkdownLocalFilePath | null {
-  if (!text.startsWith("~/")) {
+): MarkdownWrittenFilePath | null {
+  const prefixed = splitMachinePrefix(text);
+  const written = prefixed?.rest ?? text;
+  if (!written.startsWith("~/")) {
     return null;
   }
-  const parsed = parseWrittenLocalFilePath(text.slice(1));
+  const parsed = parseAbsoluteLocalFileHref(written.slice(1), false);
   return parsed === null || !parsed.path.startsWith("/")
     ? null
-    : { ...parsed, path: `~${parsed.path}` };
+    : {
+        ...parsed,
+        path: `~${parsed.path}`,
+        machine: prefixed?.machine ?? null,
+      };
 }

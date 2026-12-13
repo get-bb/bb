@@ -4,6 +4,10 @@ import type { MarkdownEditorOpenTargetId } from "@bb/markdown";
 import { resolveThreadLocalFileLink } from "./thread-local-file-links";
 
 const WORKSPACE = { environmentId: "env_one", rootPath: "/Users/me/project" };
+const HOSTS = [
+  { id: "host_one", name: "M4" },
+  { id: "host_two", name: "Intel" },
+];
 const STORAGE = {
   threadId: "thr_one",
   rootPath: "/Users/me/.bb/thread-storage/thr_one",
@@ -13,17 +17,24 @@ function resolve(
   path: string,
   overrides: Partial<Parameters<typeof resolveThreadLocalFileLink>[0]> & {
     lineRange?: FilePreviewLineRange | null;
+    machine?: string | null;
     openTargetId?: MarkdownEditorOpenTargetId | null;
   } = {},
 ) {
-  const { lineRange = null, openTargetId = null, ...args } = overrides;
+  const {
+    lineRange = null,
+    machine = null,
+    openTargetId = null,
+    ...args
+  } = overrides;
   return resolveThreadLocalFileLink({
     fileOpenTargetIds: [],
     hostId: "host_one",
+    hosts: HOSTS,
     threadStorage: null,
     workspace: WORKSPACE,
     ...args,
-    link: { lineRange, openTargetId, path },
+    link: { lineRange, machine, openTargetId, path },
   });
 }
 
@@ -174,6 +185,89 @@ describe("resolveThreadLocalFileLink", () => {
     ).toMatchObject({
       kind: "preview",
       options: { target: { kind: "workspace", path: "review.diff" } },
+    });
+  });
+
+  it("opens a machine-prefixed link on that machine, not in the thread's workspace", () => {
+    expect(
+      resolve("/Users/me/project/src/app.ts", {
+        machine: "intel",
+        lineRange: { startLineNumber: 3, endLineNumber: 3 },
+        threadStorage: STORAGE,
+      }),
+    ).toEqual({
+      kind: "preview",
+      options: {
+        target: {
+          kind: "host",
+          hostId: "host_two",
+          path: "/Users/me/project/src/app.ts",
+        },
+        location: { kind: "range", startLine: 3, endLine: 3 },
+      },
+    });
+    expect(
+      resolve("/Users/me/project/review.diff", {
+        machine: "host_two",
+        openTargetId: "vscode",
+        fileOpenTargetIds: ["vscode"],
+      }),
+    ).toMatchObject({
+      kind: "preview",
+      options: { target: { kind: "host", hostId: "host_two" } },
+    });
+  });
+
+  it("reads a link to the thread's own machine like an unprefixed one", () => {
+    expect(
+      resolve("/Users/me/project/src/app.ts", { machine: "M4" }),
+    ).toMatchObject({
+      kind: "preview",
+      options: { target: { kind: "workspace", path: "src/app.ts" } },
+    });
+  });
+
+  it("opens machine links in a hostless thread on the named machine", () => {
+    expect(
+      resolve("/Users/me/notes.md", {
+        hostId: "host_one",
+        machine: "Intel",
+        workspace: null,
+      }),
+    ).toMatchObject({
+      kind: "preview",
+      options: {
+        target: {
+          kind: "host",
+          hostId: "host_two",
+          path: "/Users/me/notes.md",
+        },
+      },
+    });
+    expect(
+      resolve("/Users/me/notes.md", {
+        hostId: null,
+        machine: "M4",
+        workspace: null,
+      }),
+    ).toMatchObject({
+      kind: "preview",
+      options: { target: { kind: "host", hostId: "host_one" } },
+    });
+  });
+
+  it("refuses unknown machines and does not treat their paths as app routes", () => {
+    expect(resolve("/Users/me/a.md", { machine: "M9" })).toEqual({
+      kind: "error",
+      description: "No machine is named M9.",
+    });
+    expect(
+      resolve("/projects/proj_gyz9przugq/threads/thr_rq7r4uv8zg", {
+        machine: "Intel",
+      }),
+    ).toMatchObject({
+      kind: "preview",
+      options: { target: { kind: "host", hostId: "host_two" } },
     });
   });
 });

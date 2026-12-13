@@ -1011,7 +1011,9 @@ function ThreadDetailViewInternal(
     [pickedWorktree],
   );
   const {
+    hostId: fileLinkHostId,
     openLink: openThreadLocalFileLink,
+    resolveLinkHostId,
     openTargets: {
       canOpenPreferredDirectoryTarget,
       directoryOpenTargets,
@@ -1021,7 +1023,6 @@ function ThreadDetailViewInternal(
       openPathInPreferredDirectoryTarget,
       preferredDirectoryTarget,
     },
-    hostId: fileLinkHostId,
     threadStorageRootPath,
   } = useThreadFileLinkOpener({
     environment,
@@ -1033,12 +1034,23 @@ function ThreadDetailViewInternal(
     typeof openThreadLocalFileLink
   >(
     (link, options) => {
-      const intent = resolveWorktreeFileLink(worktrees, link);
+      const linkHostId = link.machine === null ? null : resolveLinkHostId(link);
+      const intent = resolveWorktreeFileLink(
+        link.machine === null
+          ? worktrees
+          : worktrees.filter((worktree) => worktree.hostId === linkHostId),
+        link,
+      );
       if (intent === null) return openThreadLocalFileLink(link, options);
       openLiveFilePreview({ ...intent, ...options });
       return true;
     },
-    [openLiveFilePreview, openThreadLocalFileLink, worktrees],
+    [
+      openLiveFilePreview,
+      openThreadLocalFileLink,
+      resolveLinkHostId,
+      worktrees,
+    ],
   );
   const handleSelectFileSearchResult = useCallback(
     (selection: FileSearchSelection) => {
@@ -1176,7 +1188,9 @@ function ThreadDetailViewInternal(
       const lineNumber = getFilePreviewLineRangeStart({
         lineRange: link.lineRange,
       });
-      const openTargetItems = fileOpenTargets.map((target) => ({
+      const openTargets =
+        resolveLinkHostId(link) === fileLinkHostId ? fileOpenTargets : [];
+      const openTargetItems = openTargets.map((target) => ({
         id: `open-target:${target.id}`,
         label: buildOpenTargetMenuItemLabel(target),
         onSelect: () => {
@@ -1252,6 +1266,8 @@ function ThreadDetailViewInternal(
       handleOpenTimelineLocalFileLink,
       openPathInFileTarget,
       pluginFileOpeners,
+      resolveLinkHostId,
+      fileLinkHostId,
     ],
   );
   const loadedThreadEnvironmentId = thread?.environmentId;

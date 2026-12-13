@@ -99,6 +99,7 @@ export function useThreadTimelineTitleActions({
           return () => {
             openLocalFileLink({
               lineRange: null,
+              machine: null,
               openTargetId: null,
               path: action.path,
             });
