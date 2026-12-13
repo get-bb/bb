@@ -113,8 +113,11 @@ export function createSessionScheduler(
         setState({ status: "auth-required", detail: describeError(error) });
         return state;
       }
-      if (mode === "verify") return state;
       const retryAt = Date.now() + SESSION_RETRY_DELAY_MS;
+      if (mode === "verify") {
+        if (timer === null) scheduleAt(retryAt, startedGeneration);
+        return state;
+      }
       setState({ status: "error", detail: describeError(error), retryAt });
       scheduleAt(retryAt, startedGeneration);
       return state;

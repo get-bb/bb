@@ -170,6 +170,28 @@ describe("createSessionScheduler", () => {
     expect(fetchSession).toHaveBeenCalledTimes(calls);
   });
 
+  it("retries a scheduled renewal that joined a transiently failed verification", async () => {
+    const { fetchSession, scheduler, cookies } = setup();
+    fetchSession.mockResolvedValueOnce(session(Date.now() + HOUR, "first"));
+    await scheduler.start(profile);
+    await vi.advanceTimersByTimeAsync(55 * MINUTE - 1_000);
+    fetchSession.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new TypeError("offline")), 2_000);
+        }),
+    );
+    const verifying = scheduler.verifySession();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await verifying).status).toBe("authenticated");
+    expect(fetchSession).toHaveBeenCalledTimes(2);
+
+    fetchSession.mockResolvedValueOnce(session(Date.now() + HOUR, "retry"));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(cookies.at(-1)?.cookie.value).toBe("retry");
+    expect(fetchSession).toHaveBeenCalledTimes(3);
+  });
+
   it("verifySession coalesces with a renewal in flight and is a no-op before start()", async () => {
     const { fetchSession, scheduler } = setup();
     expect(await scheduler.verifySession()).toEqual({ status: "idle" });
