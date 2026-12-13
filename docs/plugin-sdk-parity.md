@@ -483,10 +483,30 @@ checks that a viewer matching both gets one change, not two.
 | `bb.rpc.register`                         | `ctx.provide`                                     | Output-based cache metadata stays on legacy contracts. |
 | `bb.rpc.experimental_invalidate`          | Watch `refresh()` or `Published.refresh`          | No arbitrary cross-method tag fanout.                  |
 | `bb.sdk.plugins.callRpc`                  | Typed `ctx.remote.connect` or a discovered client | No untyped method/parser pairs.                        |
-| `bb.sdk.plugins.experimental_discoverRpc` | `ctx.remote.discover` by declared method          | No unrestricted schema catalog.                        |
+| `bb.sdk.plugins.experimental_discoverRpc` | `ctx.discover` by declared method                 | No unrestricted schema catalog.                        |
 
 These are intentional boundaries, not proposals for parity wrappers. No
 credit for removing individual calls inside an entry that still uses legacy:
 33/118 Next entries across 24 packages, 11 server entries using legacy.
 The 391-path breakdown remains 251 available, 11 partial, 125 unmapped
 and four not applicable; 202 shared, 60 adapters, 262 test-linked.
+
+## Service discovery reduction (M6.18.4)
+
+SDK 0.6.321 removes `defineRemote` and the server `remotes` option from
+new preview source. Server injection stays local; app injection projects
+the same contract. Explicit RPC to a known owner still uses a scoped
+client. [Discovery](plugin-sdk-framework/authoring.md#finding-implementations-sdk-06321)
+matches one published method across owners. It is not a lifecycle edge.
+
+- Workflows uses one declaration for optional injection and the RPC-only
+  path. Automations also verifies the exact retry owner. Provider Retry
+  discovers availability by its existing wire name.
+- Provider Usage calls the client that listed each resource. Installed
+  tests cover all four V1 sources, partial implementations, retirement,
+  incompatible schemas, caller identity and stale readings.
+- Git and the app checkout display pass the contract and method directly
+  to their existing keyed hook. No cache or transport changes.
+
+This changes how calls are expressed, not which V1 paths are supported.
+The four RPC decisions above remain partial. No new entry or legacy grant.

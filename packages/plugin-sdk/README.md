@@ -19,9 +19,15 @@ preview source, switch to the [plugin API](https://github.com/get-bb/bb/blob/mai
 and set the plugin SDK floor to `>=0.6.313`. See the
 [authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#server-context-preview)
 for required and optional dependencies, cleanup, and test doubles.
-From SDK 0.6.264, `defineRemote` names existing RPC methods for
-`ctx.remote.connect`, `ctx.remote.discover` and app query hooks. Remote calls
-do not expose or depend on the local service registry.
+SDK 0.6.321+: `ctx.discover(service)` finds plugins publishing the declared
+method. For multiple projected methods select one with
+`ctx.discover(usage, { by: "listResources", signal })`. Each result has a
+`pluginId`, a `displayName` and typed calls to that plugin. A declaration
+like `defineService("provider-usage.v1", methods)` without an owner is
+discovery-only. Use `ctx.remote.connect(service)` for explicit RPC to a
+declared owner without a local dependency. Set the SDK floor to
+`>=0.6.321` for these forms. Older compiled entries keep their bindings.
+
 The `runtime: "host"` entry provides worker-scoped effects on
 `bb.host`. The server can use `ctx.remote.host(contract)` with either a
 legacy or a Context host entry. The worker still receives a v1 artifact.
@@ -79,7 +85,7 @@ From SDK 0.6.269, share one `defineService("owner:name", ...)` declaration
 between entries. A provider calls `ctx.provide(service, implementation)`;
 use `inject: { serviceName: service }` on both sides. The server gets a required
 local binding; its app gets the projected client as `ctx.serviceName`.
-Use `remotes: { serviceName: service }` to require RPC on the server instead. Methods marked `remote` or
+There is no automatic RPC fallback. Methods marked `remote` or
 `state` become RPC endpoints. `local` methods stay private to the server runtime.
 See [declared services](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#declared-services-and-remote-namespaces).
 

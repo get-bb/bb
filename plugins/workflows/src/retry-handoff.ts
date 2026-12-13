@@ -1,10 +1,5 @@
 import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
-import {
-  defineService,
-  defineRemote,
-  remote,
-  type Context,
-} from "@get-bb/plugin-sdk/next";
+import { defineService, remote, type Context } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 
 export const RETRY_DECISION_WAIT_MS = 60_000;
@@ -63,16 +58,12 @@ const decisionRead = {
 const decisions = defineService(`${PROVIDER_RETRY_PLUGIN_ID}:decisions`, {
   read: remote(decisionRead),
 });
-const remoteDecisions = defineRemote(
-  { [decisionRead.method]: decisionRead },
-  { read: decisionRead.method },
-);
 export type ReadDecision = (
   threadId: string,
 ) => Promise<z.infer<typeof providerRetryDecisionSchema> | "absent">;
 
 export function followRetryDecisions(
-  ctx: Pick<Context, "inject" | "remote">,
+  ctx: Pick<Context, "inject" | "discover">,
 ): ReadDecision {
   let local: ReadDecision | undefined;
   ctx.inject([decisions], (child) => {
@@ -89,7 +80,7 @@ export function followRetryDecisions(
   });
   return async (threadId) => {
     if (local) return local(threadId);
-    const sources = await ctx.remote.discover(remoteDecisions, "read");
+    const sources = await ctx.discover(decisions);
     const source = sources.find(
       (item) => item.pluginId === PROVIDER_RETRY_PLUGIN_ID,
     );

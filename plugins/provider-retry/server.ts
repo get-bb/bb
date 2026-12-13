@@ -4,7 +4,7 @@ import {
   retryAvailabilityContract,
   type RetryAvailability,
 } from "./src/retry-contract.js";
-import { definePlugin, defineRemote } from "@get-bb/plugin-sdk/next";
+import { definePlugin, defineService, remote } from "@get-bb/plugin-sdk/next";
 import type {} from "./src/service-contract.js";
 import { registerProviderRetryCli } from "./src/cli.js";
 import {
@@ -14,8 +14,8 @@ import {
   type RetryDecision,
 } from "./src/retry-policy.js";
 
-const pool = defineRemote(retryAvailabilityContract, {
-  availability: retryAvailabilityMethod,
+const pool = defineService("provider-retry.v1", {
+  availability: remote(retryAvailabilityContract[retryAvailabilityMethod]),
 });
 const MAXIMUM_WAIT_OPTIONS = ["6 hours", "24 hours", "No limit"] as const;
 
@@ -62,7 +62,7 @@ export default definePlugin({
     ctx.on("turn/failed", async (event) => {
       let availability: RetryAvailability = { kind: "not-routed" };
       if (isRateLimitFailure(event)) {
-        const sources = await ctx.remote.discover(pool, "availability");
+        const sources = await ctx.discover(pool);
         for (const source of sources) {
           try {
             const result = await source.availability(

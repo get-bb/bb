@@ -20,7 +20,11 @@ export const cli = "@bb/cli";
 export const slots = "@bb/slots";
 export const paths = "@bb/paths";
 
-import type { ServiceDefinition, Namespaces } from "./service.js";
+import {
+  ownedKey,
+  type ServiceDefinition,
+  type Namespaces,
+} from "./service.js";
 type Short<K> = K extends `@bb/${infer N}` ? N : never;
 export type Grants<K extends string, S = never> =
   | readonly (Short<K> | S)[]
@@ -52,7 +56,11 @@ export function declarations(
   for (const [key, value] of Object.entries(input ?? {})) {
     const list = Array.isArray(input);
     const id =
-      typeof value === "string" ? (list ? "@bb/" + value : value) : value.key;
+      typeof value === "string"
+        ? list
+          ? "@bb/" + value
+          : value
+        : ownedKey(value);
     const alias = list
       ? typeof value === "string"
         ? value

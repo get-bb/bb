@@ -111,7 +111,7 @@
     "note": "Workflows can select the exact owner from typed decision.get clients. Keep raw method/output parser pairs and the unfiltered discovery catalog on V1; no pilot needs either on Next.",
     "entries": [
       ["method bb.sdk.plugins.callRpc", "ctx.remote.connect"],
-      ["method bb.sdk.plugins.experimental_discoverRpc", "ctx.remote.discover"]
+      ["method bb.sdk.plugins.experimental_discoverRpc", "ctx.discover"]
     ]
   },
   {

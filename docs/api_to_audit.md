@@ -310,11 +310,13 @@ workers, async setup during shutdown and schedule status on cancellation.
 
 ## Typed remote services (@get-bb/plugin-sdk/next)
 
-`defineRemote` maps aliases to existing contract methods. `Context.remote`
-implements `Remote.connect` and `Remote.discover` over the entry's scoped
-SDK. Provider Usage consumes v1 sources without requiring their migration.
-Git and the thread checkout display reuse one descriptor with the existing
-keyed query owner. No new RPC routes or automatic service publication.
+SDK 0.6.321: one `defineService` contract for injection,
+`Context.discover` and `Remote.connect`. Owner-free namespaces are
+discovery-only. Discovery selects a single projected wire method; other
+methods can fail independently. Provider Usage reuses each discovered
+client against V1 sources. Workflows checks the selected owner's ID before
+reading. Old compiled adapters retain `defineRemote` and `remotes` support.
+No new RPC routes, implicit fallback or automatic service publication.
 
 Docs: backend-context.md → Typed remote calls; Plugin Guide → Server
 Context preview. Before stabilization audit reserved aliases, compatibility
@@ -361,7 +363,7 @@ input stability, slot aliases and cross-bundle prop compatibility.
 
 `defineService` groups `local` and `remote` methods. `Context.provide`
 publishes projected methods via the same RPC registrar as legacy handlers.
-Server and app `remotes` declarations mount generation-scoped clients.
+App injection and explicit server RPC mount generation-scoped clients.
 Local injection still controls activation; remote namespaces do not.
 Keep Awake and Provider Retry preserve existing method names.
 
