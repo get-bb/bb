@@ -637,8 +637,8 @@ jobs:
       # so turbo's default of ten concurrent tasks only adds contention here.
       # Measured pinned to 4 CPUs, two rounds each: 96 s / 110 s at the
       # default vs 90 s / 58 s at four.
-      - name: Build plugin SDK for version validation
-        if: ${{ fromJSON(needs.plan.outputs.selection).sdkBuild }}
+      - name: Build plugin SDK for version validation and regression checks
+        if: ${{ fromJSON(needs.plan.outputs.selection).sdkBuild || fromJSON(needs.plan.outputs.selection).pluginRegression }}
         run: pnpm exec turbo run build --filter=@get-bb/plugin-sdk --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --concurrency=4
 
       # A published version whose packed files or consumer-facing manifest
@@ -658,6 +658,10 @@ jobs:
             exit 0
           fi
           exit "$guard_exit"
+
+      - name: Run archived plugin bundles against the current SDK
+        if: ${{ fromJSON(needs.plan.outputs.selection).pluginRegression }}
+        run: node packages/plugin-sdk/scripts/regression/archives.mjs
 
       - name: Compare plugin behavior with the base revision
         if: ${{ fromJSON(needs.plan.outputs.selection).pluginRegression && needs.plan.outputs.base != '' }}

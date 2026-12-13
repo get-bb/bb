@@ -31,3 +31,34 @@ agree. Keep clocks, network and external state controlled. If CI reports a
 difference, reproduce it on the same SHAs. Preserve the old behavior or
 document the intentional change and narrow the relevant assertion in review.
 Do not regenerate a candidate transcript as the reference.
+
+## Archived consumers
+
+```sh
+pnpm exec turbo run build --filter=@get-bb/plugin-sdk
+node packages/plugin-sdk/scripts/regression/archives.mjs
+```
+
+Affected CI runs the checked-in ESM bytes, **not** the fixture source. No
+registry or historical checkout is required. Each fixture is a small
+consumer with its original helpers bundled. Its server, app and worker
+run with the current fake host, registration collector and worker harness.
+
+| SDK                     | Contract exercised                                               |
+| ----------------------- | ---------------------------------------------------------------- |
+| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal  |
+| 0.6.312                 | Separate app and worker builders, old remote namespaces          |
+| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery |
+
+Preview checks also call an archived server through its app projection,
+reject invalid input, retire the reader and dispose both server and worker.
+These are adapter checks, not browser rendering or production daemon tests.
+They cover old consumers on the current runtime, not the opposite direction.
+
+For a deliberate fixture addition only, use
+`node packages/plugin-sdk/scripts/regression/archive/capture.mjs`.
+It needs the Git revisions in the script, the pinned npm tarball (SHA-512
+checked before extraction) and the workspace esbuild version. It rejects
+any remaining imports. Review the entry source and check that unchanged
+bundles reproduce byte for byte. Never regenerate them with the current
+SDK to get around a failure.
