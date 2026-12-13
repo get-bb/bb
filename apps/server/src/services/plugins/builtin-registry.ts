@@ -258,6 +258,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "sources",
+    pluginId: "bb--sources",
+    defaultEnabled: false,
+  },
+  {
     name: "server-switcher",
     pluginId: "bb--server-switcher",
     defaultEnabled: false,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FilePreviewLineRange } from "@bb/client-core";
-import type { WorkspaceOpenTargetId } from "@bb/host-daemon-contract";
+import type { MarkdownEditorOpenTargetId } from "@bb/markdown";
 import {
   buildThreadFileReference,
   resolveThreadLocalFileLink,
@@ -17,7 +17,7 @@ function resolve(
   path: string,
   overrides: Partial<Parameters<typeof resolveThreadLocalFileLink>[0]> & {
     lineRange?: FilePreviewLineRange | null;
-    openTargetId?: WorkspaceOpenTargetId | null;
+    openTargetId?: MarkdownEditorOpenTargetId | null;
   } = {},
 ) {
   const { lineRange = null, openTargetId = null, ...args } = overrides;

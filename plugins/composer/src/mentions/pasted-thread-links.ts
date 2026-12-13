@@ -1,24 +1,20 @@
-import type { Nodes } from "mdast";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
+import {
+  experimental_findReferences,
+  type experimental_MarkdownParseOptions,
+} from "@get-bb/plugin-sdk";
 import {
   findPastedThreadLinkCandidates,
+  pastedThreadLinkAt,
   type PastedThreadLink,
   type ThreadLinkParser,
 } from "./pasted-thread-link-candidates";
 
-const markdownParser = unified().use(remarkParse).freeze();
-const protectedNodeTypes = new Set<Nodes["type"]>([
-  "blockquote",
-  "code",
-  "inlineCode",
-  "link",
-  "linkReference",
-  "image",
-  "imageReference",
-  "definition",
-  "html",
-]);
+const PASTED_TEXT_PARSE_OPTIONS: experimental_MarkdownParseOptions = {
+  breaks: true,
+  directives: false,
+  localFileLinks: false,
+  threadMentions: false,
+};
 
 export function findPastedThreadLinks({
   text,
@@ -38,26 +34,24 @@ export function findPastedThreadLinks({
     return [];
   }
 
-  const links: PastedThreadLink[] = [];
-  const collect = (node: Nodes): void => {
-    if (protectedNodeTypes.has(node.type)) return;
-    if (node.type === "text") {
-      const from = node.position?.start.offset;
-      const to = node.position?.end.offset;
-      if (from !== undefined && to !== undefined) {
-        links.push(
-          ...findPastedThreadLinkCandidates({
-            text: text.slice(from, to),
-            parseLink,
-            offset: from,
-            allowMarkdownSuffix: false,
-          }),
-        );
+  return experimental_findReferences(text, PASTED_TEXT_PARSE_OPTIONS).flatMap(
+    (label) => {
+      if (
+        label.reference.kind !== "url" ||
+        label.syntax !== "url" ||
+        label.inQuote ||
+        text[label.start] === "<"
+      ) {
+        return [];
       }
-    } else if ("children" in node) {
-      for (const child of node.children) collect(child);
-    }
-  };
-  collect(markdownParser.parse(text));
-  return links;
+      const link = pastedThreadLinkAt({
+        text,
+        from: label.start,
+        to: label.end,
+        parseLink,
+        allowMarkdownSuffix: false,
+      });
+      return link === null ? [] : [link];
+    },
+  );
 }

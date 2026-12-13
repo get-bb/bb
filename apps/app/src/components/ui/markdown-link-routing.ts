@@ -4,10 +4,13 @@ import type { IconName } from "@bb/shared-ui/icon";
 import type { MarkdownPreviewLinkHandler } from "./markdown-link.js";
 import type {
   MarkdownAbsoluteLocalFileLinkRouting,
-  MarkdownPreviewLocalFileLink,
-  MarkdownPreviewLocalFileLinkHandler,
+  MarkdownLocalFileLink,
   MarkdownRelativeLocalFileLinkRouting,
-} from "./markdown-local-file-link.js";
+} from "@bb/markdown";
+
+export type MarkdownPreviewLocalFileLinkHandler = (
+  link: MarkdownLocalFileLink,
+) => boolean;
 
 interface MarkdownLocalFileContextMenuAction {
   id: string;
@@ -39,7 +42,7 @@ export type MarkdownLocalFileContextMenuItem =
   | MarkdownLocalFileContextMenuSubmenu;
 
 type MarkdownLocalFileContextMenuItemsProvider = (
-  link: MarkdownPreviewLocalFileLink,
+  link: MarkdownLocalFileLink,
 ) => MarkdownLocalFileContextMenuItem[] | null;
 
 export const MarkdownLocalFileContextMenuContext =
@@ -58,7 +61,7 @@ export type MarkdownLinkActionGroups =
 
 export type MarkdownLinkActionLink = (
   | { kind: "url"; url: string }
-  | { kind: "file"; link: MarkdownPreviewLocalFileLink }
+  | { kind: "file"; link: MarkdownLocalFileLink }
 ) & { label: string | null };
 
 export const MarkdownLinkActionsContext = createContext<
@@ -81,7 +84,7 @@ export interface MarkdownLocalImageRouting {
   absolutePaths: MarkdownAbsoluteLocalFileLinkRouting;
   relativePaths?: MarkdownRelativeLocalFileLinkRouting;
   resolveSrc: (
-    image: MarkdownPreviewLocalFileLink,
+    image: MarkdownLocalFileLink,
     sourceKind: "absolute" | "relative",
   ) => string;
 }

@@ -656,6 +656,7 @@ describe("push sender", () => {
           "| Step | Before | After |",
           "|---|---|---|",
           "| Template | Unset | Set |",
+          "",
           "The deployment did not change.",
         ],
         Json: [
