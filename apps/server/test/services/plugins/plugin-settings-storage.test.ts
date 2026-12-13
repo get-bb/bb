@@ -498,6 +498,15 @@ describe("plugin settings + storage", () => {
         /256KB/,
       );
       expect(await kv.list("issue%")).toEqual([]);
+
+      await kv.set("sessions/Doc_1/current", 1);
+      await kv.set("sessions/doc_1/current", 2);
+      await kv.set("sessions/DocX1/current", 3);
+      for (const key of await kv.list("sessions/Doc_1/")) await kv.delete(key);
+      expect(await kv.list("sessions/")).toEqual([
+        "sessions/DocX1/current",
+        "sessions/doc_1/current",
+      ]);
     });
   });
 
