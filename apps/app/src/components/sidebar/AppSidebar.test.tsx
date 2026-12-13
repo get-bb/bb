@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -7,7 +13,7 @@ import { BrowserRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { threadQueryKey } from "@/hooks/queries/query-keys";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
@@ -109,14 +115,16 @@ function Harness() {
 }
 
 function SidebarProviders({
+  compact = false,
   framed = false,
   children,
 }: {
+  compact?: boolean;
   framed?: boolean;
   children: ReactNode;
 }) {
   return (
-    <CompactViewportOverrideProvider isCompactViewport={false}>
+    <CompactViewportOverrideProvider isCompactViewport={compact}>
       <TooltipProvider>
         <SidebarProvider framed={framed}>{children}</SidebarProvider>
       </TooltipProvider>
@@ -124,7 +132,7 @@ function SidebarProviders({
   );
 }
 
-function renderSidebarAtThread(threadIds: readonly string[]) {
+function renderSidebarAtThread(threadIds: readonly string[], compact = false) {
   commands.rowIds = [...threadIds];
   window.history.replaceState(
     null,
@@ -143,7 +151,8 @@ function renderSidebarAtThread(threadIds: readonly string[]) {
       <Provider store={createStore()}>
         <BrowserRouter>
           <RouteNavigationProvider>
-            <SidebarProviders>
+            <SidebarProviders compact={compact}>
+              {compact && <SidebarTrigger />}
               <Harness />
             </SidebarProviders>
           </RouteNavigationProvider>
@@ -186,6 +195,18 @@ afterEach(() => {
 });
 
 describe("AppSidebar", () => {
+  it("mounts the compact header without either desktop chrome spacer", async () => {
+    renderSidebarAtThread(["thr_a"], true);
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    const rail = await screen.findByTestId("sidebar-navigation-rail");
+    expect(rail.querySelector(':scope > [aria-hidden="true"]')).toBeNull();
+    expect(screen.queryByTestId("app-sidebar-top-reserve-row")).toBeNull();
+    const slot = screen.getByTestId("sidebar-header-slot");
+    expect(slot.querySelector("button")).not.toBeNull();
+    expect(slot.classList.contains("h-full")).toBe(false);
+    expect(slot.classList.contains("flex-1")).toBe(false);
+  });
+
   it("advances from the thread a shortcut just opened, before the route commits, without clicking rows", () => {
     const rowClicks = renderSidebarAtThread(["thr_a", "thr_b", "thr_c"]);
 

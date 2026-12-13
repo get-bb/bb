@@ -249,7 +249,7 @@ export function AppSidebar({
       customize={navigationCustomize}
       className={className}
     >
-      {placement === "rail" && !isFramed ? (
+      {placement === "rail" && !isFramed && !isCompactViewport ? (
         <div
           aria-hidden="true"
           className={cn(
@@ -344,17 +344,22 @@ export function AppSidebar({
     </SidebarFooter>
   );
 
+  const headerSlot =
+    navigation.kind === "plugin" &&
+    navigation.slot.headerComponent !== undefined ? (
+      <SidebarNavigationHeader resolved={navigation} />
+    ) : undefined;
+
   const body = (
     <>
-      <SidebarTopReserveRow
-        testId="app-sidebar-top-reserve-row"
-        headerSlot={
-          navigation.kind === "plugin" &&
-          navigation.slot.headerComponent !== undefined ? (
-            <SidebarNavigationHeader resolved={navigation} />
-          ) : undefined
-        }
-      />
+      {isCompactViewport ? (
+        headerSlot
+      ) : (
+        <SidebarTopReserveRow
+          testId="app-sidebar-top-reserve-row"
+          headerSlot={headerSlot}
+        />
+      )}
       {placement === "list" ? navigationRegion("shrink-0") : null}
       <ThreadActionSurfaceVisibility visible={isThreadListVisible}>
         <SidebarThreadListContent
