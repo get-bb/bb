@@ -34,7 +34,8 @@ export function queryInSqliteVariableBatches<TValue, TRow>(
 
   const rows: TRow[] = [];
   for (let offset = 0; offset < values.length; offset += batchSize) {
-    rows.push(...args.queryBatch(values.slice(offset, offset + batchSize)));
+    const batch = args.queryBatch(values.slice(offset, offset + batchSize));
+    for (const row of batch) rows.push(row);
   }
   return rows;
 }
