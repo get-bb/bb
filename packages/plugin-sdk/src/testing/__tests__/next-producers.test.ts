@@ -131,3 +131,71 @@ it("repairs after setup and scopes refresh to wire input or key until the exact 
   await Promise.resolve();
   expect(tags()).toEqual([]);
 });
+
+it("retires shared watches once through rolling subscription and cancellation waves", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "source" });
+  const resources: {
+    key: string;
+    signal: AbortSignal;
+    refresh: () => void;
+    cleanups: number;
+  }[] = [];
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        ctx.provide(service, {
+          count: { read: async (n) => n },
+          rows: {
+            read: async () => ({}),
+            watch({ key, signal, refresh }) {
+              const resource = { key, signal, refresh, cleanups: 0 };
+              resources.push(resource);
+              return () => {
+                resource.cleanups++;
+              };
+            },
+          },
+        });
+      },
+    }),
+  )(bb);
+  const watch = (key: string) =>
+    harness.experimental_watchRpc("stats.rows", { key });
+  const live = () => resources.filter((r) => !r.signal.aborted);
+  const flush = async () => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    return harness.experimental_rpcInvalidations.splice(0);
+  };
+  const tag = (key: string) => readTag("stats.rows", key);
+  let previous: (() => void)[] = [];
+  const stale: (() => void)[] = [];
+  for (let wave = 0; wave < 64; wave++) {
+    const key = String(wave % 4);
+    watch("cancelled")();
+    const current = Array.from({ length: 8 }, () => watch(key));
+    expect(await flush()).toEqual([[tag(key)]]);
+    expect(resources).toHaveLength(wave + 1);
+    expect(live()).toHaveLength(wave === 0 ? 1 : 2);
+    for (const resource of live()) resource.refresh();
+    for (const stop of previous) {
+      stop();
+      stop();
+    }
+    for (const stop of stale) stop();
+    stale.push(...previous);
+    previous = current;
+    for (const resource of resources) resource.refresh();
+    expect(await flush()).toEqual([[tag(key)]]);
+    expect(live().map((r) => r.key)).toEqual([key]);
+    expect(
+      resources.filter((r) => r.signal.aborted && r.cleanups !== 1),
+    ).toEqual([]);
+  }
+  for (const resource of live()) resource.refresh();
+  await harness.dispose();
+  for (const stop of [...previous, ...stale]) stop();
+  for (const resource of resources) resource.refresh();
+  expect(await flush()).toEqual([]);
+  expect(live()).toEqual([]);
+  expect(resources.map((r) => r.cleanups)).toEqual(Array(64).fill(1));
+});

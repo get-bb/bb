@@ -62,3 +62,25 @@ checked before extraction) and the workspace esbuild version. It rejects
 any remaining imports. Review the entry source and check that unchanged
 bundles reproduce byte for byte. Never regenerate them with the current
 SDK to get around a failure.
+
+## Repeated lifetimes
+
+The regular server and SDK test suites include these fixtures. To run
+just the relevant files:
+
+```sh
+pnpm exec turbo run test --filter=@bb/server -- test/services/plugins/plugin-sdk.test.ts
+pnpm exec turbo run test --filter=@get-bb/plugin-sdk -- src/testing/__tests__/next-producers.test.ts
+```
+
+The installed-server fixture shuffles replacement, failed activation,
+withdrawal and consumer restart with a fixed seed (0x821), six rounds
+of four operations. A read spans each transition. Each commit must have
+one live optional reader, one event delivery and no usable old handle;
+rollback must preserve the same reader. Check the round and action on
+failure. All lifetimes must close exactly once with their signals aborted.
+
+The SDK fixture drives 64 overlapping waves of eight observers through the
+fake host. It also cancels setup, repeats releases, replays old refreshes
+and disposes the owner while refresh is queued. It checks exact active
+resources and invalidation tags, not garbage collection or heap size.
