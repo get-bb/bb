@@ -2,7 +2,7 @@ import {
   getLatestCompletedThreadContextClearSequence,
   getLatestModelFallbackRowSinceTurnRequest,
   listContextWindowUsageRows,
-  listLatestThreadStateEventRowsByThreadIds,
+  listLatestThreadStateEventRowsByKinds,
   listOpenTurnInputAcceptedRowsByThreadIds,
   listStoredClientTurnRequestRowsByKeys,
   listTodoSnapshotEventRowsForThread,
@@ -75,21 +75,15 @@ function listLatestStateRows(
   threadId: string,
   kinds: readonly string[],
 ): StoredEventRow[] {
-  return [
-    ...new Set([
+  return listLatestThreadStateEventRowsByKinds(db, {
+    threadId,
+    kinds: [
       ...kinds,
       THREAD_PROVIDER_COMMANDS_STATE_KIND,
       THREAD_SESSION_OPTIONS_STATE_KIND,
       THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
-    ]),
-  ]
-    .flatMap((kind) =>
-      listLatestThreadStateEventRowsByThreadIds(db, {
-        threadIds: [threadId],
-        kind,
-      }),
-    )
-    .sort((left, right) => left.sequence - right.sequence);
+    ],
+  });
 }
 
 export function listOpenTurnRequestRows(

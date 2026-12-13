@@ -1,4 +1,4 @@
-import { listLatestThreadStateEventRowsByThreadIds } from "@bb/db";
+import { listLatestThreadStateEventRowsByKinds } from "@bb/db";
 import type { DbConnection } from "@bb/db";
 import {
   THREAD_SESSION_OPTIONS_STATE_KIND,
@@ -30,47 +30,32 @@ interface ThreadSessionOptionState {
   selections: SessionOptionSelections;
 }
 
-function readLatestThreadState(
-  db: DbConnection,
-  threadId: string,
-  kind:
-    | typeof THREAD_SESSION_OPTIONS_STATE_KIND
-    | typeof THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
-): ThreadStateSnapshot | null {
-  for (const row of listLatestThreadStateEventRowsByThreadIds(db, {
-    threadIds: [threadId],
-    kind,
-  })) {
-    const event = decodeStoredEventRowCached(db, row);
-    if (event.type === "thread/extensionState/updated" && event.kind === kind) {
-      return {
-        payload: event.payload,
-        providerThreadId: event.providerThreadId,
-      };
-    }
-  }
-  return null;
-}
-
 function readThreadSessionOptionState(
   db: DbConnection,
   threadId: string,
 ): ThreadSessionOptionState {
-  const optionsSnapshot = readLatestThreadState(
-    db,
+  let optionsSnapshot: ThreadStateSnapshot | null = null;
+  let selectionsPayload: unknown;
+  for (const row of listLatestThreadStateEventRowsByKinds(db, {
     threadId,
-    THREAD_SESSION_OPTIONS_STATE_KIND,
-  );
+    kinds: [
+      THREAD_SESSION_OPTIONS_STATE_KIND,
+      THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
+    ],
+  })) {
+    const event = decodeStoredEventRowCached(db, row);
+    if (event.type !== "thread/extensionState/updated") continue;
+    if (event.kind === THREAD_SESSION_OPTIONS_STATE_KIND) {
+      optionsSnapshot = event;
+    } else if (event.kind === THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND) {
+      selectionsPayload = event.payload;
+    }
+  }
   const options = threadSessionOptionsStateSchema.safeParse(
     optionsSnapshot?.payload,
   );
-  const selections = threadSessionOptionSelectionsStateSchema.safeParse(
-    readLatestThreadState(
-      db,
-      threadId,
-      THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
-    )?.payload,
-  );
+  const selections =
+    threadSessionOptionSelectionsStateSchema.safeParse(selectionsPayload);
   return {
     options: options.success ? options.data.options : [],
     optionsReported: optionsSnapshot !== null,

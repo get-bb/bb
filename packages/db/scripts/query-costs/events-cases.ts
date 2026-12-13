@@ -71,6 +71,7 @@ import {
   listItemEventSpansByItems,
   listLatestBackgroundTaskStateRowsByItemIds,
   listLatestOpenBackgroundTaskStateRowsForThread,
+  listLatestThreadStateEventRowsByKinds,
   listLatestThreadStateEventRowsByThreadIds,
   listLatestTurnFinalAgentMessageEventRows,
   listOpenBackgroundTaskItemRowsForHost,
@@ -1599,6 +1600,14 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
         scope: threadScope(),
         type: "system/thread/interrupted",
         data: { reason: "manual-stop" },
+      }),
+  },
+  {
+    name: `${EVENTS}#listLatestThreadStateEventRowsByKinds`,
+    run: (db, fixture) =>
+      listLatestThreadStateEventRowsByKinds(db, {
+        threadId: fixture.threadId,
+        kinds: [THREAD_SESSION_OPTIONS_STATE_KIND, "provider-codex/goal"],
       }),
   },
   {

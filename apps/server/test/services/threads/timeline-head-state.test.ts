@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import {
   encodeClientTurnRequestIdNumber,
@@ -484,6 +485,56 @@ describe("readThreadHeadState", () => {
     });
     insertAgentMessages(db, thread, 800);
   }
+
+  it("inspects unrelated extension history once across head-state kinds", () => {
+    const { db, thread } = setup();
+    const sqlite = new Database(":memory:");
+    try {
+      insertExtensionState(db, thread, THREAD_PROVIDER_COMMANDS_STATE_KIND, {
+        commands: [{ name: "review", description: "Review changes" }],
+      });
+      const unrelatedKind = "sample/snapshot";
+      for (let index = 0; index < 64; index++) {
+        insertExtensionState(db, thread, unrelatedKind, { index });
+      }
+
+      const extract = sqlite.prepare("SELECT json_extract(?, ?)").pluck();
+      let inspected = 0;
+      db.$client.function(
+        "json_extract",
+        { deterministic: true },
+        (data, path) => {
+          const value = extract.get(data, path);
+          if (path === "$.kind" && value === unrelatedKind) inspected++;
+          return value;
+        },
+      );
+      const read = () =>
+        readThreadHeadState(db, thread, headStateOptions).providerCommands?.map(
+          (command) => command.name,
+        );
+      expect(read()).toEqual(["review"]);
+      expect(inspected).toBe(64);
+      inspected = 0;
+      expect(read()).toEqual(["review"]);
+      expect(inspected).toBe(0);
+      insertExtensionState(db, thread, unrelatedKind, { index: 64 });
+      expect(read()).toEqual(["review"]);
+      expect(inspected).toBe(1);
+
+      inspected = 0;
+      insertExtensionState(db, thread, "sample/widget", { value: 1 });
+      const mixed = readThreadHeadState(db, thread, {
+        ...headStateOptions,
+        extensionStateKinds: [CODEX_GOAL_KIND, "sample/widget"],
+      });
+      expect(mixed.extensionStates).toEqual({ "sample/widget": { value: 1 } });
+      expect(inspected).toBeLessThanOrEqual(1);
+    } finally {
+      sqlite.close();
+      db.$client.close();
+    }
+  });
 
   it("reads the latest state far behind a long turn", () => {
     const { db, thread } = setup();

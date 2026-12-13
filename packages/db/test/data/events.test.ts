@@ -36,6 +36,7 @@ import {
   getLatestThreadSequence,
   insertEvents,
   listContextWindowUsageRows,
+  listLatestThreadStateEventRowsByKinds,
   listLatestThreadStateEventRowsByThreadIds,
   deleteThreadEventSuffixInTransaction,
   listStoredConversationOutlineEventRows,
@@ -2419,6 +2420,62 @@ describe("events", () => {
         deleteSequences,
       };
     }
+
+    it("shares per-kind results with single-kind reads and retries a missing match", () => {
+      const {
+        db,
+        thread,
+        goalState,
+        otherState,
+        latestSequence,
+        deleteSequences,
+      } = setupLatestState();
+      const read = () =>
+        listLatestThreadStateEventRowsByKinds(db, {
+          threadId: thread.id,
+          kinds: [
+            "other-plugin/widget",
+            "provider-codex/goal",
+            "other-plugin/widget",
+          ],
+        }).map((row) => row.sequence);
+      insertEvents(db, noopNotifier, [
+        goalState(1),
+        goalState(2),
+        otherState(3),
+      ]);
+      expect(latestSequence()).toEqual([2]);
+      expect(read()).toEqual([2, 3]);
+      deleteSequences([2]);
+      expect(read()).toEqual([1, 3]);
+      expect(() =>
+        db.transaction(() => {
+          insertEvents(db, noopNotifier, [goalState(4)]);
+          expect(read()).toEqual([3, 4]);
+          throw new Error("roll back");
+        }),
+      ).toThrow("roll back");
+      insertEvents(db, noopNotifier, [otherState(4)]);
+      expect(read()).toEqual([1, 4]);
+      insertEvents(db, noopNotifier, [
+        {
+          threadId: thread.id,
+          sequence: 5,
+          type: "thread/goal/cleared",
+          ...threadEventFields,
+          data: JSON.stringify({}),
+        },
+        otherState(6),
+      ]);
+      expect(read()).toEqual([5, 6]);
+      expect(latestSequence()).toEqual([5]);
+      expect(
+        listLatestThreadStateEventRowsByKinds(db, {
+          threadId: thread.id,
+          kinds: [],
+        }),
+      ).toEqual([]);
+    });
 
     it("picks up newer matching state and goal events", () => {
       const { db, thread, goalState, otherState, latestSequence } =
