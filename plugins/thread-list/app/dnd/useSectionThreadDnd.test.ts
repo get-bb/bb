@@ -1240,6 +1240,31 @@ describe("multi-row selection drop decisions", () => {
     });
   });
 
+  it("rejects the whole drop when a selected ancestor's descendant is a separate pinned root", () => {
+    const lookup = createNestedLookup([
+      createThread({
+        id: "pinned-grandchild",
+        parentThreadId: "child-a",
+        pinnedAt: 10,
+      }),
+    ]);
+    expect(
+      resolveSectionThreadDropDecision(
+        lookup,
+        "loose",
+        rowId("pinned-grandchild"),
+        null,
+        null,
+        { selectedThreadIds: ["parent-a", "loose"] },
+      ),
+    ).toEqual({
+      kind: "rejected",
+      activeId: "loose",
+      overThreadId: "pinned-grandchild",
+      reason: "own-subtree",
+    });
+  });
+
   it("pins only the unpinned threads of a selection dropped on Pinned", () => {
     expect(
       resolveSectionThreadDropDecision(
