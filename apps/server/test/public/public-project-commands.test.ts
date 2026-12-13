@@ -160,7 +160,7 @@ function legacyCommand(
 }
 
 describe("public project command typeahead route", () => {
-  it("offers the first matching additional skill from the active worktrees", async () => {
+  it("prefers the first matching worktree skill over a shared user skill", async () => {
     await withTestHarness(async (harness) => {
       const { host, session } = seedHostSession(harness.deps, {
         id: "host-folder-commands",
@@ -209,6 +209,10 @@ describe("public project command typeahead route", () => {
         sessionId: session.id,
         commands: [],
         skills: [
+          {
+            ...skill(4, "/home/me", "deploy", "Deploy user"),
+            rootKind: "shared-user",
+          },
           skill(0, "/tree/api", "bad_name", "Invalid name"),
           skill(1, "/tree/api", "deploy", "Deploy API"),
           skill(2, "/work/docs", "deploy", "Deploy docs"),

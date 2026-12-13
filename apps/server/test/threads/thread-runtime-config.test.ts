@@ -1559,7 +1559,7 @@ describe("thread runtime config", () => {
     });
   });
 
-  it("injects shared host skills into thread runtime configuration", async () => {
+  it("injects the shared project skill even when a user skill with the same name is found first", async () => {
     await withTestHarness(
       {
         sharedSkillRoots: {
@@ -1584,6 +1584,16 @@ describe("thread runtime config", () => {
           sessionId: session.id,
           files: new Map(),
           sharedSkills: [
+            {
+              id: `skill_${"c".repeat(64)}`,
+              name: "portable-review",
+              description: "User review.",
+              filePath: "/home/user/.agents/skills/portable-review/SKILL.md",
+              rootKind: "shared-user",
+              realPath: "/home/user/.agents/skills/portable-review/SKILL.md",
+              contentSha256: "c".repeat(64),
+              linked: false,
+            },
             {
               id: `skill_${"b".repeat(64)}`,
               name: "portable-review",
@@ -1616,14 +1626,20 @@ describe("thread runtime config", () => {
           { thread, environment, model: "test-model" },
         );
 
-        expect(runtimeConfig.injectedSkillSources).toContainEqual({
-          kind: "host-path",
-          sourceType: "shared-project",
-          name: "portable-review",
-          description: "Review code from one shared source.",
-          sourceRootPath: path.posix.dirname(skillFilePath),
-          skillFilePath,
-        });
+        expect(
+          runtimeConfig.injectedSkillSources.filter(
+            (source) => source.name === "portable-review",
+          ),
+        ).toEqual([
+          {
+            kind: "host-path",
+            sourceType: "shared-project",
+            name: "portable-review",
+            description: "Review code from one shared source.",
+            sourceRootPath: path.posix.dirname(skillFilePath),
+            skillFilePath,
+          },
+        ]);
         expect(responder.requests.map(({ command }) => command)).toMatchObject([
           {
             type: "host.read_workspace_agent_context",

@@ -115,12 +115,13 @@ export function toResolvedSharedSkills(
 ): ResolvedSharedSkills {
   const resolved: Array<NonNullable<ReturnType<typeof toSharedSkill>>> = [];
   const summaries: SkillRegistration[] = [];
-  const names = new Set<string>();
+  const scopedNames = new Set<string>();
   for (const skill of skills) {
     const entry = toSharedSkill(deps, skill);
     if (entry === null) continue;
     summaries.push(entry.summary);
-    if (names.has(entry.runtimeSource.name)) {
+    const key = `${entry.runtimeSource.sourceType}\0${entry.runtimeSource.name}`;
+    if (scopedNames.has(key)) {
       deps.logger.debug(
         {
           filePath: entry.summary.filePath,
@@ -130,7 +131,7 @@ export function toResolvedSharedSkills(
       );
       continue;
     }
-    names.add(entry.runtimeSource.name);
+    scopedNames.add(key);
     resolved.push(entry);
   }
   return {
