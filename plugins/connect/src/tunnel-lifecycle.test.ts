@@ -3,7 +3,7 @@ import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { ShareHostResolver } from "./hosts.js";
 import { ShareRegistry } from "./shares.js";
 import { TEST_ACCOUNT } from "./testing/fake-account.js";
-import { HEARTBEAT_RESPONSE } from "@bb/tunnel-contract";
+import { encodeFrame, HEARTBEAT_RESPONSE } from "@bb/tunnel-contract";
 
 interface FakeWebSocketOptions {
   handshakeTimeout?: number;
@@ -134,6 +134,56 @@ describe("ConnectTunnel socket lifecycle", () => {
       );
       expect(url.searchParams.get("v")).toBe("1");
       expect(url.searchParams.size).toBe(1);
+    } finally {
+      tunnel.stop();
+      await fakeHost.harness.dispose();
+    }
+  });
+
+  it("publishes the current viewer count as overlapping realtime streams join and leave", async () => {
+    const { fakeHost, onStatusChange, tunnel } = createTunnelFixture();
+    try {
+      await tunnel.start();
+      await socketCount(1);
+      const gate = fakeWebSockets.instances[0]!;
+      gate.readyState = 1;
+      gate.emit("open");
+      for (const streamId of [1, 2]) {
+        gate.emit(
+          "message",
+          Buffer.from(
+            encodeFrame({
+              type: "open-ws",
+              streamId,
+              path: "/ws",
+              headers: [],
+              protocols: [],
+            }),
+          ),
+          true,
+        );
+        fakeWebSockets.instances[streamId]!.emit("open");
+      }
+
+      expect(tunnel.status().remoteClients).toBe(2);
+      expect(onStatusChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ remoteClients: 2 }),
+      );
+      fakeWebSockets.instances[1]!.emit("close", 1000, Buffer.alloc(0));
+      expect(tunnel.status().remoteClients).toBe(1);
+      gate.emit(
+        "message",
+        Buffer.from(
+          encodeFrame({
+            type: "close-stream",
+            streamId: 2,
+            code: 1000,
+            reason: "done",
+          }),
+        ),
+        true,
+      );
+      expect(tunnel.status().remoteClients).toBe(0);
     } finally {
       tunnel.stop();
       await fakeHost.harness.dispose();
