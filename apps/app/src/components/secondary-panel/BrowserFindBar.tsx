@@ -91,8 +91,8 @@ export function BrowserFindBar({
   const hasMatches = matches !== null && matches.matches > 0;
   const noMatches = matches !== null && matches.matches === 0;
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (isNonImeKey(event, "Enter")) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isNonImeKey(event, "Enter") && event.target === inputRef.current) {
       event.preventDefault();
       if (event.shiftKey) {
         onFindPrevious();
@@ -113,6 +113,7 @@ export function BrowserFindBar({
       data-testid="browser-find-bar"
       role="search"
       aria-label="Find in page"
+      onKeyDown={handleKeyDown}
       className={cn(
         "flex h-9 shrink-0 items-center gap-1 border-b border-border/70 py-1 pl-2 pr-2",
         SECONDARY_PANEL_TOP_CHROME_BACKGROUND_CLASS,
@@ -124,7 +125,6 @@ export function BrowserFindBar({
           type="text"
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
-          onKeyDown={handleKeyDown}
           placeholder="Find in page"
           aria-label={
             shortcut ? `Find in page (${shortcut.label})` : "Find in page"
