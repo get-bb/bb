@@ -296,28 +296,25 @@ export function MachineEnvironmentSettingsContent({
     >
       <div className="space-y-5">
         {scopeControl}
-        {environment === null && !loadFailed && (
-          <p className="text-xs text-subtle-foreground">Loading…</p>
-        )}
-        {(environment !== null || loadFailed) && (
-          <MachineEnvironmentAutomaticRow
-            git={git}
-            enabled={gitCredentialsEnabled}
-            switchDisabled={gitSwitchDisabled}
-            projectScope={projectScope}
-            overridden={gitOverridden}
-            overrideDisabled={disabled || gitOverridden}
-            onSetEnabled={onSetGitCredentials}
-            onOverride={() =>
-              override({
-                name: "GH_TOKEN",
-                value: null,
-                secret: true,
-                note: null,
-              })
-            }
-          />
-        )}
+        <MachineEnvironmentAutomaticRow
+          git={git}
+          enabled={gitCredentialsEnabled}
+          switchDisabled={
+            gitSwitchDisabled || (environment === null && !loadFailed)
+          }
+          projectScope={projectScope}
+          overridden={gitOverridden}
+          overrideDisabled={disabled || gitOverridden}
+          onSetEnabled={onSetGitCredentials}
+          onOverride={() =>
+            override({
+              name: "GH_TOKEN",
+              value: null,
+              secret: true,
+              note: null,
+            })
+          }
+        />
         {environment !== null &&
           entries.map((entry) =>
             entry.kind === "inherited" ? (
@@ -380,7 +377,7 @@ export function MachineEnvironmentSettingsContent({
           {error}
         </p>
       )}
-      {environment !== null && (
+      {(!loadFailed || environment !== null) && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -458,6 +455,16 @@ function RowScope({ children }: { children: string }) {
   );
 }
 
+function ForwardingDescription() {
+  return (
+    <>
+      Forwarded to other machines using{" "}
+      <code>gh auth token --hostname github.com</code>. The primary machine uses
+      its local Git authentication.
+    </>
+  );
+}
+
 export function MachineEnvironmentAutomaticRow({
   git,
   enabled,
@@ -523,39 +530,49 @@ export function MachineEnvironmentAutomaticRow({
           )}
         </div>
       </div>
-      <p className={`${ROW_CAPTION_CLASS_NAME} ${dimmed ? "opacity-50" : ""}`}>
-        <RowScope>Automatic</RowScope>
-        <span
-          role={missing && !overridden ? "alert" : "status"}
-          className={
-            missing && !overridden ? "text-destructive-text" : undefined
-          }
+      <div className="grid">
+        {git === undefined && (
+          <p
+            aria-hidden="true"
+            className={`invisible col-start-1 row-start-1 ${ROW_CAPTION_CLASS_NAME}`}
+          >
+            <RowScope>Automatic</RowScope>
+            <ForwardingDescription />
+            {projectScope && " Managed in global settings."}
+          </p>
+        )}
+        <p
+          className={`col-start-1 row-start-1 ${ROW_CAPTION_CLASS_NAME} ${dimmed ? "opacity-50" : ""}`}
         >
-          {overridden ? (
-            "Overridden by the GH_TOKEN variable below."
-          ) : missing ? (
-            "GitHub is not logged in. Run gh auth login on the server, or add your own GH_TOKEN."
-          ) : git?.status === "logged in" ? (
-            <>
-              Forwarded to other machines using{" "}
-              <code>gh auth token --hostname github.com</code>. The primary
-              machine uses its local Git authentication.
-            </>
-          ) : git?.status === "disabled" ? (
-            "Disabled — no automatic GitHub credentials are sent to other machines."
-          ) : git?.status === "overridden" ? (
-            "The server’s GitHub login will be used after saving."
-          ) : (
-            "Checking the server’s GitHub login…"
-          )}
-          {projectScope ? (
-            <>
-              {" Managed in "}
-              <GlobalSettingsLink />.
-            </>
-          ) : null}
-        </span>
-      </p>
+          <RowScope>Automatic</RowScope>
+          <span
+            role={missing && !overridden ? "alert" : "status"}
+            className={
+              missing && !overridden ? "text-destructive-text" : undefined
+            }
+          >
+            {overridden ? (
+              "Overridden by the GH_TOKEN variable below."
+            ) : missing ? (
+              "GitHub is not logged in. Run gh auth login on the server, or add your own GH_TOKEN."
+            ) : git?.status === "logged in" ? (
+              <ForwardingDescription />
+            ) : git?.status === "disabled" ? (
+              "Disabled — no automatic GitHub credentials are sent to other machines."
+            ) : git?.status === "overridden" ? (
+              "The server’s GitHub login will be used after saving."
+            ) : (
+              "Checking the server’s GitHub login…"
+            )}
+            {projectScope && git !== undefined ? (
+              <>
+                {" Managed in "}
+                <GlobalSettingsLink />.
+              </>
+            ) : null}
+          </span>
+        </p>
+      </div>
     </div>
   );
 }

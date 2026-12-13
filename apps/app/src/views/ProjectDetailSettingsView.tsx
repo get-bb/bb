@@ -642,13 +642,21 @@ export function ProjectDetailSettingsView() {
             <p className="text-sm text-destructive" role="alert">
               Couldn't load thread defaults.
             </p>
-          ) : defaultsQuery.isPending ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : defaults === null ? (
-            <p className="text-sm text-muted-foreground">
-              No threads have run here yet. The first thread's options become
-              the defaults.
-            </p>
+          ) : defaultsQuery.isPending || defaults === null ? (
+            <div className="grid text-sm text-muted-foreground">
+              {defaultsQuery.isPending && (
+                <p className="col-start-1 row-start-1">Loading…</p>
+              )}
+              <p
+                className="col-start-1 row-start-1"
+                style={{
+                  visibility: defaultsQuery.isPending ? "hidden" : "visible",
+                }}
+              >
+                No threads have run here yet. The first thread's options become
+                the defaults.
+              </p>
+            </div>
           ) : (
             <SettingsRowList>
               <SettingsDetailRow label="Provider">
