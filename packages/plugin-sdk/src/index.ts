@@ -74,3 +74,57 @@ export {
  * half of it. Experimental: see docs/api_to_audit.md.
  */
 export { sliceUtf16Head as experimental_sliceUtf16Head } from "@bb/text-utils";
+
+/**
+ * Reads Markdown the way bb's chat does (GFM, math, directives, thread and
+ * project mentions, local file links) and returns a label for every
+ * reference chat makes clickable: links, bare URLs and `<url>` autolinks,
+ * images, inline-code file paths, `@thread:`/`thr_` thread mentions and
+ * `@project:` project mentions. Each label carries the reference, its syntax,
+ * its visible label, its `start`/`end` offsets in the input string and whether
+ * it sits inside a block quote. `options` defaults to an agent reply in chat:
+ * local file links, thread mentions and directives on; heading ids and soft
+ * line breaks off; no prompt mentions. Experimental: see docs/api_to_audit.md.
+ */
+export { findReferences as experimental_findReferences } from "@bb/markdown/references";
+
+/**
+ * Finds the thread and project mentions bb recognizes in plain text
+ * (`@thread:<id>[#msg=N]`, `@thr_…`, bare `thr_…` ids, `@project:<id>`,
+ * `@proj_…`) with chat's boundary rules; offsets are relative to `text`.
+ * Experimental: see docs/api_to_audit.md.
+ */
+export { referencesInText as experimental_referencesInText } from "@bb/markdown/references";
+
+/**
+ * Parses Markdown with chat's settings and returns the plain text of every
+ * paragraph in document order, including paragraphs inside lists and quotes.
+ * Headings, code blocks, tables, math and leaf or container directives are not
+ * paragraphs; text directives keep their source. `options` has the same
+ * agent-reply defaults as `experimental_findReferences`. Experimental: see
+ * docs/api_to_audit.md.
+ */
+export { markdownParagraphs as experimental_markdownParagraphs } from "@bb/markdown/references";
+
+/**
+ * Settings for `experimental_findReferences` and
+ * `experimental_markdownParagraphs`. Every field is optional; omitted fields
+ * read text like an agent reply in chat: `localFileLinks: true` (repair and
+ * label local file links), `threadMentions: true`, `directives: true`,
+ * `headingIds: false`, `breaks: false` (soft line breaks stay soft) and
+ * `promptMentions: null` (pass a user message's prompt mentions to substitute
+ * them first). Experimental: see docs/api_to_audit.md.
+ */
+export type { MarkdownParseOptions as experimental_MarkdownParseOptions } from "@bb/markdown/references";
+
+/**
+ * A reference `experimental_findReferences` or `experimental_referencesInText`
+ * found (`url`, `file` with an optional line range, `thread` with an optional
+ * message sequence, or `project`) and its label: syntax, visible text,
+ * `start`/`end` offsets in the original input, and whether it sits in a block
+ * quote. Experimental: see docs/api_to_audit.md.
+ */
+export type {
+  MarkdownReference as experimental_MarkdownReference,
+  MarkdownReferenceLabel as experimental_MarkdownReferenceLabel,
+} from "@bb/markdown/references";

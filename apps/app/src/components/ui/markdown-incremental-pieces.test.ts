@@ -31,7 +31,7 @@ import {
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces";
 import { MARKDOWN_HTML_SUPPORT, MarkdownHtml } from "./markdown-html";
-import { normalizeMathFences } from "./markdown-math-fences";
+import { normalizeMathFences } from "@bb/markdown";
 
 function remarkRecordParsedSource(recorded: string[]) {
   return (_tree: Root, file: { value: unknown }): void => {

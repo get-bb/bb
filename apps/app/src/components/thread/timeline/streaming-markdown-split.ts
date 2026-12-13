@@ -7,7 +7,7 @@ import {
   MARKDOWN_LIST_MARKER_PATTERN,
   parseAnyIndentMarkdownFenceStart,
   type MarkdownFence,
-} from "@/components/ui/markdown-prompt-blockquote-boundaries";
+} from "@bb/markdown";
 
 interface StreamingMarkdownSplit {
   settled: string;

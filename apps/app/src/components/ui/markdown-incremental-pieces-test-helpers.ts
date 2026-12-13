@@ -6,6 +6,11 @@ import remarkDirective from "remark-directive";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { expect } from "vitest";
+import {
+  normalizeMathFences,
+  remarkInlineDollarMath,
+  remarkThreadMentions,
+} from "@bb/markdown";
 import { resolveStreamingMarkdown } from "@/components/thread/timeline/streaming-markdown-split";
 import {
   createMarkdownPieceCache,
@@ -13,15 +18,12 @@ import {
   type MarkdownPieceCache,
   type MarkdownPieceRenderConfig,
 } from "./markdown-incremental-pieces";
-import { remarkInlineDollarMath } from "./markdown-inline-dollar-math";
-import { normalizeMathFences } from "./markdown-math-fences";
 import {
   buildMessageDirectiveRegistry,
   MESSAGE_DIRECTIVE_MOUNT_LIMIT,
   remarkMessageDirectives,
   type MountedMessageDirective,
 } from "./markdown-message-directives";
-import { remarkThreadMentions } from "./markdown-thread-mentions";
 
 interface RenderedMarkdownDocument {
   html: string;
