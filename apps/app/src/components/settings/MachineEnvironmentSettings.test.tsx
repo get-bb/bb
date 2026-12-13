@@ -245,31 +245,3 @@ it("replaces an inherited row in place instead of appending the override", async
   expect(screen.getByRole("button", { name: "Remove REGION" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Override REGION" })).toBeNull();
 });
-
-it("keeps project environment controls in place but inert until variables arrive", async () => {
-  mocks.projectList.mockResolvedValue({
-    builtInGit: { status: "disabled", statusMessage: "Disabled" },
-    variables: [],
-    inheritedVariables: [],
-  });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter>
-        <ScopedMachineEnvironmentSettings projectId="project-a" />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  const controls = [
-    "Override GH_TOKEN",
-    "Add variable",
-    "Import from .env",
-  ].map((name) => screen.getByRole("button", { name }));
-  for (const control of controls)
-    expect(control.hasAttribute("disabled")).toBe(true);
-  await waitFor(() => {
-    for (const control of controls) {
-      expect(control.isConnected).toBe(true);
-      expect(control.hasAttribute("disabled")).toBe(false);
-    }
-  });
-});

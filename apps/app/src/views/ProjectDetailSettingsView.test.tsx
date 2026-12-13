@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import type { Host } from "@bb/domain";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +29,7 @@ vi.mock("@/lib/sdk", () => ({
     },
     projects: {
       defaultExecutionOptions: vi.fn(),
+      machineEnvironment: vi.fn(),
       delete: vi.fn(),
       sources: { add: vi.fn(), delete: vi.fn(), update: vi.fn() },
       update: vi.fn(),
@@ -158,6 +160,11 @@ beforeEach(() => {
     path: "/home/me/bb",
   });
   vi.mocked(sdk.projects.defaultExecutionOptions).mockResolvedValue(null);
+  vi.mocked(sdk.projects.machineEnvironment).mockResolvedValue({
+    builtInGit: { status: "disabled", statusMessage: "Disabled" },
+    inheritedVariables: [],
+    variables: [],
+  });
 });
 
 afterEach(() => {
@@ -167,6 +174,58 @@ afterEach(() => {
 });
 
 describe("ProjectDetailSettingsView", () => {
+  it("reveals project information and deletion only after the preceding rows settle", async () => {
+    stubSidebarBootstrapFetch([]);
+    const defaults = createDeferredPromise<null>();
+    const environment =
+      createDeferredPromise<
+        Awaited<ReturnType<typeof sdk.projects.machineEnvironment>>
+      >();
+    vi.mocked(sdk.projects.defaultExecutionOptions).mockReturnValue(
+      defaults.promise,
+    );
+    vi.mocked(sdk.projects.machineEnvironment).mockReturnValue(
+      environment.promise,
+    );
+    renderView();
+
+    await screen.findByText("Thread defaults");
+    expect(screen.queryByText("Project information")).toBeNull();
+    expect(screen.queryByText("Danger zone")).toBeNull();
+
+    defaults.resolve(null);
+    await screen.findByText("Project information");
+    expect(screen.queryByLabelText("Automatic variable name")).toBeNull();
+    expect(screen.queryByText("Delete project")).toBeNull();
+
+    environment.resolve({
+      builtInGit: { status: "disabled", statusMessage: "Disabled" },
+      inheritedVariables: [],
+      variables: [{ name: "REGION", note: null, secret: true, value: null }],
+    });
+    await screen.findByDisplayValue("REGION");
+    expect(
+      screen.getByRole("button", { name: "Delete project" }),
+    ).toBeDefined();
+  });
+
+  it("keeps the global settings link and deletion available after environment failure", async () => {
+    stubSidebarBootstrapFetch([]);
+    vi.mocked(sdk.projects.machineEnvironment).mockRejectedValue(
+      new Error("unavailable"),
+    );
+    renderView();
+    await screen.findByText(/Could not load machine variables/);
+    expect(
+      screen
+        .getByRole("link", { name: "global settings" })
+        .getAttribute("href"),
+    ).toBe("/settings/environment-variables");
+    expect(
+      screen.getByRole("button", { name: "Delete project" }),
+    ).toBeDefined();
+  });
+
   it("distinguishes a failed defaults load from an empty one", async () => {
     stubSidebarBootstrapFetch([
       { hostId: "host_primary", path: "/Users/me/bb" },

@@ -84,11 +84,13 @@ export function MachineEnvironmentSettings() {
 }
 
 export function ScopedMachineEnvironmentSettings({
+  children,
   description,
   projectId,
   scopeControl,
   title,
 }: {
+  children?: ReactNode;
   description?: string;
   projectId: string | null;
   scopeControl?: ReactNode;
@@ -116,31 +118,34 @@ export function ScopedMachineEnvironmentSettings({
     else await sdk.projects.replaceMachineEnvironment({ ...input, projectId });
   };
   return (
-    <MachineEnvironmentSettingsContent
-      key={projectId ?? GLOBAL_SCOPE}
-      projectScope={projectId !== null}
-      scopeControl={scopeControl}
-      title={title}
-      description={description}
-      inheritedVariables={query.data?.inheritedVariables ?? []}
-      environment={query.data ?? null}
-      loadFailed={query.isError}
-      gitCredentialsEnabled={settings?.machineGitCredentialsEnabled ?? true}
-      gitSwitchDisabled={!settings}
-      onSave={save}
-      onSaved={() => {
-        invalidateMachineEnvironment({ queryClient });
-        invalidateSystemConfig({ queryClient });
-      }}
-      onSaveFailed={() => void query.refetch()}
-      onSetGitCredentials={(enabled) => {
-        if (!settings) return;
-        updateSettings.mutate(
-          { machineGitCredentialsEnabled: enabled },
-          { onSuccess: () => void query.refetch() },
-        );
-      }}
-    />
+    <>
+      <MachineEnvironmentSettingsContent
+        key={projectId ?? GLOBAL_SCOPE}
+        projectScope={projectId !== null}
+        scopeControl={scopeControl}
+        title={title}
+        description={description}
+        inheritedVariables={query.data?.inheritedVariables ?? []}
+        environment={query.data ?? null}
+        loadFailed={query.isError}
+        gitCredentialsEnabled={settings?.machineGitCredentialsEnabled ?? true}
+        gitSwitchDisabled={!settings}
+        onSave={save}
+        onSaved={() => {
+          invalidateMachineEnvironment({ queryClient });
+          invalidateSystemConfig({ queryClient });
+        }}
+        onSaveFailed={() => void query.refetch()}
+        onSetGitCredentials={(enabled) => {
+          if (!settings) return;
+          updateSettings.mutate(
+            { machineGitCredentialsEnabled: enabled },
+            { onSuccess: () => void query.refetch() },
+          );
+        }}
+      />
+      {!query.isPending && children}
+    </>
   );
 }
 
@@ -296,25 +301,28 @@ export function MachineEnvironmentSettingsContent({
     >
       <div className="space-y-5">
         {scopeControl}
-        <MachineEnvironmentAutomaticRow
-          git={git}
-          enabled={gitCredentialsEnabled}
-          switchDisabled={
-            gitSwitchDisabled || (environment === null && !loadFailed)
-          }
-          projectScope={projectScope}
-          overridden={gitOverridden}
-          overrideDisabled={disabled || gitOverridden}
-          onSetEnabled={onSetGitCredentials}
-          onOverride={() =>
-            override({
-              name: "GH_TOKEN",
-              value: null,
-              secret: true,
-              note: null,
-            })
-          }
-        />
+        {environment === null && !loadFailed && (
+          <p className="text-xs text-subtle-foreground">Loading…</p>
+        )}
+        {(environment !== null || loadFailed) && (
+          <MachineEnvironmentAutomaticRow
+            git={git}
+            enabled={gitCredentialsEnabled}
+            switchDisabled={gitSwitchDisabled}
+            projectScope={projectScope}
+            overridden={gitOverridden}
+            overrideDisabled={disabled || gitOverridden}
+            onSetEnabled={onSetGitCredentials}
+            onOverride={() =>
+              override({
+                name: "GH_TOKEN",
+                value: null,
+                secret: true,
+                note: null,
+              })
+            }
+          />
+        )}
         {environment !== null &&
           entries.map((entry) =>
             entry.kind === "inherited" ? (
@@ -377,7 +385,7 @@ export function MachineEnvironmentSettingsContent({
           {error}
         </p>
       )}
-      {(!loadFailed || environment !== null) && (
+      {environment !== null && (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -455,16 +463,6 @@ function RowScope({ children }: { children: string }) {
   );
 }
 
-function ForwardingDescription() {
-  return (
-    <>
-      Forwarded to other machines using{" "}
-      <code>gh auth token --hostname github.com</code>. The primary machine uses
-      its local Git authentication.
-    </>
-  );
-}
-
 export function MachineEnvironmentAutomaticRow({
   git,
   enabled,
@@ -530,49 +528,39 @@ export function MachineEnvironmentAutomaticRow({
           )}
         </div>
       </div>
-      <div className="grid">
-        {git === undefined && (
-          <p
-            aria-hidden="true"
-            className={`invisible col-start-1 row-start-1 ${ROW_CAPTION_CLASS_NAME}`}
-          >
-            <RowScope>Automatic</RowScope>
-            <ForwardingDescription />
-            {projectScope && " Managed in global settings."}
-          </p>
-        )}
-        <p
-          className={`col-start-1 row-start-1 ${ROW_CAPTION_CLASS_NAME} ${dimmed ? "opacity-50" : ""}`}
+      <p className={`${ROW_CAPTION_CLASS_NAME} ${dimmed ? "opacity-50" : ""}`}>
+        <RowScope>Automatic</RowScope>
+        <span
+          role={missing && !overridden ? "alert" : "status"}
+          className={
+            missing && !overridden ? "text-destructive-text" : undefined
+          }
         >
-          <RowScope>Automatic</RowScope>
-          <span
-            role={missing && !overridden ? "alert" : "status"}
-            className={
-              missing && !overridden ? "text-destructive-text" : undefined
-            }
-          >
-            {overridden ? (
-              "Overridden by the GH_TOKEN variable below."
-            ) : missing ? (
-              "GitHub is not logged in. Run gh auth login on the server, or add your own GH_TOKEN."
-            ) : git?.status === "logged in" ? (
-              <ForwardingDescription />
-            ) : git?.status === "disabled" ? (
-              "Disabled — no automatic GitHub credentials are sent to other machines."
-            ) : git?.status === "overridden" ? (
-              "The server’s GitHub login will be used after saving."
-            ) : (
-              "Checking the server’s GitHub login…"
-            )}
-            {projectScope && git !== undefined ? (
-              <>
-                {" Managed in "}
-                <GlobalSettingsLink />.
-              </>
-            ) : null}
-          </span>
-        </p>
-      </div>
+          {overridden ? (
+            "Overridden by the GH_TOKEN variable below."
+          ) : missing ? (
+            "GitHub is not logged in. Run gh auth login on the server, or add your own GH_TOKEN."
+          ) : git?.status === "logged in" ? (
+            <>
+              Forwarded to other machines using{" "}
+              <code>gh auth token --hostname github.com</code>. The primary
+              machine uses its local Git authentication.
+            </>
+          ) : git?.status === "disabled" ? (
+            "Disabled — no automatic GitHub credentials are sent to other machines."
+          ) : git?.status === "overridden" ? (
+            "The server’s GitHub login will be used after saving."
+          ) : (
+            "Checking the server’s GitHub login…"
+          )}
+          {projectScope ? (
+            <>
+              {" Managed in "}
+              <GlobalSettingsLink />.
+            </>
+          ) : null}
+        </span>
+      </p>
     </div>
   );
 }

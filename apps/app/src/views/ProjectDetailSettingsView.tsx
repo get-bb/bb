@@ -494,6 +494,8 @@ export function ProjectDetailSettingsView() {
   const configuredCount = hosts.filter((host) =>
     configuredHostIds.has(host.id),
   ).length;
+  const loadingDefaults =
+    defaultsQuery.isPending || defaultsQuery.isPlaceholderData;
   const defaults = defaultsQuery.data ?? null;
   const permissionLabel =
     defaults === null
@@ -642,21 +644,13 @@ export function ProjectDetailSettingsView() {
             <p className="text-sm text-destructive" role="alert">
               Couldn't load thread defaults.
             </p>
-          ) : defaultsQuery.isPending || defaults === null ? (
-            <div className="grid text-sm text-muted-foreground">
-              {defaultsQuery.isPending && (
-                <p className="col-start-1 row-start-1">Loading…</p>
-              )}
-              <p
-                className="col-start-1 row-start-1"
-                style={{
-                  visibility: defaultsQuery.isPending ? "hidden" : "visible",
-                }}
-              >
-                No threads have run here yet. The first thread's options become
-                the defaults.
-              </p>
-            </div>
+          ) : loadingDefaults ? (
+            <p className="text-sm text-muted-foreground">Loading…</p>
+          ) : defaults === null ? (
+            <p className="text-sm text-muted-foreground">
+              No threads have run here yet. The first thread's options become
+              the defaults.
+            </p>
           ) : (
             <SettingsRowList>
               <SettingsDetailRow label="Provider">
@@ -675,54 +669,58 @@ export function ProjectDetailSettingsView() {
           )}
         </SettingsSection>
 
-        <SettingsSection title="Project information">
-          <SettingsRowList>
-            <SettingsDetailRow label="Git remote">
-              {project.gitRemoteUrl === null ? (
-                <span>None detected</span>
-              ) : (
-                <span className="min-w-0 truncate font-mono text-xs">
-                  {project.gitRemoteUrl}
-                </span>
-              )}
-            </SettingsDetailRow>
-            <SettingsDetailRow label="Project ID">
-              <span className="font-mono text-xs">{project.id}</span>
-            </SettingsDetailRow>
-            <SettingsDetailRow label="Created">
-              <span>
-                {formatRelativeTime({ timestamp: project.createdAt, now })}
-              </span>
-            </SettingsDetailRow>
-          </SettingsRowList>
-        </SettingsSection>
+        {!loadingDefaults && (
+          <>
+            <SettingsSection title="Project information">
+              <SettingsRowList>
+                <SettingsDetailRow label="Git remote">
+                  {project.gitRemoteUrl === null ? (
+                    <span>None detected</span>
+                  ) : (
+                    <span className="min-w-0 truncate font-mono text-xs">
+                      {project.gitRemoteUrl}
+                    </span>
+                  )}
+                </SettingsDetailRow>
+                <SettingsDetailRow label="Project ID">
+                  <span className="font-mono text-xs">{project.id}</span>
+                </SettingsDetailRow>
+                <SettingsDetailRow label="Created">
+                  <span>
+                    {formatRelativeTime({ timestamp: project.createdAt, now })}
+                  </span>
+                </SettingsDetailRow>
+              </SettingsRowList>
+            </SettingsSection>
 
-        <ScopedMachineEnvironmentSettings
-          projectId={project.id}
-          title={getSettingsSectionLabel("environment-variables")}
-          description={ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION}
-        />
-
-        <SettingsSection
-          title="Danger zone"
-          description={`Deleting ${project.name} removes the project and every thread in it, including archived ones. Checkouts stay on disk.`}
-        >
-          <SettingsRowList>
-            <SettingsRow>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  deleteProject.reset();
-                  setDeleteTarget({ id: project.id, name: project.name });
-                }}
+            <ScopedMachineEnvironmentSettings
+              projectId={project.id}
+              title={getSettingsSectionLabel("environment-variables")}
+              description={ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION}
+            >
+              <SettingsSection
+                title="Danger zone"
+                description={`Deleting ${project.name} removes the project and every thread in it, including archived ones. Checkouts stay on disk.`}
               >
-                Delete project
-              </Button>
-            </SettingsRow>
-          </SettingsRowList>
-        </SettingsSection>
+                <SettingsRowList>
+                  <SettingsRow>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => {
+                        deleteProject.reset();
+                        setDeleteTarget({ id: project.id, name: project.name });
+                      }}
+                    >
+                      Delete project
+                    </Button>
+                  </SettingsRow>
+                </SettingsRowList>
+              </SettingsSection>
+            </ScopedMachineEnvironmentSettings>
+          </>
+        )}
       </div>
 
       <ProjectPathDialog
