@@ -22,9 +22,9 @@ import fs from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import path from "node:path";
 import { WorkspaceError } from "bb-environment-provider-host/git";
-import { createTerminalOutputLineReader } from "bb-environment-provider-host/terminal-output";
 import {
   createProvisionCancelledError,
+  createTranscriptOutput,
   emitOutput,
   emitStep,
   throwIfProvisionAborted,
@@ -224,25 +224,19 @@ async function runLifecycleScript(
   const gitBashProcessGroup =
     gitBash === null ? null : findGitBashProcessGroup(gitBash);
 
-  const outputLineReader = createTerminalOutputLineReader();
-  let outputIndex = 0;
+  const output = createTranscriptOutput(args.onProgress, args.kind);
   let abortRequested = false;
   let timedOut = false;
 
-  const emitScriptOutputLines = (lines: string[]): void => {
-    for (const line of lines) {
-      outputIndex += 1;
-      emitOutput(args.onProgress, `${args.kind}-output-${outputIndex}`, line);
-    }
-  };
-
-  const readers = [child.stdout, child.stderr].map((stream) => {
+  const readers = (["stdout", "stderr"] as const).map((name) => {
     const decoder = new StringDecoder("utf8");
-    const emit = (text: string) => {
-      emitScriptOutputLines(outputLineReader.push(text));
+    child[name].on("data", (chunk: Buffer) =>
+      output[name].push(decoder.write(chunk)),
+    );
+    return () => {
+      output[name].push(decoder.end());
+      output[name].flush();
     };
-    stream.on("data", (chunk: Buffer) => emit(decoder.write(chunk)));
-    return () => emit(decoder.end());
   });
 
   let windowsTreeStop: Promise<ProcessStopResult> | undefined;
@@ -306,7 +300,6 @@ async function runLifecycleScript(
     }
 
     for (const flush of readers) flush();
-    emitScriptOutputLines(outputLineReader.flush());
     const durationMs = Date.now() - startedAt;
     if (abortRequested || args.signal?.aborted) {
       emitStep({
