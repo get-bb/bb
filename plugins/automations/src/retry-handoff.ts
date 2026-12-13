@@ -1,4 +1,5 @@
 import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { defineRemote, type Remote } from "@get-bb/plugin-sdk/next";
 import type { RetryDecisions } from "./provider-retry-contract.js";
 import { z } from "zod";
 
@@ -15,7 +16,6 @@ export type RetryHandoffApi = {
       queue: Pick<Sdk["threads"]["queue"], "list">;
       events: Pick<Sdk["threads"]["events"], "list">;
     };
-    plugins: Pick<Sdk["plugins"], "experimental_discoverRpc" | "callRpc">;
   };
 };
 
@@ -40,8 +40,31 @@ function isThreadGoneError(error: unknown): boolean {
   return error instanceof experimental_BbHttpError && error.status === 404;
 }
 
+const decisions = defineRemote(
+  {
+    [PROVIDER_RETRY_DECISION_METHOD]: {
+      input: z.object({ threadId: z.string() }),
+      output: providerRetryDecisionSchema,
+    },
+  },
+  { get: PROVIDER_RETRY_DECISION_METHOD },
+);
+export type FindRetryDecision = (
+  threadId: string,
+) => Promise<{ requestId: string } | null | "absent">;
+export function remoteRetryDecision(remote: Remote): FindRetryDecision {
+  return async (threadId) => {
+    const sources = await remote.discover(decisions, "get");
+    const source = sources.find(
+      (item) => item.pluginId === PROVIDER_RETRY_PLUGIN_ID,
+    );
+    return source
+      ? source.get({ threadId }, { signal: AbortSignal.timeout(5_000) })
+      : "absent";
+  };
+}
 async function readProviderRetryDecision(
-  bb: RetryHandoffApi,
+  fallback: FindRetryDecision,
   threadId: string,
   getRetryDecisions?: GetRetryDecisions,
 ): Promise<{ requestId: string } | null | "absent"> {
@@ -63,18 +86,7 @@ async function readProviderRetryDecision(
       clearTimeout(timer);
     }
   }
-  const sources = await bb.sdk.plugins.experimental_discoverRpc({
-    pluginId: PROVIDER_RETRY_PLUGIN_ID,
-    method: PROVIDER_RETRY_DECISION_METHOD,
-  });
-  if (sources.length === 0) return "absent";
-  return bb.sdk.plugins.callRpc({
-    pluginId: PROVIDER_RETRY_PLUGIN_ID,
-    method: PROVIDER_RETRY_DECISION_METHOD,
-    input: { threadId },
-    outputSchema: providerRetryDecisionSchema,
-    signal: AbortSignal.timeout(5_000),
-  });
+  return fallback(threadId);
 }
 
 export async function readRetryHandoff(
@@ -84,6 +96,7 @@ export async function readRetryHandoff(
     failedAt: number;
     now: number;
     getRetryDecisions?: GetRetryDecisions;
+    fallback: FindRetryDecision;
   },
 ): Promise<RetryHandoff> {
   const { threadId } = args;
@@ -98,7 +111,7 @@ export async function readRetryHandoff(
     return { kind: "re-run" };
   }
   const decision = await readProviderRetryDecision(
-    bb,
+    args.fallback,
     threadId,
     args.getRetryDecisions,
   );
