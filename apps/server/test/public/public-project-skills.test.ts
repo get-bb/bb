@@ -2198,7 +2198,7 @@ describe("public project skills route", () => {
         ),
       );
       const savedContent = "---\nname: notes\ndescription: Saved.\n---\n";
-      const save = (revision: string, content = savedContent) =>
+      const save = async (revision: string, content = savedContent) =>
         harness.app.request(`/api/v1/projects/${project.id}/skills/content`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
