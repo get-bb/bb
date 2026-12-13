@@ -1570,7 +1570,7 @@ export function SettingsView() {
   }
 
   return (
-    <PageShell contentClassName="pt-4 md:pt-5">
+    <PageShell key={location.pathname} contentClassName="pt-4 md:pt-5">
       <div className="mx-auto w-full max-w-3xl pb-10">
         {activeSection === null || settingsPageOwnsHeader(activeSection) ? (
           content
