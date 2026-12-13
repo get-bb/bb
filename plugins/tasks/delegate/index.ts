@@ -328,7 +328,8 @@ export function handlers(
         })
         .catch((error: unknown) => mapSpawnTargetError(error, preset));
 
-      store.transaction(() => {
+      const attachedTask = store.transaction(() => {
+        const current = requireTask(store.tasks, task.id);
         store.tasks.upsertTaskThread({
           taskId: task.id,
           threadId: thread.id,
@@ -337,7 +338,10 @@ export function handlers(
           liveStatus: "starting",
         });
 
-        if (task.status === "backlog" || task.status === "todo") {
+        if (
+          current.status === task.status &&
+          (current.status === "backlog" || current.status === "todo")
+        ) {
           store.tasks.updateTask(task.id, { status: "in_progress" });
           createSystemComment(store.tasks, {
             taskId: task.id,
@@ -353,10 +357,11 @@ export function handlers(
           threadId: thread.id,
           body: `Dispatched to ${preset.name}`,
         });
+        return current;
       });
 
       invalidateThreads(bb, task.id);
-      invalidateTaskChanged(bb, task);
+      invalidateTaskChanged(bb, attachedTask);
       invalidateComments(bb, task.id);
       return { threadId: thread.id };
     },
