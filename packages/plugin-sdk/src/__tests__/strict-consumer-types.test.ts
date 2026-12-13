@@ -12,7 +12,7 @@ import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
 import { definePlugin, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
-import { navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
+import { command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
 declare module "@get-bb/plugin-sdk/next" {
@@ -73,6 +73,30 @@ const app = definePlugin({
     ctx.emit("data/changed",1);
     // @ts-expect-error
     ctx.on("data/unknown",()=>{});
+    ctx.slots.register(command, {
+      id:"open", title:"Open", keyScope:"pluginPage",
+      run(input) {
+        input.panel.close();
+        // @ts-expect-error
+        input.sdk;
+      },
+    });
+    ctx.slots.register(threadAction, {
+      id:"open", title:"Open", group:"links", icon:"Bell",
+      useData: ({ threads }) => new Set(threads.map(thread => thread.id)),
+      item(input) {
+        input.data.has(input.thread.id);
+        // @ts-expect-error
+        input.sdk;
+        return null;
+      },
+      bulkItem({data, threads}) {
+        for (const thread of threads) data.has(thread.id);
+        // @ts-expect-error
+        data.has(42);
+        return null;
+      },
+    });
     ctx.slots.register(navigation, {
       id: "tasks", path: "tasks", title: "Tasks", icon: "ListTodo", component: Page,
     });

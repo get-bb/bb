@@ -98,7 +98,7 @@ function Probe({
 }) {
   const data = commitThreadAction.useData!({
     threadIds: threads.map((thread) => thread.id),
-    experimental_threads: threads,
+    threads,
   });
   const sdk = useSdk();
   const navigate = useBbNavigate();
