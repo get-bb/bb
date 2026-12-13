@@ -28,7 +28,7 @@ export default definePlugin({
   ],
   async apply(ctx) {
     const bb = ctx.legacy;
-    const fallback = remoteRetryDecision(ctx.remote);
+    const fallback = remoteRetryDecision(ctx);
     const db = ctx.storage.database();
     ctx.storage.migrate(db, migrations);
     const pluginDataDir = pluginDataDirFromDb(db);

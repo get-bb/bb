@@ -70,9 +70,7 @@ it("does not allow grants or service events to shadow plugin metadata and instal
     testFactory(definePlugin({ inject: { pluginId: logger }, apply() {} }))(bb),
   ).rejects.toThrow(/Reserved Context alias: pluginId/);
   await expect(
-    testFactory(definePlugin({ remotes: { pluginId: plugin }, apply() {} }))(
-      bb,
-    ),
+    testFactory(definePlugin({ inject: { pluginId: plugin }, apply() {} }))(bb),
   ).rejects.toThrow(/Reserved Context alias: pluginId/);
   for (const entry of [
     definePlugin({ inject: [plugin], apply() {} }),

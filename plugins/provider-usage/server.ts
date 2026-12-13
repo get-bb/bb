@@ -4,6 +4,7 @@ import {
   remote,
   type Context,
   type Providers,
+  type ServiceClient,
 } from "@get-bb/plugin-sdk/next";
 import {
   normalizeUsageMeasurement,
@@ -188,19 +189,19 @@ function providerUsagePlugin(
   const keyOf = (pluginId: string, resourceId: string) =>
     JSON.stringify([pluginId, resourceId]);
   const fetchResource = async (
-    pluginId: string,
+    source: ServiceClient<typeof usageSource> & { pluginId: string },
     resourceId: string,
     force: boolean,
   ): Promise<UsageMeasurement> => {
+    const { pluginId } = source;
     const key = keyOf(pluginId, resourceId);
     const running = pending.get(key);
     if (running) {
       if (!force || running.force) return running.promise;
       await running.promise.catch(() => undefined);
-      return fetchResource(pluginId, resourceId, force);
+      return fetchResource(source, resourceId, force);
     }
-    const promise = ctx.remote
-      .connect(pluginId, usageSource)
+    const promise = source
       .getResource(
         { resourceId, refresh: force },
         { signal: AbortSignal.timeout(45_000) },
@@ -230,7 +231,7 @@ function providerUsagePlugin(
       ctx.hosts
         .list({ signal })
         .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
-      ctx.remote.discover(usageSource, "listResources", { signal }),
+      ctx.discover(usageSource, { by: "listResources", signal }),
       ctx.providers.catalog().catch(() => []),
       ctx.system.config({ signal }).catch(() => null),
     ]);
@@ -289,8 +290,8 @@ function providerUsagePlugin(
         measurements.delete(key);
         failures.delete(key);
       }
-    const selected = [...inventories.values()].flatMap((source) =>
-      source.resources
+    const selected = sources.flatMap((source) =>
+      (inventories.get(source.pluginId)?.resources ?? [])
         .filter((resource) => {
           const machineId =
             resource.scope.kind === "shared"
@@ -324,7 +325,7 @@ function providerUsagePlugin(
           )
             return;
           try {
-            await fetchResource(source.pluginId, resource.id, request.force);
+            await fetchResource(source, resource.id, request.force);
           } catch {
             failures.set(key, "Usage could not be refreshed.");
           }

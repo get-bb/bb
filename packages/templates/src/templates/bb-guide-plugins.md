@@ -552,8 +552,16 @@ From SDK 0.6.269, share a `defineService("owner:name", methods)` declaration
 and use `ctx.provide(service, implementation)` on the server. Use
 `inject: { serviceName: service }` on both sides. The server gets a required
 local binding; its app gets the projected client as `ctx.serviceName`.
-Use `remotes: { serviceName: service }` to require RPC on the server instead. Methods marked `remote` or
+There is no automatic RPC fallback. Methods marked `remote` or
 `state` become RPC endpoints; `local` methods never cross that boundary.
+
+SDK 0.6.321+: use `await ctx.discover(service)` to find plugins publishing
+its projected method. With multiple projections, select the exact one:
+`await ctx.discover(usage, { by: "listResources", signal })`. Call methods
+on each returned client; use its pluginId and displayName to identify it.
+`defineService("provider-usage.v1", methods)` without an owner is for
+discovery only. For explicit RPC to a declared owner, use
+`ctx.remote.connect(service)`. Neither operation adds a local dependency.
 
 Mark a snapshot read with `state({ input, output })`. Publish an observable
 cell or an external read source. In the app, use

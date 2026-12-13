@@ -1438,10 +1438,10 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Opt a server entry into @get-bb/plugin-sdk/next without changing its app or host. A plugin can:",
         bullets: [
-          "Declare a service once, keep local methods private and inject its typed remote methods into server and app plugins",
+          "Declare a service once. Inject the local service on the server and its projected methods in the app.",
           "Wait for required services or look up optional integrations at the point of use",
           "Inspect active providers and missing requirements with bb plugin graph or the context field from bb.sdk.plugins.list()",
-          "Discover typed RPC clients, or address a known plugin and reuse the same descriptors in app queries",
+          "Find installed implementations of a service or call its declared owner explicitly over RPC",
           "Inject logger, storage, settings, cli, background or threads by name. Inject legacy only for APIs you still need; bb plugin graph --legacy finds @bb/legacy even under an alias.",
         ],
         reference: [
@@ -1472,6 +1472,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "SDK 0.6.303+: Inject platform from /next/system on the server for explicit administrative operations. updates has status, apply, acknowledge, schedule, cancel and setAuto. cli has status, install, remove, skillsStatus and installSkills. mobile has downloads and releases. quitStatus() only reads desktop state.",
           "SDK 0.6.304+: Server-only tokens from /next/system: aiServices has list, select, test and transcribe({ file, signal }); machineEnvironment has list, set, remove and replace. They are separate from system reads and platform operations. Machine environment values remain redacted on reads.",
           'SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.',
+          'SDK 0.6.321+: ctx.discover(service) finds plugins publishing its projected method. With several, select one: ctx.discover(usage, { by: "listResources", signal }). A namespace without an owner is discovery-only. For a known owner ctx.remote.connect(service) makes an explicit RPC client, never a fallback for local injection.',
           "SDK 0.6.320+: In state sources use watch({ input, signal, refresh }) or watch({ key, signal, refresh }). Subscribe synchronously and return cleanup. Calling refresh() schedules a reread of just this input or key. The host also reconciles after setup. Late callbacks do nothing.",
           'SDK 0.6.319+: On the server, use ctx.inject([notes], child => { child.on("notes/changed", handle); }) for an optional local integration. Only the child restarts on provider replacement. Return synchronous cleanup from setup; call the returned stop function to detach permanently.',
           'SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup.',
@@ -1506,11 +1507,10 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ServiceImplementation",
           "ServiceInstance",
           "PluginBbSdk.plugins.list",
-          "defineRemote",
           "Context.remote",
           "Remote",
           "Remote.connect",
-          "Remote.discover",
+          "Context.discover",
           "Context.on",
           "threads",
           "Threads",

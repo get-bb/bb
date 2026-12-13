@@ -1279,7 +1279,7 @@ describe("plugin bb.sdk bind gate", () => {
       expect(service.getApi("observer")).toBeDefined();
     });
 
-    it("uses one provider for local injection and remote aliases, with RPC ownership and rollback", async () => {
+    it("uses one service for local injection and explicit RPC, preserving caller and rollback", async () => {
       const server = await startTestServer();
       const plugins = server.pluginService;
       const declaration = `
@@ -1312,10 +1312,11 @@ describe("plugin bb.sdk bind gate", () => {
           serverSource:
             declaration +
             `
-          export default definePlugin({inject:{docs,bb:legacy},remotes:{records:docs},apply(ctx){
+          export default definePlugin({inject:{docs,bb:legacy},apply(ctx){
+            const records=ctx.remote.connect(docs);
             ctx.bb.rpc.register({both:{input:schema,output:schema}},{
               async both(){
-                return [await ctx.docs.secret(),await ctx.docs.read("a"),await ctx.records.read("b")];
+                return [await ctx.docs.secret(),await ctx.docs.read("a"),await records.read("b")];
               }
             });
           }});

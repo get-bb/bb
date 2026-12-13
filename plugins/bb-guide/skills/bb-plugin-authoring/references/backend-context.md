@@ -321,10 +321,9 @@ Subscribe synchronously; return cleanup. `refresh()` rereads this input or key.
 local providers. Synchronous setup can return cleanup. The child gets only
 declared services, on/once and signal. The parent stays up. Call the returned stop to detach.
 
-An app declares `inject: { notes }`. A server can explicitly select RPC
-with `remotes: { notes }` instead of creating a local dependency. Both
-use `ctx.notes`. Use an alias to avoid collisions. The client
-gets only `count` and `read`; no transport setup or discovery is needed.
+Use `inject: { notes }` for a required local service on the server and
+for its projected methods in the app. Both use `ctx.notes`. Alias to avoid
+collisions. The app gets only `count` and `read`; no discovery is needed.
 
 ```ts
 import { definePlugin } from "@get-bb/plugin-sdk/next";
@@ -358,7 +357,7 @@ export default definePlugin({
   For null inputs call with no args or pass null before `{ signal }`.
   Handlers receive validated input and a `ServiceCall`; narrow with
   `call.kind === "remote"` to read the host's caller and user.
-- Remote aliases are scoped clients, not required local graph edges.
+- RPC clients are scoped to the entry, not required local graph edges.
   Unavailable providers fail at call time. Retained clients stop working
   when the consumer unloads. In an app, call from a component or effect,
   not during collection. Pass a narrower signal for component cleanup.
@@ -372,22 +371,22 @@ export default definePlugin({
 
 ### Typed remote calls
 
-With SDK `>=0.6.264`, use `defineRemote` from `@get-bb/plugin-sdk/next` on
-an ordinary `defineRpcContract`. Keep the schemas in an independent module
-with no plugin entry or host imports. Map convenient names to **existing**
-wire names. The same contract still works with legacy `bb.rpc.register`.
+SDK `>=0.6.321`: use `defineService` for local injection and explicit RPC.
+For unknown providers, omit the owner. This makes a discovery-only
+contract. Default wire names here are `provider-usage.v1.listResources`
+and `provider-usage.v1.getResource`. Set `method` to override one.
 
 ```ts
-import { defineRemote, type Context } from "@get-bb/plugin-sdk/next";
-import { usageSourceRpcContract } from "./usage-source-contract.js";
+import { defineService, remote, type Context } from "@get-bb/plugin-sdk/next";
+import { list, get } from "./schemas.js";
 
-const usage = defineRemote(usageSourceRpcContract, {
-  listResources: "provider-usage.v1.listResources",
-  getResource: "provider-usage.v1.getResource",
+const usage = defineService("provider-usage.v1", {
+  listResources: remote(list),
+  getResource: remote(get),
 });
 
-async function list(ctx: Context, signal: AbortSignal) {
-  const sources = await ctx.remote.discover(usage, "listResources", { signal });
+async function inventories(ctx: Context, signal: AbortSignal) {
+  const sources = await ctx.discover(usage, { by: "listResources", signal });
   return Promise.allSettled(
     sources.map(async (source) => ({
       id: source.pluginId,
@@ -398,11 +397,12 @@ async function list(ctx: Context, signal: AbortSignal) {
 }
 ```
 
-For a known id, `ctx.remote.connect(pluginId, usage).getResource(input, { signal })`
-doesn't need discovery. Discovery lists only plugins publishing the requested
-method. It doesn't pin a provider or guarantee its other methods. Handle
-individual failures and rediscover on refresh. Neither operation exposes a
-local service. Only explicit RPC registration publishes a handler. The names
+With one projected method, use `ctx.discover(service)`. Discovery matches
+that wire name across owners (including V1) and exposes no local methods.
+Call follow-ups on the same client. Other methods can fail; handle
+individual failures and rediscover on refresh. For a known owner,
+`ctx.remote.connect(notes).read(input, { signal })` skips discovery.
+It does not add a local dependency. No automatic RPC fallback.
 `pluginId`, `displayName` and `then` are reserved on clients.
 
 Calls use the entry's existing SDK and caller identity. Pass JSON input (null
@@ -411,10 +411,8 @@ the schema's transformed value. It validates the response against its own
 schema. A caller signal cancels one operation; disposal cancels all of them.
 There are no implicit retries or provider selection.
 
-For reactive app reads, spread the descriptor into the existing query hook,
-e.g. `experimental_useRpcKeyedQuery({ ...gitRemote.status, pluginId, keys })`.
-This preserves the original contract, tags, watches and shared keyed cache.
-The descriptor does not require a server Context on either side.
+For existing V1 app hooks pass `{ contract, method, pluginId, keys }`
+directly to `experimental_useRpcKeyedQuery`. Use state for new observed reads.
 
 ## Host Context preview
 

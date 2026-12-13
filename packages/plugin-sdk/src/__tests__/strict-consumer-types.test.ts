@@ -44,6 +44,37 @@ const tasks = defineService("tasks:data", {
   hidden:local<()=>Promise<void>>(),
   count: state({ input: z.null(), output: z.number() }),
 },{events:{changed:z.number()}});
+const source=defineService("metrics.v1",{read:tasks.methods.read});
+// @ts-expect-error
+defineService("metrics.v1",{data:tasks.methods.hidden});
+// @ts-expect-error
+definePlugin({remotes:{tasks},apply(){}});
+// @ts-expect-error
+definePlugin({inject:[source],apply(){}});
+definePlugin({async apply(ctx){
+  const owners=await ctx.discover(source);
+  const result:string=await owners[0]!.read(1);
+  const clients=await ctx.discover(tasks,{by:"count"});
+  const n:number=await clients[0]!.count();
+  const name:string=clients[0]!.displayName;
+  const rpc=ctx.remote.connect(tasks);
+  // @ts-expect-error
+  rpc.hidden();
+  // @ts-expect-error
+  clients[0]!.hidden();
+  // @ts-expect-error
+  owners[0]!.read("invalid");
+  // @ts-expect-error
+  ctx.remote.connect(source);
+  // @ts-expect-error
+  ctx.remote.discover(tasks,"read");
+  // @ts-expect-error
+  ctx.discover(tasks,{by:"hidden"});
+  // @ts-expect-error
+  ctx.discover(tasks);
+  // @ts-expect-error
+  ctx.discover(defineService("a:b",{hidden:tasks.methods.hidden}));
+}});
 definePlugin({inject:["storage"],apply(ctx){
   const stop=ctx.inject([tasks],child=>{
     child.once("data/changed",async id=>{await child.data.read(id)});

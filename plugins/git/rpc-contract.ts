@@ -1,4 +1,3 @@
-import { defineRemote } from "@get-bb/plugin-sdk/next";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { gitBranchNameSchema, isValidGitBranchName } from "@bb/domain";
@@ -222,5 +221,3 @@ export const gitRpcContract = defineRpcContract({
     output: z.object({ ok: z.literal(true) }).strict(),
   },
 });
-
-export const gitRemote = defineRemote(gitRpcContract, { status: "status" });

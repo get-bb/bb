@@ -27,6 +27,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   );
   for (const path of [
     "ctx.on",
+    "ctx.discover",
     "ctx.pluginId",
     "ctx.inject",
     "ctx.emit",
@@ -50,6 +51,8 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
   for (const path of [
+    "./next#defineRemote",
+    "ctx.remote.discover",
     "./next#status",
     "ctx.status.needsConfiguration",
     "appCtx.observe",
@@ -82,12 +85,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       "adapter",
     ],
     ["sdk.plugins.callRpc", "remote.connect", "partial", "adapter"],
-    [
-      "sdk.plugins.experimental_discoverRpc",
-      "remote.discover",
-      "partial",
-      "adapter",
-    ],
+    ["sdk.plugins.experimental_discoverRpc", "discover", "partial", "adapter"],
   ])
     expect(
       rows.find((row) => row.key === "method bb." + name),

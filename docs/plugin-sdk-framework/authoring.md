@@ -41,10 +41,9 @@ cannot depend on private methods or the different meanings of state.
 - On the server (SDK 0.6.318+), `ctx.pluginId` is read-only metadata and
   `ctx.on("plugin/install", handler)` runs only on a fresh user install.
   Neither adds a dependency.
-- An app uses `inject: { tally }`. An explicit server RPC binding uses
-  `remotes: { tally }`. Both receive `ctx.tally`. Never implicitly dispatch remotely if a
-  local provider disappears. A server can also discover a provider by a
-  declared method, or address a worker explicitly.
+- Use `inject: { tally }` on both sides. A server gets the required local
+  service, its app gets the projected client. Both receive `ctx.tally`.
+  No RPC fallback when a local provider disappears.
 - `ctx.provide(token, implementation)` publishes on successful activation.
   Server methods stay guarded and asynchronous across plugin boundaries;
   app-local models can be plain objects.
@@ -196,6 +195,43 @@ callback directly. Use optional local injection for a live service and
 typed discovery for an RPC-only installation. A rejected local call is
 not a reason to issue the same operation a second time over RPC.
 
+## Finding implementations (SDK 0.6.321+)
+
+Prefer injection when the owner is known. To call its RPC endpoint
+explicitly without waiting for local activation, use
+`ctx.remote.connect(tally).add({ amount: 1 })`. Calling a particular
+machine still uses `ctx.remote.host(contract)` and a host ID.
+
+Use `await ctx.discover(service)` when the set of installed providers can
+vary. It searches by the projected **wire name**, across owners, including
+V1 endpoints. With multiple projected methods, choose which one must be
+published. When there is no single owner, omit it from the declaration:
+
+```ts
+const usage = defineService("provider-usage.v1", {
+  listResources: remote(listSchema),
+  getResource: remote(getSchema),
+});
+const sources = await ctx.discover(usage, { by: "listResources", signal });
+```
+
+This contract is only for discovery. It matches
+`provider-usage.v1.listResources`; use `method` to preserve another name.
+Each source includes `pluginId`, `displayName` and typed calls. Follow up on
+the same client. A match does not promise that `getResource` exists or that
+the provider will stay installed. Handle per-source failures. When looking
+for one specific owner, verify its ID before calling, as
+[Workflows does](../../plugins/workflows/src/retry-handoff.ts).
+
+`ctx.parallel("local/…", ...)` waits for registered listeners inside this
+entry. It cannot list providers or address a subsequent call. In
+[Harness](https://github.com/deepseek-ai/deepseek-harness/blob/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87/docs/api-gateway.md#L80-L82)
+the client assembly explicitly selects remote namespaces. Its Forge service
+[reads providers from its registry](https://github.com/deepseek-ai/deepseek-harness/blob/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87/packages/experimental/forge/src/index.ts#L591-L604)
+and uses [parallel dispatch](https://github.com/deepseek-ai/deepseek-harness/blob/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87/packages/experimental/forge/src/index.ts#L887-L889)
+to announce changes. In bb the existing RPC registry already tracks
+independently installed implementations. No second registry is needed.
+
 ## Migrating an earlier preview entry
 
 - Keep `definePlugin` for server entries. Replace `defineAppPlugin` and
@@ -204,13 +240,17 @@ not a reason to issue the same operation a second time over RPC.
 - Use a list for default names. `inject: [tally]` binds `ctx.main` because
   the key is `tally:main`; the explicit alias in the example binds
   `ctx.tally` instead. Use the same alias for event names.
-- Move app `remotes` into `inject`. Use the injected property directly
-  instead of `ctx.remote.alias`. The server's explicit RPC declarations
-  also bind directly; `ctx.remote` remains for connect, discover and host.
+- Move app `remotes` into `inject`. For a former server `remotes` alias
+  use `ctx.remote.connect(service)` if RPC is intentional, not required
+  injection. Replace `defineRemote` with `defineService`: use
+  `remote({ ...contract[wire], method: wire })` for existing schemas.
+  Use `ctx.discover(service, { by: "alias" })` instead of
+  `ctx.remote.discover`. Existing V1 query hooks accept `{ contract, method }`
+  directly.
 - Use `ctx.on("scope/event", handler)` rather than dotted lifecycle names
   or a client's `$on`. Declare `provides` for named publication and keep
   existing wire names and storage keys. Private `local/…` dispatch is
   scoped to one generation and does not broadcast.
-- Set the plugin's `engines.bbPluginSdk` floor to `>=0.6.313` when
-  rebuilding. Existing bundles use their original adapter. Stable entry
-  points and the default generator are unchanged.
+- Set `engines.bbPluginSdk` to `>=0.6.321` for these discovery and RPC
+  forms. The base `definePlugin` entry needs `>=0.6.313`. Existing bundles
+  use their original adapter. Stable entries and the default generator are unchanged.

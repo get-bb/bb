@@ -104,12 +104,16 @@ type Options<E extends Schemas = Schemas> = {
   readonly description?: string;
 };
 
+export interface ServiceContract<M extends Members = Members> {
+  readonly key: string;
+  readonly methods: M;
+}
+
 export interface ServiceDefinition<
   M extends Members = Members,
   E extends Schemas = Schemas,
-> {
+> extends ServiceContract<M> {
   readonly key: `${string}:${string}`;
-  readonly methods: M;
   readonly options: Options<E>;
 }
 
@@ -126,24 +130,41 @@ export function defineService<
   methods: M,
   options?: Options<E>,
 ): ServiceDefinition<M, E> & { readonly key: K };
+/** A namespace without an owner describes discovery only. Its wire names default to namespace.method. */
 export function defineService<
-  const M extends Members,
-  const E extends Schemas = {},
+  const K extends string,
+  const M extends Record<string, Projected>,
 >(
-  key: ServiceDefinition["key"],
-  methods?: M,
-  options: Options<E> = {},
-): ServiceDefinition<M, E> | import("./client.js").ClientService<object> {
-  if (!/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key))
+  namespace: K extends ServiceDefinition["key"] ? never : K,
+  methods: M,
+): ServiceContract<M>;
+export function defineService(
+  key: string,
+  methods?: Members,
+  options?: Options,
+) {
+  const owned = key.includes(":");
+  if (
+    owned
+      ? !/^[a-z0-9-]+:[a-zA-Z0-9_.-]+$/.test(key)
+      : !methods || !/^[a-zA-Z0-9_.-]+$/.test(key) || options !== undefined
+  )
     throw new TypeError("Invalid service key: " + key);
   if (methods === undefined) return Object.freeze({ key });
   const names = new Set<string>();
-  if (!Object.keys(methods).length && !Object.keys(options.events ?? {}).length)
+  if (
+    !Object.keys(methods).length &&
+    !Object.keys(options?.events ?? {}).length
+  )
     throw new TypeError("Expected service methods: " + key);
   for (const [name, member] of Object.entries(methods)) {
     if (name === "$on" || name === "then" || name in Object.prototype)
       throw new TypeError("Reserved service method: " + name);
-    if (member.kind === "local") continue;
+    if (member.kind === "local") {
+      if (!owned)
+        throw TypeError("Local method requires a service owner: " + name);
+      continue;
+    }
     if (member.kind !== "remote")
       throw new TypeError("Expected local() or remote(): " + name);
     const wire = wireName(key, name, member);
@@ -151,11 +172,16 @@ export function defineService<
       throw new TypeError("Duplicate service endpoint: " + wire);
     names.add(wire);
   }
-  return Object.freeze({
-    key,
-    methods: Object.freeze({ ...methods }),
-    options: Object.freeze({ ...options }),
-  });
+  const contract = { key, methods: Object.freeze({ ...methods }) };
+  return Object.freeze(
+    owned ? { ...contract, options: Object.freeze({ ...options }) } : contract,
+  );
+}
+
+export function ownedKey(service: ServiceDefinition) {
+  if (!service.key.includes(":"))
+    throw TypeError("A service owner is required: " + service.key);
+  return service.key;
 }
 
 export function wireName(key: string, name: string, member: Projected) {
@@ -232,7 +258,7 @@ type Method<T extends Projected> = (
 ) => Promise<PluginRpcResult<T>>;
 
 /** Only the explicitly projected methods are available on a remote namespace. */
-export type ServiceClient<S extends ServiceDefinition> = {
+export type ServiceClient<S extends ServiceContract> = {
   readonly [
     K in keyof S["methods"] as S["methods"][K] extends Projected ? K : never
   ]: S["methods"][K] extends Projected ? Method<S["methods"][K]> : never;
