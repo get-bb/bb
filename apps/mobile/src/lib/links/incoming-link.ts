@@ -25,8 +25,6 @@ export type LinkResolution =
       path: string;
     };
 
-const ADD_SERVER_PATH = "/settings/servers/add";
-
 const DEVELOPER_ROUTE_PREFIXES = ["/dev", "/e2e"] as const;
 
 export function pathMatchesPrefix(
@@ -117,11 +115,4 @@ export function matchProfileForWebLink(
     best = { profile, pathname: remainder.length > 0 ? remainder : "/" };
   }
   return best;
-}
-
-export function addServerPathForLink(serverUrl: string, next: string): string {
-  const params = new URLSearchParams();
-  params.set("serverUrl", serverUrl);
-  if (next !== "/") params.set("next", next);
-  return `${ADD_SERVER_PATH}?${params.toString()}`;
 }

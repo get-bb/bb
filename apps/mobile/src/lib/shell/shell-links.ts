@@ -6,8 +6,7 @@ import {
   type LinkProfileLike,
   type LinkResolution,
 } from "../links/incoming-link";
-
-export const SHELL_ROUTE_PATH = "/webview";
+import { webViewShellPath } from "../links/route-paths";
 
 const NATIVE_ONLY_PREFIXES = [
   "/connect",
@@ -27,11 +26,7 @@ interface ShellHrefParams {
 }
 
 function shellHref({ profileId, path }: ShellHrefParams): string {
-  const params = new URLSearchParams();
-  if (profileId !== null) params.set("profileId", profileId);
-  if (path !== "/") params.set("path", path);
-  const query = params.toString();
-  return query.length > 0 ? `${SHELL_ROUTE_PATH}?${query}` : SHELL_ROUTE_PATH;
+  return webViewShellPath({ profileId, path: path === "/" ? undefined : path });
 }
 
 export interface ResolveShellLinkContext {

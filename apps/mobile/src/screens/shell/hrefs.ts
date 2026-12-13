@@ -1,4 +1,5 @@
 import type { Href } from "expo-router";
+import { addServerPath, webViewShellPath } from "@/lib/links";
 
 type HrefParams = Record<string, string | undefined>;
 
@@ -32,10 +33,7 @@ export function rawPathHref(path: string): Href {
 export function webViewShellHref(
   params: { profileId?: string; path?: string } = {},
 ): Href {
-  return untypedHref("/webview", {
-    profileId: params.profileId,
-    path: params.path,
-  });
+  return rawPathHref(webViewShellPath(params));
 }
 
 interface ConnectEnrollHrefParams {
@@ -59,7 +57,7 @@ export function addServerHref(params: {
   serverUrl?: string;
   next?: string;
 }): Href {
-  return untypedHref("/settings/servers/add", params);
+  return rawPathHref(addServerPath(params));
 }
 
 type SettingsSectionRoute = "device" | "appearance" | "notifications";

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  addServerPathForLink,
   isDeveloperRoutePath,
   matchProfileForWebLink,
   parseIncomingLink,
@@ -94,15 +93,5 @@ describe("isDeveloperRoutePath", () => {
     expect(isDeveloperRoutePath("/e2e/reset?wipe=1")).toBe(true);
     expect(isDeveloperRoutePath("/webview")).toBe(false);
     expect(isDeveloperRoutePath("/development")).toBe(false);
-  });
-});
-
-describe("addServerPathForLink", () => {
-  it("prefills the add-server screen and remembers where to go next", () => {
-    expect(
-      addServerPathForLink("https://bee.getbb.app", "/webview?path=%2Fthreads"),
-    ).toBe(
-      "/settings/servers/add?serverUrl=https%3A%2F%2Fbee.getbb.app&next=%2Fwebview%3Fpath%3D%252Fthreads",
-    );
   });
 });
