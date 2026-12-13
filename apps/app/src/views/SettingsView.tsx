@@ -804,6 +804,7 @@ export function AppearanceSettingsSection({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
+                eagerMobileContent
                 align="end"
                 className={SETTINGS_DROPDOWN_CONTENT_CLASS}
               >

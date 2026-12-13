@@ -83,6 +83,16 @@ describe("DropdownMenuContent", () => {
     expect(menu.className).not.toContain("overflow-y-auto");
   });
 
+  it("sizes an eager phone drawer from its items on the opening render", () => {
+    renderMenu(
+      <DropdownMenuContent eagerMobileContent>
+        <DropdownMenuItem>Nord</DropdownMenuItem>
+      </DropdownMenuContent>,
+      true,
+    );
+    expect(screen.getByText("Nord")).toBeTruthy();
+  });
+
   it("leaves the phone drawer's own scrolling alone", async () => {
     renderMenu(
       <DropdownMenuContent>{manyItems("Palette")}</DropdownMenuContent>,

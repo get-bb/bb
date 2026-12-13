@@ -280,6 +280,7 @@ interface DrawerDismissalHandlers {
 }
 
 interface ResponsiveDrawerShellProps extends DrawerDismissalHandlers {
+  eagerContent?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   closeOnBackdropClick?: boolean;
@@ -342,6 +343,7 @@ export function useResponsiveDrawerRealization({
 }
 
 export function ResponsiveDrawerShell({
+  eagerContent = false,
   open,
   onOpenChange,
   onAfterCloseAutoFocus,
@@ -377,7 +379,7 @@ export function ResponsiveDrawerShell({
       onPointerDownOutside={onPointerDownOutside}
       onInteractOutside={onInteractOutside}
     >
-      {isContentRealized ? (
+      {eagerContent || isContentRealized ? (
         children
       ) : (
         <div

@@ -156,6 +156,7 @@ const DropdownMenuContent = React.forwardRef<
   HTMLDivElement,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & {
     mobileTitle?: string;
+    eagerMobileContent?: boolean;
   }
 >(
   (
@@ -164,6 +165,7 @@ const DropdownMenuContent = React.forwardRef<
       sideOffset = 4,
       children,
       mobileTitle,
+      eagerMobileContent,
       onCloseAutoFocus,
       ...props
     },
@@ -176,6 +178,7 @@ const DropdownMenuContent = React.forwardRef<
       const { style, ...domProps } = stripRadixContentProps(props);
       return (
         <ResponsiveDrawerShell
+          eagerContent={eagerMobileContent}
           open={open}
           onOpenChange={onOpenChange}
           srLabel={mobileTitle ?? "Menu"}
