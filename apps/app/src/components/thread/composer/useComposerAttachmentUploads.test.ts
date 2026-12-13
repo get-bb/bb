@@ -1,8 +1,26 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDeferredPromise } from "@bb/test-helpers";
 import type { PromptDraftAttachment } from "@bb/client-core";
 import { BbHttpError } from "@bb/sdk/browser";
 import { PromptAttachmentSizeError } from "@/lib/prompt-attachment-size";
-import { uploadDraftAttachments } from "./useComposerAttachmentUploads";
+import {
+  useDraftAttachmentUploads,
+  useComposerAttachmentUploads,
+} from "./useComposerAttachmentUploads";
+import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/mutations/project-mutations", () => ({
+  useUploadPromptAttachment: () => ({ mutateAsync: upload }),
+}));
+
+afterEach(() => {
+  cleanup();
+  upload.mockReset();
+});
 
 const uploaded: PromptDraftAttachment = {
   type: "localFile",
@@ -11,55 +29,111 @@ const uploaded: PromptDraftAttachment = {
   sizeBytes: 3,
 };
 
-function pending(name: string) {
-  return { id: name, file: new File([name], name) };
+function renderUploads() {
+  const draft = { storageKey: "thread-a", addAttachment: vi.fn() };
+  const hook = renderHook(useDraftAttachmentUploads, {
+    initialProps: { draft, projectId: "proj-1" },
+  });
+  const attach = (...names: string[]) =>
+    hook.result.current.handleAttachFiles(
+      names.map((name) => new File([name], name)),
+    );
+  return { ...hook, draft, attach };
 }
 
-describe("uploadDraftAttachments", () => {
-  it("adds a late upload to the draft it started in after the composer moves to another draft", async () => {
-    const addToThreadA = vi.fn();
-    const addToThreadB = vi.fn();
-    const threadA = { key: "thread-a", addAttachment: addToThreadA };
-    let currentTarget = threadA;
-    const settled: string[] = [];
-
-    const result = await uploadDraftAttachments({
-      uploads: [pending("old.txt")],
-      target: threadA,
-      upload: async () => {
-        currentTarget = { key: "thread-b", addAttachment: addToThreadB };
-        return uploaded;
-      },
-      getCurrentTarget: () => currentTarget,
-      onUploadSettled: (upload) => settled.push(upload.id),
+describe("useDraftAttachmentUploads", () => {
+  it("adds a late upload only to its original draft and hides stale failures", async () => {
+    const { draft, attach, result, rerender } = renderUploads();
+    const next = { storageKey: "thread-b", addAttachment: vi.fn() };
+    const first = createDeferredPromise<PromptDraftAttachment>();
+    upload
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("failed"));
+    let pending: Promise<PromptDraftAttachment[]>;
+    act(() => {
+      pending = attach("old.txt", "failed.txt");
     });
-
-    expect(result).toEqual({ added: [], failureMessage: null });
-    expect(addToThreadA).toHaveBeenCalledWith(uploaded);
-    expect(addToThreadB).not.toHaveBeenCalled();
-    expect(settled).toEqual(["old.txt"]);
+    rerender({ draft: next, projectId: "proj-2" });
+    expect(result.current.pendingUploads).toEqual([]);
+    await act(async () => {
+      first.resolve(uploaded);
+      expect(await pending).toEqual([]);
+    });
+    expect(draft.addAttachment).toHaveBeenCalledWith(uploaded);
+    expect(next.addAttachment).not.toHaveBeenCalled();
+    expect(result.current.attachmentError).toBeNull();
+    rerender({ draft, projectId: "proj-1" });
+    expect(result.current.pendingUploads).toEqual([]);
+    expect(result.current.attachmentError).toBeNull();
   });
 
-  it("adds uploads to the target that is still current", async () => {
-    const addAttachment = vi.fn();
-
-    const result = await uploadDraftAttachments({
-      uploads: [pending("old.txt")],
-      target: { key: "bottom", addAttachment },
-      upload: async () => uploaded,
-      getCurrentTarget: () => ({ key: "bottom", addAttachment }),
-      onUploadSettled: vi.fn(),
+  it("keeps the destination of all files when the same draft changes projects", async () => {
+    const { draft, attach, result, rerender } = renderUploads();
+    const first = createDeferredPromise<PromptDraftAttachment>();
+    const second = { ...uploaded, path: "uploads/new.txt", name: "new.txt" };
+    upload.mockReturnValueOnce(first.promise).mockResolvedValueOnce(second);
+    let pending: Promise<PromptDraftAttachment[]>;
+    act(() => {
+      pending = attach("old.txt", "new.txt");
     });
-
-    expect(result.added).toEqual([uploaded]);
-    expect(addAttachment).toHaveBeenCalledWith(uploaded);
+    rerender({ draft: { ...draft }, projectId: "proj-2" });
+    expect(result.current.pendingUploads).toHaveLength(2);
+    await act(async () => {
+      first.resolve(uploaded);
+      expect(await pending).toEqual([uploaded, second]);
+    });
+    expect(upload).toHaveBeenNthCalledWith(2, {
+      projectId: "proj-1",
+      file: expect.objectContaining({ name: "new.txt" }),
+    });
+    expect(draft.addAttachment).toHaveBeenCalledWith(uploaded);
+    expect(result.current.pendingUploads).toEqual([]);
   });
 
-  it("shows the server's reason when it refuses an upload", async () => {
+  it("isolates equal inline session numbers in different composers", async () => {
+    const promptDraft = getPromptDraftAccessor({
+      kind: "thread",
+      threadId: "t",
+      projectId: "p",
+    });
+    const renderComposer = () => {
+      const session = { editSessionId: 1, setDraft: vi.fn() };
+      const { result } = renderHook(() =>
+        useComposerAttachmentUploads({
+          projectId: "p",
+          promptDraft,
+          inlineEditSessionId: 1,
+          inlineSessionRef: { current: session },
+        }),
+      );
+      return { result, session };
+    };
+    const a = renderComposer();
+    const b = renderComposer();
+    const first = createDeferredPromise<PromptDraftAttachment>();
+    upload.mockReturnValueOnce(first.promise);
+    let pending: Promise<PromptDraftAttachment[]>;
+    act(() => {
+      pending = a.result.current.handleAttachInlineFiles([
+        new File(["a"], "old.txt"),
+      ]);
+    });
+    expect(a.result.current.inlinePendingUploads).toHaveLength(1);
+    expect(b.result.current.inlinePendingUploads).toEqual([]);
+    expect(a.result.current.bottomPendingUploads).toEqual([]);
+    await act(async () => {
+      first.resolve(uploaded);
+      await pending;
+    });
+    expect(a.session.setDraft).toHaveBeenCalledOnce();
+    expect(b.session.setDraft).not.toHaveBeenCalled();
+  });
+
+  it("continues after refusals and aggregates failed names with the server reason", async () => {
+    const { draft, attach, result } = renderUploads();
     const message =
       "HEIC images are not supported. Convert the image to JPEG or PNG before attaching it.";
-    const upload = vi
-      .fn<(file: File) => Promise<PromptDraftAttachment>>()
+    upload
       .mockRejectedValueOnce(
         new BbHttpError({
           body: { code: "invalid_request", message },
@@ -68,50 +142,38 @@ describe("uploadDraftAttachments", () => {
           status: 400,
         }),
       )
+      .mockResolvedValueOnce(uploaded)
       .mockRejectedValueOnce(new TypeError("Failed to fetch"));
-
-    const result = await uploadDraftAttachments({
-      uploads: [pending("IMG_0001.heic"), pending("shot.png")],
-      target: { key: "bottom", addAttachment: vi.fn() },
-      upload,
-      getCurrentTarget: () => ({ key: "bottom", addAttachment: vi.fn() }),
-      onUploadSettled: vi.fn(),
+    await act(async () => {
+      expect(await attach("IMG_0001.heic", "old.txt", "shot.png")).toEqual([
+        uploaded,
+      ]);
     });
-
-    expect(result.failureMessage).toBe(
+    expect(draft.addAttachment).toHaveBeenCalledWith(uploaded);
+    expect(result.current.pendingUploads).toEqual([]);
+    expect(result.current.attachmentError).toBe(
       `Failed to attach IMG_0001.heic, shot.png: ${message}`,
     );
   });
 
   it("shows why an attachment is too large to upload", async () => {
+    const { attach, result } = renderUploads();
     const message = "VID_0001.mp4 is 110MB, over the 35MB attachment limit";
-    const result = await uploadDraftAttachments({
-      uploads: [pending("VID_0001.mp4")],
-      target: { key: "bottom", addAttachment: vi.fn() },
-      upload: async () => {
-        throw new PromptAttachmentSizeError(message);
-      },
-      getCurrentTarget: () => ({ key: "bottom", addAttachment: vi.fn() }),
-      onUploadSettled: vi.fn(),
+    upload.mockRejectedValueOnce(new PromptAttachmentSizeError(message));
+    await act(async () => {
+      await attach("VID_0001.mp4");
     });
-
-    expect(result.failureMessage).toBe(
+    expect(result.current.attachmentError).toBe(
       `Failed to attach VID_0001.mp4: ${message}`,
     );
   });
 
   it("names failed files without a reason when the failure is not a server refusal", async () => {
-    const result = await uploadDraftAttachments({
-      uploads: [pending("inline.txt")],
-      target: { key: "bottom", addAttachment: vi.fn() },
-      upload: async () => {
-        throw new Error("inline failed");
-      },
-      getCurrentTarget: () => ({ key: "bottom", addAttachment: vi.fn() }),
-      onUploadSettled: vi.fn(),
+    const { attach, result } = renderUploads();
+    upload.mockRejectedValueOnce(new Error("inline failed"));
+    await act(async () => {
+      await attach("inline.txt");
     });
-
-    expect(result.failureMessage).toBe("Failed to attach: inline.txt");
+    expect(result.current.attachmentError).toBe("Failed to attach: inline.txt");
   });
-
 });

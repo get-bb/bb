@@ -1,12 +1,18 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   createPendingAttachmentUploads,
-  finishPendingAttachmentUploads,
-  readPendingAttachmentUploads,
-  startPendingAttachmentUploads,
+  usePendingAttachmentUploads,
 } from "./usePendingAttachmentUploads";
 
+vi.mock("@/hooks/mutations/project-mutations", () => ({
+  useUploadPromptAttachment: () => ({ mutateAsync: vi.fn() }),
+}));
+
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -21,22 +27,33 @@ it("gives same-named previews distinct ids without the secure-context randomUUID
   expect(new Set(uploads.map((upload) => upload.id)).size).toBe(3);
 });
 
-it("keeps a draft's in-flight uploads visible to a composer that mounts later, and only for that draft", () => {
+it("keeps a draft's in-flight uploads visible to a composer that mounts later, and only for that draft", async () => {
   const first = new File(["a"], "a.mov");
   const second = new File(["b"], "b.png");
-  const started = startPendingAttachmentUploads("draft-a", [first]);
-  const more = startPendingAttachmentUploads("draft-a", [second]);
+  const draft = { storageKey: "draft-a", addAttachment: vi.fn() };
+  const { result, unmount } = renderHook(() =>
+    usePendingAttachmentUploads(draft, "proj-1"),
+  );
+  const { startBatch, getPendingCount } = result.current;
+  const [started, more] = await act(() => {
+    const batches = [startBatch([first]), startBatch([second])];
+    expect(getPendingCount()).toBe(2);
+    return batches;
+  });
+  unmount();
 
-  expect(
-    readPendingAttachmentUploads("draft-a").map((upload) => upload.file),
-  ).toEqual([first, second]);
-  expect(readPendingAttachmentUploads("draft-b")).toEqual([]);
-
-  finishPendingAttachmentUploads(started);
-  expect(
-    readPendingAttachmentUploads("draft-a").map((upload) => upload.file),
-  ).toEqual([second]);
-
-  finishPendingAttachmentUploads(more);
-  expect(readPendingAttachmentUploads("draft-a")).toEqual([]);
+  const mounted = renderHook(
+    (storageKey) =>
+      usePendingAttachmentUploads({ ...draft, storageKey }, "proj-2"),
+    { initialProps: "draft-b" },
+  );
+  expect(mounted.result.current.pendingUploads).toEqual([]);
+  mounted.rerender(draft.storageKey);
+  const files = () =>
+    mounted.result.current.pendingUploads.map((upload) => upload.file);
+  expect(files()).toEqual([first, second]);
+  act(() => started?.finish());
+  expect(files()).toEqual([second]);
+  act(() => more?.finish());
+  expect(files()).toEqual([]);
 });

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
+  renderHook,
   fireEvent,
   render as renderWithoutHost,
 } from "@testing-library/react";
@@ -11,16 +13,16 @@ import {
   registerLocalAttachmentPreview,
 } from "@/lib/attachment-local-previews";
 import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
-import {
-  startPendingAttachmentUploads,
-  readPendingAttachmentUploads,
-  finishPendingAttachmentUploads,
-} from "./usePendingAttachmentUploads";
-import { uploadDraftAttachments } from "@/components/thread/composer/useComposerAttachmentUploads";
+import { useDraftAttachmentUploads } from "@/components/thread/composer/useComposerAttachmentUploads";
 import { createDeferredPromise } from "@bb/test-helpers";
 import type { PromptDraftAttachment } from "@bb/client-core";
 import { loadAttachmentPreview } from "@/test/fixtures/composer-plugin-modules";
 import { ComposerRendererTestHost } from "@/test/fixtures/composer-renderer";
+
+const upload = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/mutations/project-mutations", () => ({
+  useUploadPromptAttachment: () => ({ mutateAsync: upload }),
+}));
 
 vi.mock("@/hooks/usePromptMentions", async () =>
   (await import("@/test/fixtures/composer-search")).fakePromptMentionsModule(),
@@ -89,57 +91,64 @@ describe("AttachmentPreview", () => {
     expect(revoked).toEqual(["blob:local-1"]);
   });
 
-  it("keeps separately attached screenshots in pick order when the second finishes first", async () => {
-    const draft = getPromptDraftAccessor({
-      kind: "thread",
-      projectId: "proj",
-      threadId: "shots",
-    });
-    const target = {
-      key: draft.storageKey,
-      addAttachment: draft.addAttachment,
-    };
-    const first = createDeferredPromise<PromptDraftAttachment>();
-    const shot = (name: string): PromptDraftAttachment => ({
-      type: "localImage",
-      name,
-      path: "uploads/" + name,
-    });
-    const a = shot("a.png");
-    const b = shot("b.png");
-    function attach(name: string, result: Promise<PromptDraftAttachment>) {
-      return uploadDraftAttachments({
-        uploads: startPendingAttachmentUploads(target.key, [
-          new File(["image"], name, { type: "image/png" }),
-        ]),
-        target,
-        upload: () => result,
-        getCurrentTarget: () => target,
-        onUploadSettled: (upload) => finishPendingAttachmentUploads([upload]),
+  it.each(["proj", "other"])(
+    "keeps screenshots in pick order when the second finishes first (second project: %s)",
+    async (secondProject) => {
+      const draft = getPromptDraftAccessor({
+        kind: "plugin-follow-up",
+        key: "shots",
       });
-    }
-
-    const pending = attach(a.name, first.promise);
-    await attach(b.name, Promise.resolve(b));
-    const { getByRole } = render(
-      <AttachmentPreview
-        attachments={draft.getCurrent().attachments}
-        pendingUploads={readPendingAttachmentUploads(target.key)}
-        expandedImagePath={null}
-        onExpandedImagePathChange={vi.fn()}
-      />,
-    );
-    const uploading = getByRole("status", { name: "Uploading a.png" });
-    const ready = getByRole("button", { name: "b.png" });
-    expect(
-      uploading.compareDocumentPosition(ready) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    first.resolve(a);
-    await pending;
-    expect(draft.getCurrent().attachments).toEqual([a, b]);
-    draft.clear();
-  });
+      const { result, rerender } = renderHook(
+        (projectId) => useDraftAttachmentUploads({ draft, projectId }),
+        { initialProps: "proj" },
+      );
+      const first = createDeferredPromise<PromptDraftAttachment>();
+      const shot = (name: string): PromptDraftAttachment => ({
+        type: "localImage",
+        name,
+        path: "uploads/" + name,
+      });
+      const a = shot("a.png");
+      const b = shot("b.png");
+      const attach = (name: string) =>
+        result.current.handleAttachFiles([
+          new File(["image"], name, { type: "image/png" }),
+        ]);
+      upload.mockReturnValueOnce(first.promise).mockResolvedValueOnce(b);
+      let pending: Promise<PromptDraftAttachment[]>;
+      act(() => {
+        pending = attach(a.name);
+      });
+      rerender(secondProject);
+      await act(async () => {
+        await attach(b.name);
+      });
+      expect(upload).toHaveBeenLastCalledWith({
+        projectId: secondProject,
+        file: expect.objectContaining({ name: b.name }),
+      });
+      const { getByRole } = render(
+        <AttachmentPreview
+          attachments={draft.getCurrent().attachments}
+          pendingUploads={result.current.pendingUploads}
+          expandedImagePath={null}
+          onExpandedImagePathChange={vi.fn()}
+        />,
+      );
+      const uploading = getByRole("status", { name: "Uploading a.png" });
+      const ready = getByRole("button", { name: "b.png" });
+      expect(
+        uploading.compareDocumentPosition(ready) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await act(async () => {
+        first.resolve(a);
+        expect(await pending).toEqual([a]);
+      });
+      expect(draft.getCurrent().attachments).toEqual([a, b]);
+      draft.clear();
+    },
+  );
 
   it("keeps upload feedback in the collapsed composer and releases previews on unmount", () => {
     const props = {
