@@ -19,6 +19,9 @@ Use `inject: ["storage", "logger"]` to bind `ctx.storage` and `ctx.logger`.
 For aliases, use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
 
+For `ctx.pluginId` and `plugin/install`, require SDK 0.6.318+.
+See backend-ui-lifecycle.md for an example.
+
 For a separate server entry function use
 `const inject = ["legacy", "logger"] as const` and type its parameter as
 `Context<typeof inject>`. Pass that same `inject` to `definePlugin`.

@@ -511,6 +511,8 @@ SDK 0.6.316+: Import composerCustomization and composerCommand from @get-bb/plug
 
 SDK 0.6.317+: Import sidebarFooter from @get-bb/plugin-sdk/next/app and inject slots. Register a disclosure with ctx.slots.register(sidebarFooter, { kind: "disclosure", id, label, icon, component }) and keep its open, close and toggle controls. For a button use kind: "action" with onActivate instead of component.
 
+SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup. Set the SDK floor explicitly for these features. Doctor checks imported helpers, not individual Context members.
+
 SDK 0.6.313+: definePlugin from @get-bb/plugin-sdk/next selects a server by default, runtime: "app" for a UI entry or runtime: "host" for a worker. Use inject: ["threads"] to get ctx.threads. A runtime: "shared" plugin mounted with ctx.use(reader, config) only receives its declared commands and events.
 
 Use ctx.on or ctx.once with thread/changed, project/changed, environment/changed, host/changed, system/changed or system/configChanged and the corresponding injection. connection/changed needs no product. Declare service events with defineService(key, methods, { events }). The publisher declares provides: { tasks }, calls ctx.provide("tasks", methods) and awaits ctx.emit("tasks/changed", payload). A required server reader or the owning app uses inject: { tasks } and ctx.on("tasks/changed", handler).

@@ -44,6 +44,38 @@
     ]
   },
   {
+    "area": "Installation lifecycle",
+    "disposition": "consolidate",
+    "availability": "available",
+    "implementation": "adapter",
+    "note": "The server registers plugin/install with the existing fresh-install handlers. There is no payload or replay.",
+    "tests": ["src/testing/__tests__/next-install.test.ts"],
+    "entries": [
+      ["method bb.onInstall", "ctx.on"],
+      ["member .#BbPluginApi.onInstall", "ctx.on"]
+    ]
+  },
+  {
+    "area": "Plugin identity",
+    "disposition": "expose",
+    "availability": "available",
+    "implementation": "shared",
+    "note": "Both APIs use the same installed id. Context exposes it as read-only metadata without a grant.",
+    "tests": ["src/testing/__tests__/next-install.test.ts"],
+    "entries": [["property bb.pluginId", "ctx.pluginId"]]
+  },
+  {
+    "area": "Configuration status",
+    "disposition": "review",
+    "availability": "unmapped",
+    "note": "Keep bb.status.needsConfiguration on V1. Reconsider whether settings validation and plugin-owned setup UI can cover these cases before adding a Context service.",
+    "entries": [
+      "method bb.status.needsConfiguration",
+      "member .#PluginStatusApi.needsConfiguration",
+      "type .#PluginStatusApi"
+    ]
+  },
+  {
     "area": "Cleanup",
     "disposition": "redesign",
     "availability": "available",
@@ -620,18 +652,6 @@
     ]
   },
   {
-    "area": "bb.onInstall",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["method bb.onInstall"]
-  },
-  {
-    "area": "bb.pluginId",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["property bb.pluginId"]
-  },
-  {
     "area": "Plugin signal publication",
     "disposition": "redesign",
     "availability": "available",
@@ -1032,12 +1052,6 @@
     ]
   },
   {
-    "area": "bb.status",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["method bb.status.needsConfiguration"]
-  },
-  {
     "area": ". members",
     "disposition": "review",
     "availability": "unmapped",
@@ -1045,7 +1059,6 @@
     "entries": [
       "member .#BbPluginApi.experimental_experiment",
       "member .#BbPluginApi.onDispose",
-      "member .#BbPluginApi.onInstall",
       "member .#BranchPickerProps.onChange",
       "member .#BranchesState.refresh",
       "member .#ComposerPlusMenuItem.run",
@@ -1449,7 +1462,6 @@
       "member .#PluginSettingsHandle.onChange",
       "member .#PluginSidebarFooterActionContext.openSettings",
       "member .#PluginSidebarFooterActionRegistration.run",
-      "member .#PluginStatusApi.needsConfiguration",
       "member .#PluginStorage.database",
       "member .#PluginStorage.experimental_directory",
       "member .#PluginStorage.migrate",
@@ -1976,7 +1988,6 @@
       "type .#PluginSidebarThreadsState",
       "type .#PluginSourceCodeRendererProps",
       "type .#PluginSourceCodeRendererRegistration",
-      "type .#PluginStatusApi",
       "type .#PluginStorage",
       "type .#PluginThreadAction",
       "type .#PluginThreadActionBulkItemInput",

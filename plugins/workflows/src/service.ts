@@ -400,8 +400,15 @@ export interface WorkflowRunInspectionPage {
 }
 
 export function createWorkflowService(
-  bb: BbPluginApi,
-  directory: import("./workflow-input.js").ProviderReads,
+  {
+    legacy: bb,
+    pluginId,
+    providers: directory,
+  }: {
+    legacy: BbPluginApi;
+    pluginId: string;
+    providers: import("./workflow-input.js").ProviderReads;
+  },
   db: Db,
   initialSettings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
 ): WorkflowService {
@@ -516,7 +523,7 @@ export function createWorkflowService(
     let offset = 0;
     while (true) {
       const threads = await bb.sdk.threads.list({
-        originPluginId: bb.pluginId,
+        originPluginId: pluginId,
         includeHidden: true,
         archived: false,
         limit: 100,

@@ -51,6 +51,32 @@ All handlers run server-side. There is deliberately no plugin slash-command surf
 menu lists skills, so a plugin capability that crafts a prompt for the agent
 ships as a `skills/` entry instead.
 
+### Server Context (SDK 0.6.318+)
+
+Set `engines.bbPluginSdk` to `>=0.6.318` for these server features.
+Use the read-only `ctx.pluginId` instead of assuming a name from the
+package. A fork can have a different installed ID.
+
+```ts
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+
+export default definePlugin({
+  inject: ["logger"],
+  apply(ctx) {
+    ctx.on("plugin/install", () => {
+      ctx.logger.info("Installed " + ctx.pluginId);
+    });
+  },
+});
+```
+
+For one-time setup, register `ctx.on("plugin/install", handler)` during
+`apply`. It needs no injection and takes no payload. The handler can be
+async. It runs in registration order with the V1 handlers described below.
+Use the returned unsubscribe function or pass `{ signal }` to skip a
+pending handler. `ctx.once` also detaches before the first call. Neither
+replays an install. Use `ctx.effect` for per-load setup and cleanup.
+
 ### bb.status
 
 `bb.status.needsConfiguration(message)` — mark the plugin

@@ -277,6 +277,37 @@ describe("plugin bb.sdk bind gate", () => {
       vi.unstubAllGlobals();
     });
 
+    it("runs Context install hooks only after a fresh install, in order with V1 handlers", async () => {
+      const source = next(
+        `
+        const record = label => trace.push(ctx.pluginId + ":" + label);
+        ctx.on("plugin/install", async () => {
+          await Promise.resolve();
+          record("first");
+        });
+        ctx.legacy.onInstall(() => record("v1"));
+        ctx.on("plugin/install", () => record("detached"))();
+        ctx.once("plugin/install", () => { throw new Error("ignored failure"); });
+        ctx.on("plugin/install", () => record("last"));
+      `,
+        '["legacy"]',
+      );
+      const expected = ["installed:first", "installed:v1", "installed:last"];
+      expect(await install("installed", source)).toMatchObject({
+        id: "installed",
+        status: "running",
+      });
+      expect(trace).toEqual(expected);
+      await install("installed", source);
+      await service.reload("installed");
+      await service.setEnabled("installed", false);
+      await service.setEnabled("installed", true);
+      expect(trace).toEqual(expected);
+      await service.remove("installed");
+      await install("installed", source);
+      expect(trace).toEqual([...expected, ...expected]);
+    });
+
     it("keeps agent selection and instructions on the owning plugin generation", async () => {
       expect(
         await install(

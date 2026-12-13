@@ -425,3 +425,19 @@ host runtime. Action input is deliberately narrower, so both paths count
 as partial. Of 391 runtime paths, 249 are available, 11 partial,
 127 unmapped and four not applicable. The 260 test-linked paths comprise
 201 shared implementations and 59 adapters.
+
+## Server identity and install (SDK 0.6.318)
+
+Workflows, Account Pool and Thread List use the installed ID as read-only
+metadata, not a service dependency. All three still declare legacy for
+other APIs. Install subscriptions adapt the existing host registrar.
+Bundled plugins do not receive these events, so server tests exercise a
+user-installed entry.
+
+`bb.status.needsConfiguration` stays on V1 and counts as unmapped. Before
+adding a Next service, reconsider which cases settings validation or the
+plugin's own setup UI can handle.
+
+Of 391 runtime paths, 251 are available, 11 partial, 125 unmapped and four
+not applicable. The 262 test-linked paths comprise 202 shared implementations
+and 60 adapters. Adoption remains 18/54 server, 14/49 app and 1/15 host.

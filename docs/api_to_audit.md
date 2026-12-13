@@ -50,6 +50,19 @@ Both V1 footer paths use the same host namespace. These mappings are partial: ac
 
 Docs: client-context.md.
 
+## Server identity and install (SDK 0.6.318)
+
+A server Context has a read-only `ctx.pluginId` even with no grants.
+Register `ctx.on("plugin/install", handler)` or `ctx.once` for one-time
+user installation. Both use the existing ordered install handlers, not a
+broadcast. The handler takes no arguments and may return a promise.
+
+Before stabilizing, verify renamed installations, collisions with service
+events and cancellation during a slow install. Keep V1 ordering, failure
+isolation and timeout behavior.
+
+Docs: backend-ui-lifecycle.md and backend-context.md.
+
 ## Context plugins (SDK 0.6.313)
 
 `definePlugin` now covers all three preview entry lifetimes. The default

@@ -28,6 +28,11 @@ legacy or a Context host entry. The worker still receives a v1 artifact.
 The `runtime: "app"` entry adds [plugin-owned React slots](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md#frontend-context-preview)
 and activation effects. Keep using `/app` for shared hooks and components.
 
+From SDK 0.6.318, server entries can read `ctx.pluginId` and register
+`ctx.on("plugin/install", handler)` without a grant. The handler runs on a
+fresh user install, not on reload. See the
+[server lifecycle guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-ui-lifecycle.md#server-context-sdk-06318).
+
 From SDK 0.6.273, inject `slots` and register core targets such as
 `navigation` and `settingsSection` from `@get-bb/plugin-sdk/next/app`.
 Use `defineSlot<Props>("owner:name")` for shared child outlets. Components

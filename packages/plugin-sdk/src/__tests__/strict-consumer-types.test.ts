@@ -21,6 +21,24 @@ declare module "@get-bb/plugin-sdk/next" {
     "local/handle"(n:number): false | undefined;
   }
 }
+definePlugin({apply(ctx){
+  const id:string=ctx.pluginId;
+  const stop=ctx.on("plugin/install",async()=>{}, {signal:ctx.signal});
+  stop();
+  ctx.once("plugin/install",()=>{});
+  // @ts-expect-error
+  ctx.pluginId="other";
+  // @ts-expect-error
+  ctx.on("plugin/install",(event:string)=>{});
+  // @ts-expect-error
+  ctx.emit("plugin/install",null);
+}});
+// @ts-expect-error
+definePlugin({inject:["status"],apply(){}});
+definePlugin({runtime:"app",apply(ctx){
+  // @ts-expect-error
+  ctx.on("plugin/install",()=>{});
+}});
 const tasks = defineService("tasks:data", {
   read:remote({input:z.number(),output:z.string()}),
   hidden:local<()=>Promise<void>>(),
