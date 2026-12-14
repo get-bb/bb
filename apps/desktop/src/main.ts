@@ -133,6 +133,12 @@ import {
   type DeviceCredentialStore,
   type DeviceSessionKeeper,
 } from "./device-access.js";
+import {
+  createSharedStart,
+  isLocalServerSelected,
+  loadLocalServerPage,
+  showLocalServerView,
+} from "./local-server-load.js";
 import { loadRemoteServerPage } from "./remote-server-load.js";
 import {
   applyServerMove,
@@ -351,6 +357,14 @@ interface LoadStartupErrorArgs {
   logs: string;
   title: string;
 }
+
+type OwnedRuntimeStartResult =
+  | { kind: "ready"; runtime: DesktopRuntime }
+  | { error: LoadStartupErrorArgs; kind: "failed" };
+
+type BuiltinRuntimeAttachment =
+  | { kind: "attached" }
+  | { error: LoadStartupErrorArgs | null; kind: "unavailable" };
 
 interface StartupErrorPage {
   actions: StartupActionId[];
@@ -966,10 +980,10 @@ function refreshApplicationMenu(): void {
 
 function setCurrentRuntime(runtime: DesktopRuntime | null): void {
   currentRuntime = runtime;
-  if (runtime === null) {
-    stopSystemConfigSync();
-  } else {
+  if (runtime !== null) {
     connectServerSync?.onRuntimeReady();
+  } else if (localServerIsSelected()) {
+    stopSystemConfigSync();
   }
   refreshApplicationMenu();
   sendDesktopInfoChanged();
@@ -1211,15 +1225,19 @@ function registerApplicationWindow(browserWindow: DesktopBrowserWindow): void {
   });
 }
 
-async function ensureBuiltinRuntimeAttached(): Promise<boolean> {
+async function ensureBuiltinRuntimeAttached(): Promise<BuiltinRuntimeAttachment> {
   if (localServerMove !== null) {
-    return false;
+    return { error: null, kind: "unavailable" };
+  }
+  const startingRuntime = ownedRuntimeStart.pending();
+  if (startingRuntime !== null) {
+    return describeRuntimeAttachment(await startingRuntime);
   }
   if (currentRuntime !== null) {
-    return true;
+    return { kind: "attached" };
   }
   if (desktopBridgePath === null || desktopUserDataPath === null) {
-    return false;
+    return { error: null, kind: "unavailable" };
   }
 
   const existingProbe = await probeBbServer({
@@ -1235,19 +1253,28 @@ async function ensureBuiltinRuntimeAttached(): Promise<boolean> {
       serverUrl: existingProbe.serverUrl,
       userDataPath: null,
     });
-    return true;
+    return { kind: "attached" };
   }
 
   if (existingProbe.kind === "incompatible") {
-    return false;
+    return { error: null, kind: "unavailable" };
   }
 
-  const runtime = await startOwnedRuntime({
-    bridgePath: desktopBridgePath,
-    serverUrl: builtinServerUrl,
-    userDataPath: desktopUserDataPath,
-  });
-  return runtime !== null;
+  return describeRuntimeAttachment(
+    await ownedRuntimeStart.start({
+      bridgePath: desktopBridgePath,
+      serverUrl: builtinServerUrl,
+      userDataPath: desktopUserDataPath,
+    }),
+  );
+}
+
+function describeRuntimeAttachment(
+  result: OwnedRuntimeStartResult,
+): BuiltinRuntimeAttachment {
+  return result.kind === "ready"
+    ? { kind: "attached" }
+    : { error: result.error, kind: "unavailable" };
 }
 
 async function authenticateConnectTarget(
@@ -1332,8 +1359,8 @@ async function authenticateConnectTarget(
       }
     );
   }
-  const localRuntimeReady = await ensureBuiltinRuntimeAttached();
-  if (!localRuntimeReady || currentRuntime === null) {
+  const attachment = await ensureBuiltinRuntimeAttached();
+  if (attachment.kind === "unavailable" || currentRuntime === null) {
     return (
       cachedFailure ?? {
         code: "network",
@@ -1912,6 +1939,7 @@ async function applyServerTarget(): Promise<void> {
   }
   connectSessionRenewal?.stop();
   stopDeviceSessionKeeper();
+  stopSystemConfigSync();
   serverTargetGeneration += 1;
   const generation = serverTargetGeneration;
   const isCurrent = (): boolean => serverTargetGeneration === generation;
@@ -1933,21 +1961,23 @@ async function applyServerTarget(): Promise<void> {
 
   if (target.kind === "builtin") {
     startServerMovedWatcher();
-    const attached = await ensureBuiltinRuntimeAttached();
+    const attachment = await ensureBuiltinRuntimeAttached();
     if (!isCurrent()) {
       return;
     }
-    if (!attached) {
+    if (attachment.kind === "unavailable") {
       await loadStartupError({
+        ...(attachment.error ?? {
+          details:
+            `Could not connect to the local bb server on ${process.platform === "darwin" ? "this Mac" : "this computer"}. ` +
+            "Check that the port is free or that a compatible bb server is running.",
+          logs: "",
+          title: "Could not connect to bb server",
+        }),
         actions: [
           { id: "retry", label: "Try again" },
           { id: "choose-server", label: "Choose server…" },
         ],
-        details:
-          `Could not connect to the local bb server on ${process.platform === "darwin" ? "this Mac" : "this computer"}. ` +
-          "Check that the port is free or that a compatible bb server is running.",
-        logs: "",
-        title: "Could not connect to bb server",
       });
       refreshApplicationMenu();
       return;
@@ -2388,12 +2418,24 @@ async function loadWindowsInstallerWaitView(): Promise<void> {
   });
 }
 
-async function loadStartupError(args: LoadStartupErrorArgs): Promise<void> {
+function logStartupError(args: LoadStartupErrorArgs): void {
   desktopLogger.error(
     args.logs.length === 0
       ? `[desktop] ${args.title}: ${args.details}`
       : `[desktop] ${args.title}: ${args.details}\nbb-app output:\n${args.logs}`,
   );
+}
+
+async function loadLocalServerError(args: LoadStartupErrorArgs): Promise<void> {
+  await showLocalServerView({
+    isSelected: localServerIsSelected,
+    logSkipped: () => logStartupError(args),
+    show: () => loadStartupError(args),
+  });
+}
+
+async function loadStartupError(args: LoadStartupErrorArgs): Promise<void> {
+  logStartupError(args);
   await loadActionView({
     ...args,
     details:
@@ -2422,8 +2464,11 @@ async function loadActionView(args: LoadStartupErrorArgs): Promise<void> {
   await loading;
 }
 
-async function loadBbApp(serverUrl: string): Promise<void> {
-  bbAppLoaded = true;
+function localServerIsSelected(): boolean {
+  return isLocalServerSelected(serverTargetStore);
+}
+
+async function signInLocalWindow(windowUrl: string): Promise<void> {
   const localSession = await ensureLocalBrowserSession({
     cookieJar: session.defaultSession.cookies,
     fetchImpl: (input, init) => fetch(input, init),
@@ -2431,17 +2476,38 @@ async function loadBbApp(serverUrl: string): Promise<void> {
     now: Date.now,
     readAuthorization: readBuiltinLocalAuthorization,
     serverUrl: currentLocalServerUrl(),
-    windowUrl: serverUrl,
+    windowUrl,
   });
   if (localSession.kind === "failed" || localSession.kind === "no-token") {
     desktopLogger.warn(
       `[desktop] could not sign this window in to the local bb server (${localSession.kind}${localSession.kind === "failed" ? `: ${localSession.detail}` : ""}); it will show the sign-in screen`,
     );
   }
-  await loadWindowUrl({ responseTimeoutMs: null, url: serverUrl });
-  if (shouldOpenDevTools()) {
+}
+
+async function loadBbApp(windowUrl: string): Promise<boolean> {
+  const loaded = await loadLocalServerPage({
+    isSelected: localServerIsSelected,
+    loadUrl: async () => {
+      bbAppLoaded = true;
+      await loadWindowUrl({ responseTimeoutMs: null, url: windowUrl });
+    },
+    signIn: () => signInLocalWindow(windowUrl),
+  });
+  if (loaded && shouldOpenDevTools()) {
     desktopWindowFactory?.openDevTools();
   }
+  return loaded;
+}
+
+async function openLocalServer(
+  serverUrl: string,
+  windowUrl: string,
+): Promise<void> {
+  if (await loadBbApp(windowUrl)) {
+    startSystemConfigSync(serverUrl);
+  }
+  refreshApplicationMenu();
 }
 
 function shouldOpenDevTools(): boolean {
@@ -2890,7 +2956,7 @@ function reportOwnedRuntimeExit({ bbProcess, runtime }: OwnedRuntime): void {
       );
       return;
     }
-    void loadStartupError({
+    void loadLocalServerError({
       details: `The Electron-owned bb-app process stopped with ${formatExitResult(
         exit,
       )}.`,
@@ -2915,7 +2981,9 @@ async function waitForWindowsInstallerToFinish(): Promise<boolean> {
       desktopLogger.info(
         "[desktop] bb-app exited while a bb installer is running; waiting for it to finish",
       );
-      void loadWindowsInstallerWaitView();
+      if (localServerIsSelected()) {
+        void loadWindowsInstallerWaitView();
+      }
     },
     timeoutMs: WINDOWS_INSTALLER_WAIT_TIMEOUT_MS,
   });
@@ -2943,9 +3011,11 @@ async function waitForOwnedRuntimeReady(
   }
 }
 
-async function startOwnedRuntime(
+const ownedRuntimeStart = createSharedStart(runOwnedRuntimeStart);
+
+async function runOwnedRuntimeStart(
   args: StartOwnedRuntimeArgs,
-): Promise<DesktopRuntime | null> {
+): Promise<OwnedRuntimeStartResult> {
   const ownedRuntime = await spawnOwnedRuntime(args);
   const { bbProcess, runtime } = ownedRuntime;
 
@@ -2970,25 +3040,26 @@ async function startOwnedRuntime(
   if (raceResult.kind === "process-exited") {
     setCurrentRuntime(null);
     if (await waitForWindowsInstallerToFinish()) {
-      return startOwnedRuntime(args);
+      return runOwnedRuntimeStart(args);
     }
-    await loadStartupError({
+    const error: LoadStartupErrorArgs = {
       details: `bb-app exited before the server was ready with ${formatExitResult(
         raceResult.exit,
       )}.`,
       logs: bbProcess.logs.text(),
       actions: [],
       title: "Could not start bb",
-    });
-    return null;
+    };
+    logStartupError(error);
+    return { error, kind: "failed" };
   }
 
   if (raceResult.result.kind === "compatible") {
     reportOwnedRuntimeExit(ownedRuntime);
-    return runtime;
+    return { kind: "ready", runtime };
   }
 
-  await loadStartupError({
+  const error: LoadStartupErrorArgs = {
     details:
       raceResult.result.kind === "incompatible"
         ? `Port ${args.serverUrl} is responding, but it does not look like bb: ${raceResult.result.reason}.`
@@ -2996,9 +3067,16 @@ async function startOwnedRuntime(
     logs: bbProcess.logs.text(),
     actions: [],
     title: "Could not start bb",
-  });
-  await stopOwnedRuntime();
-  return null;
+  };
+  logStartupError(error);
+  try {
+    await stopOwnedRuntime();
+  } catch (stopError) {
+    desktopLogger.warn(
+      `[desktop] could not stop the bb-app process after a failed start: ${stopError instanceof Error ? stopError.message : String(stopError)}`,
+    );
+  }
+  return { error, kind: "failed" };
 }
 
 interface InitializeRuntimeArgs {
@@ -3073,7 +3151,7 @@ async function decideOnExistingServer(
     timeoutMs: FOREIGN_RUNTIME_STOP_TIMEOUT_MS,
   });
   if (stopResult.kind === "unverified") {
-    await loadStartupError({
+    await loadLocalServerError({
       details:
         `The bb at ${probe.serverUrl} records process ${String(stopResult.pid)}, but that ` +
         "process no longer matches the record. bb did not stop it. Stop it yourself, then open bb again.",
@@ -3084,7 +3162,7 @@ async function decideOnExistingServer(
     return "quit";
   }
   if (stopResult.kind === "still-running") {
-    await loadStartupError({
+    await loadLocalServerError({
       details: `bb could not stop process ${String(stopResult.pid)}, even after SIGKILL.`,
       logs: "",
       actions: [],
@@ -3093,7 +3171,7 @@ async function decideOnExistingServer(
     return "quit";
   }
   if (stopResult.kind === "replaced") {
-    await loadStartupError({
+    await loadLocalServerError({
       details:
         `Another bb started at ${probe.serverUrl} while the question was open, so bb stopped nothing. ` +
         "Open bb again to see the copy that runs now.",
@@ -3104,7 +3182,7 @@ async function decideOnExistingServer(
     return "quit";
   }
   if (!(await waitForServerToStop(probe.serverUrl))) {
-    await loadStartupError({
+    await loadLocalServerError({
       details: `The bb at ${probe.serverUrl} stopped, but the address is still in use.`,
       logs: "",
       actions: [],
@@ -3129,17 +3207,14 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
       return;
     }
     if (decision === "start-fresh") {
-      await loadLoadingView();
-      const freshRuntime = await startOwnedRuntime({
+      if (localServerIsSelected()) {
+        await loadLoadingView();
+      }
+      await openStartedRuntime({
         bridgePath: args.bridgePath,
         serverUrl: args.serverUrl,
         userDataPath: args.userDataPath,
       });
-      if (freshRuntime !== null) {
-        await loadBbApp(freshRuntime.serverUrl);
-        startSystemConfigSync(freshRuntime.serverUrl);
-        refreshApplicationMenu();
-      }
       return;
     }
 
@@ -3149,19 +3224,18 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
       serverUrl: existingProbe.serverUrl,
       userDataPath: null,
     });
-    await loadBbApp(
+    await openLocalServer(
+      existingProbe.serverUrl,
       resolveDesktopWindowUrl({
         env: process.env,
         serverUrl: existingProbe.serverUrl,
       }),
     );
-    startSystemConfigSync(existingProbe.serverUrl);
-    refreshApplicationMenu();
     return;
   }
 
   if (existingProbe.kind === "incompatible") {
-    await loadStartupError({
+    await loadLocalServerError({
       details: `Port ${args.serverUrl} is already in use, but it is not a compatible bb server: ${existingProbe.reason}.`,
       logs: "",
       actions: [],
@@ -3170,16 +3244,20 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
     return;
   }
 
-  const runtime = await startOwnedRuntime({
+  await openStartedRuntime({
     bridgePath: args.bridgePath,
     serverUrl: args.serverUrl,
     userDataPath: args.userDataPath,
   });
-  if (runtime !== null) {
-    await loadBbApp(runtime.serverUrl);
-    startSystemConfigSync(runtime.serverUrl);
-    refreshApplicationMenu();
+}
+
+async function openStartedRuntime(args: StartOwnedRuntimeArgs): Promise<void> {
+  const result = await ownedRuntimeStart.start(args);
+  if (result.kind === "failed") {
+    await loadLocalServerError(result.error);
+    return;
   }
+  await openLocalServer(result.runtime.serverUrl, result.runtime.serverUrl);
 }
 
 async function runDesktopApp(): Promise<void> {
