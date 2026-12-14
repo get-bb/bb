@@ -19,38 +19,8 @@ Use `inject: ["storage", "logger"]` to bind `ctx.storage` and `ctx.logger`.
 For aliases, use `inject: { storage, bb: legacy }` for `ctx.storage` and `ctx.bb`.
 Prefer narrower tokens. Inject `cli` to call `ctx.cli.register(defineCli(...))`.
 
-For server decisions require SDK 0.6.322+. Grant the event itself, not a
-service. Register at most one listener per checkpoint during apply. Keep
-decisions short, idempotent and safe to ask again.
-
-```ts
-import { definePlugin } from "@get-bb/plugin-sdk/next";
-
-export default definePlugin({
-  inject: ["message/beforeDispatch"],
-  apply(ctx) {
-    ctx.on("message/beforeDispatch", ({ submission, queuedMessages }) => {
-      const waiting = queuedMessages[0]?.waitingOn;
-      const mine =
-        waiting?.kind === "plugin" && waiting.pluginId === ctx.pluginId;
-      return submission?.pluginId === ctx.pluginId || mine
-        ? { action: "wait", reason: "Waiting for manual release" }
-        : { action: "proceed" };
-    });
-  },
-});
-```
-
-`submission` is not persisted. Check the queued row on retry as Drafts does.
-To request another attempt when a wait condition changes, also inject
-`threads` and call `await ctx.threads.queue.recheck()` after activation. This schedules a queue pass,
-not a forced send. See backend-events.md for ordering and rejection.
-For a separately granted `thread/beforePurge`, return `{ action: "wait" }` to hold the rows
-or `{ action: "proceed" }` to release the hold. Core retries on its own.
-Only core can dispatch a decision. Use `ctx.once` only for one-shot decisions.
-
 For `ctx.pluginId` and `plugin/install`, require SDK 0.6.318+.
-See backend-ui-lifecycle.md for an example.
+See backend-ui-lifecycle.md for install and SDK 0.6.322+ decision examples.
 
 For a separate server entry function use
 `const inject = ["legacy", "logger"] as const` and type its parameter as

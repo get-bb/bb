@@ -127,16 +127,7 @@ Provider success does not guarantee the path was deleted. Delivery is
 ephemeral, so reconcile external state on startup, reconnect, and
 periodically.
 
-### Server Context decisions (SDK 0.6.322+)
-
-Declare `inject: ["message/beforeDispatch"]` and register
-`ctx.on("message/beforeDispatch", handler)` during apply. The event uses the
-registry and decision rules below. Read `submission`, not
-`experimental_submission`. For wakeups also inject `threads` and call
-`ctx.threads.queue.recheck()` after activation. The separate
-`thread/beforePurge` decision retries automatically. See backend-context.md.
-
-### bb.experimental_hooks — the dispatch checkpoint
+### bb.experimental_hooks — the dispatch checkpoint (Next: see backend-ui-lifecycle.md)
 
 **Hooks are questions core asks.** Core stops, hands your handler a context, and
 acts on what you return. `"thread.delete_finalize"` is in backend-sdk.md; this
