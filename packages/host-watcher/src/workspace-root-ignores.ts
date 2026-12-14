@@ -5,6 +5,10 @@ import {
 } from "@bb/process-utils";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {
+  resolveGitCommonDirectory,
+  resolveGitDirectory,
+} from "./git-directory.js";
 import { pathExists } from "./path-exists.js";
 import { toWatchErrorMessage } from "./watch-error.js";
 
@@ -168,6 +172,22 @@ function joinRelativePath(parent: string, child: string): string {
   return parent.length === 0 ? child : `${parent}/${child}`;
 }
 
+async function hasRepositoryLayout(directory: string): Promise<boolean> {
+  const gitDir = await resolveGitDirectory(directory);
+  if (!gitDir) return false;
+  const commonDir = await resolveGitCommonDirectory(gitDir);
+  try {
+    const [head, objects, refs] = await Promise.all([
+      fs.stat(path.join(gitDir, "HEAD")),
+      fs.stat(path.join(commonDir, "objects")),
+      fs.stat(path.join(commonDir, "refs")),
+    ]);
+    return head.isFile() && objects.isDirectory() && refs.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 async function findRepositories(args: {
   budget: DirectorySearchBudget;
   rootPath: string;
@@ -178,15 +198,21 @@ async function findRepositories(args: {
   while (queue.length > 0 && args.budget.remaining > 0) {
     const relativeDirectory = queue.shift() ?? "";
     args.budget.remaining -= 1;
+    const directory = path.join(args.rootPath, relativeDirectory);
     let entries;
     try {
-      entries = await fs.readdir(path.join(args.rootPath, relativeDirectory), {
+      entries = await fs.readdir(directory, {
         withFileTypes: true,
       });
     } catch {
       continue;
     }
-    if (entries.some((entry) => entry.name === ".git")) {
+    const marker = entries.find((entry) => entry.name === ".git");
+    const workspacePointer = relativeDirectory === "" && marker?.isFile();
+    if (
+      workspacePointer ||
+      (marker && (await hasRepositoryLayout(directory)))
+    ) {
       repositories.push(relativeDirectory);
       continue;
     }

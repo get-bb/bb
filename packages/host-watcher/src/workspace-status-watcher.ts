@@ -8,8 +8,8 @@ import {
   type ParcelWatcherEventBatch,
 } from "./root-subscription.js";
 import { toWatchErrorMessage } from "./watch-error.js";
+import { canonicalizePath } from "./git-directory.js";
 import {
-  canonicalizePath,
   changesIgnoreRules,
   collectWorkspaceStatusChanges,
   findGitWorkTree,
