@@ -1999,6 +1999,146 @@ describe("automations server plugin harness", () => {
     await harness.dispose();
   });
 
+  it("leaves the other due automations for the next sweep when the plugin stops during a run start", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const { harness } = await bootAutomationsPlugin();
+    const runAt = Date.parse("2026-01-01T00:01:00.000Z");
+    const first = await createAgentAutomation(harness, {
+      name: "First",
+      trigger: { triggerType: "once", runAt },
+    });
+    const second = await createAgentAutomation(harness, {
+      name: "Second",
+      trigger: { triggerType: "once", runAt: runAt + 1_000 },
+    });
+    let finishSpawn: () => void = () => undefined;
+    const spawnHeld = new Promise<void>((resolve) => {
+      finishSpawn = resolve;
+    });
+    harness.sdk.stub("threads.spawn", async () => {
+      await spawnHeld;
+      return makeThreadResponse({ id: "thr_first", projectId: PROJECT_ID });
+    });
+
+    vi.setSystemTime(new Date("2026-01-01T00:01:05.000Z"));
+    const stopped = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+    );
+    stopped.controller.abort();
+    finishSpawn();
+    await stopped.done;
+
+    const runs = [
+      ...(await listRuns(harness, first.id)),
+      ...(await listRuns(harness, second.id)),
+    ];
+    expect(runs).toEqual([
+      expect.objectContaining({ status: "running", threadId: "thr_first" }),
+    ]);
+
+    harness.sdk.stub("threads.spawn", async () =>
+      makeThreadResponse({ id: "thr_second", projectId: PROJECT_ID }),
+    );
+    const restarted = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(2),
+    );
+    restarted.controller.abort();
+    await restarted.done;
+    expect(
+      [
+        ...(await listRuns(harness, first.id)),
+        ...(await listRuns(harness, second.id)),
+      ].map((run) => run.threadId),
+    ).toEqual(["thr_first", "thr_second"]);
+    await harness.dispose();
+  });
+
+  it("keeps a one-time automation due when the plugin stops during the target thread read", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    const { harness } = await bootAutomationsPlugin();
+    harness.sdk.stub("threads.get", async () =>
+      makeThreadResponse({ id: THREAD_ID, projectId: PROJECT_ID }),
+    );
+    const automation = await createAgentAutomation(harness, {
+      trigger: {
+        triggerType: "once",
+        runAt: Date.parse("2026-01-01T00:01:00.000Z"),
+      },
+      targetThreadId: THREAD_ID,
+    });
+    const readsBefore = harness.sdk.callsTo("threads.get").length;
+    let abortRead: () => void = () => undefined;
+    const readAborted = new Promise<void>((resolve) => {
+      abortRead = resolve;
+    });
+    harness.sdk.stub("threads.get", async () => {
+      await readAborted;
+      throw new DOMException("This operation was aborted", "AbortError");
+    });
+
+    vi.setSystemTime(new Date("2026-01-01T00:01:05.000Z"));
+    const stopped = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.get").length).toBeGreaterThan(
+        readsBefore,
+      ),
+    );
+    stopped.controller.abort();
+    abortRead();
+    await stopped.done;
+    expect(await listRuns(harness, automation.id)).toEqual([]);
+
+    harness.sdk.stub("threads.get", async () =>
+      makeThreadResponse({ id: THREAD_ID, projectId: PROJECT_ID }),
+    );
+    harness.sdk.stub("threads.send", async () => ({ ok: true }));
+    const restarted = harness.runService("automation-sweep");
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.send")).toHaveLength(1),
+    );
+    restarted.controller.abort();
+    await restarted.done;
+    expect(await listRuns(harness, automation.id)).toEqual([
+      expect.objectContaining({ status: "running", threadId: THREAD_ID }),
+    ]);
+    await harness.dispose();
+  });
+
+  it("links a manual run to the thread that the server created during a reload", async () => {
+    const { harness } = await bootAutomationsPlugin();
+    const automation = await createAgentAutomation(harness);
+    let finishSpawn: () => void = () => undefined;
+    const spawnHeld = new Promise<void>((resolve) => {
+      finishSpawn = resolve;
+    });
+    harness.sdk.stub("threads.spawn", async () => {
+      await spawnHeld;
+      return makeThreadResponse({ id: "thr_manual", projectId: PROJECT_ID });
+    });
+    await harness.callRpc("automations_run", {
+      projectId: PROJECT_ID,
+      automationId: automation.id,
+    });
+    await vi.waitFor(() =>
+      expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(1),
+    );
+
+    const reloading = harness.reload(
+      plugin as unknown as Parameters<typeof harness.reload>[0],
+    );
+    setTimeout(finishSpawn, 50);
+    const reloaded = await reloading;
+
+    expect(await listRuns(reloaded.harness, automation.id)).toEqual([
+      expect.objectContaining({ status: "running", threadId: "thr_manual" }),
+    ]);
+    await reloaded.harness.dispose();
+  });
+
   const SETTLED_RUNS: Record<
     PluginThreadSettledEvent["outcome"],
     {

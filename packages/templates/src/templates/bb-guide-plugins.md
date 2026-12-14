@@ -550,6 +550,8 @@ then await ctx.threads.output(id). spawn(options) and fork(id, options)
 return id and initial snapshot. Iterate ctx.threads.events.follow(id, { afterSeq, signal })
 for ordered events. Use ctx.threads.queue.list(id) for one thread and
 ctx.threads.queue.list(filters) for the workspace. Calls use the plugin's identity and lifetime.
+SDK 0.6.325+: spawn and fork also return a thread that the server created
+while the plugin unloads. Later calls fail.
 
 SDK 0.6.324 lets app entries inject threads for read-only snapshots.
 In an owned slot use useObserve(ctx.threads.observe(id)) from

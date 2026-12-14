@@ -109,8 +109,30 @@ function unusableThreadReason(thread: SdkThread): string | null {
   }
 }
 
+export type TargetThreadRead =
+  | { kind: "read"; thread: SdkThread }
+  | { kind: "failed"; error: unknown };
+
+export async function readTargetThread(
+  threads: AgentThreads,
+  automation: Pick<AutomationRow, "targetThreadId">,
+): Promise<TargetThreadRead | null> {
+  if (automation.targetThreadId === null) return null;
+  try {
+    return {
+      kind: "read",
+      thread: sdkThreadSchema.parse(
+        await threads.get(automation.targetThreadId),
+      ),
+    };
+  } catch (error) {
+    return { kind: "failed", error };
+  }
+}
+
 interface AgentRunArgs {
   threads: AgentThreads;
+  target: TargetThreadRead | null;
   automation: AutomationRow;
   run: AutomationRunRow;
   execution: Extract<AutomationExecution, { mode: "agent" }>;
@@ -124,8 +146,14 @@ export async function executeAgentRun(
 ): Promise<void> {
   try {
     if (args.automation.targetThreadId !== null) {
+      if (args.target === null) {
+        throw new Error(
+          `Target thread ${args.automation.targetThreadId} was not read`,
+        );
+      }
       await reuseTargetThreadForRun(bb, db, {
         ...args,
+        target: args.target,
         targetThreadId: args.automation.targetThreadId,
       });
       return;
@@ -193,13 +221,10 @@ function settleDispatchFailure(
 async function reuseTargetThreadForRun(
   bb: AgentRunApi,
   db: Db,
-  args: AgentRunArgs & { targetThreadId: string },
+  args: AgentRunArgs & { target: TargetThreadRead; targetThreadId: string },
 ): Promise<void> {
-  let thread: SdkThread;
-  try {
-    thread = sdkThreadSchema.parse(await args.threads.get(args.targetThreadId));
-  } catch (error) {
-    if (!isThreadGoneError(error)) throw error;
+  if (args.target.kind === "failed") {
+    if (!isThreadGoneError(args.target.error)) throw args.target.error;
     closeRunForUnusableTargetThread(bb, db, {
       ...args,
       reason: "no longer exists",
@@ -207,7 +232,7 @@ async function reuseTargetThreadForRun(
     return;
   }
 
-  const unusableReason = unusableThreadReason(thread);
+  const unusableReason = unusableThreadReason(args.target.thread);
   if (unusableReason !== null) {
     closeRunForUnusableTargetThread(bb, db, {
       ...args,
