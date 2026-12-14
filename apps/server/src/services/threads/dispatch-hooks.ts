@@ -23,6 +23,7 @@ import type {
   PluginDispatchExecution,
   PluginDispatchExecutionSources,
 } from "@get-bb/plugin-sdk";
+import { dispatchSerial } from "@get-bb/plugin-sdk/internal/host-policy";
 import { z } from "zod";
 import { ApiError } from "../../errors.js";
 import type { AppDeps } from "../../types.js";
@@ -446,7 +447,8 @@ export async function runMessageDispatchHookPass(
     const context = buildHookContext(deps, request);
     const waits: MessageDispatchWaitDecision[] = [];
 
-    for (const hook of hooks) {
+    const rejection = await dispatchSerial(hooks, async (hook) => {
+      if (hook.detached?.()) return undefined;
       const invocation = await provider.invokeHook(
         hook,
         "message.dispatch hook",
@@ -475,7 +477,7 @@ export async function runMessageDispatchHookPass(
       }
       const decision = parsed.data;
       if (decision.action === "reject") {
-        throw dispatchRejection(hook.pluginId, decision.message);
+        return dispatchRejection(hook.pluginId, decision.message);
       }
       if (decision.action === "wait") {
         waits.push({
@@ -483,9 +485,10 @@ export async function runMessageDispatchHookPass(
           reason: decision.reason,
           recheckAt: decision.recheckAt ?? decision.sendAt ?? null,
         });
-        continue;
       }
-    }
+      return undefined;
+    });
+    if (rejection) throw rejection;
 
     const queuedOwner = request.queuedMessages[0]?.waitingOn;
     const ownerId =

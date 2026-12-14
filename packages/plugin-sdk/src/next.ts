@@ -115,6 +115,7 @@ import {
   settings,
   cli,
 } from "./injection.js";
+import type { DecisionEvents, DecisionGrant } from "./decision-events.js";
 export {
   legacy,
   logger,
@@ -198,11 +199,11 @@ import type {
 export interface Services {}
 
 type ServiceKey = keyof Services & `${string}:${string}`;
-type Imports = Grants<keyof ServerServices | ServiceKey, ServiceDefinition>;
+type Imports = Grants<ServerInjection | ServiceKey, ServiceDefinition>;
 import type { ServiceEvents } from "./plugin-events.js";
 /** Entry-private hooks. Use local/name keys; return values never cross RPC. */
 export interface Events {}
-export type ServerInjection = keyof ServerServices;
+export type ServerInjection = keyof ServerServices | DecisionGrant;
 export type { AppInjection } from "./next-app.js";
 type Cleanup = () => void | Promise<void>;
 
@@ -319,6 +320,12 @@ export type Context<
   P extends Namespaces = {},
 > = ServerContext<I, P> & Injected<Named<I>> & ServiceEvents<Contracts<I>, P>;
 type Lifecycle<I extends Imports> = {
+  [
+    E in keyof DecisionEvents as `@bb/${E}` extends Named<I>[keyof Named<I>]
+      ? E
+      : never
+  ]: [handler: DecisionEvents[E], options?: { signal?: AbortSignal }];
+} & {
   "plugin/install": [
     handler: Parameters<BbPluginApi["onInstall"]>[0],
     options?: { signal?: AbortSignal },
@@ -409,7 +416,9 @@ type PublicService<T> = T extends { onChange: unknown }
   ? Omit<T, "onChange" | "onConfigChange">
   : T;
 type Injected<I> = {
-  readonly [K in keyof I]: I[K] extends ServiceDefinition
+  readonly [
+    K in keyof I as I[K] extends DecisionGrant ? never : K
+  ]: I[K] extends ServiceDefinition
     ? ServiceInstance<I[K]>
     : I[K] extends keyof ServerServices
       ? ServerServices[I[K]]
@@ -482,11 +491,8 @@ export function definePlugin(options: { runtime?: string }): unknown {
 function defineServer<I extends Imports, P extends Namespaces>(
   options: ServerOptions<I, P>,
 ): Definition {
-  if ("remotes" in options)
-    throw Error(
-      "Use inject for local services or ctx.remote.connect(service) for RPC",
-    );
-  const { inject, services: contracts } = declarations(options.inject);
+  if ("remotes" in options) throw Error("Use ctx.remote.connect()");
+  const { inject, services: contracts } = declarations(options.inject, true);
   const provides: Namespaces = Object.freeze({ ...options.provides });
   for (const service of Object.values(provides)) ownedKey(service);
   return Object.freeze({
@@ -495,9 +501,9 @@ function defineServer<I extends Imports, P extends Namespaces>(
     async apply(bb: BbPluginApi, binding: Binding) {
       let registering = true;
       const { signal } = binding;
-      if (!binding.runtime?.bindPlugin)
-        throw Error("Requires bb Plugin SDK >=0.6.313");
-      const { hooks, remote } = binding.runtime.bindPlugin(contracts, provides);
+      const { runtime } = binding;
+      if (!runtime?.bindPlugin) throw Error("Requires bb Plugin SDK >=0.6.313");
+      const { hooks, remote } = runtime.bindPlugin(contracts, provides);
       const ctx = {
         signal,
         ...serviceAccess(remote),
@@ -520,15 +526,13 @@ function defineServer<I extends Imports, P extends Namespaces>(
             key = provides[key]!;
           }
           const id = ownedKey(key);
-          if (!binding.publish)
-            throw new Error("Requires bb Plugin SDK >=0.6.269");
-          if (!binding.runtime?.prepare)
-            throw new Error("Requires bb Plugin SDK >=0.6.311");
+          if (!binding.publish || !runtime.prepare)
+            throw Error("Requires bb Plugin SDK >=0.6.313");
           const {
             methods: local,
             publication,
             commit,
-          } = binding.runtime.prepare(key, methods);
+          } = runtime.prepare(key, methods);
           binding.publish(id, local, publication);
           return commit();
         }) as Context["provide"],
@@ -542,7 +546,7 @@ function defineServer<I extends Imports, P extends Namespaces>(
         enumerable: true,
       });
       const services: Capabilities & Partial<ServerServices> = {
-        ...(binding.runtime?.products ?? binding.products),
+        ...(runtime.products ?? binding.products),
         [legacy]: bb,
         get [background]() {
           return bindBackground(bb.background, signal, () => registering);

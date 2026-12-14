@@ -510,3 +510,22 @@ matches one published method across owners. It is not a lifecycle edge.
 
 This changes how calls are expressed, not which V1 paths are supported.
 The four RPC decisions above remain partial. No new entry or legacy grant.
+
+## Server lifecycle decisions (M6.19)
+
+SDK 0.6.322: `ctx.on("message/beforeDispatch", handler)` and
+`ctx.on("thread/beforePurge", handler)` use the same registration table as
+`bb.experimental_hooks`. Each decision is granted by name. The separate
+`ctx.threads.queue.recheck()` command schedules dispatch, not deletion.
+The server uses the same serial dispatch primitive as private events but
+still validates decisions, isolates plugins, enforces timeouts and owns
+policy. See [authoring](plugin-sdk-framework/authoring.md#server-decisions-sdk-06322),
+[behavioral comparisons](plugin-sdk-framework/regression.md) and the
+[full dispatch inventory](plugin-sdk-framework/dispatch-inventory.md).
+
+Drafts grants only the dispatch event. Concurrency Limit and Storage
+Retention migrated their decisions but still use legacy elsewhere.
+34/118 entries across 25 packages now use Next (19 server, 14 app, one
+worker); 11 servers still request legacy. Of 391 runtime paths, 253 are
+available, 11 partial, 123 unmapped and four not applicable. The 264
+test-linked mappings comprise 204 shared and 60 adapters.

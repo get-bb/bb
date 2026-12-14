@@ -18,6 +18,18 @@ For all Next APIs, the `/next` import path marks the preview. Use unprefixed
 names for exports, members, options and events. Keep audit entries until
 stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 
+## Server lifecycle decisions (SDK 0.6.322)
+
+Server event grants in `inject` authorize `ctx.on` and `ctx.once` for
+`message/beforeDispatch` and `thread/beforePurge`. Only core may dispatch.
+Decision names do not create Context properties. The host owns one slot
+per checkpoint per plugin across V1 and Next. `ctx.threads.queue.recheck()`
+requires threads and a committed generation. Dispatch exposes `submission`
+instead of `experimental_submission`. Review the event grant vocabulary,
+one-shot decisions, retirement during dispatch and the failure policies
+before stabilization. No new event bus, queue, or persistence.
+Docs: backend-context.md, backend-events.md.
+
 ## Palette commands and thread actions (SDK 0.6.314)
 
 Import command and threadAction from @get-bb/plugin-sdk/next/app. Inject slots and use ctx.slots.register(command, registration) or ctx.slots.register(threadAction, registration). Use keyScope: "pluginPage" for a page-only shortcut. A thread action reads { threadIds, threads } in useData and returns data for item and bulkItem.

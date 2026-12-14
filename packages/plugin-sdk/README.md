@@ -19,6 +19,14 @@ preview source, switch to the [plugin API](https://github.com/get-bb/bb/blob/mai
 and set the plugin SDK floor to `>=0.6.313`. See the
 [authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-context.md#server-context-preview)
 for required and optional dependencies, cleanup, and test doubles.
+SDK 0.6.322+: grant a server decision by name, for example
+`inject: ["message/beforeDispatch"]`. During apply use
+`ctx.on("message/beforeDispatch", handler)`. No thread commands are
+granted. Read `submission` for new sends and `queuedMessages` on retries.
+To wake the queue after activation, also inject `"threads"` and call
+`await ctx.threads.queue.recheck()`. The separate `"thread/beforePurge"`
+event holds deleted rows on wait or failure. Core retries automatically.
+
 SDK 0.6.321+: `ctx.discover(service)` finds plugins publishing the declared
 method. For multiple projected methods select one with
 `ctx.discover(usage, { by: "listResources", signal })`. Each result has a

@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+
+export async function drafts({
+  draftsPlugin,
+  createFakePluginHost,
+  testFactory,
+  makeMessageDispatchHookContext: dispatch,
+  makeQueueEntry,
+}) {
+  const { bb, harness } = createFakePluginHost({ pluginId: "drafts" });
+  try {
+    const apply =
+      typeof draftsPlugin === "function"
+        ? draftsPlugin
+        : testFactory(draftsPlugin);
+    await apply(bb);
+    const ask = harness.registrations.hooks["message.dispatch"];
+    const draft = makeQueueEntry({
+      id: "draft",
+      waitingOn: { kind: "plugin", pluginId: "drafts", reason: "Draft" },
+    });
+    const plain = makeQueueEntry({ id: "plain", waitingOn: null });
+    const tagged = (pluginId) => ({
+      experimental_submission: { pluginId, data: { kind: "draft" } },
+    });
+    const results = [];
+    for (const input of [
+      {},
+      tagged("other"),
+      tagged("drafts"),
+      { queuedMessages: [draft, plain] },
+      { queuedMessages: [plain, draft] },
+    ]) {
+      results.push(await ask(dispatch(input)));
+    }
+    const proceed = { action: "proceed" };
+    const wait = { action: "wait", reason: "Draft" };
+    assert.deepEqual(results, [proceed, proceed, wait, wait, proceed]);
+    return results;
+  } finally {
+    await harness.dispose();
+  }
+}
+
+export async function capacity({
+  limitPlugin,
+  createFakePluginHost,
+  testFactory,
+  makeMessageDispatchHookContext: dispatch,
+  makeThreadResponse,
+}) {
+  const trace = [];
+  let full = true;
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "concurrency-limit",
+    sdk: {
+      hosts: { list: async () => [] },
+      threads: {
+        listRunning: async () => {
+          trace.push("read");
+          return full ? [{ id: "running", hostId: "local" }] : [];
+        },
+      },
+    },
+  });
+  try {
+    await testFactory(limitPlugin)(bb);
+    const ask = harness.registrations.hooks["message.dispatch"];
+    await harness.callRpc("setConfiguration", {
+      globalLimit: 1,
+      hostOverrides: [],
+    });
+    trace.push(await bb.storage.kv.get("configuration"), harness.recheckCount);
+    assert.equal(harness.recheckCount, 1);
+    const decide = async (input, action) => {
+      const answer = await ask(dispatch(input));
+      assert.equal(answer.action, action);
+      trace.push(answer);
+    };
+    await decide({ attempt: "join-turn" }, "proceed");
+    await decide({}, "wait");
+    full = false;
+    const thread = makeThreadResponse({ id: "running", status: "idle" });
+    const event = await harness.behavior.emitThreadEvent("thread.idle", {
+      thread,
+      lastAssistantText: null,
+    });
+    assert.deepEqual(event.errors, []);
+    trace.push(harness.recheckCount);
+    assert.equal(harness.recheckCount, 2);
+    await decide({}, "proceed");
+    assert.equal(trace.filter((value) => value === "read").length, 2);
+    return trace;
+  } finally {
+    await harness.dispose();
+  }
+}
+
+export async function retention({
+  retentionPlugin,
+  createFakePluginHost,
+  testFactory,
+  makeThreadResponse,
+}) {
+  const trace = [];
+  const thread = { threadId: "old", projectId: "project" };
+  const file = Uint8Array.of(1, 2, 3);
+  const held = Promise.withResolvers();
+  let deleted = false;
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "storage-retention",
+    sdk: {
+      threads: {
+        list: async () => [
+          makeThreadResponse({
+            id: thread.threadId,
+            projectId: thread.projectId,
+            archivedAt: 1,
+            deletedAt: deleted ? 2 : null,
+          }),
+        ],
+        delete: async (input) => {
+          trace.push(["delete", input]);
+          deleted = true;
+          return { ok: true };
+        },
+        experimental_export: async (input) => {
+          trace.push(["export", input]);
+          await held.promise;
+          return file;
+        },
+        experimental_import: async ({ file }) => {
+          trace.push(["import", Array.from(file)]);
+          return { threadId: thread.threadId, rows: 1 };
+        },
+      },
+    },
+  });
+  let current = harness;
+  const apply = testFactory(retentionPlugin);
+  try {
+    await apply(bb);
+    await harness.callRpc("configure", {
+      archiveAfterDays: null,
+      coldStoreAfterDays: 30,
+      deleteAfterDays: null,
+    });
+    await harness.runSchedule("retention");
+    const decide = async (input, action) => {
+      const answer =
+        await current.registrations.hooks["thread.delete_finalize"](input);
+      assert.deepEqual(answer, { action });
+      trace.push([input.threadId, action]);
+    };
+    await decide({ ...thread, threadId: "other" }, "proceed");
+    await decide(thread, "wait");
+    await assert.rejects(
+      harness.reload(async (candidate) => {
+        await apply(candidate);
+        throw Error("roll back candidate");
+      }),
+      /roll back candidate/,
+    );
+    await decide(thread, "wait");
+    held.resolve();
+    for (let i = 0; ; i++) {
+      const { threads } = await harness.callRpc("coldThreads", {
+        projectId: null,
+        search: null,
+        limit: 5,
+        after: null,
+      });
+      if (threads[0]?.state === "stored") break;
+      if (i >= 200) throw Error("Cold export never completed");
+      await delay(10);
+    }
+    await decide(thread, "proceed");
+    current = (await harness.reload(apply)).harness;
+    await assert.rejects(bb.storage.kv.get("policy"), /stale API handle/);
+    await decide(thread, "proceed");
+    const restored = await current.callRpc("restoreColdThread", {
+      threadId: thread.threadId,
+    });
+    assert.deepEqual(restored, {
+      threadId: thread.threadId,
+      restoredThreadIds: [thread.threadId],
+    });
+    trace.push(["restore", restored]);
+    assert.equal(trace.filter(([name]) => name === "export").length, 1);
+    assert.deepEqual(
+      trace.find(([name]) => name === "import"),
+      ["import", Array.from(file)],
+    );
+    return trace;
+  } finally {
+    held.resolve();
+    await current.dispose();
+  }
+}

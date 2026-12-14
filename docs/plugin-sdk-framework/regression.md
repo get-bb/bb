@@ -28,6 +28,14 @@ This tests a migration, not dependency changes or a deployment.
   interrupted measurement batches, cache reuse, removal and reappearance.
 - Provider Retry: two rate-limit failures, an unrelated source, decline,
   retry scheduling and persisted decisions under a fixed clock and jitter.
+- Drafts: ordinary sends, owned and foreign draft submissions, and grouped
+  retries with the draft first or later. The V1 server is run as a factory.
+- Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
+  configuration and idle-event rechecks, then release after capacity frees.
+- Storage Retention: delete an archived fixture, defer finalization while
+  writing one cold copy, roll back a failed activation, then reload and
+  restore the exact bytes. The fake host owns a temporary SQLite database
+  and directory. No real threads are touched.
 
 Add a scenario when migrating a new behavior. Assert the expected outcome
 as well as comparing traces, so two broken implementations cannot silently
@@ -119,9 +127,9 @@ sizes and export checks run. No report is generated into a shipping package.
   protected entry or evidence file, review the specific move and account for
   it in the comparison with a focused test. Do not disable a whole check.
 
-| SDK .321 entry | Raw bytes | Ceiling | Values |
+| SDK .322 entry | Raw bytes | Ceiling | Values |
 | -------------- | --------: | ------: | -----: |
-| `/next`        |    27,359 |  29,000 |     26 |
+| `/next`        |    27,332 |  29,000 |     26 |
 | `/next/app`    |     1,962 |   2,100 |     25 |
 | `/next/react`  |       974 |   1,050 |      4 |
 | `/next/system` |       259 |     280 |      4 |

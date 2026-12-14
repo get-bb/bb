@@ -1,5 +1,6 @@
 import { declarations, type Contracts } from "../injection.js";
 import { pluginEvents, type Listen, type Subscribe } from "../plugin-events.js";
+import { scoped } from "../service.js";
 import type {
   Namespaces,
   ServiceDefinition,
@@ -54,9 +55,7 @@ export function injectOptional(
       services,
       (service, event, listener, options) =>
         listen(service, event, listener, {
-          signal: options?.signal
-            ? AbortSignal.any([signal, options.signal])
-            : signal,
+          signal: scoped(signal, options),
         }),
     );
     const grants = Object.fromEntries(

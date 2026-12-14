@@ -10,6 +10,16 @@ type Waterfalls<E extends Hooks<E>> = {
   [K in keyof E]: Parameters<E[K]> extends [() => ReturnType<E[K]>] ? K : never;
 }[keyof E];
 
+export async function dispatchSerial<T, R>(
+  listeners: Iterable<T>,
+  invoke: (listener: T) => R | Promise<R>,
+): Promise<R | undefined> {
+  for (const listener of listeners) {
+    const result = await invoke(listener);
+    if (result != null) return result;
+  }
+}
+
 export function localEvents<E extends Hooks<E>>(signal: AbortSignal) {
   const hooks = new Map<keyof E, Set<Handler>>();
   const clear = () => {
@@ -59,14 +69,13 @@ export function localEvents<E extends Hooks<E>>(signal: AbortSignal) {
       for (const fn of listeners(name))
         await Reflect.apply(fn, undefined, args);
     },
-    async serial<K extends keyof E>(
+    serial<K extends keyof E>(
       name: K,
       ...args: Parameters<E[K]>
     ): Promise<Awaited<ReturnType<E[K]>> | undefined> {
-      for (const fn of listeners(name)) {
-        const result = await Reflect.apply(fn, undefined, args);
-        if (result != null) return result;
-      }
+      return dispatchSerial(listeners(name), (fn) =>
+        Reflect.apply(fn, undefined, args),
+      );
     },
     bail<K extends Synchronous<E>>(
       name: K,

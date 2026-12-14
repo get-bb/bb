@@ -127,6 +127,7 @@ describe("plugin bb.sdk bind gate", () => {
   let pluginHostArtifacts: PluginHostArtifactRegistry;
   let appUrl: string | null;
   const notifyPluginSignal = vi.fn(() => 0);
+  const requestQueueDrain = vi.fn<() => void>();
   const notifyPluginChanged =
     vi.fn<PluginServiceDeps["hub"]["notifyPluginChanged"]>();
   const onWatchedTargets = vi.fn<PluginServiceDeps["hub"]["onWatchedTargets"]>(
@@ -194,6 +195,7 @@ describe("plugin bb.sdk bind gate", () => {
     workDir = await mkdtemp(join(tmpdir(), "bb-plugin-sdk-test-"));
     notifyPluginSignal.mockClear();
     notifyPluginChanged.mockClear();
+    requestQueueDrain.mockClear();
     onWatchedTargets.mockClear();
     sharedPorts.declareSharedPorts.mockClear();
     sharedPorts.validateSharedPortDeclaration.mockClear();
@@ -209,6 +211,7 @@ describe("plugin bb.sdk bind gate", () => {
       telemetry: createNoopTelemetryService(),
       db,
       pluginHostArtifacts,
+      requestQueueDrain,
       sharedPorts,
       ensureSharedPortTunnel,
       hub: {
@@ -282,6 +285,67 @@ describe("plugin bb.sdk bind gate", () => {
     });
     afterEach(() => {
       vi.unstubAllGlobals();
+    });
+
+    it("publishes only committed hook decisions and revokes stale rechecks", async () => {
+      const save = vi.fn<(wake: () => Promise<void>) => void>();
+      vi.stubGlobal("__bbSave", save);
+      const body = (action: string, extra = "") =>
+        next(
+          `
+        ctx.on("thread/beforePurge",({threadId})=>{
+          trace.push(threadId+":"+ctx.pluginId);
+          return {action:"${action}"};
+        });
+        const wake=()=>ctx.threads.queue.recheck();
+        globalThis.__bbSave(wake);
+        ${extra}
+      `,
+          '["threads","thread/beforePurge"]',
+        );
+      await install(
+        "earlier",
+        `export default bb=>{
+        bb.experimental_hooks.on("thread.delete_finalize",()=>({action:"proceed"}));
+      }`,
+      );
+      await install("gate", body("wait"));
+      const list = () => service.hooks.listHooks("thread.delete_finalize");
+      const ask = async () => {
+        const records = list();
+        expect(records.map((r) => r.pluginId)).toEqual(["earlier", "gate"]);
+        const record = records[1]!;
+        return service.hooks.invokeHook(record, "finalize", async () =>
+          record.handler({ threadId: "thread", projectId: "project" }),
+        );
+      };
+      expect(await ask()).toEqual({ ok: true, value: { action: "wait" } });
+      const wake = save.mock.calls[0]![0];
+      const old = list()[1]!.handler;
+      const reload = async (source: string) => {
+        await writeFile(join(workDir, "bb-plugin-gate", "server.ts"), source);
+        return service.reload("gate");
+      };
+      expect(await reload(body("proceed", "await wake()"))).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("not active"),
+      });
+      await expect(save.mock.calls[1]![0]()).rejects.toThrow();
+      expect(requestQueueDrain).not.toHaveBeenCalled();
+      expect(await ask()).toEqual({ ok: true, value: { action: "wait" } });
+      await wake();
+      expect(requestQueueDrain).toHaveBeenCalledOnce();
+      expect(await reload(body("proceed"))).toMatchObject({ ok: true });
+      await expect(wake()).rejects.toThrow();
+      expect(() => old({ threadId: "stale", projectId: "project" })).toThrow();
+      expect(await ask()).toEqual({ ok: true, value: { action: "proceed" } });
+      expect(trace).toEqual(["thread:gate", "thread:gate", "thread:gate"]);
+      const latest = save.mock.calls[2]![0];
+      await latest();
+      await service.setEnabled("gate", false);
+      await expect(latest()).rejects.toThrow();
+      expect(requestQueueDrain).toHaveBeenCalledTimes(2);
+      expect(list().map((r) => r.pluginId)).toEqual(["earlier"]);
     });
 
     it("runs Context install hooks only after a fresh install, in order with V1 handlers", async () => {

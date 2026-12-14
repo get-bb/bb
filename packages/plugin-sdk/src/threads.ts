@@ -13,6 +13,8 @@ export type QueueTarget = Pick<QueueRow, "threadId" | "id">;
 export type QueueSendMode = Parameters<Messages["send"]>[0]["mode"];
 
 export interface ThreadQueue {
+  /** Schedule another dispatch pass when a wait condition changes. Does not await the pass. */
+  recheck(): Promise<void>;
   /** Filter by thread or wait holder. Omit filters to list the workspace queue. */
   list: Api["queue"]["list"];
   /** Send a queued row now. The default mode is auto. */

@@ -50,7 +50,7 @@ export function parseContextEntry(value: unknown): Entry {
   };
 }
 
-type Subscribe = NonNullable<Parameters<typeof createContextRuntime>[4]>;
+type Subscribe = NonNullable<Parameters<typeof createContextRuntime>[5]>;
 type Binding = (consumer: AbortSignal) => object;
 interface Mount {
   plugin: LoadedPlugin;
@@ -319,9 +319,9 @@ export class ContextServices {
     };
 
     try {
-      const products = plugin.handle.products(signal);
       const current = () =>
         this.nodes.get(id)?.mount === mount && !signal.aborted;
+      const products = plugin.handle.products(signal, current);
       const subscribe =
         (keys: readonly string[]): Subscribe =>
         (service, name, listener, options) => {
@@ -371,6 +371,12 @@ export class ContextServices {
         signal,
         products,
         entry.inject,
+        {
+          api: plugin.handle.api.experimental_hooks,
+          records: plugin.handle.hooks,
+          registering: () => registering,
+          current,
+        },
         subscribe(Object.values(entry.inject)),
       );
       await entry.apply(plugin.handle.api, {

@@ -607,12 +607,18 @@
     "entries": ["method bb.experimental_experiment"]
   },
   {
-    "area": "bb.experimental_hooks",
-    "disposition": "review",
-    "availability": "unmapped",
+    "area": "Server lifecycle decisions",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-hooks.test.ts"],
+    "note": "Grant message/beforeDispatch and thread/beforePurge separately via inject. One ordered dispatcher, existing V1 slots and core policies. Only dispatch has a queue wakeup.",
     "entries": [
-      "method bb.experimental_hooks.on",
-      "method bb.experimental_hooks.recheck"
+      ["method bb.experimental_hooks.on", "ctx.on"],
+      ["method bb.experimental_hooks.recheck", "ctx.threads.queue.recheck"],
+      ["member .#PluginHooks.on", "ctx.on"],
+      ["member .#PluginHooks.recheck", "ctx.threads.queue.recheck"],
+      ["type .#PluginHooks", "./next#Context"]
     ]
   },
   {
@@ -659,7 +665,7 @@
     "availability": "available",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-events.test.ts"],
-    "note": "Typed plugin-owned transient events; the declared app service’s $on receives validated output. No state, private delivery or replay.",
+    "note": "Typed plugin-owned transient events; the declared service’s ctx.on listener receives validated output. No state, private delivery or replay.",
     "entries": [["method bb.realtime.publish", "ctx.emit"]]
   },
   {
@@ -1334,8 +1340,6 @@
       "member .#PluginEnvironments.recheck",
       "member .#PluginEnvironments.register",
       "member .#PluginEvents.on",
-      "member .#PluginHooks.on",
-      "member .#PluginHooks.recheck",
       "member .#PluginHosts.declareSharedPorts",
       "member .#PluginHosts.ensureSharedPortTunnel",
       "member .#PluginHosts.experimental_client",
@@ -1889,7 +1893,6 @@
       "type .#PluginHookHandler",
       "type .#PluginHookName",
       "type .#PluginHookSignatures",
-      "type .#PluginHooks",
       "type .#PluginHosts",
       "type .#PluginHttp",
       "type .#PluginHttpAuthMode",

@@ -1595,6 +1595,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Hold messages until a condition clears, such as a concurrency limit",
           "Leave people a Send now override",
         ],
+        reference: [
+          'Server Context SDK 0.6.322+: grant "message/beforeDispatch" in inject. During apply register ctx.on("message/beforeDispatch", handler). Read submission on the dispatch context. Return proceed, wait with a reason, or reject with a message. When a wait condition changes, also inject threads and await ctx.threads.queue.recheck() to schedule another pass.',
+        ],
         apiSymbols: [
           "PluginHooks",
           "PluginHookSignatures",
@@ -1615,6 +1618,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Export the thread to its own storage while it can no longer change",
           "Hold the removal until the copy is written",
           "Bring the thread back later by importing the copy",
+        ],
+        reference: [
+          'Server Context SDK 0.6.322+: grant "thread/beforePurge" in inject. Register ctx.on("thread/beforePurge", handler) during apply. Return proceed or wait. The purge pass retries automatically; do not request a recheck.',
         ],
         apiSymbols: [
           "PluginHooks",

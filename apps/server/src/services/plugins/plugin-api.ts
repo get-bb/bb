@@ -48,7 +48,6 @@ import type {
   PluginCliContext,
   PluginCliResult,
   PluginEnvironments,
-  PluginHooks,
   PluginHookHandler,
   PluginHookName,
   PluginEvents,
@@ -106,8 +105,7 @@ import {
   runPluginStorageMigrations,
   isStandardSchema,
   aiServiceAlreadyRegisteredMessage,
-  pluginHookAlreadyRegisteredMessage,
-  storePluginHook,
+  createPluginHooks,
   createBackgroundRegistrar,
   createProducts,
   validatePluginEnvironmentProviderDeclaration,
@@ -291,7 +289,7 @@ export interface PluginApiHandle {
    * `threads.fork` call may have created until that call has returned to it.
    */
   threadEventGate: ThreadEventGate;
-  /** Hook handlers recorded by `bb.experimental_hooks.on`. */
+  /** Shared decision slots for V1 and Context entries. */
   hooks: PluginHookRecords;
   environmentCompositions: Map<string, NormalizedPluginEnvironmentComposition>;
   environmentProviders: Map<string, NormalizedPluginEnvironmentProvider>;
@@ -706,10 +704,6 @@ export function createPluginApi(options: {
     "message.cancelled": [],
     "experimental_thread.settled": [],
     "thread.unarchived": [],
-  };
-  const hooks: PluginHookRecords = {
-    "message.dispatch": null,
-    "thread.delete_finalize": null,
   };
   const environmentCompositions = new Map<
     string,
@@ -1301,28 +1295,9 @@ export function createPluginApi(options: {
     },
   };
 
-  const experimental_hooks: PluginHooks = {
-    on(hook, handler) {
-      assertLive();
-      if (hooks[hook] !== null) {
-        // Two handlers from one plugin for one hook would make the order
-        // within the plugin invisible. Say so at registration rather than
-        // silently keeping one.
-        throw new Error(pluginHookAlreadyRegisteredMessage(hook));
-      }
-      storePluginHook(hooks, hook, handler);
-    },
-    async recheck(hook) {
-      assertLive();
-      // `thread.delete_finalize` is asked again on every purge pass, so only
-      // `message.dispatch` has a re-attempt to schedule. Resolves on
-      // SCHEDULING. The walk runs on a later macrotask, and the caller is not
-      // the one it reports to — a failed re-attempt lands on the row it
-      // failed, like every other background drain.
-      if (hook === "message.dispatch") requestQueueDrain();
-    },
-  };
-
+  const hooks = createPluginHooks(assertLive, (hook) => {
+    if (hook === "message.dispatch") requestQueueDrain();
+  });
   const providers: PluginProviders = {
     register: providerRegistrations.register,
     experimental_contributeEnv(providerId, resolve) {
@@ -1514,7 +1489,7 @@ export function createPluginApi(options: {
     providers,
     ui,
     events,
-    experimental_hooks,
+    experimental_hooks: hooks.api,
     experimental_environments,
     experimental_machines,
     experimental_serverAccess,
@@ -1543,7 +1518,7 @@ export function createPluginApi(options: {
     products: createProducts(
       callerProducts,
       threadEventHandlers["experimental_thread.events"],
-      { agents, providers, ui, realtime },
+      { agents, providers, ui, realtime, experimental_hooks: hooks.api },
     ).bind,
     disposeHooks,
     installHandlers,
@@ -1552,7 +1527,7 @@ export function createPluginApi(options: {
     experimentsRead,
     threadEventHandlers,
     threadEventGate,
-    hooks,
+    hooks: hooks.records,
     environmentCompositions,
     environmentProviders,
     machineProviders,

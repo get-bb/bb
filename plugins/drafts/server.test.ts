@@ -1,22 +1,24 @@
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import {
   createFakePluginHost,
   makeMessageDispatchHookContext,
   makeQueueEntry,
 } from "@get-bb/plugin-sdk/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import plugin from "./server.js";
 
-function setup() {
+async function setup() {
   const fake = createFakePluginHost({ pluginId: "drafts" });
-  plugin(fake.bb);
+  onTestFinished(() => fake.harness.dispose());
+  await testFactory(plugin)(fake.bb);
   const hook = fake.harness.registrations.hooks["message.dispatch"];
   if (hook === null) throw new Error("message.dispatch was not registered");
   return hook;
 }
 
 describe("draft dispatch gate", () => {
-  it("waits for a submission tagged as a draft by this plugin", () => {
-    const hook = setup();
+  it("waits for a submission tagged as a draft by this plugin", async () => {
+    const hook = await setup();
     expect(
       hook(
         makeMessageDispatchHookContext({
@@ -29,8 +31,8 @@ describe("draft dispatch gate", () => {
     ).toEqual({ action: "wait", reason: "Draft" });
   });
 
-  it("does not claim submissions from other plugins", () => {
-    const hook = setup();
+  it("does not claim submissions from other plugins", async () => {
+    const hook = await setup();
     expect(
       hook(
         makeMessageDispatchHookContext({
@@ -43,8 +45,8 @@ describe("draft dispatch gate", () => {
     ).toEqual({ action: "proceed" });
   });
 
-  it("continues waiting from its queued-message wait", () => {
-    const hook = setup();
+  it("continues waiting from its queued-message wait", async () => {
+    const hook = await setup();
     expect(
       hook(
         makeMessageDispatchHookContext({
@@ -62,8 +64,8 @@ describe("draft dispatch gate", () => {
     ).toEqual({ action: "wait", reason: "Draft" });
   });
 
-  it("preserves grouped delivery when only a later message is a draft", () => {
-    const hook = setup();
+  it("preserves grouped delivery when only a later message is a draft", async () => {
+    const hook = await setup();
     expect(
       hook(
         makeMessageDispatchHookContext({

@@ -129,10 +129,13 @@ function follow(
 export function createProducts(
   sdk: () => PluginBbSdk,
   handlers: Handlers,
-  registrars: Pick<BbPluginApi, "agents" | "providers" | "ui" | "realtime">,
+  registrars: Pick<
+    BbPluginApi,
+    "agents" | "providers" | "ui" | "realtime" | "experimental_hooks"
+  >,
 ) {
   const resolve = () => sdk().threads;
-  function scope(lifetime: AbortSignal): Threads {
+  function scope(lifetime: AbortSignal, current: () => boolean): Threads {
     function api() {
       lifetime.throwIfAborted();
       return resolve();
@@ -141,6 +144,11 @@ export function createProducts(
       return { ...options, signal: scoped(lifetime, options) };
     }
     const queue: Threads["queue"] = {
+      async recheck() {
+        lifetime.throwIfAborted();
+        if (!current()) throw Error("Queue owner is not active");
+        await registrars.experimental_hooks.recheck("message.dispatch");
+      },
       async list(options) {
         return api().queue.list(read(options));
       },
@@ -477,7 +485,7 @@ export function createProducts(
     };
   }
   return {
-    bind(signal: AbortSignal) {
+    bind(signal: AbortSignal, current: () => boolean) {
       return {
         "@bb/realtime": {
           publish: publisher(registrars.realtime, signal),
@@ -516,7 +524,7 @@ export function createProducts(
         [workspace]: workspaceService(sdk, signal),
         [providers]: providerService(registrars.providers, sdk, signal),
         [agents]: agentService(registrars.agents, signal),
-        [threads]: scope(signal),
+        [threads]: scope(signal, current),
         [environments]: environmentResources(sdk, signal),
         [projects]: projectResources(sdk, signal),
         [hosts]: hostResources(sdk, signal),

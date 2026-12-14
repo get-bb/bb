@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
+import { drafts, capacity, retention } from "./hooks.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -38,6 +39,9 @@ async function snapshot(dir, ref) {
     "packages/plugin-sdk/src",
     "plugins/provider-usage",
     "plugins/provider-retry",
+    "plugins/drafts",
+    "plugins/concurrency-limit",
+    "plugins/storage-retention",
   );
   execFileSync("tar", ["-xf", "-", "-C", tree], { input: archive });
   const src = join(tree, "packages/plugin-sdk/src");
@@ -47,6 +51,10 @@ async function snapshot(dir, ref) {
       contents: `
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
      export { default as retryPlugin } from "./plugins/provider-retry/server.ts";
+     export { default as draftsPlugin } from "./plugins/drafts/server.ts";
+     export { default as limitPlugin } from "./plugins/concurrency-limit/server.ts";
+     export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
+     export { makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
      export { testFactory } from "./packages/plugin-sdk/src/next.ts";
    `,
@@ -73,7 +81,7 @@ const dir = mkdtempSync(join(pkg, ".replay-"));
 try {
   const reference = await snapshot(dir, base);
   const candidate = await snapshot(dir, head);
-  for (const scenario of [usage, retry]) {
+  for (const scenario of [usage, retry, drafts, capacity, retention]) {
     const expected = await scenario(reference);
     const actual = await scenario(candidate);
     console.log(
