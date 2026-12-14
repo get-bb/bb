@@ -1,7 +1,8 @@
 # Context plugins (SDK 0.6.313)
 
 One entry builder, one injection vocabulary and one listener surface.
-The [native loader comparison](native-loader.md) explains the engine choice.
+See the [SDK decisions](decisions.md) before extending the API. The
+[native loader comparison](native-loader.md) explains the engine choice.
 This is an opt-in preview; the stable SDK and default generator are unchanged.
 
 ## The three intents
