@@ -252,8 +252,11 @@ async function readProviderCliInstallEvents(
     if (result.done) {
       break;
     }
-    buffer += decoder.decode(result.value, { stream: true });
-    buffer = collectProviderCliInstallEventLines(buffer, events);
+    const text = decoder.decode(result.value, { stream: true });
+    buffer += text;
+    if (text.includes("\n")) {
+      buffer = collectProviderCliInstallEventLines(buffer, events);
+    }
   }
 
   buffer += decoder.decode();
