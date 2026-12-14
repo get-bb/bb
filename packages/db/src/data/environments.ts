@@ -5,7 +5,7 @@ import type {
   EnvironmentStatus,
   JsonValue,
 } from "@bb/domain";
-import { areHostPathsEqual, environmentHolderPluginId, environmentHolderThreadId, threadEnvironmentHolder } from "@bb/domain";
+import { areHostPathsEqual, environmentHolderPluginId, environmentHolderThreadId, isWindowsHostPath, threadEnvironmentHolder } from "@bb/domain";
 import type {
   DbConnection,
   DbQueryConnection,
@@ -315,14 +315,20 @@ export function listProviderLifecycleEnvironments(db: EnvironmentWriteConnection
 }
 
 export function findOtherLiveThreadAtEnvironmentPath(db: EnvironmentReadConnection, args: { hostId: string; path: string; threadId: string | null }): string | null {
-  return db.select({ id: threads.id }).from(environments).innerJoin(threads, eq(threads.environmentId, environments.id)).where(and(
+  const lookup = db.select({ id: threads.id }).from(environments);
+  const sameEnvironment = eq(threads.environmentId, environments.id);
+  const filters = and(
     eq(environments.hostId, args.hostId),
     hostPathEquals(environments.path, args.path),
     ne(environments.status, "destroyed"),
     liveThread,
     inArray(threads.status, ["starting", "active", "idle", "stopping"]),
     args.threadId === null ? undefined : ne(threads.id, args.threadId),
-  )).limit(1).get()?.id ?? null;
+  );
+  const matches = isWindowsHostPath(args.path)
+    ? lookup.innerJoin(threads, sameEnvironment).where(filters)
+    : lookup.crossJoin(threads).where(and(sameEnvironment, filters));
+  return matches.limit(1).get()?.id ?? null;
 }
 
 /**

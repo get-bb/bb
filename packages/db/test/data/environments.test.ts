@@ -10,6 +10,7 @@ import {
   claimEnvironmentPath,
   createEnvironment,
   findForeignManagedEnvironmentAtHostPath,
+  findOtherLiveThreadAtEnvironmentPath,
   findProjectEnvironmentByHostPath,
   findProviderEnvironmentContainingPath,
   listRetiredLoadedEnvironmentIdsOnHost,
@@ -18,6 +19,8 @@ import {
   reserveEnvironment,
   updateEnvironmentMetadata,
 } from "../../src/data/environments.js";
+import { archiveThread, createThread } from "../../src/data/threads.js";
+import { getOwnerUserId } from "../../src/data/users.js";
 import { environments } from "../../src/schema.js";
 import { createProject } from "../../src/data/projects.js";
 import { updateHost, upsertHost } from "../../src/data/hosts.js";
@@ -553,6 +556,41 @@ describe("environment path claims", () => {
     expect(
       findProviderEnvironmentContainingPath(fixture.db, "/tmp/owned/pkg")?.id,
     ).toBe(owned.id);
+  });
+
+  it.each([
+    ["/tmp/repo", "/tmp/repo"],
+    ["C:\\src\\Repo", "c:\\SRC\\repo"],
+  ])("only counts other live threads at %s", (storedPath, path) => {
+    const fixture = setup();
+    const { db, host, project } = fixture;
+    onTestFinished(() => {
+      db.$client.close();
+    });
+    const attach = (environmentId: string) =>
+      createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: project.id,
+        environmentId,
+        providerId: "codex",
+        status: "idle",
+      });
+    const checkout = (folder: string) =>
+      seedClaim(fixture, {
+        environmentProviderId: "project-checkout",
+        path: folder,
+        providerOwnsPath: false,
+      });
+
+    attach(checkout(storedPath + "-other").id);
+    const target = checkout(storedPath);
+    const self = attach(target.id);
+    const args = { hostId: host.id, path, threadId: self.id };
+    expect(findOtherLiveThreadAtEnvironmentPath(db, args)).toBeNull();
+    const blocker = attach(target.id);
+    expect(findOtherLiveThreadAtEnvironmentPath(db, args)).toBe(blocker.id);
+    archiveThread(db, noopNotifier, blocker.id);
+    expect(findOtherLiveThreadAtEnvironmentPath(db, args)).toBeNull();
   });
 
   it("matches a Windows path without regard to case", () => {
