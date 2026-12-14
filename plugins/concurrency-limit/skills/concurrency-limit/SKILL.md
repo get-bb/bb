@@ -17,3 +17,8 @@ thread per available processor; `auto` returns a host override to that
 default. A limit of `0` pauses new work. Resolve the host with
 `bb machine list` before changing a host limit. Omit the value to inspect it;
 change limits only for the requested scope and verify the resulting status.
+
+`status` also reports each connected host's memory as `memory: {totalBytes,
+availableBytes}` in JSON and as "N of M GB memory available" in text. It is
+`null` for a disconnected host or when the reading fails. Memory is
+information only; it does not change any limit.
