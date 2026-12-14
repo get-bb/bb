@@ -1,6 +1,6 @@
 import { readWorkflowMetadata } from "./parser.js";
 import type { WorkflowRunInspection } from "./service.js";
-import { displayWidth, truncateToWidth } from "./text-measure.js";
+import { truncateWithEllipsis } from "./text-measure.js";
 import type {
   WorkflowCallView,
   WorkflowPhaseView,
@@ -12,9 +12,7 @@ const MAX_FALLBACK_LABEL_WIDTH = 80;
 function fallbackCallLabel(prompt: string, index: number): string {
   const normalized = prompt.replace(/\s+/g, " ").trim();
   if (normalized.length === 0) return `Agent ${index + 1}`;
-  return displayWidth(normalized) <= MAX_FALLBACK_LABEL_WIDTH
-    ? normalized
-    : `${truncateToWidth(normalized, MAX_FALLBACK_LABEL_WIDTH - 1)}…`;
+  return truncateWithEllipsis(normalized, MAX_FALLBACK_LABEL_WIDTH);
 }
 
 function callView(

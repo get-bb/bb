@@ -13,22 +13,13 @@ function graphemeWidth(grapheme: string): number {
   return WIDE_SCRIPT_PATTERN.test(grapheme) ? 2 : 1;
 }
 
-export function displayWidth(text: string): number {
-  let width = 0;
-  for (const segment of graphemeSegmenter.segment(text)) {
-    width += graphemeWidth(segment.segment);
-  }
-  return width;
-}
-
-export function truncateToWidth(text: string, maxWidth: number): string {
+export function truncateWithEllipsis(text: string, maxWidth: number): string {
   let width = 0;
   let end = 0;
   for (const segment of graphemeSegmenter.segment(text)) {
-    const next = width + graphemeWidth(segment.segment);
-    if (next > maxWidth) break;
-    width = next;
-    end = segment.index + segment.segment.length;
+    width += graphemeWidth(segment.segment);
+    if (width > maxWidth) return text.slice(0, end) + "…";
+    if (width < maxWidth) end = segment.index + segment.segment.length;
   }
-  return text.slice(0, end);
+  return text;
 }
