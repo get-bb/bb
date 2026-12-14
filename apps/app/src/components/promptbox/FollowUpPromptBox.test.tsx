@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
     executionControls: vi.fn(),
     isCompactViewport: false,
     isPointerCoarse: false,
+    isAtBottom: false,
     scrollToBottom: vi.fn(),
     permissionModePicker: vi.fn(),
     voiceState: "idle" as "idle" | "recording" | "transcribing" | "error",
@@ -43,7 +44,7 @@ vi.mock("@/components/ui/bottom-anchored-scroll-body.js", () => ({
   useBottomAnchoredScroll: () => ({
     getScrollElement: () =>
       document.querySelector("[data-page-scroll-viewport]"),
-    isAtBottom: false,
+    isAtBottom: mocks.isAtBottom,
     scrollToBottom: mocks.scrollToBottom,
     scrollElementIntoView: vi.fn(),
     positionKeeper: createInertScrollPositionKeeper(),
@@ -341,6 +342,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  mocks.isAtBottom = false;
   mocks.isCompactViewport = false;
   mocks.isPointerCoarse = false;
   mocks.voiceState = "idle";
@@ -359,6 +361,20 @@ beforeEach(() => {
 });
 
 describe("FollowUpPromptBox", () => {
+  it.each([false, true])(
+    "only follows an idle send when already at the bottom (isAtBottom: %s)",
+    (isAtBottom) => {
+      mocks.isAtBottom = isAtBottom;
+      const props = createFollowUpPromptBoxProps({ kind: "ready" });
+      render(<FollowUpPromptBox {...props} />);
+
+      fireEvent.click(screen.getByText("Submit"));
+
+      expect(props.composer?.onSubmit).toHaveBeenCalledOnce();
+      expect(mocks.scrollToBottom).toHaveBeenCalledTimes(isAtBottom ? 1 : 0);
+    },
+  );
+
   it("distinguishes retained context usage from the next-turn model", () => {
     const props = createFollowUpPromptBoxProps({ kind: "ready" });
     const usage = {
