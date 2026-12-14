@@ -201,7 +201,6 @@ import {
 } from "./threadSecondaryPanelSelection";
 import { useRouteState } from "@/hooks/useRouteState";
 import { usePaneContext } from "./PaneContext";
-import { useBookFold, useBookFoldPanelVisibility } from "@/lib/book-fold";
 import { PaneThreadActionCommandHandler } from "./PaneThreadActionCommandHandler";
 
 const EMPTY_TERMINAL_SESSIONS: readonly TerminalSession[] = [];
@@ -273,7 +272,6 @@ function ThreadDetailViewInternal(
     navigateInPane,
     onRequestClose,
     isBoundedPane,
-    secondaryPanelHost,
   } = usePaneContext();
   const navigate = useImmediateRouteNavigate();
   useFixedPanelTabsStorageMaintenance();
@@ -343,18 +341,12 @@ function ThreadDetailViewInternal(
   });
   const activeFixedSecondaryTabId = activeFixedSecondaryTab?.id ?? null;
   const renderSecondaryPanelAsDrawer = isCompactViewport;
-  const followsBookFoldCompanion = useBookFold() && secondaryPanelHost === null;
-  const usesTransientPanelVisibility =
-    renderSecondaryPanelAsDrawer || followsBookFoldCompanion;
-  const compactDrawerVisibility = useThreadSecondaryPanelDrawerVisibility({
-    isCompactViewport: renderSecondaryPanelAsDrawer,
-    threadId,
-  });
-  const bookFoldPanelVisibility = useBookFoldPanelVisibility();
-  const secondaryPanelDrawerVisibility = followsBookFoldCompanion
-    ? bookFoldPanelVisibility
-    : compactDrawerVisibility;
-  const isWorkspacePanelOpen = usesTransientPanelVisibility
+  const secondaryPanelDrawerVisibility =
+    useThreadSecondaryPanelDrawerVisibility({
+      isCompactViewport: renderSecondaryPanelAsDrawer,
+      threadId,
+    });
+  const isWorkspacePanelOpen = renderSecondaryPanelAsDrawer
     ? secondaryPanelDrawerVisibility.isDrawerVisible
     : isPersistedSecondaryPanelOpen;
   const isSecondaryPanelOpen = isWorkspacePanelOpen;
@@ -627,7 +619,7 @@ function ThreadDetailViewInternal(
     closePersistedPanel: closeThreadSecondaryPanel,
     drawerVisibility: secondaryPanelDrawerVisibility,
     isPersistedOpen: isPersistedSecondaryPanelOpen,
-    isCompactViewport: usesTransientPanelVisibility,
+    isCompactViewport: renderSecondaryPanelAsDrawer,
     openPersistedPanel: setThreadSecondaryPanel,
     openPersistedStorageFile: panelFiles.openStorageFile,
     openPersistedWorkspaceFile: panelFiles.openWorkspaceFile,

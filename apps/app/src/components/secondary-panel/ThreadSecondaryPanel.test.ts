@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveCollapsedPanelTrafficLightReserveClassName } from "./ThreadSecondaryPanel";
 import {
-  BROWSER_COLLAPSED_HEADER_RESERVE_CLASS,
   MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS,
   MACOS_TITLE_BAR_COLLAPSED_SIDEBAR_RESERVE_CLASS,
 } from "@/lib/bb-desktop";
@@ -78,37 +77,6 @@ describe("resolveCollapsedPanelTrafficLightReserveClassName", () => {
         isSidebarShowing: true,
       }),
     ).toBe(MACOS_COLLAPSED_TOP_LEFT_RESERVE_CLASS);
-  });
-
-  it("clears the sidebar button outside macOS chrome when the panel takes the whole window", () => {
-    expect(
-      resolveCollapsedPanelTrafficLightReserveClassName({
-        ...base,
-        reserveMacosTrafficLights: false,
-      }),
-    ).toBe(BROWSER_COLLAPSED_HEADER_RESERVE_CLASS);
-  });
-
-  it("does not reserve outside macOS chrome beside the conversation, a rail or a drawer", () => {
-    const browser = { ...base, reserveMacosTrafficLights: false };
-    expect(
-      resolveCollapsedPanelTrafficLightReserveClassName({
-        ...browser,
-        isConversationCollapsed: false,
-      }),
-    ).toBe(false);
-    expect(
-      resolveCollapsedPanelTrafficLightReserveClassName({
-        ...browser,
-        sidebarKeepsCollapsedRail: true,
-      }),
-    ).toBe(false);
-    expect(
-      resolveCollapsedPanelTrafficLightReserveClassName({
-        ...browser,
-        renderAsDrawer: true,
-      }),
-    ).toBe(false);
   });
 
   it("treats an absent sidebar context (null) as showing, so it does not reserve", () => {

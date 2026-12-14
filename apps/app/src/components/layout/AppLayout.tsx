@@ -83,13 +83,6 @@ import {
   type PluginNavPanelChrome,
 } from "@/lib/plugin-nav-panel-chrome";
 import type { PluginNavPanelSlot } from "@/lib/plugin-slots";
-import {
-  BOOK_FOLD_LEADING_PAGE_WIDTH,
-  resolveBookFoldSidebar,
-  useBookFold,
-  useBookFoldPanel,
-  type BookFoldPanel,
-} from "@/lib/book-fold";
 import { createTabScopedStorage } from "@/lib/browser-storage";
 import {
   BROWSER_SIDEBAR_TRIGGER_INSET_CLASS,
@@ -218,79 +211,31 @@ function SidebarStateBridge({
   usesDesktopChrome,
   children,
 }: SidebarStateBridgeProps) {
-  const [persistedOpen, setPersistedOpen] = useAtom(sidebarOpenAtom);
+  const [open, setOpen] = useAtom(sidebarOpenAtom);
   const hasRail = useSidebarNavigationPlacement() === "rail";
   const sidebarWidth = useAtomValue(sidebarWidthAtom);
   const sidebarLiveWidth = useAtomValue(sidebarLiveWidthAtom);
-  const isBookFold = useBookFold();
-  const bookFoldPanel = useBookFoldPanel();
-  const { pathname } = useLocation();
-  const [overlayPathname, setOverlayPathname] = useState<string | null>(null);
-  const [isFirstPaintPending, setIsFirstPaintPending] = useState(true);
-  useEffect(() => {
-    let frame = window.requestAnimationFrame(() => {
-      frame = window.requestAnimationFrame(() => {
-        setIsFirstPaintPending(false);
-      });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-  const sidebar = resolveBookFoldSidebar({
-    isBookFold,
-    isOverlayOpen: overlayPathname === pathname,
-    isSidebarOpen: persistedOpen,
-    panel: bookFoldPanel,
-  });
-  if (
-    overlayPathname !== null &&
-    (!sidebar.overlay || overlayPathname !== pathname)
-  ) {
-    setOverlayPathname(null);
-  }
   const handleOpenChange = useCallback<SidebarOpenChangeHandler>(
     (nextOpen) => {
-      if (sidebar.overlay) {
-        setOverlayPathname(nextOpen ? pathname : null);
-      } else if (sidebar.spread === "list") {
-        if (!nextOpen) bookFoldPanel?.show();
-      } else {
-        setPersistedOpen(nextOpen);
-      }
+      setOpen(nextOpen);
       window.requestAnimationFrame(dispatchBrowserViewBoundsSync);
     },
-    [
-      bookFoldPanel,
-      pathname,
-      setPersistedOpen,
-      sidebar.overlay,
-      sidebar.spread,
-    ],
+    [setOpen],
   );
   useAppCommandHandler("sidebar.toggle", () => {
-    handleOpenChange(!sidebar.open);
+    handleOpenChange(!open);
     return true;
   });
   return (
     <SidebarProvider
-      width={
-        sidebar.spread === null
-          ? `${sidebarLiveWidth ?? sidebarWidth}px`
-          : BOOK_FOLD_LEADING_PAGE_WIDTH
-      }
+      width={`${sidebarLiveWidth ?? sidebarWidth}px`}
       collapsedRailWidth={
-        hasRail && sidebar.spread !== "panel"
-          ? NAV_RAIL_COLLAPSED_SIDEBAR_WIDTH
-          : undefined
+        hasRail ? NAV_RAIL_COLLAPSED_SIDEBAR_WIDTH : undefined
       }
       framed={usesDesktopChrome}
-      overlay={sidebar.overlay}
       data-testid="app-layout-root"
       data-app-shell=""
-      data-fold-spread={sidebar.spread ?? undefined}
-      data-fold-settling={
-        sidebar.spread !== null && isFirstPaintPending ? "" : undefined
-      }
-      open={sidebar.open}
+      open={open}
       onOpenChange={handleOpenChange}
     >
       {children}
@@ -300,20 +245,6 @@ function SidebarStateBridge({
 
 function resetSidebarResizeDocumentState(): void {
   document.body.classList.remove("sidebar-resizing");
-}
-
-function resolveSidebarTriggerLabel({
-  isBookFold,
-  isSidebarOpen,
-  panel,
-}: {
-  isBookFold: boolean;
-  isSidebarOpen: boolean;
-  panel: Pick<BookFoldPanel, "open"> | null;
-}): string {
-  if (!isBookFold || panel === null) return "Toggle sidebar";
-  if (!panel.open) return "Show side panel";
-  return isSidebarOpen ? "Hide sidebar" : "Show sidebar";
 }
 
 const MACOS_SIDEBAR_TRIGGER_TRANSITION_CLASS =
@@ -329,26 +260,18 @@ function SidebarTriggerOverlay({
   usesDesktopChrome,
 }: SidebarTriggerOverlayProps) {
   const isCompactViewport = useIsCompactViewport();
-  const { open: isSidebarOpen, openMobile } = useSidebar();
+  const { openMobile } = useSidebar();
   const isFramed = useIsSidebarFramed();
   const panelShelfState = useFixedChromePanelShelfState({
     isCompactViewport,
     isSidebarDrawerOpen: openMobile,
   });
   const shortcut = useAppCommandShortcut("sidebar.toggle");
-  const isBookFold = useBookFold();
-  const bookFoldPanel = useBookFoldPanel();
-  const triggerLabel = resolveSidebarTriggerLabel({
-    isBookFold,
-    isSidebarOpen,
-    panel: bookFoldPanel,
-  });
   const triggerProps = {
     "aria-label": shortcut
-      ? `${triggerLabel} (${shortcut.label})`
-      : triggerLabel,
+      ? `Toggle sidebar (${shortcut.label})`
+      : "Toggle sidebar",
     "aria-keyshortcuts": shortcut?.ariaKeyshortcuts,
-    disabled: isBookFold && bookFoldPanel === null,
   };
   if (isFramed) {
     return (

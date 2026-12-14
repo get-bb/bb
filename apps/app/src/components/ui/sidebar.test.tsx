@@ -19,7 +19,6 @@ import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
-  useCloseMobileSidebar,
   useIsSidebarShowing,
   useSidebar,
   useSidebarKeepsCollapsedRail,
@@ -361,83 +360,6 @@ describe("desktop collapsed rail", () => {
     expect(probe.dataset.showing).toBe("false");
     expect(document.querySelector('[data-sidebar="gap"]')).toBeNull();
     expect(document.querySelector('[data-collapsible="rail"]')).toBeNull();
-  });
-});
-
-describe("desktop overlay", () => {
-  function DismissButton() {
-    const closeSidebar = useCloseMobileSidebar();
-    return (
-      <button type="button" onClick={closeSidebar}>
-        Open thread
-      </button>
-    );
-  }
-
-  function ShowingProbe() {
-    return <span data-testid="showing">{String(useIsSidebarShowing())}</span>;
-  }
-
-  function renderOverlaySidebar(open: boolean, onOpenChange = vi.fn()) {
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <SidebarProvider
-          collapsedRailWidth="52px"
-          overlay
-          open={open}
-          onOpenChange={onOpenChange}
-        >
-          <Sidebar>
-            <DismissButton />
-          </Sidebar>
-          <SidebarInset>
-            <ShowingProbe />
-          </SidebarInset>
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-    return onOpenChange;
-  }
-
-  it("floats over the page without taking its width and closes from the scrim", () => {
-    const onOpenChange = renderOverlaySidebar(true);
-    const { root, gap, panel } = getDesktopSidebarParts();
-
-    expect(root.dataset.state).toBe("expanded");
-    expect(root.hasAttribute("data-overlay")).toBe(true);
-    expect(gap.className).toContain(
-      "group-data-[overlay]:w-[var(--sidebar-rail-width,0px)]",
-    );
-    expect(panel.className).toContain("z-[41]");
-    expect(screen.getByTestId("showing").textContent).toBe("false");
-
-    const scrim = document.querySelector('[data-sidebar="overlay-scrim"]');
-    if (!scrim) throw new Error("missing scrim");
-    fireEvent.click(scrim);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it("closes when a row inside it dismisses the sidebar, and on Escape", () => {
-    const onOpenChange = renderOverlaySidebar(true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Open thread" }));
-    expect(onOpenChange).toHaveBeenCalledTimes(1);
-    expect(onOpenChange).toHaveBeenLastCalledWith(false);
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(onOpenChange).toHaveBeenCalledTimes(2);
-  });
-
-  it("leaves no scrim or overlay mark while it is closed, and stays above the page while it slides away", () => {
-    const onOpenChange = renderOverlaySidebar(false);
-    const { root, panel } = getDesktopSidebarParts();
-
-    expect(root.hasAttribute("data-overlay")).toBe(false);
-    expect(document.querySelector('[data-sidebar="overlay-scrim"]')).toBeNull();
-    expect(panel.className).toContain("z-[41]");
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 

@@ -4,7 +4,6 @@ import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { Slot } from "@radix-ui/react-slot";
 
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Button } from "@bb/shared-ui/button";
@@ -12,7 +11,6 @@ import { COARSE_POINTER_HEADER_ICON_BUTTON_CLASS } from "@bb/shared-ui/coarse-po
 import { Icon } from "@bb/shared-ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 import { setCompactSidebarDrawerShowing } from "./sidebar-mobile-drawer-visibility.js";
-import { SIDEBAR_SCRIM_CLASS } from "./sidebar-scrim.js";
 import { usePanelShelfState } from "./secondary-panel-shelf-visibility.js";
 import {
   applySidebarMobileDragStyles,
@@ -165,7 +163,6 @@ type SidebarContext = {
   suppressMobileCloseAnimation: boolean;
   setSuppressMobileCloseAnimation: (suppress: boolean) => void;
   isCompactViewport: boolean;
-  isOverlay: boolean;
   toggleSidebar: () => void;
 };
 
@@ -226,7 +223,6 @@ const SidebarProvider = React.forwardRef<
     width?: string;
     collapsedRailWidth?: string;
     framed?: boolean;
-    overlay?: boolean;
   }
 >(
   (
@@ -237,7 +233,6 @@ const SidebarProvider = React.forwardRef<
       width = SIDEBAR_WIDTH,
       collapsedRailWidth,
       framed = false,
-      overlay = false,
       className,
       style,
       children,
@@ -250,7 +245,6 @@ const SidebarProvider = React.forwardRef<
       ? null
       : (collapsedRailWidth ?? null);
     const isFramed = framed && !isCompactViewport;
-    const isOverlay = overlay && !isCompactViewport;
     const [openMobile, setOpenMobile] = React.useState(false);
     const [suppressMobileOpenAnimation, setSuppressMobileOpenAnimation] =
       React.useState(false);
@@ -284,9 +278,7 @@ const SidebarProvider = React.forwardRef<
       };
     }, [isCompactViewport, openMobile]);
 
-    const closeOverlayRef = React.useRef<() => void>(() => {});
     const closeMobileSidebar = React.useCallback(() => {
-      closeOverlayRef.current();
       if (!openMobileRef.current || mobileSettleTimeoutRef.current !== null) {
         return;
       }
@@ -408,12 +400,6 @@ const SidebarProvider = React.forwardRef<
       setOpen,
     ]);
 
-    React.useEffect(() => {
-      closeOverlayRef.current = () => {
-        if (isOverlay && open) setOpen(false);
-      };
-    }, [isOverlay, open, setOpen]);
-
     const state = open ? "expanded" : "collapsed";
 
     const contextValue = React.useMemo<SidebarContext>(
@@ -422,7 +408,6 @@ const SidebarProvider = React.forwardRef<
         open,
         setOpen,
         isCompactViewport,
-        isOverlay,
         openMobile,
         setOpenMobile,
         openMobileSidebar,
@@ -440,7 +425,6 @@ const SidebarProvider = React.forwardRef<
         open,
         setOpen,
         isCompactViewport,
-        isOverlay,
         openMobile,
         setOpenMobile,
         openMobileSidebar,
@@ -455,9 +439,7 @@ const SidebarProvider = React.forwardRef<
       ],
     );
 
-    const isSidebarShowing = isCompactViewport
-      ? openMobile
-      : open && !isOverlay;
+    const isSidebarShowing = isCompactViewport ? openMobile : open;
 
     return (
       <SidebarContext.Provider value={contextValue}>
@@ -520,9 +502,7 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
   ({ className, style, children, ...props }, ref) => {
     const {
       isCompactViewport,
-      isOverlay,
       state,
-      setOpen,
       openMobile,
       setOpenMobile,
       closeMobileSidebar,
@@ -543,18 +523,6 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
         ? {}
         : { "--sidebar-rail-width": collapsedRailWidth }),
     } as React.CSSProperties;
-    const floatsOverContent = isOverlay && state === "expanded";
-    React.useEffect(() => {
-      if (!floatsOverContent) return;
-      const handleKeyDown = (event: KeyboardEvent) => {
-        if (!isNonImeKey(event, "Escape") || event.defaultPrevented) return;
-        setOpen(false);
-      };
-      window.addEventListener("keydown", handleKeyDown);
-      return () => {
-        window.removeEventListener("keydown", handleKeyDown);
-      };
-    }, [floatsOverContent, setOpen]);
     const handleOpenMobileChange = React.useCallback(
       (nextOpen: boolean) => {
         if (nextOpen) {
@@ -620,7 +588,6 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
         }
         data-variant="sidebar"
         data-side="left"
-        data-overlay={floatsOverContent ? "" : undefined}
       >
         {}
         <div
@@ -630,17 +597,8 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
             "relative hidden h-full w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear md:block",
             "group-data-[collapsible=offcanvas]:w-0",
             "group-data-[collapsible=rail]:w-(--sidebar-rail-width)",
-            "group-data-[overlay]:w-[var(--sidebar-rail-width,0px)]",
           )}
         />
-        {floatsOverContent ? (
-          <div
-            data-sidebar="overlay-scrim"
-            aria-hidden="true"
-            className={cn("fixed inset-0 z-40", SIDEBAR_SCRIM_CLASS)}
-            onClick={() => setOpen(false)}
-          />
-        ) : null}
         <div
           data-sidebar="panel"
           className={cn(
@@ -648,7 +606,6 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
             "group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:[transition:left_200ms_linear,right_200ms_linear,width_200ms_linear,visibility_0s_linear_200ms]",
             "left-(--bb-window-frame-leading-lip) group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]",
             "group-data-[collapsible=rail]:w-(--sidebar-rail-width)",
-            isOverlay && "z-[41]",
             "border-border-seam group-data-[side=left]:border-r",
             SIDEBAR_FRAMED_PANEL_CLASS,
             className,
@@ -751,8 +708,7 @@ const SidebarInset = React.forwardRef<
 >(({ className, children, ...props }, ref) => {
   const {
     isCompactViewport,
-    isOverlay,
-    open: isSidebarOpen,
+    open,
     openMobile,
     setOpenMobile,
     openMobileSidebar,
@@ -760,7 +716,6 @@ const SidebarInset = React.forwardRef<
     setSuppressMobileOpenAnimation,
     setSuppressMobileCloseAnimation,
   } = useSidebar();
-  const open = isSidebarOpen && !isOverlay;
   const isFramed = useIsSidebarFramed();
   const mobile = useSidebarMobileModule(isCompactViewport);
   const shelfState = isCompactViewport

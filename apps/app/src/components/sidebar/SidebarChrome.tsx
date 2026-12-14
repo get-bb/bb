@@ -119,7 +119,6 @@ export function SidebarResizeHandle({
   return (
     <div
       data-testid={testId}
-      data-sidebar-resize-handle=""
       className={cn(
         "absolute -right-1.5 top-0 z-30 hidden h-full w-3 cursor-col-resize touch-pan-y md:block",
         "touch:-right-3 touch:w-6",
