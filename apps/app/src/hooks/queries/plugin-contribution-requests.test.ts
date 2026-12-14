@@ -126,7 +126,8 @@ describe("streamPluginMentionSearch", () => {
         new ReadableStream<Uint8Array>({
           start(controller) {
             controller.enqueue(encoder.encode(body.slice(0, split)));
-            controller.enqueue(encoder.encode(body.slice(split)));
+            controller.enqueue(encoder.encode(body.slice(split, split + 4)));
+            controller.enqueue(encoder.encode(body.slice(split + 4, -1)));
             controller.close();
           },
         }),

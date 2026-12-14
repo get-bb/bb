@@ -127,7 +127,9 @@ export async function* streamPluginMentionSearch(
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      buffered += decoder.decode(value, { stream: !done });
+      const text = decoder.decode(value, { stream: !done });
+      buffered += text;
+      if (!done && !text.includes("\n")) continue;
       const lines = buffered.split("\n");
       buffered = done ? "" : (lines.pop() ?? "");
       for (const line of lines) {
