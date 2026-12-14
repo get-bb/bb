@@ -459,9 +459,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     if (kinds.size === 0) return null;
     let interaction: PendingInteraction | null = null;
     if (kinds.has("pending-interaction")) {
-      const interactions = await args.threads
-        .byId(thread.id)
-        .interactions.list();
+      const interactions = await args.threads.interactions.list(thread.id);
       interaction =
         interactions.find((candidate) => candidate.status === "pending") ??
         null;
@@ -488,7 +486,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     threadId: string,
   ): Promise<string | null> {
     try {
-      return threadDisplayTitle(await args.threads.byId(threadId).get());
+      return threadDisplayTitle(await args.threads.get(threadId));
     } catch {
       return null;
     }
@@ -500,7 +498,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
   ): Promise<void> {
     let thread: ThreadResponse;
     try {
-      thread = await args.threads.byId(threadId).get();
+      thread = await args.threads.get(threadId);
     } catch {
       return;
     }
@@ -622,10 +620,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     threadId: string,
     eventAt: number,
   ): Promise<ThreadResponse | null> {
-    const thread = await args.threads
-      .byId(threadId)
-      .get()
-      .catch(() => null);
+    const thread = await args.threads.get(threadId).catch(() => null);
     return thread !== null &&
       isLive(thread) &&
       (thread.lastReadAt ?? 0) < eventAt
@@ -789,10 +784,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     let thread: OutgoingNotification["thread"] = null;
     if (input.threadId !== undefined) {
       const threadId = input.threadId;
-      const found = await args.threads
-        .byId(threadId)
-        .get()
-        .catch(() => null);
+      const found = await args.threads.get(threadId).catch(() => null);
       if (found === null || found.deletedAt !== null) {
         throw new SendNotificationError(
           "thread_not_found",

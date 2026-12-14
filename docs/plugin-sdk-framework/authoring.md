@@ -332,3 +332,45 @@ contributions may be async. Health uses the first valid non-null answer
 from an environment contributor. Register during apply; the returned
 disposer, signal and one-shot option remove the underlying registration.
 Existing V1 and compiled Next contributions keep the same owner slots.
+
+## Resource methods (SDK 0.6.324+)
+
+For new Next source, pass the ID to the operation. No lookup or extra
+request is required. Set `engines.bbPluginSdk` to at least `>=0.6.324`
+when migrating. Keep the service grant and its cancellation scope.
+
+```ts
+const thread = await ctx.threads.get(threadId);
+await ctx.threads.send(thread.id, "Continue");
+const branches = await ctx.projects.branches(projectId, { hostId });
+const repos = await ctx.environments.repos(environmentId);
+await ctx.hosts.providerCli.jobs.wait(hostId, { jobId, signal });
+const models = await ctx.providers.models(providerId, { hostId });
+await ctx.terminals.close(terminalId, { mode: "if-clean" });
+```
+
+In React, use `useObserve(ctx.threads.observe(threadId))` or
+`useObserve(ctx.providers.models(providerId, route))`. No read
+starts in render. Cache identities, the last unsubscribe and owner
+cancellation are unchanged.
+
+Before the migration, `byId(id)` returned a handle. Replace
+`service.byId(id).group.method(args)` with
+`service.group.method(id, args)`, including previously saved handles.
+`threads.spawn`, `threads.fork` and `terminals.create` return
+`{ id, initial }`; read again with `get(id)`. Restarting a terminal
+returns a replacement session, so use its new ID.
+
+| Overlap                                | Single-resource call                                      | Collection contract                                                   |
+| -------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
+| Thread retry                           | `threads.retry(id, options)`                              | Already the same operation.                                           |
+| Queue list                             | `threads.queue.list(id, options)`                         | `list(filters?)` reads workspace rows, not the thread's message list. |
+| Queue send and cancel                  | `send(threadId, rowId, mode?)`, `cancel(threadId, rowId)` | Both still accept a queue row.                                        |
+| Relationship ancestors and descendants | Pass one ID and optional read options.                    | Pass a batch with `threadIds`.                                        |
+| Provider models and usage              | Pass a provider ID and optional route.                    | An options object keeps the directory read.                           |
+| App host observation                   | `hosts.observe(id)`                                       | `hosts.observe()` observes the list.                                  |
+
+The definition records which projection to use. Old compiled entries
+without the direct-method marker still receive the previous methods,
+including the creation handles. They delegate to the same operations.
+This does not change the stable SDK or introduce a second transport.

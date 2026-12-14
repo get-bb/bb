@@ -19,12 +19,10 @@ export type {
 import type { Providers } from "./providers.js";
 export type {
   Providers,
-  Provider,
   ProviderState,
   ProviderRoute,
   ProviderModelsOptions,
   AppProviders,
-  AppProvider,
   AppProviderModelsOptions,
   AppProviderRoute,
   ProviderDeclaration,
@@ -41,13 +39,7 @@ export type {
 import type { Files } from "./files.js";
 export type { Files, HostFiles } from "./files.js";
 import type { Terminals } from "./terminals.js";
-export type {
-  Terminals,
-  Terminal,
-  CreatedTerminal,
-  AppTerminal,
-  AppTerminals,
-} from "./terminals.js";
+export type { Terminals, CreatedTerminal, AppTerminals } from "./terminals.js";
 import type { System as SystemBinding } from "./system.js";
 export type { AppSystem } from "./system.js";
 import type { Preferences } from "./preferences.js";
@@ -65,20 +57,15 @@ import type {
   Hosts as HostsBinding,
 } from "./resources.js";
 export type {
-  Host,
   HostChange,
   ChangeEvent,
-  Project,
   AppProjects,
-  Environment,
   AppEnvironments,
   AppHosts,
-  AppResource,
   ResourceSnapshot,
 } from "./resources.js";
 import type { Threads as ThreadsBinding } from "./threads.js";
 export type {
-  Thread,
   CreatedThread,
   ThreadInput,
   SendOptions,
@@ -161,7 +148,6 @@ export {
 } from "./service.js";
 export {
   type ClientService,
-  type AppThread,
   type AppThreads,
   type ThreadSnapshot,
   type Observable,
@@ -412,6 +398,7 @@ interface Binding {
 }
 
 interface Definition {
+  readonly direct?: boolean;
   readonly apiVersion: "context-preview.1";
   readonly inject: Readonly<Record<string, string>>;
   apply(bb: BbPluginApi, binding: Binding): void | Promise<void>;
@@ -501,6 +488,7 @@ function defineServer<I extends Imports, P extends Namespaces>(
   const provides: Namespaces = Object.freeze({ ...options.provides });
   for (const service of Object.values(provides)) ownedKey(service);
   return Object.freeze({
+    direct: true,
     apiVersion: "context-preview.1",
     inject,
     async apply(bb: BbPluginApi, binding: Binding) {

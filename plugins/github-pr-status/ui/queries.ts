@@ -108,7 +108,7 @@ export function useThreadPullRequests(
   const ctx = usePluginContext<typeof app>();
   const state = useObserve(
     enabled && thread.environment === null && thread.threadId
-      ? ctx.threads.byId(thread.threadId).observe()
+      ? ctx.threads.observe(thread.threadId)
       : undefined,
   );
   const made = useEnvironmentPullRequests(

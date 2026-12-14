@@ -357,25 +357,22 @@ function registerGit(
       for (const environmentId of known) turnEnded(environmentId);
       return;
     }
-    void ctx.threads
-      .byId(threadId)
-      .get()
-      .then(
-        (thread) => {
-          if (stopEnvironmentEvents === null) return;
-          if (threadEnvironments.size >= THREAD_ENVIRONMENT_CACHE_LIMIT) {
-            const [oldest] = threadEnvironments.keys();
-            if (oldest !== undefined) threadEnvironments.delete(oldest);
-          }
-          const environmentIds = [
-            ...(thread.environmentId === null ? [] : [thread.environmentId]),
-            ...thread.workEnvironmentIds,
-          ];
-          threadEnvironments.set(threadId, environmentIds);
-          for (const environmentId of environmentIds) turnEnded(environmentId);
-        },
-        () => undefined,
-      );
+    void ctx.threads.get(threadId).then(
+      (thread) => {
+        if (stopEnvironmentEvents === null) return;
+        if (threadEnvironments.size >= THREAD_ENVIRONMENT_CACHE_LIMIT) {
+          const [oldest] = threadEnvironments.keys();
+          if (oldest !== undefined) threadEnvironments.delete(oldest);
+        }
+        const environmentIds = [
+          ...(thread.environmentId === null ? [] : [thread.environmentId]),
+          ...thread.workEnvironmentIds,
+        ];
+        threadEnvironments.set(threadId, environmentIds);
+        for (const environmentId of environmentIds) turnEnded(environmentId);
+      },
+      () => undefined,
+    );
   }
 
   function subscribeToChanges(): () => void {

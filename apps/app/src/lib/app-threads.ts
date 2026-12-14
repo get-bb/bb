@@ -96,11 +96,17 @@ export function createAppThreads(
     };
     return source;
   }
-  return {
-    byId(id) {
+  const threads = {
+    observe(id: string) {
+      if (typeof id !== "string" || !id.trim())
+        throw new TypeError("Expected a thread id");
+      return observe(id);
+    },
+    byId(id: string) {
       if (typeof id !== "string" || !id.trim())
         throw new TypeError("Expected a thread id");
       return { id, observe: () => observe(id) };
     },
   };
+  return threads;
 }

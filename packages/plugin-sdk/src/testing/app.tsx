@@ -928,6 +928,13 @@ export interface TestConversationOutlines {
 const NO_OUTLINE_ITEMS: readonly ExperimentalConversationOutlineItem[] =
   Object.freeze([]);
 
+const emptyThreads = {
+  observe: () => ({
+    getSnapshot: () => NOT_FOUND_THREAD,
+    subscribe: () => () => {},
+  }),
+  byId: (id: string) => ({ id, observe: emptyThreads.observe }),
+};
 const NOT_FOUND_THREAD: ExperimentalThreadState = Object.freeze({
   status: "notFound",
   thread: null,
@@ -2683,15 +2690,7 @@ export async function loadPluginApp(
         publish,
       );
     },
-    options.threads ?? {
-      byId(id) {
-        const source = {
-          getSnapshot: () => NOT_FOUND_THREAD,
-          subscribe: () => () => {},
-        };
-        return { id, observe: () => source };
-      },
-    },
+    options.threads ?? emptyThreads,
     {
       "@bb/realtime": appRealtime(appId, lifetime, (receive) => {
         listeners.add(receive);

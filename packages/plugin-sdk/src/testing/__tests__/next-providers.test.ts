@@ -14,13 +14,14 @@ it("distinguishes catalog, routed discovery, selected-only models, health and us
     definePlugin({
       inject: { directory: providers },
       apply(ctx) {
+        expect(ctx.directory).not.toHaveProperty("byId");
         directory = ctx.directory;
         expect(ctx).not.toHaveProperty("legacy");
       },
     }),
   )(bb);
   if (!directory) throw new Error("Missing providers");
-  const entry = directory.byId("codex");
+
   expect(sdk.calls).toEqual([]);
   const selected = {
     models: [],
@@ -49,12 +50,14 @@ it("distinguishes catalog, routed discovery, selected-only models, health and us
     environmentId: "e",
     selectedModel: "saved",
   };
-  expect(await entry.models(input)).toBe(selected);
+  expect(await directory.models("codex", input)).toBe(selected);
   expect(await directory.states({ environmentId: "e" })).toBe(states);
-  expect(await entry.state({ hostId: "h" })).toBe(states.providers[1]);
+  expect(await directory.state("codex", { hostId: "h" })).toBe(
+    states.providers[1],
+  );
   await directory.usage({ hostId: "h" });
-  await entry.usage({ hostId: "h", refresh: true });
-  await entry.setEnabled(false);
+  await directory.usage("codex", { hostId: "h", refresh: true });
+  await directory.setEnabled("codex", false);
   expect(sdk.calls.slice(1).map((c) => c.args[0])).toMatchObject([
     { environmentId: "e", capability: "usage" },
     { hostId: "h", projectId: "p" },
@@ -65,12 +68,12 @@ it("distinguishes catalog, routed discovery, selected-only models, health and us
     { hostId: "h", refresh: true, providerId: "codex" },
     { providerId: "codex", enabled: false },
   ]);
-  expect(await directory.byId("missing").state()).toBeNull();
+  expect(await directory.state("missing")).toBeNull();
   await expect(
-    entry.models({ signal: AbortSignal.abort() }),
+    directory.models("codex", { signal: AbortSignal.abort() }),
   ).rejects.toMatchObject({ name: "AbortError" });
   await harness.dispose();
-  await expect(entry.setEnabled(true)).rejects.toMatchObject({
+  await expect(directory.setEnabled("codex", true)).rejects.toMatchObject({
     name: "AbortError",
   });
   expect(sdk.calls).toHaveLength(10);

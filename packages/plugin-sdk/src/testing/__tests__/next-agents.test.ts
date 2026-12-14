@@ -168,6 +168,8 @@ it("owns dynamic tool listings and MCP servers and aborts retained calls", async
             ? [{ name: "news", url: "https://example.com/mcp" }]
             : null,
         );
+        expect(ctx.agents).not.toHaveProperty("configure");
+        expect(ctx.agents).not.toHaveProperty("mcpServers");
         ctx.agents.toolSource({
           list({ project }) {
             return project.id === "p"

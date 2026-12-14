@@ -6,7 +6,7 @@ import {
   type Terminals,
 } from "../../next.js";
 import { createFakePluginHost } from "../index.js";
-it("binds terminal operations to the returned session and leaves user sessions alive on disposal", async () => {
+it("routes terminal operations to the specified session and leaves user sessions alive on disposal", async () => {
   const { bb, harness } = createFakePluginHost({ pluginId: "shells" });
   const { sdk } = harness;
   let sessions: Terminals | undefined;
@@ -21,8 +21,8 @@ it("binds terminal operations to the returned session and leaves user sessions a
     }),
   )(bb);
   if (!sessions) throw new Error("Missing terminals");
-  expect(() => sessions?.byId(" ")).toThrow();
-  const previous = sessions.byId("existing");
+  await expect(sessions.get(" ")).rejects.toThrow();
+
   expect(sdk.calls).toHaveLength(0);
   const initial = { id: "new", title: "demo" };
   for (const method of [
@@ -50,27 +50,34 @@ it("binds terminal operations to the returned session and leaves user sessions a
     start: { mode: "argv" as const, argv: ["echo", "ok"] },
   };
   const ref = await sessions.create(options);
-  expect(ref.initial).toEqual(initial);
-  await previous.get();
-  await ref.input({ dataBase64: "YQ==" });
+  expect(ref).toEqual({ id: initial.id, initial });
+  expect(sessions).not.toHaveProperty("byId");
+  await sessions.get("existing");
+  await sessions.input(ref.id, { dataBase64: "YQ==" });
   const resize = { terminalId: "other", cols: 121, rows: 42 };
-  await ref.resize(resize);
-  await ref.rename("demo");
+  await sessions.resize(ref.id, resize);
+  await sessions.rename(ref.id, "demo");
   const caller = new AbortController();
   expect(
-    await ref.output({ sinceSeq: 2, limitChunks: 3, signal: caller.signal }),
+    await sessions.output(ref.id, {
+      sinceSeq: 2,
+      limitChunks: 3,
+      signal: caller.signal,
+    }),
   ).toEqual(output);
   caller.abort();
   expect(sdk.calls.at(-1)?.args[0]).toMatchObject({
     signal: { aborted: true },
   });
-  await expect(ref.output({ signal: caller.signal })).rejects.toMatchObject({
+  await expect(
+    sessions.output(ref.id, { signal: caller.signal }),
+  ).rejects.toMatchObject({
     name: "AbortError",
   });
-  const replacement = await ref.restart();
+  const replacement = await sessions.restart(ref.id);
   expect(ref.id).toBe("new");
   expect(replacement.id).toBe("replacement");
-  await sessions.byId(replacement.id).close({ mode: "if-clean" });
+  await sessions.close(replacement.id, { mode: "if-clean" });
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { scope },
     options,
@@ -83,7 +90,7 @@ it("binds terminal operations to the returned session and leaves user sessions a
     { terminalId: "replacement", mode: "if-clean" },
   ]);
   await harness.dispose();
-  await expect(previous.restart()).rejects.toMatchObject({
+  await expect(sessions.restart("existing")).rejects.toMatchObject({
     name: "AbortError",
   });
   expect(sdk.calls).toHaveLength(9);

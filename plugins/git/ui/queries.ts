@@ -65,7 +65,7 @@ export function useEnvironmentDetails(
 ): GitEnvironmentDetails | null {
   const ctx = useWorkspace();
   const current = useObserve(
-    environmentId ? ctx.environments.byId(environmentId).observe() : undefined,
+    environmentId ? ctx.environments.observe(environmentId) : undefined,
   )?.data;
   return current?.path == null
     ? null
