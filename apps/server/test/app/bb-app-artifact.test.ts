@@ -313,7 +313,9 @@ describe.concurrent.each(MODES)("bb-app artifact service (%s)", (mode) => {
       expect(listing).toContain("package/dist/bb-app.js");
       expect(listing).toContain("package/dist/bb.js");
       expect(listing).toContain("package/host-daemon/dist/daemon-bundle.mjs");
-      expect(listing).toContain("package/host-daemon/dist/bb");
+      expect(
+        (await execFileAsync("tar", ["-tvzf", artifact.path])).stdout,
+      ).toMatch(/^-rwxr-xr-x .* package\/host-daemon\/dist\/bb\r?$/mu);
       expect(listing).not.toContain("package/private.txt");
       expect(listing.some((entry) => entry.startsWith("package/app/"))).toBe(
         false,

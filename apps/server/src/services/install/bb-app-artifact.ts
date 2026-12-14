@@ -20,8 +20,10 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract";
+import { makeTarGzEntryExecutable } from "@bb/server-archive";
 
 const execFileAsync = execHostFile;
+export const PACKED_BB_CLI_PATH = "package/host-daemon/dist/bb";
 const HOST_DEPENDENCIES = [
   "@parcel/watcher",
   "fs-native-extensions",
@@ -301,6 +303,7 @@ export function createBbAppArtifactService(
         throw new Error("npm pack did not report a tarball name");
       }
       const packedPath = join(cacheDir, packedName);
+      await makeTarGzEntryExecutable(packedPath, PACKED_BB_CLI_PATH);
       const bytes = await readFile(packedPath);
       const digest = sha256(bytes);
       const artifactPath = join(

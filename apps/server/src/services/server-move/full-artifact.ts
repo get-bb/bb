@@ -3,8 +3,10 @@ import { createReadStream } from "node:fs";
 import { mkdir, readdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { makeTarGzEntryExecutable } from "@bb/server-archive";
 import {
   defaultCommandRunner,
+  PACKED_BB_CLI_PATH,
   resolveBbAppPackage,
   type BbAppArtifactCommandRunner,
 } from "../install/bb-app-artifact.js";
@@ -143,6 +145,7 @@ export function createFullBbAppArtifactService(
       throw new Error("npm pack did not report a tarball name");
     }
     const packedPath = join(cacheDir, packedName);
+    await makeTarGzEntryExecutable(packedPath, PACKED_BB_CLI_PATH);
     const sha256 = await sha256File(packedPath);
     const artifactPath = join(
       cacheDir,
