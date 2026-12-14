@@ -22,7 +22,6 @@ import {
   sidebarMobileWidthStyle,
   type SidebarMobileWidthStyle,
 } from "./sidebar-mobile-motion.js";
-import { SIDEBAR_SCRIM_CLASS } from "./sidebar-scrim.js";
 
 const SIDEBAR_MOBILE_SWIPE_OPEN_EDGE_ZONE_PX = 72;
 const SIDEBAR_MOBILE_SWIPE_OPEN_INTENT_PX = 12;
@@ -386,8 +385,7 @@ export const SidebarMobilePanel = React.forwardRef<
           data-testid="sidebar-mobile-backdrop"
           data-state={open ? "open" : "closed"}
           className={cn(
-            "fixed inset-0 z-40 will-change-[opacity,translate]",
-            SIDEBAR_SCRIM_CLASS,
+            "fixed inset-0 z-40 bg-transparent will-change-[opacity,translate]",
             "data-[state=open]:translate-x-(--sidebar-width-mobile)",
             SIDEBAR_MOBILE_BACKDROP_TRANSITION_CLASS,
             "data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0",
