@@ -109,6 +109,9 @@ import {
 } from "./services/plugins/plugin-tool-calls.js";
 
 const ADVERTISED_ROUTES_REFRESH_INTERVAL_MS = 60_000;
+const HTTP_KEEP_ALIVE_TIMEOUT_MS = 65_000;
+const HTTP_HEADERS_TIMEOUT_MS = HTTP_KEEP_ALIVE_TIMEOUT_MS + 1_000;
+const HTTP_SHUTDOWN_KEEP_ALIVE_TIMEOUT_MS = 1;
 
 interface StartHttpListenerArgs {
   fetch: Parameters<typeof serve>[0]["fetch"];
@@ -120,6 +123,23 @@ export function startHttpListener(args: StartHttpListenerArgs) {
     hostname: args.serverConfig.BB_SERVER_BIND_HOST,
     port: args.serverConfig.BB_SERVER_PORT,
     fetch: args.fetch,
+    serverOptions: {
+      keepAliveTimeout: HTTP_KEEP_ALIVE_TIMEOUT_MS,
+      headersTimeout: HTTP_HEADERS_TIMEOUT_MS,
+    },
+  });
+}
+
+export function closeHttpListener(server: HttpServer): Promise<void> {
+  server.keepAliveTimeout = HTTP_SHUTDOWN_KEEP_ALIVE_TIMEOUT_MS;
+  return new Promise<void>((resolve, reject) => {
+    server.close((error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
   });
 }
 
@@ -654,15 +674,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
         });
         await pluginToolCalls.settleDeliveries();
       }
-      const closeServer = new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
+      const closeServer = closeHttpListener(server);
       await closeWebSockets();
       await closeServer;
       await telemetry.stop();
