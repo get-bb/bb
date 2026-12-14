@@ -73,9 +73,28 @@ describe("follow-up composer resting height", () => {
     );
   });
 
-  it("keeps the hint on one line until the editor rests at two full lines", () => {
-    expect(touchBlock()).toMatch(
-      /@container thread-pane \(max-height: 22rem\) \{[\s\S]*p\.is-editor-empty:first-child::before\s*\{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/u,
+  it("ends a hint that would not fit in an ellipsis: two lines, one in a pane too short for two", () => {
+    const block = touchBlock();
+    expect(block).toMatch(
+      /\[data-follow-up-composer\]\s*\{[^}]*--composer-hint-lines: 2;/u,
     );
+    expect(block).toMatch(
+      /@container thread-pane \(max-height: 22rem\) \{\s*\[data-follow-up-composer\]\s*\{\s*--composer-hint-lines: 1;/u,
+    );
+    expect(block).toMatch(
+      /p\.is-editor-empty:first-child::before\s*\{[^}]*overflow: hidden;[^}]*-webkit-line-clamp: var\(--composer-hint-lines\);/u,
+    );
+  });
+
+  it("leaves the collapsed composer's hint alone", () => {
+    const hintRules = touchBlock().match(
+      /[^{}]*p\.is-editor-empty:first-child(?:::before)?\s*\{/gu,
+    );
+    expect(hintRules).toHaveLength(2);
+    for (const rule of hintRules ?? []) {
+      expect(rule).toContain(
+        "[data-promptbox]:not([data-promptbox-collapsed])",
+      );
+    }
   });
 });

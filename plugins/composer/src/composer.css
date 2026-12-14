@@ -77,32 +77,43 @@
 @media (hover: none) and (pointer: coarse) {
   [data-follow-up-composer] {
     --composer-editor-resting-height: calc(40cqh - 4.75rem);
+    --composer-hint-lines: 2;
   }
 
   /* Up to 22rem the editor rests at less than two full lines once its own
-     padding is taken off, so the hint stays on one. A wrapped hint would be
-     cut in half. */
+     padding is taken off, so the hint gets one. */
   @container thread-pane (max-height: 22rem) {
-    [data-follow-up-composer]
-      [data-promptbox-editor-content]
-      .ProseMirror
-      p.is-editor-empty:first-child {
-      position: relative;
+    [data-follow-up-composer] {
+      --composer-hint-lines: 1;
     }
+  }
 
-    [data-follow-up-composer]
-      [data-promptbox-editor-content]
-      .ProseMirror
-      p.is-editor-empty:first-child::before {
-      position: absolute;
-      inset-inline: 0;
-      top: 0;
-      float: none;
-      height: auto;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+  /* The open editor rests at two lines. A hint that would wrap further, in a
+     narrow thread beside the list and the panel, ends in an ellipsis instead
+     of being cut off mid-sentence. */
+  [data-follow-up-composer]
+    [data-promptbox]:not([data-promptbox-collapsed])
+    [data-promptbox-editor-content]
+    .ProseMirror
+    p.is-editor-empty:first-child {
+    position: relative;
+  }
+
+  [data-follow-up-composer]
+    [data-promptbox]:not([data-promptbox-collapsed])
+    [data-promptbox-editor-content]
+    .ProseMirror
+    p.is-editor-empty:first-child::before {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    display: -webkit-box;
+    float: none;
+    height: auto;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--composer-hint-lines);
+    line-clamp: var(--composer-hint-lines);
   }
 }
 
