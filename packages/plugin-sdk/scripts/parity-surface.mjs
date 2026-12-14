@@ -88,7 +88,7 @@ function compile(entries, sdk, consumers) {
   return { program, source };
 }
 
-export function inspectSdk(sdk, { adoption = false } = {}) {
+export function inspectSdk(sdk, { adoption = false, dispatch = false } = {}) {
   const entries = readPublicEntries(sdk);
   for (const entry of entries)
     if (!existsSync(entry.types))
@@ -190,6 +190,27 @@ export function inspectSdk(sdk, { adoption = false } = {}) {
       const name = prefix + "." + child.name;
       const callable = field.getCallSignatures().length > 0;
       if (callable) record("method", name, child, preview, type);
+      if (
+        dispatch &&
+        (name === "ctx.remote.host" || name === "ctx.settings.define")
+      ) {
+        for (const signature of field.getCallSignatures()) {
+          const result = signature.getReturnType();
+          for (const method of result.getProperties()) {
+            if (
+              /^on[A-Z]/u.test(method.name) &&
+              typeOf(method).getCallSignatures().length
+            )
+              record(
+                "handle",
+                name + "()." + method.name,
+                method,
+                true,
+                result,
+              );
+          }
+        }
+      }
       if (
         preview &&
         /^(ctx|appCtx)\.((threads|hosts|environments|projects|providers|terminals)\.byId|workspace\.thread|files\.onHost)$/u.test(

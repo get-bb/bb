@@ -197,19 +197,41 @@ not a reason to issue the same operation a second time over RPC.
 
 ## Server decisions (SDK 0.6.322+)
 
-Events report what happened. A hook answers a question before core acts.
-Declare `inject: ["hooks"]` and register once per checkpoint during apply.
-The host shares the slot with V1 and invokes only the committed generation.
+Use the same `ctx.on` for notifications and decisions. The event contract
+determines whether core uses your answer. Declare the exact decision in
+`inject`; this grants only the right to answer, not the ability to emit,
+read threads, purge rows or send messages. No extra service property is
+created. A map can mix these grants with service aliases:
+`inject: { "message/beforeDispatch": "@bb/message/beforeDispatch", work: threads }`.
+
+```ts
+export default definePlugin({
+  inject: ["message/beforeDispatch"],
+  apply(ctx) {
+    ctx.on("message/beforeDispatch", ({ submission }) => {
+      if (submission?.pluginId === ctx.pluginId)
+        return { action: "reject", message: "Use the review step first" };
+      return { action: "proceed" };
+    });
+  },
+});
+```
+
+Register during apply, at most once per checkpoint across V1 and Next.
+Only committed owners answer. Use the returned disposer or a shorter
+`{ signal }`. `ctx.once` withdraws before calling the handler: don't use
+it to enforce a recurring hold. [Dispatch inventory](dispatch-inventory.md)
+explains why each policy uses a different combination of listener results.
 
 - [Drafts](../../plugins/drafts/server.ts) reads `submission` for new
   messages and checks the first queued row on retries. Message dispatch
   collects waits, stops at rejection and fails the attempt on a bad result.
 - [Concurrency Limit](../../plugins/concurrency-limit/server.ts) calls
-  `await ctx.hooks.recheck("message.dispatch")` when capacity changes.
+  `await ctx.threads.queue.recheck()` with the additional `threads` grant when capacity changes.
   Only a live plugin can ask. The promise resolves on scheduling; the
   caller never waits on the dispatch lock it may already hold.
 - [Storage Retention](../../plugins/storage-retention/src/server.ts) uses
-  `ctx.hooks.on("thread.delete_finalize", handler)` to hold deletion while
+  `ctx.on("thread/beforePurge", handler)` to hold deletion while
   a cold copy is pending. Failures keep the rows. The next purge pass
   asks again without a manual wakeup.
 

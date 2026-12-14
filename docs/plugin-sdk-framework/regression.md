@@ -129,7 +129,7 @@ sizes and export checks run. No report is generated into a shipping package.
 
 | SDK .322 entry | Raw bytes | Ceiling | Values |
 | -------------- | --------: | ------: | -----: |
-| `/next`        |    27,408 |  29,000 |     27 |
+| `/next`        |    27,332 |  29,000 |     26 |
 | `/next/app`    |     1,962 |   2,100 |     25 |
 | `/next/react`  |       974 |   1,050 |      4 |
 | `/next/system` |       259 |     280 |      4 |

@@ -20,12 +20,13 @@ stabilization. Existing contracts accessed through `ctx.legacy` do not change.
 
 ## Server lifecycle decisions (SDK 0.6.322)
 
-`hooks` and `Hooks` from `@get-bb/plugin-sdk/next` bind only on the server.
-The host owns one registration per checkpoint across V1 and Next.
-`ctx.hooks.on` registers during apply; `ctx.hooks.recheck` schedules only
-dispatch and requires a committed owner. Dispatch exposes `submission`
-instead of `experimental_submission`. Review rechecks during activation,
-in-flight decisions across retirement and the two fail-closed policies
+Server event grants in `inject` authorize `ctx.on` and `ctx.once` for
+`message/beforeDispatch` and `thread/beforePurge`. Only core may dispatch.
+Decision names do not create Context properties. The host owns one slot
+per checkpoint per plugin across V1 and Next. `ctx.threads.queue.recheck()`
+requires threads and a committed generation. Dispatch exposes `submission`
+instead of `experimental_submission`. Review the event grant vocabulary,
+one-shot decisions, retirement during dispatch and the failure policies
 before stabilization. No new event bus, queue, or persistence.
 Docs: backend-context.md, backend-events.md.
 

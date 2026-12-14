@@ -1780,9 +1780,11 @@ function createFakePluginHostInternal(
   const hostProducts = createProducts(
     () => sdk,
     threadEventHandlers["experimental_thread.events"],
-    { agents, providers, ui, realtime },
-  ).bind(hostLifetime.signal);
-  Object.defineProperty(bb, testProducts, { value: hostProducts });
+    { agents, providers, ui, realtime, experimental_hooks: hooks.api },
+  );
+  Object.defineProperty(bb, testProducts, {
+    value: hostProducts.bind(hostLifetime.signal, () => true),
+  });
   Object.defineProperty(bb, testApply, {
     value: async (
       entry: ReturnType<typeof definePlugin>,
@@ -1792,14 +1794,8 @@ function createFakePluginHostInternal(
       const abort = () => controller.abort();
       bb.onDispose(abort);
       let initializing = true;
-      const products = {
-        ...hostProducts,
-        "@bb/hooks": hooks.bind(
-          controller.signal,
-          () => initializing,
-          () => !initializing,
-        ),
-      };
+      const current = () => !initializing && !controller.signal.aborted;
+      const products = hostProducts.bind(controller.signal, current);
       const optional = new Set<() => void>();
       const provided = new Map<string, object>();
       function check(key: string) {
@@ -1811,6 +1807,12 @@ function createFakePluginHostInternal(
           controller.signal,
           products,
           entry.inject,
+          {
+            api: hooks.api,
+            records: hooks.records,
+            registering: () => initializing,
+            current,
+          },
         ),
         products,
         readTags,

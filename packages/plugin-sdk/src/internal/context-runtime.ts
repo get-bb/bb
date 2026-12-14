@@ -1,3 +1,8 @@
+import {
+  isDecision,
+  listenDecision,
+  type DecisionOwner,
+} from "../decision-events.js";
 import type { BbPluginApi, PluginThreadEventName } from "@get-bb/plugin-sdk";
 import { pluginEvents, type Subscribe } from "../plugin-events.js";
 import { createRemote, serverTransport } from "../remote.js";
@@ -63,8 +68,13 @@ export function createContextRuntime(
   signal: AbortSignal,
   products: Products,
   inject: Readonly<Record<string, string>>,
+  owner: DecisionOwner,
   listen?: Subscribe,
 ) {
+  for (const [alias, grant] of Object.entries(inject)) {
+    if (alias.includes("/") && (!isDecision(alias) || grant !== "@bb/" + alias))
+      throw Error("Invalid event grant: " + alias);
+  }
   const published = new Map<string, ServiceDefinition>();
   const handlers = new Map<string, Set<Listener>>();
   const watch = createWatch(bb.rpc, signal);
@@ -122,6 +132,7 @@ export function createContextRuntime(
             const name = alias + "." + event;
             if (
               name === installEvent ||
+              isDecision(alias + "/" + event) ||
               Object.hasOwn(events, name) ||
               Object.hasOwn(routes, name)
             )
@@ -146,7 +157,11 @@ export function createContextRuntime(
             );
           },
           (name, fn, options) => {
-            if (name === installEvent || Object.hasOwn(routes, name))
+            if (
+              name === installEvent ||
+              Object.hasOwn(routes, name) ||
+              isDecision(name.replace(".", "/"))
+            )
               return this.on(name, fn, options);
             if (!Object.hasOwn(events, name))
               throw Error("Undeclared event: " + name);
@@ -277,6 +292,12 @@ export function createContextRuntime(
         ]) as () => void;
       }
       const lifetime = scoped(signal, options);
+      const decision = event.replace(".", "/");
+      if (isDecision(decision)) {
+        if (!Object.values(inject).includes("@bb/" + decision))
+          throw Error("Missing event dependency: " + decision);
+        return listenDecision(owner, signal, lifetime, decision, handler);
+      }
       let active = true;
       const listener = (...args: unknown[]) => {
         if (active && !lifetime.aborted)

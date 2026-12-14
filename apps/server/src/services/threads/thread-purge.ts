@@ -7,6 +7,7 @@ import {
   nextThreadPurge,
   type PendingThreadPurge,
 } from "@bb/db";
+import { dispatchSerial } from "@get-bb/plugin-sdk/internal/host-policy";
 import { z } from "zod";
 import { ApiError } from "../../errors.js";
 import type { AppDeps } from "../../types.js";
@@ -68,7 +69,8 @@ async function pluginsLetPurge(
   if (thread === null) return true;
   const context = { threadId, projectId: thread.projectId };
   let proceed = true;
-  for (const hook of hooks) {
+  await dispatchSerial(hooks, async (hook) => {
+    if (hook.detached?.()) return;
     const invocation = await provider.invokeHook(
       hook,
       "thread.delete_finalize hook",
@@ -82,7 +84,7 @@ async function pluginsLetPurge(
       invocation.ok && invocation.value.ok
         ? threadPurgeHookDecisionSchema.safeParse(invocation.value.value)
         : null;
-    if (decision?.success && decision.data.action === "proceed") continue;
+    if (decision?.success && decision.data.action === "proceed") return;
     proceed = false;
     if (decision === null || !decision.success) {
       deps.logger.warn(
@@ -98,7 +100,7 @@ async function pluginsLetPurge(
         "thread.delete_finalize hook failed; keeping the thread until it answers",
       );
     }
-  }
+  });
   return proceed;
 }
 

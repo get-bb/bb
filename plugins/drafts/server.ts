@@ -1,9 +1,9 @@
 import { definePlugin } from "@get-bb/plugin-sdk/next";
 
 export default definePlugin({
-  inject: ["hooks"],
+  inject: ["message/beforeDispatch"],
   apply(ctx) {
-    ctx.hooks.on("message.dispatch", ({ submission, queuedMessages }) => {
+    ctx.on("message/beforeDispatch", ({ submission, queuedMessages }) => {
       const isNewDraft =
         submission?.pluginId === ctx.pluginId &&
         submission.data !== null &&

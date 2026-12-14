@@ -1,6 +1,6 @@
-import { bindHooks } from "../hooks.js";
+import { decisionEvents } from "../decision-events.js";
+export { dispatchSerial } from "../local-events.js";
 import {
-  hooks,
   background,
   cli,
   legacy,
@@ -2519,38 +2519,19 @@ export function createPluginHooks(
     "message.dispatch": null,
     "thread.delete_finalize": null,
   };
-  function registrar(signal?: AbortSignal): PluginHooks {
-    return {
-      on(hook, handler) {
-        assertLive();
-        if (records[hook] !== null)
-          throw Error(pluginHookAlreadyRegisteredMessage(hook));
-        storePluginHook(records, hook, handler);
-        signal?.addEventListener(
-          "abort",
-          () => {
-            records[hook] = null;
-          },
-          { once: true },
-        );
-      },
-      async recheck(hook) {
-        assertLive();
-        requestRecheck(hook);
-      },
-    };
-  }
-  return {
-    records,
-    api: registrar(),
-    bind(
-      signal: AbortSignal,
-      registering: () => boolean,
-      current: () => boolean,
-    ) {
-      return bindHooks(registrar(signal), signal, registering, current);
+  const api: PluginHooks = {
+    on(hook, handler) {
+      assertLive();
+      if (records[hook] !== null)
+        throw Error(pluginHookAlreadyRegisteredMessage(hook));
+      storePluginHook(records, hook, handler);
+    },
+    async recheck(hook) {
+      assertLive();
+      requestRecheck(hook);
     },
   };
+  return { records, api };
 }
 
 export const ENVIRONMENT_PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -4535,7 +4516,7 @@ const serverCapabilities = new Set<string>([
   environments,
   hosts,
   threads,
-  hooks,
+  ...Object.keys(decisionEvents).map((name) => "@bb/" + name),
   background,
   cli,
   legacy,

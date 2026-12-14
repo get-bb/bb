@@ -291,7 +291,6 @@ export interface PluginApiHandle {
   threadEventGate: ThreadEventGate;
   /** Shared decision slots for V1 and Context entries. */
   hooks: PluginHookRecords;
-  bindHooks: ReturnType<typeof createPluginHooks>["bind"];
   environmentCompositions: Map<string, NormalizedPluginEnvironmentComposition>;
   environmentProviders: Map<string, NormalizedPluginEnvironmentProvider>;
   machineProviders: Map<string, NormalizedPluginMachineProvider>;
@@ -1519,7 +1518,7 @@ export function createPluginApi(options: {
     products: createProducts(
       callerProducts,
       threadEventHandlers["experimental_thread.events"],
-      { agents, providers, ui, realtime },
+      { agents, providers, ui, realtime, experimental_hooks: hooks.api },
     ).bind,
     disposeHooks,
     installHandlers,
@@ -1529,7 +1528,6 @@ export function createPluginApi(options: {
     threadEventHandlers,
     threadEventGate,
     hooks: hooks.records,
-    bindHooks: hooks.bind,
     environmentCompositions,
     environmentProviders,
     machineProviders,

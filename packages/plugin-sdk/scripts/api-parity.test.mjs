@@ -3,10 +3,65 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { compare, inventory } from "./api-parity.mjs";
+import { dispatchInventory } from "./dispatch-inventory.mjs";
 import { inspectSdk } from "./parity-surface.mjs";
 
+let current;
+function publicSurface() {
+  return (current ??= inventory({ dispatch: true }));
+}
+
+it("inventories the full public surface and separates scoped listeners from commands and state", () => {
+  const report = publicSurface();
+  const apis = dispatchInventory(report);
+  const byName = new Map(apis.map((row) => [row.name, row]));
+  expect(apis).toHaveLength(report.rows.length + report.preview.length);
+  expect(new Set(apis.map((r) => r.key)).size).toBe(apis.length);
+  expect(
+    new Set(apis.filter((row) => row.status === "move").map((r) => r.group)),
+  ).toEqual(
+    new Set([
+      "agent-configuration",
+      "agent-instructions",
+      "agent-mcp",
+      "provider-environment",
+      "provider-health",
+    ]),
+  );
+  for (const path of [
+    "ctx.settings.define().onChange",
+    "ctx.remote.host().onSignal",
+    "ctx.remote.host().onWorkerExit",
+  ])
+    expect(byName.get(path)).toMatchObject({
+      kind: "handle",
+      status: "scoped",
+    });
+  expect(byName.get("ctx.on")?.status).toBe("existing");
+  expect(byName.get("ctx.threads.queue.recheck")?.group).toBe("queue");
+  expect(byName.get("ctx.threads.byId().events.follow")?.status).toBe("keep");
+  expect(byName.get("ctx.providers.byId().contributeEnvHealth")?.status).toBe(
+    "move",
+  );
+  expect(byName.get("app.slots.messageDirective")?.status).toBe("keep");
+  expect(byName.get("ctx.files.onHost")?.status).not.toBe("move");
+  expect(
+    apis
+      .filter(
+        (row) =>
+          row.status === "not-selected" &&
+          !row.name.includes("testing") &&
+          !row.name.endsWith(".onHost") &&
+          /\.(experimental_)?(on[A-Z]\w*|on|once|listen|subscribe|watch|emit|publish|contribute\w*)$/u.test(
+            row.name,
+          ),
+      )
+      .map((r) => r.key),
+  ).toEqual([]);
+}, 30000);
+
 it("requires a migration decision for every public SDK key and verifies mapped targets and evidence", () => {
-  const { issues, rows, preview } = inventory();
+  const { issues, rows, preview } = publicSurface();
   expect(issues).toEqual([]);
   const keys = new Set(rows.map((row) => row.key));
   for (const key of [
@@ -28,8 +83,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   for (const path of [
     "ctx.on",
     "ctx.discover",
-    "ctx.hooks.on",
-    "ctx.hooks.recheck",
+    "ctx.threads.queue.recheck",
     "ctx.pluginId",
     "ctx.inject",
     "ctx.emit",
@@ -57,7 +111,9 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     "ctx.remote.discover",
     "./next#status",
     "ctx.status.needsConfiguration",
-    "appCtx.hooks.on",
+    "ctx.hooks.on",
+    "ctx.hooks.recheck",
+    "appCtx.threads.queue.recheck",
     "appCtx.observe",
     "./next#stream",
     "./next#defineClientService",

@@ -161,7 +161,6 @@ function inspectEntry(path, runtime) {
         id &&
         [
           "cli",
-          "hooks",
           "background",
           "threads",
           "hosts",

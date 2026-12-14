@@ -15,7 +15,6 @@ export const hosts = "@bb/hosts";
 export const threads = "@bb/threads";
 export const testApply = Symbol.for("@get-bb/plugin-sdk/test-apply");
 export const testProducts = Symbol.for("@get-bb/plugin-sdk/test-products");
-export const hooks = "@bb/hooks";
 export const background = "@bb/background";
 export const cli = "@bb/cli";
 export const slots = "@bb/slots";
@@ -51,6 +50,7 @@ export function declarations(
   input?:
     | readonly (string | ServiceDefinition)[]
     | Readonly<Record<string, string | ServiceDefinition>>,
+  allowEvents = false,
 ) {
   const inject: Record<string, string> = Object.create(null);
   const services: Record<string, ServiceDefinition> = Object.create(null);
@@ -67,7 +67,11 @@ export function declarations(
         ? value
         : id.slice(id.indexOf(":") + 1)
       : key;
-    if (!alias || alias.includes("/") || Object.hasOwn(inject, alias))
+    if (
+      !alias ||
+      (alias.includes("/") && !allowEvents) ||
+      Object.hasOwn(inject, alias)
+    )
       throw Error("Invalid injection: " + alias);
     inject[alias] = id;
     if (typeof value !== "string") services[alias] = value;
@@ -97,7 +101,7 @@ export function bind<
   skip?: string,
 ): T & Bound<I, S> {
   for (const [alias, key] of Object.entries(inject)) {
-    if (key === skip && skip !== undefined) continue;
+    if (alias.includes("/") || key === skip) continue;
     if (!alias.trim() || alias === "then" || alias in ctx)
       throw new Error("Reserved Context alias: " + alias);
     const value: unknown = Object.hasOwn(services, key)

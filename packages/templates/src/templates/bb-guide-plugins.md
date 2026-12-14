@@ -515,13 +515,14 @@ SDK 0.6.320+: In state sources use watch({ input, signal, refresh }) or watch({ 
 
 SDK 0.6.319+: On the server, use ctx.inject([notes], child => { child.on("notes/changed", handle); }) for an optional local integration. Only the child restarts on provider replacement. Return synchronous cleanup from setup; call the returned stop function to detach permanently.
 
-SDK 0.6.322+: On the server, inject hooks for decisions, not notifications.
-During apply register ctx.hooks.on("message.dispatch", handler) once. Read
-submission and queuedMessages. Return proceed, wait with a reason, or reject
-with a message. After activation, await ctx.hooks.recheck("message.dispatch")
-to schedule another pass. For ctx.hooks.on("thread.delete_finalize", handler)
-return proceed or wait; core retries automatically. Set engines.bbPluginSdk
-explicitly for string grants.
+SDK 0.6.322+: Server decisions use the normal listener API. Grant the exact
+event with inject: ["message/beforeDispatch"] then register
+ctx.on("message/beforeDispatch", handler) during apply. Read submission and
+queuedMessages. Return proceed, wait with a reason, or reject with a message.
+For wakeups also inject threads and call await ctx.threads.queue.recheck()
+after activation. Grant thread/beforePurge separately for a proceed or wait
+decision before physical removal. Core retries purge automatically. Set
+engines.bbPluginSdk explicitly; doctor cannot infer string grants.
 
 SDK 0.6.318+: Server entries can read the installed ID from ctx.pluginId without injection. Register ctx.on("plugin/install", handler) for a fresh user install only, not reload, update, enable or bundled startup. Set the SDK floor explicitly for these features. Doctor checks imported helpers, not individual Context members.
 

@@ -612,13 +612,13 @@
     "availability": "available",
     "implementation": "shared",
     "tests": ["src/testing/__tests__/next-hooks.test.ts"],
-    "note": "One host registrar and queue scheduler for both entry forms. Only message.dispatch has a recheck; finalization runs on each purge pass. Next exposes submission and revokes the binding on retirement.",
+    "note": "Grant message/beforeDispatch and thread/beforePurge separately via inject. One ordered dispatcher, existing V1 slots and core policies. Only dispatch has a queue wakeup.",
     "entries": [
-      ["method bb.experimental_hooks.on", "ctx.hooks.on"],
-      ["method bb.experimental_hooks.recheck", "ctx.hooks.recheck"],
-      ["member .#PluginHooks.on", "./next#Hooks.on"],
-      ["member .#PluginHooks.recheck", "./next#Hooks.recheck"],
-      ["type .#PluginHooks", "./next#Hooks"]
+      ["method bb.experimental_hooks.on", "ctx.on"],
+      ["method bb.experimental_hooks.recheck", "ctx.threads.queue.recheck"],
+      ["member .#PluginHooks.on", "ctx.on"],
+      ["member .#PluginHooks.recheck", "ctx.threads.queue.recheck"],
+      ["type .#PluginHooks", "./next#Context"]
     ]
   },
   {
@@ -665,7 +665,7 @@
     "availability": "available",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-events.test.ts"],
-    "note": "Typed plugin-owned transient events; the declared app service’s $on receives validated output. No state, private delivery or replay.",
+    "note": "Typed plugin-owned transient events; the declared service’s ctx.on listener receives validated output. No state, private delivery or replay.",
     "entries": [["method bb.realtime.publish", "ctx.emit"]]
   },
   {

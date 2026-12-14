@@ -293,15 +293,15 @@ describe("plugin bb.sdk bind gate", () => {
       const body = (action: string, extra = "") =>
         next(
           `
-        ctx.hooks.on("thread.delete_finalize",({threadId})=>{
+        ctx.on("thread/beforePurge",({threadId})=>{
           trace.push(threadId+":"+ctx.pluginId);
           return {action:"${action}"};
         });
-        const wake=()=>ctx.hooks.recheck("message.dispatch");
+        const wake=()=>ctx.threads.queue.recheck();
         globalThis.__bbSave(wake);
         ${extra}
       `,
-          '["hooks"]',
+          '["threads","thread/beforePurge"]',
         );
       await install(
         "earlier",

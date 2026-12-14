@@ -884,7 +884,18 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     for (const [id, plugin] of loaded) {
       const handler = plugin.handle.hooks[hook];
       if (handler !== null) {
-        registrations.push(ownedRecord({ pluginId: id, handler }, plugin));
+        registrations.push(
+          ownedRecord(
+            {
+              pluginId: id,
+              handler,
+              detached: () =>
+                !plugin.stopping.signal.aborted &&
+                plugin.handle.hooks[hook] !== handler,
+            },
+            plugin,
+          ),
+        );
       }
     }
     return registrations;

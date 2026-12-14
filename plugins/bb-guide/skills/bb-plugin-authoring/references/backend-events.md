@@ -129,12 +129,12 @@ periodically.
 
 ### Server Context decisions (SDK 0.6.322+)
 
-The opt-in equivalent is `inject: ["hooks"]`, then
-`ctx.hooks.on("message.dispatch", handler)` during apply. It shares the
-registry and decision rules below. The handler sees `submission`, not
-`experimental_submission`. Use `ctx.hooks.recheck("message.dispatch")`
-only after activation. No recheck is needed for `thread.delete_finalize`.
-See backend-context.md for an example.
+Declare `inject: ["message/beforeDispatch"]` and register
+`ctx.on("message/beforeDispatch", handler)` during apply. The event uses the
+registry and decision rules below. Read `submission`, not
+`experimental_submission`. For wakeups also inject `threads` and call
+`ctx.threads.queue.recheck()` after activation. The separate
+`thread/beforePurge` decision retries automatically. See backend-context.md.
 
 ### bb.experimental_hooks — the dispatch checkpoint
 
