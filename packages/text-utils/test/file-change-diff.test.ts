@@ -1,10 +1,34 @@
 import { describe, expect, it } from "vitest";
 import {
+  getFileChangeAction,
   getFileChangeDiffStats,
+  isPlainFileContentDiff,
   isPatchMetadataLine,
 } from "../src/file-change-diff.js";
 
 describe("file-change-diff", () => {
+  it.each(["\n", "\r\n"])("counts raw content with %j separators", (eol) => {
+    const diff = ["first", "", "@@ heading", "+line", ""].join(eol);
+    const change = { path: "doc", diff, kind: "create" };
+    expect(isPlainFileContentDiff(change)).toBe(true);
+    expect(getFileChangeDiffStats(change)).toEqual({ added: 4, removed: 0 });
+    expect(
+      getFileChangeDiffStats({
+        ...change,
+        kind: "delete",
+        diff: diff + "last",
+      }),
+    ).toEqual({ added: 0, removed: 5 });
+  });
+
+  it("distinguishes a rename from a move with an unterminated edit", () => {
+    const change = { path: "a", movePath: "b", diff: "--- a\r\n+++ b\r\n" };
+    expect(getFileChangeAction(change)).toBe("renamed");
+    expect(
+      getFileChangeAction({ ...change, diff: change.diff + "+text" }),
+    ).toBe("edited");
+  });
+
   it("recognizes patch metadata lines without treating content as metadata", () => {
     expect(isPatchMetadataLine("diff --git a/src/app.ts b/src/app.ts")).toBe(
       true,
