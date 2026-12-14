@@ -12,6 +12,7 @@ import { expect, it } from "vitest";
 import { checkoutHostContract } from "./contract.js";
 import { createCheckoutHostEntry } from "./host.js";
 import { PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import plugin from "./server.js";
 
 const execFileAsync = promisify(execFile);
@@ -58,7 +59,7 @@ it("keeps inherited commits out of a new checkout branch's diff", async () => {
     await git("commit", "-m", "base change");
     await git("update-ref", "refs/remotes/origin/topic-base", "HEAD");
     await git("switch", "main");
-    await plugin(bb);
+    await testFactory(plugin)(bb);
     const provider = harness.registrations.environmentProviders.get(
       PROJECT_CHECKOUT_ENVIRONMENT_PROVIDER_ID,
     );

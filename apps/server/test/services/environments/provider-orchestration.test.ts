@@ -25,6 +25,7 @@ import {
 } from "../../../src/services/threads/thread-startup-store.js";
 import { z } from "zod";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { handleUpdateEnvironmentDirectoryToolCall } from "../../../src/services/threads/thread-environment-directory.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -260,6 +261,28 @@ afterEach(() => {
   vi.useRealTimers();
   setPluginEnvironmentProviderBridge(undefined);
 });
+
+async function registerCheckout(bb: BbPluginApi) {
+  const module = z
+    .object({
+      default: z.custom<Parameters<typeof testFactory>[0]>(
+        (value) =>
+          typeof value === "object" &&
+          value !== null &&
+          "apply" in value &&
+          typeof value.apply === "function",
+      ),
+    })
+    .parse(
+      await import(
+        new URL(
+          "../../../../../plugins/environment-project-checkout/server.ts",
+          import.meta.url,
+        ).href
+      ),
+    );
+  await testFactory(module.default)(bb);
+}
 
 describe("core environment orchestration", () => {
   it("limits cleanup globally and per host, and releases slots after failures", async () =>
@@ -950,21 +973,7 @@ describe("core environment orchestration", () => {
           },
         },
       });
-      const module = z
-        .object({
-          default: z.custom<(bb: BbPluginApi) => Promise<void>>(
-            (value) => typeof value === "function",
-          ),
-        })
-        .parse(
-          await import(
-            new URL(
-              "../../../../../plugins/environment-project-checkout/server.ts",
-              import.meta.url,
-            ).href
-          ),
-        );
-      await module.default(fake.bb);
+      await registerCheckout(fake.bb);
       const provider =
         fake.harness.registrations.environmentProviders.get("project-checkout");
       if (provider?.apiVersion !== 2 || provider.validate === null)
@@ -1595,21 +1604,7 @@ describe("core environment orchestration", () => {
       const fake = createFakePluginHost({
         pluginId: "environment-project-checkout",
       });
-      const module = z
-        .object({
-          default: z.custom<(bb: BbPluginApi) => Promise<void>>(
-            (value) => typeof value === "function",
-          ),
-        })
-        .parse(
-          await import(
-            new URL(
-              "../../../../../plugins/environment-project-checkout/server.ts",
-              import.meta.url,
-            ).href
-          ),
-        );
-      await module.default(fake.bb);
+      await registerCheckout(fake.bb);
       const provider =
         fake.harness.registrations.environmentProviders.get("project-checkout");
       if (provider === undefined) throw new Error("Missing checkout provider");

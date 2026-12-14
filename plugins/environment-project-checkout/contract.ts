@@ -1,4 +1,3 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { environmentHostProgressSchema } from "bb-environment-provider-host/progress";
 
@@ -64,7 +63,7 @@ export const checkoutInspectionSchema = z.union([
 ]);
 export type CheckoutInspection = z.infer<typeof checkoutInspectionSchema>;
 
-export const checkoutHostContract = defineRpcContract({
+export const checkoutHostContract = {
   attach: {
     input: z
       .object({
@@ -91,7 +90,7 @@ export const checkoutHostContract = defineRpcContract({
     input: z.object({ path: z.string().min(1) }).strict(),
     output: checkoutInspectionSchema,
   },
-});
+};
 
 export const checkoutHostSignals = {
   progress: {
