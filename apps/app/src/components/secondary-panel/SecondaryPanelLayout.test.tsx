@@ -12,7 +12,7 @@ import { createStore, Provider, useSetAtom } from "jotai";
 import { RESET } from "jotai/utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { BOOK_FOLD_QUERY, PAGE_PAIR_QUERY } from "@/lib/book-fold";
+import { BOOK_FOLD_QUERY } from "@/lib/book-fold";
 import { dispatchBrowserViewBoundsSync } from "@/lib/browser-view-bounds-sync";
 import { setCompactSidebarDrawerShowing } from "@/components/ui/sidebar-mobile-drawer-visibility";
 import {
@@ -324,40 +324,34 @@ describe("SecondaryPanelLayout", () => {
     expect(screen.getByTestId("panel").classList).toContain("duration-[220ms]");
   });
 
-  it.each([
-    ["is folded like a book", BOOK_FOLD_QUERY],
-    ["pairs its pages without a fold", PAGE_PAIR_QUERY],
-  ])(
-    "moves the panel without animation while the screen %s",
-    (_name, matchingQuery) => {
-      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-        matches: query === matchingQuery,
-        media: query,
-        onchange: null,
-        addListener: noop,
-        removeListener: noop,
-        addEventListener: noop,
-        removeEventListener: noop,
-        dispatchEvent: () => false,
-      }));
-      const frames = installAnimationFrameQueue();
-      renderLayout({
-        isCompactViewport: false,
-        open: true,
-        renderPanel: createPanelRenderer(),
-        resetKey: "thread-a",
-      });
+  it("moves the panel without animation while the screen is folded like a book", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === BOOK_FOLD_QUERY,
+      media: query,
+      onchange: null,
+      addListener: noop,
+      removeListener: noop,
+      addEventListener: noop,
+      removeEventListener: noop,
+      dispatchEvent: () => false,
+    }));
+    const frames = installAnimationFrameQueue();
+    renderLayout({
+      isCompactViewport: false,
+      open: true,
+      renderPanel: createPanelRenderer(),
+      resetKey: "thread-a",
+    });
 
-      act(() => {
-        frames.flushAll();
-        frames.flushAll();
-      });
+    act(() => {
+      frames.flushAll();
+      frames.flushAll();
+    });
 
-      const mainContent = screen.getByTestId("main-content");
-      expect(mainContent.parentElement?.classList).toContain("duration-0");
-      expect(screen.getByTestId("panel").classList).toContain("duration-0");
-    },
-  );
+    const mainContent = screen.getByTestId("main-content");
+    expect(mainContent.parentElement?.classList).toContain("duration-0");
+    expect(screen.getByTestId("panel").classList).toContain("duration-0");
+  });
 
   it("settles mount-time panel state before enabling layout transitions", () => {
     const frames = installAnimationFrameQueue();

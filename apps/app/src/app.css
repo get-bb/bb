@@ -800,104 +800,87 @@
 }
 
 /*
- * Two pages. bb lays out three columns: thread list, thread, right panel. A
- * touch screen too narrow for all three shows two of them as pages, and the
- * thread is always one of the two.
+ * Foldables. A device that is partly open like a book (iPhone Duo, Android
+ * foldables) reports two horizontal viewport segments with a hinge between
+ * them. Apple's HIG for iPhone Duo asks layouts to keep panes on one page
+ * each, the way Notes does, and to keep content out of the hinge.
+ *
+ * bb lays out three columns: thread list, thread, right panel. Two pages hold
+ * two of them, and the thread is always one of the two:
  *
  *   list spread    [ list         | thread ]
  *   panel spread   [ thread       | panel  ]
  *
  * `data-fold-spread` on the app shell names the spread; `lib/book-fold.ts`
- * decides it. These rules only place the columns on the pages.
- *
- * Where the pages meet depends on what the browser knows:
- *
- * - A device partly open like a book (Android foldables) reports two
- *   horizontal viewport segments with a hinge between them. Apple's HIG for
- *   iPhone Duo asks layouts to keep panes on one page each, the way Notes
- *   does, and to keep content out of the hinge. Both spreads follow the
- *   segments.
- * - WebKit reports no segments, in Safari or in an app's web view, so an
- *   unfolded iPhone Duo and an iPad in portrait get the panel spread only,
- *   with the pages meeting at the middle of the screen. That is where the
- *   Duo folds. Without a panel the list keeps its own width.
+ * decides it. These rules only place the columns on the pages. Browsers
+ * without the Viewport Segments API never match this query.
  */
-:root {
-  --bb-fold-start: 50vw;
-  --bb-fold-end: 50vw;
-  --bb-fold-hinge: calc(var(--bb-fold-end) - var(--bb-fold-start));
-}
-
 @media (horizontal-viewport-segments: 2) {
   :root {
     --bb-fold-start: env(viewport-segment-right 0 0);
     --bb-fold-end: env(viewport-segment-left 1 0);
+    --bb-fold-hinge: calc(var(--bb-fold-end) - var(--bb-fold-start));
   }
-}
 
-/* The sidebar is exactly the leading page, so the thread starts after the
-   hinge on the trailing one. */
-[data-fold-spread="list"] [data-sidebar="inset"] {
-  margin-left: var(--bb-fold-hinge);
-}
+  /* The sidebar is exactly the leading page, so the thread starts after the
+     hinge on the trailing one. */
+  [data-fold-spread="list"] [data-sidebar="inset"] {
+    margin-left: var(--bb-fold-hinge);
+  }
 
-/* The thread ends where the pages meet and the panel fills the trailing page,
-   up to a status strip on that edge (iPhone Duo). The split is the fold, so
-   the stored panel width does not apply and there is nothing to drag. A panel
-   the person expanded over the thread keeps the whole screen, as it does on a
-   wide one. */
-[data-fold-spread="panel"]
-  [data-secondary-panel-layout="split"]
-  > [data-panel] {
-  flex: 1 1 0 !important;
-  margin-right: var(--bb-fold-hinge);
-}
+  /* The thread ends at the hinge and the panel fills the trailing page. The
+     split is the fold, so the stored panel width does not apply and there is
+     nothing to drag. A panel the person expanded over the thread keeps the
+     whole screen, as it does when the device is flat. */
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel] {
+    flex: 1 1 0 !important;
+    margin-right: var(--bb-fold-hinge);
+  }
 
-[data-fold-spread="panel"]
-  [data-secondary-panel-layout="split"]
-  > [data-panel]:last-of-type {
-  flex: 0 0 calc(100vw - var(--bb-fold-end) - env(safe-area-inset-right, 0px)) !important;
-  margin-right: 0;
-}
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel]:last-of-type {
+    flex: 0 0 calc(100vw - var(--bb-fold-end) - env(safe-area-inset-right, 0px)) !important;
+    margin-right: 0;
+  }
 
-[data-fold-spread="panel"]
-  [data-secondary-panel-layout="split"]
-  > [data-panel]:last-of-type
-  > aside {
-  width: 100% !important;
-}
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel]:last-of-type
+    > aside {
+    width: 100% !important;
+  }
 
-[data-fold-spread="panel"]
-  [data-secondary-panel-layout="split"]
-  > [data-panel-resize-snap-handle] {
-  display: none;
-}
+  [data-fold-spread="panel"]
+    [data-secondary-panel-layout="split"]
+    > [data-panel-resize-snap-handle] {
+    display: none;
+  }
 
-/* A screen that is about to show its panel but is still loading keeps its
-   placeholder on the leading page instead of across both. Its content already
-   keeps clear of a status strip, so the strip is not taken off twice. */
-[data-fold-spread="panel"]
-  [data-sidebar="inset"]:not(:has([data-secondary-panel-layout])) {
-  margin-right: calc(
-    100vw - var(--bb-fold-start) - env(safe-area-inset-right, 0px)
-  );
-}
+  /* A screen that is about to show its panel but is still loading keeps its
+     placeholder on the leading page instead of across the hinge. */
+  [data-fold-spread="panel"]
+    [data-sidebar="inset"]:not(:has([data-secondary-panel-layout])) {
+    margin-right: calc(100vw - var(--bb-fold-start));
+  }
 
-/* Spreads swap whole pages. The thread takes its page at once, at its final
-   width, instead of re-wrapping its way across; only the sidebar slides. */
-[data-fold-spread] [data-sidebar="gap"] {
-  transition: none;
-}
+  /* Spreads swap whole pages. The thread takes its page at once, at its
+     final width, instead of re-wrapping its way across the hinge; only the
+     sidebar slides. */
+  [data-fold-spread] [data-sidebar="gap"] {
+    transition: none;
+  }
 
-/* The first paint is already the right spread, and a panel that opens or
-   closes beside a docked list swaps the pages in one step, so nothing slides
-   into either. */
-[data-fold-settling] * {
-  transition: none !important;
-}
+  /* The first paint is already the right spread, so nothing slides into it. */
+  [data-fold-settling] * {
+    transition: none !important;
+  }
 
-/* A list that fills the leading page, or floats over the thread, has no edge
-   to drag either. */
-[data-fold-spread] [data-sidebar-resize-handle] {
-  display: none;
+  /* The leading page is the list's width here, so there is nothing to drag
+     on its edge either. */
+  [data-fold-spread] [data-sidebar-resize-handle] {
+    display: none;
+  }
 }

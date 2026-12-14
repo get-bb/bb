@@ -12,23 +12,12 @@ import { useMediaQuery } from "@bb/shared-ui/hooks/use-media-query";
 import { createLocalStorageEnumStorage } from "@/lib/browser-storage";
 
 export const BOOK_FOLD_QUERY = "(horizontal-viewport-segments: 2)";
-export const PAGE_PAIR_QUERY =
-  "(hover: none) and (pointer: coarse) and (max-width: 1079px)";
 export const BOOK_FOLD_LEADING_PAGE_WIDTH = "var(--bb-fold-start)";
 
-export type PageLayout = "fold" | "pair";
-
-export function usePageLayout(): PageLayout | null {
-  const hasTwoPages = useMediaQuery(BOOK_FOLD_QUERY);
-  const isNarrowTouchScreen = useMediaQuery(PAGE_PAIR_QUERY);
-  const isCompactViewport = useIsCompactViewport();
-  if (isCompactViewport) return null;
-  if (hasTwoPages) return "fold";
-  return isNarrowTouchScreen ? "pair" : null;
-}
-
 export function useBookFold(): boolean {
-  return usePageLayout() === "fold";
+  const hasTwoPages = useMediaQuery(BOOK_FOLD_QUERY);
+  const isCompactViewport = useIsCompactViewport();
+  return hasTwoPages && !isCompactViewport;
 }
 
 export type BookFoldCompanion = "panel" | "list";
@@ -139,24 +128,14 @@ export function useBookFoldPanelRegistration(
   }, [open]);
 }
 
-function keepStoredPanelState(): void {}
-
-export function useBookFoldThreadPlaceholder({
-  holdsThreadPage,
-  isStoredPanelOpen,
-}: {
-  holdsThreadPage: boolean;
-  isStoredPanelOpen: boolean;
-}): void {
-  const layout = usePageLayout();
+export function useBookFoldThreadPlaceholder(holdsThreadPage: boolean): void {
+  const isBookFold = useBookFold();
   const { isDrawerVisible, openDrawer } = useBookFoldPanelVisibility();
-  const placeholder = useMemo<BookFoldPanel | null>(() => {
-    if (!holdsThreadPage || layout === null) return null;
-    return layout === "fold"
+  useBookFoldPanelRegistration(
+    isBookFold && holdsThreadPage
       ? { open: isDrawerVisible, show: openDrawer }
-      : { open: isStoredPanelOpen, show: keepStoredPanelState };
-  }, [holdsThreadPage, isDrawerVisible, isStoredPanelOpen, layout, openDrawer]);
-  useBookFoldPanelRegistration(placeholder);
+      : null,
+  );
 }
 
 function subscribeBookFoldPanel(listener: () => void): () => void {
@@ -187,21 +166,21 @@ export interface BookFoldSidebar {
 }
 
 export function resolveBookFoldSidebar({
-  layout,
+  isBookFold,
   isOverlayOpen,
   isSidebarOpen,
   panel,
 }: {
-  layout: PageLayout | null;
+  isBookFold: boolean;
   isOverlayOpen: boolean;
   isSidebarOpen: boolean;
   panel: Pick<BookFoldPanel, "open"> | null;
 }): BookFoldSidebar {
-  if (layout !== null && panel?.open === true) {
+  if (!isBookFold) {
+    return { spread: null, open: isSidebarOpen, overlay: false };
+  }
+  if (panel?.open === true) {
     return { spread: "panel", open: isOverlayOpen, overlay: true };
   }
-  if (layout === "fold") {
-    return { spread: "list", open: true, overlay: false };
-  }
-  return { spread: null, open: isSidebarOpen, overlay: false };
+  return { spread: "list", open: true, overlay: false };
 }

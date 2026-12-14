@@ -20,7 +20,7 @@ import { useResponsiveDrawerRealization } from "@bb/shared-ui/responsive-overlay
 import { cn } from "@bb/shared-ui/lib/utils";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import type { PluginComposerHost } from "@/components/plugin/plugin-composer-host";
-import { useBookFoldPanelRegistration, usePageLayout } from "@/lib/book-fold";
+import { useBookFold, useBookFoldPanelRegistration } from "@/lib/book-fold";
 import { dispatchBrowserViewBoundsSync } from "@/lib/browser-view-bounds-sync";
 import {
   useOptionalPaneContext,
@@ -124,12 +124,12 @@ export function SecondaryPanelLayout({
     if (!renderAsDrawer || !open || !sidebarOpened) return;
     onClose();
   }, [onClose, open, renderAsDrawer, sidebarDrawerShowing]);
-  const swapsWholePages = usePageLayout() !== null;
+  const isBookFold = useBookFold();
   const collapseTransitionsReady = usePanelCollapseTransitionsReady(
     resetKey,
     !renderAsDrawer,
   );
-  const transitionsReady = collapseTransitionsReady && !swapsWholePages;
+  const transitionsReady = collapseTransitionsReady && !isBookFold;
   const persistedSecondaryWidthPercent = useAtomValue(widthPercentAtom);
   const ownsInlinePanel = !renderAsDrawer && secondaryPanelHost === null;
   useBookFoldPanelRegistration(

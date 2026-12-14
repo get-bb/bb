@@ -8,9 +8,7 @@ import {
   MACOS_TITLE_BAR_BAND_CLASS,
   MACOS_TITLE_BAR_COLLAPSED_SIDEBAR_RESERVE_CLASS,
 } from "@/lib/bb-desktop";
-import { useRouteState } from "@/hooks/useRouteState";
 import { useBookFoldThreadPlaceholder } from "@/lib/book-fold";
-import { useFixedPanelTabsStateSnapshot } from "@/lib/fixed-panel-tabs";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { Skeleton } from "@bb/shared-ui/skeleton";
 import { ComposerLoadingSkeleton } from "@/components/promptbox/ComposerPlaceholder";
@@ -43,13 +41,7 @@ export function RouteLoadingSkeleton({
   const isSidebarFramed = useIsSidebarFramed();
   const isSidebarShowing = useOptionalIsSidebarShowing();
   const isInTitleBar = isSidebarFramed && !isBoundedPane;
-  const { threadId } = useRouteState();
-  const isStoredPanelOpen =
-    useFixedPanelTabsStateSnapshot(threadId).secondary.isOpen;
-  useBookFoldThreadPlaceholder({
-    holdsThreadPage: variant === "thread" && !isBoundedPane,
-    isStoredPanelOpen,
-  });
+  useBookFoldThreadPlaceholder(variant === "thread" && !isBoundedPane);
   useEffect(() => {
     mountedRouteLoadingSkeletons += 1;
     return () => {

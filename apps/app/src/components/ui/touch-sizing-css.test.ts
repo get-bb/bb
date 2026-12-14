@@ -84,68 +84,52 @@ describe("touch sizing follows the input, not the width", () => {
   });
 });
 
-function rulePreludes(source: string): string[] {
-  return [...source.matchAll(/(?:^|[;{}])\s*([^;{}@]+)\{/gu)].map((match) =>
-    match[1].trim(),
-  );
-}
-
-describe("two-page layout", () => {
-  const foldBody =
-    mediaBlocks(appCss).find((block) => block.prelude === BOOK_FOLD_QUERY)
-      ?.body ?? "";
-
-  it("meets at the middle of the screen unless the browser reports a hinge", () => {
-    expect(outsideMedia(appCss, BOOK_FOLD_QUERY)).toMatch(
-      /:root\s*\{\s*--bb-fold-start: 50vw;\s*--bb-fold-end: 50vw;/u,
-    );
-    expect(foldBody).toMatch(
-      /--bb-fold-start: env\(viewport-segment-right 0 0\);\s*--bb-fold-end: env\(viewport-segment-left 1 0\);/u,
-    );
+describe("foldable layout", () => {
+  it("reads the hinge only while the screen is folded like a book", () => {
+    for (const property of ["--bb-fold-start", "--bb-fold-end"]) {
+      expect(mediaPreludesDeclaring(appCss, property)).toEqual([
+        BOOK_FOLD_QUERY,
+      ]);
+    }
     expect(outsideMedia(appCss, BOOK_FOLD_QUERY)).not.toMatch(
-      /env\(viewport-segment/u,
+      /data-fold-spread|env\(viewport-segment/u,
     );
-  });
-
-  it("places the pages for WebKit too, which reports no hinge", () => {
-    expect(foldBody).not.toMatch(/data-fold-spread|data-fold-settling/u);
-    expect(appCss).toMatch(/\[data-fold-spread="panel"\]/u);
   });
 
   it("leaves the stored sidebar width alone", () => {
     expect(mediaPreludesDeclaring(appCss, "--sidebar-width")).toEqual([]);
   });
 
-  it("ends the panel's page at a status strip on the trailing edge", () => {
-    expect(appCss).toMatch(
-      /\[data-fold-spread="panel"\]\s+\[data-secondary-panel-layout="split"\]\s+>\s+\[data-panel\]:last-of-type\s*\{\s*flex: 0 0\s+calc\(100vw - var\(--bb-fold-end\) - env\(safe-area-inset-right, 0px\)\)\s*!important;/u,
+  it("keeps a screen with no panel layout yet on the leading page", () => {
+    const fold = mediaBlocks(appCss).find(
+      (block) => block.prelude === BOOK_FOLD_QUERY,
     );
-  });
-
-  it("keeps a screen with no panel layout yet on the leading page, at the thread's final width", () => {
-    expect(appCss).toMatch(
-      /\[data-fold-spread="panel"\]\s+\[data-sidebar="inset"\]:not\(:has\(\[data-secondary-panel-layout\]\)\)\s*\{\s*margin-right: calc\(\s*100vw - var\(--bb-fold-start\) - env\(safe-area-inset-right, 0px\)\s*\);/u,
+    expect(fold?.body).toMatch(
+      /\[data-fold-spread="panel"\]\s+\[data-sidebar="inset"\]:not\(:has\(\[data-secondary-panel-layout\]\)\)\s*\{\s*margin-right: calc\(100vw - var\(--bb-fold-start\)\);/u,
     );
   });
 
   it("swaps spreads without sliding the thread across the hinge, and paints the first one in place", () => {
-    expect(appCss).toMatch(
+    const fold = mediaBlocks(appCss).find(
+      (block) => block.prelude === BOOK_FOLD_QUERY,
+    );
+    expect(fold?.body).toMatch(
       /\[data-fold-spread\]\s+\[data-sidebar="gap"\]\s*\{\s*transition: none;/u,
     );
-    expect(appCss).toMatch(
+    expect(fold?.body).toMatch(
       /\[data-fold-settling\]\s+\*\s*\{\s*transition: none !important;/u,
     );
   });
 
   it("only moves the panel split it is told is a split", () => {
-    const panelRules = rulePreludes(appCss)
-      .filter((prelude) => prelude.includes("data-fold-spread"))
-      .flatMap((prelude) => [
-        ...prelude.matchAll(
-          /(?<!:has\()\[data-secondary-panel-layout[^\]]*\]/gu,
-        ),
-      ])
-      .map((match) => match[0]);
+    const fold = mediaBlocks(appCss).find(
+      (block) => block.prelude === BOOK_FOLD_QUERY,
+    );
+    const panelRules = [
+      ...(fold?.body.matchAll(
+        /(?<!:has\()\[data-secondary-panel-layout[^\]]*\]/gu,
+      ) ?? []),
+    ].map((match) => match[0]);
     expect(panelRules.length).toBeGreaterThan(0);
     for (const selector of panelRules) {
       expect(selector).toBe('[data-secondary-panel-layout="split"]');

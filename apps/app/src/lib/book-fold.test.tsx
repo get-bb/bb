@@ -2,71 +2,19 @@
 
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
-  BOOK_FOLD_QUERY,
-  PAGE_PAIR_QUERY,
   resolveBookFoldSidebar,
   useBookFoldPanel,
   useBookFoldPanelRegistration,
-  useBookFoldThreadPlaceholder,
-  usePageLayout,
   type BookFoldPanel,
 } from "./book-fold";
-
-function mockMatchingQueries(matching: readonly string[]) {
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query: string) =>
-      ({
-        matches: matching.includes(query),
-        media: query,
-        onchange: null,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      }) as MediaQueryList,
-  );
-}
-
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-});
-
-describe("usePageLayout", () => {
-  it("follows the fold when the browser reports two pages", () => {
-    mockMatchingQueries([BOOK_FOLD_QUERY, PAGE_PAIR_QUERY]);
-    expect(renderHook(() => usePageLayout()).result.current).toBe("fold");
-  });
-
-  it("pairs pages on a narrow touch screen that reports no fold", () => {
-    mockMatchingQueries([PAGE_PAIR_QUERY]);
-    expect(renderHook(() => usePageLayout()).result.current).toBe("pair");
-  });
-
-  it("leaves a wide or pointer-driven screen to its three columns", () => {
-    mockMatchingQueries([]);
-    expect(renderHook(() => usePageLayout()).result.current).toBeNull();
-  });
-
-  it("leaves a phone-width screen to the compact layout", () => {
-    mockMatchingQueries([
-      BOOK_FOLD_QUERY,
-      PAGE_PAIR_QUERY,
-      COMPACT_VIEWPORT_QUERY,
-    ]);
-    expect(renderHook(() => usePageLayout()).result.current).toBeNull();
-  });
-});
 
 describe("resolveBookFoldSidebar", () => {
   it("leaves the sidebar to its stored state when the screen is flat", () => {
     for (const isSidebarOpen of [true, false]) {
       expect(
         resolveBookFoldSidebar({
-          layout: null,
+          isBookFold: false,
           isOverlayOpen: true,
           isSidebarOpen,
           panel: { open: true },
@@ -76,31 +24,29 @@ describe("resolveBookFoldSidebar", () => {
   });
 
   it("gives the trailing page to an open panel and floats the list", () => {
-    for (const layout of ["fold", "pair"] as const) {
-      expect(
-        resolveBookFoldSidebar({
-          layout,
-          isOverlayOpen: false,
-          isSidebarOpen: true,
-          panel: { open: true },
-        }),
-      ).toEqual({ spread: "panel", open: false, overlay: true });
-      expect(
-        resolveBookFoldSidebar({
-          layout,
-          isOverlayOpen: true,
-          isSidebarOpen: false,
-          panel: { open: true },
-        }),
-      ).toEqual({ spread: "panel", open: true, overlay: true });
-    }
+    expect(
+      resolveBookFoldSidebar({
+        isBookFold: true,
+        isOverlayOpen: false,
+        isSidebarOpen: true,
+        panel: { open: true },
+      }),
+    ).toEqual({ spread: "panel", open: false, overlay: true });
+    expect(
+      resolveBookFoldSidebar({
+        isBookFold: true,
+        isOverlayOpen: true,
+        isSidebarOpen: false,
+        panel: { open: true },
+      }),
+    ).toEqual({ spread: "panel", open: true, overlay: true });
   });
 
-  it("keeps the list on the leading page of a fold when no panel is open, whatever was stored", () => {
+  it("keeps the list on the leading page when no panel is open, whatever was stored", () => {
     for (const panel of [null, { open: false }]) {
       expect(
         resolveBookFoldSidebar({
-          layout: "fold",
+          isBookFold: true,
           isOverlayOpen: true,
           isSidebarOpen: false,
           panel,
@@ -108,67 +54,13 @@ describe("resolveBookFoldSidebar", () => {
       ).toEqual({ spread: "list", open: true, overlay: false });
     }
   });
-
-  it("leaves the list at its stored width on paired pages when no panel is open", () => {
-    for (const panel of [null, { open: false }]) {
-      for (const isSidebarOpen of [true, false]) {
-        expect(
-          resolveBookFoldSidebar({
-            layout: "pair",
-            isOverlayOpen: true,
-            isSidebarOpen,
-            panel,
-          }),
-        ).toEqual({ spread: null, open: isSidebarOpen, overlay: false });
-      }
-    }
-  });
-});
-
-describe("useBookFoldThreadPlaceholder", () => {
-  function renderPlaceholder(isStoredPanelOpen: boolean) {
-    return renderHook(
-      ({ open }: { open: boolean }) =>
-        useBookFoldThreadPlaceholder({
-          holdsThreadPage: true,
-          isStoredPanelOpen: open,
-        }),
-      { initialProps: { open: isStoredPanelOpen } },
-    );
-  }
-
-  it("holds the page for the panel this thread last left open on paired pages", () => {
-    mockMatchingQueries([PAGE_PAIR_QUERY]);
-    const reader = renderHook(() => useBookFoldPanel());
-    const placeholder = renderPlaceholder(true);
-    expect(reader.result.current?.open).toBe(true);
-
-    placeholder.rerender({ open: false });
-    expect(reader.result.current?.open).toBe(false);
-
-    placeholder.unmount();
-    expect(reader.result.current).toBeNull();
-  });
-
-  it("follows the device-wide companion on a fold, not the thread", () => {
-    window.localStorage.clear();
-    mockMatchingQueries([BOOK_FOLD_QUERY]);
-    const reader = renderHook(() => useBookFoldPanel());
-    const placeholder = renderPlaceholder(false);
-    expect(reader.result.current?.open).toBe(true);
-    placeholder.unmount();
-  });
-
-  it("registers nothing on a screen with three columns", () => {
-    mockMatchingQueries([]);
-    const reader = renderHook(() => useBookFoldPanel());
-    const placeholder = renderPlaceholder(true);
-    expect(reader.result.current).toBeNull();
-    placeholder.unmount();
-  });
 });
 
 describe("book fold panel registration", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   function renderPanel(initial: BookFoldPanel | null) {
     return renderHook(
       ({ panel }: { panel: BookFoldPanel | null }) =>
