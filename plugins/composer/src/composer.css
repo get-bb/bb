@@ -65,6 +65,47 @@
   }
 }
 
+/*
+ * On a touch screen the keyboard leaves the thread a short pane: about 330pt
+ * on a folded iPhone Duo and 360pt on an open one in the app, less in Safari.
+ * At rest the follow-up composer takes at most two fifths of its pane, down to
+ * one line of text, so the conversation stays in view above it. It still grows
+ * as the person types. The pane is the `thread-pane` size container, which is
+ * what `cqh` measures here; 4.75rem is the composer's action row and the space
+ * around it.
+ */
+@media (hover: none) and (pointer: coarse) {
+  [data-follow-up-composer] {
+    --composer-editor-resting-height: calc(40cqh - 4.75rem);
+  }
+
+  /* Up to 22rem the editor rests at less than two full lines once its own
+     padding is taken off, so the hint stays on one. A wrapped hint would be
+     cut in half. */
+  @container thread-pane (max-height: 22rem) {
+    [data-follow-up-composer]
+      [data-promptbox-editor-content]
+      .ProseMirror
+      p.is-editor-empty:first-child {
+      position: relative;
+    }
+
+    [data-follow-up-composer]
+      [data-promptbox-editor-content]
+      .ProseMirror
+      p.is-editor-empty:first-child::before {
+      position: absolute;
+      inset-inline: 0;
+      top: 0;
+      float: none;
+      height: auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
 @container follow-up-composer style(--follow-up-composer-container-compact: true) {
   [data-promptbox] [data-promptbox-layout] {
     height: 100%;
