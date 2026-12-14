@@ -19,48 +19,40 @@ import {
   experimental_versionFrom as versionFrom,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { z } from "zod";
-import { fetchChatGpt } from "../ai/chatgpt-fetch.js";
 import {
-  readCodexAuthFile,
-  type CodexAuthCredentials,
-} from "../ai/codex-auth.js";
+  codexRateLimitReadResponseSchema,
+  type CodexRateLimitSnapshotUpdate,
+} from "../schemas.js";
+import type { CodexAppServerConnection } from "./app-server-connection.js";
 
 const CODEX_MINIMUM_SUPPORTED_VERSION = "0.136.0";
 const CODEX_REWIND_MINIMUM_SUPPORTED_VERSION = "0.143.0";
-const CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
-const USAGE_FETCH_TIMEOUT_MS = 15_000;
+const ACCOUNT_READ_TIMEOUT_MS = 5_000;
+const USAGE_READ_TIMEOUT_MS = 15_000;
 const CODEX_NPM_PACKAGE = "@openai/codex";
 
-function fetchCodexUsage(headers: Headers): Promise<Response> {
-  return fetchChatGpt({
-    url: CODEX_USAGE_URL,
-    init: (cloudflareHeaders) => {
-      const requestHeaders = new Headers(headers);
-      for (const [key, value] of cloudflareHeaders) {
-        requestHeaders.set(key, value);
-      }
-      return {
-        headers: requestHeaders,
-        signal: AbortSignal.timeout(USAGE_FETCH_TIMEOUT_MS),
-      };
-    },
-  });
-}
+type WithAppServer = <T>(
+  read: (connection: CodexAppServerConnection) => Promise<T>,
+) => Promise<T>;
 
-async function readCredentials(
-  env: NodeJS.ProcessEnv,
-): Promise<CodexAuthCredentials | null> {
-  const auth = await readCodexAuthFile(env);
-  switch (auth.state) {
-    case "ok":
-      return auth.credentials;
-    case "missing":
-    case "unusable":
-      return null;
-    case "unreadable":
-    case "malformed":
-      throw auth.error;
-  }
+const codexAccountReadSchema = z.object({
+  account: z
+    .object({
+      type: z.string(),
+      email: z.string().nullish(),
+      planType: z.string().nullish(),
+    })
+    .nullable(),
+  requiresOpenaiAuth: z.boolean(),
+});
+
+function readAccount(connection: CodexAppServerConnection) {
+  return connection.request({
+    method: "account/read",
+    params: { refreshToken: false },
+    resultSchema: codexAccountReadSchema,
+    timeoutMs: ACCOUNT_READ_TIMEOUT_MS,
+  });
 }
 
 function minimumSupportedVersionForRequirement(
@@ -181,7 +173,6 @@ function healthResult(
     | "ready"
     | "not_installed"
     | "unauthenticated"
-    | "expired"
     | "unsupported_version"
     | "unknown",
   args: {
@@ -211,6 +202,7 @@ function healthResult(
 
 export async function getCodexProviderHealth(
   env: NodeJS.ProcessEnv,
+  withAppServer: WithAppServer,
 ): Promise<ProviderHealthResult> {
   if ((await resolveExecutablePath("codex", env)) === null) {
     return healthResult("not_installed");
@@ -223,22 +215,13 @@ export async function getCodexProviderHealth(
     return healthResult("unsupported_version", { installedVersion: version });
   }
   try {
-    const credentials = await readCredentials(env);
-    if (credentials === null) {
+    const { account, requiresOpenaiAuth } = await withAppServer(readAccount);
+    if (account === null && requiresOpenaiAuth) {
       return healthResult("unauthenticated", { installedVersion: version });
     }
-    if (credentials.type === "chatgpt" && credentials.expired) {
-      return healthResult("expired", {
-        accountEmail: credentials.accountEmail,
-        setupGuidePlanLabel: planLabel(credentials.planType),
-        installedVersion: version,
-      });
-    }
     return healthResult("ready", {
-      accountEmail:
-        credentials.type === "chatgpt" ? credentials.accountEmail : null,
-      setupGuidePlanLabel:
-        credentials.type === "chatgpt" ? planLabel(credentials.planType) : null,
+      accountEmail: account?.email,
+      setupGuidePlanLabel: planLabel(account?.planType),
       installedVersion: version,
     });
   } catch (error) {
@@ -249,43 +232,26 @@ export async function getCodexProviderHealth(
   }
 }
 
-const codexUsageWindowSchema = z.object({
-  used_percent: z.number(),
-  reset_at: z.number().nullish(),
-  limit_window_seconds: z.number().nullish(),
-});
-
-const codexUsageResponseSchema = z.object({
-  plan_type: z.string().nullish(),
-  rate_limit: z
-    .object({
-      primary_window: codexUsageWindowSchema.nullish(),
-      secondary_window: codexUsageWindowSchema.nullish(),
-    })
-    .nullish(),
-});
-
 function usageWindow(
-  value: z.infer<typeof codexUsageWindowSchema> | null | undefined,
+  value: CodexRateLimitSnapshotUpdate["primary"],
   fallbackLabel: string,
 ): ProviderUsageWindow | null {
   if (!value) return null;
   return {
     kind:
-      value.limit_window_seconds === 18_000
+      value.windowDurationMins === 300
         ? "five-hour"
-        : value.limit_window_seconds === 86_400
+        : value.windowDurationMins === 1_440
           ? "daily"
-          : value.limit_window_seconds === 604_800
+          : value.windowDurationMins === 10_080
             ? "weekly"
             : "custom",
-    label:
-      value.limit_window_seconds === 604_800 ? "Weekly limit" : fallbackLabel,
-    usedPercent: clampPercent(value.used_percent),
+    label: value.windowDurationMins === 10_080 ? "Weekly limit" : fallbackLabel,
+    usedPercent: clampPercent(value.usedPercent),
     resetsAt:
-      value.reset_at == null || !Number.isFinite(value.reset_at)
+      value.resetsAt === null
         ? null
-        : new Date(value.reset_at * 1000).toISOString(),
+        : new Date(value.resetsAt * 1000).toISOString(),
   };
 }
 
@@ -305,40 +271,63 @@ function planLabel(plan: string | null | undefined): string | null {
   return labels[plan] ?? plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
-function normalizeUsage(raw: unknown, email: string | null): ProviderUsage {
-  const parsed = codexUsageResponseSchema.safeParse(raw);
-  if (!parsed.success) {
-    return {
-      status: "error",
-      message: "Codex usage response was malformed.",
-      planLabel: null,
-      accountEmail: email,
-    };
-  }
+function subscriptionUsage(
+  limits: CodexRateLimitSnapshotUpdate,
+  account: z.infer<typeof codexAccountReadSchema>["account"],
+): ProviderUsage {
+  const planType = limits.planType ?? account?.planType;
   const windows = [
-    usageWindow(parsed.data.rate_limit?.primary_window, "Current session"),
-    usageWindow(parsed.data.rate_limit?.secondary_window, "Weekly limit"),
+    usageWindow(limits.primary, "Current session"),
+    usageWindow(limits.secondary, "Weekly limit"),
   ].filter((window): window is ProviderUsageWindow => window !== null);
   return {
     status: "ok",
-    accountEmail: email,
-    planLabel: planLabel(parsed.data.plan_type),
-    plan: parsed.data.plan_type
-      ? { id: parsed.data.plan_type, multiplier: null }
-      : null,
+    accountEmail: account?.email ?? null,
+    planLabel: planLabel(planType),
+    plan: planType ? { id: planType, multiplier: null } : null,
+    accountKey: null,
     windows,
   };
 }
 
 export async function getCodexProviderUsage(
   env: NodeJS.ProcessEnv,
+  withAppServer: WithAppServer,
 ): Promise<ProviderUsageResult> {
   if ((await resolveExecutablePath("codex", env)) === null) {
     return { supported: true, usage: { status: "not_installed" } };
   }
-  let credentials: CodexAuthCredentials | null;
+  let accountEmail: string | null = null;
   try {
-    credentials = await readCredentials(env);
+    const usage = await withAppServer(
+      async (connection): Promise<ProviderUsage> => {
+        const { account, requiresOpenaiAuth } = await readAccount(connection);
+        accountEmail = account?.email ?? null;
+        if (account === null && requiresOpenaiAuth) {
+          return { status: "unauthenticated" };
+        }
+        if (account?.type === "apiKey") {
+          return {
+            status: "error",
+            message:
+              "Codex is authenticated with an API key, which has no subscription usage limits.",
+            planLabel: null,
+            accountEmail,
+          };
+        }
+        const { rateLimits, rateLimitsByLimitId } = await connection.request({
+          method: "account/rateLimits/read",
+          params: { excludeResetCreditDetails: true },
+          resultSchema: codexRateLimitReadResponseSchema,
+          timeoutMs: USAGE_READ_TIMEOUT_MS,
+        });
+        return subscriptionUsage(
+          rateLimitsByLimitId?.codex ?? rateLimits,
+          account,
+        );
+      },
+    );
+    return { supported: true, usage };
   } catch (error) {
     return {
       supported: true,
@@ -346,69 +335,7 @@ export async function getCodexProviderUsage(
         status: "error",
         message: error instanceof Error ? error.message : String(error),
         planLabel: null,
-        accountEmail: null,
-      },
-    };
-  }
-  if (credentials === null) {
-    return { supported: true, usage: { status: "unauthenticated" } };
-  }
-  if (credentials.type === "apiKey") {
-    return {
-      supported: true,
-      usage: {
-        status: "error",
-        message:
-          "Codex is authenticated with an API key, which has no subscription usage limits.",
-        planLabel: null,
-        accountEmail: null,
-      },
-    };
-  }
-  if (credentials.expired) {
-    return { supported: true, usage: { status: "expired" } };
-  }
-  try {
-    const headers = new Headers({
-      Authorization: `Bearer ${credentials.accessToken}`,
-      "chatgpt-account-id": credentials.accountId,
-      originator: "bb",
-      "User-Agent": "bb-provider-codex",
-      Accept: "application/json",
-    });
-    if (credentials.isFedrampAccount) headers.set("X-OpenAI-Fedramp", "true");
-    const response = await fetchCodexUsage(headers);
-    if (response.status === 401) {
-      return { supported: true, usage: { status: "expired" } };
-    }
-    if (!response.ok) {
-      return {
-        supported: true,
-        usage: {
-          status: "error",
-          message: `Codex usage request failed (HTTP ${response.status}).`,
-          planLabel: null,
-          accountEmail: credentials.accountEmail,
-        },
-      };
-    }
-    return {
-      supported: true,
-      usage: {
-        ...normalizeUsage(await response.json(), credentials.accountEmail),
-        accountKey: credentials.accountId
-          ? `openai:chatgpt:${credentials.accountId}`
-          : null,
-      },
-    };
-  } catch (error) {
-    return {
-      supported: true,
-      usage: {
-        status: "error",
-        message: error instanceof Error ? error.message : String(error),
-        planLabel: null,
-        accountEmail: credentials.accountEmail,
+        accountEmail,
       },
     };
   }
@@ -417,5 +344,4 @@ export async function getCodexProviderUsage(
 export const __testing = {
   buildProviderInstallationRun: buildCodexProviderInstallationRun,
   minimumSupportedVersionForRequirement,
-  normalizeUsage,
 };

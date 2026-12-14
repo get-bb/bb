@@ -113,3 +113,8 @@ only on threads that already use them.
 
 Use the core CLI skill for command syntax and official Codex guidance for
 upstream product behavior.
+
+Provider readiness and the Usage card use the host's Codex app-server to check
+the account and read subscription limits. Codex uses its configured credential
+store. Run `bb settings usage --machine <id-or-name> --refresh --json` to check
+the same usage from the CLI.

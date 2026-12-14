@@ -477,6 +477,15 @@ async function handleRequest(message) {
     case "initialize":
       respond(id, script?.initializeResult ?? {});
       return;
+    case "account/read":
+      respond(
+        id,
+        script?.accountRead ?? {
+          account: null,
+          requiresOpenaiAuth: true,
+        },
+      );
+      return;
     case "account/rateLimits/read":
       if (script?.rateLimitRead) {
         if (script.rateLimitRead.hang) return;

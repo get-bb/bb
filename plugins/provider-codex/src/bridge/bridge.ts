@@ -2941,6 +2941,7 @@ async function handleRequest(
         request.id,
         await getCodexProviderHealth(
           buildProviderCliEnv(request.params.envVars),
+          (read) => withMaintenanceChild(read, request.params.envVars),
         ),
       );
       break;
@@ -2949,6 +2950,7 @@ async function handleRequest(
         request.id,
         await getCodexProviderUsage(
           buildProviderCliEnv(request.params.envVars),
+          (read) => withMaintenanceChild(read, request.params.envVars),
         ),
       );
       break;
