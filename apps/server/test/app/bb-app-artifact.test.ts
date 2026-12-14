@@ -20,6 +20,7 @@ import {
   resolveBbAppPackage,
   type BbAppArtifactCommandRunner,
 } from "../../src/services/install/bb-app-artifact.js";
+import { createFullBbAppArtifactService } from "../../src/services/server-move/full-artifact.js";
 
 const execFileAsync = promisify(execFile);
 const ARTIFACT_LIFECYCLE_TIMEOUT_MS = 15_000;
@@ -233,6 +234,45 @@ describe("bb-app artifact service (desktop packaging)", () => {
         (await stat(join(test.packageRoot, "host-daemon/dist/bb-chunks")))
           .mode & 0o222,
       ).toBe(0);
+    },
+    ARTIFACT_LIFECYCLE_TIMEOUT_MS,
+  );
+
+  it(
+    "keeps its archive when a server move packs the same version at the same time",
+    async (context) => {
+      const test = await fixture("packaged", context);
+      await writeFile(join(test.packageRoot, "dist/bb-server.js"), "");
+      await mkdir(join(test.packageRoot, "app/dist"), { recursive: true });
+      const options = {
+        dataDir: join(test.root, "data"),
+        serverEntryUrl: pathToFileURL(test.serverEntry).href,
+      };
+      const artifact = await createBbAppArtifactService({
+        ...options,
+        commandRunner: async (command, args, cwd) => {
+          const stdout = await defaultCommandRunner(command, args, cwd);
+          await createFullBbAppArtifactService(options).build();
+          return stdout;
+        },
+      }).getArtifact();
+
+      expect(
+        JSON.parse(
+          (
+            await execFileAsync("tar", [
+              "-xOzf",
+              artifact.path,
+              "package/package.json",
+            ])
+          ).stdout,
+        ).description,
+      ).toBe("bb enrolled host runtime");
+      expect(
+        (await readdir(join(options.dataDir, "install-cache"))).filter(
+          (name) => !name.endsWith(".tgz"),
+        ),
+      ).toEqual([]);
     },
     ARTIFACT_LIFECYCLE_TIMEOUT_MS,
   );

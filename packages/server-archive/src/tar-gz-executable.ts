@@ -12,18 +12,10 @@ export async function makeTarGzEntryExecutable(
   entryPath: string,
 ): Promise<void> {
   const bytes = await gunzipAsync(await readFile(archivePath));
-  let offset = 0;
-  while (offset < bytes.length) {
+  for (let offset = 0; offset < bytes.length;) {
     const header = new Header(bytes, offset);
-    if (header.nullBlock) {
-      return;
-    }
     if (header.path === entryPath) {
-      const mode = header.mode ?? 0o644;
-      if ((mode & 0o111) === 0o111) {
-        return;
-      }
-      header.mode = mode | 0o111;
+      header.mode = (header.mode ?? 0o644) | 0o111;
       header.encode(bytes, offset);
       await writeFile(archivePath, await gzipAsync(bytes));
       return;
@@ -31,4 +23,5 @@ export async function makeTarGzEntryExecutable(
     const size = header.size ?? 0;
     offset += BLOCK_BYTES + size + tarPadding(size).length;
   }
+  throw new Error(`The package archive has no ${entryPath}`);
 }
