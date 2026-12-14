@@ -7,12 +7,11 @@ import {
 } from "./date-format";
 
 describe("date labels", () => {
-  it("uses the default time zone of the current batch", async () => {
+  it("updates the default time zone even within a synchronous batch", () => {
     const date = new Date("2026-01-01T03:00:00Z");
     try {
-      for (const zone of ["UTC", "America/Los_Angeles"]) {
+      for (const zone of ["UTC", "America/Los_Angeles", "UTC"]) {
         vi.stubEnv("TZ", zone);
-        await Promise.resolve();
         for (const instant of [date, new Date(date.getTime() + 60000)]) {
           expect(formatMonthDay(instant)).toBe(
             instant.toLocaleDateString(undefined, {
