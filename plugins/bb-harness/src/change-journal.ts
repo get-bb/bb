@@ -1,15 +1,13 @@
 import { createHash } from "node:crypto";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { writeJsonAtomically } from "./command-store.js";
+import {
+  missing,
+  replaceFile,
+  requireRegularFile,
+  withFileMutationQueue,
+} from "./file-mutation-queue.js";
 import { lineDiff } from "./line-diff.js";
 
 export interface ChangeBounds {
@@ -73,16 +71,13 @@ export interface ChangeJournalArgs {
   beforeFileIsReplaced?(): void | Promise<void>;
 }
 
-function missing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === "ENOENT";
-}
-
 function sha(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 async function readText(path: string): Promise<string | null> {
   try {
+    await requireRegularFile(path);
     return await readFile(path, "utf8");
   } catch (error) {
     if (missing(error)) {
@@ -90,23 +85,6 @@ async function readText(path: string): Promise<string | null> {
     }
     throw error;
   }
-}
-
-async function replaceFile(path: string, content: string): Promise<void> {
-  const temporary = `${path}.bb-${process.pid}.tmp`;
-  let mode: number | undefined;
-  try {
-    mode = (await stat(path)).mode;
-  } catch (error) {
-    if (!missing(error)) {
-      throw error;
-    }
-  }
-  await writeFile(temporary, content, {
-    encoding: "utf8",
-    ...(mode === undefined ? {} : { mode }),
-  });
-  await rename(temporary, path);
 }
 
 function failed(error: unknown): FailedChange {
@@ -144,6 +122,7 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
 
   async function apply(
     id: string,
+    target: string,
     entry: JournalEntry,
     content: string,
     status: "applied" | "repeated",
@@ -151,21 +130,18 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
     await mkdir(args.directory, { recursive: true });
     await writeJsonAtomically(entryPath(id), entry);
     await args.beforeFileIsReplaced?.();
-    await mkdir(dirname(entry.path), { recursive: true });
-    await replaceFile(entry.path, content);
+    await replaceFile(target, content);
     await writeJsonAtomically(entryPath(id), { ...entry, state: "done" });
     return outcome(entry, status);
   }
 
   async function resume(
     id: string,
+    target: string,
     entry: JournalEntry,
-    content: () => string | null,
+    content: (current: string | null) => string | null,
   ): Promise<ChangeOutcome> {
-    if (entry.state === "done") {
-      return outcome(entry, "repeated");
-    }
-    const current = await readText(entry.path);
+    const current = await readText(target);
     const currentSha = current === null ? null : sha(current);
     if (currentSha === entry.after) {
       await writeJsonAtomically(entryPath(id), { ...entry, state: "done" });
@@ -177,14 +153,14 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
         error: `${entry.path} was changed by something else after this change began, so it was not applied again`,
       };
     }
-    const next = content();
+    const next = content(current);
     if (next === null || sha(next) !== entry.after) {
       return {
         status: "failed",
         error: `The repeated change to ${entry.path} is not the change that began, so it was not applied`,
       };
     }
-    return apply(id, entry, next, "repeated");
+    return apply(id, target, entry, next, "repeated");
   }
 
   async function sweepNow(): Promise<void> {
@@ -228,13 +204,22 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
 
   function once(
     id: string,
-    work: () => Promise<ChangeOutcome>,
+    path: string,
+    work: (
+      target: string,
+      entry: JournalEntry | null,
+    ) => Promise<ChangeOutcome>,
   ): Promise<ChangeOutcome> {
     const existing = running.get(id);
     if (existing !== undefined) {
       return existing;
     }
-    const started = work()
+    const started = readEntry(id)
+      .then((entry) =>
+        entry?.state === "done"
+          ? outcome(entry, "repeated")
+          : withFileMutationQueue(path, (target) => work(target, entry)),
+      )
       .catch(failed)
       .finally(() => {
         running.delete(id);
@@ -248,14 +233,14 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
     sweep: sweepNow,
 
     write(input) {
-      return once(input.id, async () => {
-        const entry = await readEntry(input.id);
+      return once(input.id, input.path, async (target, entry) => {
         if (entry !== null) {
-          return resume(input.id, entry, () => input.content);
+          return resume(input.id, target, entry, () => input.content);
         }
-        const before = await readText(input.path);
+        const before = await readText(target);
         return apply(
           input.id,
+          target,
           {
             state: "applying",
             kind: "write",
@@ -274,7 +259,7 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
     },
 
     edit(input) {
-      return once(input.id, async () => {
+      return once(input.id, input.path, async (target, entry) => {
         const replaced = (before: string): string | null => {
           const first = before.indexOf(input.oldText);
           if (first === -1 || before.indexOf(input.oldText, first + 1) !== -1) {
@@ -286,13 +271,12 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
             before.slice(first + input.oldText.length)
           );
         };
-        const entry = await readEntry(input.id);
-        const before = await readText(input.path);
         if (entry !== null) {
-          return resume(input.id, entry, () =>
-            before === null ? null : replaced(before),
+          return resume(input.id, target, entry, (current) =>
+            current === null ? null : replaced(current),
           );
         }
+        const before = await readText(target);
         if (before === null) {
           return {
             status: "failed",
@@ -315,6 +299,7 @@ export function createChangeJournal(args: ChangeJournalArgs): ChangeJournal {
         const after = replaced(before) ?? before;
         return apply(
           input.id,
+          target,
           {
             state: "applying",
             kind: "edit",

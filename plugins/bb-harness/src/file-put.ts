@@ -1,17 +1,14 @@
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  copyFile,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-} from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { createReadStream } from "node:fs";
+import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { writeJsonAtomically } from "./command-store.js";
+import {
+  missing,
+  replaceFile,
+  requireRegularFile,
+  withFileMutationQueue,
+} from "./file-mutation-queue.js";
 
 export const PUT_KEEP_MS = 24 * 60 * 60_000;
 
@@ -35,14 +32,21 @@ export type PutOutcome =
     }
   | { status: "failed"; error: string };
 
-interface PutEntry {
-  state: "receiving" | "applying" | "done";
+interface ReceivingPut {
+  state: "receiving";
   path: string;
   size: number;
   sha256: string;
-  created: boolean;
   at: number;
 }
+
+interface PlacedPut extends Omit<ReceivingPut, "state"> {
+  state: "applying" | "done";
+  before: string | null;
+  created: boolean;
+}
+
+type PutEntry = ReceivingPut | PlacedPut;
 
 export interface FilePuts {
   put(chunk: PutChunk): Promise<PutOutcome>;
@@ -52,10 +56,6 @@ export interface FilePutsArgs {
   directory: string;
   now?(): number;
   beforeFileIsReplaced?(): void | Promise<void>;
-}
-
-function missing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === "ENOENT";
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -72,9 +72,12 @@ async function exists(path: string): Promise<boolean> {
 
 async function shaOfFile(path: string): Promise<string | null> {
   try {
-    return createHash("sha256")
-      .update(await readFile(path))
-      .digest("hex");
+    await requireRegularFile(path);
+    const hash = createHash("sha256");
+    for await (const bytes of createReadStream(path)) {
+      hash.update(bytes as Buffer);
+    }
+    return hash.digest("hex");
   } catch (error) {
     if (missing(error)) {
       return null;
@@ -111,7 +114,7 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
   }
 
   function applied(
-    entry: PutEntry,
+    entry: PlacedPut,
     status: "applied" | "repeated",
   ): PutOutcome {
     return {
@@ -123,7 +126,11 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
     };
   }
 
-  async function place(id: string, entry: PutEntry): Promise<PutOutcome> {
+  async function place(
+    id: string,
+    target: string,
+    entry: PutEntry,
+  ): Promise<PutOutcome> {
     const part = partPath(id);
     if ((await shaOfFile(part)) !== entry.sha256) {
       await rm(part, { force: true });
@@ -132,22 +139,42 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
         error: `The bytes that arrived for ${entry.path} are not the file that was sent; nothing was written`,
       };
     }
-    const placing = { ...entry, state: "applying" as const };
+    const before = await shaOfFile(target);
+    const placing: PlacedPut = {
+      ...entry,
+      state: "applying",
+      before,
+      created: before === null,
+    };
     await writeJsonAtomically(entryPath(id), placing);
     await args.beforeFileIsReplaced?.();
-    await mkdir(dirname(entry.path), { recursive: true });
-    const temporary = `${entry.path}.bb-${process.pid}.tmp`;
-    await copyFile(part, temporary);
-    const mode = await stat(entry.path)
-      .then((info) => info.mode)
-      .catch(() => null);
-    if (mode !== null) {
-      await chmod(temporary, mode);
-    }
-    await rename(temporary, entry.path);
-    await writeJsonAtomically(entryPath(id), { ...entry, state: "done" });
+    await replaceFile(target, await readFile(part));
+    await writeJsonAtomically(entryPath(id), { ...placing, state: "done" });
     await rm(part, { force: true });
-    return applied(entry, "applied");
+    return applied(placing, "applied");
+  }
+
+  async function resume(
+    id: string,
+    target: string,
+    entry: PlacedPut,
+  ): Promise<PutOutcome | null> {
+    if ((await readEntry(id))?.state === "done") {
+      return applied(entry, "repeated");
+    }
+    const current = await shaOfFile(target);
+    if (current === entry.sha256) {
+      await writeJsonAtomically(entryPath(id), { ...entry, state: "done" });
+      await rm(partPath(id), { force: true });
+      return applied(entry, "repeated");
+    }
+    if (current !== entry.before) {
+      return {
+        status: "failed",
+        error: `${entry.path} was changed by something else after this change began, so it was not applied again`,
+      };
+    }
+    return (await exists(partPath(id))) ? place(id, target, entry) : null;
   }
 
   async function receive(chunk: PutChunk): Promise<PutOutcome> {
@@ -168,18 +195,14 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
       return applied(entry, "repeated");
     }
     if (entry?.state === "applying") {
-      if ((await shaOfFile(entry.path)) === entry.sha256) {
-        await writeJsonAtomically(entryPath(chunk.id), {
-          ...entry,
-          state: "done",
-        });
-        return applied(entry, "repeated");
+      const cutOff = entry;
+      const resumed = await withFileMutationQueue(entry.path, (target) =>
+        resume(chunk.id, target, cutOff),
+      );
+      if (resumed !== null) {
+        return resumed;
       }
-      if (await exists(partPath(chunk.id))) {
-        return place(chunk.id, entry);
-      }
-      entry = { ...entry, state: "receiving" };
-      await writeJsonAtomically(entryPath(chunk.id), entry);
+      entry = null;
     }
     if (entry === null) {
       void sweep().catch(() => undefined);
@@ -188,7 +211,6 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
         path: chunk.path,
         size: chunk.size,
         sha256: chunk.sha256,
-        created: !(await exists(chunk.path)),
         at: now(),
       };
       await writeJsonAtomically(entryPath(chunk.id), entry);
@@ -211,7 +233,10 @@ export function createFilePuts(args: FilePutsArgs): FilePuts {
     if (next < chunk.size) {
       return { status: "received", next };
     }
-    return place(chunk.id, entry);
+    const complete = entry;
+    return withFileMutationQueue(entry.path, (target) =>
+      place(chunk.id, target, complete),
+    );
   }
 
   return {
