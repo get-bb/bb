@@ -3165,6 +3165,51 @@ describe("acp delta translation (dialects)", () => {
     return harness;
   }
 
+  it.each(["antigravity", "acp"])(
+    "keeps active work protected alongside a schedule call (%s)",
+    (dialectId) => {
+      const harness = dialectHarness(dialectId);
+      const blocksSteer = () =>
+        harness.translator.hasSteerBlockingToolCalls({ threadId: THREAD_ID });
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "timer",
+          kind: "schedule",
+          status: "in_progress",
+        }),
+      );
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "build",
+          kind: "execute",
+          rawInput: { command: "make" },
+          status: "in_progress",
+        }),
+      );
+      expect(blocksSteer()).toBe(true);
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "build",
+          status: "completed",
+        }),
+      );
+      expect(blocksSteer()).toBe(dialectId !== "antigravity");
+      expect(
+        harness.translate(
+          updateEvent({
+            sessionUpdate: "tool_call_update",
+            toolCallId: "timer",
+            status: "completed",
+          }),
+        ),
+      ).toContainEqual(expect.objectContaining({ type: "item/completed" }));
+      expect(blocksSteer()).toBe(false);
+    },
+  );
+
   function completedDialectCommand(args: {
     dialectId: string;
     rawInput: Record<string, unknown>;
