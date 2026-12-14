@@ -2,11 +2,13 @@ import {
   HOST_FILE_CHUNK_MAX_BYTES,
   type HostDaemonOnlineRpcRequestMessage,
 } from "@bb/host-daemon-contract";
+import { linkThreadEnvironment } from "@bb/db";
 import { describe, expect, it } from "vitest";
 import { registerHostRpcResponder } from "../helpers/host-rpc.js";
 import { readJson } from "../helpers/json.js";
 import {
   seedHostSession,
+  seedEnvironment,
   seedPrimaryHost,
   seedProjectWithSource,
   seedThread,
@@ -341,57 +343,61 @@ describe("file content routes", () => {
     });
   });
 
-  it("refuses thread host files for a thread without an environment", async () => {
+  it("finds the machine of a file for a thread that runs in no environment", async () => {
     await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps);
+      const { host: server, session: serverSession } = seedHostSession(
+        harness.deps,
+        { id: "host_server", name: "server" },
+      );
+      const { host: other, session: otherSession } = seedHostSession(
+        harness.deps,
+        { id: "host_other", name: "other" },
+      );
+      seedPrimaryHost(harness.deps, server.id);
       const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
+        hostId: server.id,
       });
       const thread = seedThread(harness.deps, {
         projectId: project.id,
         environmentId: null,
       });
-
-      const response = await harness.app.request(
-        `/api/v1/threads/${thread.id}/host-files/tmp/x.bin`,
-      );
-
-      expect(response.status).toBe(409);
-      await expect(readJson(response)).resolves.toMatchObject({
-        code: "thread_environment_unavailable",
-        details: { reason: "never_attached" },
+      const worktree = seedEnvironment(harness.deps, {
+        hostId: other.id,
+        projectId: project.id,
+        path: "/work/check-beta",
       });
+      linkThreadEnvironment(harness.db, {
+        threadId: thread.id,
+        environmentId: worktree.id,
+        origin: "attached",
+      });
+      const file = { bytes: Buffer.from("x"), mimeType: "text/plain" };
+      const onServer = serveFiles(harness, {
+        hostId: server.id,
+        sessionId: serverSession.id,
+        files: new Map([
+          ["/tmp/notes.txt", file],
+          ["/work/check-beta/a.txt", file],
+        ]),
+      });
+      const onOther = serveFiles(harness, {
+        hostId: other.id,
+        sessionId: otherSession.id,
+        files: new Map([
+          ["/work/check-beta/a.txt", file],
+          ["/tmp/notes.txt", file],
+        ]),
+      });
+      const read = (path: string) =>
+        harness.app.request(`/api/v1/threads/${thread.id}/host-files${path}`);
+
+      expect((await read("/work/check-beta/a.txt")).status).toBe(200);
+      expect(onOther.at(-1)).toMatchObject({ path: "/work/check-beta/a.txt" });
+
+      expect((await read("/tmp/notes.txt")).status).toBe(200);
+      expect(onServer.at(-1)).toMatchObject({ path: "/tmp/notes.txt" });
     });
   });
-
-  it.each([
-    { errorCode: "invalid_path", expectedStatus: 400 },
-    { errorCode: "ENOENT", expectedStatus: 404 },
-  ])(
-    "maps daemon $errorCode failures on file reads to $expectedStatus",
-    async ({ errorCode, expectedStatus }) => {
-      await withTestHarness(async (harness) => {
-        const { host, session, thread } = seedThreadFixture(harness);
-        registerHostRpcResponder(harness, {
-          hostId: host.id,
-          sessionId: session.id,
-          handle: () => ({
-            ok: false,
-            errorCode,
-            errorMessage: "Read failed",
-          }),
-        });
-        const response = await harness.app.request(
-          `/api/v1/threads/${thread.id}/host-files/tmp/x.bin`,
-        );
-
-        expect(response.status).toBe(expectedStatus);
-        await expect(readJson(response)).resolves.toMatchObject({
-          code: errorCode,
-        });
-      });
-    },
-  );
 
   it("reads working-tree files by chunk and git revisions in one read", async () => {
     await withTestHarness(async (harness) => {

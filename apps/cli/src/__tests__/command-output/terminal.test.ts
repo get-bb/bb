@@ -144,6 +144,44 @@ describe("bb terminal command output", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("opens a terminal for a thread that runs in no environment on the machine it names", async () => {
+    const hosts = vi.fn(async () => [makeHost()]);
+    const create = vi.fn(async () => makeTerminalSession());
+    stubServerApi({
+      "v1.hosts.$get": hosts,
+      "v1.terminals.$post": create,
+    });
+
+    await runCommand(
+      ["terminal", "create", "--thread", "thr-1", "--machine", "laptop"],
+      register,
+    );
+
+    expect(create).toHaveBeenCalledWith({
+      json: expect.objectContaining({
+        target: { kind: "thread", threadId: "thr-1", hostId: "host-1" },
+      }),
+    });
+
+    create.mockClear();
+    await expect(
+      runCommand(
+        [
+          "terminal",
+          "create",
+          "--thread",
+          "thr-1",
+          "--machine",
+          "laptop",
+          "--cwd",
+          "/tmp",
+        ],
+        register,
+      ),
+    ).rejects.toThrow("process.exit:1");
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it.each([
     [[], "Provide exactly one terminal scope"],
     [

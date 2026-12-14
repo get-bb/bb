@@ -30,9 +30,7 @@ export function terminalQueryScopeForTarget(
   target: TerminalCreateTarget,
 ): TerminalQueryScope {
   if (target.kind === "thread") {
-    return target.environmentId === undefined
-      ? target
-      : { kind: "thread", threadId: target.threadId };
+    return { kind: "thread", threadId: target.threadId };
   }
   if (target.kind === "environment") return target;
   return {

@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { threadEnvironmentIds } from "@bb/domain";
 import {
   experimental_useAppPanel as useAppPanel,
   experimental_useEnvironment as useEnvironment,
@@ -73,15 +74,34 @@ const useGitContext = createContextHook<{
   contextType: AppContext<{ threads: typeof threads }>;
 }>();
 
+function useObservedThread(threadId: string, enabled: boolean) {
+  const ctx = useGitContext();
+  return useObserve(
+    enabled && threadId ? ctx.threads.byId(threadId).observe() : undefined,
+  )?.thread;
+}
+
 export function useThreadWorktreeIds(
   threadId: string,
   enabled: boolean,
 ): readonly string[] {
-  const ctx = useGitContext();
-  const state = useObserve(
-    enabled && threadId ? ctx.threads.byId(threadId).observe() : undefined,
+  const thread = useObservedThread(threadId, enabled);
+  const environmentId = thread?.environmentId ?? null;
+  const workEnvironmentIds = thread?.workEnvironmentIds ?? NO_IDS;
+  return useMemo(
+    () => threadEnvironmentIds({ environmentId, workEnvironmentIds }),
+    [environmentId, workEnvironmentIds],
   );
-  return state?.thread?.workEnvironmentIds ?? NO_IDS;
+}
+
+export function useThreadUsesWorktrees(
+  threadId: string,
+  environment: { id: string } | null,
+): boolean {
+  const workEnvironmentIds =
+    useObservedThread(threadId, environment !== null)?.workEnvironmentIds ??
+    NO_IDS;
+  return environment === null || workEnvironmentIds.length > 0;
 }
 
 const MANAGED_BRANCH_SUFFIX = /-(?:thr|env)_[a-z0-9]{10}$/;

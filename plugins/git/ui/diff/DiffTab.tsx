@@ -70,6 +70,7 @@ import {
   usePickedWorktree,
   useWorktreeTallies,
   type Worktree,
+  useThreadUsesWorktrees,
 } from "../worktrees.js";
 
 const EMPTY_DIFF_FILES: readonly DiffFileEntry[] = [];
@@ -103,7 +104,8 @@ export function createDiffTab(Actions: DiffActions) {
 }
 
 export function DiffTab({ threadId, environment }: ExperimentalThreadTabProps) {
-  if (environment === null) {
+  const usesWorktrees = useThreadUsesWorktrees(threadId, environment);
+  if (usesWorktrees || environment === null) {
     return <WorktreesDiffTab key={threadId} threadId={threadId} />;
   }
   return (
