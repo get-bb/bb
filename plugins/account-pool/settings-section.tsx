@@ -225,10 +225,7 @@ function writeCachedStatus(status: PoolStatus): void {
   }
 }
 
-function statusPresentation(account: AccountSummary): {
-  label: string;
-  dot: string;
-} {
+function statusPresentation(account: AccountSummary) {
   if (account.status === "held")
     return {
       label: `Held${account.heldUntil === null ? "" : ` · retry at ${new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(account.heldUntil)}`}`,
@@ -241,8 +238,19 @@ function statusPresentation(account: AccountSummary): {
       dot: "bg-destructive",
     };
   }
-  if (account.status === "error")
-    return { label: "Error", dot: "bg-destructive" };
+  if (account.status === "error") {
+    const signInExpired =
+      account.provider === "claude" &&
+      account.kind === "oauth" &&
+      /^OAuth refresh failed with HTTP (?:400|401)\. (?:invalid_grant: Refresh token expired|refresh_token_expired)\.$/.test(
+        account.error ?? "",
+      );
+    return {
+      label: signInExpired ? "Claude sign-in expired" : "Error",
+      dot: "bg-destructive",
+      signInExpired,
+    };
+  }
   if (account.status === "disabled")
     return { label: "Disabled", dot: "bg-muted-foreground" };
   return { label: "Ready", dot: "bg-success" };
@@ -429,7 +437,7 @@ function AccountRow({
   reorderDisabled: boolean;
 }) {
   const status = statusPresentation(account);
-  const slots = quotaSlots(account);
+  const slots = status.signInExpired ? [] : quotaSlots(account);
   const email = secondaryEmail(account);
   const {
     attributes,
@@ -486,7 +494,8 @@ function AccountRow({
               )}
               <SettingsBadge>{tier(account)}</SettingsBadge>
               {account.active ? <ActiveBadge /> : null}
-              {account.extraUsage?.status === "allowed" ? (
+              {!status.signInExpired &&
+              account.extraUsage?.status === "allowed" ? (
                 <SettingsBadge>Extra usage available</SettingsBadge>
               ) : null}
             </div>
@@ -512,6 +521,17 @@ function AccountRow({
             ))}
           </div>
         </button>
+        {status.signInExpired ? (
+          <Button
+            className="relative shrink-0"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => onAction("relogin")}
+          >
+            Sign in again
+          </Button>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -1695,6 +1715,7 @@ function AccountDialog({
   threshold: number;
   act: (action: "toggle" | "refresh" | "relogin" | "remove") => void;
 }) {
+  const status = statusPresentation(account);
   const windows = displayWindows(account);
   const providerId =
     account.provider === "claude"
@@ -1732,36 +1753,42 @@ function AccountDialog({
       <div className="flex items-center gap-2">
         <SettingsBadge>{tier(account)}</SettingsBadge>
         {account.active ? <ActiveBadge /> : null}
-        <SettingsBadge>{statusPresentation(account).label}</SettingsBadge>
+        <SettingsBadge>{status.label}</SettingsBadge>
       </div>
-      <div className="space-y-4">
-        {windows.length === 0 ? (
-          <div className="text-sm text-muted-foreground">
-            No usage limits observed yet.
-          </div>
-        ) : (
-          windows.map((window) => (
-            <QuotaDetail
-              key={window.key}
-              label={window.long}
-              quota={window.quota}
-              threshold={threshold}
-            />
-          ))
-        )}
-        {modelFamilySchema.options.flatMap((family) =>
-          account.familyWeekly[family] === null
-            ? []
-            : [
-                <QuotaDetail
-                  key={family}
-                  label={FAMILY_LABELS[family]}
-                  quota={account.familyWeekly[family]}
-                  threshold={threshold}
-                />,
-              ],
-        )}
-      </div>
+      {status.signInExpired ? (
+        <p className="text-sm text-muted-foreground">
+          Sign in again to refresh usage.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          {windows.length === 0 ? (
+            <div className="text-sm text-muted-foreground">
+              No usage limits observed yet.
+            </div>
+          ) : (
+            windows.map((window) => (
+              <QuotaDetail
+                key={window.key}
+                label={window.long}
+                quota={window.quota}
+                threshold={threshold}
+              />
+            ))
+          )}
+          {modelFamilySchema.options.flatMap((family) =>
+            account.familyWeekly[family] === null
+              ? []
+              : [
+                  <QuotaDetail
+                    key={family}
+                    label={FAMILY_LABELS[family]}
+                    quota={account.familyWeekly[family]}
+                    threshold={threshold}
+                  />,
+                ],
+          )}
+        </div>
+      )}
       <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2 border-t border-border pt-4 text-sm">
         {account.email === null ? null : (
           <>
