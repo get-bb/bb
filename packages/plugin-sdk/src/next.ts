@@ -242,6 +242,8 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/http": import("./internal/server-services.js").Http;
+  readonly "@bb/server": import("./internal/server-services.js").Server;
   readonly "@bb/realtime": import("./internal/legacy-realtime.js").Realtime;
   readonly "@bb/machineEnvironment": import("./next-system.js").MachineEnvironment;
   readonly "@bb/aiServices": import("./next-system.js").AiServices;

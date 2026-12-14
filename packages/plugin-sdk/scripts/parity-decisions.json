@@ -623,13 +623,15 @@
   },
   {
     "area": "bb.http",
-    "disposition": "review",
-    "availability": "unmapped",
+    "disposition": "redesign",
+    "availability": "available",
     "entries": [
-      "method bb.http.experimental_caller",
-      "method bb.http.experimental_websocket",
-      "method bb.http.route"
-    ]
+      ["method bb.http.experimental_caller", "ctx.http.caller"],
+      ["method bb.http.experimental_websocket", "ctx.http.websocket"],
+      ["method bb.http.route", "ctx.http.route"]
+    ],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-http.test.ts"]
   },
   {
     "area": "Plugin signal publication",
@@ -1000,14 +1002,24 @@
   },
   {
     "area": "bb.server",
+    "disposition": "redesign",
+    "availability": "available",
+    "entries": [
+      ["property bb.server.experimental_appUrl", "ctx.server.appUrl"],
+      ["property bb.server.experimental_dataDir", "ctx.server.dataDir"],
+      ["property bb.server.loopbackBaseUrl", "ctx.server.loopbackBaseUrl"]
+    ],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-http.test.ts"]
+  },
+  {
+    "area": "Tunnel marker",
     "disposition": "review",
     "availability": "unmapped",
+    "note": "A general server information grant must not expose the tunnel marker. Keep it on V1.",
     "entries": [
-      "property bb.server.experimental_appUrl",
-      "property bb.server.experimental_dataDir",
       "property bb.server.experimental_tunnelMarker.header",
-      "property bb.server.experimental_tunnelMarker.value",
-      "property bb.server.loopbackBaseUrl"
+      "property bb.server.experimental_tunnelMarker.value"
     ]
   },
   {

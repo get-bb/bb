@@ -34,6 +34,8 @@ This tests a migration, not dependency changes or a deployment.
   job IDs, terminal cursors, model routing and rejected cancelled reads.
 - Drafts: ordinary sends, owned and foreign draft submissions, and grouped
   retries with the draft first or later. The V1 server is run as a factory.
+- Docs: verify the exact method, path and token policy of all eight routes,
+  then compare malformed JSON and invalid input responses.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
   configuration readback and legacy notifications, idle-event rechecks, then
   release after capacity frees.
