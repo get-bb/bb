@@ -887,7 +887,8 @@ export class RunTranslator {
       return;
     }
     if (item.presenter.liveOutput === "progress") {
-      const message = output.trimEnd().split("\n").at(-1) ?? "";
+      const trimmed = output.trimEnd();
+      const message = trimmed.slice(trimmed.lastIndexOf("\n") + 1);
       if (item.progress.has(message)) {
         return;
       }
