@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { dpopPrivateJwkSchema } from "@bb/sdk/node";
+import { dpopPrivateJwkSchema, normalizeDpopHtu } from "@bb/sdk/node";
 import { z } from "zod";
 import { resolveCliDataDir } from "./cli-error-log.js";
 
@@ -60,7 +60,7 @@ function writeCredentialsFile(path: string, file: ServerCredentialsFile): void {
 }
 
 export function serverOrigin(serverUrl: string): string {
-  return new URL(serverUrl).origin;
+  return new URL(normalizeDpopHtu(serverUrl)).origin;
 }
 
 export function readServerCredential(

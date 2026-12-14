@@ -1,7 +1,11 @@
 import { Buffer } from "node:buffer";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { TERMINAL_DATA_MAX_BYTES } from "@bb/domain";
+import { generateDpopPrivateJwk } from "@bb/sdk/node";
 import {
   collectLogLines,
   collectLogPayloads,
@@ -14,6 +18,7 @@ import {
   registerTerminalCommands,
   resolveSendData,
 } from "../../commands/terminal.js";
+import { saveServerCredential } from "../../server-credentials.js";
 
 function makeTerminalSession(overrides: Record<string, unknown> = {}) {
   return {
@@ -438,6 +443,33 @@ describe("bb terminal command output", () => {
         hint: "For this thread's terminals add --thread thr_current.",
       },
     });
+  });
+
+  it("says that the sign-in expired when attach cannot renew it", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "bb-cli-attach-"));
+    vi.stubEnv("BB_DATA_DIR", dataDir);
+    try {
+      saveServerCredential("http://server", {
+        privateJwk: generateDpopPrivateJwk(),
+        accessToken: "bbt_expired",
+        accessTokenExpiresAt: Date.now() - 1,
+        credentialId: "acc_1",
+        label: "bb CLI",
+      });
+      vi.mocked(fetch).mockResolvedValue(
+        Response.json({ code: "unauthenticated" }, { status: 401 }),
+      );
+
+      await expect(
+        runCommand(["terminal", "attach", "term-1"], register),
+      ).rejects.toThrow("process.exit:1");
+
+      expect(vi.mocked(console.error).mock.calls.flat().join("\n")).toContain(
+        "This CLI's sign-in to http://server was revoked or expired. Run `bb access login --code <code>` again.",
+      );
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
   });
 
   it("keeps stdout empty for a failure that was not asked for as JSON", async () => {

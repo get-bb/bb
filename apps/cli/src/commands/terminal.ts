@@ -7,7 +7,7 @@ import {
   type TerminalCreateScope,
   type TerminalListScope,
 } from "@bb/sdk";
-import { createNodeWebsocketFactory } from "@bb/sdk/node-websocket";
+import { wrapNodeWsWebsocket } from "@bb/sdk/node-websocket";
 import { websocketHeaders } from "../server-auth.js";
 import {
   terminalServerMessageSchema,
@@ -766,12 +766,11 @@ async function attachTerminal(args: {
     throw new Error("Attach requires an interactive terminal");
   }
 
-  const socket = createNodeWebsocketFactory({ headers: websocketHeaders })(
-    terminalWebsocketUrl({
-      baseUrl: args.baseUrl,
-      terminalId: args.terminalId,
-    }),
-  );
+  const url = terminalWebsocketUrl({
+    baseUrl: args.baseUrl,
+    terminalId: args.terminalId,
+  });
+  const socket = wrapNodeWsWebsocket(url, await websocketHeaders(url));
   let detachPrefix = false;
   const previousRawMode = process.stdin.isRaw;
   const onInput = (chunk: Buffer) => {
