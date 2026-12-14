@@ -211,7 +211,9 @@ deltas and owns every timeline invariant:
   scope so later text mints a fresh item; provider-named items keep their
   own lifecycle and may settle through `item.close` with the full terminal
   shape like any item. `session.ended` settles a streamed item with the
-  text it received.
+  text it received. It does not complete an open compaction, web search,
+  web fetch or image view, because these items have no status. The
+  interrupted turn settles them.
 - **One usage dialect.** `usage { total, last, modelContextWindow }` is
   forwarded verbatim as `thread/tokenUsage/updated`: a provider with exact
   cumulative totals (codex) sends both as reported, and a provider that
@@ -259,8 +261,9 @@ deltas and owns every timeline invariant:
   text relative to item opens/closes, turn events, errors, or other streams.
   The host daemon posts events on a tick of the same length. Bridges forward
   text as it arrives.
-- **Settlement.** `session.ended` and settling errors close open turns and
-  items with the right statuses.
+- **Settlement.** `session.ended` and settling errors close the open turn.
+  `session.ended` also completes open items that have a status as
+  `interrupted`.
 
 ### Grammar v3
 

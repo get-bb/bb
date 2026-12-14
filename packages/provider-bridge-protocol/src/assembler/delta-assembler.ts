@@ -905,6 +905,18 @@ export function createDeltaAssembler(
       : {};
   }
 
+  function itemRecordsInterruption(item: ThreadEventItem): boolean {
+    switch (item.type) {
+      case "contextCompaction":
+      case "imageView":
+      case "webFetch":
+      case "webSearch":
+        return false;
+      default:
+        return true;
+    }
+  }
+
   function completeStartedItem(
     started: ThreadEventItem,
     close: CloseFields,
@@ -2154,7 +2166,7 @@ export function createDeltaAssembler(
           return;
         }
         for (const open of state.openItemsByKey.values()) {
-          if (open.threadAttached) {
+          if (open.threadAttached || !itemRecordsInterruption(open.item)) {
             continue;
           }
           const streamed = open.text.length > 0 || open.summaryText.length > 0;

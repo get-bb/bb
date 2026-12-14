@@ -1002,6 +1002,33 @@ describe("delta assembler", () => {
     ]);
   });
 
+  it.each<DeltaItemShape>([
+    { type: "compaction" },
+    { type: "webSearch", queries: ["bb release notes"] },
+    {
+      type: "webFetch",
+      url: "https://example.com",
+      prompt: "Summarize",
+      pattern: null,
+    },
+    { type: "imageView", path: "/repo/shot.png" },
+  ])("session.ended does not report an open $type as completed", (item) => {
+    const assembler = createAssembler();
+    assemble(
+      assembler,
+      { kind: "turn.open" },
+      { kind: "item.open", key: { providerItemId: "open-1" }, item },
+    );
+    const turnId = assembler.getOpenTurnId(THREAD_ID) ?? "";
+    expect(assemble(assembler, { kind: "session.ended" })).toEqual([
+      expect.objectContaining({
+        type: "turn/completed",
+        scope: turnScope(turnId),
+        status: "interrupted",
+      }),
+    ]);
+  });
+
   it("session.ended interrupts the open turn and its open items", () => {
     const assembler = createAssembler();
     assemble(assembler, { kind: "turn.open" }, bashOpen("tc-1"));
