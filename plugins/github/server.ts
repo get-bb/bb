@@ -646,6 +646,7 @@ export default async function plugin(bb: BbPluginApi) {
   let repoCache: {
     repos: RepoInfo[];
     projectRepos: Map<string, string[]>;
+    projectsListed: boolean;
     fetchedAt: number;
   } | null = null;
 
@@ -668,6 +669,7 @@ export default async function plugin(bb: BbPluginApi) {
     }
     const byRepo = new Map<string, RepoInfo>();
     const projectRepos = new Map<string, string[]>();
+    let projectsListed = true;
     try {
       const projects = await bb.sdk.projects.list();
       for (const project of projects) {
@@ -692,6 +694,7 @@ export default async function plugin(bb: BbPluginApi) {
         }
       }
     } catch (error) {
+      projectsListed = false;
       bb.log.warn(`project discovery failed: ${errorMessage(error)}`);
     }
     const { extraRepos } = await settings.get();
@@ -712,6 +715,7 @@ export default async function plugin(bb: BbPluginApi) {
     repoCache = {
       repos: [...byRepo.values()],
       projectRepos,
+      projectsListed,
       fetchedAt: Date.now(),
     };
     return repoCache;
@@ -842,6 +846,13 @@ export default async function plugin(bb: BbPluginApi) {
     })();
   }
 
+  function deleteUntrackedRows(tracked: string[]): void {
+    const placeholders = tracked.map(() => "?").join(", ");
+    db.prepare(`DELETE FROM items WHERE repo NOT IN (${placeholders})`).run(
+      ...tracked,
+    );
+  }
+
   function patchCachedItem(
     repo: string,
     number: number,
@@ -869,7 +880,7 @@ export default async function plugin(bb: BbPluginApi) {
     force = false,
   ): Promise<{ repos: number; items: number }> {
     await checkAuth();
-    const repos = await discoverRepos(force);
+    const { repos, projectsListed } = await discoverRepoCache(force);
     const before = JSON.stringify(
       db
         .prepare(
@@ -898,6 +909,9 @@ export default async function plugin(bb: BbPluginApi) {
       throw ghUnavailable(
         `sync failed for all ${repos.length} repo(s); last error: ${lastFailure}`,
       );
+    }
+    if (projectsListed) {
+      deleteUntrackedRows(repos.map(({ repo }) => repo));
     }
     const after = JSON.stringify(
       db

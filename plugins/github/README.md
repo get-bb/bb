@@ -57,7 +57,8 @@ request per sweep, using the existing GitHub CLI authentication. It fetches
 ordered by creation time descending. Labels and assignees are each limited to
 100 per item, matching the previous list commands. Repositories with Issues
 disabled still sync PRs. Failed or incomplete repository responses retain that
-repository’s cached rows.
+repository’s cached rows. A sync drops the cached rows of repositories it no
+longer tracks, unless it could not read the bb project list.
 
 Batching reduces list-fetch process invocations from four to one per repository
 (75%). This does not measure GraphQL rate-limit point savings.
