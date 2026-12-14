@@ -239,10 +239,9 @@ export const guide: Guide = {
             that the server is still running.
           </li>
           <li>
-            bb connect opens the port at <code>127.0.0.1</code>, so a server on{" "}
-            <code>127.0.0.1</code> or <code>0.0.0.0</code> works. If it only
-            listens on <code>::1</code>, start it on <code>127.0.0.1</code> at
-            the same port.
+            A server on <code>127.0.0.1</code>, <code>0.0.0.0</code> or{" "}
+            <code>::1</code> works. If it listens only on another address, start
+            it on <code>127.0.0.1</code> at the same port.
           </li>
           <li>Reload the link.</li>
         </ol>
