@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { parseMarkdownDocument } from "./markdown-document";
+import { documentHeading, parseMarkdownDocument } from "./markdown-document";
+
+describe("documentHeading", () => {
+  it("keeps the indentation and only tries the first nonblank line", () => {
+    expect(documentHeading("\r\n \t\n   ## A note ##\ntext")).toBe("A note");
+    expect(documentHeading("    # code\n# heading")).toBeNull();
+    expect(documentHeading("intro\n# later")).toBeNull();
+    expect(documentHeading("  \n\t")).toBeNull();
+    expect(documentHeading("---\ntitle: Front\n---\n# Body")).toBe("Front");
+  });
+});
 
 describe("parseMarkdownDocument", () => {
   it("splits a YAML mapping block from the body", () => {
