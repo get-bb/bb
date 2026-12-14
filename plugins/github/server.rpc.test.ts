@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   createFakePluginHost,
   makeThreadResponse,
@@ -332,13 +333,14 @@ describe("github plugin RPC behavior", () => {
       const path = join(binDir, name);
       execFileSync("git", ["init", "-q", path]);
       execFileSync("git", ["-C", path, "remote", "add", "origin", remote]);
-      return { type: "local_path", path };
+      return { type: "local_path", hostId: "host-server", path };
     };
     const shared = checkout("shared", "git@github.com:acme/widgets.git");
     const host = createFakePluginHost({
       pluginId: "github",
       settings: { extraRepos: "acme/extra" },
       sdk: {
+        system: { config: async () => ({ primaryHostId: "host-server" }) },
         projects: {
           list: async () => [
             { id: "proj-first", sources: [shared] },
@@ -367,6 +369,145 @@ describe("github plugin RPC behavior", () => {
     await expect(
       host.harness.callRpc("threadRepos", { threadId: "thr-none" }),
     ).resolves.toEqual({ repos: [] });
+  });
+
+  describe("projects with checkouts on other machines", () => {
+    const serverCheckout = (name: string, remote: string | null) => {
+      const path = join(binDir, name);
+      execFileSync("git", ["init", "-q", path]);
+      if (remote !== null) {
+        execFileSync("git", ["-C", path, "remote", "add", "origin", remote]);
+      }
+      return { type: "local_path", hostId: "host-server", path };
+    };
+    const laptopCheckout = (path = join(binDir, "only-on-the-laptop")) => ({
+      type: "local_path",
+      hostId: "host-laptop",
+      path,
+    });
+    const trackedRepos = async (projects: unknown[]) => {
+      const host = createFakePluginHost({
+        pluginId: "github",
+        sdk: {
+          system: { config: async () => ({ primaryHostId: "host-server" }) },
+          projects: { list: async () => projects },
+          threads: {
+            get: async ({ threadId }: { threadId: string }) => ({
+              id: threadId,
+              projectId: "proj-laptop",
+            }),
+          },
+        },
+      });
+      await plugin(host.bb);
+      const status = await host.harness.callRpc("status", null);
+      const thread = await host.harness.callRpc("threadRepos", {
+        threadId: "thr-laptop",
+      });
+      return {
+        repos: z
+          .object({
+            repos: z.array(
+              z.object({ repo: z.string(), projectId: z.string().nullable() }),
+            ),
+          })
+          .parse(status).repos,
+        laptopThread: z.object({ repos: z.array(z.string()) }).parse(thread)
+          .repos,
+      };
+    };
+
+    it("tracks the Git remote that bb stores for the project", async () => {
+      await expect(
+        trackedRepos([
+          {
+            id: "proj-laptop",
+            gitRemoteUrl: "https://github.com/acme/widgets.git",
+            sources: [laptopCheckout()],
+          },
+          {
+            id: "proj-gitlab",
+            gitRemoteUrl: "https://gitlab.com/acme/other.git",
+            sources: [laptopCheckout()],
+          },
+          {
+            id: "proj-lookalike",
+            gitRemoteUrl: "https://notgithub.com/acme/lookalike.git",
+            sources: [laptopCheckout()],
+          },
+          {
+            id: "proj-plain",
+            gitRemoteUrl: null,
+            sources: [laptopCheckout()],
+          },
+        ]),
+      ).resolves.toEqual({
+        repos: [{ repo: "acme/widgets", projectId: "proj-laptop" }],
+        laptopThread: ["acme/widgets"],
+      });
+    });
+
+    it("keeps a repository with the project that has it on the server machine", async () => {
+      await expect(
+        trackedRepos([
+          {
+            id: "proj-laptop",
+            gitRemoteUrl: "https://github.com/acme/widgets.git",
+            sources: [laptopCheckout()],
+          },
+          {
+            id: "proj-server",
+            gitRemoteUrl: "https://github.com/acme/widgets.git",
+            sources: [
+              serverCheckout("widgets", "git@github.com:acme/widgets.git"),
+            ],
+          },
+        ]),
+      ).resolves.toEqual({
+        repos: [{ repo: "acme/widgets", projectId: "proj-server" }],
+        laptopThread: ["acme/widgets"],
+      });
+    });
+
+    it("does not go back to a stored remote that the server checkout has left", async () => {
+      await expect(
+        trackedRepos([
+          {
+            id: "proj-moved",
+            gitRemoteUrl: "https://github.com/acme/old.git",
+            sources: [
+              laptopCheckout(),
+              serverCheckout("moved", "https://gitlab.com/acme/new.git"),
+            ],
+          },
+          {
+            id: "proj-detached",
+            gitRemoteUrl: "https://github.com/acme/old.git",
+            sources: [serverCheckout("detached", null)],
+          },
+        ]),
+      ).resolves.toEqual({ repos: [], laptopThread: [] });
+    });
+
+    it("does not read another machine's path on the server machine", async () => {
+      const samePath = serverCheckout(
+        "same-path",
+        "git@github.com:acme/unrelated.git",
+      ).path;
+
+      await expect(
+        trackedRepos([
+          {
+            id: "proj-laptop",
+            gitRemoteUrl: "https://github.com/acme/widgets.git",
+            sources: [laptopCheckout(samePath)],
+          },
+        ]),
+      ).resolves.toEqual({
+        repos: [{ repo: "acme/widgets", projectId: "proj-laptop" }],
+        laptopThread: ["acme/widgets"],
+      });
+    });
   });
 
   it("finds a thread's pull request in the environments it works in when it has none of its own", async () => {

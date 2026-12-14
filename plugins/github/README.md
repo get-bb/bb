@@ -37,8 +37,12 @@ it reports needs-configuration. No tokens are stored by the plugin.
 
 ## Which repos are tracked
 
-- Every BB project source whose checkout has a GitHub `origin` remote
-  (repo → project mapping is also how spawn picks the project).
+- Every BB project source on the bb server machine whose checkout has a GitHub
+  `origin` remote (repo → project mapping is also how spawn picks the project).
+- A project with checkouts only on other machines is tracked by the Git remote
+  that bb stores for the project. bb stores one remote for each project and does
+  not change it when `origin` changes. If it is out of date, add the repository
+  to `extraRepos`.
 - Plus the `extraRepos` setting: comma-separated `owner/repo` list. Entries that
   are not `owner/repo` — a `owner/*` wildcard, a bare owner, a typo — are not
   tracked; `bb github repos` names them on stderr and the plugin log warns once
