@@ -1,6 +1,6 @@
 import { outputJson, passThroughExitCode } from "../command-result.js";
 import { Buffer } from "node:buffer";
-import { stripVTControlCharacters } from "node:util";
+import { terminalOutputToPlainText } from "@bb/text-utils";
 import { z } from "zod";
 import {
   BbHttpError,
@@ -64,7 +64,7 @@ type TerminalOutputRead =
       exitCode: number | null;
       kind: "read";
       nextSeq: number;
-      rawText: string;
+      plainText: string;
       status: TerminalSession["status"];
       truncated: boolean;
     }
@@ -117,17 +117,14 @@ export function describeTerminalExit(
 }
 
 export function terminalPlainText(text: string): string {
-  return stripVTControlCharacters(text)
-    .split("\n")
-    .map((line) => line.replace(/\r+$/u, "").split("\r").at(-1) ?? "")
-    .join("\n");
+  const normalizedCsi = text.replaceAll("\u009b", "\u001b[");
+  return terminalOutputToPlainText(normalizedCsi);
 }
 
 function terminalOutputConditionMatches(
   condition: TerminalOutputCondition,
-  rawText: string,
+  text: string,
 ): boolean {
-  const text = terminalPlainText(rawText);
   return condition.kind === "contains"
     ? text.includes(condition.text)
     : condition.pattern.test(text);
@@ -191,7 +188,9 @@ export async function observeTerminal(args: {
   const matched =
     outcome === "matched" ||
     (condition !== null &&
-      terminalOutputConditionMatches(condition, output.rawText));
+      terminalOutputConditionMatches(condition, output.plainText));
+  const expanded =
+    Buffer.byteLength(output.plainText) > args.plan.maxOutputBytes;
   return {
     condition,
     outputUnavailable: null,
@@ -205,9 +204,14 @@ export async function observeTerminal(args: {
         : output.status === "exited"
           ? "exited"
           : "timed-out",
-      output: terminalPlainText(output.rawText),
+      output: expanded
+        ? lastUtf8Bytes(
+            Buffer.from(output.plainText),
+            args.plan.maxOutputBytes,
+          ).toString("utf8")
+        : output.plainText,
       status: output.status,
-      truncated: output.truncated,
+      truncated: output.truncated || expanded,
     },
   };
 }
@@ -339,7 +343,7 @@ async function readTerminalOutputTail(args: {
       exitCode: output.exitCode,
       kind: "read",
       nextSeq: output.nextSeq,
-      rawText: tail.toString("utf8"),
+      plainText: terminalPlainText(tail.toString("utf8")),
       status: output.status,
       truncated: output.truncated || tail.length < bytes.length,
     };
@@ -441,7 +445,7 @@ async function checkOutput(
     )
     .join("")}`;
   watch.seen = searched.slice(-MATCH_WINDOW_CHARS);
-  if (terminalOutputConditionMatches(condition, searched)) {
+  if (terminalOutputConditionMatches(condition, terminalPlainText(searched))) {
     return "matched";
   }
   return output.status === "exited" ? "exited" : null;

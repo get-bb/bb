@@ -681,6 +681,65 @@ describe("bb terminal run and wait command output", () => {
       },
     );
 
+    it.each(["--contains", "--regex"])(
+      "does not match %s across an erased progress frame",
+      async (flag) => {
+        stubTerminal({
+          get: vi.fn(async () => exitedSession(1)),
+          output: vi.fn(async () =>
+            outputResponse({
+              status: "exited",
+              exitCode: 1,
+              nextSeq: 1,
+              text: "REA\u001b[1G\u001b[0KDY\r\n",
+            }),
+          ),
+        });
+
+        await runCommand(
+          [
+            "terminal",
+            "wait",
+            "term-1",
+            "--from-start",
+            flag,
+            "READY",
+            "--json",
+          ],
+          register,
+        );
+
+        expect({
+          exitCode: process.exitCode,
+          result: lastJson(),
+        }).toMatchObject({
+          exitCode: 1,
+          result: { observation: "exited", output: "DY\n" },
+        });
+      },
+    );
+
+    it("bounds the plain output even when cursor movement inserts spaces", async () => {
+      stubTerminal({
+        get: vi.fn(async () => exitedSession(0)),
+        output: vi.fn(async () =>
+          outputResponse({
+            status: "exited",
+            exitCode: 0,
+            nextSeq: 1,
+            text: "\u001b[20Cok",
+          }),
+        ),
+      });
+
+      await runCommand(
+        ["terminal", "wait", "term-1", "--max-output-bytes", "8", "--json"],
+        register,
+      );
+
+      expect(lastJson()).toMatchObject({ output: "      ok", truncated: true });
+    });
+
     it("keeps waiting while the machine is disconnected", async () => {
       captureStdout();
       stubTerminal({

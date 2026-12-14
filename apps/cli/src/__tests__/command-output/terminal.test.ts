@@ -406,14 +406,19 @@ describe("bb terminal command output", () => {
       "v1.terminals.:terminalId.output.$get": vi.fn(async () =>
         outputResponse({
           nextSeq: 1,
-          text: "\u001b[1mLocal\u001b[22m: http://localhost:5173/\r\n 10%\r 99%\r100%\r\n",
+          text:
+            "\u001b[1mLocal\u001b[22m: http://localhost:5173/\r\n" +
+            " 10%\r 99%\r100%\r\n" +
+            " 99%\u001b[1G\u001b[0K\u009b32m100%\u009b0m\r\n",
         }),
       ),
     });
 
     await runCommand(["terminal", "output", "term-1", "--plain"], register);
 
-    expect(write).toHaveBeenCalledWith("Local: http://localhost:5173/\n100%\n");
+    expect(write).toHaveBeenCalledWith(
+      "Local: http://localhost:5173/\n100%\n100%\n",
+    );
   });
 
   it("fills in this thread when terminal list has no scope", async () => {
