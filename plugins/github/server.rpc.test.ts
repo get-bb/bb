@@ -624,4 +624,192 @@ describe("github plugin RPC behavior", () => {
       },
     });
   });
+
+  it("prunes cached items when repositories are renamed, removed, or cleared (#9803)", async () => {
+    const checkout = (name: string, remote: string) => {
+      const dir = join(binDir, name);
+      execFileSync("git", ["init", "-q", dir]);
+      execFileSync("git", ["-C", dir, "remote", "add", "origin", remote]);
+      return { dir, source: { type: "local_path" as const, path: dir } };
+    };
+    const widgets = checkout("widgets", "https://github.com/acme/widgets.git");
+    const movable = checkout("movable", "https://github.com/acme/old-repo.git");
+    let projects: Array<{
+      id: string;
+      sources: Array<{ type: "local_path"; path: string }>;
+    }> = [
+      { id: "proj-widgets", sources: [widgets.source] },
+      { id: "proj-movable", sources: [movable.source] },
+    ];
+
+    const host = createFakePluginHost({
+      pluginId: "github",
+      settings: { extraRepos: "" },
+      sdk: {
+        projects: {
+          list: async () => projects,
+        },
+      },
+    });
+    await plugin(host.bb);
+
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 2,
+      items: 4,
+    });
+    const initialItems = (await host.harness.callRpc("listItems", {})) as {
+      items: Array<{ repo: string }>;
+    };
+    expect(new Set(initialItems.items.map((item) => item.repo))).toEqual(
+      new Set(["acme/widgets", "acme/old-repo"]),
+    );
+
+    execFileSync("git", [
+      "-C",
+      movable.dir,
+      "remote",
+      "set-url",
+      "origin",
+      "https://github.com/acme/renamed-repo.git",
+    ]);
+    const signalsBeforeRename = host.harness.realtimeSignals.filter(
+      (signal) => signal.channel === "data-changed",
+    ).length;
+
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 2,
+      items: 4,
+    });
+    const afterRename = (await host.harness.callRpc("listItems", {})) as {
+      items: Array<{ repo: string }>;
+    };
+    expect(new Set(afterRename.items.map((item) => item.repo))).toEqual(
+      new Set(["acme/widgets", "acme/renamed-repo"]),
+    );
+    expect(
+      host.harness.realtimeSignals.filter(
+        (signal) => signal.channel === "data-changed",
+      ).length,
+    ).toBeGreaterThan(signalsBeforeRename);
+
+    projects = [{ id: "proj-widgets", sources: [widgets.source] }];
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 1,
+      items: 2,
+    });
+    const afterOneRemoved = (await host.harness.callRpc("listItems", {})) as {
+      items: Array<{ repo: string }>;
+    };
+    expect(new Set(afterOneRemoved.items.map((item) => item.repo))).toEqual(
+      new Set(["acme/widgets"]),
+    );
+
+    projects = [];
+    const signalsBeforeEmpty = host.harness.realtimeSignals.filter(
+      (signal) => signal.channel === "data-changed",
+    ).length;
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 0,
+      items: 0,
+    });
+    await expect(host.harness.callRpc("listItems", {})).resolves.toEqual({
+      items: [],
+    });
+    await expect(host.harness.runCli(["prs"])).resolves.toMatchObject({
+      exitCode: 0,
+      stdout: "Nothing cached. Run `bb github sync` first.",
+    });
+    expect(
+      host.harness.realtimeSignals.filter(
+        (signal) => signal.channel === "data-changed",
+      ).length,
+    ).toBeGreaterThan(signalsBeforeEmpty);
+  });
+
+  it("preserves cached items when project discovery fails or all remaining repos fail to sync", async () => {
+    const dir = join(binDir, "widgets");
+    execFileSync("git", ["init", "-q", dir]);
+    execFileSync("git", [
+      "-C",
+      dir,
+      "remote",
+      "add",
+      "origin",
+      "https://github.com/acme/widgets.git",
+    ]);
+    let failProjectsList = false;
+    let projects: Array<{
+      id: string;
+      sources: Array<{ type: "local_path"; path: string }>;
+    }> = [{ id: "proj-widgets", sources: [{ type: "local_path", path: dir }] }];
+
+    const host = createFakePluginHost({
+      pluginId: "github",
+      settings: { extraRepos: "" },
+      sdk: {
+        projects: {
+          list: async () => {
+            if (failProjectsList) {
+              throw new Error("projects api temporarily unavailable");
+            }
+            return projects;
+          },
+        },
+      },
+    });
+    await plugin(host.bb);
+
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 1,
+      items: 2,
+    });
+
+    failProjectsList = true;
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 0,
+      items: 0,
+    });
+    const afterDiscoveryFailure = (await host.harness.callRpc(
+      "listItems",
+      {},
+    )) as {
+      items: Array<{ repo: string }>;
+    };
+    expect(
+      new Set(afterDiscoveryFailure.items.map((item) => item.repo)),
+    ).toEqual(new Set(["acme/widgets"]));
+    failProjectsList = false;
+
+    const failingBinDir = mkdtempSync(join(binDir, "fail-gh-"));
+    const restoreFailingGraphql = installFakeGh(
+      failingBinDir,
+      `const joined = args.join(" ");
+if (joined === "--version") { out("gh version 2.96.0 (fake)\\n"); process.exit(0); }
+if (joined === "auth status --hostname github.com --active") { out("authenticated\\n"); process.exit(0); }
+process.stderr.write("rate limited\\n");
+process.exit(1);`,
+    );
+    try {
+      await expect(host.harness.callRpc("refresh")).rejects.toThrow(
+        /sync failed for all 1 repo/,
+      );
+    } finally {
+      restoreFailingGraphql();
+    }
+    const afterAllFailed = (await host.harness.callRpc("listItems", {})) as {
+      items: Array<{ repo: string }>;
+    };
+    expect(new Set(afterAllFailed.items.map((item) => item.repo))).toEqual(
+      new Set(["acme/widgets"]),
+    );
+
+    projects = [];
+    await expect(host.harness.callRpc("refresh")).resolves.toEqual({
+      repos: 0,
+      items: 0,
+    });
+    await expect(host.harness.callRpc("listItems", {})).resolves.toEqual({
+      items: [],
+    });
+  });
 });

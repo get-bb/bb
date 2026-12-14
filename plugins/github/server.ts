@@ -647,6 +647,7 @@ export default async function plugin(bb: BbPluginApi) {
     repos: RepoInfo[];
     projectRepos: Map<string, string[]>;
     fetchedAt: number;
+    projectDiscoveryFailed: boolean;
   } | null = null;
 
   let ignoredExtraRepos: string[] = [];
@@ -668,6 +669,7 @@ export default async function plugin(bb: BbPluginApi) {
     }
     const byRepo = new Map<string, RepoInfo>();
     const projectRepos = new Map<string, string[]>();
+    let projectDiscoveryFailed = false;
     try {
       const projects = await bb.sdk.projects.list();
       for (const project of projects) {
@@ -692,6 +694,7 @@ export default async function plugin(bb: BbPluginApi) {
         }
       }
     } catch (error) {
+      projectDiscoveryFailed = true;
       bb.log.warn(`project discovery failed: ${errorMessage(error)}`);
     }
     const { extraRepos } = await settings.get();
@@ -709,12 +712,16 @@ export default async function plugin(bb: BbPluginApi) {
       }
     }
     ignoredExtraRepos = parsed.ignored;
-    repoCache = {
+    const result = {
       repos: [...byRepo.values()],
       projectRepos,
       fetchedAt: Date.now(),
+      projectDiscoveryFailed,
     };
-    return repoCache;
+    if (!projectDiscoveryFailed) {
+      repoCache = result;
+    }
+    return result;
   }
 
   const db = bb.storage.database();
@@ -842,6 +849,25 @@ export default async function plugin(bb: BbPluginApi) {
     })();
   }
 
+  function pruneUntrackedRepos(trackedRepos: readonly string[]): void {
+    const tracked = new Set(trackedRepos);
+    const cachedRepos = (
+      db.prepare("SELECT DISTINCT repo FROM items").all() as Array<{
+        repo?: unknown;
+      }>
+    ).map((row) => String(row.repo ?? ""));
+    const stale = cachedRepos.filter((repo) => !tracked.has(repo));
+    if (stale.length === 0) return;
+    const deleteRepo = db.prepare("DELETE FROM items WHERE repo = ?");
+    db.transaction(() => {
+      for (const repo of stale) {
+        deleteRepo.run(repo);
+        assignableCache.delete(repo);
+        labelsCache.delete(repo);
+      }
+    })();
+  }
+
   function patchCachedItem(
     repo: string,
     number: number,
@@ -869,7 +895,7 @@ export default async function plugin(bb: BbPluginApi) {
     force = false,
   ): Promise<{ repos: number; items: number }> {
     await checkAuth();
-    const repos = await discoverRepos(force);
+    const { repos, projectDiscoveryFailed } = await discoverRepoCache(force);
     const before = JSON.stringify(
       db
         .prepare(
@@ -898,6 +924,9 @@ export default async function plugin(bb: BbPluginApi) {
       throw ghUnavailable(
         `sync failed for all ${repos.length} repo(s); last error: ${lastFailure}`,
       );
+    }
+    if (!projectDiscoveryFailed) {
+      pruneUntrackedRepos(repos.map((entry) => entry.repo));
     }
     const after = JSON.stringify(
       db
