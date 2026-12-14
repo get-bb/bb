@@ -25,6 +25,7 @@ import { computeNextScheduledTime } from "./schedule-helpers.js";
 import {
   errorMessage,
   executeAgentRun,
+  readTargetThread,
   executeScriptRun,
   type AgentRunApi,
   type AgentThreads,
@@ -123,6 +124,7 @@ async function processDueAutomation(
     agentHostsAvailable: boolean;
     resolveWorkingDirectory: ScriptWorkingDirectoryResolver;
     scriptRuns: ScriptRunScope;
+    signal: AbortSignal;
     getRetryDecisions?: GetRetryDecisions;
     fallback: FindRetryDecision;
   },
@@ -163,6 +165,11 @@ async function processDueAutomation(
         })
       : { kind: "re-run" };
   if (handoff.kind === "wait") return;
+  const target =
+    execution.mode === "agent" && handoff.kind === "re-run"
+      ? await readTargetThread(args.threads, args.automation)
+      : null;
+  if (args.signal.aborted) return;
   const claim = claimAutomationScheduledRun(db, {
     automationId: args.automation.id,
     expectedNextRunAt,
@@ -182,6 +189,7 @@ async function processDueAutomation(
   if (execution.mode === "agent") {
     await executeAgentRun(bb, db, {
       threads: args.threads,
+      target,
       automation: args.automation,
       run: claim.run,
       execution,
@@ -229,6 +237,7 @@ export async function sweepDueAutomations(
     pluginDataDir: string;
     serverHostId: string | null;
     scriptRuns: ScriptRunScope;
+    signal: AbortSignal;
     getRetryDecisions?: GetRetryDecisions;
     fallback: FindRetryDecision;
     now?: number;
@@ -244,6 +253,7 @@ export async function sweepDueAutomations(
     serverHostId: args.serverHostId,
   });
   for (const automation of due) {
+    if (args.signal.aborted) return;
     try {
       await processDueAutomation(bb, db, {
         threads: args.threads,
@@ -255,6 +265,7 @@ export async function sweepDueAutomations(
         agentHostsAvailable,
         resolveWorkingDirectory,
         scriptRuns: args.scriptRuns,
+        signal: args.signal,
       });
     } catch (error) {
       bb.log.error(

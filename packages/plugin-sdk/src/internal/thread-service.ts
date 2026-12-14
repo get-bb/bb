@@ -155,7 +155,6 @@ export function createProducts(
       return { ...options, signal: scoped(lifetime, options) };
     }
     function created(initial: CreatedThread["initial"]): CreatedThread {
-      lifetime.throwIfAborted();
       return direct
         ? { id: resourceId(initial.id), initial }
         : { ...methods.byId(initial.id), initial };

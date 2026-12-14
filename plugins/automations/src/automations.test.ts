@@ -970,6 +970,7 @@ describe("automation data access", () => {
         pluginDataDir: "/tmp",
         serverHostId: "host_server",
         scriptRuns: createScriptRunScope(),
+        signal: new AbortController().signal,
         now: 1000,
       });
 

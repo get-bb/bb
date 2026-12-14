@@ -185,6 +185,38 @@ it("keeps creation snapshots separate and dispatches text and structured input o
   expect(sdk.callsTo("threads.send")).toHaveLength(2);
 });
 
+it("returns a thread that the server created while the plugin unloads", async () => {
+  const { api, harness } = await mount("unloading");
+  let unload: () => void = () => undefined;
+  const unloaded = new Promise<void>((resolve) => {
+    unload = resolve;
+  });
+  harness.sdk.stub("threads.spawn", async () => {
+    await unloaded;
+    return makeThreadResponse({ id: "spawned" });
+  });
+  harness.sdk.stub("threads.fork", async () => {
+    await unloaded;
+    return makeThreadResponse({ id: "forked" });
+  });
+  const spawned = api.spawn({
+    projectId: "project",
+    environment: { type: "project-default" },
+    prompt: "start",
+  });
+  const forked = api.fork("source");
+  await harness.dispose();
+  unload();
+
+  expect([(await spawned).id, (await forked).id]).toEqual([
+    "spawned",
+    "forked",
+  ]);
+  await expect(api.send("spawned", "late")).rejects.toMatchObject({
+    name: "AbortError",
+  });
+});
+
 it("binds row, interaction and metadata commands to the thread, preserving optimistic checks", async () => {
   const { api, harness } = await mount("owner");
   const { sdk } = harness;
