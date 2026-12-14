@@ -43,14 +43,9 @@ export interface ClientContext {
 
 /** App thread reads share the same state as the sidebar and the thread detail view. */
 export type ThreadSnapshot = ExperimentalThreadState;
-export interface AppThread {
-  readonly id: string;
-  /** Subscribe to the latest state, not a history of events. */
-  observe(): Observable<ThreadSnapshot>;
-}
 export interface AppThreads {
-  /** Make a reference without fetching or subscribing. */
-  byId(id: string): AppThread;
+  /** Subscribe to the latest state, not a history of events. */
+  observe(threadId: string): Observable<ThreadSnapshot>;
 }
 
 export interface AppProducts {

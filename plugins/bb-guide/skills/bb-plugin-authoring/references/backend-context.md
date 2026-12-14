@@ -100,55 +100,49 @@ For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
 
-### Thread handles
+### Thread methods
 
-SDK 0.6.276 adds synchronous handles to the injected `threads` service.
-Bind without fetching. Use handlers or workers to make requests once
-the server is listening. Pass a `Thread` to a helper instead of the whole
-Context. A handle is tied to this generation; persist IDs, not handles.
+SDK 0.6.324+: inject `threads` and pass the thread ID first. Persist the ID
+rather than the service. The service belongs to this plugin generation.
 
 ```ts
-import type { Thread, Threads } from "@get-bb/plugin-sdk/next";
+import type { Threads } from "@get-bb/plugin-sdk/next";
 
 async function dispatch(threads: Threads, id: string, signal: AbortSignal) {
-  const thread = threads.byId(id);
-  const info = await thread.get({ signal });
+  const info = await threads.get(id, { signal });
   if (info.archivedAt !== null) return;
-  await thread.send("Please continue", { mode: "steer-if-active" });
-  await thread.wait({ status: "idle", timeoutMs: 60_000, signal });
-  return thread.output({ signal });
+  await threads.send(id, "Please continue", { mode: "steer-if-active" });
+  await threads.wait(id, { status: "idle", timeoutMs: 60_000, signal });
+  return threads.output(id, { signal });
 }
 
-async function follow(thread: Thread, afterSeq: number, signal: AbortSignal) {
-  for await (const event of thread.events.follow({ afterSeq, signal })) {
+async function follow(
+  threads: Threads,
+  id: string,
+  afterSeq: number,
+  signal: AbortSignal,
+) {
+  for await (const event of threads.events.follow(id, { afterSeq, signal })) {
     console.log(event.seq, event.type);
   }
 }
 ```
 
-- Collection: `list({ limit })`, `listRunning()`, `search(query)`, `count()`,
-  `resolveMentions`, `import`, `metadata.list({ threadIds })` and batched
-  `relationships.ancestors`, `descendants` and `cascade`. `threads.spawn(options)`
-  and `thread.fork(options?)` return a `CreatedThread` with `initial`, the
-  creation response. A later `get()` reads current state.
-- Commands: `send(input, options?)` accepts text or structured parts
-  (`ThreadInput`). `SendOptions.mode` defaults to auto. Check delivery;
-  waiting for idle alone does not prove a queued message was processed.
-  `retry(options?)`, `stop()`, `update(patch)`, `archive()`, `pin()`,
-  `markRead()` and their inverses act on one ID. Archive already includes
-  the SDK's cascade behavior. Deletion requires explicit child confirmation.
-- `messages.get(seq)` reads history; `messages.edit(operationId, input)`
-  uses an operation ID, not an event sequence. `output()` returns text or null.
-  Use `timeline.list()`, `outline()` and `turnSummary(options)` for display rows.
-- `thread.queue.list()` reads one thread's queue. Use `add(input)`,
-  `update(id, patch)` with expectedUpdatedAt, `send(id)`, `cancel(id)` and
-  edit holds. Interactions use `interactions.respond(id, value)` or
-  `resolve(id, resolution)`. Metadata defaults to the caller's plugin ID.
-  See also `storage`, `environments`, `relationships` and provider `tasks`.
+- Collections use list, search, count, metadata.list and batch relationships.
+  `threads.spawn(options)` and `threads.fork(id, options)` return `{ id, initial }`.
+- `threads.send(id, input, options?)` takes text or structured parts. The default
+  is auto. Waiting for idle alone does not prove a queued send was processed.
+- `threads.messages.get(id, seq)` reads history. Edit uses an operation ID,
+  not a sequence. Archive includes cascade behavior. Deletion requires
+  explicit child confirmation.
+- `threads.queue.list(id)` reads the thread queue; `threads.queue.list(filters)`
+  reads the workspace queue. Use `threads.queue.update(id, rowId, patch)` with
+  expectedUpdatedAt or `threads.queue.send(id, rowId)`. Interactions take the
+  thread ID first too. Metadata defaults to the caller's plugin ID.
 - `events.follow` reads ascending pages, then waits for append notifications.
   Save the last processed sequence for resume. Stop by breaking the loop,
   aborting the signal or unloading. Cancellation rejects pending reads;
-  submitted commands are not reversed. Use `events.wait(type, options?)`
+  submitted commands are not reversed. Use `threads.events.wait(id, type, options?)`
   for one long poll and `ctx.on` for system lifecycle events.
 
 ## Threads and queued messages
@@ -210,7 +204,7 @@ export async function manageRetry(
   Both accept a full row or a `QueueTarget` with just `{ threadId, id }`.
 
 A queue can change between listing and acting. Handle a rejected command;
-do not automatically replay it. A retired `Threads` handle rejects new
+do not automatically replay it. A retired `Threads` service rejects new
 operations. Cancellation does not undo submitted commands. Inject `legacy`
 separately if you need other SDK methods.
 

@@ -59,7 +59,7 @@ async function snapshot(dir, ref) {
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
      export { makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
-     export { testFactory } from "./packages/plugin-sdk/src/next.ts";
+     export { definePlugin,testFactory } from "./packages/plugin-sdk/src/next.ts";
    `,
       resolveDir: tree,
     },
@@ -125,11 +125,105 @@ async function guide({
   }
 }
 
+async function resources({ createFakePluginHost, definePlugin, testFactory }) {
+  const { bb, harness } = createFakePluginHost({ pluginId: "resources" });
+  const trace = [];
+  const controller = new AbortController();
+  const route = { hostId: "h", signal: controller.signal };
+  const calls = [
+    ["threads.send", "threadId", "t"],
+    ["threads.queuedMessages.send", "threadId", "t"],
+    ["threads.queue.list", "threadId", "t"],
+    ["threads.queuedMessages.list", "threadId", "t"],
+    ["projects.branches", "projectId", "p"],
+    ["environments.experimental_repos", "environmentId", "e"],
+    ["hosts.experimental_providerCliInstallJobs.wait", "hostId", "h"],
+    ["terminals.output", "terminalId", "s"],
+    ["providers.models", "providerId", "demo"],
+    ["providers.models", "providerId", undefined],
+  ];
+  for (const method of new Set(calls.map(([name]) => name))) {
+    harness.sdk.stub(method, async ({ signal, ...input }) => {
+      const [name, key, id] = calls[trace.length];
+      assert.equal(name, method);
+      assert.equal(input[key], id);
+      trace.push([method, input, signal?.aborted]);
+      return input;
+    });
+  }
+  let ctx;
+  const entry = definePlugin({
+    inject: [
+      "threads",
+      "projects",
+      "environments",
+      "hosts",
+      "terminals",
+      "providers",
+    ],
+    apply(context) {
+      ctx = context;
+    },
+  });
+  try {
+    await testFactory(entry)(bb);
+    const { threads, projects, environments, hosts, terminals, providers } =
+      ctx;
+    const legacy = "byId" in threads;
+    const job = { jobId: "install" };
+    const output = { sinceSeq: 12 };
+    if (legacy) {
+      const thread = threads.byId("t");
+      await thread.send("hello");
+      await thread.queue.send("q", "steer");
+      await threads.queue.list({ threadId: "t" });
+      await thread.queue.list();
+      await projects.byId("p").branches(route);
+      await environments.byId("e").repos();
+      await hosts.byId("h").providerCli.jobs.wait(job);
+      await terminals.byId("s").output(output);
+      await providers.byId("demo").models(route);
+    } else {
+      await threads.send("t", "hello");
+      await threads.queue.send("t", "q", "steer");
+      await threads.queue.list({ threadId: "t" });
+      await threads.queue.list("t");
+      await projects.branches("p", route);
+      await environments.repos("e");
+      await hosts.providerCli.jobs.wait("h", job);
+      await terminals.output("s", output);
+      await providers.models("demo", route);
+    }
+    await providers.models(route);
+    controller.abort();
+    await assert.rejects(
+      legacy
+        ? projects.byId("p").branches(route)
+        : projects.branches("p", route),
+      { name: "AbortError" },
+    );
+    assert.equal(trace.length, calls.length);
+    assert.equal(trace[1][1].mode, "steer");
+    assert.equal(trace[1][1].queuedMessageId, "q");
+    return trace;
+  } finally {
+    await harness.dispose();
+  }
+}
+
 const dir = mkdtempSync(join(pkg, ".replay-"));
 try {
   const reference = await snapshot(dir, base);
   const candidate = await snapshot(dir, head);
-  for (const scenario of [usage, retry, drafts, capacity, retention, guide]) {
+  for (const scenario of [
+    usage,
+    retry,
+    drafts,
+    capacity,
+    retention,
+    guide,
+    resources,
+  ]) {
     const expected = await scenario(reference);
     const actual = await scenario(candidate);
     console.log(

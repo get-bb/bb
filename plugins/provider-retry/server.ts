@@ -105,7 +105,7 @@ export default definePlugin({
         );
         return;
       }
-      await ctx.threads.byId(event.threadId).retry({
+      await ctx.threads.retry(event.threadId, {
         turnRequestId: event.requestId,
         sendAt: decision.sendAt,
         reason: decision.reason,

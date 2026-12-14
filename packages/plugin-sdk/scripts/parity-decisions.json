@@ -233,22 +233,22 @@
       ["method bb.sdk.threads.count", "ctx.threads.count"],
       [
         "method bb.sdk.threads.defaultExecutionOptions",
-        "ctx.threads.byId().defaultExecutionOptions"
+        "ctx.threads.defaultExecutionOptions"
       ],
-      ["method bb.sdk.threads.delete", "ctx.threads.byId().delete"],
-      ["method bb.sdk.threads.editMessage", "ctx.threads.byId().messages.edit"],
-      ["method bb.sdk.threads.fork", "ctx.threads.byId().fork"],
-      ["method bb.sdk.threads.get", "ctx.threads.byId().get"],
+      ["method bb.sdk.threads.delete", "ctx.threads.delete"],
+      ["method bb.sdk.threads.editMessage", "ctx.threads.messages.edit"],
+      ["method bb.sdk.threads.fork", "ctx.threads.fork"],
+      ["method bb.sdk.threads.get", "ctx.threads.get"],
       ["method bb.sdk.threads.list", "ctx.threads.list"],
       ["method bb.sdk.threads.listRunning", "ctx.threads.listRunning"],
-      ["method bb.sdk.threads.message", "ctx.threads.byId().messages.get"],
-      ["method bb.sdk.threads.output", "ctx.threads.byId().output"],
+      ["method bb.sdk.threads.message", "ctx.threads.messages.get"],
+      ["method bb.sdk.threads.output", "ctx.threads.output"],
       ["method bb.sdk.threads.search", "ctx.threads.search"],
-      ["method bb.sdk.threads.send", "ctx.threads.byId().send"],
+      ["method bb.sdk.threads.send", "ctx.threads.send"],
       ["method bb.sdk.threads.spawn", "ctx.threads.spawn"],
-      ["method bb.sdk.threads.stop", "ctx.threads.byId().stop"],
-      ["method bb.sdk.threads.update", "ctx.threads.byId().update"],
-      ["method bb.sdk.threads.wait", "ctx.threads.byId().wait"]
+      ["method bb.sdk.threads.stop", "ctx.threads.stop"],
+      ["method bb.sdk.threads.update", "ctx.threads.update"],
+      ["method bb.sdk.threads.wait", "ctx.threads.wait"]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
@@ -258,35 +258,30 @@
     "availability": "available",
     "implementation": "shared",
     "entries": [
-      [
-        "method bb.sdk.threads.queuedMessages.create",
-        "ctx.threads.byId().queue.add"
-      ],
+      ["method bb.sdk.threads.queuedMessages.create", "ctx.threads.queue.add"],
       [
         "method bb.sdk.threads.queuedMessages.reorder",
-        "ctx.threads.byId().queue.reorder"
+        "ctx.threads.queue.reorder"
       ],
       [
         "method bb.sdk.threads.queuedMessages.setGroupBoundary",
-        "ctx.threads.byId().queue.setGroupBoundary"
+        "ctx.threads.queue.setGroupBoundary"
       ],
       [
         "method bb.sdk.threads.queuedMessages.update",
-        "ctx.threads.byId().queue.update"
+        "ctx.threads.queue.update"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
     "area": "Threads: queue list",
+    "note": "Use queue.list(threadId) for queued messages of one thread; queue.list(filters) is a workspace query with a different result.",
     "disposition": "redesign",
     "availability": "available",
     "implementation": "shared",
     "entries": [
-      [
-        "method bb.sdk.threads.queuedMessages.list",
-        "ctx.threads.byId().queue.list"
-      ]
+      ["method bb.sdk.threads.queuedMessages.list", "ctx.threads.queue.list"]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
@@ -298,11 +293,11 @@
     "entries": [
       [
         "method bb.sdk.threads.queuedMessages.experimental_holdForEdit",
-        "ctx.threads.byId().queue.holdForEdit"
+        "ctx.threads.queue.holdForEdit"
       ],
       [
         "method bb.sdk.threads.queuedMessages.experimental_releaseEditHold",
-        "ctx.threads.byId().queue.releaseEditHold"
+        "ctx.threads.queue.releaseEditHold"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -315,23 +310,23 @@
     "entries": [
       [
         "method bb.sdk.threads.interactions.cancel",
-        "ctx.threads.byId().interactions.cancel"
+        "ctx.threads.interactions.cancel"
       ],
       [
         "method bb.sdk.threads.interactions.get",
-        "ctx.threads.byId().interactions.get"
+        "ctx.threads.interactions.get"
       ],
       [
         "method bb.sdk.threads.interactions.list",
-        "ctx.threads.byId().interactions.list"
+        "ctx.threads.interactions.list"
       ],
       [
         "method bb.sdk.threads.interactions.resolve",
-        "ctx.threads.byId().interactions.resolve"
+        "ctx.threads.interactions.resolve"
       ],
       [
         "method bb.sdk.threads.interactions.respond",
-        "ctx.threads.byId().interactions.respond"
+        "ctx.threads.interactions.respond"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -344,14 +339,14 @@
     "entries": [
       [
         "method bb.sdk.threads.conversationOutline",
-        "ctx.threads.byId().timeline.outline"
+        "ctx.threads.timeline.outline"
       ],
-      ["method bb.sdk.threads.events.list", "ctx.threads.byId().events.list"],
-      ["method bb.sdk.threads.events.wait", "ctx.threads.byId().events.wait"],
-      ["method bb.sdk.threads.timeline", "ctx.threads.byId().timeline.list"],
+      ["method bb.sdk.threads.events.list", "ctx.threads.events.list"],
+      ["method bb.sdk.threads.events.wait", "ctx.threads.events.wait"],
+      ["method bb.sdk.threads.timeline", "ctx.threads.timeline.list"],
       [
         "method bb.sdk.threads.timelineTurnSummaryDetails",
-        "ctx.threads.byId().timeline.turnSummary"
+        "ctx.threads.timeline.turnSummary"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -366,13 +361,10 @@
         "method bb.sdk.threads.experimental_listPluginMetadata",
         "ctx.threads.metadata.list"
       ],
-      [
-        "method bb.sdk.threads.getPluginMetadata",
-        "ctx.threads.byId().metadata.get"
-      ],
+      ["method bb.sdk.threads.getPluginMetadata", "ctx.threads.metadata.get"],
       [
         "method bb.sdk.threads.updatePluginMetadata",
-        "ctx.threads.byId().metadata.update"
+        "ctx.threads.metadata.update"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -383,9 +375,7 @@
     "availability": "available",
     "implementation": "shared",
     "note": "archiveAll and archive both cascade from one thread, not the whole workspace.",
-    "entries": [
-      ["method bb.sdk.threads.archiveAll", "ctx.threads.byId().archive"]
-    ],
+    "entries": [["method bb.sdk.threads.archiveAll", "ctx.threads.archive"]],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
   {
@@ -394,16 +384,13 @@
     "availability": "available",
     "implementation": "shared",
     "entries": [
-      ["method bb.sdk.threads.archive", "ctx.threads.byId().archive"],
-      ["method bb.sdk.threads.markRead", "ctx.threads.byId().markRead"],
-      ["method bb.sdk.threads.markUnread", "ctx.threads.byId().markUnread"],
-      ["method bb.sdk.threads.pin", "ctx.threads.byId().pin"],
-      [
-        "method bb.sdk.threads.reorderPinned",
-        "ctx.threads.byId().reorderPinned"
-      ],
-      ["method bb.sdk.threads.unarchive", "ctx.threads.byId().unarchive"],
-      ["method bb.sdk.threads.unpin", "ctx.threads.byId().unpin"]
+      ["method bb.sdk.threads.archive", "ctx.threads.archive"],
+      ["method bb.sdk.threads.markRead", "ctx.threads.markRead"],
+      ["method bb.sdk.threads.markUnread", "ctx.threads.markUnread"],
+      ["method bb.sdk.threads.pin", "ctx.threads.pin"],
+      ["method bb.sdk.threads.reorderPinned", "ctx.threads.reorderPinned"],
+      ["method bb.sdk.threads.unarchive", "ctx.threads.unarchive"],
+      ["method bb.sdk.threads.unpin", "ctx.threads.unpin"]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
@@ -413,15 +400,12 @@
     "availability": "available",
     "implementation": "shared",
     "entries": [
-      ["method bb.sdk.threads.cancelPlan", "ctx.threads.byId().cancelPlan"],
-      ["method bb.sdk.threads.clearContext", "ctx.threads.byId().clearContext"],
-      ["method bb.sdk.threads.clearGoal", "ctx.threads.byId().clearGoal"],
-      ["method bb.sdk.threads.compact", "ctx.threads.byId().compact"],
-      ["method bb.sdk.threads.context", "ctx.threads.byId().context"],
-      [
-        "method bb.sdk.threads.promptHistory",
-        "ctx.threads.byId().promptHistory"
-      ],
+      ["method bb.sdk.threads.cancelPlan", "ctx.threads.cancelPlan"],
+      ["method bb.sdk.threads.clearContext", "ctx.threads.clearContext"],
+      ["method bb.sdk.threads.clearGoal", "ctx.threads.clearGoal"],
+      ["method bb.sdk.threads.compact", "ctx.threads.compact"],
+      ["method bb.sdk.threads.context", "ctx.threads.context"],
+      ["method bb.sdk.threads.promptHistory", "ctx.threads.promptHistory"],
       ["method bb.sdk.threads.resolveMentions", "ctx.threads.resolveMentions"]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -432,15 +416,9 @@
     "availability": "available",
     "implementation": "shared",
     "entries": [
-      [
-        "method bb.sdk.threads.storageFiles",
-        "ctx.threads.byId().storage.files"
-      ],
-      [
-        "method bb.sdk.threads.storageLocation",
-        "ctx.threads.byId().storage.location"
-      ],
-      ["method bb.sdk.threads.storagePaths", "ctx.threads.byId().storage.paths"]
+      ["method bb.sdk.threads.storageFiles", "ctx.threads.storage.files"],
+      ["method bb.sdk.threads.storageLocation", "ctx.threads.storage.location"],
+      ["method bb.sdk.threads.storagePaths", "ctx.threads.storage.paths"]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
   },
@@ -452,7 +430,7 @@
     "entries": [
       [
         "method bb.sdk.threads.childSummary",
-        "ctx.threads.byId().relationships.childSummary"
+        "ctx.threads.relationships.childSummary"
       ],
       [
         "method bb.sdk.threads.experimental_listAncestors",
@@ -477,19 +455,19 @@
     "entries": [
       [
         "method bb.sdk.threads.experimental_environments.attach",
-        "ctx.threads.byId().environments.attach"
+        "ctx.threads.environments.attach"
       ],
       [
         "method bb.sdk.threads.experimental_environments.detach",
-        "ctx.threads.byId().environments.detach"
+        "ctx.threads.environments.detach"
       ],
       [
         "method bb.sdk.threads.experimental_environments.list",
-        "ctx.threads.byId().environments.list"
+        "ctx.threads.environments.list"
       ],
       [
         "method bb.sdk.threads.restoreEnvironment",
-        "ctx.threads.byId().environments.restore"
+        "ctx.threads.environments.restore"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -502,7 +480,7 @@
     "entries": [
       [
         "method bb.sdk.threads.experimental_regenerateTitle",
-        "ctx.threads.byId().regenerateTitle"
+        "ctx.threads.regenerateTitle"
       ]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -515,20 +493,14 @@
     "entries": [
       [
         "method bb.sdk.threads.experimental_backgroundTasks.list",
-        "ctx.threads.byId().tasks.list"
+        "ctx.threads.tasks.list"
       ],
       [
         "method bb.sdk.threads.experimental_backgroundTasks.stop",
-        "ctx.threads.byId().tasks.stop"
+        "ctx.threads.tasks.stop"
       ],
-      [
-        "method bb.sdk.threads.experimental_export",
-        "ctx.threads.byId().export"
-      ],
-      [
-        "method bb.sdk.threads.experimental_headState",
-        "ctx.threads.byId().headState"
-      ],
+      ["method bb.sdk.threads.experimental_export", "ctx.threads.export"],
+      ["method bb.sdk.threads.experimental_headState", "ctx.threads.headState"],
       ["method bb.sdk.threads.experimental_import", "ctx.threads.import"]
     ],
     "tests": ["src/testing/__tests__/next-threads.test.ts"]
@@ -542,13 +514,13 @@
     "entries": [
       [
         "member .#PluginSdkApp.experimental_useThread",
-        "appCtx.threads.byId().observe"
+        "appCtx.threads.observe"
       ],
       [
         "member ./app#PluginSdkApp.experimental_useThread",
-        "appCtx.threads.byId().observe"
+        "appCtx.threads.observe"
       ],
-      ["value ./app#experimental_useThread", "appCtx.threads.byId().observe"]
+      ["value ./app#experimental_useThread", "appCtx.threads.observe"]
     ],
     "tests": ["src/testing/__tests__/next-react.test.tsx"]
   },
@@ -694,13 +666,13 @@
     "entries": [
       [
         "method bb.sdk.environments.archiveThreads",
-        "ctx.environments.byId().archiveThreads"
+        "ctx.environments.archiveThreads"
       ],
-      ["method bb.sdk.environments.commit", "ctx.environments.byId().commit"],
-      ["method bb.sdk.environments.delete", "ctx.environments.byId().delete"],
+      ["method bb.sdk.environments.commit", "ctx.environments.commit"],
+      ["method bb.sdk.environments.delete", "ctx.environments.delete"],
       [
         "method bb.sdk.environments.experimental_cleanup",
-        "ctx.environments.byId().cleanup"
+        "ctx.environments.cleanup"
       ],
       [
         "method bb.sdk.environments.experimental_create",
@@ -708,16 +680,16 @@
       ],
       [
         "method bb.sdk.environments.experimental_repos",
-        "ctx.environments.byId().repos"
+        "ctx.environments.repos"
       ],
-      ["method bb.sdk.environments.get", "ctx.environments.byId().get"],
+      ["method bb.sdk.environments.get", "ctx.environments.get"],
       ["method bb.sdk.environments.list", "ctx.environments.list"],
       [
         "method bb.sdk.environments.listProviders",
         "ctx.environments.listProviders"
       ],
-      ["method bb.sdk.environments.paths", "ctx.environments.byId().paths"],
-      ["method bb.sdk.environments.update", "ctx.environments.byId().update"]
+      ["method bb.sdk.environments.paths", "ctx.environments.paths"],
+      ["method bb.sdk.environments.update", "ctx.environments.update"]
     ]
   },
   {
@@ -788,20 +760,17 @@
     "tests": ["src/testing/__tests__/next-resources.test.ts"],
     "note": "Bound to the existing caller SDK. The SDK suite exercises representative contracts; apps/server/test/services/plugins/plugin-sdk.test.ts compares requests.",
     "entries": [
-      [
-        "method bb.sdk.hosts.cloneDefaultPath",
-        "ctx.hosts.byId().cloneDefaultPath"
-      ],
-      ["method bb.sdk.hosts.delete", "ctx.hosts.byId().delete"],
-      ["method bb.sdk.hosts.directory", "ctx.hosts.byId().directory"],
+      ["method bb.sdk.hosts.cloneDefaultPath", "ctx.hosts.cloneDefaultPath"],
+      ["method bb.sdk.hosts.delete", "ctx.hosts.delete"],
+      ["method bb.sdk.hosts.directory", "ctx.hosts.directory"],
       ["method bb.sdk.hosts.experimental_create", "ctx.hosts.create"],
       [
         "method bb.sdk.hosts.experimental_discoverRepos",
-        "ctx.hosts.byId().discoverRepos"
+        "ctx.hosts.discoverRepos"
       ],
       [
         "method bb.sdk.hosts.experimental_getEnrollmentCommand",
-        "ctx.hosts.byId().enrollmentCommand"
+        "ctx.hosts.enrollmentCommand"
       ],
       [
         "method bb.sdk.hosts.experimental_listProviders",
@@ -809,47 +778,38 @@
       ],
       [
         "method bb.sdk.hosts.experimental_providerCliInstallJobs.get",
-        "ctx.hosts.byId().providerCli.jobs.get"
+        "ctx.hosts.providerCli.jobs.get"
       ],
       [
         "method bb.sdk.hosts.experimental_providerCliInstallJobs.list",
-        "ctx.hosts.byId().providerCli.jobs.list"
+        "ctx.hosts.providerCli.jobs.list"
       ],
       [
         "method bb.sdk.hosts.experimental_providerCliInstallJobs.wait",
-        "ctx.hosts.byId().providerCli.jobs.wait"
+        "ctx.hosts.providerCli.jobs.wait"
       ],
-      [
-        "method bb.sdk.hosts.experimental_reconcile",
-        "ctx.hosts.byId().reconcile"
-      ],
-      [
-        "method bb.sdk.hosts.experimental_reconnect",
-        "ctx.hosts.byId().reconnect"
-      ],
-      ["method bb.sdk.hosts.experimental_resume", "ctx.hosts.byId().resume"],
+      ["method bb.sdk.hosts.experimental_reconcile", "ctx.hosts.reconcile"],
+      ["method bb.sdk.hosts.experimental_reconnect", "ctx.hosts.reconnect"],
+      ["method bb.sdk.hosts.experimental_resume", "ctx.hosts.resume"],
       [
         "method bb.sdk.hosts.experimental_retryCleanup",
-        "ctx.hosts.byId().retryCleanup"
+        "ctx.hosts.retryCleanup"
       ],
       [
         "method bb.sdk.hosts.experimental_startProviderCliInstall",
-        "ctx.hosts.byId().providerCli.start"
+        "ctx.hosts.providerCli.start"
       ],
-      ["method bb.sdk.hosts.experimental_suspend", "ctx.hosts.byId().suspend"],
-      ["method bb.sdk.hosts.get", "ctx.hosts.byId().get"],
+      ["method bb.sdk.hosts.experimental_suspend", "ctx.hosts.suspend"],
+      ["method bb.sdk.hosts.get", "ctx.hosts.get"],
       [
         "method bb.sdk.hosts.installProviderCli",
-        "ctx.hosts.byId().providerCli.install"
+        "ctx.hosts.providerCli.install"
       ],
       ["method bb.sdk.hosts.list", "ctx.hosts.list"],
-      ["method bb.sdk.hosts.pathsExist", "ctx.hosts.byId().pathsExist"],
-      [
-        "method bb.sdk.hosts.providerCliStatus",
-        "ctx.hosts.byId().providerCli.status"
-      ],
-      ["method bb.sdk.hosts.retryUpdate", "ctx.hosts.byId().retryUpdate"],
-      ["method bb.sdk.hosts.update", "ctx.hosts.byId().update"]
+      ["method bb.sdk.hosts.pathsExist", "ctx.hosts.pathsExist"],
+      ["method bb.sdk.hosts.providerCliStatus", "ctx.hosts.providerCli.status"],
+      ["method bb.sdk.hosts.retryUpdate", "ctx.hosts.retryUpdate"],
+      ["method bb.sdk.hosts.update", "ctx.hosts.update"]
     ]
   },
   {
@@ -916,80 +876,71 @@
     "entries": [
       [
         "method bb.sdk.projects.attachments.copy",
-        "ctx.projects.byId().attachments.copy"
+        "ctx.projects.attachments.copy"
       ],
       [
         "method bb.sdk.projects.attachments.read",
-        "ctx.projects.byId().attachments.read"
+        "ctx.projects.attachments.read"
       ],
       [
         "method bb.sdk.projects.attachments.upload",
-        "ctx.projects.byId().attachments.upload"
+        "ctx.projects.attachments.upload"
       ],
-      ["method bb.sdk.projects.branches", "ctx.projects.byId().branches"],
-      ["method bb.sdk.projects.commands", "ctx.projects.byId().commands"],
+      ["method bb.sdk.projects.branches", "ctx.projects.branches"],
+      ["method bb.sdk.projects.commands", "ctx.projects.commands"],
       ["method bb.sdk.projects.create", "ctx.projects.create"],
       [
         "method bb.sdk.projects.defaultExecutionOptions",
-        "ctx.projects.byId().defaultExecutionOptions"
+        "ctx.projects.defaultExecutionOptions"
       ],
-      ["method bb.sdk.projects.delete", "ctx.projects.byId().delete"],
+      ["method bb.sdk.projects.delete", "ctx.projects.delete"],
       [
         "method bb.sdk.projects.deleteMachineEnvironmentVariable",
-        "ctx.projects.byId().machineEnvironment.delete"
+        "ctx.projects.machineEnvironment.delete"
       ],
-      ["method bb.sdk.projects.fileContent", "ctx.projects.byId().fileContent"],
-      ["method bb.sdk.projects.files", "ctx.projects.byId().files"],
-      ["method bb.sdk.projects.get", "ctx.projects.byId().get"],
+      ["method bb.sdk.projects.fileContent", "ctx.projects.fileContent"],
+      ["method bb.sdk.projects.files", "ctx.projects.files"],
+      ["method bb.sdk.projects.get", "ctx.projects.get"],
       ["method bb.sdk.projects.list", "ctx.projects.list"],
       [
         "method bb.sdk.projects.machineEnvironment",
-        "ctx.projects.byId().machineEnvironment.list"
+        "ctx.projects.machineEnvironment.list"
       ],
       [
         "method bb.sdk.projects.newThreadExecution",
-        "ctx.projects.byId().newThreadExecution"
+        "ctx.projects.newThreadExecution"
       ],
-      ["method bb.sdk.projects.paths", "ctx.projects.byId().paths"],
-      [
-        "method bb.sdk.projects.promptHistory",
-        "ctx.projects.byId().promptHistory"
-      ],
-      ["method bb.sdk.projects.reorder", "ctx.projects.byId().reorder"],
+      ["method bb.sdk.projects.paths", "ctx.projects.paths"],
+      ["method bb.sdk.projects.promptHistory", "ctx.projects.promptHistory"],
+      ["method bb.sdk.projects.reorder", "ctx.projects.reorder"],
       [
         "method bb.sdk.projects.replaceMachineEnvironment",
-        "ctx.projects.byId().machineEnvironment.replace"
+        "ctx.projects.machineEnvironment.replace"
       ],
       [
         "method bb.sdk.projects.setMachineEnvironmentVariable",
-        "ctx.projects.byId().machineEnvironment.set"
+        "ctx.projects.machineEnvironment.set"
       ],
-      ["method bb.sdk.projects.sources.add", "ctx.projects.byId().sources.add"],
-      [
-        "method bb.sdk.projects.sources.delete",
-        "ctx.projects.byId().sources.delete"
-      ],
+      ["method bb.sdk.projects.sources.add", "ctx.projects.sources.add"],
+      ["method bb.sdk.projects.sources.delete", "ctx.projects.sources.delete"],
       [
         "method bb.sdk.projects.sources.experimental_folders.add",
-        "ctx.projects.byId().sources.folders.add"
+        "ctx.projects.sources.folders.add"
       ],
       [
         "method bb.sdk.projects.sources.experimental_folders.list",
-        "ctx.projects.byId().sources.folders.list"
+        "ctx.projects.sources.folders.list"
       ],
       [
         "method bb.sdk.projects.sources.experimental_folders.remove",
-        "ctx.projects.byId().sources.folders.remove"
+        "ctx.projects.sources.folders.remove"
       ],
       [
         "method bb.sdk.projects.sources.experimental_folders.update",
-        "ctx.projects.byId().sources.folders.update"
+        "ctx.projects.sources.folders.update"
       ],
-      [
-        "method bb.sdk.projects.sources.update",
-        "ctx.projects.byId().sources.update"
-      ],
-      ["method bb.sdk.projects.update", "ctx.projects.byId().update"]
+      ["method bb.sdk.projects.sources.update", "ctx.projects.sources.update"],
+      ["method bb.sdk.projects.update", "ctx.projects.update"]
     ]
   },
   {
@@ -4126,7 +4077,7 @@
       ["method bb.sdk.providers.catalog", "ctx.providers.catalog"],
       ["method bb.sdk.providers.list", "ctx.providers.list"],
       ["method bb.sdk.providers.models", "ctx.providers.models"],
-      ["method bb.sdk.providers.setEnabled", "ctx.providers.byId().setEnabled"]
+      ["method bb.sdk.providers.setEnabled", "ctx.providers.setEnabled"]
     ]
   },
   {
@@ -4330,17 +4281,17 @@
     "availability": "available",
     "implementation": "shared",
     "tests": ["src/testing/__tests__/next-terminals.test.ts"],
-    "note": "Bind a session by id or use the handle returned by create. Only metadata observation and bounded output are available on the app.",
+    "note": "Pass the session ID first. Creation returns the ID and initial metadata. Only metadata observation and bounded output are available on the app.",
     "entries": [
       ["method bb.sdk.terminals.list", "ctx.terminals.list"],
       ["method bb.sdk.terminals.create", "ctx.terminals.create"],
-      ["method bb.sdk.terminals.get", "ctx.terminals.byId().get"],
-      ["method bb.sdk.terminals.input", "ctx.terminals.byId().input"],
-      ["method bb.sdk.terminals.rename", "ctx.terminals.byId().rename"],
-      ["method bb.sdk.terminals.output", "ctx.terminals.byId().output"],
-      ["method bb.sdk.terminals.resize", "ctx.terminals.byId().resize"],
-      ["method bb.sdk.terminals.restart", "ctx.terminals.byId().restart"],
-      ["method bb.sdk.terminals.close", "ctx.terminals.byId().close"]
+      ["method bb.sdk.terminals.get", "ctx.terminals.get"],
+      ["method bb.sdk.terminals.input", "ctx.terminals.input"],
+      ["method bb.sdk.terminals.rename", "ctx.terminals.rename"],
+      ["method bb.sdk.terminals.output", "ctx.terminals.output"],
+      ["method bb.sdk.terminals.resize", "ctx.terminals.resize"],
+      ["method bb.sdk.terminals.restart", "ctx.terminals.restart"],
+      ["method bb.sdk.terminals.close", "ctx.terminals.close"]
     ]
   },
   {

@@ -438,19 +438,19 @@ lookups, remote calls and app slots are not required service edges.
 In SDK 0.6.272+, import core tokens from @get-bb/plugin-sdk/next and
 declare them in each entry. For example, inject: { cli, storage, bb: legacy }
 provides ctx.cli, ctx.storage and ctx.bb. Server tokens are cli, logger,
-settings, storage and legacy. Apps can request slots, threads (0.6.277+) and legacy. Hosts
+settings, storage and legacy. Apps can request slots, threads (0.6.324+) and legacy. Hosts
 can request paths on the worker and legacy on each invocation. The
 legacy token is never implicit. Look for @bb/legacy in the server graph;
 older built helpers may have implicit access without declaring it.
 
-SDK 0.6.313+: inject hosts. Use ctx.hosts.list(), ctx.hosts.byId(id).get() and ctx.on('host/changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
-In an app, useObserve(ctx.hosts.byId(id).observe()) reads a host from the live host list. Only ready snapshots have non-null data.
+SDK 0.6.324+: inject hosts. Use ctx.hosts.list(), ctx.hosts.get(id) and ctx.on('host/changed', listener) for machine changes and reconnects. Return the disposer from a scoped effect.
+In an app, useObserve(ctx.hosts.observe(id)) reads a host from the live host list. Only ready snapshots have non-null data.
 
-SDK 0.6.280+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.byId(id).repos(). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
-In an app, useObserve(ctx.environments.byId(id).observe()) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
+SDK 0.6.324+: inject environments. Use ctx.environments.list({ limit: 20 }) and ctx.environments.repos(id). Creation requires hold: "plugin" or "user"; the caller provides no plugin ID.
+In an app, useObserve(ctx.environments.observe(id)) reads the existing live detail cache. Ready data is the environment record, not the legacy hook's display labels.
 
-SDK 0.6.281+: inject projects. Use ctx.projects.list({ includePersonal: true }) and ctx.projects.byId(id) for project operations. Branches require a hostId; choose at most one hostId or environmentId for routed file reads.
-In an app, useObserve(ctx.projects.byId(id).observe()) reads project data from the project list, including the personal project.
+SDK 0.6.324+: inject projects. Use ctx.projects.list({ includePersonal: true }) and ctx.projects.get(id) for one project. Branches require a hostId; choose at most one hostId or environmentId for routed file reads.
+In an app, useObserve(ctx.projects.observe(id)) reads project data from the project list, including the personal project.
 
 SDK 0.6.323+: Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
 
@@ -458,11 +458,11 @@ SDK 0.6.283+: Register ctx.agents.tool({ name, description, input, execute }) on
 
 SDK 0.6.323+: Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Grant agent/mcpServers and use ctx.on('agent/mcpServers', session => servers). Return null to opt out.
 
-SDK 0.6.285+: Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. The synchronous ctx.providers.byId(id) binds models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
+SDK 0.6.324+: Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. Pass the provider ID first to models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
 
 SDK 0.6.323+: Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Grant provider/environment and provider/environmentHealth separately. Use ctx.on('provider/environment', resolve, { providerId }) and the same filter for health. Only contributors for this provider are eligible.
 
-SDK 0.6.287+: Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or observe models, state and usage via ctx.providers.byId(id). Snapshots are read-only; provider mutations and registration are server-only.
+SDK 0.6.324+: Inject providers in an app entry. Read the directory with useObserve(ctx.providers.observe()) or use useObserve(ctx.providers.models(id, route)) and similarly state and usage. Snapshots are read-only; provider mutations and registration are server-only.
 
 SDK 0.6.288+: Inject { navigation: navigate } with navigate from /next/app. Use ctx.navigation.toThread(id), toProject, toPluginPanel, toSettings, toPluginManagement, openUrl, threadHref or settingsHref. The navigation token remains the panel registration target.
 
@@ -480,9 +480,9 @@ SDK 0.6.294+: Inject files from /next on the server. ctx.files.onHost(hostId) bi
 
 SDK 0.6.295+: A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
 
-SDK 0.6.296+: Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }). Restart creates a replacement shell rather than replaying the original command. Bind the new session with ctx.terminals.byId((await handle.restart()).id); the old handle keeps its original id.
+SDK 0.6.324+: Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns id and initial metadata. Use get(id), rename(id, title), resize(id, size), input(id, { dataBase64 }), output(id, { sinceSeq }), restart(id) and close(id, { mode: 'if-clean' }). Restart returns a replacement session; use its new id.
 
-SDK 0.6.297+: Inject terminals from /next in an app. useObserve(ctx.terminals.byId(id).observe()) reads session metadata, not the PTY stream. Use output({ sinceSeq, limitChunks }) explicitly for bounded replay. App handles cannot send input, resize, restart or close a session.
+SDK 0.6.324+: Inject terminals from /next in an app. useObserve(ctx.terminals.observe(id)) reads session metadata, not the PTY stream. Use output(id, { sinceSeq, limitChunks }) explicitly for bounded replay. App entries cannot send input, resize, restart or close a session.
 
 SDK 0.6.298+: Register fileOpener from /next/app with ctx.slots.register(fileOpener, { id, title, extensions, filenames, component }). The component receives path, source with optional hostId, lineRange and Original. Inject navigate to openFilePreview, openFileExternally or openTerminal({ terminalId }) in the owning surface.
 
@@ -544,16 +544,15 @@ a failed turn. Pass a row from ctx.threads.queue.list({ threadId }) to
 ctx.threads.queue.send(row) or ctx.threads.queue.cancel(row). A send or
 retry can still return delivery: "queued".
 
-SDK 0.6.276 adds thread handles. const thread = ctx.threads.byId(id)
-does no I/O. Use await thread.get(), await thread.send("Continue"),
-await thread.wait({ status: "idle", signal }), then await thread.output().
-ctx.threads.spawn(options) and thread.fork(options) return handles with
-an initial snapshot. Iterate thread.events.follow({ afterSeq, signal })
-for ordered events. Use thread.queue for one thread, ctx.threads.queue
-for workspace actions. Calls use the plugin's identity and lifetime.
+SDK 0.6.324+: pass IDs to methods. Use await ctx.threads.get(id),
+await ctx.threads.send(id, "Continue"), await ctx.threads.wait(id, { signal }),
+then await ctx.threads.output(id). spawn(options) and fork(id, options)
+return id and initial snapshot. Iterate ctx.threads.events.follow(id, { afterSeq, signal })
+for ordered events. Use ctx.threads.queue.list(id) for one thread and
+ctx.threads.queue.list(filters) for the workspace. Calls use the plugin's identity and lifetime.
 
-SDK 0.6.277 lets app entries inject threads for read-only snapshots.
-In an owned slot use useObserve(ctx.threads.byId(id).observe()) from
+SDK 0.6.324 lets app entries inject threads for read-only snapshots.
+In an owned slot use useObserve(ctx.threads.observe(id)) from
 @get-bb/plugin-sdk/next/react. Only status "ready" has a non-null thread.
 The last unsubscribe or app unload releases the watch.
 

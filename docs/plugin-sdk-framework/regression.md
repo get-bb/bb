@@ -29,6 +29,9 @@ This tests a migration, not dependency changes or a deployment.
 - Provider Retry: two rate-limit failures, an unrelated source, decline,
   retry scheduling and persisted decisions under a fixed clock and jitter.
 - BB Guide: compare the introduction and selected skills across four settings combinations.
+- Resource methods: compare six server services across the old handles and
+  ID-first calls, including queued messages vs. workspace queries, nested
+  job IDs, terminal cursors, model routing and rejected cancelled reads.
 - Drafts: ordinary sends, owned and foreign draft submissions, and grouped
   retries with the draft first or later. The V1 server is run as a factory.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,

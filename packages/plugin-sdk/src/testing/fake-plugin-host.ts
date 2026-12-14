@@ -1716,7 +1716,11 @@ function createFakePluginHostInternal(
       bb.onDispose(abort);
       let initializing = true;
       const current = () => !initializing && !controller.signal.aborted;
-      const products = hostProducts.bind(controller.signal, current);
+      const products = hostProducts.bind(
+        controller.signal,
+        current,
+        entry.direct,
+      );
       const optional = new Set<() => void>();
       const provided = new Map<string, object>();
       function check(key: string) {

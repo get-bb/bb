@@ -1,6 +1,6 @@
 # Which plugin APIs belong on Context events?
 
-SDK 0.6.323, M6.20.1. All five direct candidates now use Context events.
+SDK 0.6.324, M6.20.2. All five direct candidates now use Context events.
 Eight need a narrower listener scope first. Stable APIs and compiled bundles
 keep their contracts.
 
@@ -23,15 +23,15 @@ of the plugin SDK, not every callback inside bb or plugins' private APIs.
 | Surface                           | Runtime methods and properties | Other public keys |             Returned listeners |
 | --------------------------------- | -----------------------------: | ----------------: | -----------------------------: |
 | Stable server, app and host       |                            391 |             2,753 | Included in exported contracts |
-| Next server, app, worker and call |                            333 |               473 |                              3 |
+| Next server, app, worker and call |                            300 |               422 |                              3 |
 
-That is 3,953 records, **not** 3,953 distinct behaviors. They include
+That is 3,869 records, **not** 3,869 distinct behaviors. They include
 re-exports, handles, types, testing helpers, member declarations and the
 runtime paths that expose them. `scoped` (16 keys) covers eight callbacks. `existing` (65)
 means an event route exists, not that
 all plugins use it. `internal` (23) means only the host implementation
-might benefit. `keep` (938) includes the remaining runtime paths and
-reviewed near misses. `not-selected` (2,911) is the remaining declaration
+might benefit. `keep` (906) includes the remaining runtime paths and
+reviewed near misses. `not-selected` (2,859) is the remaining declaration
 index, not a claim that arbitrary future contracts were audited.
 `consumers` are static references in first-party entries; inspect
 `ambiguousConsumers` too. A missing match is not proof of dead code.
@@ -98,7 +98,8 @@ Only the server may ask. This is not a new queue or a public broadcast.
 ## Migrated: five server registrations
 
 These registrations have a well-defined caller, a typed payload and a
-result policy. Use the event name in inject, then ctx.on or ctx.once. Pass { providerId } as the third argument for provider listeners. Do not drop
+result policy. Use the event name in `inject`, then `ctx.on` or `ctx.once`.
+Pass `{ providerId }` as the third argument for provider listeners. Do not drop
 the grant, selection key, owner validation, cleanup or source attribution.
 
 | Stable → previous Next                                                                         | Listener                                              | Dispatch and acceptance test                                                                                                                                                           | First-party references                                                              |

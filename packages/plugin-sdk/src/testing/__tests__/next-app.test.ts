@@ -138,16 +138,29 @@ it("injects a read-only provider roster without leaking server controls", async 
     inject: { directory: providers },
     apply(ctx) {
       expectTypeOf(ctx.directory).not.toHaveProperty("register");
-      expectTypeOf(ctx.directory.byId).returns.not.toHaveProperty("setEnabled");
+      expectTypeOf(ctx.directory).not.toHaveProperty("setEnabled");
+      expect(ctx.directory).not.toHaveProperty("byId");
+      expectTypeOf(ctx.directory).not.toHaveProperty("byId");
       expect(ctx).not.toHaveProperty("providers");
       expect(ctx.directory.observe().getSnapshot()).toBe(snapshot);
     },
   });
   await loadPluginApp(entry, {
     providers: {
+      ...{
+        byId() {
+          throw Error("Unexpected legacy lookup");
+        },
+      },
       observe: () => roster,
-      byId() {
-        throw new Error("Unexpected provider lookup");
+      models() {
+        throw Error("Unexpected model lookup");
+      },
+      state() {
+        throw Error("Unexpected state lookup");
+      },
+      usage() {
+        throw Error("Unexpected usage lookup");
       },
     },
   });

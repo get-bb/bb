@@ -45,6 +45,7 @@ export function parseContextEntry(value: unknown): Entry {
   }
   return {
     apiVersion: value.apiVersion,
+    direct: value.direct === true,
     inject: { ...value.inject } as Entry["inject"],
     apply: value.apply.bind(value),
   };
@@ -321,7 +322,7 @@ export class ContextServices {
     try {
       const current = () =>
         this.nodes.get(id)?.mount === mount && !signal.aborted;
-      const products = plugin.handle.products(signal, current);
+      const products = plugin.handle.products(signal, current, entry.direct);
       const subscribe =
         (keys: readonly string[]): Subscribe =>
         (service, name, listener, options) => {

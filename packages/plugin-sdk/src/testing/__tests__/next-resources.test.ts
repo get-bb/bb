@@ -24,8 +24,8 @@ it("binds host reads and lifecycle commands to the owner and rejects stale work"
     }),
   )(bb);
   if (!service) throw new Error("Missing hosts");
-  expect(() => service?.byId(" ")).toThrow();
-  const ref = service.byId("one");
+  await expect(service.get(" ")).rejects.toThrow();
+
   expect(sdk.calls).toHaveLength(0);
   for (const name of [
     "list",
@@ -38,10 +38,10 @@ it("binds host reads and lifecycle commands to the owner and rejects stale work"
     sdk.stub("hosts." + name, async () => null);
   await service.list({ includeCreating: true });
   const controller = new AbortController();
-  await ref.get({ includeRemoved: true, signal: controller.signal });
-  await ref.suspend();
-  await ref.resume();
-  await ref.providerCli.jobs.wait({ jobId: "install" });
+  await service.get("one", { includeRemoved: true, signal: controller.signal });
+  await service.suspend("one");
+  await service.resume("one");
+  await service.providerCli.jobs.wait("one", { jobId: "install" });
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { includeCreating: true },
     { hostId: "one", includeRemoved: true },
@@ -51,10 +51,12 @@ it("binds host reads and lifecycle commands to the owner and rejects stale work"
   ]);
   controller.abort();
   await expect(
-    ref.reconnect({ signal: controller.signal }),
+    service.reconnect("one", { signal: controller.signal }),
   ).rejects.toMatchObject({ name: "AbortError" });
   await harness.dispose();
-  await expect(ref.resume()).rejects.toMatchObject({ name: "AbortError" });
+  await expect(service.resume("one")).rejects.toMatchObject({
+    name: "AbortError",
+  });
   expect(sdk.calls).toHaveLength(5);
 });
 
@@ -143,14 +145,14 @@ it("retains environment scope, ownership, paging and optimistic update inputs", 
   ).rejects.toThrow("hold");
   await area.create({ projectId: "project", hold: "plugin" });
   await area.create({ projectId: "project", hold: "user" });
-  const env = area.byId("env");
-  await env.update({ name: "renamed" });
-  await env.repos();
-  await env.cleanup({ recover: true });
-  await env.archiveThreads();
-  await env.commit();
-  await env.paths({ includeFiles: true, includeDirectories: true });
-  await env.delete();
+
+  await area.update("env", { name: "renamed" });
+  await area.repos("env");
+  await area.cleanup("env", { recover: true });
+  await area.archiveThreads("env");
+  await area.commit("env");
+  await area.paths("env", { includeFiles: true, includeDirectories: true });
+  await area.delete("env");
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { limit: 5, offset: 10, heldBy: "plugin:consumer" },
     { hold: "plugin", pluginId: "consumer" },
@@ -165,7 +167,7 @@ it("retains environment scope, ownership, paging and optimistic update inputs", 
   ]);
   expect(sdk.calls[2]?.args[0]).not.toHaveProperty("pluginId");
   await harness.dispose();
-  await expect(env.get()).rejects.toMatchObject({ name: "AbortError" });
+  await expect(area.get("env")).rejects.toMatchObject({ name: "AbortError" });
 });
 
 it("keeps nested source and attachment operations on the bound project, including routed reads", async () => {
@@ -196,23 +198,23 @@ it("keeps nested source and attachment operations on the bound project, includin
     "machineEnvironment",
   ])
     sdk.stub("projects." + name, async () => null);
-  const project = area.byId("p");
+
   expect(sdk.calls).toHaveLength(0);
   await area.list({ includePersonal: true });
-  await project.get();
-  await project.newThreadExecution({
+  await area.get("p");
+  await area.newThreadExecution("p", {
     environmentId: "checkout",
     parentThreadId: "parent",
   });
-  await project.defaultExecutionOptions();
-  await project.branches({ hostId: "host" });
-  await project.fileContent({ path: "notes.md", hostId: "host" });
-  await project.sources.folders.list({ sourceId: "s" });
-  await project.sources.delete({ sourceId: "s" });
-  await project.attachments.read({ path: "upload" });
+  await area.defaultExecutionOptions("p");
+  await area.branches("p", { hostId: "host" });
+  await area.fileContent("p", { path: "notes.md", hostId: "host" });
+  await area.sources.folders.list("p", { sourceId: "s" });
+  await area.sources.delete("p", { sourceId: "s" });
+  await area.attachments.read("p", { path: "upload" });
   const update = { projectId: "different", name: "Title" };
-  await project.update(update);
-  await project.machineEnvironment.list();
+  await area.update("p", update);
+  await area.machineEnvironment.list("p");
   expect(sdk.calls.map((c) => c.args[0])).toMatchObject([
     { includePersonal: true },
     { projectId: "p" },
@@ -227,7 +229,7 @@ it("keeps nested source and attachment operations on the bound project, includin
     { projectId: "p" },
   ]);
   await harness.dispose();
-  await expect(project.files()).rejects.toMatchObject({ name: "AbortError" });
+  await expect(area.files("p")).rejects.toMatchObject({ name: "AbortError" });
 });
 
 it("routes machine lifecycle, CLI installs and jobs through the same caller SDK", async () => {
@@ -237,8 +239,6 @@ it("routes machine lifecycle, CLI installs and jobs through the same caller SDK"
     definePlugin({
       inject: ["hosts", "environments"],
       async apply(ctx) {
-        const host = ctx.hosts.byId("h");
-        const env = ctx.environments.byId("e");
         const create = {
           machineProviderId: "provider",
           inputs: null,
@@ -255,70 +255,75 @@ it("routes machine lifecycle, CLI installs and jobs through the same caller SDK"
         await check(
           "environments.listProviders",
           { projectId: "p", hostId: "h" },
-          () =>
-            ctx.environments.listProviders({ projectId: "p", hostId: host.id }),
+          () => ctx.environments.listProviders({ projectId: "p", hostId: "h" }),
         );
         await check("environments.get", { environmentId: "e" }, () =>
-          env.get(),
+          ctx.environments.get("e"),
         );
         const machine = (
           name: string,
           run: () => Promise<unknown>,
           input: object = {},
         ) => check("hosts." + name, { hostId: "h", ...input }, run);
-        await machine(
-          "experimental_getEnrollmentCommand",
-          host.enrollmentCommand,
+        await machine("experimental_getEnrollmentCommand", () =>
+          ctx.hosts.enrollmentCommand("h"),
         );
-        await machine("experimental_reconnect", host.reconnect);
-        await machine("experimental_reconcile", host.reconcile);
-        await machine("experimental_retryCleanup", host.retryCleanup);
-        await machine("retryUpdate", host.retryUpdate);
+        await machine("experimental_reconnect", () => ctx.hosts.reconnect("h"));
+        await machine("experimental_reconcile", () => ctx.hosts.reconcile("h"));
+        await machine("experimental_retryCleanup", () =>
+          ctx.hosts.retryCleanup("h"),
+        );
+        await machine("retryUpdate", () => ctx.hosts.retryUpdate("h"));
         await machine(
           "update",
-          () => host.update({ notifyWhenOffline: false }),
+          () => ctx.hosts.update("h", { notifyWhenOffline: false }),
           { notifyWhenOffline: false },
         );
-        await machine("directory", () => host.directory({ path: "/repo" }), {
-          path: "/repo",
-        });
-        await machine("experimental_discoverRepos", host.discoverRepos);
+        await machine(
+          "directory",
+          () => ctx.hosts.directory("h", { path: "/repo" }),
+          {
+            path: "/repo",
+          },
+        );
+        await machine("experimental_discoverRepos", () =>
+          ctx.hosts.discoverRepos("h"),
+        );
         await machine(
           "pathsExist",
-          () => host.pathsExist({ paths: ["/repo"] }),
+          () => ctx.hosts.pathsExist("h", { paths: ["/repo"] }),
           { paths: ["/repo"] },
         );
         await machine(
           "cloneDefaultPath",
-          () => host.cloneDefaultPath({ projectId: "p" }),
+          () => ctx.hosts.cloneDefaultPath("h", { projectId: "p" }),
           { projectId: "p" },
         );
-        const cli = host.providerCli;
+        const cli = ctx.hosts.providerCli;
         await machine(
           "providerCliStatus",
-          () => cli.status({ refresh: true }),
+          () => cli.status("h", { refresh: true }),
           { refresh: true },
         );
         await machine(
           "installProviderCli",
-          () => cli.install(install),
+          () => cli.install("h", install),
           install,
         );
         await machine(
           "experimental_startProviderCliInstall",
-          () => cli.start(install),
+          () => cli.start("h", install),
           install,
         );
-        await machine(
-          "experimental_providerCliInstallJobs.list",
-          cli.jobs.list,
+        await machine("experimental_providerCliInstallJobs.list", () =>
+          cli.jobs.list("h"),
         );
         await machine(
           "experimental_providerCliInstallJobs.get",
-          () => cli.jobs.get({ jobId: "job" }),
+          () => cli.jobs.get("h", { jobId: "job" }),
           { jobId: "job" },
         );
-        await machine("delete", () => host.delete({ force: true }), {
+        await machine("delete", () => ctx.hosts.delete("h", { force: true }), {
           force: true,
         });
       },
@@ -349,7 +354,6 @@ it("keeps source, folder and configuration writes on the selected project", asyn
     definePlugin({
       inject: ["projects"],
       async apply(ctx) {
-        const project = ctx.projects.byId("p");
         const check = dispatch(harness.sdk);
         const create = {
           name: "Project",
@@ -364,65 +368,69 @@ it("keeps source, folder and configuration writes on the selected project", asyn
           run: () => Promise<unknown>,
         ) => check("projects." + name, { projectId: "p", ...input }, run);
         const order = { previousProjectId: null, nextProjectId: "other" };
-        await bound("reorder", order, () => project.reorder(order));
+        await bound("reorder", order, () => ctx.projects.reorder("p", order));
         const commands = { provider: "codex", environmentId: "e" };
-        await bound("commands", commands, () => project.commands(commands));
+        await bound("commands", commands, () =>
+          ctx.projects.commands("p", commands),
+        );
         await bound("files", { hostId: "h" }, () =>
-          project.files({ hostId: "h" }),
+          ctx.projects.files("p", { hostId: "h" }),
         );
         const paths = { includeDirectories: true, includeFiles: false };
-        await bound("paths", paths, () => project.paths(paths));
+        await bound("paths", paths, () => ctx.projects.paths("p", paths));
         await bound("promptHistory", { limit: 5 }, () =>
-          project.promptHistory({ limit: 5 }),
+          ctx.projects.promptHistory("p", { limit: 5 }),
         );
         const copy = { sourceProjectId: "from", paths: ["note.md"] };
         await bound("attachments.copy", copy, () =>
-          project.attachments.copy(copy),
+          ctx.projects.attachments.copy("p", copy),
         );
         const file = { filename: "note.md", clientFile: new Uint8Array([42]) };
         await bound("attachments.upload", file, () =>
-          project.attachments.upload(file),
+          ctx.projects.attachments.upload("p", file),
         );
         const source = {
           type: "clone",
           hostId: "h",
           targetPath: "/clone",
         } as const;
-        await bound("sources.add", source, () => project.sources.add(source));
+        await bound("sources.add", source, () =>
+          ctx.projects.sources.add("p", source),
+        );
         const update = {
           sourceId: "s",
           type: "local_path",
           isDefault: true,
         } as const;
         await bound("sources.update", update, () =>
-          project.sources.update(update),
+          ctx.projects.sources.update("p", update),
         );
-        const folders = project.sources.folders;
+        const folders = ctx.projects.sources.folders;
         const add = { sourceId: "s", path: "/docs" };
         const folder = { ...add, folderId: "f", path: "/notes" };
         await bound("sources.experimental_folders.add", add, () =>
-          folders.add(add),
+          folders.add("p", add),
         );
         await bound("sources.experimental_folders.update", folder, () =>
-          folders.update(folder),
+          folders.update("p", folder),
         );
         await bound(
           "sources.experimental_folders.remove",
           { sourceId: "s", folderId: "f" },
-          () => folders.remove({ sourceId: "s", folderId: "f" }),
+          () => folders.remove("p", { sourceId: "s", folderId: "f" }),
         );
-        const settings = project.machineEnvironment;
+        const settings = ctx.projects.machineEnvironment;
         const setting = { name: "COLOR", value: "green", note: null };
         await bound("setMachineEnvironmentVariable", setting, () =>
-          settings.set(setting),
+          settings.set("p", setting),
         );
         await bound("deleteMachineEnvironmentVariable", { name: "COLOR" }, () =>
-          settings.delete({ name: "COLOR" }),
+          settings.delete("p", { name: "COLOR" }),
         );
         await bound("replaceMachineEnvironment", { variables: [] }, () =>
-          settings.replace({ variables: [] }),
+          settings.replace("p", { variables: [] }),
         );
-        await bound("delete", {}, project.delete);
+        await bound("delete", {}, () => ctx.projects.delete("p"));
       },
     }),
   )(bb);

@@ -30,7 +30,7 @@ import type {
 } from "./working-directory.js";
 
 type RunFailureHandler = (error: unknown) => void;
-export type AgentThreads = Pick<Threads, "spawn" | "byId">;
+export type AgentThreads = Pick<Threads, "spawn" | "get" | "send">;
 export type AgentRunApi = Pick<BbPluginApi, "realtime" | "log">;
 export type ReconcileApi = Pick<BbPluginApi, "realtime" | "log"> & {
   sdk: {
@@ -195,10 +195,9 @@ async function reuseTargetThreadForRun(
   db: Db,
   args: AgentRunArgs & { targetThreadId: string },
 ): Promise<void> {
-  const target = args.threads.byId(args.targetThreadId);
   let thread: SdkThread;
   try {
-    thread = sdkThreadSchema.parse(await target.get());
+    thread = sdkThreadSchema.parse(await args.threads.get(args.targetThreadId));
   } catch (error) {
     if (!isThreadGoneError(error)) throw error;
     closeRunForUnusableTargetThread(bb, db, {
@@ -221,7 +220,8 @@ async function reuseTargetThreadForRun(
     runId: args.run.id,
     threadId: args.targetThreadId,
   });
-  await target.send(
+  await args.threads.send(
+    args.targetThreadId,
     renderAutomationDueMessage({
       automationId: args.automation.id,
       prompt: args.execution.prompt,

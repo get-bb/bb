@@ -752,6 +752,28 @@ function collectPanelAction<C, Run>(
   };
 }
 
+function directClient(client: ClientBinding): ClientBinding {
+  const products = Object.fromEntries(
+    Object.entries(client.products ?? {}).map(([key, product]) => {
+      if (!("byId" in product)) return [key, product];
+      const { byId: _, ...methods } = product;
+      return [key, methods];
+    }),
+  );
+  return {
+    products,
+    get threads() {
+      const threads = client.threads;
+      return { observe: (id: string) => threads.observe(id) };
+    },
+    bindPlugin: client.bindPlugin,
+    events: client.events,
+    service: client.service,
+    provide: client.provide,
+    observe: client.observe,
+  };
+}
+
 export function collectPluginAppRegistrations(
   definition: PluginAppDefinition,
   onWarning: (message: string) => void = (message) => console.warn(message),
@@ -1867,7 +1889,9 @@ export function collectPluginAppRegistrations(
         scope?.pluginId,
       ),
       transport,
-      client,
+      client && "direct" in definition && definition.direct === true
+        ? directClient(client)
+        : client,
       scope?.capture,
     );
   } else {

@@ -79,7 +79,7 @@ export function useThreadWorktreeIds(
 ): readonly string[] {
   const ctx = useGitContext();
   const state = useObserve(
-    enabled && threadId ? ctx.threads.byId(threadId).observe() : undefined,
+    enabled && threadId ? ctx.threads.observe(threadId) : undefined,
   );
   return state?.thread?.workEnvironmentIds ?? NO_IDS;
 }

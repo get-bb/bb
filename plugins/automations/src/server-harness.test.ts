@@ -1553,7 +1553,10 @@ describe("automations server plugin harness", () => {
 
     const service = createAutomationService({
       threads: {
-        byId() {
+        send(): never {
+          throw new Error("Unexpected thread send");
+        },
+        get() {
           throw new Error("Unexpected thread lookup");
         },
         spawn() {

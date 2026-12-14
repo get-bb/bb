@@ -36,28 +36,25 @@ it("injects read-only app products only under declared names", async () => {
       expect(ctx).not.toHaveProperty("hosts");
       expect(ctx).not.toHaveProperty("legacy");
       expect(ctx.machines.observe().getSnapshot().data).toEqual([]);
-      const host = ctx.machines.byId("h");
+      const host = ctx.machines;
       expectTypeOf(host).not.toHaveProperty("suspend");
-      expect(host.observe().getSnapshot().status).toBe("notFound");
+      expect(host.observe("h").getSnapshot().status).toBe("notFound");
     },
   });
-  await loadPluginApp(entry, {
-    hosts: {
-      observe: () => ({
-        getSnapshot: () => ({ status: "ready", data: [] }),
-        subscribe: () => () => {},
-      }),
-      byId(id) {
-        return {
-          id,
-          observe: () => ({
-            getSnapshot: () => ({ status: "notFound", data: null }),
-            subscribe: () => () => {},
-          }),
-        };
-      },
-    },
-  });
+  const roster = {
+    getSnapshot: () => ({ status: "ready", data: [] }) as const,
+    subscribe: () => () => {},
+  };
+  const missing = {
+    getSnapshot: () => ({ status: "notFound", data: null }) as const,
+    subscribe: () => () => {},
+  };
+  function observe(): typeof roster;
+  function observe(id: string): typeof missing;
+  function observe(id?: string) {
+    return id === undefined ? roster : missing;
+  }
+  await loadPluginApp(entry, { hosts: { observe } });
 });
 
 const tasks = defineService("tasks:data", {
@@ -232,7 +229,7 @@ it("observes only declared app handles and releases on unmount", async () => {
   });
   function Live() {
     const ctx = usePluginContext<typeof entry>();
-    const state = useObserve(ctx.work.byId("thread").observe());
+    const state = useObserve(ctx.work.observe("thread"));
     expectTypeOf(state).toEqualTypeOf<ThreadSnapshot>();
     return <span>{state.status}</span>;
   }
@@ -248,9 +245,9 @@ it("observes only declared app handles and releases on unmount", async () => {
   };
   const app = await loadPluginApp(entry, {
     threads: {
-      byId(id) {
+      observe(id) {
         expect(id).toBe("thread");
-        return { id, observe: () => source };
+        return source;
       },
     },
   });

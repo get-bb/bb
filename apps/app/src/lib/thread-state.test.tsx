@@ -278,9 +278,9 @@ describe("observable app thread handles", () => {
     const get = vi
       .spyOn(sdk.threads, "get")
       .mockImplementation(() => new Promise(() => {}));
-    const source = createAppThreads(client, controller.signal)
-      .byId("thr_waiting")
-      .observe();
+    const source = createAppThreads(client, controller.signal).observe(
+      "thr_waiting",
+    );
     const release = source.subscribe(vi.fn());
     const signal = get.mock.calls[0]?.[0].signal;
     expect(signal?.aborted).toBe(false);
@@ -305,17 +305,17 @@ describe("observable app thread handles", () => {
     const get = vi
       .spyOn(sdk.threads, "get")
       .mockResolvedValue(makeThreadResponse({ id, title: "Detail" }));
-    const ref = service.byId(id);
-    expect(ref.id).toBe(id);
-    const first = ref.observe();
-    const second = service.byId(id).observe();
+    const first = service.observe(id);
+    const second = service.observe(id);
     expect(first.getSnapshot().status).toBe("loading");
     expect(get).not.toHaveBeenCalled();
     expect(watch).not.toHaveBeenCalled();
     const onChange = vi.fn();
     const off = first.subscribe(onChange);
     const other = second.subscribe(onChange);
-    expect(service.byId(id).observe()).toBe(first);
+    const byId = Reflect.get(service, "byId");
+    expect(byId(id).observe()).toBe(first);
+    expect(service.observe(id)).toBe(first);
     await waitFor(() =>
       expect(second.getSnapshot().thread?.title).toBe("Detail"),
     );
@@ -361,13 +361,13 @@ describe("observable app thread handles", () => {
     addSidebarThreads(client, "proj_1", [
       makeThreadListEntry({ id: "thr_held", title: "Held" }),
     ]);
-    const held = service.byId("thr_held").observe();
+    const held = service.observe("thr_held");
     const off = held.subscribe(vi.fn());
     expect(held.getSnapshot().thread?.title).toBe("Held");
     expect(get).not.toHaveBeenCalled();
     expect(watch).not.toHaveBeenCalled();
     off();
-    const missing = service.byId("thr_removed").observe();
+    const missing = service.observe("thr_removed");
     const release = missing.subscribe(vi.fn());
     await waitFor(() => expect(missing.getSnapshot().status).toBe("notFound"));
     release();

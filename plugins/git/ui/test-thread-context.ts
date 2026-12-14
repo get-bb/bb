@@ -29,28 +29,22 @@ export function threadContext(
   return {
     navigate,
     environments: {
-      byId(id) {
+      observe(id) {
         const snapshot = {
           status: "ready" as const,
           data: makeEnvironment({ id, ...environment }),
         };
-        return {
-          id,
-          observe: () => ({
-            getSnapshot: () => snapshot,
-            subscribe: () => () => {},
-          }),
-        };
+        return { getSnapshot: () => snapshot, subscribe: () => () => {} };
       },
     },
     threads: {
-      byId(id) {
+      observe(id) {
         const snapshot = states[id] ?? { status: "notFound", thread: null };
         const store = {
           getSnapshot: () => snapshot,
           subscribe: () => () => {},
         };
-        return { id, observe: () => store };
+        return store;
       },
     },
   };

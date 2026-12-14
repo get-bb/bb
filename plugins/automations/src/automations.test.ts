@@ -190,7 +190,10 @@ function legacyAutomationRow(
 }
 
 const unusedThreads = {
-  byId(): never {
+  send(): never {
+    throw new Error("Unexpected thread send");
+  },
+  get(): never {
     throw new Error("Unexpected thread lookup");
   },
   spawn(): never {
