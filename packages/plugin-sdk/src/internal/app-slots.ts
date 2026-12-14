@@ -2,6 +2,7 @@ import type {
   PluginAppBuilder,
   ExperimentalSidebarFooterDisclosureRegistration,
 } from "../app-contract.js";
+import { registerMessageAction, registerPanelAction } from "./action-slots.js";
 import { composerCommand, composerCustomization } from "./composer-slots.js";
 import { interactionRenderer } from "./interaction-renderer.js";
 import * as targets from "../slot-contracts.js";
@@ -36,6 +37,25 @@ export type CreateAppOutlet = (
 ) => AppOutlet<object>;
 
 const builtins = {
+  [targets.browserToolbarAction]: "experimental_browserToolbarAction",
+  [targets.composerRenderer]: "experimental_composer",
+  [targets.diffRenderer]: "experimental_diffRenderer",
+  [targets.environmentProviderInputs]: "experimental_environmentProviderInputs",
+  [targets.machineProviderInputs]: "experimental_machineProviderInputs",
+  [targets.messageMetadata]: "experimental_messageMetadata",
+  [targets.providerIcon]: "experimental_providerIcon",
+  [targets.sidebarNavigation]: "experimental_sidebarNavigation",
+  [targets.sourceCodeRenderer]: "experimental_sourceCodeRenderer",
+  [targets.threadContextCardRow]: "experimental_threadContextCardRow",
+  [targets.threadContextCardSection]: "experimental_threadContextCardSection",
+  [targets.threadContextSegment]: "experimental_threadContextSegment",
+  [targets.threadHeaderRow]: "experimental_threadHeaderRow",
+  [targets.threadHeaderTitle]: "experimental_threadHeaderTitle",
+  [targets.threadList]: "experimental_threadList",
+  [targets.threadRail]: "experimental_threadRail",
+  [targets.threadRailOutline]: "experimental_threadRailOutline",
+  [targets.timelineRenderer]: "experimental_timelineRenderer",
+
   [targets.messageDirective]: "messageDirective",
   [targets.codeFenceRenderer]: "experimental_codeFenceRenderer",
   [targets.navigation]: "navPanel",
@@ -49,7 +69,28 @@ const builtins = {
   [targets.threadRowMetadata]: "experimental_threadRowMetadata",
 } as const satisfies Record<string, keyof PluginAppBuilder["slots"]>;
 
+const renamedProps: Partial<Record<keyof typeof builtins, string>> = {
+  [targets.sidebarNavigation]: "Original",
+  [targets.browserToolbarAction]: "page",
+  [targets.threadList]: "scrollElement",
+  [targets.diffRenderer]: "fullFileContents",
+};
+
 function coreRegistration(target: keyof typeof builtins, registration: object) {
+  const prop = renamedProps[target];
+  if (prop) {
+    const Component = requireComponent<ComponentType<object>>(
+      "slots.register",
+      Reflect.get(registration, "component"),
+    );
+    return {
+      ...registration,
+      component: function SlotView(props: Record<string, unknown>) {
+        const { ["experimental_" + prop]: value, ...rest } = props;
+        return createElement(Component, { ...rest, [prop]: value });
+      },
+    };
+  }
   const renamed: Record<string, string> =
     target === targets.navigation
       ? {
@@ -80,9 +121,14 @@ export function collectAppSlots(
     commands,
     composer,
     experimental_sidebarFooter: footer,
+    experimental_icons: icons,
   }: Pick<
     PluginAppBuilder,
-    "slots" | "commands" | "composer" | "experimental_sidebarFooter"
+    | "slots"
+    | "commands"
+    | "composer"
+    | "experimental_sidebarFooter"
+    | "experimental_icons"
   >,
   pluginId?: string,
 ): AppSlots {
@@ -130,6 +176,24 @@ export function collectAppSlots(
     },
   ) {
     const kind = "slots.register";
+    if (target === targets.icon) {
+      icons.register(registration as Parameters<typeof icons.register>[0]);
+      return;
+    }
+    if (target === targets.newThreadPanelAction) {
+      registerPanelAction(
+        core,
+        registration as targets.NewThreadPanelActionRegistration,
+      );
+      return;
+    }
+    if (target === targets.messageAction) {
+      registerMessageAction(
+        core,
+        registration as targets.MessageActionRegistration<unknown>,
+      );
+      return;
+    }
     if (target === targets.sidebarFooter) {
       const item = registration as
         | targets.SidebarFooterAction

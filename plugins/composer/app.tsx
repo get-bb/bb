@@ -1,7 +1,6 @@
-import {
-  definePluginApp,
-  experimental_useComposerRenderer as useComposerRenderer,
-} from "@get-bb/plugin-sdk/app";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { composerRenderer } from "@get-bb/plugin-sdk/next/app";
+import { experimental_useComposerRenderer as useComposerRenderer } from "@get-bb/plugin-sdk/app";
 import { PromptBoxInternal } from "./src/PromptBoxInternal";
 import "./src/composer.css";
 
@@ -10,12 +9,16 @@ function Composer() {
   return <PromptBoxInternal {...input} />;
 }
 
-export default definePluginApp((app) => {
-  app.slots.experimental_composer({
-    id: "composer",
-    title: "Composer",
-    description:
-      "bb's composer: rich text, @-mentions, slash commands, voice and attachments.",
-    component: Composer,
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(composerRenderer, {
+      id: "composer",
+      title: "Composer",
+      description:
+        "bb's composer: rich text, @-mentions, slash commands, voice and attachments.",
+      component: Composer,
+    });
+  },
 });

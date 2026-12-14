@@ -526,36 +526,92 @@
   },
   {
     "area": "app.experimental_icons",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["method app.experimental_icons.register"]
+    "disposition": "redesign",
+    "availability": "available",
+    "entries": [["method app.experimental_icons.register", "./next/app#icon"]],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-core-slots.test.ts"]
   },
   {
     "area": "app.slots",
-    "disposition": "review",
-    "availability": "unmapped",
+    "disposition": "redesign",
+    "availability": "available",
     "entries": [
-      "method app.slots.experimental_browserToolbarAction",
-      "method app.slots.experimental_composer",
-      "method app.slots.experimental_diffRenderer",
-      "method app.slots.experimental_environmentProviderInputs",
-      "method app.slots.experimental_machineProviderInputs",
-      "method app.slots.experimental_messageMetadata",
-      "method app.slots.experimental_newThreadPanelAction",
-      "method app.slots.experimental_providerIcon",
-      "method app.slots.experimental_sidebarNavigation",
-      "method app.slots.experimental_sourceCodeRenderer",
-      "method app.slots.experimental_threadContextCardRow",
-      "method app.slots.experimental_threadContextCardSection",
-      "method app.slots.experimental_threadContextSegment",
-      "method app.slots.experimental_threadHeaderRow",
-      "method app.slots.experimental_threadHeaderTitle",
-      "method app.slots.experimental_threadList",
-      "method app.slots.experimental_threadRail",
-      "method app.slots.experimental_threadRailOutline",
-      "method app.slots.experimental_timelineRenderer",
-      "method app.slots.messageAction"
-    ]
+      [
+        "method app.slots.experimental_browserToolbarAction",
+        "./next/app#browserToolbarAction"
+      ],
+      ["method app.slots.experimental_composer", "./next/app#composerRenderer"],
+      ["method app.slots.experimental_diffRenderer", "./next/app#diffRenderer"],
+      [
+        "method app.slots.experimental_environmentProviderInputs",
+        "./next/app#environmentProviderInputs"
+      ],
+      [
+        "method app.slots.experimental_machineProviderInputs",
+        "./next/app#machineProviderInputs"
+      ],
+      [
+        "method app.slots.experimental_messageMetadata",
+        "./next/app#messageMetadata"
+      ],
+      ["method app.slots.experimental_providerIcon", "./next/app#providerIcon"],
+      [
+        "method app.slots.experimental_sidebarNavigation",
+        "./next/app#sidebarNavigation"
+      ],
+      [
+        "method app.slots.experimental_sourceCodeRenderer",
+        "./next/app#sourceCodeRenderer"
+      ],
+      [
+        "method app.slots.experimental_threadContextCardRow",
+        "./next/app#threadContextCardRow"
+      ],
+      [
+        "method app.slots.experimental_threadContextCardSection",
+        "./next/app#threadContextCardSection"
+      ],
+      [
+        "method app.slots.experimental_threadContextSegment",
+        "./next/app#threadContextSegment"
+      ],
+      [
+        "method app.slots.experimental_threadHeaderRow",
+        "./next/app#threadHeaderRow"
+      ],
+      [
+        "method app.slots.experimental_threadHeaderTitle",
+        "./next/app#threadHeaderTitle"
+      ],
+      ["method app.slots.experimental_threadList", "./next/app#threadList"],
+      ["method app.slots.experimental_threadRail", "./next/app#threadRail"],
+      [
+        "method app.slots.experimental_threadRailOutline",
+        "./next/app#threadRailOutline"
+      ],
+      [
+        "method app.slots.experimental_timelineRenderer",
+        "./next/app#timelineRenderer"
+      ]
+    ],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-core-slots.test.ts"]
+  },
+  {
+    "area": "Scoped app actions",
+    "disposition": "redesign",
+    "availability": "partial",
+    "entries": [
+      [
+        "method app.slots.experimental_newThreadPanelAction",
+        "./next/app#newThreadPanelAction"
+      ],
+      ["method app.slots.messageAction", "./next/app#messageAction"]
+    ],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-core-slots.test.ts"],
+    "note": "Actions receive the panel and local item or project, not the V1 SDK, navigation or thread requests. Use explicit app grants."
   },
   {
     "area": "bb.experimental_aiServices",
