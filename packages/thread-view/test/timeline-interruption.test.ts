@@ -221,6 +221,32 @@ describe("timeline interruption projection", () => {
     );
   });
 
+  it("interrupts a compaction and a web search that were open when their turn was interrupted", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const timeline = renderIdleTimeline([
+      event.turnStarted({ createdAt: 0 }),
+      event.webSearchStarted({
+        itemId: "search-1",
+        queries: ["bb release notes"],
+        createdAt: 1_000,
+      }),
+      event.contextCompactionStarted({ createdAt: 2_000 }),
+      event.turnCompleted({ status: "interrupted", createdAt: 3_000 }),
+    ]);
+
+    expect(timeline.messages).toContainEqual(
+      expect.objectContaining({ kind: "web-search", status: "interrupted" }),
+    );
+    expect(timeline.messages).toContainEqual(
+      expect.objectContaining({
+        kind: "operation",
+        opType: "compaction",
+        status: "interrupted",
+        title: "Context compaction interrupted",
+      }),
+    );
+  });
+
   it("does not apply an old thread interruption to a later compaction", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const timeline = renderIdleTimeline([
