@@ -29,7 +29,7 @@ import {
   makeThreadQueuedMessage as makeThreadQueuedMessageFixture,
   makeThreadWithRuntime as makeThreadWithRuntimeFixture,
 } from "@bb/test-helpers/domain-fixtures";
-import type { ComponentProps, ReactNode } from "react";
+import { StrictMode, type ComponentProps, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LazyQueuedMessagesList } from "@/components/promptbox/banner/LazyQueuedMessagesList";
 import { workflowRow } from "@/test/fixtures/thread-timeline-rows";
@@ -39,7 +39,7 @@ import {
   usePromptDraftController,
   type PromptDraftController,
 } from "@/hooks/usePromptDraftStorage";
-import { BbHttpError } from "@/lib/sdk";
+import { BbHttpError, sdk } from "@/lib/sdk";
 import type { ExperimentalComposerSelection } from "@get-bb/plugin-sdk";
 import { setComposerTextEffect } from "@/lib/composer-text-effects";
 import {
@@ -162,6 +162,7 @@ function buildPromptAreaElement({
   return (
     <QueryClientProvider client={testQueryClient}>
       <ThreadDetailPromptArea
+        key={thread.id}
         activeBackgroundCommands={[]}
         activePromptMode={activePromptMode}
         activeWorkflows={activeWorkflows}
@@ -1729,6 +1730,7 @@ describe("ThreadDetailPromptArea", () => {
   });
 
   describe("unsaved queued message edits", () => {
+    const fixLogin = makeThread({ title: "Fix login" });
     const mainDraft = () =>
       getPromptDraftAccessor({
         kind: "thread",
@@ -1746,23 +1748,28 @@ describe("ThreadDetailPromptArea", () => {
     });
 
     afterEach(() => {
+      vi.restoreAllMocks();
       mainDraft().clear();
     });
 
+    function typeInEditor(text: string) {
+      fireEvent.change(
+        within(screen.getByTestId("inline-queued-message-editor")).getByRole(
+          "textbox",
+          { name: "Composer message" },
+        ),
+        { target: { value: text } },
+      );
+    }
+
     function editQueuedMessage(text: string | null) {
-      const view = renderPromptArea();
+      const view = render(buildPromptAreaElement({ thread: fixLogin }), {
+        wrapper: StrictMode,
+      });
       fireEvent.click(
         screen.getByRole("button", { name: "Edit queued message 1" }),
       );
-      if (text !== null) {
-        fireEvent.change(
-          within(screen.getByTestId("inline-queued-message-editor")).getByRole(
-            "textbox",
-            { name: "Composer message" },
-          ),
-          { target: { value: text } },
-        );
-      }
+      if (text !== null) typeInEditor(text);
       return view;
     }
 
@@ -1770,14 +1777,14 @@ describe("ThreadDetailPromptArea", () => {
       const view = editQueuedMessage("Already queued, but edited");
 
       mocks.queuedMessages = [];
-      view.rerender(buildPromptAreaElement());
+      view.rerender(buildPromptAreaElement({ thread: fixLogin }));
 
       expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
       expect(mainDraft().getCurrent().text).toBe(
         "Already queued, but edited\n\nnewer composer text",
       );
       expect(mocks.toastWarning).toHaveBeenCalledWith(
-        "Your queued message edit is in the composer",
+        'Your queued message edit is in the composer of "Fix login"',
         {
           description: "The message left the queue before the edit was saved.",
         },
@@ -1788,7 +1795,7 @@ describe("ThreadDetailPromptArea", () => {
       const view = editQueuedMessage(null);
 
       mocks.queuedMessages = [];
-      view.rerender(buildPromptAreaElement());
+      view.rerender(buildPromptAreaElement({ thread: fixLogin }));
 
       expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
       expect(mainDraft().getCurrent().text).toBe("newer composer text");
@@ -1819,6 +1826,260 @@ describe("ThreadDetailPromptArea", () => {
         ),
       );
       expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
+    });
+
+    const notSavedToast = [
+      'Your queued message edit is in the composer of "Fix login"',
+      {
+        description:
+          "The edit was not saved. If the message is still queued, its original text will be sent.",
+      },
+    ];
+    const otherDraft = () =>
+      getPromptDraftAccessor({
+        kind: "thread",
+        projectId: "proj_1",
+        threadId: "thr_2",
+      });
+    type View = ReturnType<typeof editQueuedMessage>;
+    const switchThread = (view: View) => {
+      mocks.queuedMessages = [];
+      view.rerender(
+        buildPromptAreaElement({
+          thread: makeThread({ id: "thr_2", title: "Other" }),
+        }),
+      );
+    };
+    const closePane = (view: View) => view.unmount();
+    const openOtherEdit = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Edit queued message 2" }),
+      );
+    const collapseQueue = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Collapse queued messages" }),
+      );
+    const saveEdit = () =>
+      fireEvent.click(
+        within(screen.getByTestId("inline-queued-message-editor")).getByRole(
+          "button",
+          { name: "Submit composer" },
+        ),
+      );
+
+    it.each([
+      ["another thread opens in the pane", switchThread],
+      ["the pane closes", closePane],
+    ])("moves the edit into its thread's composer when %s", (_name, leave) => {
+      const view = editQueuedMessage("Already queued, but edited");
+
+      leave(view);
+
+      expect(mainDraft().getCurrent().text).toBe(
+        "Already queued, but edited\n\nnewer composer text",
+      );
+      expect(otherDraft().getCurrent().text).toBe("");
+      expect(mocks.toastWarning.mock.calls).toEqual([notSavedToast]);
+    });
+
+    it("moves the edit into the composer when another queued message is edited", () => {
+      mocks.queuedMessages = [
+        makeQueuedMessage(),
+        makeQueuedMessage({
+          id: "qmsg_2",
+          content: [{ type: "text", text: "Second message", mentions: [] }],
+        }),
+      ];
+      editQueuedMessage("Already queued, but edited");
+
+      openOtherEdit();
+
+      expect(
+        (
+          within(screen.getByTestId("inline-queued-message-editor")).getByRole(
+            "textbox",
+            { name: "Composer message" },
+          ) as HTMLTextAreaElement
+        ).value,
+      ).toBe("Second message");
+      expect(mainDraft().getCurrent().text).toBe(
+        "Already queued, but edited\n\nnewer composer text",
+      );
+      expect(mocks.toastWarning.mock.calls).toEqual([notSavedToast]);
+    });
+
+    it("moves the edit into the composer when the queue collapses", () => {
+      editQueuedMessage("Already queued, but edited");
+
+      collapseQueue();
+
+      expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
+      expect(mainDraft().getCurrent().text).toBe(
+        "Already queued, but edited\n\nnewer composer text",
+      );
+      expect(mocks.toastWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["another thread opens in the pane", switchThread],
+      ["the pane closes", closePane],
+      ["another queued message is edited", openOtherEdit],
+      ["the queue collapses", collapseQueue],
+    ])("drops an unchanged edit silently when %s", (_name, leave) => {
+      mocks.queuedMessages = [
+        makeQueuedMessage(),
+        makeQueuedMessage({ id: "qmsg_2" }),
+      ];
+      const view = editQueuedMessage(null);
+
+      leave(view);
+
+      expect(mainDraft().getCurrent().text).toBe("newer composer text");
+      expect(mocks.toastWarning).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["stays open", () => {}],
+      ["closes with its pane", closePane],
+    ])(
+      "keeps text typed during a save that succeeds when the editor %s",
+      async (_name, leave) => {
+        const save = createDeferredPromise<undefined>();
+        mocks.updateQueuedMessageMutateAsync.mockReturnValueOnce(save.promise);
+        const view = editQueuedMessage("Saved text");
+        saveEdit();
+        typeInEditor("Saved text and more");
+
+        leave(view);
+        await act(async () => save.resolve(undefined));
+
+        expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
+        expect(mainDraft().getCurrent().text).toBe(
+          "Saved text and more\n\nnewer composer text",
+        );
+        expect(mocks.toastWarning.mock.calls).toEqual([
+          [
+            'Your queued message edit is in the composer of "Fix login"',
+            {
+              description: "The message was saved without your latest changes.",
+            },
+          ],
+        ]);
+      },
+    );
+
+    it.each([
+      ["stays open", () => {}],
+      ["closes with its pane", closePane],
+    ])(
+      "does not point to a deleted thread's composer when the editor %s",
+      async (_name, leave) => {
+        const save = createDeferredPromise<undefined>();
+        mocks.updateQueuedMessageMutateAsync.mockReturnValueOnce(save.promise);
+        const view = editQueuedMessage("Already queued, but edited");
+        saveEdit();
+
+        leave(view);
+        await act(async () =>
+          save.reject(
+            new BbHttpError({
+              body: null,
+              code: "thread_not_found",
+              status: 404,
+              message: "Thread not found",
+            }),
+          ),
+        );
+
+        expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull();
+        expect(mocks.toastError).toHaveBeenCalledWith(
+          "Failed to update queued message",
+          { description: "Thread not found" },
+        );
+        expect(mainDraft().getCurrent().text).toBe("newer composer text");
+        expect(mocks.toastWarning).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not point to a deleted thread's composer when the edit hold is rejected", async () => {
+      const hold = createDeferredPromise<{ leaseMs: number }>();
+      vi.spyOn(
+        sdk.threads.queuedMessages,
+        "experimental_holdForEdit",
+      ).mockReturnValue(hold.promise);
+      editQueuedMessage("Already queued, but edited");
+
+      await act(async () =>
+        hold.reject(
+          new BbHttpError({
+            body: null,
+            code: "thread_not_found",
+            status: 404,
+            message: "Thread not found",
+          }),
+        ),
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByTestId("inline-queued-message-editor")).toBeNull(),
+      );
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        "Failed to edit queued message",
+        { description: "Thread not found" },
+      );
+      expect(mocks.toastWarning).not.toHaveBeenCalled();
+    });
+
+    it("discards a cancelled edit", () => {
+      const view = editQueuedMessage("Already queued, but edited");
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Cancel queued edit" }),
+      );
+      view.unmount();
+
+      expect(mainDraft().getCurrent().text).toBe("newer composer text");
+      expect(mocks.toastWarning).not.toHaveBeenCalled();
+    });
+
+    describe.each([
+      ["another thread opens in the pane", switchThread],
+      ["the pane closes", closePane],
+      [
+        "the saved message is sent",
+        (view: View) => {
+          mocks.queuedMessages = [];
+          view.rerender(buildPromptAreaElement({ thread: fixLogin }));
+        },
+      ],
+    ])("when %s while the edit is being saved", (_name, leave) => {
+      it("does not bring back an edit that was saved", async () => {
+        const save = createDeferredPromise<undefined>();
+        mocks.updateQueuedMessageMutateAsync.mockReturnValueOnce(save.promise);
+        const view = editQueuedMessage("Already queued, but edited");
+        saveEdit();
+
+        leave(view);
+        await act(async () => save.resolve(undefined));
+
+        expect(mainDraft().getCurrent().text).toBe("newer composer text");
+        expect(mocks.toastWarning).not.toHaveBeenCalled();
+      });
+
+      it("moves the edit into its thread's composer when the save fails", async () => {
+        const save = createDeferredPromise<undefined>();
+        mocks.updateQueuedMessageMutateAsync.mockReturnValueOnce(save.promise);
+        const view = editQueuedMessage("Already queued, but edited");
+        saveEdit();
+
+        leave(view);
+        await act(async () => save.reject(new Error("offline")));
+
+        expect(mainDraft().getCurrent().text).toBe(
+          "Already queued, but edited\n\nnewer composer text",
+        );
+        expect(mocks.toastWarning).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

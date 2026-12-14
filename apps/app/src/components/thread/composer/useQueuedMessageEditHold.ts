@@ -8,7 +8,7 @@ const EDIT_HOLD_RETRY_MS = 5_000;
 interface UseQueuedMessageEditHoldArgs {
   queuedMessageId: string | null;
   threadId: string | null;
-  onRejected: () => void;
+  onRejected: (error: BbHttpError) => void;
 }
 
 interface QueuedMessageEditHoldTarget {
@@ -23,7 +23,7 @@ export function startQueuedMessageEditHold({
 }: {
   target: QueuedMessageEditHoldTarget;
   requestChain: { current: Promise<void> };
-  onRejected: () => void;
+  onRejected: (error: BbHttpError) => void;
 }): () => void {
   let active = true;
   let renewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -52,7 +52,7 @@ export function startQueuedMessageEditHold({
           fallbackMessage: "Failed to edit queued message",
           lifecycleOperation: "update_queued_message",
         });
-        onRejected();
+        onRejected(error);
         return;
       }
       renewTimer = setTimeout(hold, EDIT_HOLD_RETRY_MS);
