@@ -35,11 +35,23 @@ function graphemeWidth(grapheme: string): number {
   return WIDE_SCRIPT_PATTERN.test(grapheme) ? 2 : 1;
 }
 
-export function countWords(text: string): number {
+export function truncateWithEllipsis(
+  text: string,
+  maxWidth: number,
+  ellipsis: "..." | "…" = "...",
+): string {
+  const prefix = truncateToWidth(text, maxWidth);
+  if (prefix === text) return text;
+  return truncateToWidth(prefix, maxWidth - ellipsis.length) + ellipsis;
+}
+
+export function countWords(text: string, options?: { limit: number }): number {
+  if (options !== undefined && options.limit <= 0) return 0;
   let count = 0;
   for (const segment of words(text)) {
     if (segment.isWordLike) {
       count += 1;
+      if (count === options?.limit) break;
     }
   }
   return count;
