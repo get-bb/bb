@@ -211,8 +211,9 @@ export function mergeThreadTabChanges(
   previousTabs: readonly FixedPanelTab[],
   nextTabs: readonly FixedPanelTab[],
 ): readonly PersistedThreadFixedPanelTab[] {
-  const previous = persistedThreadTabs(previousTabs);
   const next = persistedThreadTabs(nextTabs);
+  if (previousTabs.length === 0 && serverTabs.length === 0) return next;
+  const previous = persistedThreadTabs(previousTabs);
   const previousById = new Map(previous.map((tab) => [tab.id, tab]));
   const nextById = new Map(next.map((tab) => [tab.id, tab]));
   const merged = persistedThreadTabs(serverTabs)
