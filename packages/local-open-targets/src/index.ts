@@ -5,6 +5,7 @@ import {
   pathExists,
   resolveUserShell,
   sanitizeInheritedChildProcessEnv,
+  spawnHostProcess,
 } from "@bb/process-utils";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -558,10 +559,51 @@ async function defaultExecFile(
   };
 }
 
+const APP_LAUNCH_CHECK_MS = 2_000;
+
+function defaultLaunchApp(
+  file: string,
+  args: string[],
+  options?: ExecFileOptions,
+): Promise<void> {
+  const env = sanitizeInheritedChildProcessEnv({
+    env: options?.env ?? process.env,
+  });
+  return new Promise((resolve, reject) => {
+    const child = spawnHostProcess(file, args, {
+      detached: true,
+      env,
+      stdio: "ignore",
+    });
+    const launched = setTimeout(() => {
+      child.unref();
+      resolve();
+    }, APP_LAUNCH_CHECK_MS);
+    child.once("error", (error) => {
+      clearTimeout(launched);
+      reject(error);
+    });
+    child.once("exit", (code, signal) => {
+      clearTimeout(launched);
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      reject(new Error(`${file} exited with ${signal ?? `code ${code}`}`));
+    });
+  });
+}
+
 async function execInvocation(
   invocation: ExecFileInvocation,
   runtime: WorkspaceOpenTargetRuntime,
 ): Promise<void> {
+  if (runtime.platform === "linux") {
+    await runtime.launchApp(invocation.file, invocation.args, {
+      env: invocation.env,
+    });
+    return;
+  }
   await runtime.execFile(invocation.file, invocation.args, {
     env: invocation.env,
   });
@@ -588,6 +630,7 @@ export function createWorkspaceOpenTargetRuntime(
     ],
     env,
     execFile: defaultExecFile,
+    launchApp: defaultLaunchApp,
     hasExecutable: async (command, env) =>
       hostToolchain.resolve(command, { env }) !== null,
     platform: process.platform,
