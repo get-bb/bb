@@ -189,6 +189,13 @@ describe("MCP form normalization and validation", () => {
       properties: { value: { type: "string", maxLength: 1 } },
     });
     expect(validateMcpFormContent(text, { value: "😀" }).success).toBe(true);
+    expect(validateMcpFormContent(text, { value: "😀a" }).success).toBe(false);
+    const exact = normalizeMcpForm({
+      type: "object",
+      properties: { value: { type: "string", minLength: 2, maxLength: 2 } },
+    });
+    expect(validateMcpFormContent(exact, { value: "😀" }).success).toBe(false);
+    expect(validateMcpFormContent(exact, { value: "😀😀" }).success).toBe(true);
   });
 
   it("keeps empty and inherited property names distinct from form-wide errors", () => {
