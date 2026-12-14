@@ -54,7 +54,7 @@ import type {
 } from "@bb/provider-bridge-protocol/testing";
 
 import * as agentConnection from "./agent-connection.js";
-import { handleLine } from "./bridge.js";
+import { handleLine, sliceFileContent } from "./bridge.js";
 import { ACP_BRIDGE_MCP_SERVER_NAME } from "./tool-proxy-mcp.js";
 
 const modelListResultSchema = z.object({
@@ -8224,5 +8224,21 @@ describe("acp bridge: live session state", () => {
     const { providerThreadId } = await startThread();
     await completeTurnWith(providerThreadId, "hello", executionOptions({}));
     expect(threadEventsOfType("thread/extensionState/updated")).toEqual([]);
+  });
+});
+
+describe("sliceFileContent", () => {
+  it("preserves split and slice semantics at partial and empty line boundaries", () => {
+    const content = "one\r\ntwo\n\nfour\n";
+    for (const line of [undefined, null, -2, 0, 1, 2, 2.5, 4, 5, 6]) {
+      for (const limit of [undefined, null, -2, 0, 1, 1.5, 2, 10]) {
+        const start = Math.max(0, (line ?? 1) - 1);
+        const expected = content
+          .split("\n")
+          .slice(start, limit == null ? undefined : start + limit)
+          .join("\n");
+        expect(sliceFileContent(content, line, limit)).toBe(expected);
+      }
+    }
   });
 });
