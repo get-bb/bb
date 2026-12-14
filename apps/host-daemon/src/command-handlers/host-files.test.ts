@@ -220,6 +220,22 @@ describe("readHostFile (no ref — disk read)", () => {
 });
 
 describe("browseHostDirectory", () => {
+  it("sorts mixed-case filenames with the default locale's base sensitivity", async () => {
+    const root = await makeTempDir("bb-browse-");
+    const names = ["Zoo", "alpha", "Beta", "file2", "file10"];
+    for (const name of names) await fs.writeFile(path.join(root, name), "");
+
+    const result = await browseHostDirectory({
+      type: "host.browse_directory",
+      path: root,
+    });
+    expect(result.entries.map((entry) => entry.name)).toEqual(
+      names.sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base" }),
+      ),
+    );
+  });
+
   it("lists immediate children sorted directories-first, hiding noise", async () => {
     const root = await makeTempDir("bb-browse-");
     await fs.mkdir(path.join(root, "beta"));
