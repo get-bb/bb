@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
-import { drafts, capacity, retention } from "./hooks.mjs";
+import { drafts, capacity, retention, notificationLevels } from "./hooks.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -37,6 +37,7 @@ async function snapshot(dir, ref) {
     "archive",
     sha,
     "packages/plugin-sdk/src",
+    "plugins/push-notifications",
     "plugins/provider-usage",
     "plugins/bb-guide/server.ts",
     "plugins/bb-guide/introduction.ts",
@@ -55,6 +56,7 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as pushPlugin} from "./plugins/push-notifications/server.ts";
      export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
      export { default as retryPlugin } from "./plugins/provider-retry/server.ts";
@@ -83,6 +85,7 @@ async function snapshot(dir, ref) {
     },
     nodePaths: [
       join(pkg, "node_modules"),
+      join(root, "plugins/push-notifications/node_modules"),
       join(root, "plugins/docs/node_modules"),
     ],
     external: ["better-sqlite3", "hono", "cron-parser", "zod"],
@@ -430,6 +433,7 @@ try {
     usage,
     retry,
     drafts,
+    notificationLevels,
     projectCheckout,
     personalFolder,
     docsHttp,

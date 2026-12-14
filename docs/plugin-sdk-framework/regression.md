@@ -34,6 +34,8 @@ This tests a migration, not dependency changes or a deployment.
   job IDs, terminal cursors, model routing and rejected cancelled reads.
 - Drafts: ordinary sends, owned and foreign draft submissions, and grouped
   retries with the draft first or later. The V1 server is run as a factory.
+- Push Notifications: compare discovery metadata, the device list, an old
+  keyed read and parent-level edit, inherited results and exact refresh tags.
 - Project checkout: refuse a busy branch switch, attach a shared checkout,
   deliver matching worker progress and ignore unrelated and late events.
 - Personal folder: create, refuse removal without a machine, then clean up.

@@ -10,7 +10,7 @@ import type {
   ThreadActionDataInput,
   ThreadActionRegistration,
 } from "@get-bb/plugin-sdk/next/app";
-import { pushNotificationsRpcContract } from "./contract.js";
+import { notificationQueries } from "./contract.js";
 import {
   NOTIFICATION_LEVEL_LABELS,
   notificationLevelSchema,
@@ -62,7 +62,7 @@ function useThreadNotificationsData({
   threadIds,
 }: ThreadActionDataInput): ThreadNotificationsData {
   const { mutate: saveLevel } = experimental_useRpcMutation({
-    contract: pushNotificationsRpcContract,
+    contract: notificationQueries,
     method: "threadNotifications.set",
     optimistic: ({ threadId, level }, cache) => {
       cache.updateKey("threadNotifications.keyed", threadId, (current) => ({
@@ -73,7 +73,7 @@ function useThreadNotificationsData({
   });
   const { values } = useSettings();
   const query = experimental_useRpcKeyedQuery({
-    contract: pushNotificationsRpcContract,
+    contract: notificationQueries,
     method: "threadNotifications.keyed",
     keys: threadIds,
     select: selectNotificationRows,
