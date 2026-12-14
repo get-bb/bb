@@ -305,18 +305,16 @@ export function SidebarUpdateButton({
   );
 }
 
-const UPDATE_CARD_CLASS =
-  "w-76 p-3 text-xs max-md:pointer-coarse:px-4 max-md:pointer-coarse:pb-4";
+const UPDATE_CARD_CLASS = "w-76 p-3 text-xs touch:px-4 touch:pb-4";
 
-const UPDATE_CARD_ICON_CLASS = "size-3.5 max-md:pointer-coarse:size-4";
+const UPDATE_CARD_ICON_CLASS = "size-3.5 touch:size-4";
 
 const UPDATE_CARD_LINK_CLASS = cn(
   "shrink-0 cursor-pointer text-muted-foreground underline decoration-border underline-offset-3 hover:text-foreground hover:decoration-current",
-  "max-md:pointer-coarse:-my-3 max-md:pointer-coarse:py-3",
+  "touch:-my-3 touch:py-3",
 );
 
-const UPDATE_CARD_BUTTON_CLASS =
-  "mt-3 h-7 w-full max-md:pointer-coarse:mt-4 max-md:pointer-coarse:h-9";
+const UPDATE_CARD_BUTTON_CLASS = "mt-3 h-7 w-full touch:mt-4 touch:h-9";
 
 const UPDATE_BUTTON_CLASS = cn(
   SIDEBAR_FOOTER_ACTION_CLASS,
@@ -365,7 +363,7 @@ function SidebarUpdateCardBody({
 }) {
   return (
     <>
-      <div className="mb-3 flex items-center gap-3 max-md:pointer-coarse:mb-4">
+      <div className="mb-3 flex items-center gap-3 touch:mb-4">
         <span className="min-w-0 flex-1 truncate font-medium text-foreground">
           {sidebarUpdateButtonLabel(model)}
         </span>
@@ -429,9 +427,7 @@ function SidebarUpdateCardBody({
 }
 
 function SidebarUpdateCardDivider() {
-  return (
-    <div className="-mx-3 my-3 border-t border-border max-md:pointer-coarse:-mx-4" />
-  );
+  return <div className="-mx-3 my-3 border-t border-border touch:-mx-4" />;
 }
 
 function SidebarMobileAppUpdateSection({
@@ -441,9 +437,9 @@ function SidebarMobileAppUpdateSection({
 }) {
   return (
     <section aria-label="bb app update">
-      <div className="flex items-center gap-1.5 max-md:pointer-coarse:gap-2">
+      <div className="flex items-center gap-1.5 touch:gap-2">
         <BbLogo className={UPDATE_CARD_ICON_CLASS} />
-        <span className="text-sm font-medium max-md:pointer-coarse:text-base">
+        <span className="text-sm font-medium touch:text-base">
           Update the bb app
         </span>
         <span className="truncate text-muted-foreground tabular-nums">
@@ -479,9 +475,9 @@ function SidebarBbUpdateSection({
 }) {
   return (
     <section aria-label="bb update">
-      <div className="flex items-center gap-1.5 max-md:pointer-coarse:gap-2">
+      <div className="flex items-center gap-1.5 touch:gap-2">
         <BbLogo className={UPDATE_CARD_ICON_CLASS} />
-        <span className="text-sm font-medium max-md:pointer-coarse:text-base">
+        <span className="text-sm font-medium touch:text-base">
           {bb.version === null ? "bb update" : `bb ${bb.version}`}
         </span>
         {bb.currentVersion === null || bb.version === null ? null : (
@@ -490,12 +486,12 @@ function SidebarBbUpdateSection({
           </span>
         )}
       </div>
-      <div className="mt-2 flex items-center gap-1.5 text-muted-foreground max-md:pointer-coarse:gap-2">
+      <div className="mt-2 flex items-center gap-1.5 text-muted-foreground touch:gap-2">
         <ActivityMotion
           motion="spin"
           active={bb.restarting}
           icon={bb.restarting ? "Loading" : "Clock"}
-          className="shrink-0 max-md:pointer-coarse:size-3.5"
+          className="shrink-0 touch:size-3.5"
           iconClassName="size-3"
         />
         <span className="min-w-0 flex-1 truncate">
@@ -535,7 +531,7 @@ function SidebarUpdateRowItem({
       data-update-row={row.key}
       data-state={row.state}
       className={cn(
-        "flex h-6 items-center gap-2 max-md:pointer-coarse:h-8",
+        "flex h-6 items-center gap-2 touch:h-8",
         row.state === "failed" && "text-muted-foreground",
       )}
     >

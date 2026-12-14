@@ -76,10 +76,7 @@ export function VoiceInputTextarea({
         value={value}
         disabled={disabled}
         onChange={(event) => onValueChange(event.target.value)}
-        className={cn(
-          className,
-          voice.isSupported && "pb-12 max-md:pointer-coarse:pb-14",
-        )}
+        className={cn(className, voice.isSupported && "pb-12 touch:pb-14")}
       />
       {voice.isSupported ? (
         <div className="pointer-events-none absolute inset-x-1 bottom-1 flex items-center justify-end gap-2 *:pointer-events-auto">
@@ -94,7 +91,7 @@ export function VoiceInputTextarea({
                     ? "Cancel transcription"
                     : "Cancel recording"
                 }
-                className="size-8 rounded-full p-0 max-md:pointer-coarse:size-10"
+                className="size-8 rounded-full p-0 touch:size-10"
                 onClick={voice.cancel}
                 disabled={disabled}
               >
@@ -118,7 +115,7 @@ export function VoiceInputTextarea({
                     ? "Transcribing voice input"
                     : "Stop and add text"
                 }
-                className="size-8 rounded-md p-0 max-md:pointer-coarse:size-10"
+                className="size-8 rounded-md p-0 touch:size-10"
                 disabled={disabled || voice.isProcessing}
                 onClick={() => voice.stop("insert")}
               >
@@ -142,7 +139,7 @@ export function VoiceInputTextarea({
                 size="icon"
                 variant="ghost"
                 aria-label="Start voice input"
-                className="size-8 rounded-md p-0 max-md:pointer-coarse:size-10"
+                className="size-8 rounded-md p-0 touch:size-10"
                 disabled={disabled}
                 onClick={() => {
                   if (document.activeElement instanceof HTMLElement)

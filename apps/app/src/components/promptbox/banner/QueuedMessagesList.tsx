@@ -161,7 +161,7 @@ const WORKSPACE_CHROME_HEIGHT = 56;
 const WORKSPACE_ROW_HEIGHT = 40;
 const TYPEAHEAD_MENU_GAP = 8;
 const QUEUED_MESSAGE_ACTION_BUTTON_CLASS =
-  "shrink-0 text-muted-foreground max-md:pointer-coarse:size-8 max-md:pointer-coarse:active:bg-state-hover";
+  "shrink-0 text-muted-foreground touch:size-8 touch:active:bg-state-hover";
 type QueueSurfaceMode = "collapsed" | "drawer" | "workspace";
 
 function getWorkspaceHeight({
@@ -902,7 +902,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
           type="button"
           variant="ghost"
           className={cn(
-            "-ml-2 flex h-7 w-5 shrink-0 touch-none items-center justify-center rounded-md px-0.5 text-muted-foreground max-md:pointer-coarse:relative max-md:pointer-coarse:after:absolute max-md:pointer-coarse:after:-inset-x-2 max-md:pointer-coarse:after:-inset-y-0.5 max-md:pointer-coarse:after:content-['']",
+            "-ml-2 flex h-7 w-5 shrink-0 touch-none items-center justify-center rounded-md px-0.5 text-muted-foreground touch:relative touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-0.5 touch:after:content-['']",
             !dragDisabled && "cursor-grab active:cursor-grabbing",
           )}
           disabled={dragDisabled}
@@ -1013,7 +1013,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                 data-queued-message-actions=""
                 className={cn(
                   PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS,
-                  "pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md opacity-0 transition-opacity duration-[120ms] ease-out md:flex max-md:pointer-coarse:gap-2",
+                  "pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md opacity-0 transition-opacity duration-[120ms] ease-out md:flex touch:gap-2",
                   mobileActionsExpanded
                     ? "flex max-md:pointer-events-auto max-md:opacity-100"
                     : "max-md:hidden",
@@ -1126,12 +1126,12 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
               variant="ghost"
               className={cn(
                 PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS,
-                "pointer-events-none absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-[120ms] ease-out md:hidden max-md:pointer-coarse:active:bg-state-hover",
+                "pointer-events-none absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-[120ms] ease-out md:hidden touch:active:bg-state-hover",
                 "group-hover/dispatch-row:pointer-events-auto group-hover/dispatch-row:opacity-100",
                 "group-focus-within/dispatch-row:pointer-events-auto group-focus-within/dispatch-row:opacity-100",
                 "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
                 compact ? "size-7" : "size-8",
-                "max-md:pointer-coarse:size-8",
+                "touch:size-8",
                 mobileActionsExpanded && "hidden",
               )}
               disabled={actionDisabled}

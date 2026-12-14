@@ -91,6 +91,27 @@ function swipeToast(
 }
 
 describe("AppToaster", () => {
+  it("keeps toasts on a phone-width screen clear of a status strip or sensor housing at the sides", async () => {
+    const toaster = await renderToaster(true);
+    expect(toaster?.style.getPropertyValue("--mobile-offset-right")).toContain(
+      "env(safe-area-inset-right)",
+    );
+    expect(toaster?.style.getPropertyValue("--mobile-offset-left")).toContain(
+      "env(safe-area-inset-left)",
+    );
+  });
+
+  it("sizes the toast card to the width between the side safe areas", () => {
+    const view = render(
+      <AppToastContent id="width" title="Width test" tone="message" />,
+    );
+    const width =
+      "calc(100vw-32px-env(safe-area-inset-left)-env(safe-area-inset-right))";
+    const classes = view.container.firstElementChild?.className.split(" ");
+    expect(classes).toContain(`max-w-[${width}]`);
+    expect(classes).toContain(`max-[600px]:w-[${width}]`);
+  });
+
   it.each([
     ["left", 200, 120],
     ["right", 120, 200],

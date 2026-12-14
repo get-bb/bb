@@ -39,9 +39,14 @@ const artifactMetaSchema = z.object({
   entryChunks: z.array(z.string()).default([]),
   chunkRuntimeSlots: z.array(z.string()).default([]),
 });
-for (const id of ["navigation", "thread-list"]) {
+const DEMO_PLUGINS = [
+  { dir: "composer", id: "bb--composer" },
+  { dir: "navigation", id: "navigation" },
+  { dir: "thread-list", id: "thread-list" },
+];
+for (const { dir, id } of DEMO_PLUGINS) {
   const source = new URL(
-    `../../../plugins/${id}/.bundled-runtime/`,
+    `../../../plugins/${dir}/.bundled-runtime/`,
     import.meta.url,
   );
   const pkg = pluginPackageJsonSchema.parse(

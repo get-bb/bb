@@ -97,7 +97,7 @@ function Harness() {
   const navigation = useResolvedSidebarNavigation();
   return (
     <AppSidebar
-      onResizeMouseDown={() => {}}
+      onResizeStart={() => {}}
       isResizing={false}
       isBodyHidden={false}
       navigation={navigation}

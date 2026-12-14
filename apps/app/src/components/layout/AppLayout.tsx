@@ -1,6 +1,6 @@
 import { useChildThreads } from "@/hooks/queries/thread-queries";
 import { useCorePageTitle } from "./core-page-title";
-import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   lazy,
   Suspense,
@@ -204,7 +204,7 @@ interface SidebarStateBridgeProps {
   children: ReactNode;
 }
 
-type SidebarResizeMouseEvent = ReactMouseEvent<HTMLDivElement>;
+type SidebarResizeStartEvent = ReactPointerEvent<HTMLDivElement>;
 type SidebarOpenChangeHandler = (open: boolean) => void;
 
 function SidebarStateBridge({
@@ -604,6 +604,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   const startWidthRef = useRef(0);
   const liveWidthRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
+  const resizePointerRef = useRef<{ id: number; type: string } | null>(null);
   const showHeader = !isThreadView && !isRootView && pluginPanelRoute === null;
   const [desktopInfo] = useState(getBbDesktopInfo);
   const desktopWindowState = useDesktopWindowState();
@@ -753,9 +754,14 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     [],
   );
 
-  const handleResizeMouseDown = useCallback(
-    (event: SidebarResizeMouseEvent) => {
-      event.preventDefault();
+  const handleResizeStart = useCallback(
+    (event: SidebarResizeStartEvent) => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      if (resizePointerRef.current !== null) return;
+      resizePointerRef.current = {
+        id: event.pointerId,
+        type: event.pointerType,
+      };
       setIsSidebarResizing(true);
       startXRef.current = event.clientX;
       startWidthRef.current = store.get(sidebarWidthAtom);
@@ -765,19 +771,31 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     [store],
   );
 
+  const endSidebarResize = useCallback(
+    (committedWidth: number | null) => {
+      if (animationFrameRef.current !== null) {
+        window.cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+      resizePointerRef.current = null;
+      flushSync(() => {
+        if (committedWidth !== null) {
+          store.set(sidebarWidthAtom, committedWidth);
+        }
+        store.set(sidebarLiveWidthAtom, null);
+      });
+      dispatchBrowserViewBoundsSync();
+      setIsSidebarResizing(false);
+      resetSidebarResizeDocumentState();
+    },
+    [store],
+  );
   const finishSidebarResize = useCallback(() => {
-    if (animationFrameRef.current !== null) {
-      window.cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-    flushSync(() => {
-      store.set(sidebarWidthAtom, liveWidthRef.current);
-      store.set(sidebarLiveWidthAtom, null);
-    });
-    dispatchBrowserViewBoundsSync();
-    setIsSidebarResizing(false);
-    resetSidebarResizeDocumentState();
-  }, [store]);
+    endSidebarResize(liveWidthRef.current);
+  }, [endSidebarResize]);
+  const cancelSidebarResize = useCallback(() => {
+    endSidebarResize(null);
+  }, [endSidebarResize]);
 
   useEffect(() => {
     if (!isSidebarResizing) return;
@@ -790,7 +808,20 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       dispatchBrowserViewBoundsSync();
     };
 
-    const handleMouseMove = (event: MouseEvent) => {
+    const isResizePointer = (event: PointerEvent) =>
+      event.pointerId === resizePointerRef.current?.id;
+
+    const handleStalePointerDown = (event: PointerEvent) => {
+      if (
+        event.isPrimary &&
+        event.pointerType === resizePointerRef.current?.type
+      ) {
+        finishSidebarResize();
+      }
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!isResizePointer(event)) return;
       const delta = event.clientX - startXRef.current;
       liveWidthRef.current = clampSidebarWidth(startWidthRef.current + delta);
       if (animationFrameRef.current === null) {
@@ -799,19 +830,31 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       }
     };
 
+    const handlePointerUp = (event: PointerEvent) => {
+      if (isResizePointer(event)) finishSidebarResize();
+    };
+
+    const handlePointerCancel = (event: PointerEvent) => {
+      if (isResizePointer(event)) cancelSidebarResize();
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isNonImeKey(event, "Escape")) {
         finishSidebarResize();
       }
     };
 
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", finishSidebarResize);
+    window.addEventListener("pointerdown", handleStalePointerDown, true);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerCancel);
     window.addEventListener("blur", finishSidebarResize);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", finishSidebarResize);
+      window.removeEventListener("pointerdown", handleStalePointerDown, true);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
       window.removeEventListener("blur", finishSidebarResize);
       window.removeEventListener("keydown", handleKeyDown);
       if (animationFrameRef.current !== null) {
@@ -821,7 +864,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
       store.set(sidebarLiveWidthAtom, null);
       resetSidebarResizeDocumentState();
     };
-  }, [finishSidebarResize, isSidebarResizing, store]);
+  }, [cancelSidebarResize, finishSidebarResize, isSidebarResizing, store]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -856,7 +899,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
               <AppLayoutSidebar
                 routeSidebar={routeSidebar}
                 isSettingsActive={isGlobalSettingsView}
-                onResizeMouseDown={handleResizeMouseDown}
+                onResizeStart={handleResizeStart}
                 isResizing={isSidebarResizing}
                 settingsRoutePath={settingsRoutePath}
                 backToAppRoutePath={backToAppRoutePath}

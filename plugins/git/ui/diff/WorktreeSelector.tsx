@@ -63,7 +63,7 @@ export function WorktreeSelector({
           aria-label="Worktree"
           data-git-diff-worktree-selector
           className={cn(
-            "h-8 w-full min-w-0 justify-between gap-2 rounded-lg border border-border bg-transparent px-2.5 font-normal max-md:pointer-coarse:h-10",
+            "h-8 w-full min-w-0 justify-between gap-2 rounded-lg border border-border bg-transparent px-2.5 font-normal touch:h-10",
             COARSE_POINTER_TEXT_SM_CLASS,
           )}
         >

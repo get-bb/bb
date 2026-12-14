@@ -22,9 +22,7 @@ export function SidebarSectionOrderList({
 }: SidebarSectionOrderListProps) {
   const content = (
     <SortableContext items={[...order]} strategy={verticalListSortingStrategy}>
-      <div className="space-y-4 max-md:pointer-coarse:space-y-8">
-        {order.map(children)}
-      </div>
+      <div className="space-y-4 touch:space-y-8">{order.map(children)}</div>
     </SortableContext>
   );
 
