@@ -14,6 +14,9 @@ import {
   GROK_ACP_MAINTENANCE,
   type AcpMaintenanceDialect,
 } from "./bridge/provider-maintenance.js";
+import { checkAntigravityForUpdate } from "./bridge/antigravity-update.js";
+import { readAntigravityUsage } from "./bridge/antigravity-usage.js";
+import { readOpenCodeGoUsage } from "./bridge/opencode-usage.js";
 import type { AcpElicitationResponse } from "./elicitation.js";
 import type { AcpAgentCapabilities } from "./client/capabilities.js";
 import { AcpAgentResponseError } from "./bridge/agent-connection.js";
@@ -714,6 +717,9 @@ function normalizeOpenCodeCommandEvent(
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   id: "opencode",
+  maintenance: {
+    readUsage: ({ env }) => readOpenCodeGoUsage(env),
+  },
   normalizeCommandEvent: normalizeOpenCodeCommandEvent,
   presentModel: presentProviderPrefixedModel,
   modelCatalogUpdateTimeoutMs: 10_000,
@@ -788,6 +794,10 @@ const antigravitySystemPromptAppendSchema = z.object({
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
   deferBridgeTools: true,
+  maintenance: {
+    checkForUpdate: checkAntigravityForUpdate,
+    readUsage: readAntigravityUsage,
+  },
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }

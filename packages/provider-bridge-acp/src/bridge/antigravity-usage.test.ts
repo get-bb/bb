@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { providerUsageResultSchema } from "@bb/provider-bridge-protocol";
 import { captureBridgeJsonRpcOutput } from "@bb/provider-bridge-protocol/testing";
+import { ANTIGRAVITY_ACP_DIALECT } from "../dialect.js";
 import { readAntigravityUsage } from "./antigravity-usage.js";
 import { getAcpProviderUsage } from "./provider-maintenance.js";
 
@@ -357,8 +358,7 @@ describe("Antigravity quota collection", () => {
   it("reports a missing CLI without attempting collection", async () => {
     expect(
       await getAcpProviderUsage({
-        maintenance: undefined,
-        dialectId: "antigravity",
+        maintenance: ANTIGRAVITY_ACP_DIALECT.maintenance,
         command: path.join(directory, "missing"),
         env,
       }),

@@ -93,7 +93,7 @@ import {
   nextPromptTokenUsage,
   promptUsageFromResult,
 } from "../prompt-usage.js";
-import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
+import type { AcpMaintenanceTarget } from "./provider-maintenance.js";
 import { describeAcpSignIn } from "../auth-guidance.js";
 import {
   applyOpenCodeSessionPermissions,
@@ -4532,12 +4532,7 @@ function decodeDialectId(
 function maintenanceTarget(
   providerOptions: Record<string, unknown> | undefined,
   envVars: Readonly<Record<string, string>> | undefined,
-): {
-  maintenance: AcpMaintenanceDialect | undefined;
-  command: string | null;
-  dialectId: string;
-  env: NodeJS.ProcessEnv;
-} {
+): AcpMaintenanceTarget {
   const launchSpec = decodeLaunchSpec(providerOptions);
   const dialect = resolveAcpDialect({
     dialectId: decodeDialectId(providerOptions),
@@ -4546,7 +4541,6 @@ function maintenanceTarget(
   return {
     maintenance: dialect.maintenance,
     command: launchSpec?.command ?? null,
-    dialectId: dialect.id,
     env: buildProviderCliEnv({ ...launchSpec?.env, ...envVars }),
   };
 }
@@ -4619,12 +4613,13 @@ async function handleRequest(
     case "provider/installation/status":
       sendResult(
         request.id,
-        await getAcpProviderInstallationStatus(
-          maintenanceTarget(
+        await getAcpProviderInstallationStatus({
+          ...maintenanceTarget(
             request.params.providerOptions,
             request.params.envVars,
           ),
-        ),
+          checkUpdates: request.params.checkUpdates,
+        }),
       );
       return;
 

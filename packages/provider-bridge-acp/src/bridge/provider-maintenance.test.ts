@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,27 +10,6 @@ import {
   getAcpProviderInstallationStatus,
   getAcpProviderUsage,
 } from "./provider-maintenance.js";
-
-function grokMissingInstallationStatus() {
-  return {
-    executableName: "grok",
-    executablePath: null,
-    installed: false,
-    installSource: "notInstalled" as const,
-    currentVersion: null,
-    latestVersion: null,
-    minimumSupportedVersion: null,
-    npmPackageName: null,
-    npmGlobalPackageVersion: null,
-    installAction: {
-      kind: "install" as const,
-      label: "Install" as const,
-      command: "install Grok Build",
-    },
-    needsUpdate: false,
-    versionUnsupported: false,
-  };
-}
 
 async function writeFakeCli(directory: string, body: string): Promise<string> {
   const script = path.join(directory, "cli.cjs");
@@ -156,6 +135,7 @@ describe("ACP provider maintenance", () => {
               command,
               maintenance: GROK_ACP_MAINTENANCE,
               env: process.env,
+              checkUpdates: true,
             }),
           ).toMatchObject({
             installed: true,
@@ -264,7 +244,6 @@ describe("ACP provider maintenance", () => {
         getAcpProviderUsage({
           command,
           maintenance: GROK_ACP_MAINTENANCE,
-          dialectId: "grok",
           env: stableGrokEnv(grokHome),
         });
       await withGrokHome(undefined, async (grokHome) => {
@@ -328,7 +307,12 @@ describe("ACP provider maintenance", () => {
           maintenance: GROK_ACP_MAINTENANCE,
           env: process.env,
         };
-        expect(await getAcpProviderInstallationStatus(args)).toMatchObject({
+        expect(
+          await getAcpProviderInstallationStatus({
+            ...args,
+            checkUpdates: true,
+          }),
+        ).toMatchObject({
           installed: true,
           currentVersion: "2.0.5",
           latestVersion: "2.0.6",
@@ -374,6 +358,7 @@ describe("ACP provider maintenance", () => {
               command,
               maintenance: GROK_ACP_MAINTENANCE,
               env: process.env,
+              checkUpdates: true,
             }),
           ).toMatchObject({ needsUpdate: false, installAction: null });
         },
@@ -400,7 +385,6 @@ describe("ACP provider maintenance", () => {
           await getAcpProviderUsage({
             command,
             maintenance: GROK_ACP_MAINTENANCE,
-            dialectId: "grok",
             env: process.env,
           }),
         ).toEqual({
@@ -434,7 +418,6 @@ describe("ACP provider maintenance", () => {
         await getAcpProviderUsage({
           command,
           maintenance: GROK_ACP_MAINTENANCE,
-          dialectId: "grok",
           env: process.env,
         }),
       ).toEqual({ supported: true, usage: { status: "unauthenticated" } });
@@ -462,39 +445,90 @@ describe("ACP provider maintenance", () => {
     expect(__testing.normalizeGrokUsage({ status: "error" }, null)).toBeNull();
   });
 
-  it("offers the installer only through a fresh matching action", () => {
-    expect(
-      __testing.buildProviderInstallationRun(grokMissingInstallationStatus(), {
-        maintenance: GROK_ACP_MAINTENANCE,
-        command: "grok",
-        action: "install",
-      }),
-    ).toMatchObject({
-      available: true,
-      command:
-        process.platform === "win32"
-          ? { command: "powershell.exe" }
-          : { command: "sh" },
-      verification: { kind: "installed" },
-    });
-    expect(
-      __testing.buildProviderInstallationRun(
-        { ...grokMissingInstallationStatus(), installAction: null },
-        { maintenance: undefined, command: "opencode", action: "install" },
-      ),
-    ).toEqual({
-      available: false,
-      message: "opencode install is not available on this host.",
-    });
-    expect(
-      __testing.buildProviderInstallationRun(grokMissingInstallationStatus(), {
-        maintenance: undefined,
-        command: "opencode",
-        action: "install",
-      }),
-    ).toEqual({
-      available: false,
-      message: "opencode install is not available on this host.",
-    });
+  it("skips the Grok Build update check when checkUpdates is false", async () => {
+    const markerDir = await mkdtemp(path.join(tmpdir(), "bb-grok-nocheck-"));
+    const markerFile = path.join(markerDir, "update-checked");
+    try {
+      await withFakeCli(
+        `
+const fs = require("node:fs");
+const [command] = process.argv.slice(2);
+if (command === "--version") {
+  console.log("grok 2.0.5");
+} else if (command === "update") {
+  fs.writeFileSync(${JSON.stringify(markerFile)}, "called");
+  console.log(JSON.stringify({ latestVersion: "2.0.6", updateAvailable: true }));
+} else {
+  process.exit(2);
+}
+`,
+        async (command) => {
+          expect(
+            await getAcpProviderInstallationStatus({
+              command,
+              maintenance: GROK_ACP_MAINTENANCE,
+              env: process.env,
+              checkUpdates: false,
+            }),
+          ).toMatchObject({
+            installed: true,
+            currentVersion: "2.0.5",
+            latestVersion: null,
+            needsUpdate: false,
+            installAction: null,
+          });
+          await expect(readFile(markerFile, "utf8")).rejects.toThrow();
+        },
+      );
+    } finally {
+      await rm(markerDir, { recursive: true, force: true });
+    }
+  });
+
+  it("offers the installer only through a fresh matching action", async () => {
+    const missingDir = await mkdtemp(path.join(tmpdir(), "bb-acp-missing-"));
+    try {
+      const missingGrok = path.join(missingDir, "grok");
+      const missingOpencode = path.join(missingDir, "opencode");
+      expect(
+        await getAcpProviderInstallationRun({
+          maintenance: GROK_ACP_MAINTENANCE,
+          command: missingGrok,
+          env: process.env,
+          action: "install",
+        }),
+      ).toMatchObject({
+        available: true,
+        command:
+          process.platform === "win32"
+            ? { command: "powershell.exe" }
+            : { command: "sh" },
+        verification: { kind: "installed" },
+      });
+      expect(
+        await getAcpProviderInstallationRun({
+          maintenance: GROK_ACP_MAINTENANCE,
+          command: missingGrok,
+          env: process.env,
+          action: "update",
+        }),
+      ).toEqual({
+        available: false,
+        message: `${missingGrok} update is not available on this host.`,
+      });
+      expect(
+        await getAcpProviderInstallationRun({
+          maintenance: undefined,
+          command: missingOpencode,
+          env: process.env,
+          action: "install",
+        }),
+      ).toEqual({
+        available: false,
+        message: `${missingOpencode} install is not available on this host.`,
+      });
+    } finally {
+      await rm(missingDir, { recursive: true, force: true });
+    }
   });
 });
