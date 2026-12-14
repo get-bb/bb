@@ -89,7 +89,7 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     table: "thread_search_segments",
     caller: `${THREADS}#listThreadSearchMatchRows`,
     reason:
-      "Thread search walks threads in result order and stops once the page and 101 counted matches are found; each probe stops at the thread's first matching segment, and a query whose rarest token matches at most 1,000 segments walks only those segments' threads; check:query-costs measures it",
+      "Thread search walks threads in result order and stops once the page and 101 counted matches are found; each probe stops at the thread's first matching segment, and a probed prefix with at most 1,000 matches restricts the walk to those segments' threads; check:query-costs measures it",
   },
   {
     rule: "nested-loop",
