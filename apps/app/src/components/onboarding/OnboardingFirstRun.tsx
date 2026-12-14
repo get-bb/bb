@@ -35,7 +35,7 @@ export function OnboardingFirstRun({
     <TooltipProvider delayDuration={300} disableHoverableContent>
       <div
         hidden={closing}
-        className="flex h-dvh w-full flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
+        className="flex h-dvh w-full flex-col bg-background pt-[var(--bb-safe-area-top,env(safe-area-inset-top))] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]"
       >
         <OnboardingErrorTelemetry
           entry={entry}

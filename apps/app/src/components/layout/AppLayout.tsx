@@ -335,7 +335,7 @@ function SidebarTriggerOverlay({
           : APP_OVERLAY_LAYER.sidebarTrigger,
       }}
       className={cn(
-        "fixed top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)]",
+        "fixed top-[var(--bb-safe-area-top,env(safe-area-inset-top))] left-[env(safe-area-inset-left)]",
         COMPACT_SHELF_HIDDEN_FIXED_CHROME_CLASS,
         CHROME_ROW_CLASS,
         BROWSER_SIDEBAR_TRIGGER_INSET_CLASS,
@@ -866,7 +866,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
                   ref={setContentShell}
                   data-testid="app-layout-content-shell"
                   data-app-content-shell=""
-                  className="relative flex h-full min-h-0 min-w-0 w-full flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-(--bb-content-bottom-inset) pl-[env(safe-area-inset-left)] [--bb-content-bottom-inset:var(--bb-safe-area-bottom,env(safe-area-inset-bottom))]"
+                  className="relative flex h-full min-h-0 min-w-0 w-full flex-col pt-[var(--bb-safe-area-top,env(safe-area-inset-top))] pr-[env(safe-area-inset-right)] pb-(--bb-content-bottom-inset) pl-[env(safe-area-inset-left)] [--bb-content-bottom-inset:var(--bb-safe-area-bottom,env(safe-area-inset-bottom))]"
                 >
                   {showHeader ? (
                     <AppHeader

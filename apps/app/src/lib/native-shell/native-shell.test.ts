@@ -116,17 +116,17 @@ describe("shellOpenExternal", () => {
   });
 });
 
-it("applies native bottom insets to portaled UI and updates them when the safe area changes", () => {
+it("keeps Android status and navigation bar insets in sync with the shell", () => {
   installShell({
     platform: "android",
-    safeArea: { top: 24, right: 0, bottom: 24, left: 0 },
+    safeArea: { top: 28, right: 0, bottom: 24, left: 0 },
   });
   const { unmount } = render(
     createElement(MemoryRouter, null, createElement(NativeShellReporter)),
   );
-  expect(
-    document.documentElement.style.getPropertyValue("--bb-safe-area-bottom"),
-  ).toBe("24px");
+  const style = document.documentElement.style;
+  expect(style.getPropertyValue("--bb-safe-area-top")).toBe("28px");
+  expect(style.getPropertyValue("--bb-safe-area-bottom")).toBe("24px");
   act(() => {
     new Function(
       "window",
@@ -136,13 +136,11 @@ it("applies native bottom insets to portaled UI and updates them when the safe a
       }),
     )(window);
   });
-  expect(
-    document.documentElement.style.getPropertyValue("--bb-safe-area-bottom"),
-  ).toBe("0px");
+  expect(style.getPropertyValue("--bb-safe-area-top")).toBe("0px");
+  expect(style.getPropertyValue("--bb-safe-area-bottom")).toBe("0px");
   unmount();
-  expect(
-    document.documentElement.style.getPropertyValue("--bb-safe-area-bottom"),
-  ).toBe("");
+  expect(style.getPropertyValue("--bb-safe-area-top")).toBe("");
+  expect(style.getPropertyValue("--bb-safe-area-bottom")).toBe("");
 });
 
 describe("NativeShellNavigator", () => {
