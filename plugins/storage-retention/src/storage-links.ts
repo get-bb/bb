@@ -16,8 +16,18 @@ export function buildThreadLinks(
     }
     let environmentIds = idsByPath.get(sourcePath);
     if (environmentIds === undefined) {
-      environmentIds = new Set();
-      idsByPath.set(sourcePath, environmentIds);
+      if (paths.length === 1) {
+        environmentIds = new Set(
+          environments
+            .filter(
+              (env) => env.path !== null && hostPath(env.path) === sourcePath,
+            )
+            .map((env) => env.id),
+        );
+      } else {
+        environmentIds = new Set();
+        idsByPath.set(sourcePath, environmentIds);
+      }
     }
     links.set(path, {
       environmentIds,
@@ -47,21 +57,45 @@ interface LinkedThread {
   titleFallback: string | null;
 }
 
-export function indexLinkedThreads(threads: ReadonlyMap<string, LinkedThread>) {
+function groupLinkedThreads(
+  links: ReadonlyMap<string, ThreadLink>,
+  threads: readonly LinkedThread[],
+) {
   const byEnvironment = new Map<string, LinkedThread[]>();
-  for (const thread of threads.values()) {
-    if (thread.environmentId === null) continue;
-    const group = byEnvironment.get(thread.environmentId);
-    if (group === undefined) byEnvironment.set(thread.environmentId, [thread]);
-    else group.push(thread);
+  for (const link of links.values()) {
+    for (const id of link.environmentIds) byEnvironment.set(id, []);
   }
-  return (link: ThreadLink) => {
-    const result: LinkedThread[] = [];
-    for (const id of link.environmentIds) {
-      for (const thread of byEnvironment.get(id) ?? []) result.push(thread);
+  if (byEnvironment.size === 0) return byEnvironment;
+  for (const thread of threads) {
+    if (thread.environmentId !== null) {
+      byEnvironment.get(thread.environmentId)?.push(thread);
     }
-    const direct =
-      link.threadId === null ? undefined : threads.get(link.threadId);
+  }
+  return byEnvironment;
+}
+
+export function createLinkedThreadLookup(
+  links: ReadonlyMap<string, ThreadLink>,
+  threads: readonly LinkedThread[],
+  byId: ReadonlyMap<string, LinkedThread>,
+) {
+  const byEnvironment =
+    links.size > 1 ? groupLinkedThreads(links, threads) : null;
+  return (path: string) => {
+    const link = links.get(path)!;
+    let result: LinkedThread[] = [];
+    if (byEnvironment !== null) {
+      for (const id of link.environmentIds) {
+        for (const thread of byEnvironment.get(id) ?? []) result.push(thread);
+      }
+    } else if (link.environmentIds.size > 0) {
+      result = threads.filter(
+        (thread) =>
+          thread.environmentId !== null &&
+          link.environmentIds.has(thread.environmentId),
+      );
+    }
+    const direct = link.threadId === null ? undefined : byId.get(link.threadId);
     if (
       direct &&
       (direct.environmentId === null ||

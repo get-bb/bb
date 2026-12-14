@@ -1,4 +1,4 @@
-import { buildThreadLinks, indexLinkedThreads } from "./storage-links.js";
+import { buildThreadLinks, createLinkedThreadLookup } from "./storage-links.js";
 import { openPluginDatabase } from "./database.js";
 import { randomUUID } from "node:crypto";
 import { ARCHIVE_UNDO_GRACE_MS } from "@bb/domain";
@@ -542,9 +542,7 @@ export function createStorage(
     const byId = new Map(threadsById);
     for (const thread of environmentThreads) byId.set(thread.id, thread);
     const threads = [...byId.values()];
-    const linkedThreads =
-      links.size === 0 ? () => [] : indexLinkedThreads(byId);
-    const linked = (path: string) => linkedThreads(links.get(path)!);
+    const linked = createLinkedThreadLookup(links, threads, byId);
     const workspace =
       machine.threadStorageRootPath === null
         ? () => undefined

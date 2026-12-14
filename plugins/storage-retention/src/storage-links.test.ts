@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { buildThreadLinks, indexLinkedThreads } from "./storage-links.js";
+import { describe, expect, it, vi } from "vitest";
+import { buildThreadLinks, createLinkedThreadLookup } from "./storage-links.js";
 
 describe("storage report links", () => {
   it("finds all matching environments across path aliases and excludes invalid paths", () => {
@@ -21,6 +21,47 @@ describe("storage report links", () => {
     );
   });
 
+  it("matches the same environments for a single checkout and a batch", () => {
+    const path = "c:/src/Repo/";
+    const environments = [
+      { id: "a", path: "C:/src/repo" },
+      { id: "b", path: "c:/Src/repo/." },
+      { id: "other", path: "c:/src/repo/subdir" },
+      { id: "missing", path: null },
+    ];
+    const single = buildThreadLinks([path], environments).get(path);
+    const batch = buildThreadLinks([path, "/other"], environments).get(path);
+    expect(single).toEqual({
+      environmentIds: new Set(["a", "b"]),
+      threadId: null,
+    });
+    expect(single).toEqual(batch);
+  });
+
+  it("resolves a direct thread without scanning unrelated environments", () => {
+    const path = "/worktrees/thr_abc-1/bb";
+    const links = buildThreadLinks([path], []);
+    const thread = {
+      id: "thr_abc",
+      environmentId: "unrelated",
+      createdAt: 1,
+      archivedAt: null,
+      title: null,
+      titleFallback: "checkout",
+    };
+    const threads = [thread];
+    const scan = vi.spyOn(threads, "filter");
+    const lookup = createLinkedThreadLookup(
+      links,
+      threads,
+      new Map([[thread.id, thread]]),
+    );
+    expect(lookup(path)).toEqual([
+      { threadId: thread.id, title: "checkout", archived: false },
+    ]);
+    expect(scan).not.toHaveBeenCalled();
+  });
+
   it("sorts by creation and ID and does not count a direct link twice", () => {
     const path = "/worktrees/thr_abc-1/bb";
     const links = buildThreadLinks([path], [{ id: "env", path }]);
@@ -36,16 +77,23 @@ describe("storage report links", () => {
         titleFallback: null,
       }),
     );
-    const lookup = indexLinkedThreads(
-      new Map(rows.map((row) => [row.id, row])),
-    );
-    expect(lookup(link).map((row) => row.threadId)).toEqual([
+    const other = "/worktrees/thr_other-1/bb";
+    const batch = new Map(links);
+    batch.set(other, { ...link, threadId: "thr_other" });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const singleLookup = createLinkedThreadLookup(links, rows, byId);
+    const batchLookup = createLinkedThreadLookup(batch, rows, byId);
+    expect(singleLookup(path)).toEqual(batchLookup(path));
+    expect(batchLookup(path).map((row) => row.threadId)).toEqual([
       "thr_abc",
       "thr_z",
       "thr_y",
     ]);
-    expect(
-      lookup({ ...link, threadId: "thr_other" }).map((row) => row.threadId),
-    ).toEqual(["thr_abc", "thr_z", "thr_y", "thr_other"]);
+    expect(batchLookup(other).map((row) => row.threadId)).toEqual([
+      "thr_abc",
+      "thr_z",
+      "thr_y",
+      "thr_other",
+    ]);
   });
 });
