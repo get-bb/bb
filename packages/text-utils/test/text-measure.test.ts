@@ -3,6 +3,7 @@ import {
   countWords,
   displayWidth,
   truncateToWidth,
+  truncateWithEllipsis,
   truncateToWidthAtWordBoundary,
 } from "../src/index.js";
 
@@ -17,6 +18,19 @@ describe("text measure", () => {
 
   it("keeps text-presentation symbols narrow", () => {
     expect(displayWidth("❤✈1©")).toBe(4);
+  });
+
+  it("reserves space for an ellipsis only after exceeding the width", () => {
+    expect(truncateWithEllipsis("abcd字", 6)).toBe("abcd字");
+    expect(truncateWithEllipsis("abcd字x", 6)).toBe("abc...");
+    expect(truncateWithEllipsis("ab👨‍👩‍👧cd", 5, "…")).toBe("ab👨‍👩‍👧…");
+    expect(truncateWithEllipsis("字abcd", 4)).toBe("...");
+  });
+
+  it("can stop counting at a word threshold without counting punctuation", () => {
+    expect(countWords("one, two, three", { limit: 2 })).toBe(2);
+    expect(countWords("one!", { limit: 2 })).toBe(1);
+    expect(countWords("one!", { limit: 0 })).toBe(0);
   });
 
   it("counts words in scripts that do not separate them with spaces", () => {

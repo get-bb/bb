@@ -1,5 +1,5 @@
 import Table from "cli-table3";
-import { displayWidth, truncateToWidth } from "@bb/text-utils";
+import { displayWidth, truncateWithEllipsis } from "@bb/text-utils";
 
 interface BorderlessTableOptions {
   head: string[];
@@ -77,6 +77,5 @@ export function columnWidths(
 
 export function truncateCell(value: string, maxWidth: number): string {
   const singleLine = value.replace(/\s+/gu, " ");
-  if (displayWidth(singleLine) <= maxWidth) return singleLine;
-  return `${truncateToWidth(singleLine, maxWidth - 1)}…`;
+  return truncateWithEllipsis(singleLine, maxWidth, "…");
 }

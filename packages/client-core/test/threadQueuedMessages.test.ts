@@ -43,6 +43,19 @@ describe("threadQueuedMessages", () => {
     ).toBe("First message");
   });
 
+  it("keeps full and exact-width previews intact", () => {
+    const text = "调".repeat(70);
+    expect(
+      formatQueuedMessagePreview([{ type: "text", text, mentions: [] }]),
+    ).toBe(text);
+    expect(
+      formatQueuedMessagePreview(
+        [{ type: "text", text: text + "!", mentions: [] }],
+        { truncate: false },
+      ),
+    ).toBe(text + "!");
+  });
+
   it("truncates queued-message previews by display width", () => {
     expect(
       formatQueuedMessagePreview([
