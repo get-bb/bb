@@ -59,7 +59,7 @@ const DrawerContent = React.forwardRef<
       ref={ref}
       {...usePortalScopeProps()}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 mt-24 flex max-h-[85dvh] flex-col rounded-t-xl border bg-background",
+        "fixed inset-x-0 bottom-0 z-50 mt-24 flex max-h-[85dvh] flex-col rounded-t-xl border bg-background pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
         className,
       )}
       {...props}

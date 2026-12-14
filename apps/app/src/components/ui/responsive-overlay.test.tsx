@@ -399,6 +399,29 @@ describe("PersistentResponsiveDrawerShell", () => {
     expect(onContentAnimationEnd).toHaveBeenLastCalledWith(true);
   });
 
+  it("keeps sheet content inside the side safe areas, whatever padding the caller sets", () => {
+    mockPointerCoarse(true);
+    render(
+      <PersistentResponsiveDrawerShell
+        open={true}
+        onOpenChange={() => {}}
+        srLabel="Details"
+        contentClassName="p-0"
+      >
+        <button type="button">Panel action</button>
+      </PersistentResponsiveDrawerShell>,
+    );
+
+    const classes =
+      document
+        .querySelector<HTMLElement>("[data-persistent-drawer-content]")
+        ?.className.split(" ") ?? [];
+    expect(classes).toContain("inset-x-0");
+    expect(classes).toContain("p-0");
+    expect(classes).toContain("pr-[env(safe-area-inset-right)]!");
+    expect(classes).toContain("pl-[env(safe-area-inset-left)]!");
+  });
+
   it("closes from the backdrop and the Escape key", () => {
     mockPointerCoarse(true);
     const onOpenChange = vi.fn();
