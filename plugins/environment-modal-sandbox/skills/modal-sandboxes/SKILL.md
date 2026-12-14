@@ -51,11 +51,12 @@ reports build/allocation/bootstrap failures. Cancelling a launch prevents subseq
 sandbox allocation, but an already submitted shared image build may finish.
 
 Project dependencies and services belong in `.bb-env-setup.sh`. Core runs it after
-creating the checkout. Restoring a machine does not rerun setup. Core also owns
-`.bb-env-teardown.sh` for owned environments. Attached user-maintained paths skip
-both hooks. Configure runtime secrets through core Machine environment settings;
-never bake them into the image. There are no user recipes, context uploads, smoke
-verification records or promotion commands.
+creating the checkout. Send the output of each service to a file, because setup
+waits until the service closes the script's output. Restoring a machine does not
+rerun setup. Core also owns `.bb-env-teardown.sh` for owned environments. Attached
+user-maintained paths skip both hooks. Configure runtime secrets through core
+Machine environment settings; never bake them into the image. There are no user
+recipes, context uploads, smoke verification records or promotion commands.
 
 Use `bb machine list --json` for core suspension state and
 `bb modal machine inspect HOST_ID --json` for Modal expiry and saved-image
