@@ -6855,6 +6855,72 @@ describe("bridge", () => {
     }
   });
 
+  it.each([
+    { failsAt: "initializationResult", turn: canonicalOptions() },
+    {
+      failsAt: "setModel",
+      turn: { ...canonicalOptions(), model: "claude-sonnet-5" },
+    },
+    {
+      failsAt: "setPermissionMode",
+      turn: {
+        ...canonicalOptions(),
+        permissionMode: "auto",
+        approvalReviewer: "automatic",
+      },
+    },
+  ] as const)(
+    "refuses a turn as not restorable when $failsAt finds no resumed session",
+    async ({ failsAt, turn }) => {
+      const threadId = "thread-missing-session";
+      const providerThreadId = "provider-thread-missing-session";
+      const bridge = createBridgeJsonRpcTestHarness(handleLine);
+      const resumed = createControlledClaudeQuery();
+      resumed[failsAt].mockRejectedValue(
+        new Error(
+          `Claude Code returned an error result: No conversation found with session ID: ${providerThreadId}`,
+        ),
+      );
+      queryMock.mockReturnValueOnce(resumed);
+
+      try {
+        bridge.sendRequest(1, "thread/resume", {
+          cwd: "/tmp/worktree",
+          instructionMode: "append",
+          options: canonicalOptions({}),
+          providerThreadId,
+          threadId,
+        });
+        await bridge.waitForResponse(1);
+        bridge.sendRequest(2, "turn/start", {
+          ...canonicalTurnParams({
+            threadId,
+            input: [{ type: "text", text: "Continue", mentions: [] }],
+          }),
+          providerThreadId,
+          clientRequestId: "creq_abcdefghjm",
+          options: turn,
+        });
+
+        await expect(bridge.waitForResponse(2)).resolves.toMatchObject({
+          error: {
+            code: BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE,
+            message: `Claude Code no longer has this thread's session ${providerThreadId}. It deletes sessions that were not used for cleanupPeriodDays (30 days by default).`,
+          },
+        });
+        expect(queryMock).toHaveBeenCalledTimes(1);
+        expect(
+          assembleCapturedThreadEvents(bridge.messages, "claude-code").filter(
+            (event) => event.type === "turn/input/accepted",
+          ),
+        ).toEqual([]);
+      } finally {
+        resumed.finish();
+        bridge.restore();
+      }
+    },
+  );
+
   it("leaves no resumable identity when a new Claude launch is refused", async () => {
     const threadId = "thread-launch-refusal";
     const bridge = createBridgeJsonRpcTestHarness(handleLine);

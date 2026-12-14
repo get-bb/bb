@@ -48,6 +48,30 @@ describe("command dispatch support", () => {
     ).toBe("command_failed");
   });
 
+  it("classifies a missing provider session, but not an archived one, as provider_session_unavailable", () => {
+    expect(
+      getErrorCode(
+        new JsonRpcResponseError(
+          BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE,
+          "custom missing session prose",
+        ),
+      ),
+    ).toBe("provider_session_unavailable");
+    expect(
+      getErrorCode(
+        new JsonRpcResponseError(
+          BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE,
+          "session is archived",
+          {
+            kind: "sessionArchived",
+            message: "session is archived",
+            retryable: true,
+          },
+        ),
+      ),
+    ).toBe("command_failed");
+  });
+
   it("classifies bridge and runtime provider timeouts as provider_timeout", () => {
     expect(
       getErrorCode(

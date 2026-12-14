@@ -573,6 +573,14 @@ async function handleRequest(message) {
         return;
       }
 
+      if (String(params.threadId).startsWith("missing-")) {
+        respondError(
+          id,
+          -32600,
+          `no rollout found for thread id ${params.threadId}`,
+        );
+        return;
+      }
       if (
         String(params.threadId).startsWith("archived-") ||
         isThreadArchived(params.threadId)

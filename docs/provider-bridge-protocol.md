@@ -486,6 +486,12 @@ A request that times out waiting on the provider CLI or extension uses
 `provider_timeout` without reading the message, and the server classifies the
 door rejection as `connection-failed`.
 
+A resume or turn that fails because the provider no longer has the thread's
+session uses `SESSION_NOT_RESTORABLE` (-32002). The host daemon reports it as
+`provider_session_unavailable` without reading the message, and the server adds
+how to recover to the thread's error: clear context, then resend. A bridge that
+starts a new session itself (pi, ACP) sends `session/replaced` instead.
+
 A bridge that can heal itself does not ask the runtime to (the codex and
 claude bridges rebuild a thread's provider child before the next turn after a
 terminal account error), but it still emits `authRequired`/`rateLimited` so

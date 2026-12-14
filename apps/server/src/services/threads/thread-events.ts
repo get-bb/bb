@@ -1,3 +1,4 @@
+import { PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE } from "@bb/host-daemon-contract";
 import {
   appendStoredThreadEventsInTransaction,
   createEventId,
@@ -943,7 +944,7 @@ export function requireDispatchableProviderThreadId(
     case "foreign":
       throw new ApiError(
         409,
-        "provider_session_unavailable",
+        PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE,
         session.kind === "invalid"
           ? "This thread has a stored identity without a valid provider session, so bb will not replace it silently. Clear context (/clear or bb thread clear) for a new session; history is kept."
           : session.kind === "ambiguous"

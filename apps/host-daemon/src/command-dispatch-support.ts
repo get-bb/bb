@@ -7,6 +7,7 @@ import type { AvailableModel } from "@bb/domain";
 import type { EventSink } from "./event-sink.js";
 import {
   COMPETING_TURN_ERROR_CODE,
+  PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE,
   type EnvironmentHookProgressMessage,
   type HostDaemonCommand,
   type HostDaemonContributedEnvEntry,
@@ -19,6 +20,7 @@ import {
   type WorkspaceContext,
 } from "@bb/host-daemon-contract";
 import { BRIDGE_JSON_RPC_ERRORS } from "@bb/provider-bridge-protocol";
+import { JsonRpcResponseError } from "@bb/provider-bridge-protocol/bridge-kit";
 import type {
   CommandListResult,
   ProviderInstallationCommand,
@@ -214,6 +216,9 @@ export function getErrorCode(error: unknown): string {
   if (isBridgeProviderTimeoutError(error)) {
     return "provider_timeout";
   }
+  if (isBridgeMissingSessionError(error)) {
+    return PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE;
+  }
   if (
     error instanceof Error &&
     "code" in error &&
@@ -240,6 +245,14 @@ function isBridgeProviderTimeoutError(error: unknown): boolean {
     error instanceof Error &&
     "code" in error &&
     error.code === BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+  );
+}
+
+function isBridgeMissingSessionError(error: unknown): boolean {
+  return (
+    error instanceof JsonRpcResponseError &&
+    error.code === BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE &&
+    error.recovery?.kind !== "sessionArchived"
   );
 }
 

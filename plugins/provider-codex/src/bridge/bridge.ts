@@ -328,7 +328,7 @@ const CODEX_ARCHIVED_SESSION_ERROR_PATTERN =
 const CODEX_ACTIVE_WRITER_ERROR_PATTERN =
   /\bthread\s+\S+\s+already has an active writer\b/i;
 const CODEX_ACTIVE_WRITER_RETRY_DELAYS_MS = [100, 400, 1_000] as const;
-const CODEX_ALREADY_ARCHIVED_ERROR_PATTERN =
+const CODEX_MISSING_ROLLOUT_ERROR_PATTERN =
   /\bno rollout found for thread id\b/i;
 const CODEX_NOT_ARCHIVED_ERROR_PATTERN =
   /\bno archived rollout found for thread id\b/i;
@@ -1578,6 +1578,12 @@ async function constructThreadSession(
           nextMethod,
           nextParams,
         ),
+    }).catch((error: unknown) => {
+      throw args.request.kind === "resume" &&
+        error instanceof CodexAppServerRpcError &&
+        CODEX_MISSING_ROLLOUT_ERROR_PATTERN.test(error.message)
+        ? new MissingCodexSessionError(error)
+        : error;
     });
     const codexThreadId = result.thread.id;
     session.codexThreadId = codexThreadId;
@@ -1658,6 +1664,15 @@ async function constructThreadSession(
     session.closing = true;
     await connection.kill();
     throw released ? new CodexSessionReleasedError(error) : error;
+  }
+}
+
+class MissingCodexSessionError extends Error {
+  constructor(cause: CodexAppServerRpcError) {
+    super(`Codex no longer has this thread's session (${cause.message}).`, {
+      cause,
+    });
+    this.name = "MissingCodexSessionError";
   }
 }
 
@@ -1859,7 +1874,8 @@ function sendConstructionError(
   const recovery = archivedSessionHint(message);
   sendError(
     id,
-    resumable && recovery !== null
+    resumable &&
+      (recovery !== null || error instanceof MissingCodexSessionError)
       ? BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE
       : isCodexTimeoutFailure(error)
         ? BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
@@ -2853,9 +2869,11 @@ function rejectWithCodexError(id: string | number, error: unknown): void {
   }
   sendError(
     id,
-    isCodexTimeoutFailure(error)
-      ? BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
-      : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+    error instanceof MissingCodexSessionError
+      ? BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE
+      : isCodexTimeoutFailure(error)
+        ? BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+        : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
     message,
   );
 }
@@ -3033,7 +3051,7 @@ async function handleRequest(
         },
         {
           releaseAfter: true,
-          alreadyInRequestedState: CODEX_ALREADY_ARCHIVED_ERROR_PATTERN,
+          alreadyInRequestedState: CODEX_MISSING_ROLLOUT_ERROR_PATTERN,
         },
       );
       break;

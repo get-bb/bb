@@ -25,6 +25,10 @@ import {
   missingClaudeCliGuidance,
   translateMissingClaudeCliError,
 } from "./missing-cli-error.js";
+import {
+  isMissingClaudeSessionMessage,
+  MissingClaudeSessionError,
+} from "./missing-session-error.js";
 
 export interface SdkSessionOptions {
   cwd: string;
@@ -206,10 +210,20 @@ export class SdkSession {
     try {
       await query.initializationResult();
     } catch (error) {
-      throw new Error(
-        buildSdkDoneErrorMessage({ error, stderrTail: this.stderrTail }),
+      throw (
+        this.missingSessionError(error) ??
+        new Error(
+          buildSdkDoneErrorMessage({ error, stderrTail: this.stderrTail }),
+        )
       );
     }
+  }
+
+  missingSessionError(error: unknown): MissingClaudeSessionError | null {
+    return this.sessionId !== undefined &&
+      isMissingClaudeSessionMessage(getErrorMessage(error), this.sessionId)
+      ? new MissingClaudeSessionError(this.sessionId, error)
+      : null;
   }
 
   async setPermissionMode(mode: ClaudePermissionMode): Promise<void> {
