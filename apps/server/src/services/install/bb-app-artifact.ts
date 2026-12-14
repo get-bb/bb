@@ -280,7 +280,7 @@ export async function packBbApp(args: PackBbAppArgs): Promise<BbAppArtifact> {
     }
     const packedPath = join(packDir, packedName);
     const { mode } = await stat(join(args.packageRoot, BB_CLI_PATH));
-    if ((mode & 0o111) === 0) {
+    if ((mode & 0o111) !== 0o111) {
       await makeTarGzEntryExecutable(packedPath, `package/${BB_CLI_PATH}`);
     }
     const digest = await sha256File(packedPath);
