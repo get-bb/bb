@@ -358,7 +358,13 @@ describe("Docs nav panel", () => {
             listNotesResult(
               [
                 {
-                  path: "projects/child.md",
+                  path: "projects/child10.md",
+                  title: "Later note",
+                  preview: "",
+                  modifiedAtMs: 3,
+                },
+                {
+                  path: "projects/child2.md",
                   title: "Child note",
                   preview: "",
                   modifiedAtMs: 2,
@@ -373,7 +379,8 @@ describe("Docs nav panel", () => {
               [
                 { kind: "directory", path: "projects" },
                 { kind: "file", path: "projects.md" },
-                { kind: "file", path: "projects/child.md" },
+                { kind: "file", path: "projects/child10.md" },
+                { kind: "file", path: "projects/child2.md" },
               ],
             ),
         },
@@ -385,8 +392,9 @@ describe("Docs nav panel", () => {
       ...slot.getByRole("navigation").querySelectorAll("button"),
     ].map((node) => node.textContent?.trim());
     expect(rows.indexOf("Child note")).toBe(rows.indexOf("projects") + 1);
+    expect(rows.indexOf("Later note")).toBe(rows.indexOf("Child note") + 1);
     expect(rows.indexOf("Sibling note")).toBeGreaterThan(
-      rows.indexOf("Child note"),
+      rows.indexOf("Later note"),
     );
   });
 
