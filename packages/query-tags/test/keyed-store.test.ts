@@ -41,6 +41,37 @@ afterEach(() => {
   for (const client of clients.splice(0)) client.clear();
 });
 
+it("restores consecutive hidden rows before the same surviving neighbor after a reorder", async () => {
+  const client = new QueryClient();
+  clients.push(client);
+  const filtered: KeyedView<Row> = {
+    ...view,
+    shows: (row) => row.status === "active",
+  };
+  registerKeyedViews(client, () => filtered);
+  const original = ["a", "b", "c", "d"].map((id) => ({
+    id,
+    status: "active",
+    version: 1,
+  }));
+  await client.fetchQuery({
+    queryKey: ["rows"],
+    queryFn: async () => ({ rows: original }),
+  });
+  const prediction = beginOptimisticMutation(
+    client,
+    ["b", "c"].map((id) =>
+      optimisticKeyedUpdate(rows, id, (row) => ({ ...row, status: "hidden" })),
+    ),
+  );
+  const visible = () =>
+    client.getQueryData<{ rows: Row[] }>(["rows"])!.rows.map((row) => row.id);
+  expect(visible()).toEqual(["a", "d"]);
+  client.setQueryData(["rows"], { rows: [original[3], original[0]] });
+  prediction.rollback();
+  expect(visible()).toEqual(["b", "c", "d", "a"]);
+});
+
 async function setup(row: Row) {
   const client = new QueryClient();
   clients.push(client);

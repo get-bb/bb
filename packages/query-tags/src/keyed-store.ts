@@ -357,13 +357,21 @@ function keepHiddenEntries(
 ): Entry[] {
   if (!previous.some((entry) => isHidden(entry, visible))) return next;
   const result = [...next];
-  let insertAt = result.length;
+  const present = new Set(next.map((entry) => entry.id));
+  let following: string | null = null;
   for (let index = previous.length - 1; index >= 0; index--) {
     const entry = previous[index]!;
-    const existing =
-      entry.id === null ? -1 : result.findIndex(({ id }) => id === entry.id);
-    if (existing >= 0) insertAt = existing;
-    else if (isHidden(entry, visible)) result.splice(insertAt, 0, entry);
+    if (entry.id === null) continue;
+    if (!present.has(entry.id)) {
+      if (!isHidden(entry, visible)) continue;
+      const insertAt =
+        following === null
+          ? result.length
+          : result.findIndex(({ id }) => id === following);
+      result.splice(insertAt, 0, entry);
+      present.add(entry.id);
+    }
+    following = entry.id;
   }
   return result;
 }
