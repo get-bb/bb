@@ -1720,7 +1720,7 @@ describe("claude compaction", () => {
     );
   });
 
-  it("status null completes the open compaction item", () => {
+  it("a successful result completes the open compaction item", () => {
     const harness = createClaudeDeltaHarness();
     const started = harness.translate({
       type: "system",
@@ -1734,6 +1734,7 @@ describe("claude compaction", () => {
       type: "system",
       subtype: "status",
       status: null,
+      compact_result: "success",
       session_id: "sess-1",
     });
 
@@ -1754,6 +1755,175 @@ describe("claude compaction", () => {
         },
       }),
     );
+  });
+
+  function finishCompaction(result: Record<string, unknown>) {
+    const harness = createClaudeDeltaHarness();
+    harness.translate({
+      type: "system",
+      subtype: "status",
+      status: "compacting",
+      session_id: "sess-1",
+    });
+    const events = harness.translate({
+      type: "system",
+      subtype: "status",
+      status: null,
+      session_id: "sess-1",
+      ...result,
+    });
+    return { events, harness };
+  }
+
+  it.each([
+    {
+      name: "with the reason from Claude Code",
+      error: "API Error: 400 summary request rejected",
+      detail: "API Error: 400 summary request rejected",
+    },
+    {
+      name: "without a reason",
+      error: undefined,
+      detail: "Claude Code reported that context compaction failed",
+    },
+  ])("reports a failed compaction $name", ({ error, detail }) => {
+    const { events } = finishCompaction({
+      compact_result: "failed",
+      compact_error: error,
+    });
+
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "provider/error",
+        scope: turnScope(TURN_1),
+        message: "Context compaction failed",
+        detail,
+      }),
+    ]);
+  });
+
+  it.each([
+    {
+      name: "there is nothing to compact",
+      result: {
+        compact_result: "failed",
+        compact_error: "Not enough messages to compact.",
+      },
+      details: "Not enough messages to compact.",
+    },
+    {
+      name: "a PreCompact hook blocks /compact",
+      result: {
+        compact_result: "failed",
+        compact_error:
+          "skipped: Compaction blocked by PreCompact hook: [guard]: no",
+      },
+      details: "Compaction blocked by PreCompact hook: [guard]: no",
+    },
+    {
+      name: "a PreCompact hook blocks an automatic compaction",
+      result: {},
+      details: "Claude Code ended the compaction without a result",
+    },
+  ])("reports a skipped compaction when $name", ({ result, details }) => {
+    const { events, harness } = finishCompaction(result);
+
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "provider/warning",
+        scope: turnScope(TURN_1),
+        category: "compaction-skipped",
+        summary: "Context compaction skipped",
+        details,
+      }),
+    ]);
+    expect(
+      harness.translate({
+        type: "system",
+        subtype: "status",
+        status: null,
+        session_id: "sess-1",
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps a compaction open when the permission mode changes", () => {
+    const { events, harness } = finishCompaction({
+      permissionMode: "acceptEdits",
+    });
+    expect(events).toEqual([]);
+
+    expect(
+      harness.translate({
+        type: "system",
+        subtype: "status",
+        status: null,
+        compact_result: "success",
+        session_id: "sess-1",
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        type: "item/completed",
+        item: expect.objectContaining({ type: "contextCompaction" }),
+      }),
+    ]);
+  });
+
+  it("completes a compaction that reports only its boundary", () => {
+    const { harness } = finishCompaction({});
+
+    const events = harness.translate({
+      type: "system",
+      subtype: "compact_boundary",
+      session_id: "sess-1",
+      compact_metadata: { pre_tokens: 199622, trigger: "auto" },
+    });
+
+    expect(events.map((event) => event.type)).toEqual([
+      "item/completed",
+      "thread/compacted",
+    ]);
+  });
+
+  it.each(["API Error: Request was aborted.", "aborted"])(
+    "leaves a cancelled compaction open (%s)",
+    (error) => {
+      const { events } = finishCompaction({
+        compact_result: "failed",
+        compact_error: error,
+      });
+
+      expect(events).toEqual([]);
+    },
+  );
+
+  it("completes a compaction that succeeds after a failed attempt", () => {
+    const { harness } = finishCompaction({
+      compact_result: "failed",
+      compact_error: "API Error: 500 overloaded",
+    });
+    harness.translate({
+      type: "system",
+      subtype: "status",
+      status: "compacting",
+      session_id: "sess-1",
+    });
+
+    const events = harness.translate({
+      type: "system",
+      subtype: "status",
+      status: null,
+      compact_result: "success",
+      session_id: "sess-1",
+    });
+
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "item/completed",
+        scope: turnScope(TURN_1),
+        item: expect.objectContaining({ type: "contextCompaction" }),
+      }),
+    ]);
   });
 
   it("status null after the compaction turn ended emits nothing", () => {

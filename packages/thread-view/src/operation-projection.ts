@@ -399,7 +399,7 @@ export function onCompactionEnd(
     existing.completedAt = meta.createdAt;
     existing.status = "completed";
     existing.title = "Context compacted";
-    existing.detail = payload.detail ?? existing.detail;
+    existing.detail = payload.detail;
     existing.parentToolCallId =
       payload.parentToolCallId ?? existing.parentToolCallId;
     state.openCompactionsByKey.delete(payload.key);

@@ -206,6 +206,9 @@ export const claudeStatusSystemMessageSchema = claudeSystemMessageSchema
   .extend({
     subtype: z.literal("status"),
     status: z.string().nullable().optional(),
+    compact_result: z.string().optional(),
+    compact_error: z.string().optional(),
+    permissionMode: z.string().optional(),
   })
   .passthrough();
 
