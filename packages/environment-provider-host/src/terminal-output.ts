@@ -26,24 +26,25 @@ export function createTerminalOutputLineReader(): TerminalOutputLineReader {
     push(text: string): string[] {
       const lines: string[] = [];
       const strippedText = stripVTControlCharacters(text);
-      for (const [part] of strippedText.matchAll(/[^\r\n]+|[\r\n]/gu)) {
+      for (let index = 0; index < strippedText.length; index += 1) {
+        const character = strippedText[index];
         if (pendingCarriageReturn) {
           pendingCarriageReturn = false;
-          if (part === "\n") {
+          if (character === "\n") {
             pushCompletedLine(lines);
             continue;
           }
           currentLine = "";
         }
-        if (part === "\r") {
+        if (character === "\r") {
           pendingCarriageReturn = true;
           continue;
         }
-        if (part === "\n") {
+        if (character === "\n") {
           pushCompletedLine(lines);
           continue;
         }
-        currentLine += part;
+        currentLine += character;
       }
       return lines;
     },
