@@ -86,9 +86,11 @@ import type { PluginNavPanelSlot } from "@/lib/plugin-slots";
 import {
   BOOK_FOLD_LEADING_PAGE_WIDTH,
   resolveBookFoldSidebar,
-  useBookFold,
   useBookFoldPanel,
+  usePageLayout,
   type BookFoldPanel,
+  type BookFoldSpread,
+  type PageLayout,
 } from "@/lib/book-fold";
 import { createTabScopedStorage } from "@/lib/browser-storage";
 import {
@@ -222,25 +224,33 @@ function SidebarStateBridge({
   const hasRail = useSidebarNavigationPlacement() === "rail";
   const sidebarWidth = useAtomValue(sidebarWidthAtom);
   const sidebarLiveWidth = useAtomValue(sidebarLiveWidthAtom);
-  const isBookFold = useBookFold();
+  const pageLayout = usePageLayout();
   const bookFoldPanel = useBookFoldPanel();
   const { pathname } = useLocation();
   const [overlayPathname, setOverlayPathname] = useState<string | null>(null);
-  const [isFirstPaintPending, setIsFirstPaintPending] = useState(true);
-  useEffect(() => {
-    let frame = window.requestAnimationFrame(() => {
-      frame = window.requestAnimationFrame(() => {
-        setIsFirstPaintPending(false);
-      });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
   const sidebar = resolveBookFoldSidebar({
-    isBookFold,
+    layout: pageLayout,
     isOverlayOpen: overlayPathname === pathname,
     isSidebarOpen: persistedOpen,
     panel: bookFoldPanel,
   });
+  const [paintedSpread, setPaintedSpread] = useState<
+    BookFoldSpread | null | undefined
+  >(undefined);
+  const isSpreadSettling = isPageSpreadSettling({
+    layout: pageLayout,
+    paintedSpread,
+    spread: sidebar.spread,
+  });
+  useEffect(() => {
+    if (paintedSpread === sidebar.spread) return;
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        setPaintedSpread(sidebar.spread);
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [paintedSpread, sidebar.spread]);
   if (
     overlayPathname !== null &&
     (!sidebar.overlay || overlayPathname !== pathname)
@@ -273,9 +283,9 @@ function SidebarStateBridge({
   return (
     <SidebarProvider
       width={
-        sidebar.spread === null
-          ? `${sidebarLiveWidth ?? sidebarWidth}px`
-          : BOOK_FOLD_LEADING_PAGE_WIDTH
+        pageLayout === "fold"
+          ? BOOK_FOLD_LEADING_PAGE_WIDTH
+          : `${sidebarLiveWidth ?? sidebarWidth}px`
       }
       collapsedRailWidth={
         hasRail && sidebar.spread !== "panel"
@@ -287,9 +297,7 @@ function SidebarStateBridge({
       data-testid="app-layout-root"
       data-app-shell=""
       data-fold-spread={sidebar.spread ?? undefined}
-      data-fold-settling={
-        sidebar.spread !== null && isFirstPaintPending ? "" : undefined
-      }
+      data-fold-settling={isSpreadSettling ? "" : undefined}
       open={sidebar.open}
       onOpenChange={handleOpenChange}
     >
@@ -298,22 +306,36 @@ function SidebarStateBridge({
   );
 }
 
+function isPageSpreadSettling({
+  layout,
+  paintedSpread,
+  spread,
+}: {
+  layout: PageLayout | null;
+  paintedSpread: BookFoldSpread | null | undefined;
+  spread: BookFoldSpread | null;
+}): boolean {
+  if (paintedSpread === spread) return false;
+  if (paintedSpread === undefined) return spread !== null;
+  return layout === "pair";
+}
+
 function resetSidebarResizeDocumentState(): void {
   document.body.classList.remove("sidebar-resizing");
 }
 
 function resolveSidebarTriggerLabel({
-  isBookFold,
+  layout,
   isSidebarOpen,
   panel,
 }: {
-  isBookFold: boolean;
+  layout: PageLayout | null;
   isSidebarOpen: boolean;
   panel: Pick<BookFoldPanel, "open"> | null;
 }): string {
-  if (!isBookFold || panel === null) return "Toggle sidebar";
-  if (!panel.open) return "Show side panel";
-  return isSidebarOpen ? "Hide sidebar" : "Show sidebar";
+  if (layout === null || panel === null) return "Toggle sidebar";
+  if (panel.open) return isSidebarOpen ? "Hide sidebar" : "Show sidebar";
+  return layout === "fold" ? "Show side panel" : "Toggle sidebar";
 }
 
 const MACOS_SIDEBAR_TRIGGER_TRANSITION_CLASS =
@@ -336,10 +358,10 @@ function SidebarTriggerOverlay({
     isSidebarDrawerOpen: openMobile,
   });
   const shortcut = useAppCommandShortcut("sidebar.toggle");
-  const isBookFold = useBookFold();
+  const pageLayout = usePageLayout();
   const bookFoldPanel = useBookFoldPanel();
   const triggerLabel = resolveSidebarTriggerLabel({
-    isBookFold,
+    layout: pageLayout,
     isSidebarOpen,
     panel: bookFoldPanel,
   });
@@ -348,7 +370,7 @@ function SidebarTriggerOverlay({
       ? `${triggerLabel} (${shortcut.label})`
       : triggerLabel,
     "aria-keyshortcuts": shortcut?.ariaKeyshortcuts,
-    disabled: isBookFold && bookFoldPanel === null,
+    disabled: pageLayout === "fold" && bookFoldPanel === null,
   };
   if (isFramed) {
     return (

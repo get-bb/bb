@@ -30,7 +30,11 @@ import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { AppLayout } from "./AppLayout";
-import { BOOK_FOLD_QUERY, useBookFoldPanelRegistration } from "@/lib/book-fold";
+import {
+  BOOK_FOLD_QUERY,
+  PAGE_PAIR_QUERY,
+  useBookFoldPanelRegistration,
+} from "@/lib/book-fold";
 import { setCompactSecondaryPanelPresentation } from "@/components/ui/secondary-panel-shelf-visibility";
 import { beginSplitDrag } from "@/lib/split-drag";
 
@@ -527,33 +531,52 @@ describe("AppLayout sidebar state is scoped to this tab", () => {
   });
 });
 
+function mockMatchingQuery(matchingQuery: string) {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query === matchingQuery,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }));
+}
+
+function RightPanel({ open, onShow }: { open: boolean; onShow: () => void }) {
+  useBookFoldPanelRegistration({ open, show: onShow });
+  return null;
+}
+
+function sidebarRoot() {
+  const gap = document.querySelector('[data-sidebar="gap"]');
+  if (!gap?.parentElement) throw new Error("missing sidebar");
+  return gap.parentElement;
+}
+
+function sidebarButton(name = "Toggle sidebar"): HTMLButtonElement {
+  return screen.getByRole("button", { name: new RegExp(`^${name}`, "u") });
+}
+
+function holdAnimationFrames(): () => void {
+  let frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    frames.push(cb);
+    return frames.length;
+  });
+  return () => {
+    const callbacks = frames;
+    frames = [];
+    act(() => {
+      for (const callback of callbacks) callback(0);
+    });
+  };
+}
+
 describe("AppLayout folded like a book", () => {
   function foldLikeABook() {
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      matches: query === BOOK_FOLD_QUERY,
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }));
-  }
-
-  function RightPanel({ open, onShow }: { open: boolean; onShow: () => void }) {
-    useBookFoldPanelRegistration({ open, show: onShow });
-    return null;
-  }
-
-  function sidebarRoot() {
-    const gap = document.querySelector('[data-sidebar="gap"]');
-    if (!gap?.parentElement) throw new Error("missing sidebar");
-    return gap.parentElement;
-  }
-
-  function sidebarButton(name = "Toggle sidebar"): HTMLButtonElement {
-    return screen.getByRole("button", { name: new RegExp(`^${name}`, "u") });
+    mockMatchingQuery(BOOK_FOLD_QUERY);
   }
 
   it("keeps the list on the leading page of a screen with no right panel", () => {
@@ -622,20 +645,9 @@ describe("AppLayout folded like a book", () => {
   });
 
   it("paints the first spread in place and lets later swaps animate", () => {
-    let frames: FrameRequestCallback[] = [];
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      frames.push(cb);
-      return frames.length;
-    });
-    const nextFrame = () => {
-      const callbacks = frames;
-      frames = [];
-      act(() => {
-        for (const callback of callbacks) callback(0);
-      });
-    };
+    const nextFrame = holdAnimationFrames();
     foldLikeABook();
-    renderLayout("/", <RightPanel open onShow={() => {}} />);
+    const view = renderLayout("/", <RightPanel open onShow={() => {}} />);
     expect(getRoot().dataset.foldSpread).toBe("panel");
     expect(getRoot().hasAttribute("data-fold-settling")).toBe(true);
 
@@ -643,6 +655,12 @@ describe("AppLayout folded like a book", () => {
     nextFrame();
 
     expect(getRoot().dataset.foldSpread).toBe("panel");
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
+
+    view.rerender(
+      layoutTree("/", <RightPanel open={false} onShow={() => {}} />),
+    );
+    expect(getRoot().dataset.foldSpread).toBe("list");
     expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
   });
 
@@ -658,6 +676,87 @@ describe("AppLayout folded like a book", () => {
       "320px",
     );
     expect(sidebarButton().disabled).toBe(false);
+  });
+});
+
+describe("AppLayout on a narrow touch screen that reports no fold", () => {
+  function pairPages() {
+    mockMatchingQuery(PAGE_PAIR_QUERY);
+  }
+
+  it("keeps the list beside the thread, at its stored state, while no panel is open", () => {
+    window.localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, "true");
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    pairPages();
+    const onShow = vi.fn();
+    renderLayout("/", <RightPanel open={false} onShow={onShow} />);
+
+    expect(getRoot().dataset.foldSpread).toBeUndefined();
+    expect(sidebarRoot().getAttribute("data-state")).toBe("expanded");
+    expect(widthVar(document.querySelector('[data-sidebar="gap"]'))).toBe(
+      "320px",
+    );
+
+    fireEvent.click(sidebarButton("Toggle sidebar"));
+    expect(onShow).not.toHaveBeenCalled();
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(getRoot().dataset.foldSpread).toBeUndefined();
+  });
+
+  it("keeps its sidebar button on a screen with no right panel", () => {
+    pairPages();
+    renderLayout();
+
+    expect(getRoot().dataset.foldSpread).toBeUndefined();
+    expect(sidebarButton("Toggle sidebar").disabled).toBe(false);
+  });
+
+  it("gives an open panel the trailing page and floats the list, at its stored width, over the thread", () => {
+    window.localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, "true");
+    window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, "320");
+    pairPages();
+    renderLayout("/", <RightPanel open onShow={() => {}} />);
+
+    expect(getRoot().dataset.foldSpread).toBe("panel");
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(sidebarRoot().getAttribute("data-collapsible")).toBe("offcanvas");
+
+    fireEvent.click(sidebarButton("Show sidebar"));
+    expect(sidebarRoot().getAttribute("data-state")).toBe("expanded");
+    expect(sidebarRoot().hasAttribute("data-overlay")).toBe(true);
+    expect(widthVar(document.querySelector('[data-sidebar="gap"]'))).toBe(
+      "320px",
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(sidebarRoot().getAttribute("data-state")).toBe("collapsed");
+    expect(window.localStorage.getItem(SIDEBAR_OPEN_STORAGE_KEY)).toBe("true");
+  });
+
+  it("swaps the pages in one step when the panel opens or closes", () => {
+    const nextFrame = holdAnimationFrames();
+    pairPages();
+    const view = renderLayout(
+      "/",
+      <RightPanel open={false} onShow={() => {}} />,
+    );
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
+
+    view.rerender(layoutTree("/", <RightPanel open onShow={() => {}} />));
+    expect(getRoot().dataset.foldSpread).toBe("panel");
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(true);
+    nextFrame();
+    nextFrame();
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
+
+    view.rerender(
+      layoutTree("/", <RightPanel open={false} onShow={() => {}} />),
+    );
+    expect(getRoot().dataset.foldSpread).toBeUndefined();
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(true);
+    nextFrame();
+    nextFrame();
+    expect(getRoot().hasAttribute("data-fold-settling")).toBe(false);
   });
 });
 
