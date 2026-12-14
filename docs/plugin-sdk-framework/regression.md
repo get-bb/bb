@@ -4,6 +4,9 @@ A migration is complete when we can demonstrate preservation of existing
 user-facing behavior, except for explicitly approved changes. Include the
 before/after evidence and any remaining test gaps in the review.
 
+See the [compatibility matrix](compatibility.md) for entry, SDK and artifact
+version boundaries and the proposed release gate.
+
 ## Comparing behavior
 
 From the repo root after installing dependencies, run:
@@ -69,14 +72,15 @@ registry or historical checkout is required. Each fixture is a small
 consumer with its original helpers bundled. Its server, app and worker
 run with the current fake host, registration collector and worker harness.
 
-| SDK                     | Contract exercised                                                 |
-| ----------------------- | ------------------------------------------------------------------ |
-| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal    |
-| 0.6.312                 | Separate app and worker builders, old remote namespaces            |
-| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery   |
-| 0.6.321                 | Pre-event server contributions and all six server resource handles |
+| SDK                     | Contract exercised                                                       |
+| ----------------------- | ------------------------------------------------------------------------ |
+| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal          |
+| 0.6.312                 | Separate app and worker builders, old remote namespaces                  |
+| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery         |
+| 0.6.321                 | Pre-event server contributions and all six server resource handles       |
+| 0.6.324                 | Direct host ID, instruction listener, service wire alias, app and worker |
 
-Preview checks also call an archived server through its app projection,
+Multi-runtime preview checks call an archived server through its app projection,
 reject invalid input, retire the reader and dispose both server and worker.
 These are adapter checks, not browser rendering or production daemon tests.
 They cover old consumers on the current runtime, not the opposite direction.
