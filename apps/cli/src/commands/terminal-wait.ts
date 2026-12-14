@@ -117,7 +117,9 @@ export function describeTerminalExit(
 }
 
 export function terminalPlainText(text: string): string {
-  return stripVTControlCharacters(text)
+  const stripped = stripVTControlCharacters(text);
+  if (!stripped.includes("\r")) return stripped;
+  return stripped
     .split("\n")
     .map((line) => line.replace(/\r+$/u, "").split("\r").at(-1) ?? "")
     .join("\n");
