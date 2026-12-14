@@ -220,6 +220,59 @@ it.each([
   },
 );
 
+it("drops cached rows of a repository it no longer tracks", async () => {
+  fake.responses.set("one", response());
+  fake.responses.set("two", response());
+  const { harness, bb } = await start("acme/one,acme/two");
+  await harness.behavior.callRpc("refresh");
+  const kept = await harness.behavior.callRpc("listItems", {
+    repo: "acme/two",
+  });
+  await harness.behavior.setSettings({ extraRepos: "acme/two" });
+  expect(await harness.behavior.callRpc("refresh")).toEqual({
+    repos: 1,
+    items: 5,
+  });
+  expect(await harness.behavior.callRpc("listItems", {})).toEqual(kept);
+  expect(
+    bb.storage.database().prepare("SELECT count(*) AS n FROM items").get(),
+  ).toEqual({ n: 5 });
+  await harness.behavior.setSettings({ extraRepos: "" });
+  expect(await harness.behavior.callRpc("refresh")).toEqual({
+    repos: 0,
+    items: 0,
+  });
+  expect(
+    bb.storage.database().prepare("SELECT count(*) AS n FROM items").get(),
+  ).toEqual({ n: 0 });
+});
+
+it("keeps cached rows of other repositories when project discovery fails", async () => {
+  fake.responses.set("one", response());
+  fake.responses.set("two", response());
+  let listFails = false;
+  const host = createFakePluginHost({
+    pluginId: "github",
+    settings: { extraRepos: "acme/one,acme/two" },
+    sdk: {
+      projects: {
+        list: async () => {
+          if (listFails) throw new Error("server unavailable");
+          return [];
+        },
+      },
+    },
+  });
+  hosts.push(host);
+  await plugin(host.bb);
+  await host.harness.behavior.callRpc("refresh");
+  const before = await host.harness.behavior.callRpc("listItems", {});
+  listFails = true;
+  await host.harness.behavior.setSettings({ extraRepos: "acme/two" });
+  await host.harness.behavior.callRpc("refresh");
+  expect(await host.harness.behavior.callRpc("listItems", {})).toEqual(before);
+});
+
 it("answers a mention search with the newest 8 open matches through the index", async () => {
   const openIssues = [3, 10, 9, 1, 7, 5, 2, 8, 4, 6].map((number) => ({
     ...node(number),
