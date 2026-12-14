@@ -469,6 +469,21 @@
   }
 }
 
+/*
+ * A bottom sheet stays inside the side safe areas, so it stands beside the
+ * iPhone Duo's status strip instead of rising under its camera, clock and
+ * Wi-Fi glyph. iOS places its own half-height sheets the same way. The page
+ * shell is padded like this already, but a sheet is portaled outside it.
+ * Intentionally unlayered so it overrides the sheet's `inset-x-0` utility,
+ * and written for the host rather than on the component so a plugin's own
+ * copy of the sheet (the vaul drawer) is covered too.
+ */
+[data-persistent-drawer-content],
+[data-vaul-drawer][data-vaul-drawer-direction="bottom"] {
+  right: env(safe-area-inset-right);
+  left: env(safe-area-inset-left);
+}
+
 @container promptbox-shell (max-width: 30rem) {
   [data-follow-up-composer] {
     --follow-up-composer-container-compact: true;
