@@ -68,6 +68,18 @@ export function extractThinkingStatusLine(
   if (text === null || text === undefined) {
     return null;
   }
+  if (
+    !text.includes("#") &&
+    !text.includes("*") &&
+    !text.includes("_") &&
+    !text.includes("\r")
+  ) {
+    const first = text.trimStart().split("\n", 1)[0] ?? "";
+    if (!FENCE_RE.test(first)) {
+      const status = cleanThinkingLine(first);
+      if (status !== null) return status;
+    }
+  }
   const normalized = text.replace(/\r\n?/gu, "\n");
   const lines = normalized.split("\n");
 

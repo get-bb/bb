@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { extractThinkingStatusLine } from "../src/index.js";
 
 describe("extractThinkingStatusLine", () => {
+  it("keeps cleaning the first useful line of plain output and skips fenced content", () => {
+    expect(
+      extractThinkingStatusLine("\n  \n> Reviewing [changes](link)\nmore"),
+    ).toBe("Reviewing changes");
+    expect(extractThinkingStatusLine("...\nSecond line")).toBe("Second line");
+    expect(extractThinkingStatusLine("~~~sh\ninternal\n~~~\nVisible")).toBe(
+      "Visible",
+    );
+    expect(extractThinkingStatusLine("First\rAnother line\r## Latest")).toBe(
+      "Latest",
+    );
+  });
+
   it("extracts a bold markdown heading and strips its wrapper", () => {
     expect(
       extractThinkingStatusLine(
