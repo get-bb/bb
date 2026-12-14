@@ -18,6 +18,8 @@ import type {
 import {
   isBackgroundAgentTaskType,
   isBackgroundScriptTaskType,
+  requireThreadEventScopeTurnId,
+  THREAD_CONTEXT_CLEAR_OPERATION,
   type ActiveThinking,
   type CompletedTurnDisplay,
   type JsonValue,
@@ -976,6 +978,80 @@ function convertSteerMessage(
   };
 }
 
+function isSteerClientRequest(
+  event: ThreadEventWithMeta["event"],
+): event is Extract<
+  ThreadEventWithMeta["event"],
+  { type: "client/turn/requested" }
+> & { target: { expectedTurnId: string } } {
+  return (
+    event.type === "client/turn/requested" &&
+    (event.target.kind === "auto" || event.target.kind === "steer") &&
+    event.target.expectedTurnId !== null
+  );
+}
+
+function collectStaleSteerRequestIds(
+  orderedEvents: readonly ThreadEventWithMeta[],
+): Set<string> {
+  const runningTurnIdBySteerRequestId = new Map<string, string>();
+  const endedTurnSteerRequestIds = new Set<string>();
+  const staleSteerRequestIds = new Set<string>();
+  const retire = (requestIds: Iterable<string>) => {
+    for (const requestId of requestIds) staleSteerRequestIds.add(requestId);
+  };
+  for (const { event } of orderedEvents) {
+    if (event.type === "client/turn/requested") {
+      retire(endedTurnSteerRequestIds);
+      endedTurnSteerRequestIds.clear();
+      if (isSteerClientRequest(event)) {
+        runningTurnIdBySteerRequestId.set(
+          event.requestId,
+          event.target.expectedTurnId,
+        );
+      }
+      continue;
+    }
+    if (event.type === "turn/started" && !event.parentToolCallId) {
+      const turnId = requireThreadEventScopeTurnId(event);
+      retire(endedTurnSteerRequestIds);
+      endedTurnSteerRequestIds.clear();
+      for (const [requestId, targetTurnId] of runningTurnIdBySteerRequestId) {
+        if (targetTurnId === turnId) continue;
+        staleSteerRequestIds.add(requestId);
+        runningTurnIdBySteerRequestId.delete(requestId);
+      }
+      continue;
+    }
+    if (
+      event.type === "turn/completed" ||
+      event.type === "system/thread/interrupted"
+    ) {
+      const turnId =
+        event.type === "turn/completed"
+          ? requireThreadEventScopeTurnId(event)
+          : null;
+      for (const [requestId, targetTurnId] of runningTurnIdBySteerRequestId) {
+        if (turnId !== null && targetTurnId !== turnId) continue;
+        endedTurnSteerRequestIds.add(requestId);
+        runningTurnIdBySteerRequestId.delete(requestId);
+      }
+      continue;
+    }
+    if (
+      event.type === "system/operation" &&
+      event.operation === THREAD_CONTEXT_CLEAR_OPERATION &&
+      event.status === "completed"
+    ) {
+      retire(endedTurnSteerRequestIds);
+      retire(runningTurnIdBySteerRequestId.keys());
+      endedTurnSteerRequestIds.clear();
+      runningTurnIdBySteerRequestId.clear();
+    }
+  }
+  return staleSteerRequestIds;
+}
+
 export function buildPendingSteerMessagesFromEvents(
   acceptedClientRequestContext: AcceptedClientRequestContext,
   events: ThreadEventWithMeta[],
@@ -1003,11 +1079,7 @@ export function buildPendingSteerMessagesFromEvents(
   const unresolvedSteerRequestOrder: string[] = [];
   let explicitRejectionNeedsCompanionError = false;
   for (const { event, meta } of orderedEvents) {
-    if (
-      event.type === "client/turn/requested" &&
-      (event.target.kind === "auto" || event.target.kind === "steer") &&
-      event.target.expectedTurnId !== null
-    ) {
+    if (isSteerClientRequest(event)) {
       unresolvedSteerRequestIds.add(event.requestId);
       unresolvedSteerRequestOrder.push(event.requestId);
       explicitRejectionNeedsCompanionError = false;
@@ -1040,6 +1112,7 @@ export function buildPendingSteerMessagesFromEvents(
     }
     explicitRejectionNeedsCompanionError = false;
   }
+  const staleSteerRequestIds = collectStaleSteerRequestIds(orderedEvents);
   const pendingSteerMessages: EventProjectionUserMessage[] = [];
 
   for (const { event, meta } of orderedEvents) {
@@ -1089,6 +1162,12 @@ export function buildPendingSteerMessagesFromEvents(
           options,
         }),
       );
+      continue;
+    }
+    if (
+      event.type === "client/turn/requested" &&
+      staleSteerRequestIds.has(event.requestId)
+    ) {
       continue;
     }
     const pendingSteers = parsePendingSteersFromClientRequest({
