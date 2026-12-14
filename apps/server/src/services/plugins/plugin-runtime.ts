@@ -110,6 +110,7 @@ import type {
 import { createKeyedLock } from "../lib/async-deduper.js";
 import { runEventLoopWork } from "../system/event-loop-work.js";
 import { abortPluginToolCallsForPlugin } from "./plugin-tool-calls.js";
+import { snapshotPluginHostArtifact } from "./plugin-host-snapshot.js";
 import { buildCachedPluginServer } from "./plugin-server-cache.js";
 import { createPluginRpcCallerRegistry } from "./plugin-rpc-caller.js";
 import { ApiError } from "../../errors.js";
@@ -1623,7 +1624,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       );
     }
     return {
-      path: jsPath,
+      path: await snapshotPluginHostArtifact({
+        dataDir: deps.dataDir,
+        pluginId: row.id,
+        sourcePath: jsPath,
+        digest,
+        byteLength: artifact.byteLength,
+        servedPath: hostArtifacts.get(row.id)?.path ?? null,
+      }),
       byteLength: artifact.byteLength,
       digest,
     };
