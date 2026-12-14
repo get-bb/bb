@@ -323,6 +323,81 @@ describe("bb updates command output", () => {
       "No updates bb can apply. Run bb updates status for manual updates.",
     ]);
   });
+
+  it("bb updates status and apply include acp-antigravity updates", async () => {
+    const status: HostProviderCliStatusResponse = {
+      ...providerStatus({ codexNeedsUpdate: false }),
+      "acp-antigravity": {
+        displayName: "Antigravity",
+        executableName: "agy",
+        executablePath: "/opt/homebrew/bin/agy",
+        installed: true,
+        installSource: "external",
+        currentVersion: "1.5.15",
+        latestVersion: "1.5.22",
+        minimumSupportedVersion: null,
+        npmPackageName: null,
+        npmGlobalPackageVersion: null,
+        needsUpdate: true,
+        versionUnsupported: false,
+        installAction: {
+          kind: "update",
+          label: "Update",
+          command: "brew upgrade --cask antigravity-cli",
+        },
+      },
+    };
+    const job = {
+      id: "job_agy",
+      hostId: hosts[0].id,
+      provider: "acp-antigravity",
+      actionKind: "update",
+      startedAt: 1,
+    };
+    const start = vi.fn(async () => ({ job: { ...job, state: "running" } }));
+    const get = vi.fn(async () => ({
+      job: {
+        ...job,
+        state: "completed",
+        finishedAt: 2,
+        events: [
+          {
+            type: "started",
+            provider: "acp-antigravity",
+            command: "brew upgrade --cask antigravity-cli",
+          },
+          {
+            type: "completed",
+            provider: "acp-antigravity",
+            success: true,
+            exitCode: 0,
+            signal: null,
+          },
+        ],
+      },
+    }));
+    stubServerApi({
+      "v1.system.version.$get": vi.fn(async () => version),
+      "v1.hosts.$get": vi.fn(async () => hosts),
+      "v1.hosts.:id.provider-clis.status.$get": vi.fn(async () => status),
+      "v1.hosts.:id.provider-clis.install-jobs.$post": start,
+      "v1.hosts.:id.provider-clis.install-jobs.:jobId.$get": get,
+    });
+
+    await runCommand(["updates", "status"], register);
+    const statusOutput = collectLogPayloads(vi.mocked(console.log)).join("\n");
+    expect(statusOutput).toContain("Antigravity");
+    expect(statusOutput).toContain("1.5.15 -> 1.5.22");
+
+    vi.mocked(console.log).mockClear();
+    await runCommand(["updates", "apply"], register);
+
+    expect(start).toHaveBeenCalledOnce();
+    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
+      "Antigravity on workstation: running update…",
+      "Antigravity on workstation: done",
+    ]);
+  });
 });
 
 function systemConfig(experiments: { resumeThreadsAfterRestart?: boolean }) {

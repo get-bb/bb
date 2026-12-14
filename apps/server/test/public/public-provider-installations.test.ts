@@ -83,9 +83,11 @@ function installationStatus(providerId: string) {
       ? "claude"
       : providerId === "acp-grok"
         ? "grok"
-        : providerId === "pi"
-          ? "pi"
-          : "codex";
+        : providerId === "acp-antigravity"
+          ? "agy"
+          : providerId === "pi"
+            ? "pi"
+            : "codex";
   return {
     executableName,
     executablePath: `/usr/local/bin/${executableName}`,
@@ -285,7 +287,7 @@ describe("public provider installation routes", () => {
               ? request.command.providerId
               : null,
           ),
-      ).toEqual([]);
+      ).toEqual(["acp-antigravity"]);
       expect(
         responder.requests
           .filter(
@@ -795,6 +797,71 @@ describe("public provider installation routes", () => {
       expect(await installResponse.text()).toContain('"success":true');
       expect(await listProviderIds()).toContain("installable-agent");
       expect(providerHealthRequests()).toHaveLength(2);
+    });
+  });
+
+  it("includes acp-antigravity in status and dispatches updates when installed on the host", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps, {
+        id: "provider-installation-antigravity-host",
+      });
+      const responder = registerHostRpcResponder(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        handle: (request) =>
+          handleProviderInstallationRpc(
+            request,
+            request.command.type === "provider.health" &&
+              request.command.providerId === "acp-antigravity",
+          ),
+      });
+
+      const statusResponse = await harness.app.request(
+        `${API}/hosts/${host.id}/provider-clis/status`,
+      );
+      expect(statusResponse.status).toBe(200);
+      const statusBody = (await readJson(
+        statusResponse,
+      )) as ProviderCliStatusResponse;
+      expect(Object.keys(statusBody)).toEqual([
+        "codex",
+        "claude-code",
+        "pi",
+        "acp-grok",
+        "acp-antigravity",
+      ]);
+      expect(statusBody["acp-antigravity"]).toMatchObject({
+        displayName: "Antigravity",
+        executableName: "agy",
+        installed: true,
+        needsUpdate: true,
+        installAction: {
+          kind: "update",
+          label: "Update",
+          command: "agy update",
+        },
+      });
+
+      const updateResponse = await harness.app.request(
+        `${API}/hosts/${host.id}/provider-clis/install`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            provider: "acp-antigravity",
+            actionKind: "update",
+          }),
+        },
+      );
+      expect(updateResponse.status).toBe(200);
+      expect(await updateResponse.text()).toContain(
+        '"type":"completed","provider":"acp-antigravity"',
+      );
+      expect(responder.requests.at(-1)?.command).toMatchObject({
+        type: "provider.installation.run",
+        providerId: "acp-antigravity",
+        action: "update",
+      });
     });
   });
 });

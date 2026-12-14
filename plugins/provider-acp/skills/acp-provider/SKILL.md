@@ -251,6 +251,19 @@ environment. A custom OpenCode wrapper must declare
 Missing credentials, rejected keys, and collection errors remain unavailable
 states rather than zero usage. Never print API keys when diagnosing setup.
 
+## Antigravity CLI updates
+
+When `agy` is installed on a machine, `acp-antigravity` appears under
+Settings → Updates → Provider CLIs, `bb updates status`, and
+`bb updates apply`.
+
+- **Homebrew (`antigravity-cli` cask)**: BB checks `brew outdated --cask --json=v2 antigravity-cli`
+  and runs `brew upgrade --cask antigravity-cli` when a newer unpinned release is available.
+- **Native installer (`~/.local/bin/agy` or `%LOCALAPPDATA%\agy\bin\agy.exe`)**:
+  BB checks the Antigravity CLI release manifest and runs `agy update` when a newer version is available.
+- **Other installation methods**: BB reports the installed version without checking for updates
+  or offering an update command, leaving updates to that installer.
+
 ## Antigravity usage
 
 Install Google's Antigravity CLI (`agy`) 1.5.22 or later on the thread's host

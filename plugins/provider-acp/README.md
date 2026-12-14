@@ -16,6 +16,12 @@ that points to `agy usage` and are never zero consumption. A custom entry opts
 in with `providerUsage: true`, and with `dialect: "antigravity"` when its
 command is not named `agy`. Its command must accept `usage --json`.
 
+Installed `acp-antigravity` CLIs also participate in Provider CLI updates
+(Settings → Updates → Provider CLIs, `bb updates status`, and `bb updates apply`),
+updating Homebrew `antigravity-cli` cask installs via `brew upgrade --cask antigravity-cli`
+and native installs (`~/.local/bin/agy` or `%LOCALAPPDATA%\agy\bin\agy.exe`) via `agy update`,
+while leaving other installation methods manual.
+
 OpenCode Go usage appears under OpenCode in the Provider usage panel for the
 selected machine. It reads the official Go endpoint using the machine's OpenCode
 Console account or API credentials and reports the five-hour, weekly, and monthly

@@ -88,6 +88,10 @@ vi.mock("@/lib/sdk", async () => {
           makeProviderInfo({ id: "codex", displayName: "Codex" }),
           makeProviderInfo({ id: "claude-code", displayName: "Claude Code" }),
           makeProviderInfo({ id: "acp-grok", displayName: "Grok Build" }),
+          makeProviderInfo({
+            id: "acp-antigravity",
+            displayName: "Antigravity",
+          }),
         ]),
       },
     },
@@ -185,7 +189,9 @@ function makeUpdateIssue(args: {
       ? { displayName: "Codex", executableName: "codex" }
       : args.provider === "claude-code"
         ? { displayName: "Claude Code", executableName: "claude" }
-        : { displayName: "Grok Build", executableName: "grok" };
+        : args.provider === "acp-antigravity"
+          ? { displayName: "Antigravity", executableName: "agy" }
+          : { displayName: "Grok Build", executableName: "grok" };
   const { displayName, executableName } = identity;
   const action = {
     kind: "update" as const,
@@ -263,6 +269,9 @@ function makeMachine(args: {
       needsUpdate: false,
       installAction: null,
     } as const);
+  const antigravityIssue = issues.find(
+    (entry) => entry.provider === "acp-antigravity",
+  );
   return {
     host: args.host,
     isPrimary: args.isPrimary ?? false,
@@ -272,6 +281,9 @@ function makeMachine(args: {
             codex: upToDate("codex"),
             "claude-code": upToDate("claude-code"),
             "acp-grok": grokStatus,
+            ...(antigravityIssue === undefined
+              ? {}
+              : { "acp-antigravity": antigravityIssue.status }),
           }
         : null,
     statusPending: args.statusPending ?? false,
@@ -1073,6 +1085,68 @@ The published lede.
         (label) => label.textContent,
       ),
     ).toEqual(["Built-in updater", "Built-in updater"]);
+  });
+
+  it("shows Homebrew and Built-in updater labels and runs Update all for acp-antigravity", () => {
+    useDesktopUpdateInfoMock.mockReturnValue({
+      desktopApi: null,
+      desktopInfo: null,
+      isDesktop: false,
+    });
+    const homebrewHost = makeHost({ id: "host_brew", name: "macbook" });
+    const nativeHost = makeHost({ id: "host_native", name: "linux-box" });
+    const withAntigravityCommand = (
+      command: string,
+    ): ProviderCliActionableIssue => {
+      const issue = makeUpdateIssue({ provider: "acp-antigravity" });
+      const action = { ...issue.action, command };
+      return {
+        ...issue,
+        action,
+        status: {
+          ...issue.status,
+          installSource: "external",
+          installAction: action,
+        },
+      };
+    };
+    const brewIssue = withAntigravityCommand(
+      "brew upgrade --cask antigravity-cli",
+    );
+    const nativeIssue = withAntigravityCommand("agy update");
+    useUpdateInventoryMock.mockReturnValue(
+      makeInventory({
+        machines: [
+          makeMachine({ host: homebrewHost, issues: [brewIssue] }),
+          makeMachine({ host: nativeHost, issues: [nativeIssue] }),
+        ],
+        actionableCount: 2,
+        hasAttention: true,
+      }),
+    );
+
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "macbook" }));
+    fireEvent.click(screen.getByRole("button", { name: "linux-box" }));
+
+    expect(
+      [...document.querySelectorAll("[data-provider-updater]")].map(
+        (label) => label.textContent,
+      ),
+    ).toEqual(["Homebrew", "Built-in updater"]);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Update all 2 CLI tools" }),
+    );
+    expect(startInstallMock).toHaveBeenCalledTimes(2);
+    expect(startInstallMock).toHaveBeenNthCalledWith(1, {
+      hostId: "host_brew",
+      issue: brewIssue,
+    });
+    expect(startInstallMock).toHaveBeenNthCalledWith(2, {
+      hostId: "host_native",
+      issue: nativeIssue,
+    });
   });
 
   it("ignores repeat Retry clicks while the retry is running", () => {
