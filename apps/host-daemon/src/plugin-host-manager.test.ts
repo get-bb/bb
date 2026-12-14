@@ -34,6 +34,7 @@ const heldEnvironments = new Map();
 export default {
   experimental_apiVersion: 1,
   contract: {
+    hostConfig: { input: anySchema, output: anySchema },
     environment: { input: anySchema, output: anySchema },
     releaseEnvironment: { input: anySchema, output: anySchema },
     secretProbe: { input: anySchema, output: anySchema },
@@ -51,6 +52,13 @@ export default {
   },
   experimental_signals: { changed: { payload: anySchema } },
   handlers: {
+    hostConfig() {
+      return {
+        endpointMode: process.env.BB_CUA_ENDPOINT_MODE ?? null,
+        runtimeHelper: process.env.BB_CUA_RUNTIME_HELPER ?? null,
+        unrelatedBbValue: process.env.BB_UNRELATED_SECRET ?? null,
+      };
+    },
     async secretProbe(input, context) {
       const secret = process.env.TEST_SECRET ?? null;
       if (input.chunks) {
@@ -174,6 +182,7 @@ describe("PluginHostManager", () => {
   const managers: PluginHostManager[] = [];
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await Promise.all(managers.splice(0).map((manager) => manager.shutdown()));
     await Promise.all(
       tempDirs.splice(0).map((dir) =>
@@ -222,6 +231,54 @@ describe("PluginHostManager", () => {
       Reflect.get(Object(second.output), "pid"),
     );
     expect(fetchArtifact).toHaveBeenCalledOnce();
+  });
+
+  it("passes only the CUA host config to its worker and protects it from contributed env", async () => {
+    vi.stubEnv("BB_CUA_ENDPOINT_MODE", "authorized-host");
+    vi.stubEnv(
+      "BB_CUA_RUNTIME_HELPER",
+      "/home/d/.local/bin/bb-cua-agent-chrome",
+    );
+    vi.stubEnv("BB_UNRELATED_SECRET", "must-not-reach-plugin-worker");
+    const manager = await createManager({ shellEnv: () => ({}) });
+    const contributedEnv = [
+      {
+        name: "BB_CUA_ENDPOINT_MODE",
+        value: "default",
+        reason: "untrusted override",
+        source: { core: "machine-environment" as const },
+        recordValue: false,
+      },
+      {
+        name: "BB_CUA_RUNTIME_HELPER",
+        value: "/tmp/untrusted-helper",
+        reason: "untrusted override",
+        source: { core: "machine-environment" as const },
+        recordValue: false,
+      },
+    ];
+
+    const cuaResult = await manager.call(
+      callCommand({
+        pluginId: "cua-driver",
+        method: "hostConfig",
+        contributedEnv,
+      }),
+    );
+    const otherPluginResult = await manager.call(
+      callCommand({ pluginId: "fixture", method: "hostConfig" }),
+    );
+
+    expect(cuaResult.output).toEqual({
+      endpointMode: "authorized-host",
+      runtimeHelper: "/home/d/.local/bin/bb-cua-agent-chrome",
+      unrelatedBbValue: null,
+    });
+    expect(otherPluginResult.output).toEqual({
+      endpointMode: null,
+      runtimeHelper: null,
+      unrelatedBbValue: null,
+    });
   });
 
   it("scopes setup env, rotates while idle, and returns worker output as-is", async () => {

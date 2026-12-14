@@ -138,6 +138,38 @@ const MAX_WATCH_DEBOUNCE_MS = 5_000;
 const MAX_WATCH_WAIT_MS = 30_000;
 const HOST_DIAGNOSTIC_LINE_MAX_BYTES = 16 * 1024;
 const HOST_DIAGNOSTIC_MAX_LINES = 1_000;
+const CUA_DRIVER_HOST_ENV_KEYS = [
+  "BB_CUA_ENDPOINT_MODE",
+  "BB_CUA_RUNTIME_HELPER",
+] as const;
+
+function pluginWorkerEnvironment(
+  command: PluginHostCallCommand,
+  shellPath: string | undefined,
+): NodeJS.ProcessEnv {
+  const env = sanitizeInheritedChildProcessEnv({
+    env: process.env,
+    ...(shellPath !== undefined ? { shellPath } : {}),
+  });
+  if (command.pluginId === "cua-driver") {
+    for (const key of CUA_DRIVER_HOST_ENV_KEYS) {
+      const value = process.env[key];
+      if (value !== undefined) env[key] = value;
+    }
+  }
+  return env;
+}
+
+function pluginCallEnvironment(
+  command: PluginHostCallCommand,
+  shellEnv: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  const env = operationEnvironment(command.contributedEnv, shellEnv);
+  if (command.pluginId === "cua-driver") {
+    for (const key of CUA_DRIVER_HOST_ENV_KEYS) delete env[key];
+  }
+  return env;
+}
 
 function elapsedMs(startedAtMs: number): number {
   return Math.max(0, Math.round(performance.now() - startedAtMs));
@@ -308,8 +340,8 @@ export class PluginHostManager {
             callId: command.callId,
             method: command.method,
             input: command.input,
-            envVars: operationEnvironment(
-              command.contributedEnv,
+            envVars: pluginCallEnvironment(
+              command,
               this.options.shellEnv?.() ?? {},
             ),
           })
@@ -468,10 +500,7 @@ export class PluginHostManager {
         defaultWorkerEntryPath(),
         [artifactPath, command.pluginId, command.generation, dataDir, tempDir],
         {
-          env: sanitizeInheritedChildProcessEnv({
-            env: process.env,
-            ...(shellPath !== undefined ? { shellPath } : {}),
-          }),
+          env: pluginWorkerEnvironment(command, shellPath),
           stdio: ["ignore", "pipe", "pipe", "ipc"],
         },
       );
