@@ -97,7 +97,11 @@ it("shares declaration validation, cleanup and contribution ownership with stabl
   } as const;
   await testFactory(
     definePlugin({
-      inject: ["providers"],
+      inject: [
+        "providers",
+        "provider/environment",
+        "provider/environmentHealth",
+      ],
       apply(ctx) {
         expect(() =>
           ctx.providers.register({ ...base, id: "Bad_Id!" }),
@@ -116,14 +120,21 @@ it("shares declaration validation, cleanup and contribution ownership with stabl
         registration.dispose();
         expect(harness.registrations.providerRegistrations).toHaveLength(0);
         ctx.providers.register(base);
-        const provider = ctx.providers.byId(base.id);
-        provider.contributeEnv(({ hostId }) => [
-          { name: "THEME", value: hostId, reason: "Display preference" },
-        ]);
-        provider.contributeEnvHealth(({ hostId }) => ({
-          label: "Ready",
-          statusMessage: hostId,
-        }));
+        ctx.on(
+          "provider/environment",
+          ({ hostId }) => [
+            { name: "THEME", value: hostId, reason: "Display preference" },
+          ],
+          { providerId: base.id },
+        );
+        ctx.on(
+          "provider/environmentHealth",
+          ({ hostId }) => ({
+            label: "Ready",
+            statusMessage: hostId,
+          }),
+          { providerId: base.id },
+        );
         expect(() =>
           bb.providers.experimental_contributeEnv(base.id, () => []),
         ).toThrow(/already registered/);
@@ -144,4 +155,43 @@ it("shares declaration validation, cleanup and contribution ownership with stabl
   ).toMatchObject({ label: "Ready", statusMessage: "desktop" });
   await harness.dispose();
   expect(harness.registrations.providerRegistrations).toHaveLength(0);
+});
+
+it("requires an event grant and a provider filter and detaches only the selected provider", async () => {
+  const { bb, harness } = createFakePluginHost();
+  const abort = new AbortController();
+  await testFactory(
+    definePlugin({
+      inject: ["provider/environment", "provider/environmentHealth"],
+      apply(ctx) {
+        expect(ctx).not.toHaveProperty("providers");
+        expect(() =>
+          Reflect.apply(ctx.on, ctx, ["agent/instructions", () => null]),
+        ).toThrow(/Missing event dependency/);
+        expect(() =>
+          Reflect.apply(ctx.on, ctx, ["provider/environment", () => []]),
+        ).toThrow(/providerId/);
+        for (const providerId of ["alpha", "beta"]) {
+          ctx.on("provider/environment", () => [], { providerId });
+          ctx.once(
+            "provider/environmentHealth",
+            async () => ({ label: providerId, statusMessage: "ready" }),
+            {
+              providerId,
+              signal: providerId === "alpha" ? abort.signal : undefined,
+            },
+          );
+        }
+      },
+    }),
+  )(bb);
+  abort.abort();
+  const call = (id: string) =>
+    harness.behavior.resolveProviderEnvHealth(id, { hostId: "local" });
+  expect(await call("alpha")).toBeNull();
+  expect(await call("beta")).toMatchObject({ label: "beta" });
+  expect(await call("beta")).toBeNull();
+  expect(harness.registrations.providerEnvResolvers.size).toBe(2);
+  await harness.dispose();
+  expect(harness.registrations.providerEnvResolvers.size).toBe(0);
 });

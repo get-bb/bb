@@ -79,7 +79,7 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-const inject = ["providers", "legacy"] as const;
+const inject = ["providers", "agent/configure", "legacy"] as const;
 export default definePlugin({ inject, apply: plugin });
 async function plugin(ctx: Context<typeof inject>) {
   const { legacy: bb, providers, pluginId } = ctx;
@@ -209,7 +209,7 @@ async function plugin(ctx: Context<typeof inject>) {
     },
   });
 
-  bb.agents.configure((context) => {
+  ctx.on("agent/configure", (context) => {
     const worker = service.agentConfiguration(context.thread.id);
     if (worker !== null) {
       return {

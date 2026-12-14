@@ -2,7 +2,7 @@ import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { introduction } from "./introduction.js";
 
 export default definePlugin({
-  inject: ["agents", "settings"],
+  inject: ["agent/configure", "agent/instructions", "settings"],
   async apply(ctx) {
     const settings = ctx.settings.define({
       introduction: {
@@ -47,8 +47,10 @@ export default definePlugin({
     settings.onChange((next) => {
       current = next;
     });
-    ctx.agents.instructions(() => (current.introduction ? introduction : null));
-    ctx.agents.configure(() => ({
+    ctx.on("agent/instructions", () =>
+      current.introduction ? introduction : null,
+    );
+    ctx.on("agent/configure", () => ({
       skills: current.skills
         ? [
             ...(current.bbCli ? ["bb-cli"] : []),

@@ -38,6 +38,8 @@ async function snapshot(dir, ref) {
     sha,
     "packages/plugin-sdk/src",
     "plugins/provider-usage",
+    "plugins/bb-guide/server.ts",
+    "plugins/bb-guide/introduction.ts",
     "plugins/provider-retry",
     "plugins/drafts",
     "plugins/concurrency-limit",
@@ -49,12 +51,13 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
      export { default as retryPlugin } from "./plugins/provider-retry/server.ts";
      export { default as draftsPlugin } from "./plugins/drafts/server.ts";
      export { default as limitPlugin } from "./plugins/concurrency-limit/server.ts";
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
-     export { makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
+     export { makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
      export { testFactory } from "./packages/plugin-sdk/src/next.ts";
    `,
@@ -77,11 +80,56 @@ async function snapshot(dir, ref) {
   return import(pathToFileURL(outfile).href);
 }
 
+async function guide({
+  createFakePluginHost,
+  testFactory,
+  guidePlugin,
+  makePluginAgentConfigurationContext,
+}) {
+  const skills = [
+    "bb-cli",
+    "bb-plugin-authoring",
+    "skill-creator",
+    "publish-a-plugin",
+  ];
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "bb-guide",
+    agentSkillIds: skills,
+  });
+  try {
+    await testFactory(guidePlugin)(bb);
+    const trace = [];
+    for (const settings of [
+      {},
+      { introduction: false, pluginAuthoring: false },
+      { skills: false },
+      { introduction: true, skills: true },
+    ]) {
+      await harness.behavior.setSettings(settings);
+      const text = harness.registrations.instructionProvider({
+        threadId: "t",
+        projectId: "p",
+      });
+      const selected = await harness.behavior.resolveAgentConfiguration(
+        makePluginAgentConfigurationContext(),
+      );
+      trace.push(text, selected.skills);
+    }
+    assert.ok(trace[0].includes("bb status"));
+    assert.deepEqual(trace[1], skills);
+    assert.equal(trace[2], null);
+    assert.deepEqual(trace[5], []);
+    return trace;
+  } finally {
+    await harness.dispose();
+  }
+}
+
 const dir = mkdtempSync(join(pkg, ".replay-"));
 try {
   const reference = await snapshot(dir, base);
   const candidate = await snapshot(dir, head);
-  for (const scenario of [usage, retry, drafts, capacity, retention]) {
+  for (const scenario of [usage, retry, drafts, capacity, retention, guide]) {
     const expected = await scenario(reference);
     const actual = await scenario(candidate);
     console.log(

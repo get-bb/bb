@@ -14,10 +14,12 @@ const inputs = [
   ["0.6.312", "early", "1e532e52f21a6e0185631af080e179f07e8944c0"],
   ["0.6.318", "unified", "d99673a206a61312edecf5d3484bf5bd8e836d42"],
   ["0.6.320", "unified", "bbd65d344541edad2be13560dd8e62bcdbb5437f"],
+  ["0.6.321", "resources", "8f2bde8a9962d30e5bedfe465046560fdfcc5887"],
 ];
 const dir = import.meta.dirname;
 const root = resolve(dir, "../../../../..");
 for (const [version, entry, ref] of inputs) {
+  if (process.argv[2] && process.argv[2] !== version) continue;
   const temp = mkdtempSync(join(dir, ".capture-"));
   try {
     const stable = entry === "stable";

@@ -324,7 +324,12 @@ type Lifecycle<I extends Imports> = {
     E in keyof DecisionEvents as `@bb/${E}` extends Named<I>[keyof Named<I>]
       ? E
       : never
-  ]: [handler: DecisionEvents[E], options?: { signal?: AbortSignal }];
+  ]: E extends "provider/environment" | "provider/environmentHealth"
+    ? [
+        handler: DecisionEvents[E],
+        options: { providerId: string; signal?: AbortSignal },
+      ]
+    : [handler: DecisionEvents[E], options?: { signal?: AbortSignal }];
 } & {
   "plugin/install": [
     handler: Parameters<BbPluginApi["onInstall"]>[0],

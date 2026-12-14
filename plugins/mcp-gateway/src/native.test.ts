@@ -20,7 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   NATIVE_SERVER_NAME,
   NATIVE_TOKEN_TTL_MS,
-  contributeNativeMcpServer,
+  nativeMcpServer,
 } from "./native.js";
 import { loadSecretBox } from "./secrets.js";
 import entry, { EXPERIMENT_KEY } from "./server.js";
@@ -532,16 +532,12 @@ describe("handing the gateway to agents", () => {
     host.bb.http.route("POST", "/mcp", () => new Response(null), {
       auth: "local",
     });
-    contributeNativeMcpServer(
-      {
-        mcpServers: (resolve) =>
-          host.bb.agents.experimental_contributeMcpServers(resolve),
-      },
-      {
+    host.bb.agents.experimental_contributeMcpServers(
+      nativeMcpServer({
         route: "/mcp",
         tokens,
         hasConnectionFor: () => true,
-      },
+      }),
     );
     const tokenFor = async (threadId: string): Promise<string> => {
       const servers =

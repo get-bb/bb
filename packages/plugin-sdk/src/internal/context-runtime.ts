@@ -296,7 +296,15 @@ export function createContextRuntime(
       if (isDecision(decision)) {
         if (!Object.values(inject).includes("@bb/" + decision))
           throw Error("Missing event dependency: " + decision);
-        return listenDecision(owner, signal, lifetime, decision, handler);
+        return listenDecision(
+          owner,
+          signal,
+          lifetime,
+          decision,
+          handler,
+          bb,
+          options,
+        );
       }
       let active = true;
       const listener = (...args: unknown[]) => {

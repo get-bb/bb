@@ -5,7 +5,10 @@ import {
   collectPluginAppRegistrations,
 } from "@get-bb/plugin-sdk/internal/plugin-app-collector";
 import { testFactory } from "@get-bb/plugin-sdk/next";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makePluginAgentConfigurationContext,
+} from "@get-bb/plugin-sdk/testing";
 import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 
 async function run(version) {
@@ -91,3 +94,68 @@ async function run(version) {
 
 for (const version of ["0.6.304", "0.6.312", "0.6.318", "0.6.320"])
   await run(version);
+
+async function archivedResources() {
+  const bytes = readFileSync(
+    new URL("./archive/0.6.321.bundle", import.meta.url),
+  );
+  const fixture = await import(
+    "data:text/javascript;base64," + bytes.toString("base64")
+  );
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "archive",
+    agentSkillIds: ["legacy"],
+  });
+  try {
+    await testFactory(fixture.entry)(bb);
+    const context = makePluginAgentConfigurationContext();
+    const r = harness.registrations;
+    assert.deepEqual(r.agentConfigurationProvider(context).skills, ["legacy"]);
+    assert.equal(r.instructionProvider({ threadId: "t", projectId: "p" }), "p");
+    assert.equal(r.experimental_mcpServersProvider(context)[0].name, "demo");
+    assert.equal(
+      (
+        await harness.behavior.resolveProviderEnv("demo", {
+          hostId: "h",
+          threadId: null,
+          projectId: null,
+        })
+      )[0].value,
+      "h",
+    );
+    assert.equal(
+      (await harness.behavior.resolveProviderEnvHealth("demo", { hostId: "h" }))
+        .label,
+      "ok",
+    );
+    const ids = ["t", "t", "p", "e", "h", "s", "demo"];
+    const methods = [
+      "threads.send",
+      "threads.getPluginMetadata",
+      "projects.get",
+      "environments.experimental_repos",
+      "hosts.get",
+      "terminals.get",
+      "providers.models",
+    ];
+    const fields = [
+      "threadId",
+      "threadId",
+      "projectId",
+      "environmentId",
+      "hostId",
+      "terminalId",
+      "providerId",
+    ];
+    for (const [i, method] of methods.entries())
+      harness.sdk.stub(method, async (input) => input[fields[i]]);
+    assert.deepEqual(await fixture.read(), ids);
+  } finally {
+    await harness.dispose();
+  }
+  await assert.rejects(fixture.read(), { name: "AbortError" });
+  console.log(
+    "SDK 0.6.321: five contribution slots and all six byId families passed",
+  );
+}
+await archivedResources();

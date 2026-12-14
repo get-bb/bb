@@ -38,13 +38,15 @@ export interface Providers {
   usage: System["usageLimits"];
   byId(id: string): Provider;
 }
-export interface Provider {
+export interface ProviderBindings extends Provider {
   contributeEnv(
     resolve: Parameters<PluginProviders["experimental_contributeEnv"]>[1],
   ): void;
   contributeEnvHealth(
     resolve: Parameters<PluginProviders["experimental_contributeEnvHealth"]>[1],
   ): void;
+}
+export interface Provider {
   readonly id: string;
   models(options?: ProviderModelsOptions): ReturnType<Directory["models"]>;
   state(options?: ProviderRoute): Promise<ProviderState | null>;

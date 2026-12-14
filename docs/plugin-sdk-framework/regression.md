@@ -28,6 +28,7 @@ This tests a migration, not dependency changes or a deployment.
   interrupted measurement batches, cache reuse, removal and reappearance.
 - Provider Retry: two rate-limit failures, an unrelated source, decline,
   retry scheduling and persisted decisions under a fixed clock and jitter.
+- BB Guide: compare the introduction and selected skills across four settings combinations.
 - Drafts: ordinary sends, owned and foreign draft submissions, and grouped
   retries with the draft first or later. The V1 server is run as a factory.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
@@ -56,11 +57,12 @@ registry or historical checkout is required. Each fixture is a small
 consumer with its original helpers bundled. Its server, app and worker
 run with the current fake host, registration collector and worker harness.
 
-| SDK                     | Contract exercised                                               |
-| ----------------------- | ---------------------------------------------------------------- |
-| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal  |
-| 0.6.312                 | Separate app and worker builders, old remote namespaces          |
-| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery |
+| SDK                     | Contract exercised                                                 |
+| ----------------------- | ------------------------------------------------------------------ |
+| 0.6.304 (published npm) | V1 factory, install, RPC, app action, worker entry and disposal    |
+| 0.6.312                 | Separate app and worker builders, old remote namespaces            |
+| 0.6.318 and 0.6.320     | Unified builder and old server aliases, connection and discovery   |
+| 0.6.321                 | Pre-event server contributions and all six server resource handles |
 
 Preview checks also call an archived server through its app projection,
 reject invalid input, retire the reader and dispose both server and worker.

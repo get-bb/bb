@@ -63,7 +63,7 @@ import {
   validatePluginAiServiceDeclaration,
   validatePluginProviderDeclaration,
   validatePluginProviderEnvEntries,
-  validateProviderEnvContribution,
+  createContributionRegistry,
   validateRpcValue,
   validateSettingsUpdate,
   type NormalizedPluginProviderDeclaration,
@@ -1062,34 +1062,9 @@ function createFakePluginHostInternal(
   // --- agents ---
   const agentTools: FakeAgentToolRecord[] = [];
   const providerRegistrations: NormalizedPluginProviderDeclaration[] = [];
-  const providerEnvResolvers = new Map<
-    string,
-    (
-      context: ExperimentalPluginProviderEnvContext,
-    ) =>
-      | readonly ExperimentalPluginProviderEnvEntry[]
-      | Promise<readonly ExperimentalPluginProviderEnvEntry[]>
-  >();
-  const providerEnvHealthResolvers = new Map<
-    string,
-    (
-      context: ExperimentalPluginProviderEnvHealthContext,
-    ) =>
-      | ExperimentalPluginProviderEnvHealth
-      | null
-      | Promise<ExperimentalPluginProviderEnvHealth | null>
-  >();
-  let agentConfigurationProvider:
-    | ((context: PluginAgentConfigurationContext) => PluginAgentConfiguration)
-    | null = null;
-  let instructionProvider:
-    | ((ctx: { threadId: string; projectId: string }) => string | null)
-    | null = null;
-  let mcpServersProvider:
-    | ((
-        context: PluginAgentConfigurationContext,
-      ) => readonly ExperimentalPluginMcpServer[] | null)
-    | null = null;
+  const registry = createContributionRegistry(assertLive);
+  const { records: contributions } = registry;
+  const { providerEnvResolvers, providerEnvHealthResolvers } = contributions;
   let toolSource: NormalizedPluginToolSource | null = null;
   let sourceToolNames = new Set<string>();
   function registerProviderDeclaration(
@@ -1165,42 +1140,7 @@ function createFakePluginHostInternal(
   };
 
   const agents: PluginAgents = {
-    configure(provider) {
-      assertLive();
-      if (agentConfigurationProvider !== null) {
-        throw new Error("agent configuration is already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "configure requires a provider function (context) => ({ tools, skills, instructions? })",
-        );
-      }
-      agentConfigurationProvider = provider;
-    },
-    contributeInstructions(provider) {
-      assertLive();
-      if (instructionProvider !== null) {
-        throw new Error("agent instructions are already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "contributeInstructions requires a provider function (ctx) => string | null",
-        );
-      }
-      instructionProvider = provider;
-    },
-    experimental_contributeMcpServers(provider) {
-      assertLive();
-      if (mcpServersProvider !== null) {
-        throw new Error("agent MCP servers are already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
-        );
-      }
-      mcpServersProvider = provider;
-    },
+    ...registry.agents,
     experimental_registerToolSource(source) {
       assertLive();
       if (toolSource !== null) {
@@ -1619,26 +1559,7 @@ function createFakePluginHostInternal(
     register(declaration) {
       return registerProviderDeclaration(declaration);
     },
-    experimental_contributeEnv(providerId, resolve) {
-      assertLive();
-      validateProviderEnvContribution(
-        "provider environment contribution",
-        providerId,
-        resolve,
-        providerEnvResolvers,
-      );
-      providerEnvResolvers.set(providerId, resolve);
-    },
-    experimental_contributeEnvHealth(providerId, resolve) {
-      assertLive();
-      validateProviderEnvContribution(
-        "provider environment health contribution",
-        providerId,
-        resolve,
-        providerEnvHealthResolvers,
-      );
-      providerEnvHealthResolvers.set(providerId, resolve);
-    },
+    ...registry.providers,
   };
 
   const hooks = createPluginHooks(assertLive, () => {
@@ -1809,6 +1730,7 @@ function createFakePluginHostInternal(
           entry.inject,
           {
             api: hooks.api,
+            contributions,
             records: hooks.records,
             registering: () => initializing,
             current,
@@ -1963,13 +1885,13 @@ function createFakePluginHostInternal(
       },
       agentTools,
       get agentConfigurationProvider() {
-        return agentConfigurationProvider;
+        return contributions.agentConfigurationProvider;
       },
       get instructionProvider() {
-        return instructionProvider;
+        return contributions.instructionProvider;
       },
       get experimental_mcpServersProvider() {
-        return mcpServersProvider;
+        return contributions.mcpServersProvider;
       },
       get threadEventHandlers() {
         return {
@@ -2041,7 +1963,7 @@ function createFakePluginHostInternal(
     },
     async experimental_resolveMcpServers(context) {
       assertLive();
-      if (mcpServersProvider === null) return [];
+      if (contributions.mcpServersProvider === null) return [];
       const pluginMetadata = deepFreezePluginMetadata(
         validatePluginMetadata(context.pluginMetadata ?? {}),
       );
@@ -2049,7 +1971,10 @@ function createFakePluginHostInternal(
         return normalizePluginMcpServers({
           pluginId,
           routePaths: new Set(httpRoutes.map((route) => route.path)),
-          value: mcpServersProvider({ ...context, pluginMetadata }),
+          value: contributions.mcpServersProvider({
+            ...context,
+            pluginMetadata,
+          }),
         });
       } catch (error) {
         emitLog("warn", `agent MCP servers failed: ${errorMessage(error)}`);
@@ -2537,7 +2462,7 @@ function createFakePluginHostInternal(
     },
 
     async resolveAgentConfiguration(context) {
-      if (agentConfigurationProvider === null) {
+      if (contributions.agentConfigurationProvider === null) {
         return {
           tools: [...agentTools],
           skills: [...agentSkillIds],
@@ -2552,7 +2477,10 @@ function createFakePluginHostInternal(
           knownSkillIds: new Set(agentSkillIds),
           knownToolIds: new Set(agentTools.map((tool) => tool.name)),
           pluginId,
-          value: agentConfigurationProvider({ ...context, pluginMetadata }),
+          value: contributions.agentConfigurationProvider({
+            ...context,
+            pluginMetadata,
+          }),
         });
         const selectedTools = new Set(normalized.toolIds);
         return {
