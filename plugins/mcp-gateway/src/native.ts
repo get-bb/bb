@@ -1,4 +1,4 @@
-import type { Agents } from "@get-bb/plugin-sdk/next";
+import type { AgentSession } from "@get-bb/plugin-sdk/next";
 import type { Scope } from "./access.js";
 import { TOKEN_HEADER } from "./tokens.js";
 import type { SessionTokens } from "./tokens.js";
@@ -13,11 +13,8 @@ export interface NativeMcpOptions {
   hasConnectionFor(scope: Scope): boolean;
 }
 
-export function contributeNativeMcpServer(
-  agents: Pick<Agents, "mcpServers">,
-  options: NativeMcpOptions,
-): void {
-  agents.mcpServers((context) => {
+export function nativeMcpServer(options: NativeMcpOptions) {
+  return (context: AgentSession) => {
     const scope: Scope = {
       threadId: context.thread.id,
       projectId: context.project.id,
@@ -37,5 +34,5 @@ export function contributeNativeMcpServer(
         },
       },
     ];
-  });
+  };
 }

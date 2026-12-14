@@ -3,10 +3,73 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { compare, inventory } from "./api-parity.mjs";
+import { dispatchInventory } from "./dispatch-inventory.mjs";
 import { inspectSdk } from "./parity-surface.mjs";
 
+let current;
+function publicSurface() {
+  return (current ??= inventory({ dispatch: true }));
+}
+
+it("inventories the full public surface and separates scoped listeners from commands and state", () => {
+  const report = publicSurface();
+  const apis = dispatchInventory(report);
+  const byName = new Map(apis.map((row) => [row.name, row]));
+  expect(apis).toHaveLength(report.rows.length + report.preview.length);
+  expect(new Set(apis.map((r) => r.key)).size).toBe(apis.length);
+  expect(
+    new Set(
+      apis
+        .filter(
+          (row) =>
+            row.status === "existing" && /^(agent-|provider-)/.test(row.group),
+        )
+        .map((r) => r.group),
+    ),
+  ).toEqual(
+    new Set([
+      "agent-configuration",
+      "agent-instructions",
+      "agent-mcp",
+      "provider-environment",
+      "provider-health",
+    ]),
+  );
+  for (const path of [
+    "ctx.settings.define().onChange",
+    "ctx.remote.host().onSignal",
+    "ctx.remote.host().onWorkerExit",
+  ])
+    expect(byName.get(path)).toMatchObject({
+      kind: "handle",
+      status: "scoped",
+    });
+  expect(byName.get("ctx.on")?.status).toBe("existing");
+  expect(byName.get("ctx.threads.queue.recheck")?.group).toBe("queue");
+  expect(byName.get("ctx.threads.events.follow")?.status).toBe("keep");
+  expect(
+    byName.get("bb.providers.experimental_contributeEnvHealth")?.status,
+  ).toBe("existing");
+  expect(byName.has("ctx.agents.configure")).toBe(false);
+  expect(byName.get("app.slots.messageDirective")?.status).toBe("keep");
+  expect(byName.get("ctx.files.onHost")?.status).not.toBe("move");
+  expect(
+    apis
+      .filter(
+        (row) =>
+          row.status === "not-selected" &&
+          !row.name.includes("testing") &&
+          !row.name.endsWith(".onHost") &&
+          /\.(experimental_)?(on[A-Z]\w*|on|once|listen|subscribe|watch|emit|publish|contribute\w*)$/u.test(
+            row.name,
+          ),
+      )
+      .map((r) => r.key),
+  ).toEqual([]);
+}, 30000);
+
 it("requires a migration decision for every public SDK key and verifies mapped targets and evidence", () => {
-  const { issues, rows, preview } = inventory();
+  const { issues, rows, preview } = publicSurface();
   expect(issues).toEqual([]);
   const keys = new Set(rows.map((row) => row.key));
   for (const key of [
@@ -27,6 +90,10 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   );
   for (const path of [
     "ctx.on",
+    "ctx.discover",
+    "ctx.threads.queue.recheck",
+    "ctx.pluginId",
+    "ctx.inject",
     "ctx.emit",
     "./next#Published.refresh",
     "./next#state",
@@ -48,6 +115,13 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
   for (const path of [
+    "./next#defineRemote",
+    "ctx.remote.discover",
+    "./next#status",
+    "ctx.status.needsConfiguration",
+    "ctx.hooks.on",
+    "ctx.hooks.recheck",
+    "appCtx.threads.queue.recheck",
     "appCtx.observe",
     "./next#stream",
     "./next#defineClientService",
@@ -66,6 +140,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   ])
     expect(declared.has(path), path).toBe(false);
   for (const [name, target, availability, implementation] of [
+    ["onInstall", "on", "available", "adapter"],
     ["sdk.subscribe", "on", "available", "shared"],
     ["realtime.publish", "emit", "available", "adapter"],
     ["rpc.experimental_whileWatched", "provide", "available", "adapter"],
@@ -77,12 +152,7 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       "adapter",
     ],
     ["sdk.plugins.callRpc", "remote.connect", "partial", "adapter"],
-    [
-      "sdk.plugins.experimental_discoverRpc",
-      "remote.discover",
-      "partial",
-      "adapter",
-    ],
+    ["sdk.plugins.experimental_discoverRpc", "discover", "partial", "adapter"],
   ])
     expect(
       rows.find((row) => row.key === "method bb." + name),
@@ -96,7 +166,77 @@ it("requires a migration decision for every public SDK key and verifies mapped t
   expect(
     rows.find((row) => row.key === "method bb.rpc.experimental_invalidateAll"),
   ).toMatchObject({ availability: "not-applicable", disposition: "omit" });
+  expect(
+    rows.find((row) => row.key === "method bb.status.needsConfiguration"),
+  ).toMatchObject({
+    disposition: "review",
+    availability: "unmapped",
+  });
+  expect(rows.find((row) => row.key === "property bb.pluginId")).toMatchObject({
+    target: "ctx.pluginId",
+    availability: "available",
+    implementation: "shared",
+    targetDeclared: true,
+    compatibility: "test-linked",
+  });
   expect(declared.has("appCtx.realtime.publish")).toBe(false);
+  for (const [name, target] of [
+    ["app.commands.register", "command"],
+    ["app.slots.commandPaletteAction", "command"],
+    ["app.slots.experimental_threadAction", "threadAction"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "partial",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
+  for (const [name, target] of [
+    ["app.slots.messageDirective", "messageDirective"],
+    ["app.slots.experimental_codeFenceRenderer", "codeFenceRenderer"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "available",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
+  for (const [name, target] of [
+    ["app.composer.customize", "composerCustomization"],
+    ["app.composer.experimental_registerCommand", "composerCommand"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "partial",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
+  for (const [name, target] of [
+    ["app.experimental_sidebarFooter.register", "sidebarFooter"],
+    ["app.slots.sidebarFooterAction", "sidebarFooter"],
+  ]) {
+    expect(
+      rows.find((row) => row.key === "method " + name),
+      name,
+    ).toMatchObject({
+      target: "./next/app#" + target,
+      availability: "partial",
+      implementation: "adapter",
+      targetDeclared: true,
+    });
+  }
   const systemMethods = rows.filter(
     (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
   );
@@ -153,13 +293,9 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     );
   }
   for (const method of ["observe", "output"])
-    expect(declared.has("appCtx.terminals.byId()." + method), method).toBe(
-      true,
-    );
+    expect(declared.has("appCtx.terminals." + method), method).toBe(true);
   for (const method of ["input", "rename", "resize", "restart", "close"])
-    expect(declared.has("appCtx.terminals.byId()." + method), method).toBe(
-      false,
-    );
+    expect(declared.has("appCtx.terminals." + method), method).toBe(false);
   expect(declared.has("appCtx.terminals.create")).toBe(false);
   expect(declared.has("ctx.files.defaultHost")).toBe(true);
   const ui = rows.filter(
@@ -177,15 +313,14 @@ it("requires a migration decision for every public SDK key and verifies mapped t
       row.name.startsWith("bb.sdk.") ? "shared" : "adapter",
     );
   }
-  if (declared.has("./next#Thread")) {
-    expect(declared.has("ctx.threads.byId().events.follow")).toBe(true);
-    for (const row of rows) {
-      if (
-        row.name.startsWith("bb.sdk.threads.") &&
-        row.target?.startsWith("ctx.threads.")
-      )
-        expect(row.targetDeclared, row.key + " -> " + row.target).toBe(true);
-    }
+  expect(declared.has("./next#Thread")).toBe(false);
+  expect(declared.has("ctx.threads.events.follow")).toBe(true);
+  for (const row of rows) {
+    if (
+      row.name.startsWith("bb.sdk.threads.") &&
+      row.target?.startsWith("ctx.threads.")
+    )
+      expect(row.targetDeclared, row.key + " -> " + row.target).toBe(true);
   }
   for (const [area, count] of Object.entries({
     hosts: 24,
@@ -193,8 +328,8 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     projects: 29,
   })) {
     const prefix = "ctx." + area + ".";
-    expect(declared.has("appCtx." + area + ".byId().observe"), area).toBe(true);
-    expect(declared.has("appCtx." + area + ".byId().delete"), area).toBe(false);
+    expect(declared.has("appCtx." + area + ".observe"), area).toBe(true);
+    expect(declared.has("appCtx." + area + ".delete"), area).toBe(false);
     const available = rows.filter(
       (row) =>
         row.name.startsWith("bb.sdk." + area + ".") &&
@@ -229,6 +364,14 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(row.implementation, row.key).toBe(
       row.name.startsWith("bb.sdk.") ? "shared" : "adapter",
     );
+    if (
+      /^bb\.(agents\.(configure|contributeInstructions|experimental_contributeMcpServers)|providers\.experimental_contributeEnv(Health)?)$/u.test(
+        row.name,
+      )
+    ) {
+      expect(row.target, row.key).toBe("ctx.on");
+      continue;
+    }
     expect(
       row.target?.startsWith(
         row.name.startsWith("bb.agents.") ? "ctx.agents." : "ctx.providers.",
@@ -243,10 +386,10 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     rows.filter((row) => row.target === "appCtx.providers.observe"),
   ).toHaveLength(3);
   for (const name of ["models", "usage", "state"])
-    expect(declared.has("appCtx.providers.byId()." + name), name).toBe(true);
-  expect(declared.has("appCtx.providers.byId().setEnabled")).toBe(false);
-  if (declared.has("./next#AppThread"))
-    expect(declared.has("appCtx.threads.byId().observe")).toBe(true);
+    expect(declared.has("appCtx.providers." + name), name).toBe(true);
+  expect(declared.has("appCtx.providers.setEnabled")).toBe(false);
+  expect([...declared].filter((name) => name.endsWith(".byId"))).toEqual([]);
+  expect(declared.has("appCtx.threads.observe")).toBe(true);
 }, 30000);
 
 it("detects new nested methods, exported handles and subpaths, and attributes typed references rather than matching names", () => {

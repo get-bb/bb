@@ -102,7 +102,10 @@ function comparisonRoot(parsed: ParsedHostPath): string {
 }
 
 export function getHostPathFlavor(path: string): HostPathFlavor | null {
-  return parseHostPath(path)?.flavor ?? null;
+  if (WINDOWS_DRIVE_PATH_PATTERN.test(path) || isWindowsUncHostPath(path)) {
+    return "windows";
+  }
+  return path.startsWith("/") ? "posix" : null;
 }
 
 export function isWindowsHostPath(path: string): boolean {
@@ -114,7 +117,7 @@ export function isWindowsUncHostPath(path: string): boolean {
 }
 
 export function isAbsoluteHostPath(path: string): boolean {
-  return parseHostPath(path) !== null;
+  return getHostPathFlavor(path) !== null;
 }
 
 export function isHostPathRoot(path: string): boolean {

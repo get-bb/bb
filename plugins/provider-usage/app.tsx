@@ -1,3 +1,9 @@
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import {
+  sidebarFooter,
+  settingsSection,
+  type SidebarFooterDisclosureProps,
+} from "@get-bb/plugin-sdk/next/app";
 import {
   useCallback,
   useEffect,
@@ -8,12 +14,10 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
-  definePluginApp,
   experimental_lazy,
   experimental_ProviderIcon as ProviderIcon,
   experimental_useSidebarThreads,
   experimental_usePluginId,
-  type ExperimentalSidebarFooterDisclosureProps,
   useBbContext,
 } from "@get-bb/plugin-sdk/app";
 import { ActivityMotion } from "@/components/ui/activity-motion";
@@ -533,7 +537,7 @@ export function ProviderUsageStatusContent({
   threadMachineId,
   refreshEnabled = true,
   machineSelectionStorageKey = null,
-}: ExperimentalSidebarFooterDisclosureProps & {
+}: SidebarFooterDisclosureProps & {
   pluginId: string;
   snapshot: UsageStoreSnapshot;
   threadMachineId: string | null;
@@ -940,7 +944,7 @@ export function ProviderUsageStatusContent({
   );
 }
 
-function ProviderUsageStatus(props: ExperimentalSidebarFooterDisclosureProps) {
+function ProviderUsageStatus(props: SidebarFooterDisclosureProps) {
   const pluginId = experimental_usePluginId();
   const snapshot = useSyncExternalStore(
     subscribeStore,
@@ -966,18 +970,22 @@ function ProviderUsageStatus(props: ExperimentalSidebarFooterDisclosureProps) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({ id: "usage", component: UsageSettings });
-  app.experimental_sidebarFooter.register({
-    kind: "disclosure",
-    id: "usage",
-    label: "Provider usage",
-    icon: "ChartColumn",
-    component: ProviderUsageStatus,
-  });
-  app.contentScripts.register({
-    id: "refresh-usage",
-    mount({ pluginId, signal }) {
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(settingsSection, {
+      id: "usage",
+      component: UsageSettings,
+    });
+    ctx.slots.register(sidebarFooter, {
+      kind: "disclosure",
+      id: "usage",
+      label: "Provider usage",
+      icon: "ChartColumn",
+      component: ProviderUsageStatus,
+    });
+    ctx.effect("refresh-usage", ({ pluginId, signal }) => {
       let timer: number | null = null;
       let hiddenAt = document.visibilityState === "hidden" ? Date.now() : null;
       let blurredAt: number | null = null;
@@ -1043,6 +1051,6 @@ export default definePluginApp((app) => {
         window.removeEventListener("blur", onBlur);
         window.removeEventListener("focus", onActive);
       };
-    },
-  });
+    });
+  },
 });

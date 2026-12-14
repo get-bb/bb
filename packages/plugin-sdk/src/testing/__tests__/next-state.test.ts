@@ -141,8 +141,9 @@ it("ties external watches to demand and refresh to a live publication", async ()
   await vi.waitFor(() =>
     expect(start).toHaveBeenCalledWith("a", expect.any(AbortSignal)),
   );
-  update();
   expect(harness.experimental_rpcInvalidations).toHaveLength(1);
+  update();
+  expect(harness.experimental_rpcInvalidations).toHaveLength(2);
   release();
   expect(end).toHaveBeenCalledOnce();
   await harness.dispose();

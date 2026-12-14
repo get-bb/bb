@@ -164,6 +164,9 @@ export async function listHostPaths(
   });
 }
 
+const DIRECTORY_NAME_COLLATOR = new Intl.Collator(undefined, {
+  sensitivity: "base",
+});
 const DIRECTORY_BROWSE_SKIP_NAMES = new Set(["node_modules"]);
 const resolveBrowsedDirectory = promisify(resolveSymlinksPreservingDrive);
 
@@ -171,7 +174,7 @@ function compareDirectoryEntries(a: DirectoryEntry, b: DirectoryEntry): number {
   if (a.kind !== b.kind) {
     return a.kind === "directory" ? -1 : 1;
   }
-  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  return DIRECTORY_NAME_COLLATOR.compare(a.name, b.name);
 }
 
 export async function browseHostDirectory(

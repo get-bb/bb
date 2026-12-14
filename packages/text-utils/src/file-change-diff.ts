@@ -53,9 +53,15 @@ function hasSubstantiveDiff(change: FileChangeDiffInput): boolean {
       (change.diffStats?.added ?? 0) + (change.diffStats?.removed ?? 0) > 0
     );
   }
-  return splitDiffLines(diff).some(
-    (line) => !isPatchMetadataLine(line) && isChangedLine(line),
-  );
+  let start = 0;
+  while (start < diff.length) {
+    const end = diff.indexOf("\n", start);
+    const line = diff.slice(start, end === -1 ? undefined : end);
+    if (isChangedLine(line) && !isPatchMetadataLine(line)) return true;
+    if (end === -1) break;
+    start = end + 1;
+  }
+  return false;
 }
 
 export function getFileChangeAction(
@@ -77,11 +83,10 @@ function isWholeFileChange(change: FileChangeDiffInput): boolean {
 }
 
 export function isPlainFileContentDiff(change: FileChangeDiffInput): boolean {
-  return (
-    !!change.diff &&
-    isWholeFileChange(change) &&
-    !isPatchMetadataLine(splitDiffLines(change.diff)[0] ?? "")
-  );
+  const diff = change.diff;
+  if (!diff || !isWholeFileChange(change)) return false;
+  const end = diff.indexOf("\n");
+  return !isPatchMetadataLine(end === -1 ? diff : diff.slice(0, end));
 }
 
 export function getFileChangeDiffLines(change: FileChangeDiffInput): string[] {
@@ -103,6 +108,20 @@ export function getFileChangeDiffLines(change: FileChangeDiffInput): string[] {
 export function getFileChangeDiffStats(
   change: FileChangeDiffInput,
 ): FileChangeDiffStats {
+  const diff = change.diff;
+  if (diff && isPlainFileContentDiff(change)) {
+    let count = 0;
+    let start = 0;
+    while (start < diff.length) {
+      count += 1;
+      const end = diff.indexOf("\n", start);
+      if (end === -1) break;
+      start = end + 1;
+    }
+    return getFileChangeAction(change) === "created"
+      ? { added: count, removed: 0 }
+      : { added: 0, removed: count };
+  }
   let added = 0;
   let removed = 0;
   for (const line of getFileChangeDiffLines(change)) {

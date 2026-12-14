@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import type { Project, Projects } from "@get-bb/plugin-sdk/next";
+import type { Projects } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 import {
   createAutomation,
@@ -78,9 +78,7 @@ import {
   projectPathForHost,
 } from "./working-directory.js";
 
-type ProjectReads = Pick<Projects, "list"> & {
-  byId(id: string): Pick<Project, "get">;
-};
+type ProjectReads = Pick<Projects, "list" | "get">;
 export interface SystemReads {
   config(): Promise<{ primaryHostId: string | null }>;
 }
@@ -608,7 +606,7 @@ async function requireProjectAvailable(
   projectId: string,
 ): Promise<z.infer<typeof projectAvailableSchema>> {
   try {
-    return projectAvailableSchema.parse(await projects.byId(projectId).get());
+    return projectAvailableSchema.parse(await projects.get(projectId));
   } catch (error) {
     throw new Error(
       `Project ${projectId} is not available: ${errorMessage(error)}`,

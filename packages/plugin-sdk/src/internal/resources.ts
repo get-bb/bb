@@ -8,6 +8,28 @@ export function resourceId(id: string) {
     throw new TypeError("Expected a resource id");
   return id;
 }
+function bindMethods(methods: object, id: string): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const key of Object.keys(methods)) {
+    const value: unknown = Reflect.get(methods, key);
+    if (typeof value === "function")
+      result[key] = (...args: unknown[]) =>
+        Reflect.apply(value, undefined, [id, ...args]);
+    else if (value && typeof value === "object")
+      result[key] = bindMethods(value, id);
+  }
+  return result;
+}
+
+export function legacyHandles<T extends object>(operations: T) {
+  return {
+    ...operations,
+    byId(id: string) {
+      return { id: resourceId(id), ...bindMethods(operations, id) };
+    },
+  };
+}
+
 export function scopedRequest(lifetime: AbortSignal) {
   return <T extends { signal?: AbortSignal } | undefined>(options: T) => ({
     ...options,
@@ -39,6 +61,7 @@ export function listen<T>(
 export function hostResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
+  direct: boolean,
 ): Hosts {
   const read = scopedRequest(lifetime);
   function sdk() {
@@ -48,7 +71,112 @@ export function hostResources(
   function api() {
     return sdk().hosts;
   }
+  const operations: Omit<
+    Hosts,
+    "list" | "listProviders" | "create" | "onChange"
+  > = {
+    async get(id, options) {
+      const hostId = resourceId(id);
+      return api().get({ ...read(options), hostId });
+    },
+    async update(id, options) {
+      const hostId = resourceId(id);
+      return api().update({ ...options, hostId });
+    },
+    async delete(id, options) {
+      const hostId = resourceId(id);
+      return api().delete({ ...options, hostId });
+    },
+    async suspend(id) {
+      const hostId = resourceId(id);
+      return api().experimental_suspend({ hostId });
+    },
+    async resume(id) {
+      const hostId = resourceId(id);
+      return api().experimental_resume({ hostId });
+    },
+    async reconnect(id, options) {
+      const hostId = resourceId(id);
+      return api().experimental_reconnect({ ...read(options), hostId });
+    },
+    async reconcile(id) {
+      const hostId = resourceId(id);
+      return api().experimental_reconcile({ hostId });
+    },
+    async retryCleanup(id) {
+      const hostId = resourceId(id);
+      return api().experimental_retryCleanup({ hostId });
+    },
+    async retryUpdate(id) {
+      const hostId = resourceId(id);
+      return api().retryUpdate({ hostId });
+    },
+    async enrollmentCommand(id, options) {
+      const hostId = resourceId(id);
+      return api().experimental_getEnrollmentCommand({
+        ...read(options),
+        hostId,
+      });
+    },
+    async directory(id, options) {
+      const hostId = resourceId(id);
+      return api().directory({ ...read(options), hostId });
+    },
+    async discoverRepos(id, options) {
+      const hostId = resourceId(id);
+      return api().experimental_discoverRepos({ ...read(options), hostId });
+    },
+    async pathsExist(id, options) {
+      const hostId = resourceId(id);
+      return api().pathsExist({ ...read(options), hostId });
+    },
+    async cloneDefaultPath(id, options) {
+      const hostId = resourceId(id);
+      return api().cloneDefaultPath({ ...read(options), hostId });
+    },
+    providerCli: {
+      async status(id, options) {
+        const hostId = resourceId(id);
+        return api().providerCliStatus({ ...read(options), hostId });
+      },
+      async install(id, options) {
+        const hostId = resourceId(id);
+        return api().installProviderCli({ ...read(options), hostId });
+      },
+      async start(id, options) {
+        const hostId = resourceId(id);
+        return api().experimental_startProviderCliInstall({
+          ...read(options),
+          hostId,
+        });
+      },
+      jobs: {
+        async list(id, options) {
+          const hostId = resourceId(id);
+          return api().experimental_providerCliInstallJobs.list({
+            ...read(options),
+            hostId,
+          });
+        },
+        async get(id, options) {
+          const hostId = resourceId(id);
+          return api().experimental_providerCliInstallJobs.get({
+            ...read(options),
+            hostId,
+          });
+        },
+        async wait(id, options) {
+          const hostId = resourceId(id);
+          return api().experimental_providerCliInstallJobs.wait({
+            ...read(options),
+            hostId,
+          });
+        },
+      },
+    },
+  };
   return {
+    ...(direct ? operations : legacyHandles(operations)),
     async list(options) {
       return api().list(read(options));
     },
@@ -89,105 +217,58 @@ export function hostResources(
         }
       });
     },
-    byId(id) {
-      const hostId = resourceId(id);
-      const bound = { hostId };
-      return {
-        id,
-        async get(options) {
-          return api().get({ ...read(options), hostId });
-        },
-        async update(options) {
-          return api().update({ ...options, hostId });
-        },
-        async delete(options) {
-          return api().delete({ ...options, hostId });
-        },
-        async suspend() {
-          return api().experimental_suspend(bound);
-        },
-        async resume() {
-          return api().experimental_resume(bound);
-        },
-        async reconnect(options) {
-          return api().experimental_reconnect({ ...read(options), hostId });
-        },
-        async reconcile() {
-          return api().experimental_reconcile(bound);
-        },
-        async retryCleanup() {
-          return api().experimental_retryCleanup(bound);
-        },
-        async retryUpdate() {
-          return api().retryUpdate(bound);
-        },
-        async enrollmentCommand(options) {
-          return api().experimental_getEnrollmentCommand({
-            ...read(options),
-            hostId,
-          });
-        },
-        async directory(options) {
-          return api().directory({ ...read(options), hostId });
-        },
-        async discoverRepos(options) {
-          return api().experimental_discoverRepos({ ...read(options), hostId });
-        },
-        async pathsExist(options) {
-          return api().pathsExist({ ...read(options), hostId });
-        },
-        async cloneDefaultPath(options) {
-          return api().cloneDefaultPath({ ...read(options), hostId });
-        },
-        providerCli: {
-          async status(options) {
-            return api().providerCliStatus({ ...read(options), hostId });
-          },
-          async install(options) {
-            return api().installProviderCli({ ...read(options), hostId });
-          },
-          async start(options) {
-            return api().experimental_startProviderCliInstall({
-              ...read(options),
-              hostId,
-            });
-          },
-          jobs: {
-            async list(options) {
-              return api().experimental_providerCliInstallJobs.list({
-                ...read(options),
-                hostId,
-              });
-            },
-            async get(options) {
-              return api().experimental_providerCliInstallJobs.get({
-                ...read(options),
-                hostId,
-              });
-            },
-            async wait(options) {
-              return api().experimental_providerCliInstallJobs.wait({
-                ...read(options),
-                hostId,
-              });
-            },
-          },
-        },
-      };
-    },
   };
 }
 
 export function environmentResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
+  direct: boolean,
 ): Environments {
   const read = scopedRequest(lifetime);
   function api() {
     lifetime.throwIfAborted();
     return resolve().environments;
   }
+  const operations: Omit<
+    Environments,
+    "list" | "listProviders" | "create" | "onChange"
+  > = {
+    async get(id, options) {
+      const environmentId = resourceId(id);
+      return api().get({ ...read(options), environmentId });
+    },
+    async update(id, options) {
+      const environmentId = resourceId(id);
+      return api().update({ ...options, environmentId });
+    },
+    async repos(id, options) {
+      const environmentId = resourceId(id);
+      return api().experimental_repos({ ...read(options), environmentId });
+    },
+    async paths(id, options) {
+      const environmentId = resourceId(id);
+      return api().paths({ ...read(options), environmentId });
+    },
+    async commit(id) {
+      const environmentId = resourceId(id);
+      return api().commit({ environmentId });
+    },
+    async archiveThreads(id) {
+      const environmentId = resourceId(id);
+      return api().archiveThreads({ environmentId });
+    },
+    async cleanup(id, options) {
+      const environmentId = resourceId(id);
+      return api().experimental_cleanup({ ...options, environmentId });
+    },
+    async delete(id) {
+      const environmentId = resourceId(id);
+      return api().delete({ environmentId });
+    },
+  };
   return {
+    ...(direct ? operations : legacyHandles(operations)),
     onChange(listener, options) {
       return listen(lifetime, options, listener, (callback) =>
         resolve().subscribe({
@@ -210,49 +291,153 @@ export function environmentResources(
         throw new TypeError("Expected a user or plugin hold");
       return api().experimental_create(read(options));
     },
-    byId(id) {
-      const environmentId = resourceId(id);
-      return {
-        id,
-        async get(options) {
-          return api().get({ ...read(options), environmentId });
-        },
-        async update(options) {
-          return api().update({ ...options, environmentId });
-        },
-        async repos(options) {
-          return api().experimental_repos({ ...read(options), environmentId });
-        },
-        async paths(options) {
-          return api().paths({ ...read(options), environmentId });
-        },
-        async commit() {
-          return api().commit({ environmentId });
-        },
-        async archiveThreads() {
-          return api().archiveThreads({ environmentId });
-        },
-        async cleanup(options) {
-          return api().experimental_cleanup({ ...options, environmentId });
-        },
-        async delete() {
-          return api().delete({ environmentId });
-        },
-      };
-    },
   };
 }
 
 export function projectResources(
   resolve: ResolveSdk,
   lifetime: AbortSignal,
+  direct: boolean,
 ): Projects {
   const read = scopedRequest(lifetime);
   function api() {
     lifetime.throwIfAborted();
     return resolve().projects;
   }
+  const operations: Omit<Projects, "list" | "create" | "onChange"> = {
+    async get(id, options) {
+      const projectId = resourceId(id);
+      return api().get({ ...read(options), projectId });
+    },
+    async update(id, options) {
+      const projectId = resourceId(id);
+      return api().update({ ...options, projectId });
+    },
+    async delete(id) {
+      const projectId = resourceId(id);
+      return api().delete({ projectId });
+    },
+    async reorder(id, options) {
+      const projectId = resourceId(id);
+      return api().reorder({ ...options, projectId });
+    },
+    async branches(id, options) {
+      const projectId = resourceId(id);
+      return api().branches({ ...read(options), projectId });
+    },
+    async commands(id, options) {
+      const projectId = resourceId(id);
+      return api().commands({ ...read(options), projectId });
+    },
+    async defaultExecutionOptions(id, options) {
+      const projectId = resourceId(id);
+      return api().defaultExecutionOptions({ ...read(options), projectId });
+    },
+    async newThreadExecution(id, options) {
+      const projectId = resourceId(id);
+      return api().newThreadExecution({ ...read(options), projectId });
+    },
+    async files(id, options) {
+      const projectId = resourceId(id);
+      return api().files({ ...read(options), projectId });
+    },
+    async fileContent(id, options) {
+      const projectId = resourceId(id);
+      return api().fileContent({ ...read(options), projectId });
+    },
+    async paths(id, options) {
+      const projectId = resourceId(id);
+      return api().paths({ ...read(options), projectId });
+    },
+    async promptHistory(id, options) {
+      const projectId = resourceId(id);
+      return api().promptHistory({ ...read(options), projectId });
+    },
+    attachments: {
+      async copy(id, options) {
+        const projectId = resourceId(id);
+        return api().attachments.copy({ ...options, projectId });
+      },
+      async read(id, options) {
+        const projectId = resourceId(id);
+        return api().attachments.read({ ...read(options), projectId });
+      },
+      async upload(id, options) {
+        const projectId = resourceId(id);
+        return api().attachments.upload({ ...options, projectId });
+      },
+    },
+    sources: {
+      async add(id, options) {
+        const projectId = resourceId(id);
+        return api().sources.add({ ...options, projectId });
+      },
+      async delete(id, options) {
+        const projectId = resourceId(id);
+        return api().sources.delete({ ...options, projectId });
+      },
+      async update(id, options) {
+        const projectId = resourceId(id);
+        return api().sources.update({ ...options, projectId });
+      },
+      folders: {
+        async add(id, options) {
+          const projectId = resourceId(id);
+          return api().sources.experimental_folders.add({
+            ...options,
+            projectId,
+          });
+        },
+        async list(id, options) {
+          const projectId = resourceId(id);
+          return api().sources.experimental_folders.list({
+            ...read(options),
+            projectId,
+          });
+        },
+        async remove(id, options) {
+          const projectId = resourceId(id);
+          return api().sources.experimental_folders.remove({
+            ...options,
+            projectId,
+          });
+        },
+        async update(id, options) {
+          const projectId = resourceId(id);
+          return api().sources.experimental_folders.update({
+            ...options,
+            projectId,
+          });
+        },
+      },
+    },
+    machineEnvironment: {
+      async list(id) {
+        const projectId = resourceId(id);
+        return api().machineEnvironment({ projectId });
+      },
+      async replace(id, options) {
+        const projectId = resourceId(id);
+        return api().replaceMachineEnvironment({ ...options, projectId });
+      },
+      async set(id, options) {
+        const projectId = resourceId(id);
+        return api().setMachineEnvironmentVariable({
+          ...options,
+          projectId,
+        });
+      },
+      async delete(id, options) {
+        const projectId = resourceId(id);
+        return api().deleteMachineEnvironmentVariable({
+          ...options,
+          projectId,
+        });
+      },
+    },
+  };
   return {
+    ...(direct ? operations : legacyHandles(operations)),
     onChange(listener, options) {
       return listen(lifetime, options, listener, (callback) =>
         resolve().subscribe({
@@ -269,116 +454,6 @@ export function projectResources(
     },
     async create(options) {
       return api().create(options);
-    },
-    byId(id) {
-      const projectId = resourceId(id);
-      return {
-        id,
-        async get(options) {
-          return api().get({ ...read(options), projectId });
-        },
-        async update(options) {
-          return api().update({ ...options, projectId });
-        },
-        async delete() {
-          return api().delete({ projectId });
-        },
-        async reorder(options) {
-          return api().reorder({ ...options, projectId });
-        },
-        async branches(options) {
-          return api().branches({ ...read(options), projectId });
-        },
-        async commands(options) {
-          return api().commands({ ...read(options), projectId });
-        },
-        async defaultExecutionOptions(options) {
-          return api().defaultExecutionOptions({ ...read(options), projectId });
-        },
-        async newThreadExecution(options) {
-          return api().newThreadExecution({ ...read(options), projectId });
-        },
-        async files(options) {
-          return api().files({ ...read(options), projectId });
-        },
-        async fileContent(options) {
-          return api().fileContent({ ...read(options), projectId });
-        },
-        async paths(options) {
-          return api().paths({ ...read(options), projectId });
-        },
-        async promptHistory(options) {
-          return api().promptHistory({ ...read(options), projectId });
-        },
-        attachments: {
-          async copy(options) {
-            return api().attachments.copy({ ...options, projectId });
-          },
-          async read(options) {
-            return api().attachments.read({ ...read(options), projectId });
-          },
-          async upload(options) {
-            return api().attachments.upload({ ...options, projectId });
-          },
-        },
-        sources: {
-          async add(options) {
-            return api().sources.add({ ...options, projectId });
-          },
-          async delete(options) {
-            return api().sources.delete({ ...options, projectId });
-          },
-          async update(options) {
-            return api().sources.update({ ...options, projectId });
-          },
-          folders: {
-            async add(options) {
-              return api().sources.experimental_folders.add({
-                ...options,
-                projectId,
-              });
-            },
-            async list(options) {
-              return api().sources.experimental_folders.list({
-                ...read(options),
-                projectId,
-              });
-            },
-            async remove(options) {
-              return api().sources.experimental_folders.remove({
-                ...options,
-                projectId,
-              });
-            },
-            async update(options) {
-              return api().sources.experimental_folders.update({
-                ...options,
-                projectId,
-              });
-            },
-          },
-        },
-        machineEnvironment: {
-          async list() {
-            return api().machineEnvironment({ projectId });
-          },
-          async replace(options) {
-            return api().replaceMachineEnvironment({ ...options, projectId });
-          },
-          async set(options) {
-            return api().setMachineEnvironmentVariable({
-              ...options,
-              projectId,
-            });
-          },
-          async delete(options) {
-            return api().deleteMachineEnvironmentVariable({
-              ...options,
-              projectId,
-            });
-          },
-        },
-      };
     },
   };
 }

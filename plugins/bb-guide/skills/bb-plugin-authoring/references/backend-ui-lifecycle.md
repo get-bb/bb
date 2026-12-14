@@ -51,6 +51,32 @@ All handlers run server-side. There is deliberately no plugin slash-command surf
 menu lists skills, so a plugin capability that crafts a prompt for the agent
 ships as a `skills/` entry instead.
 
+### Server Context (SDK 0.6.318+)
+
+Set `engines.bbPluginSdk` to `>=0.6.318` for these server features.
+Use the read-only `ctx.pluginId` instead of assuming a name from the
+package. A fork can have a different installed ID.
+
+```ts
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+
+export default definePlugin({
+  inject: ["logger"],
+  apply(ctx) {
+    ctx.on("plugin/install", () => {
+      ctx.logger.info("Installed " + ctx.pluginId);
+    });
+  },
+});
+```
+
+For one-time setup, register `ctx.on("plugin/install", handler)` during
+`apply`. It needs no injection and takes no payload. The handler can be
+async. It runs in registration order with the V1 handlers described below.
+Use the returned unsubscribe function or pass `{ signal }` to skip a
+pending handler. `ctx.once` also detaches before the first call. Neither
+replays an install. Use `ctx.effect` for per-load setup and cleanup.
+
 ### bb.status
 
 `bb.status.needsConfiguration(message)` — mark the plugin
@@ -113,3 +139,35 @@ the plugin owns. A captured `bb` from a previous load throws
 module-level state that outlives a load. bb logs that error, and any other
 uncaught exception thrown from plugin code, against the plugin and keeps
 running.
+
+## Server Context decisions
+
+For server decisions require SDK 0.6.322+. Grant the event itself, not a
+service. Register at most one listener per checkpoint during apply. Keep
+decisions short, idempotent and safe to ask again.
+
+```ts
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+
+export default definePlugin({
+  inject: ["message/beforeDispatch"],
+  apply(ctx) {
+    ctx.on("message/beforeDispatch", ({ submission, queuedMessages }) => {
+      const waiting = queuedMessages[0]?.waitingOn;
+      const mine =
+        waiting?.kind === "plugin" && waiting.pluginId === ctx.pluginId;
+      return submission?.pluginId === ctx.pluginId || mine
+        ? { action: "wait", reason: "Waiting for manual release" }
+        : { action: "proceed" };
+    });
+  },
+});
+```
+
+`submission` is not persisted. Check the queued row on retry as Drafts does.
+To request another attempt when a wait condition changes, also inject
+`threads` and call `await ctx.threads.queue.recheck()` after activation. This schedules a queue pass,
+not a forced send. See backend-events.md for ordering and rejection.
+For a separately granted `thread/beforePurge`, return `{ action: "wait" }` to hold the rows
+or `{ action: "proceed" }` to release the hold. Core retries on its own.
+Only core can dispatch a decision. Use `ctx.once` only for one-shot decisions.

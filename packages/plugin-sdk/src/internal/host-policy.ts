@@ -1,3 +1,5 @@
+import { decisionEvents } from "../decision-events.js";
+export { dispatchSerial } from "../local-events.js";
 import {
   background,
   cli,
@@ -66,6 +68,7 @@ import type {
   PluginCliOutputLimitError,
   PluginCliRegistration,
   PluginEnvironmentProviderDeclaration,
+  PluginHooks,
   PluginHookHandler,
   PluginHookName,
   PluginHttpAuthMode,
@@ -2508,6 +2511,29 @@ export function pluginHookAlreadyRegisteredMessage(
   return `a "${hook}" hook handler is already registered by this plugin`;
 }
 
+export function createPluginHooks(
+  assertLive: () => void,
+  requestRecheck: (hook: PluginHookName) => void,
+) {
+  const records: { [K in PluginHookName]: PluginHookHandler<K> | null } = {
+    "message.dispatch": null,
+    "thread.delete_finalize": null,
+  };
+  const api: PluginHooks = {
+    on(hook, handler) {
+      assertLive();
+      if (records[hook] !== null)
+        throw Error(pluginHookAlreadyRegisteredMessage(hook));
+      storePluginHook(records, hook, handler);
+    },
+    async recheck(hook) {
+      assertLive();
+      requestRecheck(hook);
+    },
+  };
+  return { records, api };
+}
+
 export const ENVIRONMENT_PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
 export const ENVIRONMENT_PROVIDER_DISPLAY_NAME_MAX_CHARS = 80;
 export const ENVIRONMENT_PROVIDER_DESCRIPTION_MAX_CHARS = 200;
@@ -3720,6 +3746,83 @@ export function normalizeInteractionRequest(
   };
 }
 
+type AgentRegistrations = import("@get-bb/plugin-sdk").PluginAgents;
+type EnvRegistrations = import("@get-bb/plugin-sdk").PluginProviders;
+
+export function createContributionRegistry(assertLive: () => void) {
+  const records: import("../decision-events.js").Contributions = {
+    agentConfigurationProvider: null,
+    instructionProvider: null,
+    mcpServersProvider: null,
+    providerEnvResolvers: new Map(),
+    providerEnvHealthResolvers: new Map(),
+  };
+  const agents: Pick<
+    AgentRegistrations,
+    "configure" | "contributeInstructions" | "experimental_contributeMcpServers"
+  > = {
+    configure(provider) {
+      assertLive();
+      if (records.agentConfigurationProvider !== null) {
+        throw new Error("agent configuration is already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "configure requires a provider function (context) => ({ tools, skills, instructions? })",
+        );
+      }
+      records.agentConfigurationProvider = provider;
+    },
+    contributeInstructions(provider) {
+      assertLive();
+      if (records.instructionProvider !== null) {
+        throw new Error("agent instructions are already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "contributeInstructions requires a provider function (ctx) => string | null",
+        );
+      }
+      records.instructionProvider = provider;
+    },
+    experimental_contributeMcpServers(provider) {
+      assertLive();
+      if (records.mcpServersProvider !== null) {
+        throw new Error("agent MCP servers are already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
+        );
+      }
+      records.mcpServersProvider = provider;
+    },
+  };
+  const providers: Omit<EnvRegistrations, "register"> = {
+    experimental_contributeEnv(providerId, resolve) {
+      assertLive();
+      validateProviderEnvContribution(
+        "provider environment contribution",
+        providerId,
+        resolve,
+        records.providerEnvResolvers,
+      );
+      records.providerEnvResolvers.set(providerId, resolve);
+    },
+    experimental_contributeEnvHealth(providerId, resolve) {
+      assertLive();
+      validateProviderEnvContribution(
+        "provider environment health contribution",
+        providerId,
+        resolve,
+        records.providerEnvHealthResolvers,
+      );
+      records.providerEnvHealthResolvers.set(providerId, resolve);
+    },
+  };
+  return { records, agents, providers };
+}
+
 export function validateProviderEnvContribution(
   label:
     | "provider environment contribution"
@@ -4490,6 +4593,7 @@ const serverCapabilities = new Set<string>([
   environments,
   hosts,
   threads,
+  ...Object.keys(decisionEvents).map((name) => "@bb/" + name),
   background,
   cli,
   legacy,

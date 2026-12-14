@@ -1,5 +1,5 @@
 import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { defineRemote, type Remote } from "@get-bb/plugin-sdk/next";
+import { defineService, remote, type Context } from "@get-bb/plugin-sdk/next";
 import type { RetryDecisions } from "./provider-retry-contract.js";
 import { z } from "zod";
 
@@ -40,26 +40,26 @@ function isThreadGoneError(error: unknown): boolean {
   return error instanceof experimental_BbHttpError && error.status === 404;
 }
 
-const decisions = defineRemote(
-  {
-    [PROVIDER_RETRY_DECISION_METHOD]: {
-      input: z.object({ threadId: z.string() }),
-      output: providerRetryDecisionSchema,
-    },
-  },
-  { get: PROVIDER_RETRY_DECISION_METHOD },
-);
+const decisions = defineService(`${PROVIDER_RETRY_PLUGIN_ID}:decisions`, {
+  read: remote({
+    method: PROVIDER_RETRY_DECISION_METHOD,
+    input: z.object({ threadId: z.string() }),
+    output: providerRetryDecisionSchema,
+  }),
+});
 export type FindRetryDecision = (
   threadId: string,
 ) => Promise<{ requestId: string } | null | "absent">;
-export function remoteRetryDecision(remote: Remote): FindRetryDecision {
+export function remoteRetryDecision(
+  ctx: Pick<Context, "discover">,
+): FindRetryDecision {
   return async (threadId) => {
-    const sources = await remote.discover(decisions, "get");
+    const sources = await ctx.discover(decisions);
     const source = sources.find(
       (item) => item.pluginId === PROVIDER_RETRY_PLUGIN_ID,
     );
     return source
-      ? source.get({ threadId }, { signal: AbortSignal.timeout(5_000) })
+      ? source.read({ threadId }, { signal: AbortSignal.timeout(5_000) })
       : "absent";
   };
 }

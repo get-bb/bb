@@ -1,6 +1,7 @@
 import {
   areHostPathsEqual,
   canonicalizeHostPath,
+  getHostPathComparisonKey,
   isAbsoluteHostPath,
   isHostPathWithin,
 } from "@bb/domain";
@@ -114,25 +115,24 @@ export function mergeWorkspaceFolderPaths(args: {
   projectFolderPaths: readonly string[];
   additionalPaths: readonly EnvironmentAdditionalPath[];
 }): string[] {
-  const projectFolderPaths = args.projectFolderPaths.filter(
-    (path) =>
-      !args.additionalPaths.some(
-        (entry) =>
-          entry.replaces !== null && areHostPathsEqual(entry.replaces, path),
-      ),
-  );
+  const replaced = new Set<string>();
+  for (const { replaces } of args.additionalPaths) {
+    if (replaces === null) continue;
+    const key = getHostPathComparisonKey(replaces);
+    if (key !== null) replaced.add(key);
+  }
+
+  const seen = new Set([getHostPathComparisonKey(args.mainPath)]);
   const merged: string[] = [];
-  for (const path of [
-    ...projectFolderPaths,
-    ...args.additionalPaths.map((entry) => entry.path),
-  ]) {
-    if (
-      areHostPathsEqual(path, args.mainPath) ||
-      merged.some((existing) => areHostPathsEqual(existing, path))
-    ) {
-      continue;
+  const add = (path: string, projectFolder: boolean) => {
+    const key = getHostPathComparisonKey(path);
+    if (key !== null) {
+      if (seen.has(key) || (projectFolder && replaced.has(key))) return;
+      seen.add(key);
     }
     merged.push(path);
-  }
+  };
+  for (const path of args.projectFolderPaths) add(path, true);
+  for (const { path } of args.additionalPaths) add(path, false);
   return merged;
 }

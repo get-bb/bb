@@ -579,11 +579,13 @@ export function createTerminalOutputLineReader(): TerminalOutputLineReader {
       return lines;
     },
     push(text: string): string[] {
-      pending += text;
-      const lastLineFeed = pending.lastIndexOf("\n");
-      if (lastLineFeed === -1) return [];
-      const complete = pending.slice(0, lastLineFeed);
-      pending = pending.slice(lastLineFeed + 1);
+      const lastLineFeed = text.lastIndexOf("\n");
+      if (lastLineFeed === -1) {
+        pending += text;
+        return [];
+      }
+      const complete = pending + text.slice(0, lastLineFeed);
+      pending = text.slice(lastLineFeed + 1);
       return readLines(complete);
     },
   };

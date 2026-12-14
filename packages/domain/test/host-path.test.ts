@@ -29,6 +29,16 @@ describe("host-path", () => {
     expect(isWindowsUncHostPath("C:\\src")).toBe(false);
   });
 
+  it.each([
+    ["//host/share/../repo", "windows"],
+    ["/home/dev/.././repo", "posix"],
+    ["C:\\a\\..\\b", "windows"],
+    ["C:relative\\..\\path", null],
+  ])("classifies %s by its root", (path, flavor) => {
+    expect(getHostPathFlavor(path)).toBe(flavor);
+    expect(isAbsoluteHostPath(path)).toBe(flavor !== null);
+  });
+
   it("normalizes each flavor to a single spelling", () => {
     expect(normalizeHostPath("/home//me/./repo/../repo/")).toBe(
       "/home/me/repo",

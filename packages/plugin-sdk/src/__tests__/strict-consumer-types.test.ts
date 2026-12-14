@@ -12,7 +12,7 @@ import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import * as zm from "zod/mini";
 import { definePlugin, defineService, local,remote,state } from "@get-bb/plugin-sdk/next";
-import { navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
+import { sidebarFooter, composerCommand, composerCustomization, messageDirective, codeFenceRenderer, command, threadAction, navigation, defineSlot } from "@get-bb/plugin-sdk/next/app";
 import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
 
 declare module "@get-bb/plugin-sdk/next" {
@@ -21,11 +21,82 @@ declare module "@get-bb/plugin-sdk/next" {
     "local/handle"(n:number): false | undefined;
   }
 }
+definePlugin({apply(ctx){
+  const id:string=ctx.pluginId;
+  const stop=ctx.on("plugin/install",async()=>{}, {signal:ctx.signal});
+  stop();
+  ctx.once("plugin/install",()=>{});
+  // @ts-expect-error
+  ctx.pluginId="other";
+  // @ts-expect-error
+  ctx.on("plugin/install",(event:string)=>{});
+  // @ts-expect-error
+  ctx.emit("plugin/install",null);
+}});
+// @ts-expect-error
+definePlugin({inject:["status"],apply(){}});
+definePlugin({runtime:"app",apply(ctx){
+  // @ts-expect-error
+  ctx.on("plugin/install",()=>{});
+}});
 const tasks = defineService("tasks:data", {
   read:remote({input:z.number(),output:z.string()}),
   hidden:local<()=>Promise<void>>(),
   count: state({ input: z.null(), output: z.number() }),
 },{events:{changed:z.number()}});
+const source=defineService("metrics.v1",{read:tasks.methods.read});
+// @ts-expect-error
+defineService("metrics.v1",{data:tasks.methods.hidden});
+// @ts-expect-error
+definePlugin({remotes:{tasks},apply(){}});
+// @ts-expect-error
+definePlugin({inject:[source],apply(){}});
+definePlugin({async apply(ctx){
+  const owners=await ctx.discover(source);
+  const result:string=await owners[0]!.read(1);
+  const clients=await ctx.discover(tasks,{by:"count"});
+  const n:number=await clients[0]!.count();
+  const name:string=clients[0]!.displayName;
+  const rpc=ctx.remote.connect(tasks);
+  // @ts-expect-error
+  rpc.hidden();
+  // @ts-expect-error
+  clients[0]!.hidden();
+  // @ts-expect-error
+  owners[0]!.read("invalid");
+  // @ts-expect-error
+  ctx.remote.connect(source);
+  // @ts-expect-error
+  ctx.remote.discover(tasks,"read");
+  // @ts-expect-error
+  ctx.discover(tasks,{by:"hidden"});
+  // @ts-expect-error
+  ctx.discover(tasks);
+  // @ts-expect-error
+  ctx.discover(defineService("a:b",{hidden:tasks.methods.hidden}));
+}});
+definePlugin({inject:["storage"],apply(ctx){
+  const stop=ctx.inject([tasks],child=>{
+    child.once("data/changed",async id=>{await child.data.read(id)});
+    // @ts-expect-error
+    child.storage.kv;
+    // @ts-expect-error
+    child.emit("data/changed",1);
+    // @ts-expect-error
+    child.on("plugin/install",()=>{});
+    // @ts-expect-error
+    child.data.read("oops");
+    return ()=>{};
+  });
+  stop();
+  ctx.inject({items:tasks},child=>{child.items.read(1)});
+  // @ts-expect-error
+  ctx.inject(["legacy"],()=>{});
+  // @ts-expect-error
+  ctx.inject([tasks],async ()=>{});
+  // @ts-expect-error
+  ctx.data.read(1);
+}});
 const listener=definePlugin({
   runtime:"shared",inject:[tasks],
   apply(ctx,report:(message:string)=>void){
@@ -73,6 +144,61 @@ const app = definePlugin({
     ctx.emit("data/changed",1);
     // @ts-expect-error
     ctx.on("data/unknown",()=>{});
+    const footer = ctx.slots.register(sidebarFooter, {
+      kind:"disclosure", id:"notes", label:"Notes", icon:"Settings", component: ({dismiss}) => { void dismiss; return null; },
+    });
+    footer.toggle();
+    const button = ctx.slots.register(sidebarFooter, {
+      kind:"action", id:"details", label:"Details", icon:"Settings", onActivate(input) {
+        input.openPluginDetails();
+        // @ts-expect-error
+        input.sdk;
+      },
+    });
+    // @ts-expect-error
+    button.open();
+    ctx.slots.register(composerCommand, {
+      id:"find", title:"Find", run(input) {
+        input.composer.openPopup("find");
+        // @ts-expect-error
+        input.sdk;
+        // @ts-expect-error
+        input.composer.submit();
+      },
+    });
+    ctx.slots.register(composerCustomization, {
+      id:"add", plusMenu:[{id:"add", label:"Add", run: ({composer})=>composer.replace(draft=>draft)}],
+    });
+    ctx.slots.register(messageDirective, {
+      id:"card", component: ({ attributes, source }) => attributes.title ?? source,
+    });
+    ctx.slots.register(codeFenceRenderer, {
+      id:"block", languages:["demo"], component: ({ status, code }) => status === "closed" ? code : null,
+    });
+    ctx.slots.register(command, {
+      id:"open", title:"Open", keyScope:"pluginPage",
+      run(input) {
+        input.panel.close();
+        // @ts-expect-error
+        input.sdk;
+      },
+    });
+    ctx.slots.register(threadAction, {
+      id:"open", title:"Open", group:"links", icon:"Bell",
+      useData: ({ threads }) => new Set(threads.map(thread => thread.id)),
+      item(input) {
+        input.data.has(input.thread.id);
+        // @ts-expect-error
+        input.sdk;
+        return null;
+      },
+      bulkItem({data, threads}) {
+        for (const thread of threads) data.has(thread.id);
+        // @ts-expect-error
+        data.has(42);
+        return null;
+      },
+    });
     ctx.slots.register(navigation, {
       id: "tasks", path: "tasks", title: "Tasks", icon: "ListTodo", component: Page,
     });

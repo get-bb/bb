@@ -20,9 +20,7 @@ export function createTestService(
     providers: args.bb.sdk.providers,
     projects: {
       list: (options) => projects.list(options),
-      byId: (projectId) => ({
-        get: (options) => projects.get({ ...options, projectId }),
-      }),
+      get: (projectId, options) => projects.get({ ...options, projectId }),
     },
   });
 }

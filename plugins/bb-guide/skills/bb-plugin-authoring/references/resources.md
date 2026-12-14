@@ -1,13 +1,13 @@
 # Context resource services
 
 Use these only on opted-in Next entries. Declare dependencies by name in
-`inject`, or import tokens from `@get-bb/plugin-sdk/next` for aliases. Binding an ID
-does not validate existence or perform I/O. Make requests in handlers
+`inject`, or import tokens from `@get-bb/plugin-sdk/next` for aliases. SDK 0.6.324+ takes the ID first
+for operations on a single resource. Make requests in handlers
 or workers once the server is listening. Only reads and operations
 with signal support can be cancelled once dispatched. Do not replay
 commands automatically.
 
-## Machines (SDK 0.6.313 example)
+## Machines (SDK 0.6.324 example)
 
 ```ts
 import { background, definePlugin, hosts } from "@get-bb/plugin-sdk/next";
@@ -29,23 +29,22 @@ export default definePlugin({
 });
 ```
 
-Use `hosts.byId(id).get({ includeRemoved: true })` for a removed machine.
-Use `host.resume()`, `host.suspend()` or `host.reconcile()` for lifecycle
-commands. CLI installs live under `host.providerCli` with `start` and
-`jobs.wait({ jobId, signal })`. Machine records and lifecycle are separate
+Use `hosts.get(id, { includeRemoved: true })` for a removed machine.
+Use `hosts.resume(id)`, `hosts.suspend(id)` or `hosts.reconcile(id)` for lifecycle
+commands. CLI installs live under `hosts.providerCli` with `start` and
+`jobs.wait(id, { jobId, signal })`. Machine records and lifecycle are separate
 from plugin daemon calls via `ctx.remote.host(contract)`.
 
 `ctx.on` returns a disposer. On `reconnected`, reread authoritative
 state rather than assuming every change arrived. Keep Awake demonstrates
 per-attempt cleanup, invalidation and reconciliation.
 
-## Environments (SDK 0.6.280)
+## Environments (SDK 0.6.324)
 
 ```ts
 const rows = await ctx.environments.list({ projectId, limit: 20 });
-const env = ctx.environments.byId(id);
-const { repos } = await env.repos();
-await env.update({ name: "Development" });
+const { repos } = await ctx.environments.repos(id);
+await ctx.environments.update(id, { name: "Development" });
 ```
 
 Use `create({projectId, hold: "plugin", wait: true})` to create and wait
@@ -58,32 +57,35 @@ App snapshots expose raw records under `data` when ready. They use the app's
 detail cache. Keep using the existing presentation hook if you need computed
 workspace labels or machine icons.
 
-## Projects (SDK 0.6.281)
+## Projects (SDK 0.6.324)
 
 ```ts
-const project = ctx.projects.byId(projectId);
-const branches = await project.branches({ hostId });
-const execution = await project.newThreadExecution({ environmentId });
-const folders = await project.sources.folders.list({ sourceId });
+const branches = await ctx.projects.branches(projectId, { hostId });
+const execution = await ctx.projects.newThreadExecution(projectId, {
+  environmentId,
+});
+const folders = await ctx.projects.sources.folders.list(projectId, {
+  sourceId,
+});
 ```
 
 A branch listing requires a machine. For reads that accept a workspace
 selector, choose either `hostId` or `environmentId`, never both.
-Use `defaultExecutionOptions()` for stored defaults and `newThreadExecution`
-to resolve a selection for a new thread. The project ID is bound for
+Use `defaultExecutionOptions(projectId)` for stored defaults and `newThreadExecution`
+to resolve a selection for a new thread. Pass the project ID first for
 files, prompt history, attachments, sources, folders and machine settings.
 A raw upload needs a filename. The app projection is read-only and
 does not include machine settings or the sidebar bootstrap.
 
-## Provider discovery (SDK 0.6.285)
+## Provider discovery (SDK 0.6.324)
 
-Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. The synchronous ctx.providers.byId(id) binds models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
+Inject providers. Use ctx.providers.catalog() for registered providers or ctx.providers.list({ environmentId }) for availability. Pass the provider ID first to models, state, usage and setEnabled. Model reads accept a host plus optional project or an environment, never both.
 
 Check `modelLoadError` and preserve `selectedOnlyModels` for existing selections. Use `provider.usage({ hostId })` for machine usage. An absent health record yields null. Only call `setEnabled(boolean)` to change the global setting.
 
-## Provider authoring (SDK 0.6.286)
+## Provider authoring (SDK 0.6.323)
 
-Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Use provider.contributeEnv and provider.contributeEnvHealth on ctx.providers.byId(id) for per-provider integration.
+Register providers in the server entry with ctx.providers.register(declaration). Choose placement and use serverBridge only for server placement. Registration follows the plugin lifetime. Grant provider/environment and provider/environmentHealth separately. Use ctx.on('provider/environment', resolve, { providerId }) and the same filter for health. Only contributors for this provider are eligible.
 
 ## Typed interaction requests (SDK 0.6.292)
 
@@ -103,9 +105,9 @@ A host-bound file handle also exposes write, mkdir, move, remove and createPrevi
 
 Require SDK 0.6.295 when using these methods. Doctor detects the files import, not individual handle members. Disposal prevents new writes but does not undo a mutation already sent.
 
-## Terminal sessions (SDK 0.6.296)
+## Terminal sessions (SDK 0.6.324)
 
-Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns a handle with initial metadata. byId(id) binds without reading. Use get, rename(title), resize, input({ dataBase64 }), output({ sinceSeq }), restart and close({ mode: 'if-clean' }). Restart creates a replacement shell rather than replaying the original command. Bind the new session with ctx.terminals.byId((await handle.restart()).id); the old handle keeps its original id.
+Inject terminals from /next on the server. list({ scope }) and create({ scope, cols, rows, start }) use thread, environment or host_path scopes. Creation returns id and initial metadata. Use get(id), rename(id, title), resize(id, size), input(id, { dataBase64 }), output(id, { sinceSeq }), restart(id) and close(id, { mode: 'if-clean' }). Restart returns a replacement session; use its new id.
 
 Pass start.mode as shell, command or argv. Use nextSeq from output as the next cursor; truncated means the saved buffer could not return the entire range. Closing is explicit. Unloading a plugin cancels reads but does not terminate a user session.
 

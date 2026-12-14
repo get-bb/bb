@@ -1,10 +1,9 @@
 import { type PromptInput } from "@bb/domain";
-import { displayWidth, truncateToWidth } from "@bb/text-utils";
+import { truncateWithEllipsis } from "@bb/text-utils";
 import { fileNameFromPath } from "@bb/thread-view";
 import { promptInputToDraft, type PromptDraftState } from "./prompt-draft.js";
 
 const QUEUED_MESSAGE_PREVIEW_MAX_WIDTH = 140;
-const QUEUED_MESSAGE_PREVIEW_ELLIPSIS = "...";
 
 interface FormatQueuedMessagePreviewOptions {
   truncate?: boolean;
@@ -54,16 +53,9 @@ export function formatQueuedMessagePreview(
   const text = getQueuedMessageVisibleText(visibleInput);
   const trimmedText = text.replace(/\s+/g, " ").trim();
   if (trimmedText.length > 0) {
-    if (
-      options.truncate === false ||
-      displayWidth(trimmedText) <= QUEUED_MESSAGE_PREVIEW_MAX_WIDTH
-    ) {
-      return trimmedText;
-    }
-    return `${truncateToWidth(
-      trimmedText,
-      QUEUED_MESSAGE_PREVIEW_MAX_WIDTH - QUEUED_MESSAGE_PREVIEW_ELLIPSIS.length,
-    )}${QUEUED_MESSAGE_PREVIEW_ELLIPSIS}`;
+    return options.truncate === false
+      ? trimmedText
+      : truncateWithEllipsis(trimmedText, QUEUED_MESSAGE_PREVIEW_MAX_WIDTH);
   }
 
   const attachmentCount = countQueuedMessageAttachments(visibleInput);

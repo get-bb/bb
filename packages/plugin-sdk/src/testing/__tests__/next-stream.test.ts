@@ -1,3 +1,4 @@
+import { createDeferredPromise } from "@bb/test-helpers";
 import { it, expect, vi, expectTypeOf } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { invalidateTags, pluginTagScope } from "@bb/query-tags";
@@ -159,6 +160,74 @@ it("discards overlapping reads, validates every result and recovers after an inv
     expect(count.getSnapshot()).toEqual({ status: "ready", data: 3 }),
   );
   controller.abort();
+});
+
+it("reconciles a snapshot taken before setup and folds a burst during the next read into one follow-up", async () => {
+  const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+  const updates = new Map<string, () => void>();
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        ctx.provide(tasks, {
+          count: {
+            read: async () => 0,
+            watch({ input, refresh }) {
+              updates.set(input.list, refresh);
+            },
+          },
+          clear: async () => true,
+        });
+      },
+    }),
+  )(bb);
+  let finish!: (n: number) => void;
+  const delayed = new Promise<number>((resolve) => {
+    finish = resolve;
+  });
+  const seen: StreamSnapshot<number>[] = [];
+  const call = vi
+    .fn<RpcQueryHost["call"]>()
+    .mockResolvedValueOnce(0)
+    .mockResolvedValueOnce(delayed)
+    .mockResolvedValue(2);
+  const { mount, invalidate } = fixture(call);
+  const { count, controller } = mount();
+  count.subscribe(() => seen.push(count.getSnapshot()));
+  await vi.waitFor(() => expect(seen).toEqual([{ status: "ready", data: 0 }]));
+  const watch = (list: string) =>
+    harness.experimental_watchRpc("data.count", { input: { list } });
+  const take = () =>
+    harness.experimental_rpcInvalidations
+      .splice(0)
+      .flat()
+      .map((tag) => invalidate(tag!));
+  watch("other");
+  await vi.waitFor(() => expect(updates.has("other")).toBe(true));
+  await Promise.all(take());
+  expect(call).toHaveBeenCalledOnce();
+  watch("all");
+  await vi.waitFor(() => expect(updates.has("all")).toBe(true));
+  const repair = take();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  const notify = updates.get("all")!;
+  notify();
+  notify();
+  await Promise.resolve();
+  const first = take();
+  notify();
+  await Promise.resolve();
+  const second = take();
+  finish(1);
+  await Promise.all([...repair, ...first, ...second]);
+  expect(call).toHaveBeenCalledTimes(3);
+  await vi.waitFor(() =>
+    expect(seen).toEqual([
+      { status: "ready", data: 0 },
+      { status: "ready", data: 2 },
+    ]),
+  );
+  controller.abort();
+  await harness.dispose();
 });
 
 it("does not publish a superseded snapshot after slow async validation", async () => {
@@ -427,6 +496,9 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
     );
     expect([...started].sort()).toEqual(["a", "b", "c", "d"]);
     expect(calls).toHaveLength(3);
+    const repairs = harness.experimental_rpcInvalidations.splice(0).flat();
+    expect(new Set(repairs).size).toBe(4);
+    expect(repairs.every((tag) => tag?.startsWith("read:totals:"))).toBe(true);
     refresh("b");
     expect(harness.experimental_rpcInvalidations).toEqual([["total:b"]]);
     await invalidateTags(
@@ -459,4 +531,56 @@ it("shares per-key demand and refreshes overlapping batches across stable and Ne
     queryClient.clear();
     await harness.dispose();
   }
+});
+
+it("bounds RPC work and deliveries by input across observer fan-out and a refresh burst", async () => {
+  const { readTag } = await import("../../internal/read-tags.js");
+  const calls = vi.fn<RpcQueryHost["call"]>().mockResolvedValue(0);
+  const { mount, host, invalidate, release, unwatch } = fixture(calls);
+  const inputs = 8,
+    readers = 16,
+    listeners = 4;
+  const tag = readTag("data.count", { list: "0" });
+  const mounts = Array.from({ length: inputs * readers }, (_, i) =>
+    mount(String(i % inputs)),
+  );
+  const seen = mounts.map(({ count }) =>
+    Array.from({ length: listeners }, () => {
+      const snapshots: StreamSnapshot<number>[] = [];
+      count.subscribe(() => snapshots.push(count.getSnapshot()));
+      return snapshots;
+    }),
+  );
+  const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    await drain();
+    expect(calls).toHaveBeenCalledTimes(inputs);
+    expect(host.watch).toHaveBeenCalledTimes(mounts.length);
+    expect(host.subscribe).toHaveBeenCalledTimes(mounts.length);
+    const held = createDeferredPromise<number>();
+    calls.mockResolvedValueOnce(held.promise).mockResolvedValue(2);
+    const first = invalidate(tag);
+    await drain();
+    expect(calls).toHaveBeenCalledTimes(inputs + 1);
+    const burst = Array.from({ length: 64 }, () => invalidate(tag));
+    held.resolve(1);
+    await Promise.all([first, ...burst]);
+    await drain();
+    expect(calls).toHaveBeenCalledTimes(inputs + 2);
+    expect(calls.mock.calls.slice(inputs).map((call) => call[2])).toEqual([
+      { list: "0" },
+      { list: "0" },
+    ]);
+    for (const [i, viewers] of seen.entries()) {
+      const expected = [{ status: "ready", data: 0 }];
+      if (i % inputs === 0) expected.push({ status: "ready", data: 2 });
+      for (const snapshots of viewers) expect(snapshots).toEqual(expected);
+    }
+  } finally {
+    for (const { controller } of mounts) controller.abort();
+  }
+  expect(unwatch).toHaveBeenCalledTimes(mounts.length);
+  expect(release).toHaveBeenCalledTimes(mounts.length);
+  await invalidate(tag);
+  expect(calls).toHaveBeenCalledTimes(inputs + 2);
 });

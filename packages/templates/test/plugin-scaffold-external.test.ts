@@ -173,10 +173,9 @@ it("uses the public declaration on both sides without publishing local methods",
     stop?.();
     const consumer = definePlugin({
       inject: { counter },
-      remotes: { other: counter },
       apply(ctx) {
         expectTypeOf(ctx.counter).toEqualTypeOf<ServiceInstance<typeof counter>>();
-        expectTypeOf(ctx.other.current).returns.toEqualTypeOf<Promise<number>>();
+        expectTypeOf(ctx.remote.connect(counter).current).returns.toEqualTypeOf<Promise<number>>();
       },
     });
     expect(consumer.inject).toEqual({counter: "counter:items"});

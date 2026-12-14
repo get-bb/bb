@@ -134,8 +134,8 @@ export function compare(surface, input) {
   return { rows, issues };
 }
 
-export function inventory({ adoption = false } = {}) {
-  const surface = inspectSdk(sdk, { adoption });
+export function inventory({ adoption = false, dispatch = false } = {}) {
+  const surface = inspectSdk(sdk, { adoption, dispatch });
   const input = JSON.parse(
     readFileSync(
       path.join(import.meta.dirname, "parity-decisions.json"),

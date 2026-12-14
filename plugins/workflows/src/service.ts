@@ -77,6 +77,7 @@ import {
   readRetryHandoff,
   RETRY_DECISION_WAIT_MS,
   type RetryHandoff,
+  type ReadDecision,
 } from "./retry-handoff.js";
 import { parseStoredAgentOptions } from "./validation.js";
 import { prepareWorkflowSource } from "./workflow-input.js";
@@ -400,8 +401,17 @@ export interface WorkflowRunInspectionPage {
 }
 
 export function createWorkflowService(
-  bb: BbPluginApi,
-  directory: import("./workflow-input.js").ProviderReads,
+  {
+    legacy: bb,
+    pluginId,
+    providers: directory,
+    readDecision,
+  }: {
+    legacy: BbPluginApi;
+    pluginId: string;
+    providers: import("./workflow-input.js").ProviderReads;
+    readDecision: ReadDecision;
+  },
   db: Db,
   initialSettings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
 ): WorkflowService {
@@ -516,7 +526,7 @@ export function createWorkflowService(
     let offset = 0;
     while (true) {
       const threads = await bb.sdk.threads.list({
-        originPluginId: bb.pluginId,
+        originPluginId: pluginId,
         includeHidden: true,
         archived: false,
         limit: 100,
@@ -1074,7 +1084,7 @@ export function createWorkflowService(
     while (true) {
       let handoff: RetryHandoff;
       try {
-        handoff = await readRetryHandoff(bb, {
+        handoff = await readRetryHandoff(bb, readDecision, {
           threadId,
           failedAt,
           now: Date.now(),
@@ -1113,7 +1123,7 @@ export function createWorkflowService(
         } else if (
           current.status === "error" &&
           (
-            await readRetryHandoff(bb, {
+            await readRetryHandoff(bb, readDecision, {
               threadId,
               failedAt: Date.now(),
               now: Date.now(),

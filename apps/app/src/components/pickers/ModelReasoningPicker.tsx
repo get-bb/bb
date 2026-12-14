@@ -49,7 +49,11 @@ import {
   OPTION_TRIGGER_CONTENT_CLASS_NAME,
 } from "@bb/shared-ui/option-display";
 import type { PickerOption } from "@bb/shared-ui/option-picker";
-import type { ModelPickerOption } from "./model-picker-option";
+import {
+  hasMultipleRoutes,
+  routeProviderLabel,
+  type ModelPickerOption,
+} from "./model-picker-option";
 import {
   MODEL_PICKER_MENU_WIDTH_CLASS_NAME,
   splitModelLabelTag,
@@ -492,6 +496,8 @@ export function ModelReasoningPicker({
     (!isShowingModelError || activeModelErrorIsProviderSpecific);
 
   const activeBrandPrefix = activeProvider?.brandPrefix;
+  const showRouteProvider =
+    open && hasMultipleRoutes(activeModelOptions, activeMoreModelOptions);
   const filteredModelOptions = useMemo(() => {
     if (!isSearching) {
       return activeModelOptions;
@@ -501,10 +507,17 @@ export function ModelReasoningPicker({
       query: searchQuery,
       getLabel: (option) =>
         stripModelBrandPrefix(option.label, activeBrandPrefix),
-      getAliases: (option) =>
-        option.routeProviderId
-          ? [option.routeProviderId, option.value]
-          : [option.value],
+      getAliases: (option) => {
+        const aliases = [option.value];
+        if (option.routeProviderId) aliases.push(option.routeProviderId);
+        if (
+          option.routeProviderLabel &&
+          option.routeProviderLabel !== option.routeProviderId
+        ) {
+          aliases.push(option.routeProviderLabel);
+        }
+        return aliases;
+      },
     });
   }, [
     activeBrandPrefix,
@@ -993,8 +1006,13 @@ export function ModelReasoningPicker({
     : selectedModelLoadFailed
       ? selectedModelLoadErrorText
       : triggerModelLabel;
+  const routeLabel =
+    selectedModelOption && !mixed && !selectedModelLoadFailed
+      ? routeProviderLabel(selectedModelOption)
+      : undefined;
   const triggerTitle = [
     `${selectedProviderLabel}: ${triggerTitleModelLabel}`,
+    routeLabel ? ` · ${routeLabel}` : "",
     triggerReasoningLabel ? ` · ${triggerReasoningLabel} reasoning` : "",
     selectedServiceTierOption
       ? ` (${selectedServiceTierOption.label} mode)`
@@ -1252,6 +1270,7 @@ export function ModelReasoningPicker({
           navRows={navRows}
           highlightedIndex={highlightedIndex}
           isSearching={isSearching}
+          showRouteProvider={showRouteProvider}
           showMoreModels={showMoreModels}
           onToggleMoreModels={toggleShowMoreModels}
           moreModelOptions={filteredMoreModelOptions}

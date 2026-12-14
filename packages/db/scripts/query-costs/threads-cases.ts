@@ -523,6 +523,15 @@ const THREAD_LISTING_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
       }),
   },
   {
+    name: `${THREADS}#searchThreadsWithPendingInteractionState`,
+    variant: "missing prefix alongside common words",
+    run: (db) =>
+      searchThreadsWithPendingInteractionState(db, {
+        query: "the tests missingprefix",
+        limitPerGroup: THREAD_SEARCH_LIMIT_PER_GROUP_MAX,
+      }),
+  },
+  {
     name: `${THREADS}#listThreadsWithPendingInteractionStateForProjects`,
     growsWith: {
       history:

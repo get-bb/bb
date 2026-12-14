@@ -1,0 +1,76 @@
+{
+  "./next": {
+    "maxBytes": 29000,
+    "values": [
+      "agents",
+      "background",
+      "cli",
+      "definePlugin",
+      "defineService",
+      "environments",
+      "files",
+      "hosts",
+      "legacy",
+      "local",
+      "logger",
+      "observable",
+      "paths",
+      "preferences",
+      "projects",
+      "providers",
+      "remote",
+      "settings",
+      "slots",
+      "state",
+      "storage",
+      "system",
+      "terminals",
+      "testFactory",
+      "threads",
+      "workspace"
+    ]
+  },
+  "./next/app": {
+    "maxBytes": 2100,
+    "values": [
+      "appOverlay",
+      "codeFenceRenderer",
+      "command",
+      "composer",
+      "composerCommand",
+      "composerCustomization",
+      "defineInteraction",
+      "defineSlot",
+      "dialogs",
+      "fileOpener",
+      "homepageSection",
+      "interactions",
+      "mentions",
+      "messageDirective",
+      "navigate",
+      "navigation",
+      "settingsSection",
+      "sidebar",
+      "sidebarFooter",
+      "tab",
+      "threadAction",
+      "threadContextItem",
+      "threadInfoRow",
+      "threadInfoSection",
+      "threadRowMetadata"
+    ]
+  },
+  "./next/react": {
+    "maxBytes": 1050,
+    "values": [
+      "createContextHook",
+      "useObserve",
+      "usePluginContext",
+      "useService"
+    ]
+  },
+  "./next/system": {
+    "maxBytes": 280,
+    "values": ["aiServices", "machineEnvironment", "platform", "systemSettings"]
+  }
+}

@@ -408,35 +408,26 @@ function applyTerminalOutputBounds(args: {
   requestedSinceSeq: number;
 }): BoundedTerminalOutput {
   const { chunks, query, replayNextSeq, requestedSinceSeq } = args;
-  const limitedByChunks =
-    query.limitChunks === undefined ? chunks : chunks.slice(-query.limitChunks);
-  let truncated =
-    limitedByChunks.length < chunks.length ||
-    (chunks[0]?.seq ?? replayNextSeq) > requestedSinceSeq;
-  if (query.tailBytes === undefined) {
-    return { chunks: [...limitedByChunks], truncated };
-  }
-
-  const bounded: TerminalOutputChunk[] = [];
-  let byteLength = 0;
-  for (let index = limitedByChunks.length - 1; index >= 0; index -= 1) {
-    const chunk = limitedByChunks[index];
-    const chunkByteLength = Buffer.byteLength(chunk.dataBase64, "base64");
-    if (bounded.length > 0 && byteLength + chunkByteLength > query.tailBytes) {
-      truncated = true;
-      break;
-    }
-    bounded.unshift(chunk);
-    byteLength += chunkByteLength;
-    if (byteLength >= query.tailBytes) {
-      truncated = truncated || index > 0;
-      break;
+  const limit = query.limitChunks ?? chunks.length;
+  const earliest = Math.max(0, chunks.length - limit);
+  let start = earliest;
+  if (query.tailBytes !== undefined) {
+    start = chunks.length;
+    let byteLength = 0;
+    while (start > earliest) {
+      const chunk = chunks[start - 1];
+      const size = Buffer.byteLength(chunk.dataBase64, "base64");
+      if (start < chunks.length && byteLength + size > query.tailBytes) break;
+      start -= 1;
+      byteLength += size;
+      if (byteLength >= query.tailBytes) break;
     }
   }
-  if (bounded.length < limitedByChunks.length) {
-    truncated = true;
-  }
-  return { chunks: bounded, truncated };
+  return {
+    chunks: chunks.slice(start),
+    truncated:
+      start > 0 || (chunks[0]?.seq ?? replayNextSeq) > requestedSinceSeq,
+  };
 }
 
 function retainedTerminalOutputError(error: unknown): ApiError | null {

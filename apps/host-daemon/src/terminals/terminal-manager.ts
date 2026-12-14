@@ -15,7 +15,7 @@ import { spawn as spawnPty } from "node-pty";
 import type { TerminalSessionCloseReason } from "@bb/domain";
 import type { HostDaemonDaemonWsMessage } from "@bb/host-daemon-contract";
 import { HOST_DAEMON_TERMINAL_EXIT_RETENTION_MS } from "@bb/host-daemon-contract/protocol";
-import { displayWidth, truncateToWidth } from "@bb/text-utils";
+import { truncateWithEllipsis } from "@bb/text-utils";
 import type { HostDaemonServerTerminalMessage } from "../server-connection-support.js";
 import type { HostDaemonLogger } from "../logger.js";
 import { RuntimeManager } from "../runtime-manager.js";
@@ -423,10 +423,7 @@ function buildTerminalEnv(args: BuildTerminalEnvArgs): NodeJS.ProcessEnv {
 
 function terminalTitleFromCommand(command: string): string {
   const normalized = command.trim().replace(/\s+/g, " ");
-  if (displayWidth(normalized) <= 80) {
-    return normalized;
-  }
-  return `${truncateToWidth(normalized, 77)}...`;
+  return truncateWithEllipsis(normalized, 80);
 }
 
 function terminalTitleForStart(

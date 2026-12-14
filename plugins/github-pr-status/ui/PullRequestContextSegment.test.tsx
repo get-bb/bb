@@ -38,7 +38,7 @@ const sdk = vi.hoisted(() => ({
 
 vi.mock("@get-bb/plugin-sdk/next/react", () => ({
   usePluginContext: () => ({
-    threads: { byId: (id: string) => ({ observe: () => id }) },
+    threads: { observe: (id: string) => id },
   }),
   useObserve: (id?: string) =>
     id

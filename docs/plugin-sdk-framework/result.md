@@ -35,10 +35,10 @@ No new router, cache, subscription transport or plugin-specific SDK types.
 
 App models may arrive or disappear after render: `ctx.service(token)`
 observes availability and `useService` is its React binding. A server's
-`ctx.get` is a point-in-time optional lookup. `defineRemote` remains for
-dynamic discovery and calls against existing RPC contracts. Builders
-remain per runtime: a worker does not have an app slot's lifecycle or
-a server's authority.
+`ctx.get` is a point-in-time optional lookup. As of 0.6.321, use the same
+service declaration with `ctx.discover` or `ctx.remote.connect` instead of
+a separate `defineRemote` descriptor. Lifetimes remain distinct: a worker
+does not have an app slot's lifecycle or a server's authority.
 
 The stable entry and default generator are unchanged. Use `--next` only
 for deliberate preview trials. Rebuild old preview source only after

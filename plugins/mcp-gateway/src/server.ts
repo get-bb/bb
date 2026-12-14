@@ -3,8 +3,10 @@ import {
   experimental_BbHttpError,
   experimental_PluginRpcRefusal,
 } from "@get-bb/plugin-sdk";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-import { definePlugin, type Agents } from "@get-bb/plugin-sdk/next";
+import {
+  definePlugin,
+  type Context as PluginContext,
+} from "@get-bb/plugin-sdk/next";
 import type { Context } from "hono";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
@@ -37,7 +39,7 @@ import {
   IMPORT_MIGRATIONS,
   setUpImport,
 } from "./import/plugin.js";
-import { contributeNativeMcpServer } from "./native.js";
+import { nativeMcpServer } from "./native.js";
 import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import {
@@ -308,21 +310,27 @@ export interface GatewayPluginOptions {
   signInPrompt?(context: { service: ConnectionService }): SignInPrompt | null;
 }
 
+const inject = [
+  "agents",
+  "agent/configure",
+  "agent/mcpServers",
+  "legacy",
+] as const;
 export function gatewayEntry(options: GatewayPluginOptions) {
   return definePlugin({
-    inject: ["agents", "legacy"],
+    inject,
     apply(ctx) {
-      setUpGateway(ctx.legacy, options, ctx.agents);
+      setUpGateway(ctx, options);
     },
   });
 }
 export default gatewayEntry({});
 
 function setUpGateway(
-  bb: BbPluginApi,
+  ctx: PluginContext<typeof inject>,
   options: GatewayPluginOptions,
-  contributions: Agents,
 ): void {
+  const bb = ctx.legacy;
   if (!bb.experimental_experiment(EXPERIMENT_KEY)) return;
 
   const box = loadSecretBox(bb.storage.experimental_directory());
@@ -590,11 +598,14 @@ function setUpGateway(
   bb.http.route("POST", ROUTE_PATH, serve, { auth: "local" });
   bb.http.route("GET", ROUTE_PATH, serve, { auth: "local" });
   bb.http.route("DELETE", ROUTE_PATH, serve, { auth: "local" });
-  contributeNativeMcpServer(contributions, {
-    route: ROUTE_PATH,
-    tokens,
-    hasConnectionFor: (scope) => switches.visible(scope).size > 0,
-  });
+  ctx.on(
+    "agent/mcpServers",
+    nativeMcpServer({
+      route: ROUTE_PATH,
+      tokens,
+      hasConnectionFor: (scope) => switches.visible(scope).size > 0,
+    }),
+  );
 
   bb.rpc.register(rpcContract, {
     "connections.list": async () => ({
@@ -773,12 +784,12 @@ function setUpGateway(
   askLaunch = ({ threadId, connection, signal }) =>
     manage.askLaunch({ threadId, connectionId: connection.id, signal });
 
-  const namespacedTools = registerToolSource(contributions, {
+  const namespacedTools = registerToolSource(ctx.agents, {
     service,
     gateway,
     snapshots,
   });
-  registerAgentTools(bb, {
+  registerAgentTools(ctx, {
     service,
     gateway,
     manage,

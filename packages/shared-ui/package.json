@@ -325,6 +325,11 @@
       "types": "./src/components/ui/hooks/use-pointer-coarse.ts",
       "default": "./src/components/ui/hooks/use-pointer-coarse.ts"
     },
+    "./lib/date-format": {
+      "source": "./src/lib/date-format.ts",
+      "types": "./src/lib/date-format.ts",
+      "default": "./src/lib/date-format.ts"
+    },
     "./lib/schedule-time": {
       "source": "./src/lib/schedule-time.ts",
       "types": "./src/lib/schedule-time.ts",

@@ -204,6 +204,16 @@ describe("terminal output line reader", () => {
     ).toEqual(["+ is-odd"]);
   });
 
+  it("handles long partial lines followed by multiple complete lines", () => {
+    const reader = createTerminalOutputLineReader();
+    for (let i = 0; i < 128; i += 1) expect(reader.push("abc")).toEqual([]);
+    expect(reader.push("def\r\nnext\r\ntail")).toEqual([
+      "abc".repeat(128) + "def",
+      "next",
+    ]);
+    expect(reader.flush()).toEqual(["tail"]);
+  });
+
   it("keeps partial lines buffered until complete or flushed", () => {
     const reader = createTerminalOutputLineReader();
 

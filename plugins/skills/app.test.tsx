@@ -7,21 +7,28 @@ import { afterEach, expect, it, vi } from "vitest";
 
 const pending = { status: "loading", data: null } as const;
 const roster = { status: "ready", data: [] } as const;
+function unexpected(): never {
+  throw new Error("Unexpected provider lookup");
+}
+const hostList = { subscribe: () => () => {}, getSnapshot: () => roster };
+function observeHosts(): typeof hostList;
+function observeHosts(id: string): never;
+function observeHosts(id?: string) {
+  if (id !== undefined) throw new Error("Unexpected lookup");
+  return hostList;
+}
 const app = await loadPluginApp(() => import("./app"), {
   system: {
     observe: () => ({ subscribe: () => () => {}, getSnapshot: () => pending }),
   },
   hosts: {
-    observe: () => ({ subscribe: () => () => {}, getSnapshot: () => roster }),
-    byId() {
-      throw new Error("Unexpected lookup");
-    },
+    observe: observeHosts,
   },
   providers: {
     observe: () => ({ subscribe: () => () => {}, getSnapshot: () => roster }),
-    byId() {
-      throw new Error("Unexpected provider lookup");
-    },
+    models: unexpected,
+    state: unexpected,
+    usage: unexpected,
   },
 });
 const panel = app.navPanels.find((entry) => entry.id === "library");

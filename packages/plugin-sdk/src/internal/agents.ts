@@ -1,12 +1,13 @@
 import type { PluginAgents } from "@get-bb/plugin-sdk";
 import { scoped } from "../service.js";
 import { publishedSchema } from "./published-schema.js";
-import type { Agents } from "../agents.js";
+import type { Agents, AgentBindings } from "../agents.js";
 export function agentService(
   registrar: PluginAgents,
   signal: AbortSignal,
+  direct: boolean,
 ): Agents {
-  return {
+  const bindings: AgentBindings = {
     mcpServers(resolve) {
       signal.throwIfAborted();
       if (typeof resolve !== "function")
@@ -87,4 +88,7 @@ export function agentService(
       });
     },
   };
+  return direct
+    ? { tool: bindings.tool, toolSource: bindings.toolSource }
+    : bindings;
 }

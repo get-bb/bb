@@ -23,8 +23,10 @@ it("uses one host list watch, filters unrelated changes and releases on unload",
   const host = makeHost({ id: "h", name: "Desktop" });
   const list = vi.spyOn(sdk.hosts, "list").mockResolvedValue([host]);
   const hosts = createAppResources(client, scope.signal)["@bb/hosts"];
-  const store = hosts.byId("h").observe();
-  const other = hosts.byId("h").observe();
+  const oldHost = hosts.byId("h");
+  const store = hosts.observe("h");
+  expect(oldHost.observe().getSnapshot()).toEqual(store.getSnapshot());
+  const other = hosts.observe("h");
   expect(store.getSnapshot().status).toBe("loading");
   expect(list).not.toHaveBeenCalled();
   const update = vi.fn();
@@ -64,7 +66,7 @@ it("observes the existing environment detail and cancels an outstanding request 
   ];
   const id = "env";
   const key = environmentQueryKey(id);
-  const store = environments.byId(id).observe();
+  const store = environments.observe(id);
   const release = store.subscribe(vi.fn());
   expect(watch).toHaveBeenCalledExactlyOnceWith({
     kind: "environment-detail",
@@ -97,10 +99,9 @@ it("observes project-list changes including the personal project without a priva
     name: "Personal",
   });
   const list = vi.spyOn(sdk.projects, "list").mockResolvedValue([project]);
-  const ref = createAppResources(client, scope.signal)["@bb/projects"].byId(
-    project.id,
-  );
-  const store = ref.observe();
+  const store = createAppResources(client, scope.signal)[
+    "@bb/projects"
+  ].observe(project.id);
   expect(list).not.toHaveBeenCalled();
   const release = store.subscribe(vi.fn());
   await vi.waitFor(() =>
@@ -152,32 +153,29 @@ it("observes provider metadata without loading provider settings and shares one 
 it("isolates selected models and health by route and releases usage reads", async () => {
   const client = new QueryClient();
   const scope = new AbortController();
-  const provider = createAppResources(client, scope.signal)[
-    "@bb/providers"
-  ].byId("pi");
+  const provider = createAppResources(client, scope.signal)["@bb/providers"];
   const key = systemExecutionOptionsQueryKey({
     providerId: "pi",
     hostId: null,
     environmentId: "e",
     selectedModel: "old",
   });
-  const models = provider
-    .models({ environmentId: "e", selectedModel: "old" })
-    .observe();
+  const models = provider.models("pi", {
+    environmentId: "e",
+    selectedModel: "old",
+  });
   client.setQueryData(key, { models: [], selectedOnlyModels: [{ id: "old" }] });
   expect(models.getSnapshot().data?.selectedOnlyModels).toEqual([
     { id: "old" },
   ]);
   expect(
-    provider.models({ environmentId: "e" }).observe().getSnapshot().status,
+    provider.models("pi", { environmentId: "e" }).getSnapshot().status,
   ).toBe("loading");
   expect(
-    provider
-      .models({ hostId: "e", selectedModel: "old" })
-      .observe()
-      .getSnapshot().status,
+    provider.models("pi", { hostId: "e", selectedModel: "old" }).getSnapshot()
+      .status,
   ).toBe("loading");
-  const health = provider.state({ hostId: "machine" }).observe();
+  const health = provider.state("pi", { hostId: "machine" });
   const stateKey = systemProviderStatesQueryKey({
     hostId: "machine",
     environmentId: null,
@@ -189,10 +187,7 @@ it("isolates selected models and health by route and releases usage reads", asyn
   const usage = vi
     .spyOn(sdk.system, "usageLimits")
     .mockImplementation(() => new Promise(() => {}));
-  const stop = provider
-    .usage({ hostId: "machine" })
-    .observe()
-    .subscribe(() => {});
+  const stop = provider.usage("pi", { hostId: "machine" }).subscribe(() => {});
   await vi.waitFor(() => expect(usage).toHaveBeenCalledOnce());
   const request = usage.mock.calls[0]?.[0];
   expect(request).toMatchObject({ providerId: "pi", hostId: "machine" });
@@ -339,11 +334,10 @@ it("merges terminal metadata with core changes, ignores stale results and never 
   const sessions = createAppResources(queryClient, scope.signal)[
     "@bb/terminals"
   ];
-  const ref = sessions.byId(old.id),
-    view = ref.observe();
+  const view = sessions.observe(old.id);
   expect(get).not.toHaveBeenCalled();
   const stop = view.subscribe(() => {});
-  const other = sessions.byId(old.id).observe();
+  const other = sessions.observe(old.id);
   const second = other.subscribe(() => {});
   expect(get).toHaveBeenCalledOnce();
   applyTerminalSessionUpsert({
@@ -357,9 +351,9 @@ it("merges terminal metadata with core changes, ignores stale results and never 
   expect(view.getSnapshot().data?.title).toBe("Latest");
   expect(other.getSnapshot()).toBe(view.getSnapshot());
   expect(output).not.toHaveBeenCalled();
-  expect(ref).not.toHaveProperty("input");
+  expect(sessions).not.toHaveProperty("input");
   const opts = { terminalId: "other", sinceSeq: 6 };
-  expect((await ref.output(opts)).nextSeq).toBe(8);
+  expect((await sessions.output(old.id, opts)).nextSeq).toBe(8);
   expect(output).toHaveBeenCalledWith({
     terminalId: old.id,
     sinceSeq: 6,
@@ -377,7 +371,9 @@ it("merges terminal metadata with core changes, ignores stale results and never 
   expect(
     queryClient.getQueryCache().find({ queryKey: key })?.getObserversCount(),
   ).toBe(0);
-  await expect(ref.output()).rejects.toMatchObject({ name: "AbortError" });
+  await expect(sessions.output(old.id)).rejects.toMatchObject({
+    name: "AbortError",
+  });
   expect(view.getSnapshot().status).toBe("loading");
   queryClient.clear();
 });

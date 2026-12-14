@@ -1,10 +1,13 @@
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import {
+  sidebarFooter,
+  type SidebarFooterDisclosureProps,
+} from "@get-bb/plugin-sdk/next/app";
 import type { ReactNode } from "react";
 import {
-  definePluginApp,
   experimental_hasServers,
   experimental_useServers,
   type ExperimentalServer,
-  type ExperimentalSidebarFooterDisclosureProps,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,7 +32,7 @@ function focusOnMount(row: HTMLButtonElement | null): void {
   row?.focus({ preventScroll: true });
 }
 
-function ServerSwitcher({ dismiss }: ExperimentalSidebarFooterDisclosureProps) {
+function ServerSwitcher({ dismiss }: SidebarFooterDisclosureProps) {
   const choices = experimental_useServers();
   if (choices === null) return null;
   const focusedServer =
@@ -145,13 +148,17 @@ function ServerAction({
   );
 }
 
-export default definePluginApp((app) => {
-  if (!experimental_hasServers()) return;
-  app.experimental_sidebarFooter.register({
-    kind: "disclosure",
-    id: "servers",
-    label: "Servers",
-    icon: "ComputerCloud",
-    component: ServerSwitcher,
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    if (!experimental_hasServers()) return;
+    ctx.slots.register(sidebarFooter, {
+      kind: "disclosure",
+      id: "servers",
+      label: "Servers",
+      icon: "ComputerCloud",
+      component: ServerSwitcher,
+    });
+  },
 });

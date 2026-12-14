@@ -1,9 +1,10 @@
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
 import type { PluginAgentToolResult } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
 import { migrations } from "./data.js";
 import { toJsonValue } from "./json-value.js";
+import { followRetryDecisions } from "./retry-handoff.js";
 import { createWorkflowService } from "./service.js";
 import {
   DEFAULT_WORKFLOW_SETTINGS,
@@ -78,14 +79,10 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-export default definePlugin({
-  inject: ["providers", "legacy"],
-  apply: ({ legacy: bb, providers }) => plugin(bb, providers),
-});
-async function plugin(
-  bb: import("@get-bb/plugin-sdk").BbPluginApi,
-  providers: import("@get-bb/plugin-sdk/next").Providers,
-) {
+const inject = ["providers", "agent/configure", "legacy"] as const;
+export default definePlugin({ inject, apply: plugin });
+async function plugin(ctx: Context<typeof inject>) {
+  const { legacy: bb, providers, pluginId } = ctx;
   const settings = registerWorkflowSettings(bb);
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
@@ -97,7 +94,16 @@ async function plugin(
       `Workflow settings are invalid; defaults are active until the settings are corrected: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const service = createWorkflowService(bb, providers, db, initialSettings);
+  const service = createWorkflowService(
+    {
+      legacy: bb,
+      providers,
+      pluginId,
+      readDecision: followRetryDecisions(ctx),
+    },
+    db,
+    initialSettings,
+  );
   settings.onChange(
     (next) => service.updateSettings(next),
     (error) =>
@@ -203,7 +209,7 @@ async function plugin(
     },
   });
 
-  bb.agents.configure((context) => {
+  ctx.on("agent/configure", (context) => {
     const worker = service.agentConfiguration(context.thread.id);
     if (worker !== null) {
       return {
@@ -222,7 +228,7 @@ async function plugin(
           : { instructions: worker.instructions }),
       };
     }
-    if (context.origin.pluginId === bb.pluginId) {
+    if (context.origin.pluginId === pluginId) {
       return {
         tools: ["bb_workflow_result"],
         skills: [],
@@ -248,7 +254,7 @@ async function plugin(
         service.onThreadFailed(threadId, event.error);
         return;
       case "cancelled":
-        if (event.entry.originPluginId === bb.pluginId) {
+        if (event.entry.originPluginId === pluginId) {
           service.onWorkerMessageCancelled(threadId);
         }
         return;

@@ -26,6 +26,15 @@ export function minimumNextSdk(
   sdkPin?: string,
 ) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  const app = imports.flatMap(({ specifier, nextHelpers }) =>
+    specifier.endsWith("/plugin-sdk/next/app") ? (nextHelpers ?? []) : [],
+  );
+  if (app.includes("sidebarFooter")) return "0.6.317";
+  if (app.includes("composerCustomization") || app.includes("composerCommand"))
+    return "0.6.316";
+  if (app.includes("messageDirective") || app.includes("codeFenceRenderer"))
+    return "0.6.315";
+  if (app.includes("command") || app.includes("threadAction")) return "0.6.314";
   const serverOnlyPin =
     sdkPin &&
     /^\d+\.\d+\.\d+$/.test(sdkPin) &&

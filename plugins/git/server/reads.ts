@@ -468,7 +468,7 @@ export function createGitReads(
   ): Promise<GitEnvironmentRepos | null> {
     const environment = await requireGitEnvironment(bb, environmentId);
     requireWorkspacePath(environment);
-    const { repos } = await ctx.environments.byId(environmentId).repos();
+    const { repos } = await ctx.environments.repos(environmentId);
     return repos.length === 0 ? null : { hostId: environment.hostId, repos };
   }
 
@@ -899,7 +899,7 @@ export function createGitReads(
       if (environment.status !== "ready" || environment.path === null) {
         return { repos: [] };
       }
-      const { repos } = await ctx.environments.byId(environmentId).repos();
+      const { repos } = await ctx.environments.repos(environmentId);
       return {
         repos: repos.map(({ label, rootPath, source }) => ({
           label,

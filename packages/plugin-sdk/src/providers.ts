@@ -31,37 +31,38 @@ export interface Providers {
   ): ReturnType<PluginProviders["register"]>;
   catalog: Directory["catalog"];
   list: Directory["list"];
-  models: Directory["models"];
+  models(
+    providerId: string,
+    options?: ProviderModelsOptions,
+  ): ReturnType<Directory["models"]>;
+  models(
+    ...args: Parameters<Directory["models"]>
+  ): ReturnType<Directory["models"]>;
   states(
     options?: ProviderRoute & { providerId?: string },
   ): ReturnType<System["providerStates"]>;
-  usage: System["usageLimits"];
-  byId(id: string): Provider;
-}
-export interface Provider {
-  contributeEnv(
-    resolve: Parameters<PluginProviders["experimental_contributeEnv"]>[1],
-  ): void;
-  contributeEnvHealth(
-    resolve: Parameters<PluginProviders["experimental_contributeEnvHealth"]>[1],
-  ): void;
-  readonly id: string;
-  models(options?: ProviderModelsOptions): ReturnType<Directory["models"]>;
-  state(options?: ProviderRoute): Promise<ProviderState | null>;
+  state(
+    providerId: string,
+    options?: ProviderRoute,
+  ): Promise<ProviderState | null>;
   usage(
+    providerId: string,
     options?: WithoutProvider<
       NonNullable<Parameters<System["usageLimits"]>[0]>
     >,
   ): ReturnType<System["usageLimits"]>;
-  setEnabled(enabled: boolean): ReturnType<Directory["setEnabled"]>;
+  usage(
+    ...args: Parameters<System["usageLimits"]>
+  ): ReturnType<System["usageLimits"]>;
+  setEnabled(
+    providerId: string,
+    enabled: boolean,
+  ): ReturnType<Directory["setEnabled"]>;
 }
 
 type AppSnapshot<T> = import("./client.js").Observable<
   import("./resources.js").ResourceSnapshot<T>
 >;
-interface Feed<T> {
-  observe(): AppSnapshot<T>;
-}
 type Route<T> = T extends unknown ? Omit<T, "signal" | "preferCached"> : never;
 export type AppProviderModelsOptions = Route<ProviderModelsOptions>;
 export type AppProviderRoute = Route<ProviderRoute>;
@@ -69,15 +70,16 @@ export interface AppProviders {
   observe(): AppSnapshot<
     import("@get-bb/plugin-sdk").PluginProvidersState["providers"]
   >;
-  byId(id: string): AppProvider;
-}
-export interface AppProvider {
-  readonly id: string;
   models(
+    providerId: string,
     options?: AppProviderModelsOptions,
-  ): Feed<Awaited<ReturnType<Provider["models"]>>>;
-  state(options?: AppProviderRoute): Feed<ProviderState>;
-  usage(options?: {
-    hostId?: string;
-  }): Feed<Awaited<ReturnType<Provider["usage"]>>>;
+  ): AppSnapshot<Awaited<ReturnType<Directory["models"]>>>;
+  state(
+    providerId: string,
+    options?: AppProviderRoute,
+  ): AppSnapshot<ProviderState>;
+  usage(
+    providerId: string,
+    options?: { hostId?: string },
+  ): AppSnapshot<Awaited<ReturnType<System["usageLimits"]>>>;
 }

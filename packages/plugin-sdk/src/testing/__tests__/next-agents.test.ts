@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { expect, it } from "vitest";
-import { agents, definePlugin, testFactory, type Agents } from "../../next.js";
+import { definePlugin, testFactory } from "../../next.js";
 import {
   createFakePluginHost,
   makePluginAgentConfigurationContext,
@@ -11,22 +11,23 @@ it("uses the owner registration, permits partial selections and rejects stale re
     pluginId: "guide",
     agentSkillIds: ["notes"],
   });
-  let area: Agents | undefined;
+  let late: (() => void) | undefined;
   await testFactory(
     definePlugin({
-      inject: { agent: agents },
+      inject: ["agent/configure", "agent/instructions"],
       apply(ctx) {
         expect(ctx).not.toHaveProperty("agents");
         expect(ctx).not.toHaveProperty("legacy");
-        area = ctx.agent;
-        ctx.agent.configure(({ environment }) =>
+        late = () => ctx.on("agent/configure", () => ({}));
+        ctx.on("agent/configure", ({ environment }) =>
           environment ? { skills: ["notes"] } : {},
         );
-        ctx.agent.instructions(({ projectId }) => projectId);
+        ctx.on("agent/instructions", ({ projectId }) => projectId);
       },
     }),
   )(bb);
-  if (!area) throw new Error("Missing service");
+  if (!late) throw new Error("Missing callback");
+  expect(late).toThrow(/registration closed/);
   expect(() => bb.agents.configure(() => ({ tools: [], skills: [] }))).toThrow(
     "already registered",
   );
@@ -48,7 +49,7 @@ it("uses the owner registration, permits partial selections and rejects stale re
     }),
   ).toMatchObject({ tools: [], skills: [] });
   await harness.dispose();
-  expect(() => area?.configure(() => ({}))).toThrow();
+  expect(late).toThrow();
 });
 
 it("exports the input shape, validates defaults and cancels calls by invocation and generation", async () => {
@@ -160,13 +161,15 @@ it("owns dynamic tool listings and MCP servers and aborts retained calls", async
   let lifetime: AbortSignal | undefined;
   await testFactory(
     definePlugin({
-      inject: ["agents"],
+      inject: ["agents", "agent/mcpServers"],
       apply(ctx) {
-        ctx.agents.mcpServers(({ project }) =>
+        ctx.on("agent/mcpServers", ({ project }) =>
           project.id === "p"
             ? [{ name: "news", url: "https://example.com/mcp" }]
             : null,
         );
+        expect(ctx.agents).not.toHaveProperty("configure");
+        expect(ctx.agents).not.toHaveProperty("mcpServers");
         ctx.agents.toolSource({
           list({ project }) {
             return project.id === "p"
@@ -208,4 +211,36 @@ it("owns dynamic tool listings and MCP servers and aborts retained calls", async
   expect(lifetime?.aborted).toBe(false);
   await harness.dispose();
   expect(lifetime?.aborted).toBe(true);
+});
+
+it("removes one-shot selections before invocation and restores the owner's default skills", async () => {
+  const { bb, harness } = createFakePluginHost({ agentSkillIds: ["default"] });
+  await testFactory(
+    definePlugin({
+      inject: ["agent/configure", "agent/instructions"],
+      apply(ctx) {
+        const off = ctx.on("agent/instructions", () => "first");
+        off();
+        bb.agents.contributeInstructions(() => "replacement");
+        off();
+        ctx.once("agent/configure", () => {
+          expect(harness.registrations.agentConfigurationProvider).toBeNull();
+          return { skills: [] };
+        });
+      },
+    }),
+  )(bb);
+  expect(
+    harness.registrations.instructionProvider?.({
+      threadId: "t",
+      projectId: "p",
+    }),
+  ).toBe("replacement");
+  const call = () =>
+    harness.behavior.resolveAgentConfiguration(
+      makePluginAgentConfigurationContext(),
+    );
+  expect((await call()).skills).toEqual([]);
+  expect((await call()).skills).toEqual(["default"]);
+  await harness.dispose();
 });

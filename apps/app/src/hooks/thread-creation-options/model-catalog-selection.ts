@@ -66,7 +66,10 @@ function toModelPickerOption(
     value: model.model,
     label: formatModelLabel(model.displayName || model.model),
     ...(model.routeProviderId
-      ? { routeProviderId: model.routeProviderId }
+      ? {
+          routeProviderId: model.routeProviderId,
+          routeProviderLabel: model.routeProviderLabel,
+        }
       : {}),
     ...(conflict === null
       ? {}
