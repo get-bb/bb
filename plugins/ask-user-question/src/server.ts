@@ -58,7 +58,7 @@ function errorResult(message: string): PluginAgentToolResult {
 }
 
 export default definePlugin({
-  inject: ["agents", "settings", "interactions"],
+  inject: ["agents", "agent/configure", "settings", "interactions"],
   apply(ctx) {
     const settings = ctx.settings.define({
       questionTimeout: {
@@ -138,7 +138,7 @@ export default definePlugin({
       },
     });
 
-    ctx.agents.configure((context) => {
+    ctx.on("agent/configure", (context) => {
       if (context.provider.capabilities.supportsNativeUserQuestion) {
         return { tools: [], skills: [] };
       }

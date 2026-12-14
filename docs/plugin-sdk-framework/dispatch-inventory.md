@@ -1,9 +1,8 @@
 # Which plugin APIs belong on Context events?
 
-SDK 0.6.322, M6.19. **Five registrations are good next replacements.
-Eight need a narrower listener scope first.** These are proposals, not new
-names to call today. Only the two decision events and the queue command
-ship in this change. Stable APIs and compiled bundles keep their contracts.
+SDK 0.6.323, M6.20.1. All five direct candidates now use Context events.
+Eight need a narrower listener scope first. Stable APIs and compiled bundles
+keep their contracts.
 
 ## Reproduce the inventory
 
@@ -24,12 +23,12 @@ of the plugin SDK, not every callback inside bb or plugins' private APIs.
 | Surface                           | Runtime methods and properties | Other public keys |             Returned listeners |
 | --------------------------------- | -----------------------------: | ----------------: | -----------------------------: |
 | Stable server, app and host       |                            391 |             2,753 | Included in exported contracts |
-| Next server, app, worker and call |                            338 |               478 |                              3 |
+| Next server, app, worker and call |                            333 |               473 |                              3 |
 
-That is 3,963 records, **not** 3,963 distinct behaviors. They include
+That is 3,953 records, **not** 3,953 distinct behaviors. They include
 re-exports, handles, types, testing helpers, member declarations and the
-runtime paths that expose them. `move` (20 keys) and `scoped` (16) collapse
-to the 13 rows below. `existing` (55) means an event route exists, not that
+runtime paths that expose them. `scoped` (16 keys) covers eight callbacks. `existing` (65)
+means an event route exists, not that
 all plugins use it. `internal` (23) means only the host implementation
 might benefit. `keep` (938) includes the remaining runtime paths and
 reviewed near misses. `not-selected` (2,911) is the remaining declaration
@@ -96,13 +95,13 @@ listeners belong to the worker, not an individual RPC call.
 private serial events. V1 and Next share a slot per owner per checkpoint.
 Only the server may ask. This is not a new queue or a public broadcast.
 
-## Move next: five server registrations
+## Migrated: five server registrations
 
 These registrations have a well-defined caller, a typed payload and a
-result policy. Event names in this table are suggestions. Do not drop
+result policy. Use the event name in inject, then ctx.on or ctx.once. Pass { providerId } as the third argument for provider listeners. Do not drop
 the grant, selection key, owner validation, cleanup or source attribution.
 
-| Stable → Next today                                                                            | Proposed listener                                     | Dispatch and acceptance test                                                                                                                                                           | First-party references                                                              |
+| Stable → previous Next                                                                         | Listener                                              | Dispatch and acceptance test                                                                                                                                                           | First-party references                                                              |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `bb.providers.experimental_contributeEnvHealth` → `ctx.providers.byId(id).contributeEnvHealth` | `provider/environmentHealth`, filtered by provider ID | Serial first valid non-null result in install order. Only eligible env contributors. Skip a failed resolver, never reveal another provider's inputs.                                   | Account Pool                                                                        |
 | `bb.providers.experimental_contributeEnv` → `ctx.providers.byId(id).contributeEnv`             | `provider/environment`, same filter                   | Collect every valid contribution in order. Check per-name precedence, failure isolation, host selection and attribution. Never send env values over a general event channel.           | Account Pool                                                                        |
@@ -110,9 +109,8 @@ the grant, selection key, owner validation, cleanup or source attribution.
 | `bb.agents.experimental_contributeMcpServers` → `ctx.agents.mcpServers`                        | `agent/mcpServers`                                    | Collect lists; preserve plugin-ID order, source and duplicate-name winner. One broken contributor must not suppress another.                                                           | MCP Gateway                                                                         |
 | `bb.agents.configure` → `ctx.agents.configure`                                                 | `agent/configure`                                     | Evaluate once per owner with only that owner's metadata. Keep tool and skill selection, defaults on absence, failure behavior and instruction ordering. No shared mutable accumulator. | Ask User Question, BB Guide, BB Harness, Browser Automation, MCP Gateway, Workflows |
 
-Start with provider health because its resolver already has exactly the
-serial stopping rule. Then test the two provider registrations together.
-For agents, compare assembled per-thread results before removing a method.
+The Next registrations use the same owner records and contribution runners as V1.
+The references include stable clients, not just migrated plugins.
 See [the contribution runners](../../apps/server/src/services/plugins/plugin-service.ts),
 [registration contracts](../../packages/plugin-sdk/src/backend-contract.ts)
 and [agent call sites](../../apps/server/src/services/plugins/plugin-agent-contributions.ts).

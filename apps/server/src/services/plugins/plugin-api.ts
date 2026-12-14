@@ -115,7 +115,7 @@ import {
   providerDeclarationIconRefusal,
   providerIconRefusalMessage,
   undeclaredIconProblem,
-  validateProviderEnvContribution,
+  createContributionRegistry,
   validateSettingsUpdate,
   validatePluginAiServiceDeclaration,
   validatePluginProviderDeclaration,
@@ -290,6 +290,7 @@ export interface PluginApiHandle {
    */
   threadEventGate: ThreadEventGate;
   /** Shared decision slots for V1 and Context entries. */
+  contributions: ReturnType<typeof createContributionRegistry>["records"];
   hooks: PluginHookRecords;
   environmentCompositions: Map<string, NormalizedPluginEnvironmentComposition>;
   environmentProviders: Map<string, NormalizedPluginEnvironmentProvider>;
@@ -1023,54 +1024,13 @@ export function createPluginApi(options: {
     isActivated: () => activated,
     disposeHooks,
   });
-  const providerEnvResolvers = new Map<string, PluginProviderEnvResolver>();
-  const providerEnvHealthResolvers = new Map<
-    string,
-    PluginProviderEnvHealthResolver
-  >();
-  let agentConfigurationProvider: PluginAgentConfigurationProvider | null =
-    null;
-  let instructionProvider: PluginInstructionProvider | null = null;
-  let mcpServersProvider: PluginMcpServersProvider | null = null;
+  const registry = createContributionRegistry(assertLive);
+  const { records: contributions } = registry;
+  const { providerEnvResolvers, providerEnvHealthResolvers } = contributions;
   let toolSource: NormalizedPluginToolSource | null = null;
 
   const agents: PluginAgents = {
-    configure(provider) {
-      assertLive();
-      if (agentConfigurationProvider !== null) {
-        throw new Error("agent configuration is already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "configure requires a provider function (context) => ({ tools, skills, instructions? })",
-        );
-      }
-      agentConfigurationProvider = provider;
-    },
-    contributeInstructions(provider) {
-      assertLive();
-      if (instructionProvider !== null) {
-        throw new Error("agent instructions are already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "contributeInstructions requires a provider function (ctx) => string | null",
-        );
-      }
-      instructionProvider = provider;
-    },
-    experimental_contributeMcpServers(provider) {
-      assertLive();
-      if (mcpServersProvider !== null) {
-        throw new Error("agent MCP servers are already registered");
-      }
-      if (typeof provider !== "function") {
-        throw new Error(
-          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
-        );
-      }
-      mcpServersProvider = provider;
-    },
+    ...registry.agents,
     experimental_registerToolSource(source) {
       assertLive();
       if (toolSource !== null) {
@@ -1300,26 +1260,7 @@ export function createPluginApi(options: {
   });
   const providers: PluginProviders = {
     register: providerRegistrations.register,
-    experimental_contributeEnv(providerId, resolve) {
-      assertLive();
-      validateProviderEnvContribution(
-        "provider environment contribution",
-        providerId,
-        resolve,
-        providerEnvResolvers,
-      );
-      providerEnvResolvers.set(providerId, resolve);
-    },
-    experimental_contributeEnvHealth(providerId, resolve) {
-      assertLive();
-      validateProviderEnvContribution(
-        "provider environment health contribution",
-        providerId,
-        resolve,
-        providerEnvHealthResolvers,
-      );
-      providerEnvHealthResolvers.set(providerId, resolve);
-    },
+    ...registry.providers,
   };
 
   const experimental_environments: PluginEnvironments = {
@@ -1527,6 +1468,7 @@ export function createPluginApi(options: {
     experimentsRead,
     threadEventHandlers,
     threadEventGate,
+    contributions,
     hooks: hooks.records,
     environmentCompositions,
     environmentProviders,
@@ -1546,13 +1488,13 @@ export function createPluginApi(options: {
     providerEnvResolvers,
     providerEnvHealthResolvers,
     get agentConfigurationProvider() {
-      return agentConfigurationProvider;
+      return contributions.agentConfigurationProvider;
     },
     get instructionProvider() {
-      return instructionProvider;
+      return contributions.instructionProvider;
     },
     get mcpServersProvider() {
-      return mcpServersProvider;
+      return contributions.mcpServersProvider;
     },
     get toolSource() {
       return toolSource;

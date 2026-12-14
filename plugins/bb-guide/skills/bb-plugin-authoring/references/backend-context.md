@@ -474,9 +474,9 @@ both cancel calls. `then`, `onSignal` and `onWorkerExit` are reserved on
 this client. Existing host clients, handlers and the host test harness
 continue to work; neither entry requires the other to migrate.
 
-## Agent configuration (SDK 0.6.282)
+## Agent configuration (SDK 0.6.323)
 
-Inject agents on the server. Use ctx.agents.configure(session => ({ skills: [...] })) for per-session tools, skills and instructions, and ctx.agents.instructions(({ projectId }) => text) for dynamic instructions. Register each once; return null for no dynamic text.
+Grant agent/configure and agent/instructions individually in inject. Use ctx.on('agent/configure', session => ({ skills: [...] })) for per-session selection and ctx.on('agent/instructions', ({ projectId }) => text) for dynamic instructions. One synchronous listener per owner and event. Return null for no dynamic text.
 
 Both callbacks are synchronous. Read settings during activation and keep the local snapshot up to date with `onChange`. Only select skills bundled with your plugin. The session supplies this plugin's metadata, not another plugin's.
 
@@ -493,6 +493,6 @@ ctx.agents.tool({
 });
 ```
 
-## Dynamic agent tools and MCP (SDK 0.6.284)
+## Dynamic agent tools and MCP (SDK 0.6.323)
 
-Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Use ctx.agents.mcpServers(session => servers) for MCP contributions. Return null to opt out.
+Use ctx.agents.toolSource({ list, execute }) to list tools synchronously per session. Treat dynamic input as unknown and validate it when executing. Grant agent/mcpServers and use ctx.on('agent/mcpServers', session => servers). Return null to opt out.

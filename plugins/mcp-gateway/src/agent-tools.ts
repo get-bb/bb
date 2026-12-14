@@ -1,5 +1,4 @@
 import type {
-  BbPluginApi,
   PluginAgentToolContentPart,
   PluginAgentToolResult,
 } from "@get-bb/plugin-sdk";
@@ -216,7 +215,9 @@ export function connectionsLine(
 }
 
 export function registerAgentTools(
-  bb: Pick<BbPluginApi, "agents">,
+  ctx: import("@get-bb/plugin-sdk/next").Context<
+    readonly ["agent/configure", "legacy"]
+  >,
   deps: {
     service: ConnectionService;
     gateway: Gateway;
@@ -226,6 +227,7 @@ export function registerAgentTools(
     apps?: AppsService;
   },
 ): void {
+  const bb = ctx.legacy;
   const { service, gateway } = deps;
   const apps = deps.apps ?? null;
 
@@ -597,7 +599,7 @@ export function registerAgentTools(
     );
   };
 
-  bb.agents.configure((context) => {
+  ctx.on("agent/configure", (context) => {
     const instructions =
       deps.namespacedTools === true &&
       projectionModeOf(context) === "namespaced"

@@ -294,3 +294,41 @@ independently installed implementations. No second registry is needed.
 - Set `engines.bbPluginSdk` to `>=0.6.321` for these discovery and RPC
   forms. The base `definePlugin` entry needs `>=0.6.313`. Existing bundles
   use their original adapter. Stable entries and the default generator are unchanged.
+
+## Agent and provider contributions (SDK 0.6.323+)
+
+Grant the event, not an entire service. Return synchronously for agent
+configuration, instructions and MCP servers. Returning an empty selection
+opts out of default tools and skills; removing the listener restores defaults.
+
+```ts
+export default definePlugin({
+  inject: [
+    "agent/configure",
+    "agent/instructions",
+    "agent/mcpServers",
+    "provider/environment",
+    "provider/environmentHealth",
+  ],
+  apply(ctx) {
+    ctx.on("agent/configure", () => ({ skills: ["notes"] }));
+    ctx.on("agent/instructions", ({ projectId }) => "Working in " + projectId);
+    ctx.on("agent/mcpServers", () => null);
+    const target = { providerId: "example" };
+    ctx.on(
+      "provider/environment",
+      ({ hostId }) => [
+        { name: "NOTES_HOST", value: hostId, reason: "Notes workspace" },
+      ],
+      target,
+    );
+    ctx.on("provider/environmentHealth", () => null, target);
+  },
+});
+```
+
+The host asks only eligible owners for the selected provider. Environment
+contributions may be async. Health uses the first valid non-null answer
+from an environment contributor. Register during apply; the returned
+disposer, signal and one-shot option remove the underlying registration.
+Existing V1 and compiled Next contributions keep the same owner slots.

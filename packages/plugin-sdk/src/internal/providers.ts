@@ -1,5 +1,5 @@
 import type { PluginProviders } from "@get-bb/plugin-sdk";
-import type { Providers } from "../providers.js";
+import type { Providers, ProviderBindings } from "../providers.js";
 import { resourceId, scopedRequest, type ResolveSdk } from "./resources.js";
 export function providerService(
   registrar: PluginProviders,
@@ -68,7 +68,7 @@ export function providerService(
     async usage(options) {
       return sdk().system.usageLimits(read(options));
     },
-    byId(id) {
+    byId(id): ProviderBindings {
       const providerId = resourceId(id);
       return {
         id,

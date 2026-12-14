@@ -1,11 +1,11 @@
 import type { PluginAgents } from "@get-bb/plugin-sdk";
 import { scoped } from "../service.js";
 import { publishedSchema } from "./published-schema.js";
-import type { Agents } from "../agents.js";
+import type { AgentBindings } from "../agents.js";
 export function agentService(
   registrar: PluginAgents,
   signal: AbortSignal,
-): Agents {
+): AgentBindings {
   return {
     mcpServers(resolve) {
       signal.throwIfAborted();

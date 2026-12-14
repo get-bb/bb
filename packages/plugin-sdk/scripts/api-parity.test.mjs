@@ -18,7 +18,14 @@ it("inventories the full public surface and separates scoped listeners from comm
   expect(apis).toHaveLength(report.rows.length + report.preview.length);
   expect(new Set(apis.map((r) => r.key)).size).toBe(apis.length);
   expect(
-    new Set(apis.filter((row) => row.status === "move").map((r) => r.group)),
+    new Set(
+      apis
+        .filter(
+          (row) =>
+            row.status === "existing" && /^(agent-|provider-)/.test(row.group),
+        )
+        .map((r) => r.group),
+    ),
   ).toEqual(
     new Set([
       "agent-configuration",
@@ -40,9 +47,10 @@ it("inventories the full public surface and separates scoped listeners from comm
   expect(byName.get("ctx.on")?.status).toBe("existing");
   expect(byName.get("ctx.threads.queue.recheck")?.group).toBe("queue");
   expect(byName.get("ctx.threads.byId().events.follow")?.status).toBe("keep");
-  expect(byName.get("ctx.providers.byId().contributeEnvHealth")?.status).toBe(
-    "move",
-  );
+  expect(
+    byName.get("bb.providers.experimental_contributeEnvHealth")?.status,
+  ).toBe("existing");
+  expect(byName.has("ctx.agents.configure")).toBe(false);
   expect(byName.get("app.slots.messageDirective")?.status).toBe("keep");
   expect(byName.get("ctx.files.onHost")?.status).not.toBe("move");
   expect(
@@ -361,6 +369,14 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(row.implementation, row.key).toBe(
       row.name.startsWith("bb.sdk.") ? "shared" : "adapter",
     );
+    if (
+      /^bb\.(agents\.(configure|contributeInstructions|experimental_contributeMcpServers)|providers\.experimental_contributeEnv(Health)?)$/u.test(
+        row.name,
+      )
+    ) {
+      expect(row.target, row.key).toBe("ctx.on");
+      continue;
+    }
     expect(
       row.target?.startsWith(
         row.name.startsWith("bb.agents.") ? "ctx.agents." : "ctx.providers.",

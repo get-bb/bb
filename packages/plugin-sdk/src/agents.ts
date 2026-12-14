@@ -29,10 +29,12 @@ export type AgentToolSource = ExperimentalPluginToolSource;
 export type AgentMcpServer = ExperimentalPluginMcpServer;
 export interface Agents {
   toolSource(source: AgentToolSource): void;
+  tool<T>(definition: AgentTool<T>): void;
+}
+export interface AgentBindings extends Agents {
   mcpServers(
     resolve: (session: AgentSession) => readonly AgentMcpServer[] | null,
   ): void;
-  tool<T>(definition: AgentTool<T>): void;
   configure(select: (session: AgentSession) => AgentConfiguration): void;
   instructions: PluginAgents["contributeInstructions"];
 }

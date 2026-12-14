@@ -17,27 +17,27 @@ const rules = [
     /(?:bb\.realtime|PluginRealtime)\.publish|useRealtime|PluginSdkApp\.useRealtime/u,
   ],
   [
-    "move",
+    "existing",
     "agent-configuration",
     /(?:bb\.agents|ctx\.agents|PluginAgents|Agents)\.configure/u,
   ],
   [
-    "move",
+    "existing",
     "agent-instructions",
     /(?:bb\.agents|PluginAgents)\.contributeInstructions|(?:ctx\.agents|Agents)\.instructions/u,
   ],
   [
-    "move",
+    "existing",
     "agent-mcp",
     /(?:bb\.agents|PluginAgents)\.experimental_contributeMcpServers|(?:ctx\.agents|Agents)\.mcpServers/u,
   ],
   [
-    "move",
+    "existing",
     "provider-health",
     /(?:bb\.providers|PluginProviders)\.experimental_contributeEnvHealth|(?:ctx\.providers\.byId\(\)|Provider)\.contributeEnvHealth/u,
   ],
   [
-    "move",
+    "existing",
     "provider-environment",
     /(?:bb\.providers|PluginProviders)\.experimental_contributeEnv|(?:ctx\.providers\.byId\(\)|Provider)\.contributeEnv/u,
   ],

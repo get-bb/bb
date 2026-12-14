@@ -104,14 +104,18 @@ export function helloResponse(): Response {
   return new Response(null, { status: 200 });
 }
 
-const inject = ["providers", "legacy"] as const;
+const inject = [
+  "provider/environment",
+  "provider/environmentHealth",
+  "legacy",
+] as const;
 
 export function createAccountPoolPlugin(
   options: AccountPoolPluginOptions = {},
 ) {
   return definePlugin({ inject, apply: accountPoolPlugin });
   async function accountPoolPlugin(ctx: Context<typeof inject>): Promise<void> {
-    const { legacy: bb, providers: directory, pluginId } = ctx;
+    const { legacy: bb, pluginId } = ctx;
     const storedConfig = z
       .record(z.string(), z.unknown())
       .parse((await bb.storage.kv.get("config")) ?? {});
@@ -403,7 +407,8 @@ export function createAccountPoolPlugin(
                 : "Credentials are proxied to the parent bb server's Account Pooler.",
           }
         : null;
-    directory.byId("claude-code").contributeEnv(
+    ctx.on(
+      "provider/environment",
       contributeFor("claude", async (token) => [
         {
           name: "ANTHROPIC_BASE_URL",
@@ -452,11 +457,13 @@ export function createAccountPoolPlugin(
         },
         ...(await subscriptionCacheEntries()),
       ]),
+      { providerId: "claude-code" },
     );
-    directory
-      .byId("claude-code")
-      .contributeEnvHealth(() => proxiedHealth("claude"));
-    directory.byId("codex").contributeEnv(
+    ctx.on("provider/environmentHealth", () => proxiedHealth("claude"), {
+      providerId: "claude-code",
+    });
+    ctx.on(
+      "provider/environment",
       contributeFor("codex", async (token) => [
         {
           name: "CODEX_OPENAI_BASE_URL",
@@ -470,8 +477,11 @@ export function createAccountPoolPlugin(
           reason: "Account Pooler hub token for this machine",
         },
       ]),
+      { providerId: "codex" },
     );
-    directory.byId("codex").contributeEnvHealth(() => proxiedHealth("codex"));
+    ctx.on("provider/environmentHealth", () => proxiedHealth("codex"), {
+      providerId: "codex",
+    });
     bb.onDispose(async () => {
       codexLogin.dispose();
       let timer: ReturnType<typeof setTimeout> | null = null;

@@ -4079,28 +4079,19 @@
     "availability": "available",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-agents.test.ts"],
-    "note": "The session and call projections use the existing owner registrar. Standard Schema input is validated before tool execution.",
+    "note": "Grant agent/configure, agent/instructions and agent/mcpServers individually. Session and call projections use the existing owner registrar. Standard Schema input is validated before tool execution.",
     "entries": [
-      ["method bb.agents.configure", "ctx.agents.configure"],
-      ["method bb.agents.contributeInstructions", "ctx.agents.instructions"],
-      [
-        "method bb.agents.experimental_contributeMcpServers",
-        "ctx.agents.mcpServers"
-      ],
+      ["method bb.agents.configure", "ctx.on"],
+      ["method bb.agents.contributeInstructions", "ctx.on"],
+      ["method bb.agents.experimental_contributeMcpServers", "ctx.on"],
       [
         "method bb.agents.experimental_registerToolSource",
         "ctx.agents.toolSource"
       ],
       ["method bb.agents.registerTool", "ctx.agents.tool"],
-      ["member .#PluginAgents.configure", "ctx.agents.configure"],
-      [
-        "member .#PluginAgents.contributeInstructions",
-        "ctx.agents.instructions"
-      ],
-      [
-        "member .#PluginAgents.experimental_contributeMcpServers",
-        "ctx.agents.mcpServers"
-      ],
+      ["member .#PluginAgents.configure", "ctx.on"],
+      ["member .#PluginAgents.contributeInstructions", "ctx.on"],
+      ["member .#PluginAgents.experimental_contributeMcpServers", "ctx.on"],
       [
         "member .#PluginAgents.experimental_registerToolSource",
         "ctx.agents.toolSource"
@@ -4114,26 +4105,14 @@
     "availability": "available",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/next-providers.test.ts"],
-    "note": "Plain authoring keys are translated at registration. Bind the provider ID before contributing environment or health resolvers.",
+    "note": "Plain authoring keys are translated at registration. Grant provider/environment or provider/environmentHealth and pass { providerId } to ctx.on.",
     "entries": [
       ["method bb.providers.register", "ctx.providers.register"],
-      [
-        "method bb.providers.experimental_contributeEnv",
-        "ctx.providers.byId().contributeEnv"
-      ],
-      [
-        "method bb.providers.experimental_contributeEnvHealth",
-        "ctx.providers.byId().contributeEnvHealth"
-      ],
+      ["method bb.providers.experimental_contributeEnv", "ctx.on"],
+      ["method bb.providers.experimental_contributeEnvHealth", "ctx.on"],
       ["member .#PluginProviders.register", "ctx.providers.register"],
-      [
-        "member .#PluginProviders.experimental_contributeEnv",
-        "ctx.providers.byId().contributeEnv"
-      ],
-      [
-        "member .#PluginProviders.experimental_contributeEnvHealth",
-        "ctx.providers.byId().contributeEnvHealth"
-      ]
+      ["member .#PluginProviders.experimental_contributeEnv", "ctx.on"],
+      ["member .#PluginProviders.experimental_contributeEnvHealth", "ctx.on"]
     ]
   },
   {

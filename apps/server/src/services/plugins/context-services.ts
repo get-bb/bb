@@ -373,6 +373,7 @@ export class ContextServices {
         entry.inject,
         {
           api: plugin.handle.api.experimental_hooks,
+          contributions: plugin.handle.contributions,
           records: plugin.handle.hooks,
           registering: () => registering,
           current,
