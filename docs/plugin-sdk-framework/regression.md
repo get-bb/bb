@@ -35,7 +35,8 @@ This tests a migration, not dependency changes or a deployment.
 - Drafts: ordinary sends, owned and foreign draft submissions, and grouped
   retries with the draft first or later. The V1 server is run as a factory.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
-  configuration and idle-event rechecks, then release after capacity frees.
+  configuration readback and legacy notifications, idle-event rechecks, then
+  release after capacity frees.
 - Storage Retention: delete an archived fixture, defer finalization while
   writing one cold copy, roll back a failed activation, then reload and
   restore the exact bytes. The fake host owns a temporary SQLite database
