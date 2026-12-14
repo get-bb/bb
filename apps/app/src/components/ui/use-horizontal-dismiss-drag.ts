@@ -6,9 +6,9 @@ import {
   ensureActiveTouchTracker,
   findTouchById,
   hasTextSelectionWithin,
-  isHorizontallyScrollableElement,
   listenToGesture,
   resolveSingleStartTouch,
+  startsInHorizontalScroller,
 } from "./gesture-dom";
 
 const DRAG_INTENT_PX = 12;
@@ -79,19 +79,6 @@ function trackedPoint(event: Event, session: DragSession): Point | null {
     return null;
   }
   return { x: event.clientX, y: event.clientY };
-}
-
-function startsInHorizontalScroller(session: DragSession): boolean {
-  for (const element of session.startPath) {
-    if (
-      element instanceof Element &&
-      isHorizontallyScrollableElement(element)
-    ) {
-      return true;
-    }
-    if (element === session.boundary) break;
-  }
-  return false;
 }
 
 function suppressNextClick() {
@@ -183,7 +170,10 @@ export function useHorizontalDismissDrag(options: Options) {
           !optionsRef.current.shouldBeginDrag() ||
           (session.target !== null &&
             (!session.target.isConnected ||
-              startsInHorizontalScroller(session)))
+              startsInHorizontalScroller(
+                session.startPath,
+                (element) => element === session.boundary,
+              )))
         ) {
           clearSession();
           return;
