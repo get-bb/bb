@@ -2308,7 +2308,7 @@ describe("script process containment", () => {
           join(scriptDir, "held.mjs"),
           [
             'import { spawn } from "node:child_process";',
-            `const holder = spawn(process.execPath, ["-e", ${JSON.stringify(`${lifeline.holdSource("holder", 'console.log("held");')}setInterval(() => {}, 1000);`)}], { detached: true, stdio: ["ignore", "pipe", "inherit"] });`,
+            `const holder = spawn(process.execPath, ["-e", ${JSON.stringify(`${lifeline.holdSource("holder", 'console.log("held");')}setTimeout(() => {}, 30_000);`)}], { detached: true, stdio: ["ignore", "pipe", "inherit"] });`,
             'holder.stdout.once("data", () => {',
             '  console.log("done");',
             `  ${ending}`,
