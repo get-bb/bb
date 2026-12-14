@@ -232,7 +232,7 @@ describe("RunTranslator", () => {
             callId: "call-1",
             name: "wait",
             status: "running",
-            output: "waited 1s of 2s\n",
+            output: "starting\nwaited 1s of 2s  \r\n\n",
           },
         ],
       }),
@@ -244,6 +244,9 @@ describe("RunTranslator", () => {
       "item.open tool:call-1",
       "item.progress tool:call-1",
     ]);
+    expect(opened.find((item) => item.kind === "item.progress")).toMatchObject({
+      message: "waited 1s of 2s",
+    });
     const result: TranscriptEntry = {
       id: 14,
       kind: "pi.tool-result",
