@@ -69,12 +69,12 @@ function normalize(path: string): string {
   return path.replace(/^\.?\//, "").replace(/\/+$/, "");
 }
 
+const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+
 function sortRecursively(node: TreeNode): void {
   node.children.sort((left, right) => {
     if (left.kind !== right.kind) return left.kind === "directory" ? -1 : 1;
-    return left.name.localeCompare(right.name, undefined, {
-      sensitivity: "base",
-    });
+    return nameCollator.compare(left.name, right.name);
   });
   for (const child of node.children) sortRecursively(child);
 }
