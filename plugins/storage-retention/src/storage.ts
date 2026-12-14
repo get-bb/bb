@@ -1,3 +1,4 @@
+import { buildThreadLinks, indexLinkedThreads } from "./storage-links.js";
 import { openPluginDatabase } from "./database.js";
 import { randomUUID } from "node:crypto";
 import { ARCHIVE_UNDO_GRACE_MS } from "@bb/domain";
@@ -173,42 +174,6 @@ function bbOwnedPaths(
       (path) => hostPath(path) ?? [],
     ),
   );
-}
-type ThreadLink = { environmentIds: Set<string>; threadId: string | null };
-function threadLink(path: string, environments: Environment[]): ThreadLink {
-  const sourcePath = hostPath(path);
-  if (sourcePath === null) return { environmentIds: new Set(), threadId: null };
-  return {
-    environmentIds: new Set(
-      environments
-        .filter((env) => env.path !== null && hostPath(env.path) === sourcePath)
-        .map((env) => env.id),
-    ),
-    threadId:
-      sourcePath
-        .replaceAll("\\", "/")
-        .match(
-          /\/(?:worktrees|thread-storage)\/(thr_[a-zA-Z0-9]+)(?:-[^/]*)?\//,
-        )?.[1] ?? null,
-  };
-}
-function linkedThreads(link: ThreadLink, threads: Thread[]) {
-  return threads
-    .filter(
-      (thread) =>
-        (thread.environmentId !== null &&
-          link.environmentIds.has(thread.environmentId)) ||
-        thread.id === link.threadId,
-    )
-    .sort(
-      (a, b) =>
-        b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-    )
-    .map((thread) => ({
-      threadId: thread.id,
-      title: thread.title ?? thread.titleFallback ?? thread.id,
-      archived: thread.archivedAt !== null,
-    }));
 }
 type WorkspaceHold = { path: string; environments: Environment[] };
 function entriesHoldingWorkspaces(
@@ -538,13 +503,14 @@ export function createStorage(
     const unownedWorktrees = scan.externalWorktrees.filter(
       (worktree) => !ownedByBb(bbPaths, worktree.path),
     );
-    const links = new Map(
+    const links = buildThreadLinks(
       [
         ...unownedWorktrees.map((worktree) => worktree.path),
         ...(scan.developerStorage?.entries ?? []).flatMap((entry) =>
           entry.sourcePath === null ? [] : [entry.sourcePath],
         ),
-      ].map((path) => [path, threadLink(path, allEnvironments)]),
+      ],
+      allEnvironments,
     );
     const retired = retiredEnvironments(allEnvironments);
     const entries = scan.entries.filter((entry) => !entry.empty);
@@ -576,7 +542,9 @@ export function createStorage(
     const byId = new Map(threadsById);
     for (const thread of environmentThreads) byId.set(thread.id, thread);
     const threads = [...byId.values()];
-    const linked = (path: string) => linkedThreads(links.get(path)!, threads);
+    const linkedThreads =
+      links.size === 0 ? () => [] : indexLinkedThreads(byId);
+    const linked = (path: string) => linkedThreads(links.get(path)!);
     const workspace =
       machine.threadStorageRootPath === null
         ? () => undefined
