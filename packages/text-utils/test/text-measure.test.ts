@@ -60,6 +60,19 @@ describe("text measure", () => {
     expect(truncateToWidthAtWordBoundary("alpha beta", 40)).toBe("alpha beta");
   });
 
+  it("keeps a cluster that starts at the ASCII cutoff intact", () => {
+    expect(truncateToWidth("ab\u0301c", 2)).toBe("ab\u0301");
+    expect(truncateToWidth("a1️⃣c", 2)).toBe("a");
+    expect(displayWidth("ab\r\ncd")).toBe(5);
+    expect(truncateToWidth("abcd", -1)).toBe("");
+  });
+
+  it("measures the prefix without treating a partial word as complete", () => {
+    expect(truncateToWidthAtWordBoundary("修复 flaky tests", 8)).toBe("修复");
+    expect(truncateToWidthAtWordBoundary("ok 👍🏽 done", 8)).toBe("ok");
+    expect(truncateToWidthAtWordBoundary("abc def", 5)).toBe("abc");
+  });
+
   it("hard-cuts when the first word alone exceeds the budget", () => {
     expect(truncateToWidthAtWordBoundary("abcdefghij", 4)).toBe("abcd");
   });
