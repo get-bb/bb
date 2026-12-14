@@ -91,26 +91,13 @@ function swipeToast(
 }
 
 describe("AppToaster", () => {
-  it.each([
-    ["a phone-width", true, "--mobile-offset"],
-    ["a wide", false, "--offset"],
-  ] as const)(
-    "keeps toasts on %s screen clear of a status strip or sensor housing at the sides",
-    async (_name, isCompactViewport, property) => {
-      const toaster = await renderToaster(isCompactViewport);
-      expect(toaster?.style.getPropertyValue(`${property}-right`)).toContain(
-        "env(safe-area-inset-right)",
-      );
-      expect(toaster?.style.getPropertyValue(`${property}-left`)).toContain(
-        "env(safe-area-inset-left)",
-      );
-    },
-  );
-
-  it("keeps toasts on a wide screen above the home indicator", async () => {
-    const toaster = await renderToaster(false);
-    expect(toaster?.style.getPropertyValue("--offset-bottom")).toContain(
-      "env(safe-area-inset-bottom)",
+  it("keeps toasts on a phone-width screen clear of a status strip or sensor housing at the sides", async () => {
+    const toaster = await renderToaster(true);
+    expect(toaster?.style.getPropertyValue("--mobile-offset-right")).toContain(
+      "env(safe-area-inset-right)",
+    );
+    expect(toaster?.style.getPropertyValue("--mobile-offset-left")).toContain(
+      "env(safe-area-inset-left)",
     );
   });
 

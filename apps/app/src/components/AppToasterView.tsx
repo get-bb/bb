@@ -14,12 +14,7 @@ const COMPACT_TOAST_OFFSET: NonNullable<ToasterProps["offset"]> = {
   right: "calc(env(safe-area-inset-right) + 16px)",
   left: "calc(env(safe-area-inset-left) + 16px)",
 };
-const DESKTOP_TOAST_OFFSET: NonNullable<ToasterProps["offset"]> = {
-  top: "calc(env(safe-area-inset-top) + 32px)",
-  right: "calc(env(safe-area-inset-right) + 32px)",
-  bottom: "calc(env(safe-area-inset-bottom) + 32px)",
-  left: "calc(env(safe-area-inset-left) + 32px)",
-};
+const DESKTOP_TOAST_OFFSET: NonNullable<ToasterProps["offset"]> = "32px";
 const COMPACT_TOAST_SWIPE_DIRECTIONS: NonNullable<
   ToasterProps["swipeDirections"]
 > = ["top", "left", "right"];
