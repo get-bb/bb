@@ -254,6 +254,13 @@ function insertMissingTabsInAvailableOrder(
   missingTabIds: readonly string[],
   availableTabIds: readonly string[],
 ): string[] {
+  if (tabIds.length + missingTabIds.length === availableTabIds.length) {
+    let matched = 0;
+    for (const id of availableTabIds) {
+      if (id === tabIds[matched]) matched += 1;
+    }
+    if (matched === tabIds.length) return [...availableTabIds];
+  }
   const next = [...tabIds];
   for (const missingTabId of missingTabIds) {
     const availableIndex = availableTabIds.indexOf(missingTabId);
