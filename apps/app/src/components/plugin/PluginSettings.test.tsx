@@ -429,6 +429,8 @@ describe("PluginSettingsForm", () => {
       "  }",
       "]",
     ].join("\n");
+    fireEvent.change(agents, { target: { value: "line\n".repeat(1000) } });
+    expect((agents as HTMLTextAreaElement).rows).toBe(24);
     fireEvent.change(agents, { target: { value: edited } });
     expect((agents as HTMLTextAreaElement).rows).toBe(9);
     expect(screen.queryByRole("button", { name: /save settings/i })).toBeNull();
