@@ -1465,6 +1465,8 @@ export function createPluginApi(options: {
         ui,
         realtime,
         experimental_hooks: hooks.api,
+        experimental_environments,
+        experimental_machines,
         http,
         server,
       },

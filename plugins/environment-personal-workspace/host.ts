@@ -1,8 +1,6 @@
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { mkdir, stat } from "node:fs/promises";
-import {
-  experimental_defineHostEntry,
-  experimental_killProcessesWithCwdUnder,
-} from "@get-bb/plugin-sdk/host";
+import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
 import { personalWorkspaceHostContract } from "./contract.js";
 import {
   assertRemovableWorkspacePath,
@@ -20,27 +18,29 @@ async function pathExists(target: string): Promise<boolean> {
 }
 
 export function createPersonalWorkspaceHostEntry() {
-  return experimental_defineHostEntry({
+  return definePlugin({
+    runtime: "host",
+    inject: ["paths"],
     contract: personalWorkspaceHostContract,
-    handlers: {
-      async createWorkspace(input, context) {
+    apply: ({ paths }) => ({
+      async createWorkspace(input) {
         const target = resolveWorkspacePath({
-          dataDir: context.experimental_paths.dataDir,
+          dataDir: paths.dataDir,
           pathKey: input.pathKey,
         });
         await mkdir(target, { recursive: true });
         return { path: target };
       },
 
-      async removeWorkspace(input, context) {
+      async removeWorkspace(input) {
         const target =
           input.path === null
             ? resolveWorkspacePath({
-                dataDir: context.experimental_paths.dataDir,
+                dataDir: paths.dataDir,
                 pathKey: input.pathKey,
               })
             : assertRemovableWorkspacePath({
-                dataDir: context.experimental_paths.dataDir,
+                dataDir: paths.dataDir,
                 path: input.path,
               });
         const existed = await pathExists(target);
@@ -52,7 +52,7 @@ export function createPersonalWorkspaceHostEntry() {
         await removeTree(target);
         return { removed: existed };
       },
-    },
+    }),
   });
 }
 

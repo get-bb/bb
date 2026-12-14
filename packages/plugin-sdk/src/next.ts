@@ -242,6 +242,8 @@ function defineSettings<D extends Descriptors>(
 }
 
 interface Products {
+  readonly "@bb/environmentProviders": BbPluginApi["experimental_environments"];
+  readonly "@bb/machineProviders": BbPluginApi["experimental_machines"];
   readonly "@bb/http": import("./internal/server-services.js").Http;
   readonly "@bb/server": import("./internal/server-services.js").Server;
   readonly "@bb/realtime": import("./internal/legacy-realtime.js").Realtime;

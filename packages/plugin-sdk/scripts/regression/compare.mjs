@@ -41,6 +41,7 @@ async function snapshot(dir, ref) {
     "plugins/bb-guide/server.ts",
     "plugins/bb-guide/introduction.ts",
     "plugins/provider-retry",
+    "plugins/environment-personal-workspace",
     "plugins/docs",
     "plugins/drafts",
     "plugins/concurrency-limit",
@@ -55,6 +56,7 @@ async function snapshot(dir, ref) {
      export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
      export { default as retryPlugin } from "./plugins/provider-retry/server.ts";
+     export { default as folderPlugin } from "./plugins/environment-personal-workspace/server.ts";
      export { createDocsPlugin } from "./plugins/docs/server.ts";
      export { default as draftsPlugin } from "./plugins/drafts/server.ts";
      export { default as limitPlugin } from "./plugins/concurrency-limit/server.ts";
@@ -86,6 +88,64 @@ async function snapshot(dir, ref) {
   });
   console.log(ref, sha);
   return import(pathToFileURL(outfile).href);
+}
+
+async function personalFolder({
+  folderPlugin,
+  createFakePluginHost,
+  testFactory,
+}) {
+  const trace = [];
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "environment-personal-workspace",
+    experimental_callHostRpc: async ({ method, input, hostId }) => {
+      trace.push([method, input, hostId]);
+      return method === "createWorkspace"
+        ? { path: "/sample" }
+        : { removed: true };
+    },
+  });
+  try {
+    const apply =
+      typeof folderPlugin === "function"
+        ? folderPlugin
+        : testFactory(folderPlugin);
+    await apply(bb);
+    const provider =
+      harness.registrations.environmentProviders.get("personal-workspace");
+    assert.equal(provider.apiVersion, 2);
+    const request = { pathKey: "sample", signal: new AbortController().signal };
+    const created = await provider.create({ ...request, host: { id: "h" } });
+    assert.deepEqual(created, {
+      status: "created",
+      ownsPath: true,
+      path: "/sample",
+    });
+    trace.push(created);
+    const absent = await provider.remove({
+      ...request,
+      hostId: null,
+      path: null,
+    });
+    assert.equal(absent.status, "failed");
+    trace.push(absent);
+    const removed = await provider.remove({
+      ...request,
+      hostId: "h",
+      path: created.path,
+    });
+    assert.deepEqual(removed, { status: "removed" });
+    trace.push(removed);
+    assert.deepEqual(trace[0], ["createWorkspace", { pathKey: "sample" }, "h"]);
+    assert.deepEqual(trace[3], [
+      "removeWorkspace",
+      { pathKey: "sample", path: "/sample" },
+      "h",
+    ]);
+    return trace;
+  } finally {
+    await harness.dispose();
+  }
 }
 
 async function docsHttp({
@@ -268,6 +328,7 @@ try {
     usage,
     retry,
     drafts,
+    personalFolder,
     docsHttp,
     capacity,
     retention,

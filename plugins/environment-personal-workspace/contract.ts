@@ -1,7 +1,6 @@
-import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
-export const personalWorkspaceHostContract = defineRpcContract({
+export const personalWorkspaceHostContract = {
   createWorkspace: {
     input: z
       .object({
@@ -19,4 +18,4 @@ export const personalWorkspaceHostContract = defineRpcContract({
       .strict(),
     output: z.object({ removed: z.boolean() }).strict(),
   },
-});
+};
