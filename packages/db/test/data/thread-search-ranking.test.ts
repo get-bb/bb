@@ -106,6 +106,9 @@ const workspace: readonly FixtureThread[] = [
 
 const cases: readonly RankingCase[] = [
   { query: "moss plugins", group: "active", titleMatches: ["Moss plugins"] },
+  { query: "mos p", group: "active", titleMatches: ["Moss plugins"] },
+  { query: "m p", group: "active", titleMatches: ["Moss plugins"] },
+  { query: "plugins absentword", group: "active", titleMatches: [] },
   {
     query: "quick switcher",
     group: "active",
