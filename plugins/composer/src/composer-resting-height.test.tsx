@@ -65,9 +65,12 @@ describe("follow-up composer resting height", () => {
     expect(renderEditorSlot(true).style.minHeight).toBe("48px");
   });
 
-  it("sets the resting height from the pane on touch screens only", () => {
+  it("sets the resting height on touch screens, and only in a pane too short for the usual composer", () => {
     const declaration = `${COMPOSER_EDITOR_RESTING_HEIGHT_PROPERTY}: calc(40cqh - 4.75rem);`;
-    expect(touchBlock()).toContain(declaration);
+    expect(touchBlock()).toMatch(
+      /@container thread-pane \(max-height: 23rem\) \{\s*\[data-follow-up-composer\]\s*\{\s*--composer-editor-resting-height: calc\(40cqh - 4\.75rem\);\s*\}\s*\}/u,
+    );
+    expect(composerCss.split(declaration)).toHaveLength(2);
     expect(composerCss.replace(touchBlock(), "")).not.toContain(
       COMPOSER_EDITOR_RESTING_HEIGHT_PROPERTY,
     );

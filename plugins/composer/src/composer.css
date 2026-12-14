@@ -66,18 +66,24 @@
 }
 
 /*
- * On a touch screen the keyboard leaves the thread a short pane: about 330pt
- * on a folded iPhone Duo and 360pt on an open one in the app, less in Safari.
- * At rest the follow-up composer takes at most two fifths of its pane, down to
- * one line of text, so the conversation stays in view above it. It still grows
- * as the person types. The pane is the `thread-pane` size container, which is
- * what `cqh` measures here; 4.75rem is the composer's action row and the space
- * around it.
+ * On a touch screen the keyboard can leave the thread a very short pane: about
+ * 330pt on a folded iPhone Duo and 360pt on an open one, less on a phone on
+ * its side. In a pane of 23rem or less the follow-up composer rests at no more
+ * than two fifths of the pane, down to one line of text, so the conversation
+ * stays in view above it. It still grows as the person types. Taller panes,
+ * an iPhone in portrait among them, keep the composer's usual height. The pane
+ * is the `thread-pane` size container, which is what `cqh` measures here;
+ * 4.75rem is the composer's action row and the space around it.
  */
 @media (hover: none) and (pointer: coarse) {
   [data-follow-up-composer] {
-    --composer-editor-resting-height: calc(40cqh - 4.75rem);
     --composer-hint-lines: 2;
+  }
+
+  @container thread-pane (max-height: 23rem) {
+    [data-follow-up-composer] {
+      --composer-editor-resting-height: calc(40cqh - 4.75rem);
+    }
   }
 
   /* Up to 22rem the editor rests at less than two full lines once its own
