@@ -110,6 +110,10 @@
       "type": "registry:ui"
     },
     {
+      "name": "date-format",
+      "type": "registry:lib"
+    },
+    {
       "name": "delayed-loading",
       "type": "registry:ui"
     },

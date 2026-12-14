@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "date-format",
+  "type": "registry:lib",
+  "title": "date-format",
+  "description": "BB lib \"date-format\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "files": [
+    {
+      "path": "registry/lib/date-format.ts",
+      "content": "function batchDateFormatter(options: Intl.DateTimeFormatOptions) {\n  let formatter: Intl.DateTimeFormat | undefined;\n  let batchZone: string | number | undefined;\n  return (date: Date) => {\n    if (Number.isNaN(date.getTime())) return date.toString();\n    const zone = globalThis.process?.env?.TZ ?? new Date().getTimezoneOffset();\n    if (formatter === undefined || zone !== batchZone) {\n      batchZone = zone;\n      formatter = new Intl.DateTimeFormat(undefined, options);\n      queueMicrotask(() => {\n        formatter = undefined;\n      });\n    }\n    return formatter.format(date);\n  };\n}\n\nexport const formatMonthDay = batchDateFormatter({\n  month: \"short\",\n  day: \"numeric\",\n});\nexport const formatFullDate = batchDateFormatter({\n  month: \"short\",\n  day: \"numeric\",\n  year: \"numeric\",\n});\nexport const formatClockTime = batchDateFormatter({\n  hour: \"numeric\",\n  minute: \"2-digit\",\n});\nexport const formatTimeTitle = batchDateFormatter({\n  dateStyle: \"full\",\n  timeStyle: \"long\",\n});\n",
+      "type": "registry:lib",
+      "target": "lib/date-format.ts"
+    }
+  ]
+}
