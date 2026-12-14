@@ -3582,7 +3582,9 @@ function toolCallRunning(session: AcpThreadSession): boolean {
   return (
     session.pendingPermissions.size === 0 &&
     session.pendingElicitations.size === 0 &&
-    session.translator.hasOpenToolCalls({ threadId: session.bbThreadId })
+    session.translator.hasSteerBlockingToolCalls({
+      threadId: session.bbThreadId,
+    })
   );
 }
 

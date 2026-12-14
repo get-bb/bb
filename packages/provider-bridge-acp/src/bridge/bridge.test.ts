@@ -4569,6 +4569,46 @@ describe("acp bridge", () => {
     expect(threadEventsOfType("turn/completed")).toHaveLength(1);
   });
 
+  it("cancels an Antigravity timer wait to deliver an interrupting steer", async () => {
+    const log = join(workspaceDir, "timer-requests.jsonl");
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: { FAKE_ACP_REQUEST_LOG: log },
+    });
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "wait-for-timer", mentions: [] }],
+      }),
+    );
+    await waitFor(
+      () => agentMessageTexts().includes("Waiting for the timer.") || undefined,
+      "the timer wait",
+    );
+    expect(threadEventsOfType("item/started")).toContainEqual(
+      expect.objectContaining({
+        item: expect.objectContaining({ type: "toolCall", tool: "schedule" }),
+      }),
+    );
+    const steerId = "creq_bcdefghjkm";
+    const steer = sendTurnRequest("turn/steer", providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: steerId,
+      interrupt: true,
+      input: [{ type: "text", text: "continue", mentions: [] }],
+    });
+    expect((await waitForResponse(steer)).error).toBeUndefined();
+    await waitFor(
+      () => loggedAcpRequests(log).find((r) => r.method === "session/cancel"),
+      "session/cancel during the timer wait",
+      3000,
+    );
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(
+      threadEventsOfType("turn/input/accepted").map((e) => e.clientRequestId),
+    ).toEqual([CLIENT_REQUEST_ID, steerId]);
+    expect(agentMessageTexts()).toContain("echo:continue");
+  });
+
   it("holds a steer while a command stays open, and never sends it when the turn is stopped", async () => {
     const requestLog = join(workspaceDir, "open-command-requests.jsonl");
     const { providerThreadId } = await startThread({
