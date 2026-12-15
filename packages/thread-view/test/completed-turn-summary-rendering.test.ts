@@ -1,6 +1,8 @@
 import type { TimelineRow } from "@bb/server-contract";
 import { describe, expect, it } from "vitest";
 import { buildThreadTimelineTurnDetailsFromEvents } from "../src/index.js";
+import { planTimelineRows } from "../src/timeline-row-plan.js";
+import { failedTurnEvents } from "./failed-turn-fixture.js";
 import {
   createTimelineEventFactory,
   fromRows,
@@ -64,6 +66,71 @@ function requireOnlyTurnRow(rows: readonly TimelineRow[]): TimelineTurnRow {
 }
 
 describe("completed turn summary rendering", () => {
+  it("keeps a saved reply outside the work and system steer summaries before a failure", () => {
+    const events = failedTurnEvents("thread-1");
+    const timeline = renderTimelineFixture({
+      events,
+      includeNestedRows: false,
+      projectionOptions: {
+        threadStatus: "error",
+        turnMessageDetail: "summary",
+      },
+    });
+    expect(planTimelineRows(timeline.projection, "collapse", "")).toMatchObject(
+      [
+        { kind: "summary", row: { summaryCount: 1 } },
+        {
+          kind: "message",
+          message: {
+            kind: "assistant-text",
+            text: "The report contains three entries.",
+          },
+        },
+        { kind: "summary", row: { summaryCount: 1 } },
+        { kind: "message", message: { kind: "error" } },
+      ],
+    );
+    const expanded = renderCompletedTimeline({ events });
+    expect(rowSignatures(expanded.rows)).toEqual(rowSignatures(timeline.rows));
+    expect(
+      expanded.turnRows.map((row) => rowSignatures(row.children ?? [])),
+    ).toEqual([["work:command"], ["conversation:user"]]);
+  });
+
+  it.each(["failed", "interrupted", "stopped"] as const)(
+    "keeps all saved replies across work when a turn is %s",
+    (status) => {
+      const event = createTimelineEventFactory({ threadId: "thread-1" });
+      const timeline = renderCompletedTimeline({
+        events: [
+          event.turnStarted(),
+          event.assistantCompleted({ itemId: "first", text: "First result" }),
+          event.commandCompleted({ itemId: "tool", command: "ls" }),
+          event.assistantCompleted({ itemId: "second", text: "Second result" }),
+          status === "stopped"
+            ? event.systemThreadInterrupted()
+            : event.providerError({ message: "Provider unavailable" }),
+          event.turnCompleted({
+            status: status === "stopped" ? "interrupted" : status,
+          }),
+        ],
+      });
+      expect(
+        timeline.rows.flatMap((row) =>
+          row.kind === "conversation" && row.role === "assistant"
+            ? [row.text]
+            : [],
+        ),
+      ).toEqual(["First result", "Second result"]);
+      if (status !== "stopped") {
+        expect(timeline.rows.at(-1)).toMatchObject({
+          kind: "system",
+          systemKind: "error",
+        });
+      }
+    },
+  );
+
   it("keeps an assistant answer visible when the provider re-queries and the model answers again", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const request = event.clientTurnRequested({

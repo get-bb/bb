@@ -97,6 +97,7 @@ import {
   listStoredTimelineThreadWindowEventRows,
   listTimelineRootWindowTurnIds,
   listStoredDelegatingItemRowsByItemIds,
+  listStoredTurnCompletedRowsByTurnIds,
   listStoredTurnInputAcceptedRowsByClientRequestIds,
   listStoredTurnRejectedRowsByClientRequestIds,
   listStoredTurnStartedRowsByTurnIdsUpToSequence,
@@ -1858,7 +1859,7 @@ interface LoadThreadConversationOutlineOptions extends BuildThreadConversationOu
 }
 
 const CONVERSATION_OUTLINE_PREVIEW_MAX_LENGTH = 200;
-const CONVERSATION_OUTLINE_PROJECTION_VERSION = 3;
+const CONVERSATION_OUTLINE_PROJECTION_VERSION = 4;
 const conversationOutlineItemsSchema =
   threadConversationOutlineItemSchema.array();
 
@@ -2553,7 +2554,27 @@ function projectTimelineTurnSummaryDetails(
     exactEventRows,
     turnId: options.turnId,
   });
+  const includedRequests = new Set(clientRequestIds);
+  const missingRequestKeys = acceptedInputRowsByTurn.requestedTurnRows.flatMap(
+    (row) => {
+      const requestId = parseAcceptedInputClientRequestId(row);
+      return includedRequests.has(requestId)
+        ? []
+        : [{ threadId: thread.id, requestId, acceptedSequence: row.sequence }];
+    },
+  );
+  const earlierSteers = listStoredClientTurnRequestRowsByKeys(db, {
+    keys: missingRequestKeys,
+  }).filter((row) => {
+    const event = parseStoredEvent(row);
+    return (
+      event.type === "client/turn/requested" &&
+      "expectedTurnId" in event.target &&
+      event.target.expectedTurnId === options.turnId
+    );
+  });
   const eventRows = mergeStoredEventRowsById([
+    ...earlierSteers,
     ...exactEventRowsForRequestedTurn,
     ...acceptedInputRowsByTurn.requestedTurnRows,
   ]);
@@ -2593,6 +2614,34 @@ function projectTimelineTurnSummaryDetails(
     beforeSequence: contextSequenceCutoff + 1,
     types: ["turn/started", "turn/completed"],
   });
+  if (
+    options.completedTurnDisplay === "collapse" &&
+    options.itemId === null &&
+    contextSequenceCutoff < snapshot.maxSeq &&
+    exactEventRowsForRequestedTurn.some(
+      (row) =>
+        row.turnId === options.turnId &&
+        (row.itemKind === "agentMessage" ||
+          row.type === "item/agentMessage/delta"),
+    ) &&
+    !turnLifecycleRows.some(
+      (row) => row.turnId === options.turnId && row.type === "turn/completed",
+    )
+  ) {
+    const completion = listStoredTurnCompletedRowsByTurnIds(db, {
+      threadId: thread.id,
+      turnIds: [options.turnId],
+    }).find(
+      (row) =>
+        row.sequence > contextSequenceCutoff && row.sequence <= snapshot.maxSeq,
+    );
+    if (completion) {
+      const event = parseStoredEvent(completion);
+      if (event.type === "turn/completed" && event.status !== "completed") {
+        turnLifecycleRows.push(completion);
+      }
+    }
+  }
   const wholeItemEventRows = ensureSequenceWindowWholeItemRows(db, {
     beforeSequence: detailsWindow.beforeSequence,
     maxInlineOutputChars: detailsInlineOutputLimit,
