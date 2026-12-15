@@ -35,6 +35,26 @@ afterEach(async () => {
 
 describe("core environment scripts", () => {
   it.each(["setup", "teardown"] as const)(
+    "keeps unfinished stdout and stderr lines separate during %s",
+    async (kind) => {
+      const workspacePath = await workspace(
+        kind,
+        "printf 'building'\nprintf 'warning' >&2\n",
+      );
+      const output: string[] = [];
+      const run = kind === "setup" ? runSetupScript : runTeardownScript;
+      await run({
+        workspacePath,
+        timeoutMs: 5000,
+        onProgress: (entry) => {
+          if (entry.type === "output") output.push(entry.text);
+        },
+      });
+      expect(output.sort()).toEqual(["building", "warning"]);
+    },
+  );
+
+  it.each(["setup", "teardown"] as const)(
     "supplies stdin EOF so %s continues to completion",
     async (kind) => {
       const workspacePath = await workspace(

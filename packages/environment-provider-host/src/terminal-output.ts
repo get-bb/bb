@@ -50,8 +50,3 @@ export function createTerminalOutputLineReader(): TerminalOutputLineReader {
     },
   };
 }
-
-export function readTerminalOutputLines(text: string): string[] {
-  const reader = createTerminalOutputLineReader();
-  return [...reader.push(text), ...reader.flush()];
-}
