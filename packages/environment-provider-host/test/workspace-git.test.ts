@@ -16,6 +16,7 @@ import {
   detectGitRepo,
   detectGitRepoKind,
   ensureGitRepo,
+  getWorkspaceGitOperation,
   hasUncommittedChanges,
   isMissingHeadRevisionError,
   parsePorcelainV2StatusZ,
@@ -701,6 +702,11 @@ describe("parsePorcelainV2StatusZ", () => {
     const repoPath = await initConflictRepo();
     await runGit(["merge", "feature"], { cwd: repoPath, allowFailure: true });
 
+    const repo = await ensureGitRepo(repoPath);
+    expect(await getWorkspaceGitOperation(repo)).toEqual({
+      kind: "merge",
+      hasConflicts: true,
+    });
     expect((await readStatus(repoPath)).entries).toEqual([
       {
         path: "README.md",
@@ -709,6 +715,11 @@ describe("parsePorcelainV2StatusZ", () => {
         worktreeStatus: "U",
       },
     ]);
+    await runGit(["add", "README.md"], { cwd: repoPath });
+    expect(await getWorkspaceGitOperation(repo)).toEqual({
+      kind: "merge",
+      hasConflicts: false,
+    });
   });
 
   it("reports an unborn branch without a commit", async () => {

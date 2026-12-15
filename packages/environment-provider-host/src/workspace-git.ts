@@ -582,10 +582,19 @@ const CONFLICT_PORCELAIN_STATUSES = new Set([
 ]);
 
 function hasPorcelainConflict(statusOutput: string): boolean {
-  return statusOutput.split("\n").some((line) => {
-    const status = line.slice(0, 2);
-    return status.includes("U") || CONFLICT_PORCELAIN_STATUSES.has(status);
-  });
+  let start = 0;
+  while (start < statusOutput.length) {
+    const end = statusOutput.indexOf("\n", start);
+    const status = statusOutput.slice(
+      start,
+      end === -1 ? start + 2 : Math.min(end, start + 2),
+    );
+    if (status.includes("U") || CONFLICT_PORCELAIN_STATUSES.has(status))
+      return true;
+    if (end === -1) break;
+    start = end + 1;
+  }
+  return false;
 }
 
 export async function pathExists(targetPath: string): Promise<boolean> {
