@@ -268,6 +268,31 @@ describe("device push token consent", () => {
     expect(notifications.unregisterDevicePushToken).toHaveBeenCalledOnce();
   });
 
+  it("fetches again after Android token deletion even if a timed-out request finishes late", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, notifications, tokenGate, api } = setup();
+      const enable = controller.setEnabled(profile, true);
+      await vi.advanceTimersByTimeAsync(PUSH_TOKEN_TIMEOUT_MS);
+      expect(await enable).toMatchObject({ action: "failed", step: "token" });
+
+      await controller.setEnabled(profile, false);
+      expect(notifications.unregisterDevicePushToken).toHaveBeenCalledOnce();
+      tokenGate.resolve("released");
+      await vi.advanceTimersByTimeAsync(0);
+
+      vi.mocked(notifications.getExpoPushToken).mockResolvedValueOnce("fresh");
+      expect(await controller.setEnabled(profile, true)).toEqual({
+        action: "registered",
+        expoPushToken: "fresh",
+      });
+      expect(notifications.getExpoPushToken).toHaveBeenCalledTimes(2);
+      expect(api.register).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("waits for token deletion before registering a newly enabled server", async () => {
     const { controller, notifications, tokenGate } = setup();
     tokenGate.resolve("old-token");
