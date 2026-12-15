@@ -1,4 +1,14 @@
 import assert from "node:assert/strict";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  writeFile,
+  rm,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 export async function drafts({
@@ -201,6 +211,66 @@ export async function retention({
   } finally {
     held.resolve();
     await current.dispose();
+  }
+}
+
+export async function retentionWorker({ retentionHost, createWorker }) {
+  const rootPath = await mkdtemp(join(tmpdir(), "bb-retention-replay-"));
+  const worker = createWorker(retentionHost);
+  const trash = ".bb-trash-fixture";
+  const discard = { rootPath, names: [trash], recreate: false };
+  try {
+    await mkdir(join(rootPath, trash));
+    const marker = join(rootPath, trash, "marker");
+    await writeFile(marker, "keep until committed");
+    await writeFile(join(rootPath, "neighbor"), "untouched");
+    await assert.rejects(
+      worker.experimental_call("discard", { ...discard, names: [".."] }),
+      /Invalid storage entry/,
+    );
+    await assert.rejects(
+      worker.experimental_call("discard", discard, {
+        signal: AbortSignal.abort(),
+      }),
+      { name: "AbortError" },
+    );
+    const kept = await readFile(marker, "utf8");
+    assert.equal(kept, "keep until committed");
+    assert.equal(worker.experimental_getRetainedWorkerLeaseCount(), 0);
+    const result = await worker.experimental_call("discard", discard);
+    assert.deepEqual(result, { removed: [trash] });
+    const held = worker.experimental_getRetainedWorkerLeaseCount();
+    assert.equal(held, 1);
+    for (
+      let i = 0;
+      i < 500 && worker.experimental_getRetainedWorkerLeaseCount();
+      i++
+    )
+      await delay(10);
+    const leases = worker.experimental_getRetainedWorkerLeaseCount();
+    assert.equal(leases, 0);
+    const remaining = await readdir(rootPath);
+    assert.deepEqual(remaining, ["neighbor"]);
+    const neighbor = await readFile(join(rootPath, "neighbor"), "utf8");
+    assert.equal(neighbor, "untouched");
+    await worker.experimental_dispose();
+    await assert.rejects(
+      worker.experimental_call("homeDirectory", null),
+      /disposed/,
+    );
+    return [
+      Object.keys(retentionHost.contract),
+      kept,
+      result,
+      held,
+      leases,
+      remaining,
+      neighbor,
+      worker.experimental_lifecycleSignal.aborted,
+    ];
+  } finally {
+    await worker.experimental_dispose();
+    await rm(rootPath, { recursive: true, force: true });
   }
 }
 

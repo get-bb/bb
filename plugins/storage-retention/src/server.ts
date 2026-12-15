@@ -17,7 +17,12 @@ function register(ctx: Context<typeof inject>) {
     (await service.state()).policy.deleteDevDataOnCheckoutRemoval;
   const cleanupEnabled = async () =>
     (await service.state()).policy.deleteStorageOnArchive;
-  const storage = createStorage(bb, devCleanupEnabled, cleanupEnabled);
+  const storage = createStorage(
+    bb,
+    ctx.remote,
+    devCleanupEnabled,
+    cleanupEnabled,
+  );
   const configure = async (policy: Policy) => {
     const before = (await service.state()).policy.deleteStorageOnArchive;
     const state = await service.configure(policy);
