@@ -599,32 +599,35 @@ describe("Workspace.diffFiles", () => {
         commit: false,
       },
     );
-    await runGit(["config", "diff.renameLimit", "15"], { cwd: repoPath });
-    const originalContents = Array.from({ length: 20 }, (_unused, index) =>
-      [`identity ${index}`, ...Array.from({ length: 40 }, () => "shared")]
-        .join("\n")
-        .concat("\n"),
+    await fs.appendFile(
+      path.join(repoPath, ".git", "config"),
+      "[diff]\n\trenameLimit = 15\n",
     );
-    for (let index = 0; index < originalContents.length; index += 1) {
-      const pair = String(index).padStart(2, "0");
-      await write(
-        repoPath,
-        `pair-${pair}-a.txt`,
-        originalContents[index] ?? "",
-      );
-    }
-    await commitAll(repoPath, "base");
 
-    for (let index = 0; index < originalContents.length; index += 1) {
-      const pair = String(index).padStart(2, "0");
-      await write(
-        repoPath,
-        `pair-${pair}-b.txt`,
-        `${originalContents[index] ?? ""}changed ${index}\n`,
-      );
-      await fs.rm(path.join(repoPath, `pair-${pair}-a.txt`));
-    }
-    await runGit(["add", "-A"], { cwd: repoPath });
+    const snapshot = (ref: string, side: "a" | "b") =>
+      [
+        `commit ${ref}`,
+        "committer BB Tests <bb@example.com> 0 +0000",
+        "data 0",
+        ...Array.from({ length: 20 }, (_, index) => {
+          const pair = String(index).padStart(2, "0");
+          const original = `identity ${index}\n${"shared\n".repeat(40)}`;
+          const contents =
+            side === "a" ? original : `${original}changed ${index}\n`;
+          return `M 100644 inline pair-${pair}-${side}.txt\ndata ${Buffer.byteLength(contents)}\n${contents}`;
+        }),
+        "",
+      ].join("\n");
+    await runGit(["-c", "fastimport.unpackLimit=0", "fast-import", "--quiet"], {
+      cwd: repoPath,
+      input: [
+        snapshot("refs/heads/main", "a"),
+        snapshot("refs/test/staged", "b"),
+      ].join("\n"),
+    });
+    await runGit(["read-tree", "--reset", "-u", "refs/test/staged"], {
+      cwd: repoPath,
+    });
 
     const result = await new WorkspaceReads(repoPath, tmpdir()).diffFiles({
       freshness: fresh(),
