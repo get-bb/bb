@@ -161,15 +161,29 @@ function localMatchRows(
   now: number,
   sort: PaletteThreadSort,
 ): PaletteThreadSearchRow[] {
+  const singleWord = /^[\p{L}\p{N}]+$/u.test(query)
+    ? searchWords(query)[0]
+    : undefined;
   const titleMatches = fuzzyMatchText({
     items: threads,
     query,
     getText: getThreadDisplayTitle,
     limit: threads.length,
-  }).sort(
-    (left, right) =>
-      right.score - left.score || right.item.updatedAt - left.item.updatedAt,
-  );
+  })
+    .filter(({ item, positions }) => {
+      if (!singleWord) return true;
+      const span = positions[positions.length - 1] - positions[0] + 1;
+      if (span - positions.length <= 1) return true;
+
+      const words = searchWords(getThreadDisplayTitle(item));
+      if (words.some((word) => word.includes(singleWord))) return true;
+      const initials = words.map((word) => word[0]).join("");
+      return initials.includes(singleWord);
+    })
+    .sort(
+      (left, right) =>
+        right.score - left.score || right.item.updatedAt - left.item.updatedAt,
+    );
   const titleRows = titleMatches
     .slice(0, PALETTE_RESULT_LIMIT)
     .map((match) => ({
