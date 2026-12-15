@@ -17,7 +17,7 @@ import entry from "./server.js";
 import { testFactory } from "@get-bb/plugin-sdk/next";
 const plugin = testFactory(entry);
 import { hostStorageContract } from "./host-contract.js";
-import { storageRpc } from "./contract.js";
+import { retention } from "./contract.js";
 import {
   hostStorageListResponseSchema,
   hostStorageResponseSchema,
@@ -139,7 +139,7 @@ it("queues thread cleanup and bulk maintenance in order and continues after a fa
     pending.get("thr_other")!.resolve();
     await other;
     const queued = { kind: "thread", threadId: "thr_two" };
-    const second = storageRpc.startEntryCleanup.output.parse(
+    const second = retention.methods.startEntryCleanup.output.parse(
       await host.harness.callRpc("startEntryCleanup", queued),
     );
     await expect(
@@ -2951,9 +2951,9 @@ it("refreshes the storage page only for host changes it shows", async () => {
     emit(["provider-model-catalog-changed", "provider-commands-changed"]);
     expect(refreshes()).toBe(0);
     emit(["host-connected"]);
-    expect(refreshes()).toBe(1);
+    await vi.waitFor(() => expect(refreshes()).toBe(1));
     emit(["host-disconnected"]);
-    expect(refreshes()).toBe(2);
+    await vi.waitFor(() => expect(refreshes()).toBe(2));
   } finally {
     await host.harness.lifecycle.dispose();
   }

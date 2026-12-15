@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { RetentionContext } from "./server.js";
 
 const MIGRATIONS = [
   "CREATE TABLE scans (host_id TEXT PRIMARY KEY, result_json TEXT NOT NULL)",
@@ -20,8 +20,8 @@ const MIGRATIONS = [
   "ALTER TABLE cold_threads ADD COLUMN linked_thread_ids TEXT NOT NULL DEFAULT '[]'",
 ];
 
-export function openPluginDatabase(bb: BbPluginApi) {
-  const db = bb.storage.database();
-  bb.storage.migrate(db, MIGRATIONS);
+export function openPluginDatabase(ctx: Pick<RetentionContext, "storage">) {
+  const db = ctx.storage.database();
+  ctx.storage.migrate(db, MIGRATIONS);
   return db;
 }
