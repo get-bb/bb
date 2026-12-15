@@ -253,12 +253,11 @@ describe("workflow durable data", () => {
     ).run(retried.id);
     expectRetired("first-attempt", true);
 
-    settleCall(db, {
-      id: live.id,
-      status: "succeeded",
-      result: null,
-      error: null,
-    });
+    settleCall(
+      db,
+      { id: live.id, childThreadId: "live-worker" },
+      { status: "succeeded", result: null },
+    );
     expectRetired("live-worker", true);
     recordWorkerCleanup(db, "live-worker", true);
     expectRetired("live-worker", false);
@@ -304,12 +303,7 @@ describe("workflow durable data", () => {
       selection: resolvedSelection,
       replay: null,
     });
-    settleCall(db, {
-      id: call.id,
-      status: "succeeded",
-      result: { answer: 42 },
-      error: null,
-    });
+    settleCall(db, call, { status: "succeeded", result: { answer: 42 } });
 
     expect(getCall(db, run.id, 0)).toMatchObject({
       cacheKey: "cache",
@@ -343,12 +337,11 @@ describe("workflow durable data", () => {
       replay: null,
     });
     expect(attachCallThread(db, call.id, "child-1")).toBe(true);
-    settleCall(db, {
-      id: call.id,
-      status: "failed",
-      result: null,
-      error: "provider overloaded",
-    });
+    settleCall(
+      db,
+      { id: call.id, childThreadId: "child-1" },
+      { status: "failed", error: "provider overloaded" },
+    );
 
     expect(
       queueCallProviderRetry(db, call.id, "provider overloaded"),
@@ -386,18 +379,8 @@ describe("workflow durable data", () => {
         replay: null,
       }),
     );
-    settleCall(db, {
-      id: calls[0]!.id,
-      status: "succeeded",
-      result: "done",
-      error: null,
-    });
-    settleCall(db, {
-      id: calls[1]!.id,
-      status: "failed",
-      result: null,
-      error: "failed",
-    });
+    settleCall(db, calls[0]!, { status: "succeeded", result: "done" });
+    settleCall(db, calls[1]!, { status: "failed", error: "failed" });
     expect(attachCallThread(db, calls[2]!.id, "child-2")).toBe(true);
 
     expect(
@@ -470,12 +453,7 @@ describe("workflow durable data", () => {
       selection: resolvedSelection,
       replay: null,
     });
-    settleCall(db, {
-      id: original.id,
-      status: "succeeded",
-      result: null,
-      error: null,
-    });
+    settleCall(db, original, { status: "succeeded", result: null });
     expect(getCall(db, first.id, 0)?.resultJson).toBe("null");
   });
 
@@ -505,12 +483,11 @@ describe("workflow durable data", () => {
     expect(storeStructuredResult(db, call.id, { a: 2, b: 1 })).toBe("conflict");
     expect(getCall(db, run.id, 0)?.resultJson).toBe('{"a":1,"b":2}');
 
-    settleCall(db, {
-      id: call.id,
-      status: "succeeded",
-      result: { a: 99 },
-      error: null,
-    });
+    settleCall(
+      db,
+      { id: call.id, childThreadId: "child-structured" },
+      { status: "succeeded", result: { a: 99 } },
+    );
     expect(storeStructuredResult(db, call.id, { b: 2, a: 1 })).toBe(
       "idempotent",
     );
