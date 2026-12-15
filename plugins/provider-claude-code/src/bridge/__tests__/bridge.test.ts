@@ -4740,6 +4740,67 @@ describe("bridge", () => {
     }
   });
 
+  it("does not report a resumed session's earlier tokens as its first turn", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+
+    try {
+      const threadId = "thread-resume-usage";
+      const providerThreadId = "provider-thread-resume-usage";
+      sendResumeThread({ bridge, providerThreadId, requestId: 1, threadId });
+      await bridge.waitForResponse(1);
+      bridge.sendRequest(2, "turn/start", {
+        threadId,
+        providerThreadId,
+        clientRequestId: "creq_23456789ab",
+        input: [{ type: "text", text: "hello", mentions: [] }],
+        options: canonicalOptions({}),
+      });
+      await readNextPrompt(getLatestQueryCall());
+      await bridge.waitForResponse(2);
+
+      queries[0]?.emit({
+        ...createSuccessfulResultMessage(providerThreadId),
+        usage: {
+          ...createResultUsage(),
+          input_tokens: 100,
+          output_tokens: 20,
+        },
+        modelUsage: {
+          "claude-opus-5-5": {
+            inputTokens: 5_100,
+            outputTokens: 820,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+            webSearchRequests: 0,
+            costUSD: 0,
+            contextWindow: 200_000,
+            maxOutputTokens: 64_000,
+          },
+        },
+      } as SDKMessage);
+      await bridge.flushWork();
+
+      const reported = assembleCapturedThreadEvents(
+        bridge.messages,
+        "claude-code",
+      ).flatMap((event) =>
+        event.type === "thread/tokenUsage/updated" ? [event.tokenUsage] : [],
+      );
+      expect(reported).toHaveLength(1);
+      expect(reported[0]?.last.totalTokens).toBe(120);
+      expect(reported[0]?.total.totalTokens).toBe(5_920);
+    } finally {
+      queries[0]?.finish();
+      bridge.restore();
+    }
+  });
+
   it("returns an existing live same-provider thread/resume session", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
