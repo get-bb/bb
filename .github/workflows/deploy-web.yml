@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - ".github/workflows/deploy-web.yml"
       - "apps/web/**"
       - "packages/connect-db/**"
       - "packages/connect-db-pg/**"
@@ -78,7 +79,8 @@ jobs:
 
       # CLOUDFLARE_ENV selects the wrangler env at BUILD time (the
       # @cloudflare/vite-plugin writes the resolved production config to
-      # dist/server/wrangler.json; plain `wrangler deploy` follows it).
+      # dist/server/wrangler.json). Use it directly since Turbo caches dist/
+      # but not Wrangler's .wrangler/deploy/ redirect.
       - name: Build web (production)
         env:
           CLOUDFLARE_ENV: production
@@ -86,27 +88,17 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm exec turbo run build --filter=@bb/web --cache-dir=.turbo/cache --output-logs=new-only
 
-      - name: Sync marketing analytics secret
+      - name: Validate web deployment
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LANDING_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
-        run: |
-          if [ -z "$LANDING_POSTHOG_KEY" ]; then
-            echo "VITE_POSTHOG_KEY is required for download tracking."
-            exit 1
-          fi
-          printf '%s' "$LANDING_POSTHOG_KEY" | pnpm --filter @bb/web exec wrangler secret put LANDING_POSTHOG_KEY --name bb-web
-
-      - name: Sync email signup secret
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
         run: |
-          if [ -z "$RESEND_API_KEY" ]; then
-            echo "RESEND_API_KEY is required for the email signup."
+          : "${LANDING_POSTHOG_KEY:?VITE_POSTHOG_KEY is required for download tracking.}"
+          : "${RESEND_API_KEY:?RESEND_API_KEY is required for the email signup.}"
+          if ! jq -e '.name == "bb-web"' apps/web/dist/server/wrangler.json > /dev/null; then
+            echo "Expected a production build of bb-web."
             exit 1
           fi
-          printf '%s' "$RESEND_API_KEY" | pnpm --filter @bb/web exec wrangler secret put RESEND_API_KEY --name bb-web
 
       # Apply any pending connect-db migrations BEFORE the new worker ships so
       # it never queries columns Postgres doesn't have yet. The
@@ -116,9 +108,17 @@ jobs:
           CONNECT_DB_PG_MIGRATOR_URL: ${{ secrets.CONNECT_DB_PG_MIGRATOR_URL }}
         run: pnpm --filter @bb/connect-db-pg run db:migrate
 
+      # A failed rollout can leave an undeployed version, blocking secret put.
+      # Upload CI-managed secrets with the new version instead.
       # GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET / BETTER_AUTH_SECRET are set
       # once by hand and intentionally NOT synced from CI.
       - name: Deploy web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: pnpm --filter @bb/web exec wrangler deploy
+          LANDING_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          secrets_file="$(mktemp "$RUNNER_TEMP/web-secrets.XXXXXX.json")"
+          trap 'rm -f "$secrets_file"' EXIT
+          jq -n 'env | {LANDING_POSTHOG_KEY, RESEND_API_KEY}' > "$secrets_file"
+          pnpm --filter @bb/web exec wrangler deploy --config dist/server/wrangler.json --secrets-file "$secrets_file"
