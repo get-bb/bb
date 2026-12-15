@@ -51,6 +51,10 @@ This tests a migration, not dependency changes or a deployment.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
   configuration readback and legacy notifications, idle-event rechecks, then
   release after capacity frees.
+- Automations: reject malformed definitions, apply defaults, resolve a
+  target thread, check project isolation, pause and resume a recurring
+  schedule, dispatch once for a repeated idempotency key, settle the
+  fake thread, compare change signals and reload before deleting.
 - Storage Retention: rename the installation, reject an offline scan,
   save policy via CLI and a V1 client during a blocked machine read, then
   compare partial results, machine scope and both change channels.

@@ -1,6 +1,3 @@
-import type entry from "./app";
-import { createContextHook } from "@get-bb/plugin-sdk/next/react";
-const useAutomationContext = createContextHook<typeof entry>();
 import { useQuery } from "@tanstack/react-query";
 import { CREATE_AUTOMATION_PROMPT } from "./composer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,12 +6,9 @@ import {
   experimental_InfoList as InfoList,
   experimental_InfoListRow as InfoListRow,
   experimental_InfoSection as InfoSection,
-  useRealtime,
-  useRpc,
   type ExperimentalThreadInfoProps,
   type PluginNavPanelProps,
 } from "@get-bb/plugin-sdk/app";
-import type { automationRpcContract } from "./src/rpc.js";
 import { toast } from "sonner";
 import type {
   AutomationDetailReadResult,
@@ -22,10 +16,9 @@ import type {
   AutomationResponse,
   AgentExecutionUpdate,
   AutomationReadResult,
-  AutomationRunListResponse,
   AutomationRunResponse,
   AutomationsOverviewResponse,
-} from "./src/rpc-types";
+} from "./src/schemas";
 import { AutomationDetailView, automationIconName } from "./detail-view";
 import {
   AutomationOverviewView,
@@ -52,7 +45,7 @@ import {
 import { ResourceListState } from "@/components/ui/resource-list";
 import { cn } from "@/lib/utils";
 import {
-  asSignal,
+  useAutomationContext,
   automationQueryClient,
   errorText,
   PANEL_PATH,
@@ -73,7 +66,7 @@ function useOverview(): {
   error: string | null;
   refetch: () => void;
 } {
-  const rpc = useRpc<typeof automationRpcContract>();
+  const { automations, on } = useAutomationContext();
   const [state, setState] = useState<{
     entries: OverviewEntry[] | null;
     error: string | null;
@@ -92,12 +85,11 @@ function useOverview(): {
       if (showLoading) {
         setState({ entries: null, error: null });
       }
-      rpc
-        .call("automations_overview")
+      automations
+        .overview()
         .then(
           (result) => {
-            const data = result as AutomationsOverviewResponse;
-            setState({ entries: data.automations, error: null });
+            setState({ entries: result.automations, error: null });
           },
           (error: unknown) =>
             setState((current) =>
@@ -114,7 +106,7 @@ function useOverview(): {
           }
         });
     },
-    [rpc],
+    [automations],
   );
   const refetch = useCallback(() => runRefetch(true), [runRefetch]);
 
@@ -140,9 +132,10 @@ function useOverview(): {
       runRefetch(false);
     }, 75);
   }, [runRefetch]);
-  useRealtime("automations", (payload) => {
-    if (asSignal(payload) !== null) scheduleRefetch();
-  });
+  useEffect(
+    () => on("automations/changed", scheduleRefetch),
+    [on, scheduleRefetch],
+  );
   return { ...state, refetch };
 }
 
@@ -151,25 +144,32 @@ const THREAD_INFO_AUTOMATION_LIMIT = 3;
 function useTargetThreadAutomations(
   threadId: string,
 ): readonly AutomationReadResult[] {
-  const rpc = useRpc<typeof automationRpcContract>();
-  const queryKey = ["automations-targeting-thread", threadId];
+  const { automations, on } = useAutomationContext();
+  const queryKey = useMemo(
+    () => ["automations-targeting-thread", threadId],
+    [threadId],
+  );
   const query = useQuery(
     {
       queryKey,
-      queryFn: () => rpc.call("automations_list", { targetThreadId: threadId }),
+      queryFn: () => automations.list({ targetThreadId: threadId }),
       staleTime: 30_000,
       retry: false,
     },
     automationQueryClient,
   );
-  useRealtime("automations", (payload) => {
-    if (asSignal(payload)?.kind === "automations-changed") {
-      void automationQueryClient.invalidateQueries(
-        { queryKey },
-        { cancelRefetch: false },
-      );
-    }
-  });
+  useEffect(
+    () =>
+      on("automations/changed", (signal) => {
+        if (signal.kind === "automations-changed") {
+          void automationQueryClient.invalidateQueries(
+            { queryKey },
+            { cancelRefetch: false },
+          );
+        }
+      }),
+    [on, queryKey],
+  );
   return query.data ?? [];
 }
 
@@ -248,7 +248,7 @@ interface RunsState {
 function useRuns(
   route: DetailRoute,
 ): RunsState & { loadMore: () => void; retry: () => void } {
-  const rpc = useRpc<typeof automationRpcContract>();
+  const { automations, on } = useAutomationContext();
   const { projectId, automationId } = route;
   const [state, setState] = useState<RunsState>({
     runs: [],
@@ -264,10 +264,9 @@ function useRuns(
   const loadFirstPage = useCallback(() => {
     const requestId = ++requestRef.current;
     setState((prev) => ({ ...prev, loading: true, error: null }));
-    rpc.call("automations_runs", { projectId, automationId }).then(
-      (result) => {
+    automations.runs({ projectId, automationId }).then(
+      (page) => {
         if (requestRef.current !== requestId) return;
-        const page = result as AutomationRunListResponse;
         setState({
           runs: page.runs,
           nextCursor: page.nextCursor,
@@ -289,7 +288,7 @@ function useRuns(
         });
       },
     );
-  }, [rpc, projectId, automationId]);
+  }, [automations, projectId, automationId]);
 
   const loadMore = useCallback(() => {
     if (
@@ -303,12 +302,11 @@ function useRuns(
     const requestId = requestRef.current;
     loadMoreInFlightRef.current = true;
     setState((prev) => ({ ...prev, loadingMore: true }));
-    rpc
-      .call("automations_runs", { projectId, automationId, cursor })
+    automations
+      .runs({ projectId, automationId, cursor })
       .then(
-        (result) => {
+        (page) => {
           if (requestRef.current !== requestId) return;
-          const page = result as AutomationRunListResponse;
           setState((current) => ({
             ...current,
             runs: [...current.runs, ...page.runs],
@@ -325,42 +323,41 @@ function useRuns(
       .finally(() => {
         loadMoreInFlightRef.current = false;
       });
-  }, [rpc, projectId, automationId, state.nextCursor, state.loadingMore]);
+  }, [
+    automations,
+    projectId,
+    automationId,
+    state.nextCursor,
+    state.loadingMore,
+  ]);
 
   useEffect(() => {
     loadFirstPage();
   }, [loadFirstPage]);
-  useRealtime("automations", (payload) => {
-    const signal = asSignal(payload);
-    if (
-      signal !== null &&
-      signal.kind === "automation-runs-changed" &&
-      signal.projectId === projectId
-    ) {
-      loadFirstPage();
-    }
-  });
+  useEffect(
+    () =>
+      on("automations/changed", (signal) => {
+        if (
+          signal.kind === "automation-runs-changed" &&
+          signal.projectId === projectId
+        ) {
+          loadFirstPage();
+        }
+      }),
+    [on, projectId, loadFirstPage],
+  );
   return { ...state, loadMore, retry: loadFirstPage };
 }
 
 function useMutations() {
-  const rpc = useRpc<typeof automationRpcContract>();
-  type MutationMethod =
-    | "automations_pause"
-    | "automations_resume"
-    | "automations_run"
-    | "automations_delete";
-  const call = useCallback(
-    (method: MutationMethod, route: DetailRoute) => rpc.call(method, route),
-    [rpc],
-  );
+  const { automations } = useAutomationContext();
   return {
-    pause: (route: DetailRoute) => call("automations_pause", route),
-    resume: (route: DetailRoute) => call("automations_resume", route),
-    run: (route: DetailRoute) => call("automations_run", route),
-    delete: (route: DetailRoute) => call("automations_delete", route),
+    pause: automations.pause,
+    resume: automations.resume,
+    run: automations.run,
+    delete: automations.delete,
     update: (route: DetailRoute, agent: AgentExecutionUpdate) =>
-      rpc.call("automations_update", { ...route, agent }),
+      automations.update({ ...route, agent }),
   };
 }
 

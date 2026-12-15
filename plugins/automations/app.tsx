@@ -31,6 +31,7 @@ function useAutomationsPageTitle({ subPath }: PluginNavPanelProps) {
     : { title: subPath === "browse" ? "Browse" : "Installed" };
 }
 
+import { automations } from "./src/contract.js";
 import { definePlugin } from "@get-bb/plugin-sdk/next";
 import {
   composerCustomization,
@@ -39,7 +40,7 @@ import {
 } from "@get-bb/plugin-sdk/next/app";
 export default definePlugin({
   runtime: "app",
-  inject: ["slots", "navigate", "composer"],
+  inject: ["slots", "navigate", "composer", automations],
   apply(ctx) {
     ctx.slots.register(composerCustomization, automationMenu);
     ctx.slots.register(navigation, {

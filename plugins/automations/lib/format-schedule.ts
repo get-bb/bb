@@ -1,5 +1,5 @@
 import { toString as cronstrueToString } from "cronstrue";
-import type { AutomationTrigger } from "../src/rpc-types";
+import type { AutomationTrigger } from "../src/schemas";
 
 export const PERSONAL_PROJECT_ID = "proj_personal";
 

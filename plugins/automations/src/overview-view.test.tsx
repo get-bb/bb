@@ -13,7 +13,7 @@ import { AutomationOverviewView } from "../overview-view.js";
 import type {
   AutomationResponse,
   AutomationsOverviewResponse,
-} from "./rpc-types.js";
+} from "./schemas.js";
 
 installTestPluginRuntime();
 
