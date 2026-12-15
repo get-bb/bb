@@ -80,6 +80,12 @@ run with the current fake host, registration collector and worker harness.
 | 0.6.321                 | Pre-event server contributions and all six server resource handles       |
 | 0.6.324                 | Direct host ID, instruction listener, service wire alias, app and worker |
 
+The [installed RPC test](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+also loads the .304 registrar on a real test server. A V1 caller uses the
+same client before and after reloading the registrar, Concurrency Limit and
+Push Notifications. The check uses the original method names, not aliases
+imported from the current plugins. No external notification account is used.
+
 Multi-runtime preview checks call an archived server through its app projection,
 reject invalid input, retire the reader and dispose both server and worker.
 These are adapter checks, not browser rendering or production daemon tests.
