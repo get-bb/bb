@@ -135,7 +135,6 @@ interface SectionThreadDndLookup {
   itemKindById: Map<string, ProjectThreadItem["kind"]>;
   parentKeyByItemId: Map<string, string>;
   threadByItemId: Map<string, SidebarThread>;
-  nodeByItemId: Map<string, ProjectThreadNode>;
   nestParentIdByItemId: Map<string, string>;
 }
 
@@ -290,7 +289,6 @@ export function collectSectionThreadDndLookup(
     itemKindById: new Map(),
     parentKeyByItemId: new Map(),
     threadByItemId: new Map(),
-    nodeByItemId: new Map(),
     nestParentIdByItemId: new Map(),
   };
 
@@ -303,7 +301,6 @@ export function collectSectionThreadDndLookup(
     lookup.itemKindById.set(threadId, "thread");
     lookup.parentKeyByItemId.set(threadId, parentKey);
     lookup.threadByItemId.set(threadId, node.thread);
-    lookup.nodeByItemId.set(threadId, node);
     if (nestParentId) lookup.nestParentIdByItemId.set(threadId, nestParentId);
     registerNestedChildren(node, parentKey);
   };
@@ -345,7 +342,6 @@ export function collectSectionThreadDndLookup(
     lookup.threadByItemId.set(thread.id, thread);
   }
   for (const node of pinnedRootNodes) {
-    lookup.nodeByItemId.set(node.thread.id, node);
     registerNestedChildren(node, PINNED_THREAD_PARENT_KEY);
   }
 
@@ -395,22 +391,13 @@ export function isThreadWithinSubtree(
   rootThreadId: string,
   candidateThreadId: string,
 ): boolean {
-  if (rootThreadId === candidateThreadId) return true;
-  const stack: ProjectThreadItem[] = [
-    ...(lookup.nodeByItemId.get(rootThreadId)?.children ?? []),
-  ];
-  while (stack.length > 0) {
-    const item = stack.pop();
-    if (!item) continue;
-    if (item.kind === "thread") {
-      if (item.node.thread.id === candidateThreadId) return true;
-      stack.push(...item.node.children);
-    } else if (item.kind === "environment") {
-      for (const node of item.group.nodes) {
-        if (node.thread.id === candidateThreadId) return true;
-        stack.push(...node.children);
-      }
-    }
+  let thread = lookup.threadByItemId.get(candidateThreadId);
+  let remaining = lookup.threadByItemId.size;
+  while (thread && remaining > 0) {
+    if (thread.id === rootThreadId) return true;
+    if (thread.parentThreadId === null) break;
+    thread = lookup.threadByItemId.get(thread.parentThreadId);
+    remaining -= 1;
   }
   return false;
 }
