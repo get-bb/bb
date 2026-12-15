@@ -78,14 +78,17 @@ server, or clients acts on it yet: the runtime sends `turn/steer` either way,
 and a steer whose turn is gone is dropped on the bridge's `staleTurn` recovery
 hint whatever the mode.
 
-`turn/steer` carries `interrupt`. `false` means the message must not stop
-work the agent is doing: bb notices (a child thread finishing, a detached
-tool's result) and messages one agent thread sends another. A bridge that can
-put the message into the running prompt does so either way. One that can only
-deliver it by cancelling the prompt (an ACP agent without steering) holds an
-`interrupt: false` steer until the prompt ends and sends it as the next prompt
-in the same turn, without a cancel. A runtime that predates the field leaves
-it out, which means `true`.
+`turn/steer` carries `interrupt`. bb sets it to `false` for system notices
+(such as child thread completion or a detached tool result) and messages
+sent with `steer-if-supported`. A bridge that supports live steering can
+inject either kind of message. If injection is unavailable, the bridge
+must let the prompt finish for `interrupt: false`. ACP then sends the message
+as the next prompt in the same turn. An omitted `interrupt` defaults to `true`.
+
+When run from another thread, `bb thread tell` defaults to `queue-if-active`
+and waits while the target is busy. Use `--mode steer-if-supported` for
+non-interrupting delivery within a live turn or `--mode steer` to allow
+interruption. Manual and same-thread sends default to `steer`.
 
 The sessionless `provider/health`, `provider/usage`,
 `provider/installation/status`, and `provider/installation/run` methods are

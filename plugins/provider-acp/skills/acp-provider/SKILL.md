@@ -149,8 +149,9 @@ servers only when the agent advertises that MCP transport. A server named
 parse, shows as a provider warning in the thread. Edits apply when the next ACP
 session starts.
 
-A message steered into a running ACP turn (a steer from the composer or
-`bb thread tell`, or a bb notice such as a child thread finishing) goes into the
+From another agent thread, `bb thread tell` queues a follow-up by default
+while the target is busy. A message steered into a running ACP turn (a steer
+from the composer, an explicit CLI steer, or a bb notice) goes into the
 agent's running prompt when the agent can take it, and the agent's current work
 keeps running:
 
@@ -161,16 +162,20 @@ keeps running:
 - fx 0.0.18+ (`agentCapabilities._meta.fx.steering`), text only.
 
 For every other agent, such as Antigravity, a message that must not interrupt
-(a bb notice such as a child thread finishing, or a `bb thread tell` from
-another agent thread) waits until the running prompt ends and is sent as the
-next prompt in the same turn, with no cancel. A steer from a person (the
+(a bb notice such as a child thread finishing, or `bb thread tell` with
+`--mode steer-if-supported`) waits until the running prompt ends and is sent as the
+next prompt in the same turn, with no cancel. An interrupting steer (the
 composer, or `bb thread tell --mode steer`) cancels the running prompt and is
-sent as the next prompt. That cancel waits until no tool call is running, so
-a command the agent is running finishes first; if the prompt ends before
-then, the message is sent without a cancel. An agent waiting on a permission
-prompt or question is cancelled at once. A steer that
-changes the model, reasoning level, permission mode, or another setting always
-takes this cancel-and-resend path, because the running prompt cannot switch
+sent as the next prompt. A running tool finishes before bb cancels.
+If live steering fails, bb keeps the message ahead of later queued inputs.
+While a non-interrupting follow-up is running, further steers that require
+cancellation wait for the prompt to finish. Session updates may belong to a
+previous prompt, so they do not end this wait. For a follow-up sent as an
+interrupting steer, bb allows cancellation after two seconds so a hung
+prompt cannot block the queue. Explicit Stop and cancellation at a permission
+prompt or question do not wait. A steer that changes the model, reasoning
+level, permission mode, or another setting needs a separate prompt
+because the running prompt cannot switch
 settings. The registry's Grok Build (`grok-build`), which
 launches through npx, gets the `grok` dialect from its registry id; a custom
 agent can set `dialect` (`grok` or `fx`) itself.

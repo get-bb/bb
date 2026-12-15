@@ -90,9 +90,8 @@ describe("bb thread tell command output", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("bb thread tell names the typed reason a message queued for", async () => {
-    // The server says WHY, so the CLI stops inferring it from the flags it
-    // sent — which is what let the old four-way delivery enum collapse.
+  it("bb thread tell reports the server's wait reason even when the sender defaults to queue", async () => {
+    vi.stubEnv("BB_THREAD_ID", "thread-sender");
     const post = vi.fn(async () => ({
       ok: true,
       delivery: "queued",
@@ -439,28 +438,35 @@ describe("bb thread tell command output", () => {
     },
   );
 
-  it("bb thread tell includes sender thread metadata when run inside another thread", async () => {
-    vi.stubEnv("BB_THREAD_ID", "thread-sender");
-    const post = vi.fn(async () => ({ ok: true }));
-    stubServerApi({ "v1.threads.:id.send.$post": post });
+  it.each([
+    { flags: [], mode: "queue-if-active" },
+    { flags: ["--mode", "steer-if-supported"], mode: "steer-if-supported" },
+  ])(
+    "bb thread tell from another thread sends $mode with sender metadata for $flags",
+    async ({ flags, mode }) => {
+      vi.stubEnv("BB_THREAD_ID", "thread-sender");
+      const post = vi.fn(async () => ({ ok: true }));
+      stubServerApi({ "v1.threads.:id.send.$post": post });
 
-    await runCommand(
-      ["thread", "tell", "thread-receiver", "hello from sender"],
-      register,
-    );
+      await runCommand(
+        ["thread", "tell", "thread-receiver", "hello from sender", ...flags],
+        register,
+      );
 
-    expect(post).toHaveBeenCalledWith(
-      {
-        param: { id: "thread-receiver" },
-        json: {
-          input: [{ type: "text", text: "hello from sender", mentions: [] }],
-          mode: "steer-if-supported",
-          senderThreadId: "thread-sender",
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledWith(
+        {
+          param: { id: "thread-receiver" },
+          json: {
+            input: [{ type: "text", text: "hello from sender", mentions: [] }],
+            mode,
+            senderThreadId: "thread-sender",
+          },
         },
-      },
-      sendOptions,
-    );
-  });
+        sendOptions,
+      );
+    },
+  );
 
   it("bb thread tell from another thread steers with interruption when --mode steer is explicit", async () => {
     vi.stubEnv("BB_THREAD_ID", "thread-sender");

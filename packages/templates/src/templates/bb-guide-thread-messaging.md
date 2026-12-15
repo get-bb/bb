@@ -25,15 +25,16 @@ Messaging:
     --file <path>                          CLI-local absolute path, file: URL, or uploaded file path
     --image <path>                         CLI-local absolute path, file: URL, or uploaded image path
 
-  Tell steers by default, delivering the message immediately into the active
-  turn. Run from inside another agent thread, tell defaults to
-  steer-if-supported instead: the message joins the active turn without
-  interrupting the agent's running work. Agents that cannot take a message
-  mid-prompt (some ACP agents) get it once their current prompt ends; pass
-  --mode steer when the agent must stop and read it now. bb's own notices,
-  such as a child thread finishing, are delivered the same way. Use --mode
-  queue for non-urgent follow-ups that can wait until the agent is free;
-  --mode auto steers a live turn and starts a new one on an idle thread. Input sent while a turn is starting stays in the queue with
+  When BB_THREAD_ID identifies a different thread, tell defaults to queue.
+  The message waits while the target is busy and starts a turn if it is idle.
+  Outside an agent thread or when messaging the current thread, tell defaults
+  to steer. Pass --mode steer for an urgent correction to the active turn.
+  Use --mode steer-if-supported to join a running turn without interrupting
+  work. This is how bb sends notices such as a child thread finishing. ACP
+  agents without live steering receive these as the next prompt in the turn.
+  --mode auto steers a live turn and starts a new one on an idle thread.
+
+  A steer sent while a turn is starting stays in the queue with
   `waitingOn: turn-starting`; `turn/started` wakes it and steers it into that
   turn. A target that is awaiting user interaction (an open question or
   approval) cannot take a prompt; tell then adds the message to the thread's

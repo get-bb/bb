@@ -249,6 +249,11 @@ const advertisesSessionSteering = [
   "inject",
   "prompt-required",
   "refuse",
+  "delayed-refuse",
+  "inject-after-cancel",
+  "refuse-first",
+  "inject-both",
+  "end-before-reply",
 ].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -314,6 +319,7 @@ const fakeModels = [
 ];
 
 let activePromptId = null;
+let initializingPromptId = null;
 let permissionRequestCount = 0;
 let stuckAfterCancel = false;
 let nextAgentRequestId = 1000;
@@ -670,14 +676,28 @@ async function handleFxSteer(message) {
     });
     return;
   }
-  notifyUpdate(messageChunk(`steered:${promptText(message.params?.prompt)}`));
+  const outcome = process.env.FAKE_ACP_FX_RESULT ?? "absorbed";
+  if (outcome === "absorbed") {
+    notifyUpdate(messageChunk(`steered:${promptText(message.params?.prompt)}`));
+  }
   while (activePromptId === running) {
     await sleep(20);
+  }
+  if (outcome === "ended" || outcome === "refused") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: {
+        code: outcome === "ended" ? -32600 : -32603,
+        message: "steer not applied",
+      },
+    });
+    return;
   }
   send({
     jsonrpc: "2.0",
     id: message.id,
-    result: { stopReason: "end_turn", _meta: { fx: { steering: "absorbed" } } },
+    result: { stopReason: "end_turn", _meta: { fx: { steering: outcome } } },
   });
 }
 
@@ -1135,6 +1155,10 @@ async function handlePrompt(message) {
         status: "in_progress",
       });
     }, UNPROMPTED_DELAY_MS);
+  } else if (text.startsWith("silent-start:")) {
+    initializingPromptId = message.id;
+    await sleep(400);
+    initializingPromptId = null;
   } else if (text.includes("end-silently")) {
     notifyUpdate({ sessionUpdate: "usage_update", used: 100, size: 1000 });
   } else if (/run-command:(\d+)/.test(text)) {
@@ -1746,11 +1770,55 @@ async function handleMessage(message) {
       });
       return;
     case "_session/steering": {
-      if (steering === "refuse") {
+      if (
+        ["refuse-first", "inject-both", "end-before-reply"].includes(steering)
+      ) {
+        const text = promptText(message.params?.prompt);
+        if (text === "first") {
+          if (steering === "end-before-reply") {
+            notifyUpdate(messageChunk("steered:first"));
+            while (activePromptId !== null) await sleep(20);
+          } else {
+            await sleep(100);
+            if (steering === "refuse-first") {
+              send({
+                jsonrpc: "2.0",
+                id: message.id,
+                error: { code: -32603, message: "steering failed" },
+              });
+              return;
+            }
+            notifyUpdate(messageChunk("steered:first"));
+          }
+        } else {
+          notifyUpdate(messageChunk(`steered:${text}`));
+        }
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
+        });
+        return;
+      }
+      if (steering === "refuse" || steering === "delayed-refuse") {
+        if (steering === "delayed-refuse") {
+          await sleep(200);
+        }
         send({
           jsonrpc: "2.0",
           id: message.id,
           error: { code: -32603, message: "steering failed" },
+        });
+        return;
+      }
+      if (steering === "inject-after-cancel") {
+        while (activePromptId !== null) {
+          await sleep(20);
+        }
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
         });
         return;
       }
@@ -1773,6 +1841,9 @@ async function handleMessage(message) {
       return;
     }
     case "session/cancel":
+      if (initializingPromptId !== null) {
+        process.exit(70);
+      }
       if (ignoreCancel) {
         // An agent that never settles a cancelled prompt.
         return;

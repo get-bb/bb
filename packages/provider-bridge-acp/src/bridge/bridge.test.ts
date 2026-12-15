@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  createDeferredPromise,
   createProcessLifeline,
   killProcessesReferencingPath,
   trackChildProcesses,
@@ -4247,6 +4248,291 @@ describe("acp bridge", () => {
     ).toEqual([]);
   });
 
+  async function waitForReplacementNew(requestLog: string): Promise<void> {
+    await waitFor(
+      () =>
+        loggedAcpRequests(requestLog).find(
+          (request) => request.method === "session/new",
+        ),
+      "replacement session/new",
+    );
+  }
+
+  const permissionCli = {
+    full: ["--full"],
+    workspaceWrite: ["--workspace"],
+    insertAfterArgs: 1,
+  };
+
+  it("releases a permission rebuild before a new turn is accepted", async () => {
+    const { bbThreadId, providerThreadId } = await startThread({
+      permissionCli,
+    });
+    const requestLog = join(workspaceDir, "new-turn.jsonl");
+    const start = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "never sent", mentions: [] }],
+      options: executionOptions({
+        permissionMode: "accept-edits",
+        envVars: {
+          FAKE_ACP_REQUEST_LOG: requestLog,
+          FAKE_ACP_SESSION_NEW_DELAY_MS: "5000",
+        },
+      }),
+    });
+    await waitForReplacementNew(requestLog);
+    const stop = sendRequest("thread/stop", {
+      threadId: bbThreadId,
+      providerThreadId,
+      intent: "release",
+      activeTurnId: null,
+    });
+    expect((await waitForResponse(stop)).result).toEqual({ ok: true });
+    expect((await waitForResponse(start)).error).toBeDefined();
+    expect(threadEventsOfType("turn/input/accepted")).toEqual([]);
+    expect(emittedDeltaKinds()).not.toContain("turn.boundary");
+    expect(notifications("error")).toEqual([]);
+  });
+
+  async function beginPermissionRebuild(
+    envVars: Record<string, string>,
+    firstText = "first",
+  ) {
+    const thread = await startThread({ permissionCli });
+    await waitForResponse(
+      sendTurnRequest("turn/start", thread.providerThreadId, {
+        input: [{ type: "text", text: "hang", mentions: [] }],
+      }),
+    );
+    const first = sendTurnRequest("turn/steer", thread.providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: "creq_abcdefghjm",
+      input: [{ type: "text", text: firstText, mentions: [] }],
+      options: executionOptions({ permissionMode: "accept-edits", envVars }),
+    });
+    const second = sendTurnRequest("turn/steer", thread.providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: "creq_abcdefghjn",
+      input: [{ type: "text", text: "second", mentions: [] }],
+      options: executionOptions({ permissionMode: "accept-edits" }),
+    });
+    expect((await waitForResponse(first)).error).toBeUndefined();
+    expect((await waitForResponse(second)).error).toBeUndefined();
+    return thread;
+  }
+
+  it.each(["interrupt", "release"])(
+    "handles thread/stop %s during a permission rebuild in session/new",
+    async (intent) => {
+      const requestLog = join(workspaceDir, "replacement.jsonl");
+      const { bbThreadId, providerThreadId } = await beginPermissionRebuild({
+        FAKE_ACP_REQUEST_LOG: requestLog,
+        FAKE_ACP_SESSION_NEW_DELAY_MS: "5000",
+        ...(intent === "release"
+          ? { FAKE_ACP_LOAD_SESSION: "1", FAKE_ACP_FAIL_LOAD: "1" }
+          : {}),
+      });
+      await waitForReplacementNew(requestLog);
+      const stop = () =>
+        sendRequest("thread/stop", {
+          threadId: bbThreadId,
+          providerThreadId,
+          intent,
+          activeTurnId: null,
+        });
+      const response = await waitForResponse(stop());
+      expect(response.result).toEqual({ ok: true });
+      await waitForResponse(stop());
+      if (intent === "interrupt") {
+        expectInterruptedBeforeStop(response);
+      } else {
+        expect(emittedDeltaKinds()).not.toContain("turn.boundary");
+      }
+      expect(notifications("error")).toEqual([]);
+      expect(notifications("session/replaced")).toEqual([]);
+      expect(threadEventsOfType("turn/input/accepted")).toHaveLength(1);
+      expect(
+        loggedAcpRequests(requestLog).map((request) => request.method),
+      ).not.toContain("session/prompt");
+      const late = sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "late", mentions: [] }],
+      });
+      expect((await waitForResponse(late)).error?.message).toBe(
+        "No active ACP session",
+      );
+    },
+  );
+
+  it.each(["before", "after"])(
+    "waits for teardown on thread/stop %s the previous agent exits during a permission rebuild",
+    async (when) => {
+      const reached = createDeferredPromise<void>();
+      const resume = createDeferredPromise<void>();
+      const create = agentConnection.createAcpAgentConnection;
+      const spy = vi
+        .spyOn(agentConnection, "createAcpAgentConnection")
+        .mockImplementationOnce((options) => {
+          const connection = create(options);
+          const kill = connection.kill.bind(connection);
+          connection.kill = async () => {
+            if (when === "after") await kill();
+            reached.resolve();
+            await resume.promise;
+            if (when === "before") await kill();
+          };
+          return connection;
+        });
+      onTestFinished(() => spy.mockRestore());
+      const { bbThreadId, providerThreadId } = await beginPermissionRebuild({});
+      await reached.promise;
+      const id = sendRequest("thread/stop", {
+        threadId: bbThreadId,
+        providerThreadId,
+        intent: "interrupt",
+        activeTurnId: null,
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const premature = findResponse(id);
+      let restarted: BridgeJsonRpcOutputMessage | undefined;
+      try {
+        if (when === "after") {
+          restarted = await waitForResponse(
+            sendRequest("thread/start", {
+              threadId: bbThreadId,
+              cwd: workspaceDir,
+              instructionMode: "append",
+              options: executionOptions({
+                providerOptions: launchProviderOptions({}),
+              }),
+            }),
+          );
+        }
+      } finally {
+        resume.resolve();
+      }
+      const response = await waitForResponse(id);
+      expect(premature).toBeUndefined();
+      expectInterruptedBeforeStop(response);
+      expect(spy).toHaveBeenCalledTimes(restarted ? 2 : 1);
+      expect(notifications("error")).toEqual([]);
+      expect(threadEventsOfType("turn/input/accepted")).toHaveLength(1);
+      if (restarted) {
+        const newId = providerThreadIdOf(restarted);
+        await waitForResponse(
+          sendTurnRequest("turn/start", newId, {
+            input: [{ type: "text", text: "new session", mentions: [] }],
+          }),
+        );
+        expect(await waitForTurnCompleted(1)).toMatchObject({
+          status: "completed",
+        });
+        expect(agentMessageTexts()).toContain("echo:new session");
+      }
+    },
+  );
+
+  it("waits for failed replacement cleanup before answering thread/stop during a permission rebuild", async () => {
+    const cleaning = createDeferredPromise<void>();
+    const resume = createDeferredPromise<void>();
+    const create = agentConnection.createAcpAgentConnection;
+    const spy = vi
+      .spyOn(agentConnection, "createAcpAgentConnection")
+      .mockImplementationOnce(create)
+      .mockImplementationOnce((options) => {
+        const connection = create(options);
+        const kill = connection.kill.bind(connection);
+        connection.kill = async () => {
+          cleaning.resolve();
+          await resume.promise;
+          await kill();
+        };
+        return connection;
+      });
+    onTestFinished(() => spy.mockRestore());
+    const readyFile = join(workspaceDir, "replacement-ready");
+    const { bbThreadId, providerThreadId } = await beginPermissionRebuild({
+      FAKE_ACP_SESSION_NEW_ERROR: "replacement failed",
+      FAKE_ACP_READY_FILE: readyFile,
+    });
+    await cleaning.promise;
+    const agent = trackedAgent(readyFile);
+    const id = sendRequest("thread/stop", {
+      threadId: bbThreadId,
+      providerThreadId,
+      intent: "interrupt",
+      activeTurnId: "turn-1",
+    });
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(agent.exitCode).toBeNull();
+      expect(agent.signalCode).toBeNull();
+      expect(findResponse(id)).toBeUndefined();
+    } finally {
+      resume.resolve();
+    }
+    const response = await waitForResponse(id);
+    expect(response.result).toEqual({ ok: true });
+    expect(agent.exitCode ?? agent.signalCode).not.toBeNull();
+    expectInterruptedBeforeStop(response);
+    expect(notifications("error")).toEqual([]);
+    expect(notifications("session/replaced")).toEqual([]);
+    expect(threadEventsOfType("turn/input/accepted")).toHaveLength(1);
+  });
+
+  it("accepts thread/stop with the previous provider id after a permission rebuild", async () => {
+    const promptLog = join(workspaceDir, "new-session-prompts.jsonl");
+    const { bbThreadId, providerThreadId } = await beginPermissionRebuild(
+      {
+        FAKE_ACP_PROMPT_LOG: promptLog,
+      },
+      "hang again",
+    );
+    await waitFor(
+      () => loggedPrompts(promptLog).includes("hang again") || undefined,
+      "replacement prompt",
+    );
+    expect(notifications("session/replaced")).toHaveLength(1);
+    const response = await waitForResponse(
+      sendRequest("thread/stop", {
+        threadId: bbThreadId,
+        providerThreadId,
+        intent: "interrupt",
+        activeTurnId: "turn-1",
+      }),
+    );
+    expectInterruptedBeforeStop(response);
+    expect(loggedPrompts(promptLog)).toEqual(["hang again"]);
+  });
+
+  it("keeps steers arriving during a permission rebuild behind the original queue", async () => {
+    const requestLog = join(workspaceDir, "replacement.jsonl");
+    const promptLog = join(workspaceDir, "replacement-prompts.jsonl");
+    const { providerThreadId } = await beginPermissionRebuild({
+      FAKE_ACP_SESSION_NEW_DELAY_MS: "400",
+      FAKE_ACP_REQUEST_LOG: requestLog,
+      FAKE_ACP_PROMPT_LOG: promptLog,
+    });
+    await waitForReplacementNew(requestLog);
+    const late = sendTurnRequest("turn/steer", providerThreadId, {
+      expectedTurnId: "turn-1",
+      clientRequestId: "creq_bcdefghjkm",
+      input: [{ type: "text", text: "third", mentions: [] }],
+      options: executionOptions({ permissionMode: "accept-edits" }),
+    });
+    expect((await waitForResponse(late)).error).toBeUndefined();
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "completed" });
+    expect(loggedPrompts(promptLog)).toEqual(["first", "second", "third"]);
+    expect(
+      threadEventsOfType("turn/input/accepted").map(
+        (event) => event.clientRequestId,
+      ),
+    ).toEqual([
+      CLIENT_REQUEST_ID,
+      "creq_abcdefghjm",
+      "creq_abcdefghjn",
+      "creq_bcdefghjkm",
+    ]);
+  });
+
   it("reports a permission-changing steer whose replacement fails to start", async () => {
     const { providerThreadId } = await startThread({
       permissionCli: {
@@ -4649,6 +4935,129 @@ describe("acp bridge", () => {
     expect(agentMessageTexts().join("")).toContain("echo:steer-text");
   });
 
+  it.each(["steer", "stop"])(
+    "handles a late %s during follow-up startup",
+    async (action) => {
+      const promptLog = join(workspaceDir, "follow-up-prompts.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: { FAKE_ACP_PROMPT_LOG: promptLog },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "slow", mentions: [] }],
+        }),
+      );
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const followUp =
+          action === "stop" ? "hang again" : "silent-start:notice";
+        await waitForResponse(
+          sendTurnRequest("turn/steer", providerThreadId, {
+            expectedTurnId: "turn-1",
+            interrupt: false,
+            input: [{ type: "text", text: followUp, mentions: [] }],
+          }),
+        );
+        await waitFor(
+          () => loggedPrompts(promptLog).includes(followUp) || undefined,
+          "the follow-up prompt",
+        );
+        await waitForResponse(
+          sendTurnRequest("turn/steer", providerThreadId, {
+            expectedTurnId: "turn-1",
+            input: [{ type: "text", text: "late", mentions: [] }],
+          }),
+        );
+        await vi.advanceTimersByTimeAsync(60_000);
+        if (action === "stop") {
+          await stopThread(providerThreadId);
+        }
+        const completed = await waitForTurnCompleted();
+        expect(notifications("error").map((event) => event.params)).toEqual([]);
+        expect(completed).toMatchObject({
+          status: action === "stop" ? "interrupted" : "completed",
+        });
+        expect(loggedPrompts(promptLog)).toEqual(
+          action === "stop" ? ["slow", followUp] : ["slow", followUp, "late"],
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "ignores delayed output from a previous prompt during follow-up startup (interrupt=%s)",
+    async (interrupt) => {
+      const promptLog = join(workspaceDir, "delayed-output.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: { FAKE_ACP_PROMPT_LOG: promptLog },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "hang", mentions: [] }],
+        }),
+      );
+      const prompts = ["then-unprompted-stream", "silent-start:notice", "last"];
+      const requests = prompts.map((text) =>
+        sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          interrupt: text === "silent-start:notice" ? interrupt : true,
+          input: [{ type: "text", text, mentions: [] }],
+        }),
+      );
+      await Promise.all(requests.map(waitForResponse));
+      const completed = await waitForTurnCompleted();
+      expect(notifications("error").map((event) => event.params)).toEqual([]);
+      expect(completed).toMatchObject({ status: "completed" });
+      expect(agentMessageTexts().join("")).toContain("unprompted one");
+      expect(loggedPrompts(promptLog)).toEqual(["hang", ...prompts]);
+    },
+  );
+
+  it.each(["request-permission", "ask-form"])(
+    "releases a held steer when a non-interrupting follow-up asks for input (%s)",
+    async (text) => {
+      const { providerThreadId } = await startThread({
+        permissionMode: "accept-edits",
+        permissionEscalation: "ask",
+      });
+      const options = executionOptions({ permissionMode: "accept-edits" });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          options,
+          input: [{ type: "text", text: "slow", mentions: [] }],
+        }),
+      );
+      await waitForResponse(
+        sendTurnRequest("turn/steer", providerThreadId, {
+          options,
+          expectedTurnId: "turn-1",
+          interrupt: false,
+          input: [{ type: "text", text, mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          output.messages.find(
+            (message) => message.method === "interaction/request",
+          ),
+        "the follow-up interaction",
+      );
+      await waitForResponse(
+        sendTurnRequest("turn/steer", providerThreadId, {
+          options,
+          expectedTurnId: "turn-1",
+          input: [{ type: "text", text: "last", mentions: [] }],
+        }),
+      );
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "completed",
+      });
+      expect(agentMessageTexts().join("")).toContain("echo:last");
+    },
+  );
+
   it("cancels a stacked steer prompt that also hangs", async () => {
     const { providerThreadId } = await startThread();
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
@@ -4836,7 +5245,7 @@ describe("acp bridge", () => {
       );
     });
 
-    it("lets a later interrupting steer cancel at the tool boundary and delivers both", async () => {
+    it("avoids a synthetic exit 70 while draining a silent notice and stacked steers after a command", async () => {
       const requestLog = join(workspaceDir, "mixed-steer-requests.jsonl");
       const { providerThreadId } = await startThread({
         envVars: { FAKE_ACP_REQUEST_LOG: requestLog },
@@ -4858,30 +5267,210 @@ describe("acp bridge", () => {
           expectedTurnId: "turn-1",
           clientRequestId: "creq_bcdefghjkm",
           interrupt: false,
-          input: [{ type: "text", text: "notice", mentions: [] }],
+          input: [{ type: "text", text: "silent-start:notice", mentions: [] }],
         }),
       );
       await waitForResponse(
         sendTurnRequest("turn/steer", providerThreadId, {
           expectedTurnId: "turn-1",
           clientRequestId: "creq_cdefghjkmn",
+          input: [{ type: "text", text: "silent-start:first", mentions: [] }],
+        }),
+      );
+      await waitForResponse(
+        sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId: "creq_defghjkmnp",
           input: [{ type: "text", text: "user-steer", mentions: [] }],
         }),
       );
 
-      expect(await waitForTurnCompleted()).toMatchObject({
-        status: "completed",
-      });
+      const completed = await waitForTurnCompleted();
+      expect(notifications("error").map((event) => event.params)).toEqual([]);
+      expect(completed).toMatchObject({ status: "completed" });
       const requests = loggedAcpRequests(requestLog);
-      expect(methods(requests)).toContain("session/cancel");
+      expect(
+        methods(requests).filter((method) => method === "session/cancel"),
+      ).toHaveLength(1);
+      expect(
+        threadEventsOfType("turn/input/accepted").map(
+          (event) => event.clientRequestId,
+        ),
+      ).toEqual([
+        CLIENT_REQUEST_ID,
+        "creq_bcdefghjkm",
+        "creq_cdefghjkmn",
+        "creq_defghjkmnp",
+      ]);
       expect(commandStatuses()).toEqual(["completed"]);
       expect(promptTexts(requests)).toEqual([
         "run-command:400:then-hang",
-        "notice",
+        "silent-start:notice",
+        "silent-start:first",
         "user-steer",
       ]);
       expect(agentMessageTexts().join("")).toContain("echo:user-steer");
     });
+
+    it.each([
+      ["refuse-first", "slow", "echo:slowecho:firstecho:second"],
+      ["refuse-first", "hang", "echo:firstecho:second"],
+      ["inject-both", "slow", "echo:slowsteered:firststeered:second"],
+      ["end-before-reply", "slow", "echo:slowsteered:firstecho:second"],
+      ["fx", "slow", "echo:slowsteered:firststeered:second"],
+      ["inject-after-cancel", "hang", null],
+      ["fx", "hang", null],
+    ] as const)(
+      "serializes live steer decisions with identical options (%s, %s)",
+      async (steering, initial, reply) => {
+        const requestLog = join(workspaceDir, "ordered-steers.jsonl");
+        const fx = steering === "fx";
+        const stop = reply === null;
+        const { providerThreadId } = await startThread({
+          ...(fx ? { dialectId: "fx" } : {}),
+          envVars: {
+            FAKE_ACP_REQUEST_LOG: requestLog,
+            FAKE_ACP_STEERING: steering,
+            ...(fx
+              ? {
+                  FAKE_ACP_AGENT_META: JSON.stringify({
+                    fx: { steering: true },
+                  }),
+                }
+              : {}),
+          },
+        });
+        await waitForResponse(
+          sendTurnRequest("turn/start", providerThreadId, {
+            input: [{ type: "text", text: initial, mentions: [] }],
+          }),
+        );
+        const ids = ["creq_bcdefghjkm", "creq_cdefghjkmn"];
+        const requests = ids.map((clientRequestId, index) =>
+          sendTurnRequest("turn/steer", providerThreadId, {
+            expectedTurnId: "turn-1",
+            clientRequestId,
+            interrupt: (!stop || fx) && initial === "hang" && index === 1,
+            input: [
+              {
+                type: "text",
+                text: index === 0 ? "first" : "second",
+                mentions: [],
+              },
+            ],
+          }),
+        );
+        for (const id of requests)
+          expect((await waitForResponse(id)).error).toBeUndefined();
+        if (stop) {
+          try {
+            if (fx) {
+              await waitFor(
+                () =>
+                  agentMessageTexts().join("").includes("steered:second") ||
+                  undefined,
+                "both live fx steers before Stop",
+                1500,
+              );
+              expect(agentMessageTexts().join("")).toBe(
+                "steered:firststeered:second",
+              );
+              expect(
+                threadEventsOfType("turn/input/accepted").map(
+                  (event) => event.clientRequestId,
+                ),
+              ).toEqual([CLIENT_REQUEST_ID, ...ids]);
+              expect(threadEventsOfType("turn/completed")).toEqual([]);
+              expect(methods(loggedAcpRequests(requestLog))).not.toContain(
+                "session/cancel",
+              );
+            }
+          } finally {
+            await stopThread(providerThreadId);
+          }
+        }
+        const completed = await waitForTurnCompleted();
+        const log = loggedAcpRequests(requestLog);
+        expect(completed.status).toBe(stop ? "interrupted" : "completed");
+        expect(
+          threadEventsOfType("turn/input/accepted").map(
+            (event) => event.clientRequestId,
+          ),
+        ).toEqual(
+          stop && !fx ? [CLIENT_REQUEST_ID] : [CLIENT_REQUEST_ID, ...ids],
+        );
+        expect(
+          methods(log).filter((method) => method === "_session/steering"),
+        ).toHaveLength(fx ? 0 : steering === "inject-both" ? 2 : 1);
+        if (stop) {
+          expect(promptTexts(log)).toEqual(
+            fx ? [initial, "first", "second"] : [initial],
+          );
+          return;
+        }
+        expect(agentMessageTexts().join("")).toBe(reply);
+      },
+    );
+
+    it.each(["delayed-refuse", "inject"])(
+      "delivers a live steer once before a queued model change (%s)",
+      async (steering) => {
+        const requestLog = join(workspaceDir, "refused-steer.jsonl");
+        const launch = {
+          envVars: {
+            FAKE_ACP_STEERING: steering,
+            FAKE_ACP_REQUEST_LOG: requestLog,
+            FAKE_ACP_MODEL_CONFIG: "1",
+          },
+        };
+        const { providerThreadId } = await startThread({
+          ...launch,
+          model: "fake/default",
+        });
+        await waitForResponse(
+          sendTurnRequest("turn/start", providerThreadId, {
+            input: [{ type: "text", text: "hang", mentions: [] }],
+          }),
+        );
+        const first = sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId: "creq_bcdefghjkm",
+          interrupt: false,
+          input: [{ type: "text", text: "notice", mentions: [] }],
+        });
+        const second = sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId: "creq_cdefghjkmn",
+          options: executionOptions({
+            model: "fake/strong",
+            providerOptions: launchProviderOptions(launch),
+          }),
+          input: [{ type: "text", text: "echo-selected-model", mentions: [] }],
+        });
+        await Promise.all([waitForResponse(first), waitForResponse(second)]);
+        expect(await waitForTurnCompleted()).toMatchObject({
+          status: "completed",
+        });
+        const requests = loggedAcpRequests(requestLog);
+        expect(
+          methods(requests).filter((method) => method === "_session/steering"),
+        ).toHaveLength(1);
+        expect(promptTexts(requests)).toEqual(
+          steering === "inject"
+            ? ["hang", "echo-selected-model"]
+            : ["hang", "notice", "echo-selected-model"],
+        );
+        expect(agentMessageTexts().join("")).toBe(
+          (steering === "inject" ? "steered:notice" : "echo:notice") +
+            "selected-model:fake/strong",
+        );
+        expect(
+          threadEventsOfType("turn/input/accepted").map(
+            (event) => event.clientRequestId,
+          ),
+        ).toEqual([CLIENT_REQUEST_ID, "creq_bcdefghjkm", "creq_cdefghjkmn"]);
+      },
+    );
 
     it("lets the command finish when the agent fails the steering request", async () => {
       const requests = await steerARunningCommand(
@@ -4927,6 +5516,73 @@ describe("acp bridge", () => {
         "steered:steer-textcommand-finished",
       );
     });
+
+    it.each(["inject-after-cancel", "fx"])(
+      "does not accept a dropped steer or repeat an early acceptance after Stop (%s)",
+      async (steering) => {
+        const early = steering === "fx";
+        const { providerThreadId } = await startThread({
+          ...(early ? { dialectId: "fx" } : {}),
+          envVars: {
+            FAKE_ACP_STEERING: steering,
+            ...(early
+              ? {
+                  FAKE_ACP_AGENT_META: JSON.stringify({
+                    fx: { steering: true },
+                  }),
+                }
+              : {}),
+          },
+        });
+        await waitForResponse(
+          sendTurnRequest("turn/start", providerThreadId, {
+            input: [{ type: "text", text: "hang", mentions: [] }],
+          }),
+        );
+        const steer = sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId: "creq_bcdefghjkm",
+          input: [{ type: "text", text: "notice", mentions: [] }],
+        });
+        expect((await waitForResponse(steer)).error).toBeUndefined();
+        const accepted = () =>
+          threadEventsOfType("turn/input/accepted").map(
+            (event) => event.clientRequestId,
+          );
+        const expected = early
+          ? [CLIENT_REQUEST_ID, "creq_bcdefghjkm"]
+          : [CLIENT_REQUEST_ID];
+        expect(accepted()).toEqual(expected);
+        await stopThread(providerThreadId);
+        expect(accepted()).toEqual(expected);
+        expect(threadEventsOfType("turn/completed")).toMatchObject([
+          { status: "interrupted" },
+        ]);
+      },
+    );
+
+    it.each(["dropped", "ended", "refused"])(
+      "retries an early accepted fx steer once after a late %s result",
+      async (outcome) => {
+        const requests = await steerARunningCommand(
+          {
+            FAKE_ACP_STEERING: "fx",
+            FAKE_ACP_AGENT_META: JSON.stringify({ fx: { steering: true } }),
+            FAKE_ACP_FX_RESULT: outcome,
+          },
+          "fx",
+        );
+        expect(promptTexts(requests)).toEqual([
+          RUNNING_PROMPT,
+          "steer-text",
+          "steer-text",
+        ]);
+        expect(agentMessageTexts().join("")).toBe(
+          "command-finishedecho:steer-text",
+        );
+        expect(notifications("error")).toEqual([]);
+      },
+    );
 
     it("sends the steer as an fx steering prompt and accepts it once", async () => {
       const requests = await steerARunningCommand(
@@ -5256,6 +5912,97 @@ describe("acp bridge", () => {
     expect(completed).toMatchObject({ status: "interrupted" });
   });
 
+  function expectInterruptedBeforeStop(
+    stopResponse: BridgeJsonRpcOutputMessage,
+  ): void {
+    expect(
+      emittedDeltaKinds().filter((kind) => kind === "turn.boundary"),
+    ).toHaveLength(1);
+    const stopIndex = output.messages.indexOf(stopResponse);
+    const boundaryIndex = output.messages.findIndex((message) =>
+      deltaKindsOf(message).includes("turn.boundary"),
+    );
+    expect(boundaryIndex).toBeGreaterThan(-1);
+    expect(boundaryIndex).toBeLessThan(stopIndex);
+    const completed = threadEventsOfType("turn/completed");
+    expect(completed).toHaveLength(1);
+    expect(completed[0]).toMatchObject({ status: "interrupted" });
+  }
+
+  it.each(["cancel error", "agent exit"])(
+    "settles once before thread/stop responds on %s",
+    async (failure) => {
+      const readyFile = join(workspaceDir, "stop-ready");
+      const { bbThreadId, providerThreadId } = await startThread({
+        envVars: {
+          FAKE_ACP_READY_FILE: readyFile,
+          FAKE_ACP_CANCEL_ERROR: failure === "cancel error" ? "1" : "0",
+        },
+      });
+      const agent = trackedAgent(readyFile);
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [
+            {
+              type: "text",
+              text: failure === "agent exit" ? "slow" : "hang",
+              mentions: [],
+            },
+          ],
+        }),
+      );
+      if (failure === "agent exit") {
+        await waitForResponse(
+          sendTurnRequest("turn/steer", providerThreadId, {
+            expectedTurnId: "turn-1",
+            interrupt: false,
+            input: [
+              { type: "text", text: "silent-start:notice", mentions: [] },
+            ],
+          }),
+        );
+        await waitFor(
+          () =>
+            threadEventsOfType("turn/input/accepted").length === 2 || undefined,
+          "the follow-up prompt",
+        );
+      }
+      const stopResponse = await waitForResponse(
+        sendRequest("thread/stop", {
+          threadId: bbThreadId,
+          providerThreadId,
+          intent: "interrupt",
+          activeTurnId: null,
+        }),
+      );
+      expect(stopResponse.result).toEqual({ ok: true });
+      expectInterruptedBeforeStop(stopResponse);
+      expect(notifications("error")).toEqual([]);
+      if (failure === "agent exit") {
+        expect(agent.exitCode).toBe(70);
+      }
+    },
+  );
+
+  it("does not emit an interrupted boundary on thread/stop release", async () => {
+    const { bbThreadId, providerThreadId } = await startThread();
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "hang", mentions: [] }],
+      }),
+    );
+    const response = await waitForResponse(
+      sendRequest("thread/stop", {
+        threadId: bbThreadId,
+        providerThreadId,
+        intent: "release",
+        activeTurnId: null,
+      }),
+    );
+    expect(response.result).toEqual({ ok: true });
+    expect(emittedDeltaKinds()).not.toContain("turn.boundary");
+  });
+
   it("settles the interrupted turn itself when the agent ignores session/cancel", async () => {
     const { bbThreadId, providerThreadId } = await startThread({
       envVars: { FAKE_ACP_IGNORE_CANCEL: "1" },
@@ -5274,15 +6021,7 @@ describe("acp bridge", () => {
     const stopResponse = await waitForResponse(stopId);
     expect(stopResponse.result).toEqual({ ok: true });
 
-    const stopIndex = output.messages.indexOf(stopResponse);
-    const boundaryIndex = output.messages.findIndex((message) =>
-      deltaKindsOf(message).includes("turn.boundary"),
-    );
-    expect(boundaryIndex).toBeGreaterThan(-1);
-    expect(boundaryIndex).toBeLessThan(stopIndex);
-    const completed = threadEventsOfType("turn/completed");
-    expect(completed).toHaveLength(1);
-    expect(completed[0]).toMatchObject({ status: "interrupted" });
+    expectInterruptedBeforeStop(stopResponse);
 
     await new Promise((resolveTick) => realSetTimeout(resolveTick, 200));
     expect(threadEventsOfType("turn/completed")).toHaveLength(1);
