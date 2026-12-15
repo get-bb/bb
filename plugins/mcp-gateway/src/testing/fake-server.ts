@@ -190,6 +190,8 @@ export function createFakeServer(input: {
 
   extraTools?: number;
 
+  discoverTtlMs?: number;
+
   apps?: FakeAppOptions;
 }): FakeServer {
   const name = input.name ?? "fake";
@@ -541,6 +543,16 @@ export function createFakeServer(input: {
           ...(input.logging === true ? { logging: {} } : {}),
         },
         instructions: `Instructions of ${name}.`,
+        ...(input.discoverTtlMs === undefined
+          ? {}
+          : {
+              cacheHints: {
+                "server/discover": {
+                  ttlMs: input.discoverTtlMs,
+                  cacheScope: "public",
+                },
+              },
+            }),
       },
     );
     if (input.logging === true) {

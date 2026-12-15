@@ -92,6 +92,7 @@ export interface UpstreamOptions {
   fetch?: typeof fetch;
   resolve?: Resolve;
   lateAnswerMs?: number;
+  now?: () => number;
 }
 
 export interface UpstreamInfo {
@@ -112,6 +113,31 @@ const RELISTEN_STABLE_MS = 5_000;
 const RELISTEN_QUICK_LOSSES = 3;
 const SESSION_REPLY_MAX_BYTES = 1024 * 1024;
 const MAX_RESUMABLE_REPLIES = 256;
+const SERVER_INFO_META_KEY = "io.modelcontextprotocol/serverInfo";
+
+const discoverServerInfoSchema = z.object({
+  name: z.string(),
+  version: z.string(),
+  title: z.string().optional(),
+});
+
+const discoverTtlSchema = z.object({
+  ttlMs: z.number().finite().positive(),
+});
+
+function discoverTtlMs(discover: unknown): number {
+  const parsed = discoverTtlSchema.safeParse(discover);
+  return parsed.success ? parsed.data.ttlMs : 0;
+}
+
+function discoverServerInfo(
+  discover: { _meta?: Record<string, unknown> } | undefined,
+): Implementation | undefined {
+  const parsed = discoverServerInfoSchema.safeParse(
+    discover?._meta?.[SERVER_INFO_META_KEY],
+  );
+  return parsed.success ? parsed.data : undefined;
+}
 
 function rpcMethodOf(body: unknown): string | null {
   if (typeof body !== "string") return null;
@@ -130,6 +156,7 @@ function rpcMethodOf(body: unknown): string | null {
 
 export class Upstream {
   readonly #options: UpstreamOptions;
+  readonly #now: () => number;
   readonly #scopes = new AsyncLocalStorage<CallScope>();
 
   readonly #requestScopes = new Map<string, CallScope>();
@@ -142,6 +169,8 @@ export class Upstream {
   #lastUsed = Date.now();
   #connecting: Promise<Client> | null = null;
   #info: UpstreamInfo | null = null;
+  #infoExpiresAt: number | null = null;
+  #refreshing: Promise<UpstreamInfo | null> | null = null;
   #closed = false;
   #standaloneStreamOpened: () => void = () => undefined;
   #standaloneStream: Promise<void> = Promise.resolve();
@@ -157,10 +186,57 @@ export class Upstream {
     options: UpstreamOptions,
   ) {
     this.#options = options;
+    this.#now = options.now ?? Date.now;
   }
 
   get info(): UpstreamInfo | null {
     return this.#info;
+  }
+
+  async freshInfo(): Promise<UpstreamInfo | null> {
+    if (this.#closed) throw new Error("the connection is closed");
+    const initial = this.#connecting === null || this.#info === null;
+    const client = await this.client();
+    const info = this.#info;
+    if (initial || info === null || info.era !== "modern") return info;
+    if (this.#infoExpiresAt !== null && this.#now() < this.#infoExpiresAt) {
+      return info;
+    }
+    return this.#refreshInfo(client);
+  }
+
+  #refreshInfo(client: Client): Promise<UpstreamInfo | null> {
+    if (this.#refreshing !== null) return this.#refreshing;
+    const refresh = this.#discoverInfo(client)
+      .catch((error: unknown) => {
+        this.#options.log("upstream-discover-refresh-failed", {
+          slug: this.target.slug,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return this.#info;
+      })
+      .finally(() => {
+        if (this.#refreshing === refresh) this.#refreshing = null;
+      });
+    this.#refreshing = refresh;
+    return refresh;
+  }
+
+  async #discoverInfo(client: Client): Promise<UpstreamInfo | null> {
+    const discover = await client.discover({
+      timeout: this.#options.requestTimeoutMs,
+    });
+    if (this.#info === null) return null;
+    const next: UpstreamInfo = {
+      era: this.#info.era,
+      protocolVersion: this.#info.protocolVersion,
+      server: discoverServerInfo(discover) ?? this.#info.server,
+      capabilities: discover.capabilities,
+      instructions: discover.instructions,
+    };
+    this.#info = next;
+    this.#infoExpiresAt = this.#now() + discoverTtlMs(discover);
+    return next;
   }
 
   client(): Promise<Client> {
@@ -288,6 +364,8 @@ export class Upstream {
   async close(): Promise<void> {
     this.#closed = true;
     this.#subscribed.clear();
+    this.#infoExpiresAt = null;
+    this.#refreshing = null;
     const connecting = this.#connecting;
     this.#connecting = null;
     if (connecting === null) return;
@@ -372,6 +450,8 @@ export class Upstream {
       if (this.#connecting !== null && !this.#closed) {
         this.#connecting = null;
         this.#info = null;
+        this.#infoExpiresAt = null;
+        this.#refreshing = null;
         this.#options.onClosed();
       }
     };
@@ -428,6 +508,10 @@ export class Upstream {
       capabilities: client.getServerCapabilities() ?? {},
       instructions: client.getInstructions(),
     };
+    this.#infoExpiresAt =
+      era === "modern"
+        ? this.#now() + discoverTtlMs(client.getDiscoverResult())
+        : null;
     if (era === "modern" && this.#options.watchCatalog) {
       const advertised = this.#info.capabilities;
       const filter = {

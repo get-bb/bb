@@ -285,6 +285,7 @@ export async function runLoad(options: LoadOptions): Promise<LoadReport> {
   const rig = createTestRig({
     servers,
     extraTools,
+    discoverTtlMs: 60_000,
     subscriptions: [slugAt(0), slugAt(3)],
     gateway: {
       sessionIdleMs: options.sessionIdleMs,

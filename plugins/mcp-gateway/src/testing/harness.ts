@@ -163,6 +163,8 @@ export function createTestRig(input: {
 
   extraTools?: Record<string, number>;
 
+  discoverTtlMs?: number;
+
   apps?: Record<string, FakeAppOptions>;
 }): TestRig {
   const servers: Record<string, FakeServer> = {};
@@ -188,6 +190,9 @@ export function createTestRig(input: {
       ...(input.extraTools?.[slug] === undefined
         ? {}
         : { extraTools: input.extraTools[slug] }),
+      ...(input.discoverTtlMs === undefined
+        ? {}
+        : { discoverTtlMs: input.discoverTtlMs }),
       ...(input.apps?.[slug] === undefined ? {} : { apps: input.apps[slug] }),
     });
     servers[slug] = server;
