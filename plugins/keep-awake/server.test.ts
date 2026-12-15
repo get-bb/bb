@@ -195,6 +195,80 @@ describe("builtin Keep Awake server entry", () => {
     await host.harness.dispose();
   });
 
+  it("warns once per unsupported host until support or targeting changes", async () => {
+    const events = lifecycleSubscriptions();
+    let machines = [hostRecord("oak"), hostRecord("elm")];
+    let oakSupported = false;
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "keep-awake",
+      sdk: {
+        subscribe: events.subscribe,
+        hosts: { list: async () => machines },
+      },
+      experimental_callHostRpc: ({ hostId, input }) => {
+        const supported = hostId === "oak" && oakSupported;
+        return { supported, enabled: supported && enabledInput(input) };
+      },
+    });
+    await plugin(bb);
+    await harness.runCli(["enable"]);
+    vi.useFakeTimers();
+    const service = harness.runService("desired-state-reconciler");
+    let cursor = 0;
+    const newWarnings = () => {
+      const entries = harness.logEntries.slice(cursor);
+      cursor += entries.length;
+      return entries
+        .filter((log) => log.level === "warn")
+        .map((log) => log.message);
+    };
+    const oak = "Keep Awake is enabled but host oak is not macOS or Windows";
+    const elm = "Keep Awake is enabled but host elm is not macOS or Windows";
+    const reconnect = async () => {
+      events.emitReconnect();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(newWarnings()).toEqual([oak, elm]);
+      machines = [hostRecord("oak", "disconnected"), hostRecord("elm")];
+      await reconnect();
+      machines = [hostRecord("oak"), hostRecord("elm")];
+      await reconnect();
+      expect(harness.experimental_hostRpcCalls).toHaveLength(5);
+      expect(newWarnings()).toEqual([]);
+
+      oakSupported = true;
+      await reconnect();
+      oakSupported = false;
+      await reconnect();
+      expect(newWarnings()).toEqual([oak]);
+
+      await harness.runCli(["hosts", "oak"]);
+      await vi.advanceTimersByTimeAsync(0);
+      await harness.runCli(["hosts", "all"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(newWarnings()).toEqual([elm]);
+
+      machines = [hostRecord("elm")];
+      await reconnect();
+      machines = [hostRecord("oak"), hostRecord("elm")];
+      await reconnect();
+      expect(newWarnings()).toEqual([oak]);
+
+      await harness.runCli(["disable"]);
+      await vi.advanceTimersByTimeAsync(0);
+      await harness.runCli(["enable"]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(newWarnings()).toEqual([oak, elm]);
+    } finally {
+      service.controller.abort();
+      await service.done;
+      vi.useRealTimers();
+      await harness.dispose();
+    }
+  });
+
   it("reconciles when a host connects after startup", async () => {
     const subscriptions = lifecycleSubscriptions();
     let status: HostResponse["status"] = "disconnected";
