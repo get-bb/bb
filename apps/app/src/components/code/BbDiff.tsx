@@ -76,12 +76,18 @@ function BbDiff({
   const buildFallbackSelectionText = useCallback(
     ({
       containerElement,
+      range,
     }: {
       containerElement: HTMLElement | null;
       range: SelectedLineRange;
     }) =>
-      buildDiffDomSelectionText({ containerElement, fileDiff: resolvedFile }),
-    [resolvedFile],
+      buildDiffDomSelectionText({
+        containerElement,
+        displayStyle: view,
+        fileDiff: resolvedFile,
+        range,
+      }),
+    [resolvedFile, view],
   );
   const lineSelectionActions = usePierreLineSelectionActions({
     buildFallbackSelectionText,

@@ -443,10 +443,14 @@ function mergeDiffDomContextLine(
 
 export function buildDiffDomSelectionText({
   containerElement,
+  displayStyle,
   fileDiff,
+  range,
 }: {
   containerElement: HTMLElement | null;
+  displayStyle: DiffPatchDisplayStyle;
   fileDiff: ParsedGitDiffFile;
+  range: SelectedLineRange;
 }): string | null {
   if (containerElement === null) {
     return null;
@@ -477,7 +481,11 @@ export function buildDiffDomSelectionText({
   const patchLineMap = new Map<string, DiffPatchLine>();
   for (const row of selectedRows) {
     const patchLine = getDiffDomPatchLine({ hunkIndex: 0, lineElement: row });
-    if (patchLine === null) {
+    if (
+      patchLine === null ||
+      (displayStyle === "split" &&
+        !isDiffPatchLineSelectedInSplitView({ line: patchLine, range }))
+    ) {
       continue;
     }
     const key = [
