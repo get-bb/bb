@@ -3,9 +3,11 @@ import fs from "node:fs/promises";
 
 process.env.GIT_OPTIONAL_LOCKS = "0";
 import {
-  experimental_defineHostEntry,
-  type ExperimentalHostRpcContext,
-} from "@get-bb/plugin-sdk/host";
+  definePlugin,
+  type HostCall,
+  type HostHandlers,
+  type HostContext,
+} from "@get-bb/plugin-sdk/next";
 import {
   gitHostContract,
   type DiffPatchEntry,
@@ -23,9 +25,7 @@ import {
   WorkspaceReads,
 } from "./host/workspace-reads.js";
 import { gitPriority, withGitPriority } from "./host/git.js";
-import type {
-  WorkspaceResolutionFailure,
-} from "bb-environment-provider-host/git-types";
+import type { WorkspaceResolutionFailure } from "bb-environment-provider-host/git-types";
 import {
   listBranchOptions,
   refreshRemoteBranches,
@@ -44,7 +44,6 @@ const PATCH_MAX_BYTES_PER_FILE = 512 * 1024;
 const PATCH_BATCH_MAX_BYTES = 6 * 1024 * 1024;
 
 const READS_CACHE_LIMIT = 64;
-const readsByPath = new Map<string, WorkspaceReads>();
 
 type HostRead<T> =
   | { outcome: "available"; value: T }
@@ -61,79 +60,6 @@ function failureFromError(
         workspacePath,
       }
     : workspaceResolutionFailureFromError(error, workspacePath);
-}
-
-function forgetReads(path: string): void {
-  const reads = readsByPath.get(path);
-  if (reads === undefined) return;
-  readsByPath.delete(path);
-  void reads.dispose();
-}
-
-async function resolveReads(
-  path: string,
-  tempRoot: string,
-  signal: AbortSignal,
-): Promise<HostRead<WorkspaceReads>> {
-  signal.throwIfAborted();
-  const known = readsByPath.get(path);
-  if (known !== undefined) {
-    readsByPath.delete(path);
-    readsByPath.set(path, known);
-    return { outcome: "available", value: known };
-  }
-  try {
-    await fs.access(path);
-    if (!(await detectGitRepo(path, { priority: gitPriority(), signal }))) {
-      return {
-        outcome: "unavailable",
-        failure: {
-          code: "not_git_repo",
-          message: `Path is not a git repository: ${path}`,
-          workspacePath: path,
-        },
-      };
-    }
-  } catch (error) {
-    if (signal.aborted) throw error;
-    return { outcome: "unavailable", failure: failureFromError(error, path) };
-  }
-  const reads = new WorkspaceReads(path, tempRoot);
-  readsByPath.set(path, reads);
-  for (const oldest of readsByPath.keys()) {
-    if (readsByPath.size <= READS_CACHE_LIMIT) break;
-    forgetReads(oldest);
-  }
-  return { outcome: "available", value: reads };
-}
-
-async function readWith<T>(
-  path: string,
-  reads: WorkspaceReads,
-  signal: AbortSignal,
-  run: (reads: WorkspaceReads) => Promise<T>,
-): Promise<HostRead<T>> {
-  try {
-    return { outcome: "available", value: await run(reads) };
-  } catch (error) {
-    if (signal.aborted) throw error;
-    if (readsByPath.get(path) === reads) forgetReads(path);
-    return { outcome: "unavailable", failure: failureFromError(error, path) };
-  }
-}
-
-async function read<T>(
-  path: string,
-  context: ExperimentalHostRpcContext,
-  run: (reads: WorkspaceReads) => Promise<T>,
-): Promise<HostRead<T>> {
-  const resolved = await resolveReads(
-    path,
-    context.experimental_paths.tempDir,
-    context.signal,
-  );
-  if (resolved.outcome === "unavailable") return resolved;
-  return readWith(path, resolved.value, context.signal, run);
 }
 
 function fitPatchBatch(entries: readonly DiffPatchEntry[]): {
@@ -275,40 +201,127 @@ type SnapshotPart<T> =
   | { outcome: "unchanged" }
   | Extract<HostRead<T>, { outcome: "unavailable" }>;
 
-async function snapshotPart<T>(
-  path: string,
-  reads: WorkspaceReads,
-  signal: AbortSignal,
-  unless: string | undefined,
-  run: () => Promise<{
-    fingerprint: string;
-    value: () => Promise<T>;
-  }>,
-): Promise<SnapshotPart<T>> {
-  const read = await readWith(path, reads, signal, async () => {
-    const result = await run();
-    return result.fingerprint === unless
-      ? null
-      : { fingerprint: result.fingerprint, value: await result.value() };
+const inject = ["paths"] as const;
+export function createGitHostEntry() {
+  return definePlugin({
+    runtime: "host",
+    contract: gitHostContract,
+    inject,
+    apply: gitHandlers,
   });
-  if (read.outcome === "unavailable") return read;
-  if (read.value === null) return { outcome: "unchanged" };
-  return { outcome: "available", ...read.value };
 }
+export default createGitHostEntry();
 
-export default experimental_defineHostEntry({
-  contract: gitHostContract,
-  dispose: async () => {
+function gitHandlers(
+  ctx: HostContext<typeof inject>,
+): HostHandlers<typeof gitHostContract> {
+  const readsByPath = new Map<string, WorkspaceReads>();
+  ctx.effect(() => async () => {
     const reads = [...readsByPath.values()];
     readsByPath.clear();
     await Promise.all(reads.map((entry) => entry.dispose()));
-  },
-  handlers: {
+  });
+
+  function forgetReads(path: string): void {
+    const reads = readsByPath.get(path);
+    if (reads === undefined) return;
+    readsByPath.delete(path);
+    void reads.dispose();
+  }
+
+  async function resolveReads(
+    path: string,
+    signal: AbortSignal,
+  ): Promise<HostRead<WorkspaceReads>> {
+    signal.throwIfAborted();
+    const known = readsByPath.get(path);
+    if (known !== undefined) {
+      readsByPath.delete(path);
+      readsByPath.set(path, known);
+      return { outcome: "available", value: known };
+    }
+    try {
+      await fs.access(path);
+      if (!(await detectGitRepo(path, { priority: gitPriority(), signal }))) {
+        return {
+          outcome: "unavailable",
+          failure: {
+            code: "not_git_repo",
+            message: `Path is not a git repository: ${path}`,
+            workspacePath: path,
+          },
+        };
+      }
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return { outcome: "unavailable", failure: failureFromError(error, path) };
+    }
+    signal.throwIfAborted();
+    ctx.signal.throwIfAborted();
+    const reads = new WorkspaceReads(path, ctx.paths.tempDir);
+    readsByPath.set(path, reads);
+    for (const oldest of readsByPath.keys()) {
+      if (readsByPath.size <= READS_CACHE_LIMIT) break;
+      forgetReads(oldest);
+    }
+    return { outcome: "available", value: reads };
+  }
+
+  async function readWith<T>(
+    path: string,
+    reads: WorkspaceReads,
+    signal: AbortSignal,
+    run: (reads: WorkspaceReads) => Promise<T>,
+  ): Promise<HostRead<T>> {
+    try {
+      return { outcome: "available", value: await run(reads) };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (readsByPath.get(path) === reads) forgetReads(path);
+      return { outcome: "unavailable", failure: failureFromError(error, path) };
+    }
+  }
+
+  async function read<T>(
+    path: string,
+    context: HostCall,
+    run: (reads: WorkspaceReads) => Promise<T>,
+  ): Promise<HostRead<T>> {
+    const resolved = await resolveReads(path, context.signal);
+    if (resolved.outcome === "unavailable") return resolved;
+    return readWith(path, resolved.value, context.signal, run);
+  }
+
+  async function snapshotPart<T>(
+    path: string,
+    reads: WorkspaceReads,
+    signal: AbortSignal,
+    unless: string | undefined,
+    run: () => Promise<{
+      fingerprint: string;
+      value: () => Promise<T>;
+    }>,
+  ): Promise<SnapshotPart<T>> {
+    const read = await readWith(path, reads, signal, async () => {
+      const result = await run();
+      return result.fingerprint === unless
+        ? null
+        : { fingerprint: result.fingerprint, value: await result.value() };
+    });
+    if (read.outcome === "unavailable") return read;
+    if (read.value === null) return { outcome: "unchanged" };
+    return { outcome: "available", ...read.value };
+  }
+
+  return {
     status: ({ path, freshness, mergeBaseBranch }, context) =>
       read(path, context, (reads) =>
         readStatus(reads, freshness, mergeBaseBranch, context.signal),
       ),
-    diff: ({ path, freshness, target, maxDiffBytes, maxFileListBytes }, context) =>
+    diff: (
+      { path, freshness, target, maxDiffBytes, maxFileListBytes },
+      context,
+    ) =>
       interactive(() =>
         read(path, context, (reads) =>
           reads.getDiff({
@@ -336,11 +349,7 @@ export default experimental_defineHostEntry({
       { path, freshness, mergeBaseBranch, statusUnless, files },
       context,
     ) => {
-      const resolved = await resolveReads(
-        path,
-        context.experimental_paths.tempDir,
-        context.signal,
-      );
+      const resolved = await resolveReads(path, context.signal);
       if (resolved.outcome === "unavailable") return resolved;
       const reads = resolved.value;
       const [status, fileLists] = await Promise.all([
@@ -406,5 +415,5 @@ export default experimental_defineHostEntry({
         .catch(() => undefined);
       return Promise.resolve({ ok: true as const });
     },
-  },
-});
+  };
+}

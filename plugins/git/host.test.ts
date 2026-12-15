@@ -1,20 +1,21 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { experimental_runVcsProcess as runVcsProcess } from "@get-bb/plugin-sdk/host";
-import {
-  experimental_createHostEntryHarness,
-} from "@get-bb/plugin-sdk/testing/host";
+import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/host";
 import { initRepo, makeTempDir } from "@bb/test-helpers";
 import { runGit } from "bb-environment-provider-host/workspace-git";
 import { describe, expect, it, vi } from "vitest";
-import hostEntry from "./host.js";
+import { createGitHostEntry } from "./host.js";
+import { WorkspaceReads } from "./host/workspace-reads.js";
 
 const FILE_COUNT = 20;
 const LINE = "x".repeat(4_000);
 
 describe("Git plugin host patches", () => {
   it("keeps a batch of large patches under the worker's result cap and defers the rest", async () => {
-    const repo = await initRepo(await makeTempDir("bb-environment-provider-host-"));
+    const repo = await initRepo(
+      await makeTempDir("bb-environment-provider-host-"),
+    );
     const tempDir = await makeTempDir("bb-environment-provider-host-temp-");
     const paths: string[] = [];
     for (let index = 0; index < FILE_COUNT; index += 1) {
@@ -25,7 +26,7 @@ describe("Git plugin host patches", () => {
         Array.from({ length: 120 }, () => LINE).join("\n"),
       );
     }
-    const harness = experimental_createHostEntryHarness(hostEntry, {
+    const harness = experimental_createHostEntryHarness(createGitHostEntry(), {
       experimental_paths: { dataDir: tempDir, tempDir },
     });
     try {
@@ -57,7 +58,7 @@ describe("Git plugin host file lists", () => {
     const tempDir = await makeTempDir("bb-git-host-files-temp-");
     await fs.writeFile(path.join(repo, "README.md"), "changed\n");
     await fs.writeFile(path.join(repo, "notes.txt"), "new\n");
-    const harness = experimental_createHostEntryHarness(hostEntry, {
+    const harness = experimental_createHostEntryHarness(createGitHostEntry(), {
       experimental_paths: { dataDir: tempDir, tempDir },
     });
     const query = {
@@ -72,8 +73,9 @@ describe("Git plugin host file lists", () => {
         knownPatches: [],
       });
       if (first.outcome !== "available") throw new Error("files unavailable");
-      expect(first.value.initialPatches.map((entry) => entry.path).sort())
-        .toEqual(["README.md", "notes.txt"]);
+      expect(
+        first.value.initialPatches.map((entry) => entry.path).sort(),
+      ).toEqual(["README.md", "notes.txt"]);
       expect(first.value.reusedPatchPaths).toEqual([]);
 
       await fs.writeFile(path.join(repo, "notes.txt"), "newer\n");
@@ -157,7 +159,7 @@ describe("Git plugin host branches", () => {
         () => true,
         () => false,
       );
-    const harness = experimental_createHostEntryHarness(hostEntry, {
+    const harness = experimental_createHostEntryHarness(createGitHostEntry(), {
       experimental_paths: { dataDir: tempDir, tempDir },
     });
     try {
@@ -247,9 +249,12 @@ describe("Git plugin host cancellation", () => {
       const repo = await initRepo(await makeTempDir("bb-git-host-cancel-"));
       const tempDir = await makeTempDir("bb-git-host-cancel-temp-");
       await fs.writeFile(path.join(repo, "README.md"), "changed\n");
-      const harness = experimental_createHostEntryHarness(hostEntry, {
-        experimental_paths: { dataDir: tempDir, tempDir },
-      });
+      const harness = experimental_createHostEntryHarness(
+        createGitHostEntry(),
+        {
+          experimental_paths: { dataDir: tempDir, tempDir },
+        },
+      );
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -297,7 +302,7 @@ describe("Git plugin host cancellation", () => {
     const repo = await initRepo(await makeTempDir("bb-git-host-shared-"));
     const tempDir = await makeTempDir("bb-git-host-shared-temp-");
     await fs.writeFile(path.join(repo, "README.md"), "changed\n");
-    const harness = experimental_createHostEntryHarness(hostEntry, {
+    const harness = experimental_createHostEntryHarness(createGitHostEntry(), {
       experimental_paths: { dataDir: tempDir, tempDir },
     });
     const warm = await harness.experimental_call("status", {
@@ -339,4 +344,36 @@ describe("Git plugin host cancellation", () => {
       await harness.experimental_dispose();
     }
   });
+});
+
+it("keeps repository caches and disposal local to a worker generation", async () => {
+  const repo = await initRepo(await makeTempDir("bb-git-generations-"));
+  const create = async () => {
+    const tempDir = await makeTempDir("bb-git-worker-");
+    return experimental_createHostEntryHarness(createGitHostEntry(), {
+      experimental_paths: { dataDir: tempDir, tempDir },
+    });
+  };
+  const first = await create();
+  const second = await create();
+  const dispose = vi.spyOn(WorkspaceReads.prototype, "dispose");
+  const input = { path: repo, freshness: { work: "one", refs: "r" } };
+  try {
+    for (const worker of [first, second]) {
+      expect((await worker.experimental_call("status", input)).outcome).toBe(
+        "available",
+      );
+    }
+    await first.experimental_dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    await second.experimental_dispose();
+    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(dispose.mock.contexts[0]).not.toBe(dispose.mock.contexts[1]);
+  } finally {
+    dispose.mockRestore();
+    await Promise.all([
+      first.experimental_dispose(),
+      second.experimental_dispose(),
+    ]);
+  }
 });
