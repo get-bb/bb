@@ -95,7 +95,11 @@ function fireTouch(
   type: "touchstart" | "touchmove",
   touch: Touch,
 ) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
+  const event = new Event(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  });
   Object.defineProperties(event, {
     touches: { value: createTouchList(touch) },
     changedTouches: { value: createTouchList(touch) },
@@ -120,7 +124,11 @@ function firePointer(
   pointerId = 1,
   isPrimary = true,
 ) {
-  const event = new Event(type, { bubbles: true, cancelable: true });
+  const event = new Event(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  });
   Object.defineProperties(event, {
     pointerId: { value: pointerId },
     pointerType: { value: "touch" },
@@ -159,6 +167,29 @@ function renderScrollerSwipeHarness() {
     prose: screen.getByText("Wide code block"),
     getScrollWidthReads: () => scrollWidthReads,
   };
+}
+
+function renderShadowScrollerSwipeHarness(scrollWidth: number) {
+  render(
+    <CompactViewportOverrideProvider isCompactViewport>
+      <SidebarProvider>
+        <Sidebar>Sidebar content</Sidebar>
+        <SidebarInset>
+          <div data-testid="diff-host" />
+        </SidebarInset>
+      </SidebarProvider>
+    </CompactViewportOverrideProvider>,
+  );
+  const code = document.createElement("code");
+  code.style.overflowX = "auto";
+  const line = document.createElement("span");
+  code.append(line);
+  screen.getByTestId("diff-host").attachShadow({ mode: "open" }).append(code);
+  Object.defineProperties(code, {
+    clientWidth: { value: 100 },
+    scrollWidth: { value: scrollWidth },
+  });
+  return line;
 }
 
 function renderSelectableSwipeHarness() {
@@ -1257,6 +1288,40 @@ describe("mobile sidebar text-selection arbitration", () => {
 
     expect(getScrollWidthReads()).toBe(1);
     expect(getMobilePanel()?.dataset.state).toBe("closed");
+  });
+
+  describe.each([
+    { content: "a wide diff", scrollWidth: 500, state: "closed" },
+    { content: "a diff that fits", scrollWidth: 100, state: "open" },
+  ])("over $content in a shadow root", ({ scrollWidth, state }) => {
+    it(`leaves the sidebar ${state} after a touch swipe`, () => {
+      const line = renderShadowScrollerSwipeHarness(scrollWidth);
+      fireTouch(line, "touchstart", createTouch(120, 160));
+      fireTouch(window, "touchmove", createTouch(260, 164));
+      fireTouchEnd(window, createTouch(260, 164));
+      expect(getMobilePanel()?.dataset.state).toBe(state);
+    });
+
+    it(`leaves the sidebar ${state} after a pointer swipe`, () => {
+      const line = renderShadowScrollerSwipeHarness(scrollWidth);
+      firePointer(line, "pointerdown", 120, 160);
+      firePointer(window, "pointermove", 260, 164);
+      firePointer(window, "pointerup", 260, 164);
+      expect(getMobilePanel()?.dataset.state).toBe(state);
+    });
+
+    it(`leaves the sidebar ${state} after a wheel swipe`, () => {
+      vi.useFakeTimers();
+      const line = renderShadowScrollerSwipeHarness(scrollWidth);
+      fireEvent.wheel(line, {
+        clientX: 120,
+        clientY: 160,
+        composed: true,
+        deltaX: -120,
+      });
+      settleMobileToggle();
+      expect(getMobilePanel()?.dataset.state).toBe(state);
+    });
   });
 
   it("cancels a swipe whose start target detached before the probe", () => {
