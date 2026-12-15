@@ -5,6 +5,7 @@ interface QuitEvent {
 }
 
 interface DesktopQuitDependencies {
+  hasLocalServerMoved(): boolean;
   readStatus(): Promise<DesktopQuitStatus>;
   confirm(runningAgentCount: number | null): Promise<{
     quit: boolean;
@@ -24,7 +25,7 @@ export function createDesktopQuitController(deps: DesktopQuitDependencies) {
 
   async function proceed(token: number): Promise<void> {
     try {
-      if (!bypass) {
+      if (!bypass && !deps.hasLocalServerMoved()) {
         let status: DesktopQuitStatus | null = null;
         try {
           status = await deps.readStatus();
@@ -44,7 +45,7 @@ export function createDesktopQuitController(deps: DesktopQuitDependencies) {
             phase = "idle";
             return;
           }
-          if (decision.dontAskAgain) {
+          if (decision.dontAskAgain && !deps.hasLocalServerMoved()) {
             try {
               await deps.disableConfirmation();
             } catch (error) {
