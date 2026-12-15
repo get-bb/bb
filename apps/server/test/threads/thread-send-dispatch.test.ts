@@ -50,7 +50,10 @@ import { applyThreadSessionOptionPatch } from "../../src/services/threads/thread
 import { sendThreadMessage } from "../../src/services/threads/thread-send.js";
 import { retryFailedTurn } from "../../src/services/threads/turn-retry.js";
 import { compactThreadContext } from "../../src/services/threads/dispatch-attempt.js";
-import { recoverThreadLifecyclesAfterRestart } from "../../src/services/threads/thread-lifecycle.js";
+import {
+  recoverThreadLifecyclesAfterRestart,
+  requestThreadStopForCurrentState,
+} from "../../src/services/threads/thread-lifecycle.js";
 import {
   internalAuthHeaders,
   listQueuedThreadCommands,
@@ -3129,6 +3132,49 @@ describe("a turn request in flight when a turn ends", () => {
           input: textInput("steer A"),
           outcomes: ["rejected:steer_unconfirmed"],
         },
+      ]);
+      expect(
+        listEvents(harness.db, { threadId }).filter(
+          (event) => event.type === "system/error",
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  it("rejects a steer the agent dropped at a stop without failing the thread", async () => {
+    await withTestHarness(async (harness) => {
+      const { daemon, threadId } = activeThreadWithTurn(harness, 122);
+      await send(harness, threadId, "steer A", "steer");
+      const steer = await heldSubmit(harness, threadId, "steer A");
+
+      requestThreadStopForCurrentState(harness.deps, { id: threadId });
+      const stop = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.stop" && command.threadId === threadId,
+      );
+      await reportQueuedCommandError(harness, steer.queued, {
+        errorCode: "command_failed",
+        errorMessage: "ACP session stopped before the steer was sent",
+      });
+      expect(getThread(harness.db, threadId)?.status).toBe("stopping");
+
+      await postProviderEvents(harness, daemon.sessionId, [
+        {
+          type: "turn/completed",
+          threadId,
+          providerThreadId: daemon.providerThreadId,
+          scope: turnScope("turn-1"),
+          status: "interrupted",
+        },
+      ]);
+      await reportQueuedCommandSuccess(harness, stop, {
+        providerCheckpointId: null,
+      });
+
+      await settleIdle(harness, threadId);
+      expect(deliveryOutcomes(harness, threadId)).toEqual([
+        { input: textInput("steer A"), outcomes: ["rejected:command_failed"] },
       ]);
       expect(
         listEvents(harness.db, { threadId }).filter(

@@ -552,6 +552,39 @@ describe("timeline CLI rendering snapshots", () => {
     expect(timeline.text).not.toContain("steer pending");
   });
 
+  it("closes a steer a stop left unmatched instead of showing it pending in the next turn", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const timeline = renderActiveTimeline([
+      event.turnStarted({ turnId: "turn-1" }),
+      event.clientTurnRequested({
+        target: { kind: "steer", expectedTurnId: "turn-1" },
+        text: "Dropped at the stop",
+      }),
+      event.systemThreadInterrupted({ reason: "manual-stop" }),
+      event.turnCompleted({ turnId: "turn-1", status: "interrupted" }),
+      event.turnStarted({ turnId: "turn-2" }),
+    ]);
+
+    expect(timeline.pendingSteers).toEqual([]);
+    expect(timeline.text).toContain("steer failed");
+    expect(timeline.text).not.toContain("steer pending");
+  });
+
+  it("keeps a steer pending when a stop left its turn running", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const timeline = renderActiveTimeline([
+      event.turnStarted({ turnId: "turn-1" }),
+      event.clientTurnRequested({
+        target: { kind: "steer", expectedTurnId: "turn-1" },
+        text: "Still on its way",
+      }),
+      event.systemThreadInterrupted({ reason: "manual-stop" }),
+    ]);
+
+    expect(timeline.pendingSteers).toHaveLength(1);
+    expect(timeline.text).not.toContain("steer failed");
+  });
+
   it("does not apply an explicit rejection error to the next steer", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const turnStarted = event.turnStarted();

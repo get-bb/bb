@@ -663,7 +663,7 @@ function refuseRequest(
   ) {
     return;
   }
-  if (answer.expectedTurnCompleted) return;
+  if (answer.expectedTurnCompleted || draft.status === "stopping") return;
   draft.effect({
     kind: "append-system-error",
     code: "thread_command_failed",
