@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -177,6 +178,10 @@ export function SidebarSplitContainer({
     stateRef.current = state;
   }, [state]);
 
+  const activatePaneTab = useEffectEvent((tabId: string) =>
+    onActivateTab(tabId),
+  );
+
   useEffect(() => {
     const restoresSavedLayout = isRestorePending && isTabListReady;
     const previousExternalActiveTabId = restoresSavedLayout
@@ -239,13 +244,22 @@ export function SidebarSplitContainer({
       reconciled = restoreSidebarTabPlacement(reconciled, tab.id, placement);
       removedTabPlacements.current.delete(tab.id);
     }
-    const activePane = shouldFollowExternalSelection
-      ? listPanes(reconciled.layout.root).find((pane) =>
-          getSidebarGroupForPane(reconciled, pane.paneId)?.tabIds.includes(
-            activeTabId,
-          ),
-        )
-      : undefined;
+    const closedFocusedPaneActiveTab =
+      shouldFollowExternalSelection &&
+      !restoresSavedLayout &&
+      countPanes(current.layout.root) > 1 &&
+      getSidebarGroupForPane(current, current.layout.focusedPaneId)
+        ?.activeTabId === previousExternalActiveTabId &&
+      !availableTabIdSet.has(previousExternalActiveTabId) &&
+      previousAvailableTabIdSet.has(activeTabId);
+    const activePane =
+      shouldFollowExternalSelection && !closedFocusedPaneActiveTab
+        ? listPanes(reconciled.layout.root).find((pane) =>
+            getSidebarGroupForPane(reconciled, pane.paneId)?.tabIds.includes(
+              activeTabId,
+            ),
+          )
+        : undefined;
     const next =
       activePane === undefined
         ? reconciled
@@ -253,6 +267,19 @@ export function SidebarSplitContainer({
     if (next !== stateRef.current) {
       stateRef.current = next;
       setState(next);
+    }
+    if (closedFocusedPaneActiveTab) {
+      const paneTabId = getSidebarGroupForPane(
+        next,
+        next.layout.focusedPaneId,
+      )?.activeTabId;
+      if (
+        paneTabId !== undefined &&
+        paneTabId !== activeTabId &&
+        availableTabIdSet.has(paneTabId)
+      ) {
+        activatePaneTab(paneTabId);
+      }
     }
     if (restoresSavedLayout) setIsRestorePending(false);
   }, [

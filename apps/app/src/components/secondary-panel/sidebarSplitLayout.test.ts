@@ -56,7 +56,15 @@ function persistedStateWithPaneCount(count: number): SidebarSplitState {
     Array.from({ length: count }, (_, index) => {
       const groupId = `group-${index}`;
       const tabId = `tab-${index}`;
-      return [groupId, { id: groupId, tabIds: [tabId], activeTabId: tabId }];
+      return [
+        groupId,
+        {
+          id: groupId,
+          tabIds: [tabId],
+          activeTabId: tabId,
+          previousTabId: null,
+        },
+      ];
     }),
   );
   return {
@@ -316,6 +324,7 @@ describe("sidebar split layout", () => {
           id: "orphan",
           tabIds: ["orphan-tab"],
           activeTabId: "orphan-tab",
+          previousTabId: null,
         };
       },
     },
@@ -785,5 +794,202 @@ describe("adjacentSidebarTab", () => {
       paneId: left,
       tabId: "a",
     });
+  });
+});
+
+describe("pane tab history", () => {
+  function twoPanes(activeTabId: string) {
+    const state = splitOff(
+      createSidebarSplitState(["a", "b", "c", "d"], activeTabId),
+      "d",
+    );
+    const right = state.layout.focusedPaneId;
+    const left = listPanes(state.layout.root).find(
+      (pane) => pane.paneId !== right,
+    )?.paneId;
+    if (left === undefined) throw new Error("expected two panes");
+    return { state, left, right };
+  }
+
+  it("returns a pane to its own previous tab when its active tab closes", () => {
+    const { state, left } = twoPanes("a");
+    const visited = selectSidebarTab(
+      selectSidebarTab(state, left, "c"),
+      left,
+      "a",
+    );
+    expect(getSidebarGroupForPane(visited, left)?.previousTabId).toBe("c");
+
+    const closed = reconcileSidebarSplitState(visited, ["b", "c", "d"], "b");
+
+    expect(getSidebarGroupForPane(closed, left)).toMatchObject({
+      activeTabId: "c",
+      previousTabId: null,
+    });
+  });
+
+  it("falls back to a neighbour within the pane when it has no history", () => {
+    const { state, left } = twoPanes("b");
+    expect(getSidebarGroupForPane(state, left)?.previousTabId).toBeNull();
+
+    const closedMiddle = reconcileSidebarSplitState(
+      state,
+      ["a", "c", "d"],
+      "d",
+    );
+    expect(getSidebarGroupForPane(closedMiddle, left)?.activeTabId).toBe("c");
+
+    const closedLast = reconcileSidebarSplitState(
+      closedMiddle,
+      ["a", "d"],
+      "d",
+    );
+    expect(getSidebarGroupForPane(closedLast, left)?.activeTabId).toBe("a");
+  });
+
+  it("forgets a previous tab that was closed or moved to another pane", () => {
+    const { state, left, right } = twoPanes("a");
+    const visited = selectSidebarTab(
+      selectSidebarTab(state, left, "c"),
+      left,
+      "a",
+    );
+
+    const closed = reconcileSidebarSplitState(visited, ["a", "b", "d"], "a");
+    expect(getSidebarGroupForPane(closed, left)?.previousTabId).toBeNull();
+
+    const moved = moveSidebarTab(
+      visited,
+      left,
+      "c",
+      { paneId: right, zone: "center" },
+      { groupId: "unused" },
+    );
+    expect(getSidebarGroupForPane(moved, left)?.previousTabId).toBeNull();
+  });
+
+  it("returns a pane to what it showed before a tab was moved into it", () => {
+    const { state, left, right } = twoPanes("a");
+    const moved = moveSidebarTab(
+      state,
+      left,
+      "b",
+      { paneId: right, zone: "center" },
+      { groupId: "unused" },
+    );
+    expect(getSidebarGroupForPane(moved, right)).toMatchObject({
+      activeTabId: "b",
+      previousTabId: "d",
+    });
+
+    const closed = reconcileSidebarSplitState(moved, ["a", "c", "d"], "a");
+    expect(getSidebarGroupForPane(closed, right)?.activeTabId).toBe("d");
+  });
+
+  it("starts a new split pane with no history", () => {
+    const { state, right } = twoPanes("a");
+    expect(getSidebarGroupForPane(state, right)?.previousTabId).toBeNull();
+  });
+
+  it("keeps the surviving pane's history when another pane closes", () => {
+    const { state, left } = twoPanes("a");
+    const visited = selectSidebarTab(
+      selectSidebarTab(state, left, "b"),
+      left,
+      "a",
+    );
+
+    const closed = reconcileSidebarSplitState(visited, ["a", "b", "c"], "a");
+
+    expect(countPanes(closed.layout.root)).toBe(1);
+    expect(
+      getSidebarGroupForPane(closed, closed.layout.focusedPaneId),
+    ).toMatchObject({ activeTabId: "a", previousTabId: "b" });
+  });
+
+  it("remembers the survivor's visible tab when a focused split is undone", () => {
+    const { state, left, right } = twoPanes("a");
+
+    const unsplitFocused = removeSidebarSplit(state, right);
+    expect(getSidebarGroupForPane(unsplitFocused, left)).toMatchObject({
+      activeTabId: "d",
+      previousTabId: "a",
+    });
+
+    const visited = selectSidebarTab(
+      selectSidebarTab(state, left, "b"),
+      left,
+      "a",
+    );
+    const unsplitOther = removeSidebarSplit(visited, right);
+    expect(getSidebarGroupForPane(unsplitOther, left)).toMatchObject({
+      activeTabId: "a",
+      previousTabId: "b",
+    });
+  });
+
+  it("loads saved layouts without history and round-trips saved history", () => {
+    const { state, left } = twoPanes("a");
+    const visited = selectSidebarTab(
+      selectSidebarTab(state, left, "c"),
+      left,
+      "a",
+    );
+    const withoutHistory = JSON.stringify({
+      ...visited,
+      groups: Object.fromEntries(
+        Object.entries(visited.groups).map(([groupId, group]) => [
+          groupId,
+          {
+            id: group.id,
+            tabIds: group.tabIds,
+            activeTabId: group.activeTabId,
+          },
+        ]),
+      ),
+    });
+    const tabIds = ["a", "b", "c", "d"];
+
+    const legacy = parseSidebarSplitState(withoutHistory, tabIds, "a");
+    expect(countPanes(legacy.layout.root)).toBe(2);
+    expect(getSidebarGroupForPane(legacy, left)?.previousTabId).toBeNull();
+
+    const restored = parseSidebarSplitState(
+      serializeSidebarSplitState(visited),
+      tabIds,
+      "a",
+    );
+    expect(restored).toEqual(visited);
+  });
+
+  it("drops a saved previous tab that is not in its pane instead of the layout", () => {
+    const { state, left } = twoPanes("a");
+    const leftGroupId = Object.values(state.groups).find((group) =>
+      group.tabIds.includes("a"),
+    )?.id;
+    if (leftGroupId === undefined) throw new Error("expected left group");
+    const stored = JSON.stringify({
+      ...state,
+      groups: {
+        ...state.groups,
+        [leftGroupId]: { ...state.groups[leftGroupId], previousTabId: "d" },
+      },
+    });
+
+    const parsed = parseSidebarSplitState(stored, ["a", "b", "c", "d"], "a");
+
+    expect(countPanes(parsed.layout.root)).toBe(2);
+    expect(getSidebarGroupForPane(parsed, left)?.previousTabId).toBeNull();
+  });
+
+  it("treats a single pane with history as the canonical unsplit layout", () => {
+    const single = createSidebarSplitState(["a", "b"], "a");
+    const visited = selectSidebarTab(
+      selectSidebarTab(single, single.layout.focusedPaneId, "b"),
+      single.layout.focusedPaneId,
+      "a",
+    );
+
+    expect(isCanonicalSidebarSplitState(visited, ["a", "b"], "a")).toBe(true);
   });
 });
