@@ -1,7 +1,12 @@
-export { afterCommit, createConnection } from "./connection.js";
+export {
+  afterCommit,
+  createConnection,
+  instrumentSqliteClient,
+} from "./connection.js";
 export type {
   DbConnection,
   DbQueryConnection,
+  DbSynchronousWorkTracker,
   DbTransaction,
   QueryPlanExecutionObserver,
   SlowDbQueryLogger,

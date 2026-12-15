@@ -171,6 +171,52 @@ describe("event loop work attribution", () => {
     );
   });
 
+  it("measures synchronous work after an await inside an async work frame", async () => {
+    await runEventLoopWork(
+      "POST /api/v1/plugins/usage/rpc/usage.v1.refresh",
+      async () => {
+        await delay(0);
+        await runEventLoopWork(
+          "plugin:usage rpc usage.v1.refresh",
+          async () => {
+            await delay(0);
+            blockMainThread(BLOCK_MS);
+          },
+        );
+      },
+    );
+
+    const snapshot = takeEventLoopWorkWindowSnapshot();
+
+    expect(snapshot.longestSynchronousWork).toBe(
+      "plugin:usage rpc usage.v1.refresh (after await)",
+    );
+    expect(snapshot.longestSynchronousWorkCaller).toBe(
+      "POST /api/v1/plugins/usage/rpc/usage.v1.refresh",
+    );
+    expect(snapshot.longestSynchronousWorkWallMs).toBeGreaterThanOrEqual(
+      BLOCK_MS - 5,
+    );
+  });
+
+  it("picks the longest synchronous segment across multiple awaits", async () => {
+    await runEventLoopWork("plugin:usage schedule sync", async () => {
+      await delay(0);
+      await delay(0);
+      blockMainThread(BLOCK_MS);
+    });
+
+    const snapshot = takeEventLoopWorkWindowSnapshot();
+
+    expect(snapshot.longestSynchronousWork).toBe(
+      "plugin:usage schedule sync (after await)",
+    );
+    expect(snapshot.longestSynchronousWorkCaller).toBeNull();
+    expect(snapshot.longestSynchronousWorkWallMs).toBeGreaterThanOrEqual(
+      BLOCK_MS - 5,
+    );
+  });
+
   it("keeps plugin attribution for background work scheduled while the plugin loaded", async () => {
     let backgroundTick!: Promise<void>;
     await runEventLoopWork("plugin:usage load", () => {
