@@ -207,6 +207,7 @@ export class ConnectTunnelClient {
     let pending: Promise<HostDaemonConnectTunnelIdentity>;
     pending = this.fetchFn(assignmentUrl, {
       method: "POST",
+      signal: AbortSignal.timeout(this.handshakeTimeoutMs),
       headers: {
         "content-type": "application/json",
         "x-bb-connect-machine": credential,
