@@ -305,4 +305,79 @@ describe("public project attachments", () => {
       });
     });
   });
+
+  it("serves attachment content with the raw file response policy", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-project-attachment-csp",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const fixtures = [
+        {
+          bytes: new TextEncoder().encode("<script>alert(1)</script>"),
+          filename: "payload.html",
+          mimeType: "text/html",
+          expectedContentType: "text/html; charset=utf-8",
+          expectedCacheControl: "no-store",
+        },
+        {
+          bytes: new TextEncoder().encode(
+            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+          ),
+          filename: "vector.svg",
+          mimeType: "image/svg+xml",
+          expectedContentType: "image/svg+xml",
+          expectedCacheControl: "private, immutable, max-age=31536000",
+        },
+        {
+          bytes: new Uint8Array([
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+          ]),
+          filename: "preview.png",
+          mimeType: "image/png",
+          expectedContentType: "image/png",
+          expectedCacheControl: "private, immutable, max-age=31536000",
+        },
+      ];
+
+      for (const fixture of fixtures) {
+        const uploadResponse = await upload(
+          harness.app,
+          project.id,
+          new File([fixture.bytes], fixture.filename, {
+            type: fixture.mimeType,
+          }),
+        );
+        expect(uploadResponse.status).toBe(201);
+        const uploaded = uploadedPromptAttachmentSchema.parse(
+          await readJson(uploadResponse),
+        );
+
+        const contentResponse = await harness.app.request(
+          `/api/v1/projects/${project.id}/attachments/content?path=${encodeURIComponent(uploaded.path)}`,
+        );
+        expect(contentResponse.status).toBe(200);
+        expect({
+          cacheControl: contentResponse.headers.get("cache-control"),
+          contentSecurityPolicy: contentResponse.headers.get(
+            "content-security-policy",
+          ),
+          contentType: contentResponse.headers.get("content-type"),
+          contentTypeOptions: contentResponse.headers.get(
+            "x-content-type-options",
+          ),
+        }).toEqual({
+          cacheControl: fixture.expectedCacheControl,
+          contentSecurityPolicy: "sandbox allow-scripts",
+          contentType: fixture.expectedContentType,
+          contentTypeOptions: "nosniff",
+        });
+        expect(new Uint8Array(await contentResponse.arrayBuffer())).toEqual(
+          fixture.bytes,
+        );
+      }
+    });
+  });
 });
