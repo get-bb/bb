@@ -8,13 +8,23 @@ import type {
 } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pushNotificationsRpcContract } from "./contract.js";
+import { notificationQueries } from "./contract.js";
 import type { ThreadNotificationInputs } from "./preferences.js";
 
+const calls: { method: string; input: unknown }[] = [];
 const app = await loadPluginApp(() => import("./app.js"), {
   pluginId: "push-notifications",
+  remote: {
+    signal: new AbortController().signal,
+    async call(owner, method, input) {
+      expect(owner).toBe("push-notifications");
+      calls.push({ method, input });
+      return { ok: true };
+    },
+  },
 });
 afterEach(() => {
+  calls.length = 0;
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -108,7 +118,6 @@ describe("device notification settings", () => {
       {},
       {
         settings: { webEnabled: true },
-        rpc: { "notifications.test": () => ({ ok: true }) },
       },
     );
     expect(requestPermission).not.toHaveBeenCalled();
@@ -119,7 +128,7 @@ describe("device notification settings", () => {
       await view.findByRole("button", { name: "Send test notification" }),
     );
     await waitFor(() =>
-      expect(view.inspection.rpcCalls).toEqual([
+      expect(calls).toEqual([
         { method: "notifications.test", input: { channel: "web" } },
       ]),
     );
@@ -212,17 +221,16 @@ function renderNotifications(
     bulkItemFor = nextBulk;
   };
   let current = stored;
-  const listInput =
-    pushNotificationsRpcContract["threadNotifications.keyed"].input;
+  const listInput = notificationQueries["threadNotifications.keyed"].input;
   const view = renderSlot(
     { component: Probe },
     { threadIds, onItem },
     {
       experimental_rpcContract: {
         "threadNotifications.keyed":
-          pushNotificationsRpcContract["threadNotifications.keyed"],
+          notificationQueries["threadNotifications.keyed"],
         "threadNotifications.set":
-          pushNotificationsRpcContract["threadNotifications.set"],
+          notificationQueries["threadNotifications.set"],
       },
       settings: { defaultLevel: "all", childLevel: "input-only" },
       rpc: {
@@ -239,9 +247,7 @@ function renderNotifications(
         },
         "threadNotifications.set": (input) => {
           const { threadId, level } =
-            pushNotificationsRpcContract["threadNotifications.set"].input.parse(
-              input,
-            );
+            notificationQueries["threadNotifications.set"].input.parse(input);
           const saved = { own: level, ancestorCap: null };
           current = { ...current, [threadId]: saved };
           return saved;

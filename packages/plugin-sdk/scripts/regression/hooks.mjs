@@ -203,3 +203,76 @@ export async function retention({
     await current.dispose();
   }
 }
+
+export async function notificationLevels({
+  createFakePluginHost,
+  testFactory,
+  pushPlugin,
+}) {
+  const metadata = new Map();
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "push-notifications",
+    sdk: {
+      threads: {
+        experimental_listAncestors: async ({ threadIds }) => ({
+          threads: threadIds.map((threadId) => ({
+            threadId,
+            ancestorIds: threadId === "child" ? ["parent"] : [],
+          })),
+        }),
+        experimental_listDescendants: async () => ({
+          threads: [{ threadId: "parent", descendantIds: ["child"] }],
+        }),
+        updatePluginMetadata: async ({ threadId, set }) => {
+          metadata.set(threadId, set);
+          return set;
+        },
+        experimental_listPluginMetadata: async ({ threadIds }) => ({
+          threads: threadIds.map((threadId) => ({
+            threadId,
+            metadata: metadata.get(threadId) ?? {},
+          })),
+        }),
+      },
+    },
+  });
+  try {
+    await testFactory(pushPlugin)(bb);
+    const published = harness.registrations.experimental_publishedRpcMethods;
+    assert.deepEqual(
+      published.map((entry) => entry.method),
+      ["notifications.send"],
+    );
+    const read = () =>
+      harness.callRpc("threadNotifications.keyed", { keys: ["child"] });
+    const before = await read();
+    assert.deepEqual(before, { child: { own: "inherit", ancestorCap: null } });
+    const written = await harness.callRpc("threadNotifications.set", {
+      threadId: "parent",
+      level: "muted",
+    });
+    assert.deepEqual(written, { own: "muted", ancestorCap: null });
+    const after = await read();
+    assert.deepEqual(after, {
+      child: {
+        own: "inherit",
+        ancestorCap: { level: "muted", threadId: "parent" },
+      },
+    });
+    assert.deepEqual(harness.experimental_rpcInvalidations, [
+      ["thread:parent", "thread:child"],
+    ]);
+    const devices = await harness.callRpc("pushSubscriptions.list", {});
+    assert.deepEqual(devices, { subscriptions: [] });
+    return [
+      published,
+      before,
+      written,
+      after,
+      harness.experimental_rpcInvalidations,
+      devices,
+    ];
+  } finally {
+    await harness.dispose();
+  }
+}
