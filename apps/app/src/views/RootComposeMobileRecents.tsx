@@ -272,6 +272,7 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
     indicator,
     rowStatus,
     label: indicatorLabel,
+    isUnread,
   } = useThreadListEntryStatus(thread, {
     threads: hiddenThreads,
     haveDraft: hiddenThreadsHaveDraft,
@@ -401,7 +402,11 @@ const MobileRecentThreadRow = memo(function MobileRecentThreadRow({
           </span>
           {indicator !== "none" || rowStatus !== null ? (
             <span className="flex size-6 shrink-0 items-center justify-center">
-              <ThreadStatusGlyph indicator={indicator} rowStatus={rowStatus} />
+              <ThreadStatusGlyph
+                indicator={indicator}
+                rowStatus={rowStatus}
+                unread={isUnread}
+              />
             </span>
           ) : null}
         </RouteAnchor>

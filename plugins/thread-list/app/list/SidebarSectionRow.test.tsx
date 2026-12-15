@@ -151,4 +151,25 @@ describe("SidebarSectionRow", () => {
 
     expect(document.querySelector("[data-thread-status-glyph]")).toBeNull();
   });
+
+  it("keeps unread state on a collapsed section glyph while a member is running", () => {
+    renderSectionRow({
+      name: "Building",
+      label: "Work / Building",
+      collapsedThreads: [
+        makeSidebarThread({ id: "thread-unread", isUnread: true }),
+        makeSidebarThread({
+          id: "thread-running",
+          status: "active",
+          runtimeStatus: "active",
+          isUnread: false,
+        }),
+      ],
+      isCollapsed: true,
+    });
+
+    const glyph = document.querySelector("[data-thread-status-glyph]");
+    expect(glyph?.getAttribute("data-thread-status-glyph")).toBe("runtime");
+    expect(glyph?.hasAttribute("data-unread")).toBe(true);
+  });
 });

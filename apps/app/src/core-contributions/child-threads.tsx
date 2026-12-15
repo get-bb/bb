@@ -36,6 +36,7 @@ function ChildThreadGlyph({ thread }: { thread: PluginSidebarThread }) {
     <ThreadStatusGlyph
       indicator={status.indicator}
       rowStatus={status.rowStatus}
+      unread={status.isUnread}
       size="compact"
     />
   );
