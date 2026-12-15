@@ -70,6 +70,7 @@ describe("packed plugin SDK exports", () => {
       "./testing/vitest-global-setup",
       "./internal/graph-contract",
       "./internal/graph-runtime",
+      "./internal/graph-server",
       "./internal/graph-types",
       "./internal/rpc-tags",
       "./internal/rpc-query-host",

@@ -1,66 +1,75 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
-import { core } from "./core.js";
+import { core, type CoreService } from "./core.js";
 
 // Services that work today but whose shape may still change in a minor release.
 
-export const EnvironmentProviders = core<
+export const EnvironmentProviders: CoreService<
   "environment-providers",
   Core.EnvironmentProviders
->("environment-providers", {});
-export const MachineProviders = core<
+> = core("environment-providers", {});
+export const MachineProviders: CoreService<
   "machine-providers",
   Core.MachineProviders
->("machine-providers", {});
+> = core("machine-providers", {});
 /** Ways to reach this bb server from another device. */
-export const ServerAccess = core<"server-access", Core.ServerAccess>(
-  "server-access",
-  {},
-);
+export const ServerAccess: CoreService<"server-access", Core.ServerAccess> =
+  core("server-access", {});
 /** Helper models for titles, commit messages and voice input. */
-export const AiServices = core<
+export const AiServices: CoreService<
   "ai-services",
-  Core.AiServiceDirectory & Core.AiServiceRegistration
->("ai-services", {});
-export const HostConnections = core<"host-connections", Core.HostConnections>(
+  Core.AiServices & Core.AiServiceRegistration
+> = core("ai-services", {});
+export const HostConnections: CoreService<
   "host-connections",
-  {},
-);
-export const MachineEnvironment = core<
+  Core.HostConnections
+> = core("host-connections", {});
+export const MachineEnvironment: CoreService<
   "machine-environment",
   Core.MachineEnvironment
->("machine-environment", {});
-export const SystemSettings = core<"system-settings", Core.SystemSettings>(
+> = core("machine-environment", {});
+export const SystemSettings: CoreService<
   "system-settings",
+  Core.SystemSettings
+> = core("system-settings", {});
+export const Platform: CoreService<"platform", Core.Platform> = core(
+  "platform",
   {},
 );
-export const Platform = core<"platform", Core.Platform>("platform", {});
-export const Sidebar = core<"sidebar", Core.Sidebar, {}, Core.AppSidebar>(
+export const Sidebar: CoreService<
   "sidebar",
+  Core.Sidebar,
   {},
-);
-export const Dialogs = core<"dialogs", Core.Dialogs, {}, Core.AppDialogs>(
+  Core.AppSidebar
+> = core("sidebar", {});
+export const Dialogs: CoreService<
   "dialogs",
+  Core.Dialogs,
+  {},
+  Core.AppDialogs
+> = core("dialogs", {});
+export const Lifecycle: CoreService<"lifecycle", Core.Lifecycle> = core(
+  "lifecycle",
   {},
 );
-export const Lifecycle = core<"lifecycle", Core.Lifecycle>("lifecycle", {});
-export const Plugins = core<"plugins", Core.Plugins>("plugins", {});
-export const Skills = core<"skills", Core.Skills>("skills", {});
-export const Theme = core<"theme", Core.Theme>("theme", {});
-export const ThreadSections = core<"thread-sections", Core.ThreadSections>(
+export const Plugins: CoreService<"plugins", Core.Plugins> = core(
+  "plugins",
+  {},
+);
+export const Skills: CoreService<"skills", Core.Skills> = core("skills", {});
+export const Theme: CoreService<"theme", Core.Theme> = core("theme", {});
+export const ThreadSections: CoreService<
   "thread-sections",
-  {},
-);
-export const Status = core<"status", Core.Status>("status", {});
-export const PromptHistory = core<"prompt-history", Core.PromptHistory>(
-  "prompt-history",
-  {},
-);
-export const DesktopBrowsers = core<"desktop-browsers", Core.DesktopBrowsers>(
+  Core.ThreadSections
+> = core("thread-sections", {});
+export const Status: CoreService<"status", Core.Status> = core("status", {});
+export const PromptHistory: CoreService<"prompt-history", Core.PromptHistory> =
+  core("prompt-history", {});
+export const DesktopBrowsers: CoreService<
   "desktop-browsers",
-  {},
-);
-export const Access = core<"access", Core.Access>("access", {});
-export const ServerMove = core<"server-move", Core.ServerMove>(
+  Core.DesktopBrowsers
+> = core("desktop-browsers", {});
+export const Access: CoreService<"access", Core.Access> = core("access", {});
+export const ServerMove: CoreService<"server-move", Core.ServerMove> = core(
   "server-move",
   {},
 );

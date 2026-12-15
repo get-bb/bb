@@ -15,7 +15,7 @@ export type { Mentions } from "../mentions.js";
 export type { Interactions } from "../interactions.js";
 export type { Sidebar, Dialogs, AppSidebar, AppDialogs } from "../sidebar.js";
 export type {
-  AiServices as AiServiceDirectory,
+  AiServices,
   MachineEnvironment,
   Platform,
   SystemSettings,

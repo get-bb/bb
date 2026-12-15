@@ -1,4 +1,4 @@
-import { defineService, remote, state } from "@get-bb/plugin-sdk/next";
+import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import { MAX_LIMIT_VALUE } from "./limits.js";
 
@@ -50,22 +50,17 @@ const hostConfigurationSchema = z
 
 export type ConfigurationView = z.output<typeof hostConfigurationSchema>;
 
-export const limits = defineService(
-  "concurrency-limit:limits",
-  {
-    configuration: state({
-      method: "getConfiguration",
-      input: z.null(),
-      output: hostConfigurationSchema,
-    }),
-    update: remote({
-      method: "setConfiguration",
-      input: configurationSchema,
-      output: hostConfigurationSchema,
-    }),
-  },
-  {
-    events: { changed: z.object({}).strict() },
-    channels: { changed: "configuration-changed" },
-  },
-);
+/** The limits on how many threads run at once. */
+export const ConcurrencyLimit = defineService("concurrency-limit", {
+  configuration: state({
+    description: "The limits, and what each machine resolves to",
+    output: hostConfigurationSchema,
+    alias: "getConfiguration",
+  }),
+  update: method({
+    description: "Replace the overall limit and the machine overrides",
+    input: configurationSchema,
+    output: hostConfigurationSchema,
+    alias: "setConfiguration",
+  }),
+});

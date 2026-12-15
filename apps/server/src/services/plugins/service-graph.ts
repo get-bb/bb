@@ -1,5 +1,6 @@
 import {
   readTags,
+  bindBackground,
   createContextRuntime,
   createWatch,
   isServerCapability,
@@ -7,7 +8,6 @@ import {
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   envelope,
-  eventChannelName,
   rpcContract,
   serviceOwner,
   wireMethod,
@@ -18,14 +18,12 @@ import {
   applyGraphEntry,
   isGraphEntry,
   parseGraphEntry,
-  type Consumer,
   type GraphEntry,
   type GraphProvider,
-  type ServerEnv,
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
+import { createServerEnv } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {
-  ExperimentalPluginRpcHandlerContext,
   PluginSettingDescriptors,
   StandardSchemaV1,
 } from "@get-bb/plugin-sdk";
@@ -40,7 +38,7 @@ import {
   coreProvider,
   coreServiceIds,
   coreServiceOf,
-} from "./core-services.js";
+} from "@get-bb/plugin/internal/core-services";
 import type { PluginRpcHandler } from "./plugin-api.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
@@ -685,16 +683,18 @@ export class ServiceGraph {
     registering: () => boolean,
   ): GraphProvider {
     const { plugin } = mount;
-    if (service.on === "host") return this.machines(mount, service);
     const view = mount.draft ?? this.live;
     const id = this.provider(service.id, view);
     if (id === core)
-      return coreProvider(service, {
+      return coreProvider(service, (signal) => ({
         api: plugin.handle.api,
-        products: this.products(mount, plugin.stopping.signal),
-        signal: plugin.stopping.signal,
-        registering,
-      });
+        products: this.products(mount, signal),
+        background: bindBackground(
+          plugin.handle.api.background,
+          signal,
+          registering,
+        ),
+      }));
     const provider =
       id === undefined ? undefined : view.get(id)?.mount?.graph.get(service.id);
     if (!provider) throw new Error(`"${service.id}" is not available`);
@@ -707,31 +707,6 @@ export class ServiceGraph {
       () => this.isCurrent(mount),
       true,
     );
-  }
-
-  private machines(mount: Mount, service: GraphService): GraphProvider {
-    const owner = () => {
-      const id = serviceOwner(service.id);
-      const plugin =
-        id === mount.plugin.pluginId ? mount.plugin : this.host.loaded(id);
-      if (!plugin) throw new Error(`"${service.id}" is not running`);
-      return plugin.handle.api.hosts.experimental_client({
-        contract: rpcContract(service),
-        experimental_signals: Object.fromEntries(
-          Object.entries(service.members).flatMap(([name, member]) =>
-            member.kind === "event" && member.payload
-              ? [
-                  [
-                    eventChannelName(service.id, name),
-                    { payload: member.payload as never },
-                  ],
-                ]
-              : [],
-          ),
-        ),
-      });
-    };
-    return machineProvider(service, owner);
   }
 
   private observer(
@@ -787,44 +762,24 @@ export class ServiceGraph {
     handle.api.settings.define(source.descriptors);
     let registering = true;
     const live = () => this.isCurrent(mount);
-    const injected = new Set(
-      [...entry.inject, ...entry.optional].map(({ id }) => id),
-    );
-    const native = createContextRuntime(
-      handle.api,
+    const env = createServerEnv(entry, {
+      api: handle.api,
       signal,
-      handle.products(signal, live, true),
-      nativeGrants(injected),
-      {
+      products: handle.products(signal, live, true),
+      hooks: {
         api: handle.api.experimental_hooks,
         contributions: handle.contributions,
         records: handle.hooks,
-        registering: () => registering,
-        current: live,
       },
-    );
-    const env: ServerEnv = {
-      plugin: plugin.pluginId,
+      coreEvents,
       order: source.order,
-      signal,
-      log: handle.api.log,
       settings: settings.values,
+      registering: () => registering,
       live,
       invoke: (label, run) => this.host.invoke(plugin, label, run),
-      invalidate: (tags) => handle.api.rpc.experimental_invalidate(tags),
-      publish: (channel, payload) =>
-        handle.api.realtime.publish(channel, payload),
-      resolve: (service) => this.resolve(mount, service, () => registering),
-      native(service, member, listener, options, lifetime) {
-        const event = coreEvents[`${service.id}/${member}`];
-        if (event === undefined)
-          throw new Error(`"${service.id}/${member}" is not available`);
-        return native.on(
-          typeof event === "string" ? event : event.decision.replace("/", "."),
-          listener as (event: unknown) => unknown,
-          { ...options, signal: lifetime },
-        );
-      },
+      provider: (service) => this.resolve(mount, service, () => registering),
+      machineOwner: (id) =>
+        id === plugin.pluginId ? handle.api : this.host.loaded(id)?.handle.api,
       observe: (services, run) =>
         this.observer(
           mount,
@@ -837,42 +792,19 @@ export class ServiceGraph {
               ? core
               : id !== undefined && this.nodes.get(id)?.mount?.graph.get(key);
           },
-          (child) =>
-            run(child, (service) =>
-              this.resolve(mount, service, () => registering),
-            ),
+          (child) => run(child, env.resolve),
         ),
-      publishService(provider, { contract, handlers }) {
-        mount.graph.set(provider.service.id, provider);
-        if (Object.keys(contract).length)
-          handle.registerRpc(
-            contract,
-            Object.fromEntries(
-              Object.entries(handlers).map(([name, handler]) => [
-                name,
-                (
-                  input: unknown,
-                  context: ExperimentalPluginRpcHandlerContext,
-                ) =>
-                  handler(input, {
-                    plugin:
-                      context.experimental_caller.kind === "plugin"
-                        ? context.experimental_caller.pluginId
-                        : "bb",
-                    user: context.experimental_user.id,
-                    signal: context.experimental_signal,
-                  }),
-              ]),
-            ),
-          );
-      },
+      registerRpc: (contract, handlers) =>
+        handle.registerRpc(contract, handlers),
+      provided: (provider) =>
+        void mount.graph.set(provider.service.id, provider),
       whenLive(run) {
         if (live() && !mount.draft)
           void this.invoke("effect", run).catch(() => {});
         else mount.starts.push(run);
       },
       onStop: (cleanup) => void handle.disposeHooks.push(cleanup),
-    };
+    });
     try {
       await applyGraphEntry(entry, env);
     } finally {
@@ -1099,83 +1031,6 @@ export function machineRelay(
           contract: { [method]: { input: anything, output: anything } },
         })
         .call(method, input ?? null, { hostId, signal });
-    },
-  };
-}
-
-function nativeGrants(services: ReadonlySet<string>) {
-  const grants: Record<string, string> = {};
-  for (const [event, target] of Object.entries(coreEvents)) {
-    const service = serviceOwner(event);
-    if (!services.has(service)) continue;
-    if (typeof target === "string") grants[service] = "@bb/" + service;
-    else grants[target.decision] = "@bb/" + target.decision;
-  }
-  return grants;
-}
-
-type HostClient = ReturnType<
-  LoadedPlugin["handle"]["api"]["hosts"]["experimental_client"]
->;
-async function callMachine(
-  owner: () => HostClient,
-  service: GraphService,
-  name: string,
-  hostId: string,
-  args: readonly unknown[],
-  consumer: Consumer,
-) {
-  const member = service.members[name]!;
-  const { arity, pack } = envelope(member);
-  if (typeof hostId !== "string" || !hostId)
-    throw new TypeError(`${service.id}.${name} needs a machine id first`);
-  const options = args[arity] as { signal?: AbortSignal } | undefined;
-  const signal = options?.signal
-    ? AbortSignal.any([consumer.signal, options.signal])
-    : consumer.signal;
-  const result: unknown = await owner().call(
-    wireMethod(service.id, name),
-    pack(args) as never,
-    { hostId, signal },
-  );
-  return member.output ? result : undefined;
-}
-
-function machineProvider(
-  service: GraphService,
-  owner: () => HostClient,
-): GraphProvider {
-  return {
-    service,
-    client(consumer) {
-      return Object.freeze(
-        Object.fromEntries(
-          Object.entries(service.members).flatMap(([name, member]) =>
-            member.kind === "method"
-              ? [
-                  [
-                    name,
-                    (hostId: string, ...args: unknown[]) =>
-                      callMachine(owner, service, name, hostId, args, consumer),
-                  ],
-                ]
-              : [],
-          ),
-        ),
-      );
-    },
-    listen(member, consumer, listener, _options, signal) {
-      const stop = owner().experimental_onSignal(
-        eventChannelName(service.id, member),
-        async ({ hostId, payload }) => {
-          if (signal.aborted || !consumer.live()) return;
-          await consumer.invoke(`${service.id}/${member}`, () =>
-            Reflect.apply(listener, undefined, [payload, { hostId }]),
-          );
-        },
-      );
-      signal.addEventListener("abort", stop, { once: true });
-      return stop;
     },
   };
 }

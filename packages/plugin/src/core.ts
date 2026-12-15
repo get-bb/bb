@@ -25,23 +25,24 @@ export type CoreService<
   More extends Members = {},
   App = never,
 > = Service<Id, Locals<Api> & More, "server"> &
-  ([App] extends [never] ? unknown : AppView<App>);
+  ([App] extends [never] ? unknown : AppView<App>) & {
+    readonly extra?: More;
+  };
 export type Locals<Api extends object> = {
   readonly [K in keyof Api]: Local<Api[K]>;
 };
 
+type Declared = Service & { readonly extra?: Members };
 type Kinds<M extends Members> = { readonly [K in keyof M]: M[K]["kind"] };
 /**
  * Declare a core contract. Only events, hooks and slots exist at runtime: the
  * calls are plain typed functions that the active provider implements.
  */
-export function core<
-  const Id extends string,
-  Api extends object,
-  More extends Members = {},
-  App = never,
->(id: Id, members: Kinds<More>): CoreService<Id, Api, More, App> {
-  return declare(id, members, "server") as CoreService<Id, Api, More, App>;
+export function core<S extends Declared>(
+  id: S["id"],
+  members: Kinds<NonNullable<S["extra"]>>,
+): S {
+  return declare(id, members, "server") as S;
 }
 export function declare(
   id: string,
@@ -99,7 +100,7 @@ type ThreadMembers = {
   beforePurge: NativeHook<DecisionEvents["thread/beforePurge"]>;
 };
 /** Threads, their messages, queue, timeline and history. */
-export const Threads = core<
+export const Threads: CoreService<
   "threads",
   Next.Threads & {
     /** Try every held message again, for example when a limit frees up. */
@@ -107,7 +108,7 @@ export const Threads = core<
   },
   ThreadMembers,
   Next.AppThreads
->("threads", {
+> = core("threads", {
   changed: "event",
   created: "event",
   active: "event",
@@ -129,14 +130,14 @@ export const Threads = core<
   beforePurge: "hook",
 });
 
-export const Projects = core<
+export const Projects: CoreService<
   "projects",
   Next.Projects,
   { changed: Changed<"project", "projectId"> },
   Next.AppProjects
->("projects", { changed: "event" });
+> = core("projects", { changed: "event" });
 
-export const Environments = core<
+export const Environments: CoreService<
   "environments",
   Next.Environments,
   {
@@ -144,10 +145,10 @@ export const Environments = core<
     removed: Happened<"experimental_environment.removed">;
   },
   Next.AppEnvironments
->("environments", { changed: "event", removed: "event" });
+> = core("environments", { changed: "event", removed: "event" });
 
 /** Connected machines. */
-export const Hosts = core<
+export const Hosts: CoreService<
   "hosts",
   Next.Hosts,
   {
@@ -156,10 +157,10 @@ export const Hosts = core<
     deleted: Happened<"experimental_host.deleted">;
   },
   Next.AppHosts
->("hosts", { changed: "event", deleted: "event" });
+> = core("hosts", { changed: "event", deleted: "event" });
 
 /** Tools, instructions and MCP servers for agents. */
-export const Agents = core<
+export const Agents: CoreService<
   "agents",
   Next.Agents,
   {
@@ -167,11 +168,15 @@ export const Agents = core<
     instructions: NativeHook<DecisionEvents["agent/instructions"]>;
     mcpServers: NativeHook<DecisionEvents["agent/mcpServers"]>;
   }
->("agents", { configure: "hook", instructions: "hook", mcpServers: "hook" });
+> = core("agents", {
+  configure: "hook",
+  instructions: "hook",
+  mcpServers: "hook",
+});
 
 type ForProvider = { readonly providerId: string };
 /** Model providers: register one, read the catalog, and add to a provider's environment. */
-export const Providers = core<
+export const Providers: CoreService<
   "providers",
   Next.Providers,
   {
@@ -185,26 +190,29 @@ export const Providers = core<
     >;
   },
   Next.AppProviders
->("providers", { environment: "hook", environmentHealth: "hook" });
+> = core("providers", { environment: "hook", environmentHealth: "hook" });
 
 /** Panes and tabs in the user's window. */
-export const Workspace = core<
+export const Workspace: CoreService<
   "workspace",
   Next.Workspace,
   {},
   Next.AppWorkspace
->("workspace", {});
+> = core("workspace", {});
 
-export const Files = core<"files", Next.Files>("files", {});
+export const Files: CoreService<"files", Next.Files> = core("files", {});
 
-export const Terminals = core<
+export const Terminals: CoreService<
   "terminals",
   Next.Terminals,
-  { input: Happened<"experimental_terminal.input"> },
+  {
+    /** Someone typed in a terminal. */
+    typed: Happened<"experimental_terminal.input">;
+  },
   Next.AppTerminals
->("terminals", { input: "event" });
+> = core("terminals", { typed: "event" });
 
-export const System = core<
+export const System: CoreService<
   "system",
   Next.System,
   {
@@ -212,15 +220,15 @@ export const System = core<
     configChanged: Changed<"config", never>;
   },
   Next.AppSystem
->("system", { changed: "event", configChanged: "event" });
+> = core("system", { changed: "event", configChanged: "event" });
 
 /** UI preferences that sync between the user's devices. */
-export const Preferences = core<
+export const Preferences: CoreService<
   "preferences",
   Next.Preferences,
   {},
   Next.AppPreferences
->("preferences", {});
+> = core("preferences", {});
 
 type PluginStorage = BbPluginApi["storage"];
 export interface StorageApi {
@@ -233,36 +241,39 @@ export interface StorageApi {
   /** This plugin's folder for files. */
   readonly directory: PluginStorage["experimental_directory"];
 }
-export const Storage = core<"storage", StorageApi>("storage", {});
+export const Storage: CoreService<"storage", StorageApi> = core("storage", {});
 
 /** Long-running services that restart after a crash, and cron schedules. Register them during `apply`. */
-export const Background = core<"background", Next.Background>("background", {});
+export const Background: CoreService<"background", Next.Background> = core(
+  "background",
+  {},
+);
 
 /** Add a `bb` subcommand. */
-export const Cli = core<"cli", BbPluginApi["cli"]>("cli", {});
+export const Cli: CoreService<"cli", BbPluginApi["cli"]> = core("cli", {});
 
 /** HTTP and WebSocket routes under this plugin's own path. */
-export const Http = core<
+export const Http: CoreService<
   "http",
   import("@get-bb/plugin-sdk/internal/graph-types").Http
->("http", {});
+> = core("http", {});
 
 /** Facts about the running server. */
-export const Server = core<
+export const Server: CoreService<
   "server",
   import("@get-bb/plugin-sdk/internal/graph-types").Server
->("server", {});
+> = core("server", {});
 
 /** Things a user can @-mention in a message. */
-export const Mentions = core<
+export const Mentions: CoreService<
   "mentions",
   import("@get-bb/plugin-sdk/internal/graph-types").Mentions
->("mentions", {});
+> = core("mentions", {});
 
 /** Ask the user a question inside a thread. The app side draws it. */
-export const Interactions = core<
+export const Interactions: CoreService<
   "interactions",
   import("@get-bb/plugin-sdk/internal/graph-types").Interactions,
   {},
   import("@get-bb/plugin-sdk/internal/graph-types").AppInteractions
->("interactions", {});
+> = core("interactions", {});

@@ -1,20 +1,23 @@
-import type * as Stable from "@get-bb/plugin";
-import type * as Experimental from "@get-bb/plugin/experimental";
-import type { Client, Service } from "@get-bb/plugin";
+// bb's own services, one row for each. A core domain that moves into a plugin
+// provides its contract there and loses its row here.
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import type {
   Consumer,
   GraphProvider,
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
-import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
-import type { PluginApiHandle } from "./plugin-api.js";
+import type {
+  CoreEvents,
+  ServerParts,
+} from "@get-bb/plugin-sdk/internal/graph-server";
+import type { Client, Service } from "../contract.js";
+import type * as Stable from "../core.js";
+import type * as Experimental from "../experimental.js";
 
 export interface CoreScope {
-  readonly api: PluginApiHandle["api"];
-
-  readonly products: ReturnType<PluginApiHandle["products"]>;
-  readonly signal: AbortSignal;
-  readonly registering: () => boolean;
+  readonly api: BbPluginApi;
+  readonly products: ServerParts["products"];
+  readonly background: Client<typeof Stable.Background>;
 }
 
 type ServerContracts<M> = {
@@ -51,8 +54,7 @@ const services: CoreServices = {
     migrate: (database, statements) => storage.migrate(database, statements),
     directory: () => storage.experimental_directory(),
   }),
-  background: ({ api, signal, registering }) =>
-    bindBackground(api.background, signal, registering),
+  background: ({ background }) => background,
   cli: ({ api }) => api.cli,
   http: ({ products }) => products["@bb/http"],
   server: ({ products }) => products["@bb/server"],
@@ -101,12 +103,12 @@ export const coreServiceIds: ReadonlySet<string> = new Set(
 
 export function coreProvider(
   service: GraphService,
-  scope: CoreScope,
+  scope: (signal: AbortSignal) => CoreScope,
 ): GraphProvider {
   const make = services[service.id as keyof CoreServices];
   return {
     service,
-    client: ({ signal }: Consumer) => make({ ...scope, signal }),
+    client: ({ signal }: Consumer) => make(scope(signal)),
     listen(member, consumer, listener, options, signal) {
       if (!consumer.native)
         throw new Error(`"${service.id}/${member}" is not available here`);
@@ -115,9 +117,7 @@ export function coreProvider(
   };
 }
 
-export const coreEvents: Readonly<
-  Record<string, string | { readonly decision: string }>
-> = {
+export const coreEvents: CoreEvents = {
   "threads/changed": "thread.changed",
   "threads/created": "thread.created",
   "threads/active": "thread.active",
@@ -147,7 +147,7 @@ export const coreEvents: Readonly<
   "agents/mcpServers": { decision: "agent/mcpServers" },
   "providers/environment": { decision: "provider/environment" },
   "providers/environmentHealth": { decision: "provider/environmentHealth" },
-  "terminals/input": "experimental_terminal.input",
+  "terminals/typed": "experimental_terminal.input",
   "system/changed": "system.changed",
   "system/configChanged": "system.configChanged",
 };

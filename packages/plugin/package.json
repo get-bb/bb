@@ -47,6 +47,18 @@
       "types": "./dist/experimental.d.ts",
       "import": "./dist/experimental.js",
       "default": "./dist/experimental.js"
+    },
+    "./testing": {
+      "source": "./src/testing.ts",
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
+    "./internal/core-services": {
+      "source": "./src/internal/core-services.ts",
+      "types": "./dist/internal/core-services.d.ts",
+      "import": "./dist/internal/core-services.js",
+      "default": "./dist/internal/core-services.js"
     }
   },
   "types": "./dist/index.d.ts",

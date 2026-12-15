@@ -1,0 +1,251 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
+import {
+  applyGraphEntry,
+  createProvider,
+  parseGraphEntry,
+  type Consumer,
+  type GraphProvider,
+} from "@get-bb/plugin-sdk/internal/graph-runtime";
+import {
+  bindBackground,
+  createServerEnv,
+  testGraph,
+  type TestGraph,
+} from "@get-bb/plugin-sdk/internal/graph-server";
+import type {
+  Caller,
+  Client,
+  Implementation,
+  Provided,
+  Service,
+} from "./contract.js";
+import {
+  coreEvents,
+  coreProvider,
+  coreServiceIds,
+} from "./internal/core-services.js";
+import type { ServerPlugin } from "./server.js";
+
+export * from "@get-bb/plugin-sdk/testing";
+
+const fake = Symbol("fake service");
+/** A stand-in for a service, with the provider's side so a test can emit and refresh. */
+export type FakeService<S extends Service = Service> = Provided<S> & {
+  readonly [fake]: GraphProvider;
+};
+/** A machine service is faked as its callers see it: the machine id comes first. */
+type Fake<S extends Service> = string extends keyof S["members"]
+  ? object
+  : S["on"] extends "host"
+    ? Client<S>
+    : Implementation<S>;
+
+const run = async (_label: string, work: () => unknown) => work();
+
+/** Stand in for another plugin, or for part of bb. */
+export function fakeService<S extends Service>(
+  service: S,
+  implementation:
+    | Partial<Fake<S>>
+    | ((caller: Caller) => Partial<Fake<S>>) = {},
+): FakeService<S> {
+  const graph = service as unknown as GraphService;
+  if (service.on === "host")
+    return {
+      [fake]: {
+        service: graph,
+        client: () => complete(graph, implementation),
+        listen() {
+          throw new Error(
+            "Emit machine events with harness.behavior.experimental_emitHostSignal",
+          );
+        },
+      },
+    } as unknown as FakeService<S>;
+  const { provider, provided } = createProvider(
+    graph,
+    typeof implementation === "function"
+      ? (caller: Caller) => complete(graph, implementation(caller))
+      : complete(graph, implementation),
+    {
+      plugin: service.id.split("/")[0]!,
+      signal: new AbortController().signal,
+      live: () => true,
+      invoke: run,
+      invalidate: () => {},
+      publish: () => {},
+    },
+  );
+  return Object.assign({ ...provided } as unknown as Provided<S>, {
+    [fake]: provider,
+  });
+}
+/** A test only has to fill in what the plugin uses. */
+function complete(service: GraphService, implementation: object): object {
+  const missing = (name: string) => () => {
+    throw new Error(`The fake "${service.id}" has no "${name}"`);
+  };
+  if (service.core)
+    return new Proxy(implementation, {
+      get: (target, key) =>
+        key in target || typeof key !== "string" || key === "then"
+          ? Reflect.get(target, key)
+          : missing(key),
+    });
+  return Object.fromEntries(
+    Object.entries(service.members)
+      .filter(({ 1: { kind } }) => kind !== "event" && kind !== "hook")
+      .map(([name]) => {
+        const own: unknown = Reflect.get(implementation, name);
+        return [
+          name,
+          typeof own === "function"
+            ? own.bind(implementation)
+            : (own ?? missing(name)),
+        ];
+      }),
+  );
+}
+
+export interface StartedPlugin {
+  /** Call a service this plugin provides, as the plugin `caller`. */
+  service<S extends Service>(service: S, caller?: string): Client<S>;
+  /** Stop this version: abort its signal and run its cleanups. */
+  stop(): Promise<void>;
+}
+
+/**
+ * Apply a server entry to a `createFakePluginHost` host. Services the entry
+ * injects come from `services`, and otherwise from the fake host.
+ */
+export async function startPlugin(
+  definition: ServerPlugin,
+  {
+    bb,
+    services = [],
+    settings = {},
+  }: {
+    bb: BbPluginApi;
+    services?: readonly FakeService<never>[];
+    settings?: Readonly<Record<string, string | number | boolean>>;
+  },
+): Promise<StartedPlugin> {
+  const entry = parseGraphEntry(definition, "server");
+  const host = (bb as BbPluginApi & { [testGraph]?: TestGraph })[testGraph];
+  if (!host) throw new Error("startPlugin needs a createFakePluginHost host");
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  const fakes = new Map(
+    (services as readonly FakeService[]).map((service) => [
+      service[fake].service.id,
+      service[fake],
+    ]),
+  );
+  const own = new Map<string, GraphProvider>();
+  const cleanups: (() => void | Promise<void>)[] = [];
+  let waiting: (() => void)[] | undefined = [];
+  const live = () => !waiting && !signal.aborted;
+  const available = ({ id, on }: GraphService) =>
+    fakes.has(id) || on === "host" || coreServiceIds.has(id);
+
+  const values: Record<string, unknown> = {};
+  for (const [key, descriptor] of Object.entries(definition.settings)) {
+    values[key] =
+      settings[key] ??
+      ("default" in descriptor ? descriptor.default : undefined);
+    if (values[key] === undefined && descriptor.required)
+      throw new Error(
+        `The setting "${key}" is required, so bb waits for it before it starts this plugin`,
+      );
+  }
+  bb.settings.define(
+    Object.fromEntries(
+      Object.entries(definition.settings).map(
+        ([key, { required: _, ...descriptor }]) => [key, descriptor],
+      ),
+    ) as Parameters<typeof bb.settings.define>[0],
+  );
+
+  const real = createServerEnv(entry, {
+    api: bb,
+    signal,
+    products: host.products(signal, live),
+    hooks: host.hooks,
+    coreEvents,
+    order: bb.pluginId,
+    settings: Object.freeze(values),
+    registering: () => waiting !== undefined,
+    live,
+    invoke: run,
+    provider(service) {
+      if (coreServiceIds.has(service.id))
+        return coreProvider(service, (scope) => ({
+          api: bb,
+          products: host.products(scope, live),
+          background: bindBackground(
+            bb.background,
+            scope,
+            () => waiting !== undefined,
+          ),
+        }));
+      throw new Error(
+        `"${service.id}" is not available. Pass fakeService(...) in services.`,
+      );
+    },
+    machineOwner: () => bb,
+    observe(wanted, setup) {
+      const stop = new AbortController();
+      const start = () => {
+        if (!stop.signal.aborted && wanted.every(available))
+          setup(AbortSignal.any([signal, stop.signal]), env.resolve);
+      };
+      if (waiting) waiting.push(start);
+      else start();
+      return () => stop.abort();
+    },
+    registerRpc: (contract, handlers) => bb.rpc.register(contract, handlers),
+    provided: (provider) => void own.set(provider.service.id, provider),
+    whenLive(start) {
+      if (waiting) waiting.push(start);
+      else start();
+    },
+    onStop: (cleanup) => void cleanups.push(cleanup),
+  });
+  const env: typeof real = {
+    ...real,
+    resolve: (service) => fakes.get(service.id) ?? real.resolve(service),
+  };
+  let stopping: Promise<void> | undefined;
+  const stop = () =>
+    (stopping ??= (async () => {
+      lifetime.abort();
+      for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+    })());
+  try {
+    await applyGraphEntry(entry, env);
+    const starts = waiting;
+    waiting = undefined;
+    for (const start of starts) start();
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  bb.onDispose(stop);
+  return {
+    service<S extends Service>(service: S, caller = "test") {
+      const provider = own.get(service.id);
+      if (!provider)
+        throw new Error(`This plugin does not provide "${service.id}"`);
+      const consumer: Consumer = {
+        plugin: caller,
+        signal,
+        order: caller,
+        live,
+        invoke: run,
+      };
+      return provider.client(consumer) as Client<S>;
+    },
+    stop,
+  };
+}

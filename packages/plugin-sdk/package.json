@@ -195,6 +195,12 @@
       "import": "./dist/internal/graph-runtime.js",
       "default": "./dist/internal/graph-runtime.js"
     },
+    "./internal/graph-server": {
+      "source": "./src/internal/graph-server.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-graph-server.d.ts",
+      "import": "./dist/internal/graph-server.js",
+      "default": "./dist/internal/graph-server.js"
+    },
     "./internal/graph-types": {
       "source": "./src/internal/graph-types.ts",
       "types": "./bundled-types/bb-plugin-sdk-internal-graph-types.d.ts",

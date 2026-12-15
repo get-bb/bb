@@ -1,4 +1,5 @@
-import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
+import { Background, Cli, Hosts, Storage, Threads } from "@get-bb/plugin";
+import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import {
   PluginCliError,
   cliCommand,
@@ -6,9 +7,9 @@ import {
   type MessageDispatchHookDecision,
   experimental_sliceUtf16Head as sliceUtf16Head,
 } from "@get-bb/plugin-sdk";
-import { configurationSchema, limits } from "./configuration.js";
+import { ConcurrencyLimit, configurationSchema } from "./configuration.js";
 import { z } from "zod";
-import { concurrencyLimitHostContract } from "./contract.js";
+import { Machine } from "./contract.js";
 import {
   automaticHostLimit,
   MAX_LIMIT_VALUE,
@@ -45,10 +46,10 @@ const DEFAULT_CONFIGURATION: Configuration = {
 };
 
 const CAPACITY_FREED_EVENTS = [
-  "thread/idle",
-  "thread/failed",
-  "thread/archived",
-  "thread/deleted",
+  "threads/idle",
+  "threads/failed",
+  "threads/archived",
+  "threads/deleted",
 ] as const;
 
 function normalizeConfiguration(
@@ -128,19 +129,10 @@ function formatHostLine(host: {
   return `${host.name}: ${source} (${processors}, ${host.status})`;
 }
 
-const inject = [
-  "storage",
-  "logger",
-  "cli",
-  "background",
-  "hosts",
-  "threads",
-  "message/beforeDispatch",
-] as const;
-const provides = { limits };
-export default definePlugin({ inject, provides, apply: register });
-async function register(ctx: Context<typeof inject, typeof provides>) {
-  const hostClient = ctx.remote.host(concurrencyLimitHostContract);
+const inject = [Background, Cli, Hosts, Machine, Storage, Threads] as const;
+const provides = [ConcurrencyLimit] as const;
+export default definePlugin({ inject, provides, apply });
+async function apply(ctx: ServerContext<typeof inject, typeof provides>) {
   const storedConfiguration = configurationSchema.safeParse(
     await ctx.storage.kv.get<unknown>(CONFIGURATION_KEY),
   );
@@ -185,8 +177,8 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
     const normalized = normalizeConfiguration(next);
     await ctx.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
-    await configurationChanged();
-    await ctx.threads.queue.recheck();
+    limits.refresh("configuration");
+    await ctx.threads.recheckQueue();
   }
 
   async function persistCapacities(): Promise<void> {
@@ -199,13 +191,8 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
     await ctx.storage.kv.set(CAPACITIES_KEY, records);
   }
 
-  function configurationChanged() {
-    publication.refresh("configuration");
-    return ctx.emit("limits/changed", {});
-  }
-
-  const publication = ctx.provide("limits", {
-    configuration: { read: readConfiguration },
+  const limits = ctx.provide(ConcurrencyLimit, {
+    configuration: readConfiguration,
     async update(next) {
       await saveConfiguration(next);
       return readConfiguration();
@@ -353,10 +340,10 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
       await Promise.all(
         targets.map(async (availableHost) => {
           try {
-            const result = await hostClient.getCapacity(null, {
-              hostId: availableHost.id,
-              signal,
-            });
+            const result = await ctx.concurrencyLimitMachine.capacity(
+              availableHost.id,
+              { signal },
+            );
             if (
               capacities.get(availableHost.id) !== result.availableParallelism
             ) {
@@ -366,7 +353,7 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
           } catch (error) {
             if (signal.aborted) return;
             retry = true;
-            ctx.logger.warn(
+            ctx.log.warn(
               `Could not detect capacity for host ${availableHost.id}: ${errorMessage(error)}`,
             );
           }
@@ -374,13 +361,13 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
       );
       if (changed) {
         await persistCapacities();
-        await configurationChanged();
-        await ctx.threads.queue.recheck();
+        limits.refresh("configuration");
+        await ctx.threads.recheckQueue();
       }
       return retry ? "retry" : "settled";
     } catch (error) {
       if (!signal.aborted) {
-        ctx.logger.warn(
+        ctx.log.warn(
           `Could not load hosts for capacity detection: ${errorMessage(error)}`,
         );
       }
@@ -419,7 +406,7 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
 
   ctx.background.service("capacity-detector", async ({ signal }) => {
     const unsubscribe = ctx.on(
-      "host/changed",
+      "hosts/changed",
       (event) => {
         if (event.type === "reconnected") {
           requestRefresh();
@@ -432,9 +419,7 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
           )
         )
           return;
-        void configurationChanged().catch((error: unknown) => {
-          if (!signal.aborted) ctx.logger.warn(errorMessage(error));
-        });
+        limits.refresh("configuration");
         requestRefresh(event.id);
       },
       { signal },
@@ -469,11 +454,11 @@ async function register(ctx: Context<typeof inject, typeof provides>) {
 
   for (const event of CAPACITY_FREED_EVENTS) {
     ctx.on(event, async () => {
-      await ctx.threads.queue.recheck();
+      await ctx.threads.recheckQueue();
     });
   }
 
-  ctx.on("message/beforeDispatch", async (context) => {
+  ctx.on("threads/beforeDispatch", async (context) => {
     if (
       context.attempt === "join-turn" ||
       context.thread.status === "active" ||
