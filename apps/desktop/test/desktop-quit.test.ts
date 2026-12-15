@@ -1,5 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
-import { createDesktopQuitController } from "../src/desktop-quit.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultAppSettings, type AppSettings } from "@bb/domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createDesktopQuitController,
+  disableDesktopQuitConfirmation,
+  readDesktopQuitStatus,
+} from "../src/desktop-quit.js";
+import {
+  createLocalServerFetch,
+  readLocalServerAuthorization,
+} from "../src/local-server-access.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -184,5 +198,82 @@ describe("desktop quit confirmation", () => {
     await settle();
     expect(deps.quitApplication).toHaveBeenCalledOnce();
     expect(deps.onError).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("desktop quit requests to a server that requires sign-in", () => {
+  const cleanups: (() => Promise<void>)[] = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) await cleanups.pop()!();
+  });
+
+  async function startGatedServer() {
+    const dataDir = await mkdtemp(join(tmpdir(), "bb-desktop-quit-"));
+    cleanups.push(() => rm(dataDir, { recursive: true, force: true }));
+    await writeFile(join(dataDir, "local-access-token"), "secret\n");
+    const saved: AppSettings[] = [];
+    const server = createServer((request, response) => {
+      const reply = (status: number, body: unknown) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(JSON.stringify(body));
+      };
+      if (request.headers.authorization !== "Bearer bbl_secret") {
+        reply(401, { error: "sign in" });
+        return;
+      }
+      if (request.url === "/api/v1/system/quit-status") {
+        reply(200, { confirmDesktopQuit: true, runningAgentCount: 0 });
+        return;
+      }
+      if (request.url === "/api/v1/system/config") {
+        reply(200, {
+          generalSettings: { ...defaultAppSettings, streamerMode: true },
+        });
+        return;
+      }
+      let body = "";
+      request.on("data", (chunk) => (body += String(chunk)));
+      request.on("end", () => {
+        saved.push(JSON.parse(body));
+        reply(200, {});
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    cleanups.push(
+      () => new Promise<void>((resolve) => server.close(() => resolve())),
+    );
+    const { port } = server.address() as AddressInfo;
+    const serverUrl = `http://127.0.0.1:${port}`;
+    const fetchImpl = createLocalServerFetch({
+      fetchImpl: fetch,
+      readAuthorization: () => readLocalServerAuthorization(dataDir),
+      serverUrl: () => serverUrl,
+    });
+    return { fetchImpl, saved, serverUrl };
+  }
+
+  it("reads the quit status", async () => {
+    const { fetchImpl, serverUrl } = await startGatedServer();
+    await expect(
+      readDesktopQuitStatus({ fetchImpl, serverUrl }),
+    ).resolves.toEqual({ confirmDesktopQuit: true, runningAgentCount: 0 });
+  });
+
+  it("saves Don't ask again and keeps the other settings", async () => {
+    const { fetchImpl, saved, serverUrl } = await startGatedServer();
+    await disableDesktopQuitConfirmation({ fetchImpl, serverUrl });
+    expect(saved).toEqual([
+      { ...defaultAppSettings, streamerMode: true, confirmDesktopQuit: false },
+    ]);
+  });
+
+  it("rejects a request without the local access token", async () => {
+    const { serverUrl } = await startGatedServer();
+    await expect(
+      readDesktopQuitStatus({ fetchImpl: fetch, serverUrl }),
+    ).rejects.toThrow("Quit status request failed: 401");
   });
 });
