@@ -555,7 +555,7 @@ export function registerActionsCommands(
     .option("--permission-mode <mode>", PERMISSION_MODE_HELP)
     .option(
       "--mode <mode>",
-      "Message mode: steer (default from a person), steer-if-supported (default from an agent thread: joins a live turn without interrupting running work), queue, or auto (steer a live turn, else start one)",
+      "Message mode: queue (default when messaging another thread from an agent), steer (default otherwise), steer-if-supported (join without interrupting work), or auto (steer a live turn, else start one)",
     )
     .option("--send-at <when>", SEND_AT_HELP)
     .option(
@@ -831,7 +831,7 @@ function resolveThreadMessageMode(
   senderThreadId: string | undefined,
 ): ThreadTellDeliveryMode {
   if (value === undefined) {
-    return senderThreadId === undefined ? "steer" : "steer-if-supported";
+    return senderThreadId === undefined ? "steer" : "queue";
   }
   const normalized = value.trim().toLowerCase();
   if (normalized === "steer") return "steer";

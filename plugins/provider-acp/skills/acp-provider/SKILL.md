@@ -149,8 +149,9 @@ servers only when the agent advertises that MCP transport. A server named
 parse, shows as a provider warning in the thread. Edits apply when the next ACP
 session starts.
 
-A message steered into a running ACP turn (a steer from the composer or
-`bb thread tell`, or a bb notice such as a child thread finishing) goes into the
+From another agent thread, `bb thread tell` queues a follow-up by default
+while the target is busy. A message steered into a running ACP turn (a steer
+from the composer, an explicit CLI steer, or a bb notice) goes into the
 agent's running prompt when the agent can take it, and the agent's current work
 keeps running:
 
@@ -161,9 +162,9 @@ keeps running:
 - fx 0.0.18+ (`agentCapabilities._meta.fx.steering`), text only.
 
 For every other agent, such as Antigravity, a message that must not interrupt
-(a bb notice such as a child thread finishing, or a `bb thread tell` from
-another agent thread) waits until the running prompt ends and is sent as the
-next prompt in the same turn, with no cancel. A steer from a person (the
+(a bb notice such as a child thread finishing, or `bb thread tell` with
+`--mode steer-if-supported`) waits until the running prompt ends and is sent as the
+next prompt in the same turn, with no cancel. An interrupting steer (the
 composer, or `bb thread tell --mode steer`) cancels the running prompt and is
 sent as the next prompt. A running tool finishes before bb cancels.
 When a follow-up prompt starts, further steers wait for turn output or
