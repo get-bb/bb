@@ -18,6 +18,7 @@ import {
   automationLifecycle,
   workflowRuns,
 } from "./installed.mjs";
+import { repositoryWorkers } from "./repositories.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -56,8 +57,9 @@ async function snapshot(dir, ref) {
     "plugins/bb-guide/introduction.ts",
     "plugins/provider-retry",
     "plugins/environment-project-checkout",
-    "packages/environment-provider-host/src/progress.ts",
-    "packages/environment-provider-host/src/remove-tree.ts",
+    "packages/environment-provider-host/src",
+    "plugins/git",
+    "plugins/github-pr-status",
     "plugins/environment-personal-workspace",
     "plugins/docs",
     "plugins/drafts",
@@ -72,6 +74,8 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as gitHost} from "./plugins/git/host.ts";
+     export {default as prHost} from "./plugins/github-pr-status/host.ts";
      export {default as workflowPlugin} from "./plugins/workflows/src/server.ts";
      export {createRun as createWorkflowRun} from "./plugins/workflows/src/data.ts";
      export {DEFAULT_WORKFLOW_SETTINGS} from "./plugins/workflows/src/settings.ts";
@@ -96,14 +100,20 @@ async function snapshot(dir, ref) {
       resolveDir: tree,
     },
     alias: {
-      "bb-environment-provider-host/progress": join(
-        tree,
-        "packages/environment-provider-host/src/progress.ts",
+      ...Object.fromEntries(
+        [
+          "progress",
+          "remove-tree",
+          "git",
+          "git-types",
+          "workspace-git",
+          "branch-options",
+        ].map((name) => [
+          "bb-environment-provider-host/" + name,
+          join(tree, "packages/environment-provider-host/src/" + name + ".ts"),
+        ]),
       ),
-      "bb-environment-provider-host/remove-tree": join(
-        tree,
-        "packages/environment-provider-host/src/remove-tree.ts",
-      ),
+      "@get-bb/plugin-sdk/provider-bridge": join(src, "provider-bridge.ts"),
       "@get-bb/plugin-sdk/host": join(src, "host.ts"),
       "@get-bb/plugin-sdk/process": join(src, "process.ts"),
       "@get-bb/plugin-sdk/next": join(src, "next.ts"),
@@ -473,6 +483,7 @@ try {
     retentionWorker,
     retentionPanel,
     automationLifecycle,
+    repositoryWorkers,
     workflowRuns,
     guide,
     resources,
