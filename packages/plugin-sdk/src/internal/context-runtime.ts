@@ -14,6 +14,7 @@ type Products = NonNullable<
 import {
   scoped,
   streamTag,
+  resolveOwners,
   projectService,
   wireName,
   wireInput,
@@ -119,13 +120,15 @@ export function createContextRuntime(
   return {
     bindPlugin(
       services: Namespaces,
-      provides: Namespaces,
+      declared: Namespaces,
       remotes?: Namespaces,
     ): {
+      provides: Namespaces;
       hooks: ReturnType<typeof pluginEvents>;
       remote: Readonly<ReturnType<typeof createRemote>>;
       clients: Clients<Namespaces>;
     } {
+      const provides = resolveOwners(declared, bb.pluginId);
       for (const bindings of [services, provides]) {
         for (const [alias, service] of Object.entries(bindings)) {
           for (const event of Object.keys(service.options.events ?? {})) {
@@ -141,6 +144,7 @@ export function createContextRuntime(
         }
       }
       return {
+        provides,
         hooks: pluginEvents(
           signal,
           services,

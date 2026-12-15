@@ -151,9 +151,9 @@ sizes and export checks run. No report is generated into a shipping package.
   protected entry or evidence file, review the specific move and account for
   it in the comparison with a focused test. Do not disable a whole check.
 
-| SDK .327 entry | Raw bytes | Ceiling | Values |
+| SDK .328 entry | Raw bytes | Ceiling | Values |
 | -------------- | --------: | ------: | -----: |
-| `/next`        |    27,368 |  29,000 |     26 |
+| `/next`        |    27,564 |  29,000 |     26 |
 | `/next/app`    |     3,387 |   3,400 |     46 |
 | `/next/react`  |       974 |   1,050 |      4 |
 | `/next/system` |       259 |     280 |      4 |
@@ -162,6 +162,12 @@ The .327 app budget adds 21 named slot targets to the same import path.
 The 1,425 new bytes are string constants and their exports. The collector,
 React wrappers and action projections stay in the host, not in plugin bundles.
 No other entry budget changes.
+
+The .328 source bundle test also measures the full minified browser entry.
+Owner checks for forkable contracts take it from 5,114 to 5,152 gzip bytes
+with the pinned bundler. The test allows 64 more bytes (5,184 total).
+Owner resolution and snapshot tag validation run in the host. No exports,
+React or validator dependencies were added; the raw budgets are unchanged.
 
 The SDK and server suites gate **work**, not wall time:
 

@@ -1,6 +1,6 @@
 # Plugin SDK compatibility and the 1.0 release gate
 
-This describes **0.6.327**, not a 1.0 release. The support windows below
+This describes **0.6.328**, not a 1.0 release. The support windows below
 are a proposal for review. No removal date, loader change, version bump
 or change to the default scaffold follows from this document.
 
@@ -36,8 +36,8 @@ evidence for the others.
 The unified builder starts at 0.6.313. Examples of higher floors:
 service discovery at .321, decision listeners at .322, agent and provider
 contributions at .323, direct resource IDs at .324, HTTP and server
-information at .325, provisioning at .326, and the expanded slot set at
-.327. These are feature floors, not a claim that all earlier previews
+information at .325, provisioning at .326, the expanded slot set at
+.327 and installed service ownership and snapshot aliases at .328. These are feature floors, not a claim that all earlier previews
 used the same API. The machine ABI and daemon protocol are not SDK versions.
 
 ## Installed files

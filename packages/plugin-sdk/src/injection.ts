@@ -50,7 +50,7 @@ export function declarations(
   input?:
     | readonly (string | ServiceDefinition)[]
     | Readonly<Record<string, string | ServiceDefinition>>,
-  allowEvents = false,
+  scope?: "server" | "app",
 ) {
   const inject: Record<string, string> = Object.create(null);
   const services: Record<string, ServiceDefinition> = Object.create(null);
@@ -61,7 +61,7 @@ export function declarations(
         ? list
           ? "@bb/" + value
           : value
-        : ownedKey(value);
+        : ownedKey(value, scope === "app");
     const alias = list
       ? typeof value === "string"
         ? value
@@ -69,7 +69,7 @@ export function declarations(
       : key;
     if (
       !alias ||
-      (alias.includes("/") && !allowEvents) ||
+      (alias.includes("/") && scope !== "server") ||
       Object.hasOwn(inject, alias)
     )
       throw Error("Invalid injection: " + alias);
