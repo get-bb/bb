@@ -10,7 +10,15 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { derivePluginId } from "@bb/domain";
 import type { Metafile, Plugin } from "esbuild";
 import {
@@ -41,6 +49,7 @@ import {
 } from "./runtime-shims.mjs";
 import { retiredSdkMemberWarnings } from "./retired-sdk-members.js";
 import {
+  extractTailwindSourceExclusions,
   findUnnamedPluginRoots,
   pluginScopeRoots,
   scopePluginUtilities,
@@ -518,12 +527,50 @@ async function readPluginAppConfig(rootDir: string): Promise<PluginAppConfig> {
   };
 }
 
+function tailwindSourceExclusionPlugin(
+  rootDir: string,
+  directivesBySheet: Map<string, string[]>,
+): Plugin {
+  return {
+    name: "bb-plugin-tailwind-source-exclusions",
+    setup(build) {
+      build.onLoad(
+        { filter: /\.css$/, namespace: "file" },
+        async ({ path }) => {
+          const relativePath = relative(rootDir, path);
+          const [first] = relativePath.split(sep);
+          if (
+            isAbsolute(relativePath) ||
+            first === ".." ||
+            first === "node_modules" ||
+            first === "dist"
+          ) {
+            return undefined;
+          }
+
+          const extracted = extractTailwindSourceExclusions(
+            await readFile(path, "utf8"),
+          );
+          if (extracted === null) return undefined;
+          directivesBySheet.set(path, extracted.directives);
+          return {
+            contents: extracted.css,
+            loader: path.endsWith(".module.css") ? "local-css" : "css",
+            resolveDir: dirname(path),
+          };
+        },
+      );
+    },
+  };
+}
+
 async function buildTailwindCss(
   rootDir: string,
   pluginId: string,
   toolchain: PluginBuildToolchain,
   dependencySources: ScannerSource[],
   bundledInputs: ReadonlySet<string>,
+  directivesBySheet: ReadonlyMap<string, string[]>,
 ): Promise<string> {
   const [{ compile }, { Scanner }] = await Promise.all([
     import(toolchain.tailwindNode) as Promise<
@@ -556,11 +603,22 @@ async function buildTailwindCss(
       return existsSync(candidate) ? candidate : undefined;
     },
   });
+  const authoredSources = await Promise.all(
+    [...directivesBySheet].map(async ([sheet, directives]) => {
+      const { sources } = await compile(directives.join("\n"), {
+        base: dirname(sheet),
+        from: sheet,
+        onDependency: () => {},
+      });
+      return sources.filter(({ negated }) => negated);
+    }),
+  );
   const ownScanner = new Scanner({
     sources: [
       { base: rootDir, pattern: "**/*", negated: false },
       { base: join(rootDir, "dist"), pattern: "**/*", negated: true },
       { base: join(rootDir, "node_modules"), pattern: "**/*", negated: true },
+      ...authoredSources.flat(),
     ],
   });
   const candidates = new Set(ownScanner.scan());
@@ -826,6 +884,8 @@ export async function buildPluginApp(
     const esbuild = (await import(
       toolchain.esbuild
     )) as typeof import("esbuild");
+    const directivesBySheet = new Map<string, string[]>();
+    const pluginRoot = await realpath(rootDir);
     const bundle = await esbuild.build({
       entryPoints: { app: appEntry },
       outdir: stageDir,
@@ -847,6 +907,7 @@ export async function buildPluginApp(
       },
       logLevel: "error",
       plugins: [
+        tailwindSourceExclusionPlugin(pluginRoot, directivesBySheet),
         zodLocaleStubPlugin(),
         runtimeShimPlugin(undefined, {
           hostProvidedZod: options.hostProvidedZod,
@@ -901,6 +962,7 @@ export async function buildPluginApp(
         toolchain,
         dependencySources,
         bundledInputs,
+        directivesBySheet,
       )
     ).trimEnd();
     const { optimize } = (await import(
