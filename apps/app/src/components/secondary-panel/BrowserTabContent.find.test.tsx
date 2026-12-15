@@ -259,6 +259,31 @@ describe("BrowserTabContent find in page", () => {
     });
   });
 
+  it.each(["Next match", "Previous match"])(
+    "closes on Escape after clicking %s",
+    (name) => {
+      const harness = createFindHarness();
+      renderBrowser(harness, "https://example.com/docs");
+      pressFindChord(screen.getByLabelText(/Address and search bar/));
+      fireEvent.change(findInput(), { target: { value: "draft" } });
+      act(() => harness.emitFindResult(findResult()));
+
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+      fireEvent.click(button);
+      fireEvent.keyDown(button, { key: "Escape", isComposing: true });
+      expect(screen.getByTestId("browser-find-bar")).toBeTruthy();
+      fireEvent.keyDown(button, { key: "Escape" });
+
+      expect(screen.queryByTestId("browser-find-bar")).toBeNull();
+      expect(harness.stopFindInPage).toHaveBeenCalledWith({
+        tabId: "browser:test",
+        action: "clearSelection",
+      });
+    },
+  );
+
   it("drops a stale match count when the same URL reloads", () => {
     const harness = createFindHarness();
     renderBrowser(harness, "https://example.com/docs");
