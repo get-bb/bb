@@ -848,11 +848,7 @@ export class TerminalSessionLifecycle {
           const exited = updateTerminalById(
             this.options.db,
             startingSession.id,
-            {
-              closeReason: "open-timeout",
-              exitCode: null,
-              kind: "exit",
-            },
+            { closeReason: "open-timeout", kind: "close" },
           );
           if (exited) {
             this.notifyTerminalSessionChanged(exited);
@@ -864,10 +860,17 @@ export class TerminalSessionLifecycle {
           reason: "open-timeout",
         });
       } else if (!fenced && code !== "host_disconnected") {
-        const exited = updateTerminalById(this.options.db, startingSession.id, {
-          closeReason: "process-exit",
-          exitCode: null,
-          kind: "exit",
+        const exited = updateTerminalSession(this.options.db, {
+          scope: {
+            kind: "terminal",
+            statuses: NON_TERMINAL_SESSION_STATUSES,
+            terminalId: startingSession.id,
+          },
+          update: {
+            closeReason: "process-exit",
+            exitCode: null,
+            kind: "exit",
+          },
         });
         if (exited) {
           this.notifyTerminalSessionChanged(exited);
@@ -1126,8 +1129,7 @@ export class TerminalSessionLifecycle {
   }): TerminalSession {
     const closed = updateTerminalById(this.options.db, args.current.id, {
       closeReason: args.reason,
-      exitCode: args.current.exitCode,
-      kind: "exit",
+      kind: "close",
     });
     const session = closed ?? args.current;
     this.notifyExitedTerminalSession({
@@ -1403,7 +1405,7 @@ export class TerminalSessionLifecycle {
         kind: "environment",
         statuses: NON_TERMINAL_SESSION_STATUSES,
       },
-      update: { closeReason: "environment-destroyed", kind: "exit" },
+      update: { closeReason: "environment-destroyed", kind: "close" },
     });
     this.publishLifecycleTerminalExitsForSessions({
       currentSessions,
@@ -1415,6 +1417,7 @@ export class TerminalSessionLifecycle {
   reconcileDisconnectedHostTerminals(
     args: ReconcileDisconnectedHostTerminalsArgs,
   ): void {
+    this.resendUnconfirmedTerminalCloses(args);
     const openedInstanceId =
       getSessionById(this.options.db, { sessionId: args.daemonSessionId })
         ?.instanceId ?? null;
@@ -1476,6 +1479,22 @@ export class TerminalSessionLifecycle {
         session,
         code: "host_disconnected",
         message: "Host disconnected from terminal session",
+      });
+    }
+  }
+
+  private resendUnconfirmedTerminalCloses(
+    args: ReconcileDisconnectedHostTerminalsArgs,
+  ): void {
+    const closed = updateTerminalSessions(this.options.db, {
+      scope: { hostId: args.hostId, kind: "host-unconfirmed-close" },
+      update: { daemonSessionId: args.daemonSessionId, kind: "close-resent" },
+    });
+    for (const session of closed) {
+      this.options.hub.sendDaemonSessionMessage(args.daemonSessionId, {
+        type: "terminal.close",
+        terminalId: session.id,
+        reason: session.closeReason ?? "daemon-disconnect",
       });
     }
   }
@@ -1678,6 +1697,7 @@ export class TerminalSessionLifecycle {
           scope: {
             daemonSessionId: args.sessionId,
             kind: "daemon",
+            statuses: NON_TERMINAL_SESSION_STATUSES,
             terminalId: args.message.terminalId,
           },
           update: {
@@ -1708,6 +1728,16 @@ export class TerminalSessionLifecycle {
             terminalId: exited.id,
             code: "terminal_exited",
             message: "Terminal session exited",
+          });
+        } else {
+          updateTerminalSession(this.options.db, {
+            scope: {
+              daemonSessionId: args.sessionId,
+              kind: "daemon",
+              statuses: ["exited"],
+              terminalId: args.message.terminalId,
+            },
+            update: { kind: "close-confirmed" },
           });
         }
         return;
@@ -1772,7 +1802,7 @@ export class TerminalSessionLifecycle {
         statuses: NON_TERMINAL_SESSION_STATUSES,
         threadId: args.threadId,
       },
-      update: { closeReason: args.closeReason, kind: "exit" },
+      update: { closeReason: args.closeReason, kind: "close" },
     });
     this.publishLifecycleTerminalExitsForSessions({
       currentSessions,
@@ -2073,8 +2103,7 @@ export class TerminalSessionLifecycle {
       },
       update: {
         closeReason: pending.closeReason,
-        exitCode: null,
-        kind: "exit",
+        kind: "close",
       },
     });
     if (!exited) {

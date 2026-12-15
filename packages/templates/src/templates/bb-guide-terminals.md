@@ -65,6 +65,10 @@ runs:
     --if-clean                            Close only if no user input was sent; exits
                                           non-zero when the terminal is left open
 
+  Closing a terminal while its machine is offline marks it exited at once. The
+  command on the machine keeps running until the machine reconnects, then bb
+  stops it.
+
   bb terminal output <terminal-id>
     --since-seq <n>                       Read output chunks from a sequence
     --tail-bytes <n>                      Bound output to latest N bytes

@@ -54,7 +54,10 @@ import {
   threads,
 } from "../schema.js";
 import { createThreadId } from "../ids.js";
-import { NON_TERMINAL_SESSION_STATUSES } from "./terminal-sessions.js";
+import {
+  NON_TERMINAL_SESSION_STATUSES,
+  updateTerminalSessions,
+} from "./terminal-sessions.js";
 import { createOrderKeyBetween } from "./order-keys.js";
 import { insertThreadPluginMetadata } from "./thread-plugin-metadata.js";
 
@@ -2606,6 +2609,10 @@ export function deleteThread(
       .get()
   )
     return false;
+  updateTerminalSessions(db, {
+    scope: { kind: "thread", statuses: ["exited"], threadId: id },
+    update: { kind: "owner-deleted" },
+  });
   db.delete(threads).where(eq(threads.id, id)).run();
   notifier.notifyThread(id, ["thread-deleted"], {
     projectId: existing.projectId,
