@@ -44,9 +44,9 @@ export interface Hook<I extends Schema = Schema, O extends Schema = Schema> {
   readonly input: I;
   readonly output: O;
 }
-export interface Slot<Props extends object = object, Entry = unknown> {
+export interface Slot<Props extends object = object> {
   readonly kind: "slot";
-  readonly types?: (props: Props, entry: Entry) => void;
+  readonly types?: (props: Props) => void;
 }
 export interface Local<T = unknown> {
   readonly kind: "local";
@@ -114,10 +114,7 @@ export function hook<I extends Schema, O extends Schema>(options: {
 }
 
 /** A place in this plugin's UI that other plugins can add to. */
-export function slot<Props extends object = {}, Entry = {}>(): Slot<
-  Props,
-  Entry
-> {
+export function slot<Props extends object = {}>(): Slot<Props> {
   return Object.freeze({ kind: "slot" });
 }
 
@@ -227,30 +224,28 @@ type CallMember<M, On, R> = On extends "host"
       ...args: [...IdIn<M>, ...InputIn<M>, options?: RequestOptions]
     ) => Promise<Result<M>>;
 /** Add during `apply`. bb removes the entry when the plugin stops. */
-export interface SlotClient<Props extends object, Entry> {
-  add(
-    entry: {
-      id: string;
-      order?: number;
-      component: import("react").ComponentType<Props>;
-    } & Entry,
-  ): void;
+export interface SlotClient<Props extends object> {
+  add(entry: {
+    id: string;
+    order?: number;
+    component: import("react").ComponentType<Props>;
+  }): void;
 }
 type ClientMember<M, On, R> = M extends { readonly kind: "method" }
   ? CallMember<M, On, R>
   : M extends { readonly kind: "state" }
     ? (...args: [...IdIn<M>, ...InputIn<M>]) => Live<Result<M>>
-    : M extends Slot<infer P, infer E>
+    : M extends Slot<infer P>
       ? M extends NativeSlot<infer Add>
         ? { add: Add }
-        : SlotClient<P, E>
+        : SlotClient<P>
       : M extends Local<infer T>
         ? R extends On
           ? T
           : never
         : never;
 /** A core slot whose `add` has its own type. */
-export interface NativeSlot<Add> extends Slot<never, never> {
+export interface NativeSlot<Add> extends Slot<never> {
   readonly native: true;
   readonly add?: Add;
 }

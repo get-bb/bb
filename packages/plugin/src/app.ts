@@ -1,6 +1,7 @@
 import {
   createElement,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
@@ -21,7 +22,6 @@ import { checkEntry } from "./entry.js";
 export type AppContext<
   D extends readonly Service[] = readonly [],
   P extends readonly Service[] = readonly [],
-  O extends readonly Service[] = readonly [],
 > = Injected<D, "app"> & {
   readonly pluginId: string;
   /** Ends when this version of the app entry is replaced or removed. */
@@ -35,16 +35,6 @@ export type AppContext<
   ): void;
   /** Start work once this version is live, and clean it up when it is replaced. */
   effect(start: () => Cleanup | void): void;
-  /** Follow services from `optional`. The setup runs each time all of them are available. */
-  inject<const E extends readonly O[number][]>(
-    services: E,
-    setup: (
-      child: Injected<E, "app"> & {
-        readonly signal: AbortSignal;
-        readonly on: On<E>;
-      },
-    ) => void | (() => void),
-  ): () => void;
 };
 
 type OnApp<S> = S extends Service<string, infer _M, "app"> ? S : never;
@@ -52,7 +42,6 @@ export interface AppPlugin extends PluginAppDefinition {
   readonly apiVersion: "plugin.1";
   readonly runtime: "app";
   readonly inject: readonly Service[];
-  readonly optional: readonly Service[];
   readonly provides: readonly Service[];
   apply(ctx: unknown): void;
 }
@@ -61,20 +50,22 @@ export interface AppPlugin extends PluginAppDefinition {
 export function definePlugin<
   const D extends readonly Service[] = readonly [],
   const P extends readonly Service[] = readonly [],
-  const O extends readonly Service[] = readonly [],
 >(definition: {
+  /**
+   * Services this entry uses. An app entry never waits: a call to a service that
+   * is missing fails, and a state that is missing reports an error.
+   */
   inject?: D;
-  optional?: O;
+  /** Services with slots or local members that this entry owns. */
   provides?: P & { readonly [K in keyof P]: OnApp<P[K]> };
-  apply(ctx: AppContext<D, P, O>): void;
+  apply(ctx: AppContext<D, P>): void;
 }): AppPlugin {
-  const { inject, optional, provides } = checkEntry("app", definition);
+  const { inject, provides } = checkEntry("app", definition);
   return Object.freeze({
     __bbPluginApp: true as const,
     apiVersion: "plugin.1",
     runtime: "app",
     inject,
-    optional,
     provides,
     apply: definition.apply as unknown as AppPlugin["apply"],
     setup() {
@@ -119,13 +110,10 @@ const nothing: Observable<undefined> = {
   subscribe: () => () => {},
   getSnapshot: () => undefined,
 };
-interface Shared {
-  source: Observable<unknown>;
-}
-function sourceKey(source: Observable<unknown> | undefined): unknown {
+function sourceKey(source: Observable<unknown> | undefined) {
   return source && "key" in source && typeof source.key === "string"
     ? source.key
-    : source;
+    : undefined;
 }
 
 /**
@@ -135,17 +123,13 @@ function sourceKey(source: Observable<unknown> | undefined): unknown {
 export function useObserve<T>(source: Observable<T>): T;
 export function useObserve<T>(source: Observable<T> | undefined): T | undefined;
 export function useObserve(source: Observable<unknown> | undefined): unknown {
-  const key = sourceKey(source);
+  const next = { key: sourceKey(source), source: source ?? nothing };
   // Two calls with the same arguments describe the same value, so keep the first.
-  const shared = useMemo<Shared>(
-    () => ({ source: source ?? nothing }),
-    // oxlint-disable-next-line react/exhaustive-deps
-    [key],
-  );
-  return useSyncExternalStore(
-    shared.source.subscribe,
-    shared.source.getSnapshot,
-  );
+  const [kept, keep] = useState(next);
+  const same = next.key !== undefined && next.key === kept.key;
+  if (next.key !== undefined && !same) keep(next);
+  const current = same ? kept.source : next.source;
+  return useSyncExternalStore(current.subscribe, current.getSnapshot);
 }
 
 type SlotNames<S extends Service> = {
@@ -155,7 +139,7 @@ type SlotNames<S extends Service> = {
 }[keyof S["members"]] &
   string;
 type SlotProps<S extends Service, K extends keyof S["members"]> =
-  S["members"][K] extends Slot<infer P, infer _E> ? P : never;
+  S["members"][K] extends Slot<infer P> ? P : never;
 
 /** Draw what other plugins added to one of this plugin's slots. */
 export function Outlet<S extends Service, const K extends SlotNames<S>>(

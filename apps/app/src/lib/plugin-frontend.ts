@@ -1048,6 +1048,10 @@ async function reconcileCandidate(
         capture(context) {
           appContext = context;
         },
+        realtime: (id) =>
+          appRealtime(id, controller.signal, (receive) =>
+            wsManager.onPluginSignal(receive),
+          ),
       },
     );
   } catch (error) {

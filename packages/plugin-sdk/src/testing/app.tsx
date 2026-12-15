@@ -2750,6 +2750,11 @@ export async function loadPluginApp(
         capture(context) {
           appContext = context;
         },
+        realtime: (id) =>
+          appRealtime(id, lifetime, (receive) => {
+            listeners.add(receive);
+            return () => listeners.delete(receive);
+          }),
       },
     );
     if (appContext) {
