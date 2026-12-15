@@ -12,7 +12,7 @@ import {
 } from "./settings.js";
 import type { JsonValue } from "./types.js";
 import { prepareWorkflowSource } from "./workflow-input.js";
-import { workflowUiRpcContract } from "./ui-contract.js";
+import { workflows } from "./ui-contract.js";
 import { buildWorkflowRunView } from "./ui-view.js";
 
 const sourceInputFields = {
@@ -79,13 +79,20 @@ function errorResult(error: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 
-const inject = ["providers", "agent/configure", "legacy"] as const;
-export default definePlugin({ inject, apply: plugin });
-async function plugin(ctx: Context<typeof inject>) {
+const inject = [
+  "providers",
+  "storage",
+  "background",
+  "agent/configure",
+  "legacy",
+] as const;
+const provides = { workflows };
+export default definePlugin({ inject, provides, apply: plugin });
+async function plugin(ctx: Context<typeof inject, typeof provides>) {
   const { legacy: bb, providers, pluginId } = ctx;
   const settings = registerWorkflowSettings(bb);
-  const db = bb.storage.database();
-  bb.storage.migrate(db, migrations);
+  const db = ctx.storage.database();
+  ctx.storage.migrate(db, migrations);
   let initialSettings = DEFAULT_WORKFLOW_SETTINGS;
   try {
     initialSettings = await settings.get();
@@ -100,6 +107,9 @@ async function plugin(ctx: Context<typeof inject>) {
       providers,
       pluginId,
       readDecision: followRetryDecisions(ctx),
+      refresh(threadId) {
+        if (!ctx.signal.aborted) publication.refresh("active", { threadId });
+      },
     },
     db,
     initialSettings,
@@ -125,19 +135,23 @@ async function plugin(ctx: Context<typeof inject>) {
     return run;
   }
 
-  bb.rpc.register(workflowUiRpcContract, {
-    workflowActiveRuns({ threadId }) {
-      return {
-        runs: service
-          .inspectActiveForThread(threadId)
-          .map(buildWorkflowRunView),
-      };
+  const publication = ctx.provide("workflows", {
+    active: {
+      async read({ threadId }) {
+        return {
+          runs: service
+            .inspectActiveForThread(threadId)
+            .map(buildWorkflowRunView),
+        };
+      },
     },
-    workflowRunView({ threadId, runId }) {
-      const run = workflowForThread(threadId, runId);
-      return { run: run === null ? null : buildWorkflowRunView(run) };
+    view: {
+      async read({ threadId, runId }) {
+        const run = workflowForThread(threadId, runId);
+        return { run: run === null ? null : buildWorkflowRunView(run) };
+      },
     },
-    async workflowStopRun({ threadId, runId }) {
+    async stop({ threadId, runId }) {
       const run = workflowForThread(threadId, runId);
       if (run === null) throw new Error(`Unknown workflow run ${runId}`);
       const stopped = await service.stop(run.id);
@@ -244,7 +258,7 @@ async function plugin(ctx: Context<typeof inject>) {
     };
   });
 
-  bb.events.on("experimental_thread.settled", async (event) => {
+  ctx.on("thread/settled", async (event) => {
     const threadId = event.thread.id;
     switch (event.outcome) {
       case "completed":
@@ -269,9 +283,7 @@ async function plugin(ctx: Context<typeof inject>) {
     }
   });
 
-  bb.background.service("workflow-worker", {
-    start(signal) {
-      return service.runWorker(signal);
-    },
-  });
+  ctx.background.service("workflow-worker", ({ signal }) =>
+    service.runWorker(signal),
+  );
 }

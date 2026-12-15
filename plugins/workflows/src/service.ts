@@ -405,12 +405,14 @@ export function createWorkflowService(
     legacy: bb,
     pluginId,
     providers: directory,
+    refresh,
     readDecision,
   }: {
     legacy: BbPluginApi;
     pluginId: string;
     providers: import("./workflow-input.js").ProviderReads;
     readDecision: ReadDecision;
+    refresh(threadId: string): void;
   },
   db: Db,
   initialSettings: WorkflowSettings = DEFAULT_WORKFLOW_SETTINGS,
@@ -455,7 +457,7 @@ export function createWorkflowService(
   }
 
   function publishRunsChanged(originThreadId: string): void {
-    bb.rpc.experimental_invalidate([`runs:${originThreadId}`]);
+    refresh(originThreadId);
     wakeWorker();
   }
 

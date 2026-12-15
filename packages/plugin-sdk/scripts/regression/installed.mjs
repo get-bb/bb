@@ -234,3 +234,93 @@ export async function automationLifecycle({
     await current.dispose();
   }
 }
+
+export async function workflowRuns({
+  createFakePluginHost,
+  workflowPlugin,
+  testFactory,
+  createWorkflowRun,
+  DEFAULT_WORKFLOW_SETTINGS,
+}) {
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "workflows",
+    agentSkillIds: ["workflows"],
+  });
+  const mount = testFactory(workflowPlugin);
+  let current = harness;
+  const threadId = "thread-test";
+  const active = (id) =>
+    current.callRpc("workflowActiveRuns", { threadId: id });
+  const view = (runId) =>
+    current.callRpc("workflowRunView", { threadId, runId });
+  try {
+    await mount(bb);
+    const missing = await view(null);
+    assert.deepEqual(missing, { run: null });
+    const { id: runId } = createWorkflowRun(bb.storage.database(), {
+      projectId: "project-test",
+      originThreadId: threadId,
+      environmentId: "environment-1",
+      originProvider: "demo",
+      originModel: "gpt-test",
+      originReasoningLevel: "medium",
+      originPermissionMode: "full",
+      name: "review",
+      source:
+        'export const meta = {name:"review",description:"Inspect the fixture",phases:[{title:"Review"}]}; phase("Review"); return null;',
+      sourceHash: "hash",
+      argsJson: "null",
+      settingsJson: JSON.stringify(DEFAULT_WORKFLOW_SETTINGS),
+      resumedFromRunId: null,
+    });
+    const { run } = await view(null);
+    assert.equal(run.id, runId);
+    assert.equal(run.status, "queued");
+    assert.equal(run.description, "Inspect the fixture");
+    assert.deepEqual(await active(" thread-test "), { runs: [run] });
+    assert.deepEqual(await view(" " + runId + " "), { run });
+    const other = await active("other");
+    assert.deepEqual(other, { runs: [] });
+    for (const method of ["workflowRunView", "workflowStopRun"]) {
+      await assert.rejects(
+        current.callRpc(method, { threadId: "other", runId }),
+        /not available in this thread/,
+      );
+    }
+    await assert.rejects(
+      current.callRpc("workflowRunView", { threadId, runId, extra: true }),
+      { code: "invalid_input" },
+    );
+    assert.deepEqual(harness.experimental_rpcInvalidations, []);
+    const stop = () => current.callRpc("workflowStopRun", { threadId, runId });
+    const first = await stop();
+    assert.equal(first.stopped, true);
+    assert.equal(first.run.id, runId);
+    assert.equal(first.run.status, "cancelled");
+    assert.deepEqual(await view(runId), { run: first.run });
+    const empty = await active(threadId);
+    assert.deepEqual(empty, { runs: [] });
+    const repeated = await stop();
+    assert.deepEqual(repeated, { stopped: false, run: first.run });
+    const tags = harness.experimental_rpcInvalidations;
+    assert.deepEqual(tags, [["runs:thread-test"]]);
+    current = (await harness.reload(mount)).harness;
+    const saved = await view(runId);
+    assert.deepEqual(saved, { run: first.run });
+    return [
+      missing,
+      run.description,
+      run.phases,
+      run.status,
+      other,
+      first.stopped,
+      first.run.status,
+      empty,
+      repeated.stopped,
+      tags,
+      saved.run.status,
+    ];
+  } finally {
+    await current.dispose();
+  }
+}

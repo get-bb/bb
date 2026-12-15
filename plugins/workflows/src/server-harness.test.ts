@@ -281,6 +281,16 @@ describe("workflows plugin", () => {
       expect(started.previewDirective).toBe(
         `::workflow-preview{run="${started.runId}"}`,
       );
+      expect(harness.experimental_rpcInvalidations).toEqual([
+        ["runs:thread-test"],
+      ]);
+      await expect(
+        harness.callRpc("workflowStopRun", {
+          threadId: "other-thread",
+          runId: started.runId,
+        }),
+      ).rejects.toThrow(/not available in this thread/i);
+      expect(harness.experimental_rpcInvalidations).toHaveLength(1);
       await expect(
         harness.callRpc("workflowRunView", {
           threadId: "other-thread",
@@ -1024,6 +1034,7 @@ describe("workflows plugin", () => {
     const service = createWorkflowService(
       {
         legacy: bb,
+        refresh: () => {},
         pluginId: bb.pluginId,
         readDecision: async () => "absent" as const,
         providers: bb.sdk.providers,
@@ -1147,6 +1158,7 @@ describe("workflow resume cache integration", () => {
     bb.storage.migrate(db, migrations);
     const context = {
       legacy: bb,
+      refresh: () => {},
       pluginId: bb.pluginId,
       readDecision: async () => "absent" as const,
       providers: bb.sdk.providers,

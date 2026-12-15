@@ -13,7 +13,11 @@ import {
   retentionWorker,
   threadListPreferences,
 } from "./hooks.mjs";
-import { retentionPanel, automationLifecycle } from "./installed.mjs";
+import {
+  retentionPanel,
+  automationLifecycle,
+  workflowRuns,
+} from "./installed.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -60,6 +64,7 @@ async function snapshot(dir, ref) {
     "plugins/concurrency-limit",
     "plugins/storage-retention",
     "plugins/automations",
+    "plugins/workflows",
   );
   execFileSync("tar", ["-xf", "-", "-C", tree], { input: archive });
   const src = join(tree, "packages/plugin-sdk/src");
@@ -67,6 +72,9 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as workflowPlugin} from "./plugins/workflows/src/server.ts";
+     export {createRun as createWorkflowRun} from "./plugins/workflows/src/data.ts";
+     export {DEFAULT_WORKFLOW_SETTINGS} from "./plugins/workflows/src/settings.ts";
      export {default as automationPlugin} from "./plugins/automations/src/server.ts";
      export {default as threadListPlugin} from "./plugins/thread-list/server.ts";
      export {default as pushPlugin} from "./plugins/push-notifications/server.ts";
@@ -107,6 +115,7 @@ async function snapshot(dir, ref) {
     nodePaths: [
       join(pkg, "node_modules"),
       join(root, "plugins/push-notifications/node_modules"),
+      join(root, "plugins/workflows/node_modules"),
       join(root, "plugins/docs/node_modules"),
     ],
     external: ["better-sqlite3", "hono", "cron-parser", "zod"],
@@ -464,6 +473,7 @@ try {
     retentionWorker,
     retentionPanel,
     automationLifecycle,
+    workflowRuns,
     guide,
     resources,
   ]) {
