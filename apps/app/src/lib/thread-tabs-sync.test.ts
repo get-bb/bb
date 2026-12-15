@@ -226,6 +226,15 @@ describe("thread tab synchronization", () => {
     expect(merged.map((tab) => tab.id)).toEqual(["plugin-fixed:bb--git:diff"]);
   });
 
+  it("normalizes and deduplicates the initial local tab list", () => {
+    const first = browserTab("first", "First");
+    const last = browserTab("last", "Last");
+    expect(mergeThreadTabChanges([], [], [first, last, first])).toEqual([
+      first,
+      last,
+    ]);
+  });
+
   it("preserves remote additions and edits when removing a local tab", () => {
     const source = browserTab("source", "Source");
     const updatedSource = { ...source, title: "Updated elsewhere" };
