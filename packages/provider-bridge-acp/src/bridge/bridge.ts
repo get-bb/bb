@@ -262,7 +262,7 @@ interface AcpThreadSession {
   awaitingLateCompactionReport: boolean;
   queuedInputs: AcpPendingTurnInput[];
   steering: AcpSessionSteering | undefined;
-  steersInFlight: Set<Promise<void>>;
+  steersInFlight: Map<Promise<void>, AcpPendingTurnInput>;
   promptOptions: BridgeExecutionOptions | undefined;
   promptRequestPending: boolean;
   cancelRequested: boolean;
@@ -2806,7 +2806,7 @@ async function startAgentSession(
     awaitingLateCompactionReport: false,
     queuedInputs: [],
     steering: undefined,
-    steersInFlight: new Set(),
+    steersInFlight: new Map(),
     promptOptions: undefined,
     promptRequestPending: false,
     cancelRequested: false,
@@ -3463,7 +3463,7 @@ function deliverSteer(
   const delivery = pushSteer(session, steering, pending, prompt).finally(() => {
     session.steersInFlight.delete(delivery);
   });
-  session.steersInFlight.add(delivery);
+  session.steersInFlight.set(delivery, pending);
 }
 
 function canSteerRunningPrompt(
@@ -3494,6 +3494,7 @@ async function pushSteer(
   pending: AcpPendingTurnInput,
   prompt: AcpContentBlock[],
 ): Promise<void> {
+  const turn = session.turnSettled;
   let outcome: AcpSteerOutcome;
   try {
     outcome = await steering.send(steerAgent(session), {
@@ -3503,12 +3504,16 @@ async function pushSteer(
   } catch {
     outcome = "refused";
   }
-  if (outcome === "injected") {
-    acceptTurnInput(session, pending);
+  if (
+    session.stopping ||
+    session.activePromptKind !== "turn" ||
+    session.turnSettled !== turn
+  ) {
+    dropTurnInput(pending, "ACP turn ended before the steer was sent");
     return;
   }
-  if (session.stopping || session.activePromptKind !== "turn") {
-    dropTurnInput(pending, "ACP turn ended before the steer was sent");
+  if (outcome === "injected") {
+    acceptTurnInput(session, pending);
     return;
   }
   session.queuedInputs.push(pending);
@@ -3519,7 +3524,25 @@ async function pushSteer(
 
 async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   while (session.steersInFlight.size > 0) {
-    await Promise.all(session.steersInFlight);
+    await Promise.all(session.steersInFlight.keys());
+  }
+}
+
+function dropSteersOfFailedTurn(session: AcpThreadSession): void {
+  const steers = [
+    ...session.steersInFlight.values(),
+    ...session.queuedInputs.splice(0),
+  ];
+  session.steersInFlight.clear();
+  for (const pending of steers) {
+    if (session.stopping) {
+      dropTurnInput(pending, "ACP session stopped before the steer was sent");
+    } else {
+      refuseStaleTurnInput(
+        pending,
+        "ACP turn failed before the steer was sent",
+      );
+    }
   }
 }
 
@@ -3574,6 +3597,18 @@ function dropTurnInput(pending: AcpPendingTurnInput, reason: string): void {
   const requestId = takeTurnInputRequestId(pending);
   if (requestId !== null) {
     sendError(requestId, -32000, reason);
+  }
+}
+
+function refuseStaleTurnInput(
+  pending: AcpPendingTurnInput,
+  message: string,
+): void {
+  const requestId = takeTurnInputRequestId(pending);
+  if (requestId !== null) {
+    sendError(requestId, BRIDGE_JSON_RPC_ERRORS.NO_ACTIVE_TURN, message, {
+      recovery: { kind: "staleTurn", message, retryable: false },
+    });
   }
 }
 
@@ -3768,10 +3803,6 @@ function runTurn(
         scheduleRebuildIfSessionLost(session, error);
         session.promptRequestPending = false;
         dropTurnInput(pending, "ACP turn failed before the prompt was sent");
-        dropQueuedTurnInputs(
-          session,
-          "ACP turn failed before the steer was sent",
-        );
         session.cancelRequested = false;
         if (!session.stopping) {
           const message =
@@ -3785,6 +3816,7 @@ function runTurn(
             });
           }
         }
+        dropSteersOfFailedTurn(session);
         setActivePromptKind(session, null);
         return;
       }
@@ -4770,14 +4802,13 @@ async function handleRequest(
         return;
       }
       if (session.activePromptKind === "agent") {
-        sendResult(request.id, { threadId: params.threadId });
         runTurn(
           session,
           {
             clientRequestId: params.clientRequestId,
             accepted: false,
             input: params.input,
-            requestId: null,
+            requestId: request.id,
             options: params.options,
             source: "steer",
             interrupt: params.interrupt ?? true,
@@ -4797,12 +4828,11 @@ async function handleRequest(
         clientRequestId: params.clientRequestId,
         accepted: false,
         input: params.input,
-        requestId: null,
+        requestId: request.id,
         options: params.options,
         source: "steer",
         interrupt: params.interrupt ?? true,
       });
-      sendResult(request.id, { threadId: params.threadId });
       return;
     }
 
