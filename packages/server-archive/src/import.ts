@@ -68,6 +68,7 @@ export interface InstallImportedServerFilesResult {
 export interface RemoveImportedServerFilesArgs {
   dataDir: string;
   importedEntries: readonly string[];
+  persistRestoreCheckpoint: () => Promise<void>;
 }
 
 export interface ArchiveExistingServerDataArgs {
@@ -467,6 +468,7 @@ async function listBackupFiles(
 async function removeEmptyParentDirectories(
   dataDir: string,
   importedEntries: readonly string[],
+  backupsToRestore: readonly string[] = [],
 ): Promise<void> {
   const directories = new Set<string>();
   for (const entry of importedEntries) {
@@ -477,6 +479,9 @@ async function removeEmptyParentDirectories(
     ) {
       directories.add(parent);
     }
+  }
+  for (const backup of backupsToRestore) {
+    directories.delete(posix.dirname(backup));
   }
   const deepestFirst = [...directories].sort(
     (left, right) => right.split("/").length - left.split("/").length,
@@ -519,13 +524,16 @@ export async function removeImportedServerFiles(
     await removeImportedEntry(dataDir, entry);
   }
   const backupDir = join(dataDir, SERVER_IMPORT_BACKUP_DIR_NAME);
-  for (const backup of await listBackupFiles(backupDir, null)) {
+  const backups = await listBackupFiles(backupDir, null);
+  await removeEmptyParentDirectories(dataDir, args.importedEntries, backups);
+  await args.persistRestoreCheckpoint();
+
+  for (const backup of backups) {
     const destination = resolveRelativePath(dataDir, backup);
     await mkdir(dirname(destination), { recursive: true });
     await rename(resolveRelativePath(backupDir, backup), destination);
   }
   await rm(backupDir, { force: true, recursive: true });
-  await removeEmptyParentDirectories(dataDir, args.importedEntries);
   await removeServerImportJournalFile(dataDir);
 }
 

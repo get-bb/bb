@@ -283,6 +283,16 @@ describe("installImportedServerFiles and removeImportedServerFiles", () => {
     await removeImportedServerFiles({
       dataDir,
       importedEntries: result.importedEntries,
+      persistRestoreCheckpoint: async () => {
+        const files = await readdir(dataDir);
+        expect(files).not.toContain("bb.db-wal");
+        expect(files).not.toContain("bb.db");
+        expect(files).not.toContain("config.json");
+        expect(files).not.toContain("attachments");
+        expect(await readdir(path.join(dataDir, "skills", "review"))).toEqual(
+          [],
+        );
+      },
     });
 
     expect((await readdir(dataDir)).sort()).toEqual([
@@ -527,6 +537,9 @@ describe("server-owned allowlist on import", () => {
       removeImportedServerFiles({
         dataDir,
         importedEntries: ["bb.db", "auth.json"],
+        persistRestoreCheckpoint: async () => {
+          throw new Error("Unsafe entries must not be checkpointed");
+        },
       }),
       "unsafe_entry",
     );
