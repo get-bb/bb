@@ -23,6 +23,7 @@ import {
   hasThreadSearchableQuery,
   useThreadSearch,
 } from "@/hooks/queries/thread-search-queries";
+import { sortProjectsByFrecency } from "@/lib/project-frecency";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import type { ArchivedThreadsKindFilter } from "@/hooks/queries/query-keys";
 import { getThreadLocationPath } from "@/lib/route-paths";
@@ -133,7 +134,7 @@ export function ArchivedThreadsSettingsSection() {
     if (!sidebarNavigation.data) return [];
     return [
       sidebarNavigation.data.personalProject,
-      ...sidebarNavigation.data.projects,
+      ...sortProjectsByFrecency(sidebarNavigation.data.projects),
     ];
   }, [sidebarNavigation.data]);
   const projectNames = useMemo(

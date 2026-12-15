@@ -24,6 +24,7 @@ import {
   getProjectSourceByHost,
   getProjectSourceForProject,
   listProjectExecutionDefaultsByProjectIds,
+  listProjectFrecencyScoresByProjectIds,
   listPublicProjects,
   listPinnedSidebarThreads,
   getSidebarAttentionSummary,
@@ -274,11 +275,16 @@ function buildProjectsWithThreadsResponseFromRows(
     deps.db,
     { projectIds },
   );
+  const frecencyScoresByProjectId = listProjectFrecencyScoresByProjectIds(
+    deps.db,
+    { projectIds },
+  );
 
   return projects.map((project) => ({
     ...project,
     threads: threadsByProjectId.get(project.id) ?? [],
     defaultExecutionOptions: defaultsByProjectId.get(project.id) ?? null,
+    frecencyScore: frecencyScoresByProjectId.get(project.id) ?? 0,
   }));
 }
 

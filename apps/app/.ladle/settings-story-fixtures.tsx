@@ -200,6 +200,7 @@ const sidebarNavigation = {
     {
       ...project,
       defaultExecutionOptions: null,
+      frecencyScore: 3,
       threads: [
         makeThreadListEntry({ id: "thr_bb_1", projectId: PROJECT_IDS.bb }),
         makeThreadListEntry({ id: "thr_bb_2", projectId: PROJECT_IDS.bb }),
@@ -209,6 +210,7 @@ const sidebarNavigation = {
     {
       ...pierreProject,
       defaultExecutionOptions: null,
+      frecencyScore: 1,
       threads: [
         makeThreadListEntry({
           id: "thr_pierre_1",
@@ -216,11 +218,17 @@ const sidebarNavigation = {
         }),
       ],
     },
-    { ...ingestProject, defaultExecutionOptions: null, threads: [] },
+    {
+      ...ingestProject,
+      defaultExecutionOptions: null,
+      frecencyScore: 0,
+      threads: [],
+    },
   ],
   personalProject: {
     ...personalProject,
     defaultExecutionOptions: null,
+    frecencyScore: 0,
     threads: [],
   },
 } satisfies SidebarBootstrapResponse;

@@ -80,7 +80,14 @@ function sidebarNavigation(
 ): SidebarBootstrapResponse {
   return {
     sections: [INBOX],
-    projects: [{ ...makeProject(), defaultExecutionOptions: null, threads }],
+    projects: [
+      {
+        ...makeProject(),
+        defaultExecutionOptions: null,
+        frecencyScore: threads.length,
+        threads,
+      },
+    ],
     personalProject: {
       ...makeProject({
         id: PERSONAL_PROJECT_ID,
@@ -89,6 +96,7 @@ function sidebarNavigation(
         sources: [],
       }),
       defaultExecutionOptions: null,
+      frecencyScore: 0,
       threads: [],
     },
   };

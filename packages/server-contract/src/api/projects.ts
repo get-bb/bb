@@ -462,6 +462,7 @@ export type ProjectResponse = z.infer<typeof projectResponseSchema>;
 export const projectWithThreadsResponseSchema = projectResponseSchema.extend({
   threads: z.array(threadListEntrySchema),
   defaultExecutionOptions: projectExecutionDefaultsSchema.nullable(),
+  frecencyScore: z.number().nonnegative(),
 });
 export type ProjectWithThreadsResponse = z.infer<
   typeof projectWithThreadsResponseSchema
