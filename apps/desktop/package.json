@@ -38,6 +38,7 @@
     "@bb/process-utils": "workspace:*",
     "bb-app": "workspace:*",
     "electron-updater": "^6.8.11",
+    "fs-native-extensions": "1.5.0",
     "semver": "^7.8.6",
     "ws": "^8.23.1",
     "zod": "^4.6.7"

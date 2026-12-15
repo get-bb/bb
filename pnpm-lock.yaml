@@ -896,6 +896,9 @@ importers:
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@10.2.2)
+      fs-native-extensions:
+        specifier: 1.5.0
+        version: 1.5.0
       semver:
         specifier: ^7.8.6
         version: 7.8.6
