@@ -1,4 +1,5 @@
 import type { ThreadEventTokenUsageBreakdown } from "@bb/domain";
+import { addTokenUsage } from "@bb/provider-bridge-protocol/bridge-kit";
 import { z } from "zod";
 
 const tokenCountSchema = z.number().int().nonnegative();
@@ -97,34 +98,24 @@ export function breakdownFromPromptUsage(
     totalTokens: usage.totalTokens,
     inputTokens: uncached,
     cachedInputTokens: cached,
-    cacheReadInputTokens: cacheRead,
-    cacheWriteInputTokens: cacheWrite,
+    ...(usage.cachedReadTokens == null
+      ? {}
+      : { cacheReadInputTokens: cacheRead }),
+    ...(usage.cachedWriteTokens == null
+      ? {}
+      : { cacheWriteInputTokens: cacheWrite }),
     outputTokens: usage.outputTokens + (thoughtOutsideOutput ? thought : 0),
     reasoningOutputTokens: thought,
   };
 }
-
-const BREAKDOWN_FIELDS = [
-  "totalTokens",
-  "inputTokens",
-  "cachedInputTokens",
-  "cacheReadInputTokens",
-  "cacheWriteInputTokens",
-  "outputTokens",
-  "reasoningOutputTokens",
-] as const;
 
 export function nextPromptTokenUsage(
   previousTotal: ThreadEventTokenUsageBreakdown | null,
   usage: AcpPromptUsage,
 ): AcpPromptTokenUsage {
   const last = breakdownFromPromptUsage(usage);
-  if (previousTotal === null) {
-    return { last, total: last };
-  }
-  const total = { ...last };
-  for (const field of BREAKDOWN_FIELDS) {
-    total[field] = (previousTotal[field] ?? 0) + (last[field] ?? 0);
-  }
-  return { last, total };
+  return {
+    last,
+    total: previousTotal === null ? last : addTokenUsage(previousTotal, last),
+  };
 }
