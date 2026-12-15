@@ -89,3 +89,43 @@ it("reconnects after a first connection fails without a close event", async () =
     vi.useRealTimers();
   }
 });
+
+it.each(["connected", "disconnected"])(
+  "retires obsolete connection events if a %s callback drops the last target",
+  (state) => {
+    vi.useFakeTimers();
+    try {
+      const { sdk, sockets } = createTestClient();
+      const stop = sdk.subscribe({
+        event: "system:changed",
+        callback: () => {},
+      });
+      const first = sdk.subscribe({
+        event: "realtime:connection",
+        callback: (event) => {
+          if (event.state === state) stop();
+        },
+      });
+      const seen: Array<[string, number | null]> = [];
+      const second = sdk.subscribe({
+        event: "realtime:connection",
+        callback: (event) => {
+          seen.push([event.state, event.reconnectDelayMs]);
+        },
+      });
+      const socket = sockets[0]!;
+      socket.readyState = 1;
+      socket.onopen?.();
+      if (state === "disconnected") {
+        socket.readyState = 3;
+        socket.onclose?.();
+      }
+      expect(seen.at(-1)).toEqual(["disconnected", null]);
+      expect(vi.getTimerCount()).toBe(0);
+      first();
+      second();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
