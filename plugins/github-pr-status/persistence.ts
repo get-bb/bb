@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Context } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 import { pullRequestSchema, type PullRequest } from "./contract.js";
 
@@ -27,7 +27,9 @@ const linkRow = z.object({
   discovered_at: z.number(),
 });
 
-export function createPullRequestPersistence(storage: BbPluginApi["storage"]) {
+export function createPullRequestPersistence(
+  storage: Pick<Context<["storage"]>["storage"], "database" | "migrate">,
+) {
   if (!PERSISTENCE_ENABLED)
     return {
       snapshots: () => [],

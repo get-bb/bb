@@ -108,3 +108,137 @@ export async function repositoryWorkers({ gitHost, prHost, createWorker }) {
     await rm(tempDir, { recursive: true, force: true });
   }
 }
+
+export async function pullRequestStatus({
+  createFakePluginHost,
+  makeHostResponse,
+  prServer,
+  testFactory,
+}) {
+  const env = { environmentId: "one" };
+  let isDraft = false;
+  let online = true;
+  const actions = [];
+  const listing = {
+    number: 7,
+    title: "Fixture",
+    state: "OPEN",
+    url: "https://github.com/example/project/pull/7",
+    autoMerge: false,
+    inMergeQueue: false,
+    baseRefName: "main",
+    headRefName: "feature",
+    headRefOid: null,
+    updatedAt: "2026-10-01T00:00:00Z",
+    checks: [],
+    reviewDecision: null,
+    reviewRequestCount: 0,
+    mergeStateStatus: "CLEAN",
+    mergeable: "MERGEABLE",
+  };
+  const batches = [];
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "bb--github-pr-status",
+    sdk: {
+      environments: {
+        get: async ({ environmentId: id }) => ({
+          id,
+          isGitRepo: true,
+          status: "ready",
+          path: "/fixture/" + id,
+          hostId: "machine",
+        }),
+      },
+      hosts: {
+        get: async () =>
+          makeHostResponse({
+            id: "machine",
+            name: "Fixture",
+            status: online ? "connected" : "disconnected",
+          }),
+      },
+    },
+    experimental_callHostRpc: ({ method, input, hostId, timeoutMs }) => {
+      assert.equal(hostId, "machine");
+      if (method === "views") {
+        batches.push(input.reads.map((read) => read.path));
+        return input.reads.map(({ path }) => ({
+          lookup:
+            path === "/fixture/one"
+              ? { outcome: "found", pullRequest: { ...listing, isDraft } }
+              : { outcome: "none" },
+          refs: { oid: null, branchName: "feature" },
+        }));
+      }
+      assert.equal(method, "act");
+      assert.equal(timeoutMs, 90000);
+      assert.equal(input.url, listing.url);
+      assert.equal(input.path, "/fixture/one");
+      actions.push(input.action);
+      if (input.action.method === "merge")
+        return { ok: false, message: "fixture refused" };
+      isDraft = input.action.operation === "draft";
+      return { ok: true };
+    },
+  });
+  let current = harness;
+  const mount = testFactory(prServer);
+  const call = (method, input = env) => current.callRpc(method, input);
+  try {
+    await mount(bb);
+    const methods = current.registrations.experimental_publishedRpcMethods;
+    assert.deepEqual(methods.map((m) => m.method).sort(), [
+      "markDraft",
+      "markReady",
+      "merge",
+      "pullRequests",
+      "refresh",
+    ]);
+    const rows = await call("pullRequests", { keys: ["one", "two"] });
+    assert.equal(rows.one.pullRequest.state, "open");
+    assert.deepEqual(rows.two, { outcome: "absent" });
+    assert.deepEqual(batches, [["/fixture/one", "/fixture/two"]]);
+    await assert.rejects(call("markReady"), /not a draft/);
+    await assert.rejects(call("merge", { ...env, method: "invalid" }), {
+      code: "invalid_input",
+    });
+    assert.equal(actions.length, 0);
+    const draft = await call("markDraft");
+    assert.equal(draft.message, "Pull request converted to draft");
+    const refreshed = await call("refresh");
+    assert.deepEqual(refreshed, { ok: true });
+    const saved = await call("pullRequests", { keys: ["one"] });
+    assert.equal(saved.one.pullRequest.state, "draft");
+    current = (await current.reload(mount)).harness;
+    assert.deepEqual(await call("pullRequests", { keys: ["one"] }), saved);
+    const ready = await current.runCli(["ready", "one"]);
+    assert.equal(ready.exitCode, 0);
+    await assert.rejects(call("merge", { ...env, method: "merge" }), {
+      code: "conflict",
+      message: "fixture refused",
+    });
+    const merged = await call("merge", { ...env, method: "squash" });
+    assert.equal(merged.message, "Pull request merge started");
+    online = false;
+    await assert.rejects(call("markDraft"), /isn't available/);
+    assert.deepEqual(actions, [
+      { operation: "draft" },
+      { operation: "ready" },
+      { operation: "merge", method: "merge" },
+      { operation: "merge", method: "squash" },
+    ]);
+    return [
+      methods,
+      rows,
+      batches[0],
+      draft,
+      refreshed,
+      saved,
+      ready.stdout,
+      merged,
+      actions,
+    ];
+  } finally {
+    await current.dispose();
+  }
+}

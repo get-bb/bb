@@ -95,7 +95,7 @@ replacement ships with migration instructions and the change is announced.
   packages. Never silently reinterpret a preview entry as stable.
 - Finish first-party adoption or explicitly review each exception. At
   this checkpoint 27/54 server, 26/49 app and 7/15 worker entries use
-  Context. Six servers still request `legacy`. These are entry counts,
+  Context. Five servers still request `legacy`. These are entry counts,
   not proof that all component hooks have migrated. Refresh with
   `pnpm --silent plugin-sdk:migration-report --json`.
 - Resolve each partial or unmapped behavior, not just the API name.

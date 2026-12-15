@@ -8,10 +8,7 @@ import {
   type PullRequestMergeMethod,
 } from "../contract";
 import { useRefetchOnShowAndFocus } from "./refetch-on-show";
-import {
-  experimental_useRpcKeyedQuery as useRpcKeyedQuery,
-  experimental_useRpcMutation as useRpcMutation,
-} from "@get-bb/plugin-sdk/app";
+import { experimental_useRpcKeyedQuery as useRpcKeyedQuery } from "@get-bb/plugin-sdk/app";
 
 export interface EnvironmentPullRequestState {
   isLoading: boolean;
@@ -30,18 +27,16 @@ export function useEnvironmentPullRequest(
     enabled,
   });
   const row = environmentId ? query.data?.[environmentId] : undefined;
-  const refresh = useRpcMutation({
-    contract: githubPrStatusRpcContract,
-    method: "refresh",
-  });
+  const {
+    status: { refresh },
+  } = usePluginContext<typeof app>();
   const shown = enabled && environmentId ? environmentId : null;
   useRefetchOnShowAndFocus({
     shown,
     loaded: row !== undefined,
     refetch: query.refetch,
     refreshOnShow: () => {
-      if (shown !== null)
-        refresh.mutate({ environmentId: shown }).catch(() => {});
+      if (shown !== null) refresh({ environmentId: shown }).catch(() => {});
     },
   });
 
@@ -68,10 +63,9 @@ function useEnvironmentPullRequests(
     keys: [...environmentIds],
     enabled,
   });
-  const refresh = useRpcMutation({
-    contract: githubPrStatusRpcContract,
-    method: "refresh",
-  });
+  const {
+    status: { refresh },
+  } = usePluginContext<typeof app>();
   const rows = query.data;
   useRefetchOnShowAndFocus({
     shown: enabled ? environmentIds.join("\n") : null,
@@ -79,7 +73,7 @@ function useEnvironmentPullRequests(
     refetch: query.refetch,
     refreshOnShow: () => {
       for (const environmentId of environmentIds) {
-        refresh.mutate({ environmentId }).catch(() => {});
+        refresh({ environmentId }).catch(() => {});
       }
     },
   });
@@ -169,42 +163,42 @@ async function runWithToast(
 }
 
 export function usePullRequestActions(environmentId: string) {
-  const markReady = useRpcMutation({
-    contract: githubPrStatusRpcContract,
-    method: "markReady",
-  });
-  const markDraft = useRpcMutation({
-    contract: githubPrStatusRpcContract,
-    method: "markDraft",
-  });
-  const merge = useRpcMutation({
-    contract: githubPrStatusRpcContract,
-    method: "merge",
-  });
+  const { status: pullRequest } = usePluginContext<typeof app>();
+  const [pending, setPending] = useState(0);
+  async function act(
+    copy: ActionToastCopy,
+    run: () => Promise<{ message: string }>,
+  ) {
+    setPending((count) => count + 1);
+    try {
+      await runWithToast(copy, run);
+    } finally {
+      setPending((count) => count - 1);
+    }
+  }
   const [mergeMethod, setMergeMethod] = useState(readMergeMethod);
   return {
-    isPending: markReady.isPending || markDraft.isPending || merge.isPending,
+    isPending: pending > 0,
     mergeMethod,
     markReady: () =>
-      runWithToast(
-        { loading: "Marking pull request ready", ...UPDATE_FAILURE },
-        () => markReady.mutate({ environmentId }),
+      act({ loading: "Marking pull request ready", ...UPDATE_FAILURE }, () =>
+        pullRequest.markReady({ environmentId }),
       ),
     markDraft: () =>
-      runWithToast(
+      act(
         { loading: "Converting pull request to draft", ...UPDATE_FAILURE },
-        () => markDraft.mutate({ environmentId }),
+        () => pullRequest.markDraft({ environmentId }),
       ),
     merge: (method: PullRequestMergeMethod) => {
       window.localStorage.setItem(MERGE_METHOD_STORAGE_KEY, method);
       setMergeMethod(method);
-      return runWithToast(
+      return act(
         {
           loading: MERGE_LOADING_TITLES[method],
           failure: "Failed to merge pull request",
           fallback: "Pull request was not merged",
         },
-        () => merge.mutate({ environmentId, method }),
+        () => pullRequest.merge({ environmentId, method }),
       );
     },
   };
