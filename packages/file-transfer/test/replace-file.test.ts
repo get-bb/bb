@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { makeTempDir } from "@bb/test-helpers";
+import { createDeferredPromise, makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it, vi } from "vitest";
 import { replaceFile } from "../src/index.js";
 
@@ -10,6 +10,132 @@ function sha256(content: string): string {
 }
 
 describe("replaceFile", () => {
+  it("publishes only one of several edits based on the same revision", async () => {
+    const dir = await makeTempDir("bb-replace-file-");
+    const target = path.join(dir, "note.md");
+    await fs.writeFile(target, "original");
+
+    const edits = Array.from({ length: 8 }, (_, i) => "edit " + i);
+    const results = await Promise.all(
+      edits.map((edit) =>
+        replaceFile({
+          contents: Buffer.from(edit),
+          expectedSha256: sha256("original"),
+          path: target,
+        }),
+      ),
+    );
+
+    const winner = await fs.readFile(target, "utf8");
+    expect(edits).toContain(winner);
+    expect(results).toEqual(
+      edits.map((edit) =>
+        edit === winner
+          ? { outcome: "written", sha256: sha256(edit), sizeBytes: edit.length }
+          : { outcome: "conflict", currentSha256: sha256(winner) },
+      ),
+    );
+  });
+
+  it("queues parent preparation and unconditional saves even after a failure", async () => {
+    const dir = await makeTempDir("bb-replace-file-");
+    const target = path.join(dir, "note.md");
+    await fs.writeFile(target, "old");
+    const blocked = createDeferredPromise<void>();
+    const failed = replaceFile({
+      path: target,
+      contents: Buffer.from("never"),
+      prepareParent: () => blocked.promise,
+    });
+    const prepare = vi.fn(async () => {});
+    const saved = replaceFile({
+      path: dir + "/./note.md",
+      contents: Buffer.from("new"),
+      prepareParent: prepare,
+    });
+    const stale = replaceFile({
+      path: target,
+      contents: Buffer.from("stale"),
+      expectedSha256: sha256("old"),
+    });
+
+    await replaceFile({
+      path: path.join(dir, "other"),
+      contents: Buffer.from("ok"),
+    });
+    expect(prepare).not.toHaveBeenCalled();
+    blocked.reject(new Error("invalid parent"));
+    await expect(failed).rejects.toThrow("invalid parent");
+    await expect(saved).resolves.toMatchObject({ outcome: "written" });
+    expect(prepare).toHaveBeenCalledOnce();
+    await expect(stale).resolves.toEqual({
+      outcome: "conflict",
+      currentSha256: sha256("new"),
+    });
+    await expect(fs.readFile(target, "utf8")).resolves.toBe("new");
+  });
+
+  it.each(["unconditional", "guarded"])(
+    "does not buffer the previous file during %s saves",
+    async (kind) => {
+      const target = path.join(
+        await makeTempDir("bb-replace-file-"),
+        "note.md",
+      );
+      const original = "x".repeat(1024 * 1024);
+      await fs.writeFile(target, original);
+      const read = vi.spyOn(fs, "readFile");
+      try {
+        const result = await replaceFile({
+          contents: Buffer.from("saved"),
+          path: target,
+          ...(kind === "guarded" ? { expectedSha256: sha256(original) } : {}),
+        });
+        expect(result).toEqual({
+          outcome: "written",
+          sizeBytes: 5,
+          sha256: sha256("saved"),
+        });
+        expect(
+          read.mock.calls.filter(([file]) => file === target),
+        ).toHaveLength(0);
+      } finally {
+        read.mockRestore();
+      }
+      await expect(fs.readFile(target, "utf8")).resolves.toBe("saved");
+    },
+  );
+
+  it("rechecks the revision if an outside writer changes the file during staging", async () => {
+    const dir = await makeTempDir("bb-replace-file-");
+    const target = path.join(dir, "note.md");
+    await fs.writeFile(target, "original");
+    const open = fs.open;
+    const staged = vi
+      .spyOn(fs, "open")
+      .mockImplementationOnce(async (...args) => {
+        await fs.writeFile(target, "outside");
+        return open(...args);
+      });
+
+    try {
+      await expect(
+        replaceFile({
+          path: target,
+          contents: Buffer.from("mine"),
+          expectedSha256: sha256("original"),
+        }),
+      ).resolves.toEqual({
+        outcome: "conflict",
+        currentSha256: sha256("outside"),
+      });
+    } finally {
+      staged.mockRestore();
+    }
+    await expect(fs.readFile(target, "utf8")).resolves.toBe("outside");
+    await expect(fs.readdir(dir)).resolves.toEqual(["note.md"]);
+  });
+
   it("leaves the original file intact when a write fails midway", async () => {
     const dir = await makeTempDir("bb-replace-file-");
     const target = path.join(dir, "note.md");
