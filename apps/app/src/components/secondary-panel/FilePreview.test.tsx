@@ -958,6 +958,67 @@ describe("FilePreview", () => {
     );
   });
 
+  it("keeps the active view, wrap setting and browser action in a narrow panel's menu", async () => {
+    const url = "/reports/report.html";
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 299, 36),
+    );
+    render(
+      <FilePreview
+        path="report.html"
+        state={{
+          kind: "html",
+          file: { name: "report.html", contents: "<h1>Report</h1>" },
+          iframe: { sandbox: "allow-scripts", title: "report.html", url },
+          lineRange: null,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Raw" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Open in external browser" }),
+    ).toBeNull();
+    const actions = screen.getByRole("button", { name: "File actions" });
+    const openMenu = async () => {
+      fireEvent.keyDown(actions, { key: "Enter" });
+      await screen.findByRole("menu");
+    };
+    await openMenu();
+    expect(
+      screen.getByRole("menuitemradio", { name: "Preview", checked: true }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: "Wrap lines" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Raw" }));
+    await openMenu();
+    expect(
+      screen.getByRole("menuitemradio", { name: "Raw", checked: true }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("menuitemcheckbox", {
+        name: "Wrap lines",
+        checked: false,
+      }),
+    );
+    await openMenu();
+    expect(
+      screen.getByRole("menuitemcheckbox", {
+        name: "Wrap lines",
+        checked: true,
+      }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Open in external browser" }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      `${window.location.origin}${url}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+
   it("renders HTML over the preview render limit as source instead of an iframe", () => {
     const content = `<html>${"a".repeat(5 * 1024 * 1024)}</html>`;
     const view = render(
