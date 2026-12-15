@@ -90,6 +90,22 @@ structural check does not prove behavior or replace call-time validation.
 The [selection tests](../../apps/server/test/services/plugins/service-contracts.test.ts)
 exercise one scope without activating code. Live routing remains R3.
 
+The [server builder](../../packages/plugin-build/src/build-plugin-server.ts)
+can take a data-only snapshot of those declarations and write `serviceManifest`
+in `dist/server.meta.json`. It does not run the entry. Builds without
+declarations keep their existing format. The [server preflight](../../apps/server/src/services/plugins/server-service-artifact.ts)
+checks the artifact against the package and SDK, then uses the installation
+ID and core permissions supplied by the host. Check the loaded export against
+that snapshot before applying the entry. This detects drift, not untrusted
+module side effects.
+
+The [offline pack test](../../apps/server/test/services/plugins/server-service-artifact.test.ts)
+builds each server separately. The alternative provider and reader bundle
+the original package's `./api` export. The same reader runs with either
+v2 provider alone, including the alternative without the original installed.
+Installing both in either order gives the same choices. The test supplies the chosen implementation directly;
+it does not install a new loader or define public authoring syntax.
+
 ### Selection and many-provider services
 
 Keep the current compatible selection when another implementation appears.

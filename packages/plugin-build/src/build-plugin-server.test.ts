@@ -60,10 +60,13 @@ describe("plugin server build", () => {
       ].join("\n"),
     );
 
-    const { jsPath } = await buildPluginServer(
+    const { jsPath, metaPath } = await buildPluginServer(
       dir,
       "0.0.0-test",
       await testToolchain(),
+    );
+    expect(JSON.parse(await readFile(metaPath, "utf8"))).not.toHaveProperty(
+      "serviceManifest",
     );
 
     const bundle = await readFile(jsPath, "utf8");
