@@ -82,6 +82,12 @@ async function errorCode(response: Response): Promise<string | null> {
   }
 }
 
+export async function isUnauthenticated(response: Response): Promise<boolean> {
+  return (
+    response.status === 401 && (await errorCode(response)) === "unauthenticated"
+  );
+}
+
 export function createDirectDeviceAuth(
   args: CreateDirectDeviceAuthArgs,
 ): DirectDeviceAuth {
@@ -126,7 +132,7 @@ export function createDirectDeviceAuth(
     ) {
       response = await renewOnce();
     }
-    if (response.status === 401) markRevoked();
+    if (await isUnauthenticated(response)) markRevoked();
     if (!response.ok) {
       throw new Error(
         `Could not renew this phone’s sign-in (HTTP ${response.status})`,
@@ -203,7 +209,7 @@ export function createDirectDeviceAuth(
         `${base}/api/v1/access/device-browser-sessions`,
         { method: "POST", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
       );
-      if (response.status === 401) markRevoked();
+      if (await isUnauthenticated(response)) markRevoked();
       if (!response.ok) {
         throw new Error(
           `Could not start this phone’s browser session (HTTP ${response.status})`,
@@ -216,7 +222,7 @@ export function createDirectDeviceAuth(
         `${base}/api/v1/access/websocket-tickets`,
         { method: "POST", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
       );
-      if (response.status === 401) markRevoked();
+      if (await isUnauthenticated(response)) markRevoked();
       if (!response.ok) {
         throw new Error(
           `Could not get a realtime ticket (HTTP ${response.status})`,

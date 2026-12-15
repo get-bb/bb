@@ -2,6 +2,7 @@ import { z } from "zod";
 import { describeError } from "../describe-error";
 import {
   DeviceAccessRevokedError,
+  isUnauthenticated,
   type DirectDeviceAuth,
 } from "../device-auth";
 import type { DirectServerProfile, ServerProfile } from "../profiles/profile";
@@ -72,7 +73,7 @@ async function directAccessAccepted(client: ProfileClient): Promise<boolean> {
     const response = await client.fetch(
       `${client.serverUrl.replace(/\/+$/u, "")}/api/v1/access/session`,
     );
-    if (response.status === 401) return false;
+    if (await isUnauthenticated(response)) return false;
     if (!response.ok) return true;
     const parsed = accessSessionSchema.safeParse(await response.json());
     return !parsed.success || parsed.data.authenticated;

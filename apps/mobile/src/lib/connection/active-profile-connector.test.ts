@@ -304,6 +304,34 @@ describe("createActiveProfileConnector", () => {
     expect(socket.closes).toHaveLength(1);
   });
 
+  it.each([
+    {
+      answer: "a proxy in front of bb",
+      body: "<html>missing client certificate</html>",
+      status: "idle",
+    },
+    {
+      answer: "bb",
+      body: JSON.stringify({ code: "unauthenticated" }),
+      status: "auth-required",
+    },
+  ])(
+    "a 401 from $answer leaves a signed-in direct profile $status",
+    async ({ body, status }) => {
+      const { connector, registry } = setup({
+        fallbackResponse: () => new Response(body, { status: 401 }),
+      });
+      const profile = { ...direct, access: { credentialId: "acc_phone" } };
+      connector.activate(profile);
+      await settle();
+      await expect(
+        registry.getClientForProfile(profile).sdk.system.config(),
+      ).rejects.toMatchObject({ status: 401 });
+      await settle();
+      expect(connector.getSnapshot()?.session.status).toBe(status);
+    },
+  );
+
   it("asks to sign in again when this phone's stored key is missing", async () => {
     const { sockets, connector } = setup({ deviceAuth: null });
     connector.activate({ ...direct, access: { credentialId: "acc_phone" } });
