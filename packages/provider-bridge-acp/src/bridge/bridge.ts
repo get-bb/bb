@@ -2491,7 +2491,7 @@ function isPathInsideRoots(targetPath: string, roots: string[]): boolean {
   });
 }
 
-function sliceFileContent(
+export function sliceFileContent(
   content: string,
   line: number | null | undefined,
   limit: number | null | undefined,
@@ -2499,10 +2499,28 @@ function sliceFileContent(
   if (line == null && limit == null) {
     return content;
   }
-  const lines = content.split("\n");
   const startIndex = line == null ? 0 : Math.max(0, line - 1);
-  const endIndex = limit == null ? lines.length : startIndex + limit;
-  return lines.slice(startIndex, endIndex).join("\n");
+  const endIndex = limit == null ? undefined : startIndex + limit;
+  if (
+    !Number.isInteger(startIndex) ||
+    (endIndex !== undefined && (!Number.isInteger(endIndex) || endIndex < 0))
+  ) {
+    return content.split("\n").slice(startIndex, endIndex).join("\n");
+  }
+  let start = 0;
+  for (let i = 0; i < startIndex; i++) {
+    const newline = content.indexOf("\n", start);
+    if (newline === -1) return "";
+    start = newline + 1;
+  }
+  if (endIndex === undefined) return content.slice(start);
+  if (endIndex <= startIndex) return "";
+  let end = start - 1;
+  for (let i = startIndex; i < endIndex; i++) {
+    end = content.indexOf("\n", end + 1);
+    if (end === -1) return content.slice(start);
+  }
+  return content.slice(start, end);
 }
 
 async function handleFsReadTextFile(
