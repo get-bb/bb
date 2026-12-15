@@ -580,6 +580,7 @@ function buildTerminalSelection({
 
   const selection: MessageProseSelection = {
     text: trimmedText,
+    virtualRoot: containerElement,
     rect:
       anchor === null
         ? containerElement.getBoundingClientRect()

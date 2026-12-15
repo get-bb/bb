@@ -67,6 +67,7 @@ function BbDiff({
   const buildSelectionText = useCallback(
     (range: SelectedLineRange) =>
       buildDiffLineSelectionText({
+        containerElement: containerRef.current,
         displayStyle: view,
         fileDiff: resolvedFile,
         range,

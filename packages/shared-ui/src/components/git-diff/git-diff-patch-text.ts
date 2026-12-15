@@ -167,17 +167,11 @@ function getDiffPatchLineSelectionIndex(
   return displayStyle === "split" ? line.splitLineIndex : line.unifiedLineIndex;
 }
 
-function getDiffPatchSelectionPointIndex({
-  displayStyle,
-  lineNumber,
-  patchLines,
-  side,
-}: {
-  displayStyle: DiffPatchDisplayStyle;
-  lineNumber: number;
-  patchLines: DiffPatchLine[];
-  side: SelectionSide | undefined;
-}) {
+function getDiffPatchSelectionPoint(
+  patchLines: DiffPatchLine[],
+  lineNumber: number,
+  side: SelectionSide | undefined,
+) {
   const sides: SelectionSide[] =
     side === undefined ? ["additions", "deletions"] : [side];
   for (const candidateSide of sides) {
@@ -187,7 +181,7 @@ function getDiffPatchSelectionPointIndex({
         : patchLine.oldLineNumber === lineNumber,
     );
     if (line !== undefined) {
-      return getDiffPatchLineSelectionIndex(line, displayStyle);
+      return line;
     }
   }
   return null;
@@ -208,43 +202,39 @@ function isDiffPatchLineSelectedInSplitView({
   return line.selectionSide === startSide;
 }
 
-function getSelectedDiffPatchLines({
-  displayStyle,
-  patchLines,
-  range,
-}: {
-  displayStyle: DiffPatchDisplayStyle;
-  patchLines: DiffPatchLine[];
-  range: SelectedLineRange;
-}) {
-  const startIndex = getDiffPatchSelectionPointIndex({
-    displayStyle,
-    lineNumber: range.start,
-    patchLines,
-    side: range.side,
-  });
-  const endIndex = getDiffPatchSelectionPointIndex({
-    displayStyle,
-    lineNumber: range.end,
-    patchLines,
-    side: range.endSide ?? range.side,
-  });
-  if (startIndex === null || endIndex === null) {
-    return [];
+function collectExpandedContext(
+  containerElement: HTMLElement | null,
+  fileDiff: ParsedGitDiffFile,
+) {
+  const lines: DiffPatchLine[] = [];
+  for (const root of getDiffShadowRoots(containerElement)) {
+    for (const row of root.querySelectorAll<HTMLElement>(
+      '[data-line-type="context-expanded"][data-line]:not([data-deletions] *)',
+    )) {
+      const indices = getDiffDomLineIndex(row);
+      const newLineNumber = getDiffDomLineNumber(row);
+      const oldLineNumber = Number(row.dataset.altLine);
+      if (
+        indices === null ||
+        newLineNumber === null ||
+        !Number.isInteger(oldLineNumber)
+      ) {
+        continue;
+      }
+      const text = fileDiff.additionLines[newLineNumber - 1];
+      if (text === undefined) continue;
+      lines.push({
+        ...indices,
+        hunkIndex: 0,
+        newLineNumber,
+        oldLineNumber,
+        prefix: " ",
+        selectionSide: null,
+        text: trimDiffLineEnding(text),
+      });
+    }
   }
-
-  const firstIndex = Math.min(startIndex, endIndex);
-  const lastIndex = Math.max(startIndex, endIndex);
-  return patchLines.filter((line) => {
-    const lineIndex = getDiffPatchLineSelectionIndex(line, displayStyle);
-    if (lineIndex < firstIndex || lineIndex > lastIndex) {
-      return false;
-    }
-    if (displayStyle === "unified") {
-      return true;
-    }
-    return isDiffPatchLineSelectedInSplitView({ line, range });
-  });
+  return lines;
 }
 
 function formatUnifiedDiffRange(start: number, count: number) {
@@ -317,20 +307,55 @@ export function buildFileDiffPatchText(fileDiff: ParsedGitDiffFile): string {
 }
 
 export function buildDiffLineSelectionText({
+  containerElement,
   displayStyle,
   fileDiff,
   range,
 }: {
+  containerElement: HTMLElement | null;
   displayStyle: DiffPatchDisplayStyle;
   fileDiff: ParsedGitDiffFile;
   range: SelectedLineRange;
 }): string | null {
   const patchLines = collectDiffPatchLines(fileDiff);
-  const selectedLines = getSelectedDiffPatchLines({
-    displayStyle,
-    patchLines,
-    range,
-  });
+  const endSide = range.endSide ?? range.side;
+  let start = getDiffPatchSelectionPoint(patchLines, range.start, range.side);
+  let end = getDiffPatchSelectionPoint(patchLines, range.end, endSide);
+  const expanded =
+    fileDiff.isPartial || (start && end && start.hunkIndex === end.hunkIndex)
+      ? []
+      : collectExpandedContext(containerElement, fileDiff);
+  start ??= getDiffPatchSelectionPoint(expanded, range.start, range.side);
+  end ??= getDiffPatchSelectionPoint(expanded, range.end, endSide);
+  if (!start || !end) return null;
+
+  const startIndex = getDiffPatchLineSelectionIndex(start, displayStyle);
+  const endIndex = getDiffPatchLineSelectionIndex(end, displayStyle);
+  const firstIndex = Math.min(startIndex, endIndex);
+  const lastIndex = Math.max(startIndex, endIndex);
+  const inRange = (line: DiffPatchLine) => {
+    const index = getDiffPatchLineSelectionIndex(line, displayStyle);
+    return firstIndex <= index && index <= lastIndex;
+  };
+  let selectedLines = patchLines.filter(inRange);
+  const revealed = expanded.filter(inRange);
+  if (revealed.length > 0) {
+    selectedLines = selectedLines
+      .concat(revealed)
+      .sort((a, b) => a.unifiedLineIndex - b.unifiedLineIndex);
+    let hunkIndex = 0;
+    let previousIndex = -1;
+    for (const line of selectedLines) {
+      if (line.unifiedLineIndex > previousIndex + 1) hunkIndex++;
+      line.hunkIndex = hunkIndex;
+      previousIndex = line.unifiedLineIndex;
+    }
+  }
+  if (displayStyle === "split") {
+    selectedLines = selectedLines.filter((line) =>
+      isDiffPatchLineSelectedInSplitView({ line, range }),
+    );
+  }
   if (selectedLines.length === 0) {
     return null;
   }

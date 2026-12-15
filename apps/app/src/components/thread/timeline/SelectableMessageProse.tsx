@@ -20,6 +20,7 @@ export interface MessageProseSelection {
   anchorPoint?: SelectionAnchorPoint;
   anchorSide?: SelectionAnchorSide;
   sourceSeqEnd?: number;
+  virtualRoot?: HTMLElement;
 }
 
 interface SelectableMessageProseProps {

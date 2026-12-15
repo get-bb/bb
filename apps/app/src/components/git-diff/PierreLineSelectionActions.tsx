@@ -48,13 +48,8 @@ export interface PierreLineSelectionActions {
   selectedRange: SelectedLineRange | null;
 }
 
-function fallbackAnchorPoint(
-  containerElement: HTMLElement | null,
-): SelectionAnchor {
-  const rect = containerElement?.getBoundingClientRect();
-  if (!rect) {
-    return { point: { x: 0, y: 0 }, side: "top" };
-  }
+function fallbackAnchorPoint(containerElement: HTMLElement): SelectionAnchor {
+  const rect = containerElement.getBoundingClientRect();
   return { point: { x: rect.left + 24, y: rect.top + 24 }, side: "top" };
 }
 
@@ -64,7 +59,7 @@ function buildMenuSelection({
   text,
 }: {
   anchor: SelectionAnchor | null;
-  containerElement: HTMLElement | null;
+  containerElement: HTMLElement;
   text: string;
 }): MessageProseSelection | null {
   const trimmedText = text.trim();
@@ -76,6 +71,7 @@ function buildMenuSelection({
   const anchorPoint = selectionAnchor.point;
   return {
     text: trimmedText,
+    virtualRoot: containerElement,
     rect: new DOMRect(anchorPoint.x, anchorPoint.y, 0, 0),
     anchorPoint,
     anchorSide: selectionAnchor.side,
@@ -438,10 +434,10 @@ export function usePierreLineSelectionActions({
 
   const handleGutterUtilityClick = useCallback(
     (range: SelectedLineRange) => {
-      if (!enabled) {
+      const containerElement = containerRef.current;
+      if (!enabled || containerElement === null) {
         return;
       }
-      const containerElement = containerRef.current;
       const selectionText =
         buildSelectionText(range) ??
         buildFallbackSelectionText?.({
