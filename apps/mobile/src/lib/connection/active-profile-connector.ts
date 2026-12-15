@@ -14,7 +14,7 @@ import type {
 import { connectProfileClient } from "../sdk/connect-profile-client";
 import { bindSessionToAppState } from "../session/app-state";
 import {
-  installDeviceBrowserCookie,
+  createDeviceBrowserCookieWriter,
   type CookieStoreLike,
 } from "../session/cookie-store";
 import type {
@@ -84,6 +84,7 @@ async function directAccessAccepted(client: ProfileClient): Promise<boolean> {
 export function createActiveProfileConnector(
   deps: CreateActiveProfileConnectorDeps,
 ): ActiveProfileConnector {
+  const openDeviceCookies = createDeviceBrowserCookieWriter(deps.cookieStore);
   const listeners = new Set<() => void>();
   let snapshot: ActiveProfileConnection | null = null;
   let identity: string | null = null;
@@ -120,14 +121,14 @@ export function createActiveProfileConnector(
     client: ProfileClient,
   ): void {
     const now = deps.now ?? Date.now;
-    let disposed = false;
+    const lease = openDeviceCookies(profile.serverUrl);
     let checking = false;
     let disconnectRealtime: (() => void) | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     let sessionExpiresAt = 0;
     let unsubscribeRevoked: (() => void) | null = null;
     const publishSession = (session: SessionState): void => {
-      if (disposed || snapshot?.client !== client) return;
+      if (snapshot?.client !== client) return;
       setSnapshot({ ...snapshot, session });
     };
     const clearRefresh = (): void => {
@@ -135,9 +136,8 @@ export function createActiveProfileConnector(
       refreshTimer = null;
     };
     const signedOut = (): void => {
-      clearRefresh();
-      disconnectRealtime?.();
-      disconnectRealtime = null;
+      if (lease.retired) return;
+      retire();
       publishSession({
         status: "auth-required",
         detail: DIRECT_ACCESS_REVOKED_DETAIL,
@@ -147,22 +147,23 @@ export function createActiveProfileConnector(
       clearRefresh();
       refreshTimer = setTimeout(() => {
         refreshTimer = null;
-        void refreshBrowserSession(auth);
+        void refreshBrowserSession();
       }, delayMs);
     };
     let auth: DirectDeviceAuth | null = null;
-    const refreshBrowserSession = async (
-      current: DirectDeviceAuth | null,
-    ): Promise<void> => {
-      if (disposed || current === null) return;
+    let refreshing: Promise<void> | null = null;
+    function refreshBrowserSession(): Promise<void> {
+      if (lease.retired || auth === null) return Promise.resolve();
+      refreshing ??= runRefresh(auth).finally(() => {
+        refreshing = null;
+      });
+      return refreshing;
+    }
+    async function runRefresh(current: DirectDeviceAuth): Promise<void> {
       try {
         const session = await current.mintBrowserSession();
-        await installDeviceBrowserCookie(
-          deps.cookieStore,
-          profile.serverUrl,
-          session,
-        );
-        if (disposed) return;
+        await lease.install(session);
+        if (lease.retired) return;
         sessionExpiresAt = session.expiresAt;
         scheduleRefresh(
           Math.min(
@@ -180,7 +181,7 @@ export function createActiveProfileConnector(
           publishSession(IDLE_SESSION);
         }
       } catch (error) {
-        if (disposed) return;
+        if (lease.retired) return;
         if (error instanceof DeviceAccessRevokedError) {
           signedOut();
           return;
@@ -194,7 +195,7 @@ export function createActiveProfileConnector(
           });
         }
       }
-    };
+    }
     const appStateSubscription = deps.appState.addEventListener(
       "change",
       (state) => {
@@ -202,18 +203,17 @@ export function createActiveProfileConnector(
           state === "active" &&
           sessionExpiresAt - now() < DEVICE_BROWSER_SESSION_MIN_REMAINING_MS
         ) {
-          void refreshBrowserSession(auth);
+          void refreshBrowserSession();
         }
       },
     );
     const unsubscribeAuthFailure = client.onAuthFailure((failure) => {
-      if (checking || disposed) return;
+      if (checking || lease.retired) return;
       if (failure.source === "fetch" && failure.status !== 401) return;
       checking = true;
       void directAccessAccepted(client)
         .then((accepted) => {
-          if (accepted || disposed) return;
-          signedOut();
+          if (!accepted) signedOut();
         })
         .finally(() => {
           checking = false;
@@ -221,11 +221,14 @@ export function createActiveProfileConnector(
     });
     renewCurrent = async () => {
       const before = sessionExpiresAt;
-      await refreshBrowserSession(auth);
-      return !disposed && sessionExpiresAt > before && sessionExpiresAt > now();
+      await refreshBrowserSession();
+      return (
+        !lease.retired && sessionExpiresAt > before && sessionExpiresAt > now()
+      );
     };
-    teardown = () => {
-      disposed = true;
+    function retire(): void {
+      if (lease.retired) return;
+      lease.retire();
       renewCurrent = null;
       clearRefresh();
       appStateSubscription.remove();
@@ -233,20 +236,22 @@ export function createActiveProfileConnector(
       unsubscribeRevoked?.();
       disconnectRealtime?.();
       disconnectRealtime = null;
-    };
+    }
+    teardown = retire;
     setSnapshot({ profile, client, session: { status: "authenticating" } });
     deps.deviceAuthFor(profile).then(
       (resolved) => {
-        if (disposed) return;
+        if (lease.retired) return;
         if (resolved === null) {
           signedOut();
           return;
         }
         auth = resolved;
         unsubscribeRevoked = resolved.onRevoked(signedOut);
-        void refreshBrowserSession(resolved);
+        void refreshBrowserSession();
       },
       (error: unknown) => {
+        if (lease.retired) return;
         publishSession({
           status: "error",
           detail: `Could not read this phone’s sign-in: ${describeError(error)}`,
