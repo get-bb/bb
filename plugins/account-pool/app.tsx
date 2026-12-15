@@ -1,4 +1,6 @@
-import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { settingsSection } from "@get-bb/plugin-sdk/next/app";
+import { experimental_lazy } from "@get-bb/plugin-sdk/app";
 
 const AccountPoolSettings = experimental_lazy(() =>
   import("./settings-section.js").then((module) => ({
@@ -6,9 +8,13 @@ const AccountPoolSettings = experimental_lazy(() =>
   })),
 );
 
-export default definePluginApp((app) => {
-  app.slots.settingsSection({
-    id: "accounts",
-    component: AccountPoolSettings,
-  });
+export default definePlugin({
+  runtime: "app",
+  inject: ["slots"],
+  apply(ctx) {
+    ctx.slots.register(settingsSection, {
+      id: "accounts",
+      component: AccountPoolSettings,
+    });
+  },
 });

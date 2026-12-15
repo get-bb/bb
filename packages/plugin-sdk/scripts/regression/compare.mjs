@@ -41,6 +41,8 @@ async function snapshot(dir, ref) {
     "plugins/bb-guide/server.ts",
     "plugins/bb-guide/introduction.ts",
     "plugins/provider-retry",
+    "plugins/environment-project-checkout",
+    "packages/environment-provider-host/src/progress.ts",
     "plugins/environment-personal-workspace",
     "plugins/docs",
     "plugins/drafts",
@@ -56,6 +58,7 @@ async function snapshot(dir, ref) {
      export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
      export { default as retryPlugin } from "./plugins/provider-retry/server.ts";
+     export { default as checkoutPlugin } from "./plugins/environment-project-checkout/server.ts";
      export { default as folderPlugin } from "./plugins/environment-personal-workspace/server.ts";
      export { createDocsPlugin } from "./plugins/docs/server.ts";
      export { default as draftsPlugin } from "./plugins/drafts/server.ts";
@@ -68,6 +71,10 @@ async function snapshot(dir, ref) {
       resolveDir: tree,
     },
     alias: {
+      "bb-environment-provider-host/progress": join(
+        tree,
+        "packages/environment-provider-host/src/progress.ts",
+      ),
       "@get-bb/plugin-sdk/next": join(src, "next.ts"),
       "@get-bb/plugin-sdk": join(src, "index.ts"),
     },
@@ -88,6 +95,101 @@ async function snapshot(dir, ref) {
   });
   console.log(ref, sha);
   return import(pathToFileURL(outfile).href);
+}
+
+async function projectCheckout({
+  checkoutPlugin,
+  createFakePluginHost,
+  testFactory,
+}) {
+  const trace = [];
+  const progress = (operationId, text) =>
+    harness.experimental_emitHostSignal("machine", "progress", {
+      operationId,
+      text,
+      type: "step",
+      status: "started",
+    });
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "environment-project-checkout",
+    sdk: {
+      environments: {
+        list: async ({ hostId, path }) => {
+          trace.push([hostId, path]);
+          return [
+            {
+              id: "existing",
+              status: "ready",
+              environmentProviderId: "project-checkout",
+            },
+          ];
+        },
+      },
+      threads: {
+        list: async ({ environmentId }) => {
+          trace.push(environmentId);
+          return [{ status: "active" }];
+        },
+      },
+    },
+    experimental_callHostRpc: async ({ method, input, hostId }) => {
+      trace.push([method, input, hostId]);
+      await progress("another", "unrelated");
+      await progress(input.operationId, "attaching");
+      return {
+        status: "attached",
+        path: input.path,
+        branchName: "main",
+        mergeBaseBranch: null,
+      };
+    },
+  });
+  try {
+    const apply =
+      typeof checkoutPlugin === "function"
+        ? checkoutPlugin
+        : testFactory(checkoutPlugin);
+    await apply(bb);
+    const provider =
+      harness.registrations.environmentProviders.get("project-checkout");
+    const request = {
+      host: { id: "machine" },
+      projectCheckout: { path: "/work", ownsPath: false },
+      inputs: {},
+    };
+    const decision = await provider.validate({
+      ...request,
+      inputs: { branch: { kind: "existing", name: "main" } },
+    });
+    assert.equal(decision.action, "refuse");
+    trace.push(decision);
+    const result = await provider.create({
+      ...request,
+      attempt: 1,
+      pathKey: "sample",
+      signal: new AbortController().signal,
+      report: { step: (text) => trace.push(text) },
+    });
+    trace.push(result);
+    await progress("sample#1", "late");
+    assert.deepEqual(trace.slice(0, 3), [
+      ["machine", "/work"],
+      ["machine", "/work"],
+      "existing",
+    ]);
+    assert.deepEqual(trace.slice(4), [
+      [
+        "attach",
+        { operationId: "sample#1", path: "/work", branch: null },
+        "machine",
+      ],
+      "attaching",
+      { status: "created", ownsPath: false, path: "/work" },
+    ]);
+    return trace;
+  } finally {
+    await harness.dispose();
+  }
 }
 
 async function personalFolder({
@@ -328,6 +430,7 @@ try {
     usage,
     retry,
     drafts,
+    projectCheckout,
     personalFolder,
     docsHttp,
     capacity,
