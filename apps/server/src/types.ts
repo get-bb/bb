@@ -7,6 +7,7 @@ import type { MachineAuthService } from "./services/machine-auth.js";
 import type { ThreadTokens } from "./services/threads/thread-tokens.js";
 import type { ScheduledAppUpdateService } from "./services/system/app-update-schedule.js";
 import type { CliCommandService } from "./services/system/cli-command.js";
+import type { ServerServiceService } from "./services/system/server-service.js";
 import type { AppVersionService } from "./services/system/app-version.js";
 import type { BbAppManagedConfigReloader } from "./services/system/bb-app-managed-config.js";
 import type { TelemetryService } from "./services/system/telemetry.js";
@@ -71,6 +72,7 @@ export interface ServerAppDeps extends AppDeps {
   appVersion: AppVersionService;
   bbAppManagedConfig: BbAppManagedConfigReloader;
   cliCommand: CliCommandService;
+  serverService: ServerServiceService;
 }
 
 export type WorkSessionDeps = Pick<

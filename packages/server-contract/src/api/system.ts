@@ -622,6 +622,23 @@ export type SystemCliCommandStatus = z.infer<
   typeof systemCliCommandStatusSchema
 >;
 
+export const systemServerServiceStatusSchema = z.object({
+  serviceFile: z.string().min(1).nullable(),
+  state: z.enum(["running", "stopped"]).nullable(),
+  unsupportedReason: z.string().min(1).nullable(),
+});
+export type SystemServerServiceStatus = z.infer<
+  typeof systemServerServiceStatusSchema
+>;
+
+export const systemServerServiceInstallResultSchema = z.object({
+  handoff: z.enum(["restarting", "restart-required"]),
+  status: systemServerServiceStatusSchema,
+});
+export type SystemServerServiceInstallResult = z.infer<
+  typeof systemServerServiceInstallResultSchema
+>;
+
 export const systemAppUpdateRevisionSchema = z.object({
   commit: z.string().nullable(),
   version: z.string(),

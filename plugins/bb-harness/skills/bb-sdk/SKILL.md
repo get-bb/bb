@@ -29,7 +29,7 @@ This page lists the names only. Before calling a method whose arguments you do n
 
 ## What a script cannot call
 
-9 of the 285 methods cannot work from a script. Calling one fails with the reason and what to use instead.
+9 of the 287 methods cannot work from a script. Calling one fails with the reason and what to use instead.
 
 - They subscribe to live events: `experimental_desktopBrowsers.subscribe`, `subscribe`.
 - They need a function as an argument: `experimental_access.pairDevice`.
@@ -123,7 +123,7 @@ Detail in `references/status.md`: `get`
 
 the server's settings, version and health.
 
-Detail in `references/system.md`: `acknowledgeAppUpdate`, `aiServices`, `applyAppUpdate`, `appUpdate`, `attention`, `cliSkillsStatus`, `config`, `deleteMachineEnvironmentVariable`, `executionOptions`, `experimental_cancelScheduledAppUpdate`, `experimental_cliCommand`, `experimental_installCliCommand`, `experimental_recordTelemetryEvent`, `experimental_removeCliCommand`, `experimental_scheduleAppUpdate`, `experimental_setAppUpdateAuto`, `installCliSkills`, `machineEnvironment`, `mobileAppDownloads`, `mobileAppReleases`, `providerStates`, `quitStatus`, `reloadConfig`, `replaceMachineEnvironment`, `setAiServiceSelection`, `setMachineEnvironmentVariable`, `testAiService`, ~~`transcribeVoice`~~, `uiPreferences.list`, `uiPreferences.reset`, `uiPreferences.set`, `updateExperiments`, `updateGeneralSettings`, `updateKeyboardSettings`, `usageLimits`, `version`
+Detail in `references/system.md`: `acknowledgeAppUpdate`, `aiServices`, `applyAppUpdate`, `appUpdate`, `attention`, `cliSkillsStatus`, `config`, `deleteMachineEnvironmentVariable`, `executionOptions`, `experimental_cancelScheduledAppUpdate`, `experimental_cliCommand`, `experimental_installCliCommand`, `experimental_installServerService`, `experimental_recordTelemetryEvent`, `experimental_removeCliCommand`, `experimental_scheduleAppUpdate`, `experimental_serverService`, `experimental_setAppUpdateAuto`, `installCliSkills`, `machineEnvironment`, `mobileAppDownloads`, `mobileAppReleases`, `providerStates`, `quitStatus`, `reloadConfig`, `replaceMachineEnvironment`, `setAiServiceSelection`, `setMachineEnvironmentVariable`, `testAiService`, ~~`transcribeVoice`~~, `uiPreferences.list`, `uiPreferences.reset`, `uiPreferences.set`, `updateExperiments`, `updateGeneralSettings`, `updateKeyboardSettings`, `usageLimits`, `version`
 
 ## terminals
 

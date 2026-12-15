@@ -1,0 +1,11 @@
+services:
+  bb:
+    image: ghcr.io/get-bb/bb:latest-agents
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:38886:38886"
+    volumes:
+      - bb-data:/data
+
+volumes:
+  bb-data:

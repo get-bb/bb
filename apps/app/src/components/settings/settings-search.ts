@@ -9,6 +9,7 @@ import {
 export type SettingsSearchCondition =
   | "markdownRendererChoices"
   | "cliCommand"
+  | "serverService"
   | "composers"
   | "desktopBrowser"
   | "desktopQuitConfirmation"
@@ -98,6 +99,11 @@ export const SETTINGS_SEARCH_INDEX: Record<
         when: "cliCommand",
       },
       { title: "bb CLI skills", keywords: ["agents", "install"] },
+      {
+        title: "Run in the background",
+        keywords: ["service", "launchd", "systemd", "always on", "login"],
+        when: "serverService",
+      },
       {
         title: "Microphone",
         keywords: ["voice input", "audio", "dictation", "speech"],

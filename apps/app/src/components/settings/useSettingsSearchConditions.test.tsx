@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   systemCliCommandQueryKey,
   systemConfigQueryKey,
+  systemServerServiceQueryKey,
 } from "@/hooks/queries/query-keys";
 import {
   resetPluginSlotStoreForTest,
@@ -21,6 +22,7 @@ const LOCAL_URL = "http://localhost:3000/";
 function renderConditions(args: {
   cliCommandSupported: boolean;
   performanceDiagnosticsAvailable: boolean;
+  serverServiceSupported: boolean;
 }): string[] {
   const { queryClient, wrapper } = createQueryClientTestHarness({
     queries: { staleTime: Infinity },
@@ -36,6 +38,13 @@ function renderConditions(args: {
     onPath: false,
     shadowedBy: null,
     supported: args.cliCommandSupported,
+  });
+  queryClient.setQueryData(systemServerServiceQueryKey(), {
+    serviceFile: null,
+    state: null,
+    unsupportedReason: args.serverServiceSupported
+      ? null
+      : "This bb runs from a source checkout.",
   });
   const { result } = renderHook(() => useSettingsSearchConditions(), {
     wrapper,
@@ -56,6 +65,7 @@ describe("useSettingsSearchConditions", () => {
     expect(
       renderConditions({
         cliCommandSupported: false,
+        serverServiceSupported: false,
         performanceDiagnosticsAvailable: false,
       }),
     ).toEqual([]);
@@ -89,6 +99,7 @@ describe("useSettingsSearchConditions", () => {
       renderConditions({
         cliCommandSupported: true,
         performanceDiagnosticsAvailable: true,
+        serverServiceSupported: true,
       }),
     ).toEqual([
       "cliCommand",
@@ -96,6 +107,7 @@ describe("useSettingsSearchConditions", () => {
       "fileOpeners",
       "localhostLinkRewrite",
       "performanceDiagnostics",
+      "serverService",
       "sourceCodeRenderers",
     ]);
   });

@@ -106,6 +106,15 @@ export function useChangeCliCommand() {
   });
 }
 
+export function useInstallServerService() {
+  return useMutation({
+    meta: {
+      errorMessage: "Failed to install the background service.",
+    },
+    mutationFn: () => sdk.system.experimental_installServerService(),
+  });
+}
+
 export function useUpdateAppearance() {
   const queryClient = useQueryClient();
 

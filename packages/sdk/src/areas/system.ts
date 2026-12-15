@@ -23,6 +23,8 @@ import type {
   SystemAppUpdateQuery,
   SystemAppUpdateStatus,
   SystemCliCommandStatus,
+  SystemServerServiceInstallResult,
+  SystemServerServiceStatus,
   SystemAttentionResponse,
   SystemConfigReloadResponse,
   SystemConfigResponse,
@@ -94,6 +96,10 @@ export interface SystemCliCommandArgs {
 }
 
 export type SystemCliCommandStatusResult = SystemCliCommandStatus;
+
+export interface SystemServerServiceArgs {
+  signal?: AbortSignal;
+}
 
 export interface SystemVoiceTranscriptionArgs {
   file: Blob;
@@ -237,6 +243,10 @@ export interface SystemArea {
   ): Promise<SystemCliCommandStatusResult>;
   experimental_installCliCommand(): Promise<SystemCliCommandStatusResult>;
   experimental_removeCliCommand(): Promise<SystemCliCommandStatusResult>;
+  experimental_serverService(
+    args?: SystemServerServiceArgs,
+  ): Promise<SystemServerServiceStatus>;
+  experimental_installServerService(): Promise<SystemServerServiceInstallResult>;
 }
 
 function versionQuery(args: SystemVersionArgs | undefined): SystemVersionQuery {
@@ -514,6 +524,19 @@ export function createSystemArea(args: CreateSdkAreaArgs): SystemArea {
     async experimental_removeCliCommand() {
       return transport.readJson(
         transport.api.v1.system["cli-command"].remove.$post({}),
+      );
+    },
+    async experimental_serverService(input) {
+      return transport.readJson(
+        transport.api.v1.system["server-service"].$get(
+          {},
+          ...signalRequestArgs(input?.signal),
+        ),
+      );
+    },
+    async experimental_installServerService() {
+      return transport.readJson(
+        transport.api.v1.system["server-service"].install.$post({}),
       );
     },
   };

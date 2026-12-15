@@ -31,13 +31,22 @@ import {
   formatBbAppRuntimeFilePath,
   readBbAppRuntimeFile,
 } from "@bb/config/app-runtime-file";
-import { stopVerifiedProcess } from "@bb/config/verified-process-stop";
+import {
+  isProcessRunning,
+  stopVerifiedProcess,
+} from "@bb/config/verified-process-stop";
 import {
   findMachineServiceFile,
   HOST_DAEMON_AUTH_REJECTED_EXIT_CODE,
   HOST_DAEMON_RESTART_EXIT_CODE,
   MACHINE_INSTALLER_ENV_NAME,
 } from "@bb/config/machine-service";
+import {
+  formatServerServiceProgram,
+  readServerServiceProgram,
+  SERVER_SERVICE_PROGRAM_ENV_NAME,
+  type ServerServiceProgram,
+} from "@bb/config/server-service";
 import {
   hasProcessExited,
   waitForProcessExit,
@@ -385,6 +394,7 @@ interface LauncherCliOptions {
   serverBindHost?: string;
   serverPort?: string;
   serverUrl?: string;
+  service?: boolean;
   supervise?: boolean;
 }
 
@@ -803,6 +813,47 @@ function warnExistingDaemonLock(lockDir: string): void {
   process.stdout.write("\n");
 }
 
+const SERVICE_TAKEOVER_POLL_MS = 2_000;
+
+async function waitForDataDirAsService(args: {
+  dataDir: string;
+  healthUrl: string;
+}): Promise<boolean> {
+  let stopRequested = false;
+  const removeSignalForwarding = installTerminationSignalForwarding(() => {
+    stopRequested = true;
+  });
+  let announced = false;
+  try {
+    while (!stopRequested) {
+      const runtimeFile = await readBbAppRuntimeFile(args.dataDir);
+      const otherRuntimeRuns =
+        runtimeFile !== null &&
+        runtimeFile.pid !== process.pid &&
+        isProcessRunning(runtimeFile.pid);
+      if (
+        !otherRuntimeRuns &&
+        !(await isHealthyServerAnswering(args.healthUrl))
+      ) {
+        return true;
+      }
+      if (!announced) {
+        announced = true;
+        log(
+          dim("●"),
+          runtimeFile === null
+            ? `Waiting for the bb that answers ${args.healthUrl} to stop before this service takes over`
+            : `Waiting for the bb that runs now (pid ${String(runtimeFile.pid)}) to stop before this service takes over`,
+        );
+      }
+      await delayMilliseconds({ ms: SERVICE_TAKEOVER_POLL_MS });
+    }
+    return false;
+  } finally {
+    removeSignalForwarding();
+  }
+}
+
 function warnExistingRuntimeRecord(dataDir: string): void {
   log(yellow("!"), "Another bb already runs on this data directory");
   log(" ", dim(`record: ${formatBbAppRuntimeFilePath(dataDir)}`));
@@ -870,6 +921,7 @@ export function parseLauncherArgs(args: string[]): ParsedLauncherArgs {
       help: { short: "h", type: "boolean" },
       json: { type: "boolean" },
       server: { type: "string" },
+      service: { type: "boolean" },
       supervise: { type: "boolean" },
     },
   });
@@ -882,6 +934,9 @@ export function parseLauncherArgs(args: string[]): ParsedLauncherArgs {
   }
   if (readBooleanOption(parsed.values.supervise)) {
     options.supervise = true;
+  }
+  if (readBooleanOption(parsed.values.service)) {
+    options.service = true;
   }
   if (readBooleanOption(parsed.values.bundled)) {
     options.bundled = true;
@@ -2640,8 +2695,49 @@ export function createServerEnv(args: CreateServerEnvArgs): NodeJS.ProcessEnv {
     BB_DATA_DIR: args.context.dataDir,
     BB_HOST_DAEMON_PORT: String(args.context.daemonPort),
     BB_SERVER_PORT: String(args.context.serverPort),
+    ...serverServiceProgramEnv({ context: args.context, env: args.env }),
     NODE_ENV: "production",
   };
+}
+
+export function resolveLauncherServiceProgram(args: {
+  context: Pick<BbAppStartContext, "packageRoot">;
+  electron: boolean;
+  env: NodeJS.ProcessEnv;
+  execPath: string;
+}): ServerServiceProgram | null {
+  if (args.electron && toOptionalString(args.env.APPIMAGE) !== undefined) {
+    return null;
+  }
+  const entryPath = join(args.context.packageRoot, "dist", "bb-app.js");
+  if (!existsSync(entryPath)) {
+    return null;
+  }
+  return {
+    electron: args.electron,
+    entryPath,
+    runtimePath: args.execPath,
+  };
+}
+
+function serverServiceProgramEnv(args: {
+  context: Pick<BbAppStartContext, "packageRoot">;
+  env: NodeJS.ProcessEnv;
+}): NodeJS.ProcessEnv {
+  const inherited = readServerServiceProgram(args.env);
+  const program =
+    inherited ??
+    resolveLauncherServiceProgram({
+      context: args.context,
+      electron: process.versions.electron !== undefined,
+      env: args.env,
+      execPath: process.execPath,
+    });
+  return program === null
+    ? {}
+    : {
+        [SERVER_SERVICE_PROGRAM_ENV_NAME]: formatServerServiceProgram(program),
+      };
 }
 
 export function createDaemonEnv(args: CreateDaemonEnvArgs): NodeJS.ProcessEnv {
@@ -2667,6 +2763,7 @@ function createCliEnv(args: CreateCliEnvArgs): NodeJS.ProcessEnv {
       "assets",
       "install-machine.sh",
     ),
+    ...serverServiceProgramEnv({ context: args.context, env: args.env }),
     NODE_ENV: "production",
   };
 
@@ -3225,6 +3322,10 @@ Usage:
   --supervise restarts the host daemon when it crashes or installs an
   update, for machines where no service manager restarts it. A daemon
   that stops on purpose (exit 0) is not restarted.
+
+  --service is how the background service from bb server install-service
+  starts bb: while another bb runs on the same data directory, it waits
+  for that bb to stop and then takes over.
 
 CLI:
   npx --package bb-app bb <command>
@@ -4264,6 +4365,21 @@ export async function runBbApp(
   assertBbAppArtifacts(runtime.context);
 
   if (
+    parsedArgs.options.service === true &&
+    !(await waitForDataDirAsService({
+      dataDir: runtime.context.dataDir,
+      healthUrl: `${resolveServerListenerUrl({
+        bindHost: parseServerBindHost(
+          runtime.serverEnv.BB_SERVER_BIND_HOST ?? BB_LOOPBACK_HOST,
+        ),
+        port: runtime.context.serverPort,
+      })}/health`,
+    }))
+  ) {
+    return;
+  }
+
+  if (
     shouldRunNpmAppUpdateShim({
       options,
       enabled: parsedArgs.options.noInAppUpdates !== true,
@@ -4272,6 +4388,10 @@ export async function runBbApp(
     })
   ) {
     const launcherArgs = cliArgs.filter((arg) => arg !== "--bundled");
+    Object.assign(
+      process.env,
+      serverServiceProgramEnv({ context: runtime.context, env: process.env }),
+    );
     process.exitCode = await runNpmShim({
       bundled: {
         kind: "npm",

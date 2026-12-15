@@ -232,6 +232,8 @@ import {
   type SystemAppUpdateQuery,
   type SystemAppUpdateStatus,
   type SystemCliCommandStatus,
+  type SystemServerServiceInstallResult,
+  type SystemServerServiceStatus,
   type SystemVersionQuery,
   type SystemVersionResponse,
   type SystemVoiceTranscriptionForm,
@@ -2498,6 +2500,18 @@ export const publicApiRoutes = {
       method: "post",
       request: noRequest<EmptyInput>(),
       response: jsonResponse<SystemCliCommandStatus>(),
+    }),
+    serverService: defineRoute({
+      path: "/system/server-service",
+      method: "get",
+      request: noRequest<EmptyInput>(),
+      response: jsonResponse<SystemServerServiceStatus>(),
+    }),
+    installServerService: defineRoute({
+      path: "/system/server-service/install",
+      method: "post",
+      request: noRequest<EmptyInput>(),
+      response: jsonResponse<SystemServerServiceInstallResult>(),
     }),
   },
 };

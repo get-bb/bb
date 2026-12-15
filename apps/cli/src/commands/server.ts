@@ -32,6 +32,11 @@ import {
   installMachineService,
 } from "./server-machine-service.js";
 import {
+  installServerService,
+  readServerServiceStatus,
+  uninstallServerService,
+} from "./server-service.js";
+import {
   blockedStartItems,
   callServerMoveRoute,
   existingDataGuidance,
@@ -72,6 +77,35 @@ interface ServerExportCommandOptions extends JsonCommandOptions {
 interface LocalServerCommandOptions extends JsonCommandOptions {
   dataDir?: string;
   yes?: boolean;
+}
+
+interface InstallServiceCommandOptions extends LocalServerCommandOptions {
+  hostDaemonPort?: string;
+  serverBindHost?: string;
+  serverPort?: string;
+}
+
+function parseServicePort(
+  flag: string,
+  value: string | undefined,
+): number | null {
+  if (value === undefined) return null;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new CliExitError(`${flag} must be a port number, got ${value}.`, 2);
+  }
+  return port;
+}
+
+function parseServiceBindHost(value: string | undefined): string | null {
+  if (value === undefined) return null;
+  if (value !== "127.0.0.1" && value !== "0.0.0.0") {
+    throw new CliExitError(
+      `--server-bind-host must be 127.0.0.1 or 0.0.0.0, got ${value}.`,
+      2,
+    );
+  }
+  return value;
 }
 
 interface UnlockCommandOptions extends LocalServerCommandOptions {
@@ -569,6 +603,137 @@ export function registerServerCommands(
         console.log(
           `This computer now stays connected to ${result.toHostName} as a machine, even when bb is closed. The service updates bb whenever the server does.`,
         );
+      }),
+    );
+
+  server
+    .command("install-service")
+    .description(
+      "Run this bb server as a background service that starts at login or boot and restarts if it stops",
+    )
+    .option(
+      "--data-dir <dir>",
+      "Data directory of the bb server (default: BB_DATA_DIR or ~/.bb)",
+    )
+    .option(
+      "--server-port <port>",
+      "Port the service's server listens on (default: the running bb's port, else bb's configured port)",
+    )
+    .option(
+      "--server-bind-host <host>",
+      "Listener host: 127.0.0.1 (default) or 0.0.0.0",
+    )
+    .option(
+      "--host-daemon-port <port>",
+      "Port the service's host daemon listens on (default: BB_HOST_DAEMON_PORT, else bb's default)",
+    )
+    .option("--yes", "Skip the confirmation prompt")
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (opts: InstallServiceCommandOptions) => {
+        const result = await installServerService({
+          confirm: (message) =>
+            opts.yes
+              ? Promise.resolve(true)
+              : confirmDestructiveAction(message),
+          dataDir: resolveLocalDataDir(opts.dataDir),
+          env: process.env,
+          report: (line) => console.error(line),
+          serverBindHost: parseServiceBindHost(opts.serverBindHost),
+          hostDaemonPort:
+            opts.hostDaemonPort === undefined
+              ? parseServicePort(
+                  "BB_HOST_DAEMON_PORT",
+                  process.env.BB_HOST_DAEMON_PORT,
+                )
+              : parseServicePort("--host-daemon-port", opts.hostDaemonPort),
+          serverPort: parseServicePort("--server-port", opts.serverPort),
+        });
+        if (result === null) return;
+        const lines = result.started
+          ? [
+              `bb now runs as a background service at ${result.serverUrl}. It starts when you log in${process.platform === "linux" ? " (or when this machine boots)" : ""} and restarts if it stops.`,
+            ]
+          : [];
+        if (result.lingerEnabled === false) {
+          lines.push(
+            "bb could not turn on lingering for your user, so the service starts at your first login after a reboot instead of at boot. Run: sudo loginctl enable-linger $USER",
+          );
+        }
+        reportCommandResult(opts, result, {
+          text: lines,
+          failure: result.started
+            ? null
+            : {
+                code: "server_service_not_answering",
+                hint: `See ${result.logFile}.`,
+                message:
+                  "Installed the background service, but bb did not answer within 2 minutes.",
+              },
+        });
+      }),
+    );
+
+  server
+    .command("uninstall-service")
+    .description(
+      "Stop and remove the background service that runs this bb server",
+    )
+    .option(
+      "--data-dir <dir>",
+      "Data directory of the bb server (default: BB_DATA_DIR or ~/.bb)",
+    )
+    .option("--yes", "Skip the confirmation prompt")
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (opts: LocalServerCommandOptions) => {
+        const result = await uninstallServerService({
+          confirm: (message) =>
+            opts.yes
+              ? Promise.resolve(true)
+              : confirmDestructiveAction(message),
+          dataDir: resolveLocalDataDir(opts.dataDir),
+          env: process.env,
+          report: (line) => console.error(line),
+        });
+        if (result === null) return;
+        if (outputJson(opts, result)) return;
+        console.log(
+          result.removed
+            ? `Removed the background service ${result.serviceFile ?? ""}. bb stopped; open the desktop app or run bb-app to start it again.`
+            : `${result.dataDir} has no background service.`,
+        );
+      }),
+    );
+
+  server
+    .command("service-status")
+    .description("Show whether a background service runs this bb server")
+    .option(
+      "--data-dir <dir>",
+      "Data directory of the bb server (default: BB_DATA_DIR or ~/.bb)",
+    )
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (opts: LocalServerCommandOptions) => {
+        const status = await readServerServiceStatus({
+          dataDir: resolveLocalDataDir(opts.dataDir),
+          env: process.env,
+        });
+        if (outputJson(opts, status)) return;
+        if (!status.installed) {
+          console.log(
+            status.unsupportedReason ??
+              `No background service runs bb for ${status.dataDir}. Install one with bb server install-service.`,
+          );
+          return;
+        }
+        console.log(`service  ${status.serviceFile ?? ""}`);
+        console.log(`state    ${status.state ?? "unknown"}`);
+        console.log(
+          `server   ${status.serverUrl ?? "not running"}${status.serverUrl !== null && !status.serverAnswering ? " (not answering)" : ""}`,
+        );
+        console.log(`log      ${status.logFile}`);
       }),
     );
 

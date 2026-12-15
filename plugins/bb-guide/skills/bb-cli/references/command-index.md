@@ -138,6 +138,9 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb server sweeps`
 - `bb server sweeps retry`
 - `bb server install-machine-service`
+- `bb server install-service`
+- `bb server uninstall-service`
+- `bb server service-status`
 
 ## updates
 

@@ -562,6 +562,34 @@ jobs:
       version: ${{ needs.publish-nightly.outputs.version || needs.publish.outputs.version }}
     secrets: inherit
 
+  docker-image:
+    name: Docker image
+    if: ${{ github.repository == 'get-bb/bb' }}
+    needs:
+      - publish
+      - verify-publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-docker-image.yml
+    with:
+      version: ${{ needs.publish.outputs.version }}
+      channel: ${{ github.event_name == 'schedule' && 'nightly' || inputs.npm_tag }}
+
+  docker-image-nightly:
+    name: Docker image (nightly)
+    if: ${{ github.repository == 'get-bb/bb' }}
+    needs:
+      - publish-nightly
+      - verify-publish-nightly
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-docker-image.yml
+    with:
+      version: ${{ needs.publish-nightly.outputs.version }}
+      channel: nightly
+
   nightly-mobile-android:
     name: Build and publish bb Nightly Android APK (EAS)
     if: >-
