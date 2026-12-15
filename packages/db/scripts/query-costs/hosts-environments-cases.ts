@@ -109,6 +109,7 @@ import {
   listProjectExecutionDefaultsByProjectIds,
   upsertProjectExecutionDefaults,
 } from "../../src/data/project-execution-defaults.js";
+import { listProjectFrecencyScoresByProjectIds } from "../../src/data/project-frecency.js";
 import {
   countProjectSources,
   createProjectSource,
@@ -191,6 +192,7 @@ const MACHINES = "packages/db/src/data/machines.ts";
 const BACKFILL = "packages/db/src/data/project-attachment-backfill.ts";
 const ATTACHMENTS = "packages/db/src/data/project-attachments.ts";
 const DEFAULTS = "packages/db/src/data/project-execution-defaults.ts";
+const FRECENCY = "packages/db/src/data/project-frecency.ts";
 const SOURCES = "packages/db/src/data/project-sources.ts";
 const FOLDERS = "packages/db/src/data/project-source-folders.ts";
 const PROJECTS = "packages/db/src/data/projects.ts";
@@ -1031,6 +1033,20 @@ const DEFAULTS_CASES: readonly Case[] = [
   },
 ];
 
+const FRECENCY_CASES: readonly Case[] = [
+  {
+    name: `${FRECENCY}#listProjectFrecencyScoresByProjectIds`,
+    growsWith: {
+      history:
+        "Aggregates decayed activity timestamps across every non-deleted visible top-level thread in the requested projects, and the seed grows the project and thread counts",
+    },
+    run: (db, _fixture, seed) =>
+      listProjectFrecencyScoresByProjectIds(db, {
+        projectIds: seed.projectIds,
+      }),
+  },
+];
+
 const SOURCE_CASES: readonly Case[] = [
   {
     name: `${SOURCES}#createProjectSource`,
@@ -1457,6 +1473,7 @@ export const HOSTS_ENVIRONMENTS_COST_GROUP = registerCostGroup({
     ...BACKFILL_CASES,
     ...ATTACHMENT_CASES,
     ...DEFAULTS_CASES,
+    ...FRECENCY_CASES,
     ...SOURCE_CASES,
     ...FOLDER_CASES,
     ...PROJECT_CASES,

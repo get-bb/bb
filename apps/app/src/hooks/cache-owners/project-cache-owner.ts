@@ -47,6 +47,7 @@ function projectToSidebarProject(
     ...project,
     threads: [],
     defaultExecutionOptions: null,
+    frecencyScore: 0,
   };
 }
 

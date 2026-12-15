@@ -26,6 +26,7 @@ export function makeProjectWithThreadsResponse(
     ...makeProjectResponse(),
     threads: [],
     defaultExecutionOptions: null,
+    frecencyScore: 0,
     ...overrides,
   };
 }

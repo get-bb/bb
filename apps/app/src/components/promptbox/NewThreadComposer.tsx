@@ -107,6 +107,7 @@ import {
   useProjectPromptHistory,
   type SidebarProject,
 } from "@/hooks/queries/project-queries";
+import { sortProjectsByFrecency } from "@/lib/project-frecency";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import type { CommandSuggestionSource } from "@/hooks/useCommandSuggestions";
@@ -772,7 +773,10 @@ export function NewThreadComposer({
     [currentProject?.sources],
   );
   const projectOptions = useMemo(
-    () => projects?.map(({ id, name }) => ({ id, name })) ?? [],
+    () =>
+      projects
+        ? sortProjectsByFrecency(projects).map(({ id, name }) => ({ id, name }))
+        : [],
     [projects],
   );
 

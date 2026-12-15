@@ -151,6 +151,7 @@ export function sidebarBootstrap(
     sources: [],
     threads: views.map((view) => threadListEntry(view, now)),
     defaultExecutionOptions: PROJECT_DEFAULT_EXECUTION_OPTIONS,
+    frecencyScore: views.length,
   };
   const personalProject: ProjectWithThreadsResponse = {
     id: DEMO_PERSONAL_PROJECT_ID,
@@ -162,6 +163,7 @@ export function sidebarBootstrap(
     sources: [],
     threads: [],
     defaultExecutionOptions: PROJECT_DEFAULT_EXECUTION_OPTIONS,
+    frecencyScore: 0,
   };
   return { sections: [], projects: [project], personalProject };
 }
