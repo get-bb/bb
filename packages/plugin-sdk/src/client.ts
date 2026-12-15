@@ -24,6 +24,7 @@ export interface ClientService<T extends object> {
 }
 
 export interface StreamRead {
+  legacyGroup?: import("./service.js").LegacyGroup;
   keyed?: boolean;
   tagsForKey?: (key: string) => readonly string[];
   pluginId: string;

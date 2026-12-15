@@ -164,7 +164,7 @@ sizes and export checks run. No report is generated into a shipping package.
   protected entry or evidence file, review the specific move and account for
   it in the comparison with a focused test. Do not disable a whole check.
 
-| SDK .328 entry | Raw bytes | Ceiling | Values |
+| SDK .329 entry | Raw bytes | Ceiling | Values |
 | -------------- | --------: | ------: | -----: |
 | `/next`        |    27,564 |  29,000 |     26 |
 | `/next/app`    |     3,387 |   3,400 |     46 |
@@ -181,6 +181,11 @@ Owner checks for forkable contracts take it from 5,114 to 5,152 gzip bytes
 with the pinned bundler. The test allows 64 more bytes (5,184 total).
 Owner resolution and snapshot tag validation run in the host. No exports,
 React or validator dependencies were added; the raw budgets are unchanged.
+
+The .329 group metadata is resolved in the host. The browser entry remains
+5,152 gzip bytes. Mixed-reader tests check one delivery per matching view
+and no delivery to a loaded sibling group. The fake host records tags
+before notifying listeners; nested composer slots use their parent Context.
 
 The SDK and server suites gate **work**, not wall time:
 

@@ -997,13 +997,13 @@ function createFakePluginHostInternal(
     },
     experimental_invalidate(tags) {
       assertLive();
-      for (const listener of invalidationListeners) listener();
       rpcInvalidations.push(rpcInvalidationTags.parse(tags));
+      for (const listener of invalidationListeners) listener();
     },
     experimental_invalidateAll() {
       assertLive();
-      for (const listener of invalidationListeners) listener();
       rpcInvalidations.push(null);
+      for (const listener of invalidationListeners) listener();
     },
     register(contract, handlers, registrationOptions) {
       assertLive();

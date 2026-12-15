@@ -252,13 +252,13 @@ export async function watchRpcStream(
   const fail = (error: PluginRpcError): never => {
     throw new experimental_PluginRpcCallError(error);
   };
-  await validateRpcValue(schema.input, input, "input", fail);
+  const parsed = await validateRpcValue(schema.input, input, "input", fail);
   if (signal.aborted) return;
   const scoped = {
     ...schema,
     tags: (i: unknown, o: unknown) => [
       ...(schema.tags?.(i, o) ?? []),
-      ...readTags(method, read, input),
+      ...readTags(method, read, read.legacyGroup ? parsed : input),
     ],
   };
   const observer = new QueryObserver(host.queryClient, {

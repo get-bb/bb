@@ -196,6 +196,15 @@ one pre-existing whole-snapshot cache name instead of the generated name.
 Omit it for new services. It does not change `refresh(method, input)` or
 key aliases, and callers cannot pass tags to `refresh`.
 
+For V1 readers grouped by resource (SDK 0.6.329+), declare
+`legacyGroup: { name: "runs", by: "threadId" }` on each participating
+`state` member. `publication.refresh("active", { threadId })` then sends
+only `runs:<threadId>` within this owner. It refreshes loaded matching
+views, including separate run IDs and V1 consumers, not every thread.
+Use a required string field; pass the canonical ID when refreshing. The
+app reads the validated field. Do not combine this with keyed batches
+or `legacyTag`. Whole-method and exact watch refreshes remain independent.
+
 A live app read is a lazy store with `getSnapshot` and `subscribe`.
 It must not fetch on render. Equivalent active inputs share work; an
 unused render must not leak a permanent registry entry. Keep data and

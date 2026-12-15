@@ -21,7 +21,7 @@ import {
   type ServiceDefinition,
 } from "../service.js";
 import { createWatch, type Watch } from "./stream-owner.js";
-import { readTags } from "./read-tags.js";
+import { checkGroup, readTags } from "./read-tags.js";
 
 import { eventChannel } from "./channels.js";
 type EventKey<K> = K extends `experimental_${infer Name}` ? Name : K;
@@ -213,6 +213,7 @@ export function createContextRuntime(
       >();
       for (const [name, member] of Object.entries(service.methods)) {
         if (member.kind !== "remote" || !member.live || !member.state) continue;
+        checkGroup(member);
         const value: unknown = Reflect.get(implementation, name);
         if (!value || typeof value !== "object")
           throw new TypeError("Expected state source: " + name);
