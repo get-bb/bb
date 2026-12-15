@@ -22,8 +22,8 @@ export interface InlineQueuedMessageEditState {
   draft: PromptDraftState;
   initialDraft: PromptDraftState;
   editSessionId: number;
-  expectedUpdatedAt: number;
   model: ThreadQueuedMessage["model"];
+  originalMessage: ThreadQueuedMessage;
   ownerThreadId: string;
   permissionMode: ThreadQueuedMessage["permissionMode"];
   queuedMessageId: string;
@@ -187,8 +187,8 @@ export function useInlineQueuedMessageEditing({
         draft: initialDraft,
         initialDraft,
         editSessionId: (inlineEditSessionIdRef.current += 1),
-        expectedUpdatedAt: queuedMessage.updatedAt,
         model: queuedMessage.model,
+        originalMessage: queuedMessage,
         ownerThreadId,
         permissionMode: queuedMessage.permissionMode,
         queuedMessageId,
