@@ -19,6 +19,53 @@ describe("bb project command output", () => {
   const register: CommandRegistrar = (program) =>
     registerProjectCommands(program, () => "http://server");
 
+  it.each([
+    {
+      flags: ["--folder-context-sources", "DESIGN.md", ".agents/skills"],
+      json: { folderContextSources: ["DESIGN.md", ".agents/skills"] },
+    },
+    {
+      flags: ["--clear-folder-context-sources"],
+      json: { folderContextSources: [] },
+    },
+    { flags: ["--name", "Renamed"], json: { name: "Renamed" } },
+  ])(
+    "updates only the requested project fields with $flags",
+    async ({ flags, json }) => {
+      const patch = vi.fn(async () => ({ id: "proj-1", ...json }));
+      stubServerApi({ "v1.projects.:id.$patch": patch });
+      await runCommand(
+        ["project", "update", "proj-1", ...flags, "--json"],
+        register,
+      );
+      expect(patch).toHaveBeenCalledWith({ param: { id: "proj-1" }, json });
+    },
+  );
+
+  it.each([
+    { args: ["custom.md"], code: "commander.invalidArgument" },
+    {
+      args: ["AGENTS.md", "--clear-folder-context-sources"],
+      code: "commander.conflictingOption",
+    },
+  ])(
+    "rejects invalid folder context arguments $args before updating",
+    async ({ args, code }) => {
+      const patch = vi.fn();
+      stubServerApi({ "v1.projects.:id.$patch": patch });
+      await expect(
+        runCommand(
+          ["project", "update", "proj-1", "--folder-context-sources", ...args],
+          (program) => {
+            program.exitOverride().configureOutput({ writeErr: vi.fn() });
+            register(program);
+          },
+        ),
+      ).rejects.toMatchObject({ code });
+      expect(patch).not.toHaveBeenCalled();
+    },
+  );
+
   it("lists recently used repos on the local machine and notes a partial scan", async () => {
     resolveLocalHostIdMock.mockResolvedValue("host-local");
     const get = vi.fn(async () => ({

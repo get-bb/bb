@@ -340,6 +340,7 @@ async function buildProjectSkillIndex(
     listNativeRootSkills(deps, {
       registrations: skillProviders,
       sharedRoots: sharedSkillNativeRoots(deps),
+      additionalSkillRoots: args.workspace.additionalSkillRoots,
       hostId,
       cwd: args.workspace.cwd,
     }),
@@ -384,7 +385,9 @@ async function buildProjectSkillIndex(
         Number(left.provider !== null) - Number(right.provider !== null) ||
         Number(left.scope.endsWith("project")) -
           Number(right.scope.endsWith("project")) ||
-        compareSkillRegistrations(left, right),
+        (left.scope === "shared-project" && right.scope === "shared-project"
+          ? 0
+          : compareSkillRegistrations(left, right)),
     )
     .map((skill) => ({
       ...skill,
@@ -435,6 +438,7 @@ function projectSkillIndex(
     JSON.stringify([
       args.workspace.hostId,
       args.workspace.cwd,
+      args.workspace.additionalSkillRoots,
       deps.providerRegistry.getRegistrationRevision(),
     ]),
     () => buildProjectSkillIndex(deps, { workspace: args.workspace }),

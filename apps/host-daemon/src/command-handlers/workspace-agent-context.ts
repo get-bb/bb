@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type {
   HostDaemonOnlineRpcResult,
+  WorkspaceFolderStatus,
   WorkspaceProjectSkillFile,
 } from "@bb/host-daemon-contract";
 import {
@@ -20,12 +21,9 @@ import { provisionWorkspace } from "@bb/host-workspace";
 import { WorkspaceError } from "bb-environment-provider-host/workspace-git";
 
 const PROJECT_SKILLS_RELATIVE_SEGMENTS = [".bb", "skills"] as const;
-const AGENT_INSTRUCTIONS_RELATIVE_SEGMENTS = [".bb", "AGENTS.md"] as const;
+const BB_INSTRUCTIONS = ".bb/AGENTS.md";
 type SkillReadPolicy =
   CommandOf<"host.read_workspace_agent_context">["projectSkillRead"];
-
-type WorkspaceFolder =
-  HostDaemonOnlineRpcResult<"host.read_workspace_agent_context">["folders"][number];
 
 interface ProjectSkillFiles {
   skills: WorkspaceProjectSkillFile[];
@@ -39,23 +37,30 @@ function isMissingPathError(error: unknown): boolean {
   );
 }
 
-async function readContainedUtf8File(args: {
-  filePath: string;
-  rootPath: string;
-}): Promise<string | null> {
+async function readAgentInstructions(
+  rootPath: string,
+  relativePath: string,
+  seen: Set<string>,
+): Promise<string | null> {
+  const filePath = path.join(rootPath, relativePath);
   try {
+    const realPath = await fs.realpath(filePath);
+    if (seen.has(realPath)) return null;
+    seen.add(realPath);
     const file = await readFileForTransport({
       followRootSymlink: false,
-      resolvedPath: args.filePath,
-      resultPath: args.filePath,
-      rootPath: args.rootPath,
+      resolvedPath: filePath,
+      resultPath: filePath,
+      rootPath,
     });
     if (!("content" in file)) {
       return null;
     }
-    return file.contentEncoding === "utf8"
-      ? file.content
-      : Buffer.from(file.content, "base64").toString("utf8");
+    const content =
+      file.contentEncoding === "utf8"
+        ? file.content
+        : Buffer.from(file.content, "base64").toString("utf8");
+    return content.trim() || null;
   } catch (error) {
     if (isMissingPathError(error)) {
       return null;
@@ -181,22 +186,13 @@ async function readProjectSkillFiles(
   return { skills, truncated: directoryNames.length > policy.limit };
 }
 
-async function readAgentInstructions(rootPath: string): Promise<string | null> {
-  const content = await readContainedUtf8File({
-    filePath: path.join(rootPath, ...AGENT_INSTRUCTIONS_RELATIVE_SEGMENTS),
-    rootPath,
-  });
-  const trimmed = content?.trim() ?? "";
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 async function inspectWorkspaceFolder(
   folderPath: string,
-): Promise<WorkspaceFolder> {
+): Promise<WorkspaceFolderStatus> {
   if (!path.isAbsolute(folderPath)) {
     throw new CommandDispatchError(
       "invalid_path",
-      "folderPaths entries must be absolute",
+      "Folder paths must be absolute",
     );
   }
   try {
@@ -210,29 +206,62 @@ async function inspectWorkspaceFolder(
   }
 }
 
+async function readWorkspaceInstructions(
+  command: CommandOf<"host.read_workspace_agent_context">,
+) {
+  const seenFiles = new Set<string>();
+  const [agentInstructions, folders] = await Promise.all([
+    command.includeAgentInstructions
+      ? readAgentInstructions(command.rootPath, BB_INSTRUCTIONS, seenFiles)
+      : null,
+    Promise.all(
+      command.folders.map((folder) => inspectWorkspaceFolder(folder.path)),
+    ),
+  ]);
+  if (!command.folders.some((folder) => folder.instructionFiles.length > 0))
+    return { agentInstructions, folders };
+
+  const seenRoots = new Set<string>();
+  for (const [index, folder] of folders.entries()) {
+    if (!folder.exists) continue;
+    const rootPath = await fs.realpath(folder.path);
+    if (seenRoots.has(rootPath)) continue;
+    seenRoots.add(rootPath);
+    const files = command.folders[index]!.instructionFiles;
+    if (files.length === 0) continue;
+
+    folder.instructionFiles = [];
+    for (const relativePath of files) {
+      const content = await readAgentInstructions(
+        rootPath,
+        relativePath,
+        seenFiles,
+      );
+      if (content) folder.instructionFiles.push({ relativePath, content });
+    }
+  }
+  return { agentInstructions, folders };
+}
+
 export async function readWorkspaceAgentContext(
   command: CommandOf<"host.read_workspace_agent_context">,
 ): Promise<HostDaemonOnlineRpcResult<"host.read_workspace_agent_context">> {
   if (!path.isAbsolute(command.rootPath)) {
     throw new CommandDispatchError("invalid_path", "rootPath must be absolute");
   }
-  const [projectSkills, agentInstructions, sharedSkills, folders] =
-    await Promise.all([
-      readProjectSkillFiles(command.rootPath, command.projectSkillRead),
-      command.includeAgentInstructions
-        ? readAgentInstructions(command.rootPath)
-        : Promise.resolve(null),
-      listSharedSkills({
-        cwd: command.rootPath,
-        roots: command.sharedSkillRoots,
-      }),
-      Promise.all(command.folderPaths.map(inspectWorkspaceFolder)),
-    ]);
+  const [projectSkills, sharedSkills, instructions] = await Promise.all([
+    readProjectSkillFiles(command.rootPath, command.projectSkillRead),
+    listSharedSkills({
+      cwd: command.rootPath,
+      roots: command.sharedSkillRoots,
+      additionalSkillRoots: command.additionalSkillRoots,
+    }),
+    readWorkspaceInstructions(command),
+  ]);
   return {
-    agentInstructions,
+    ...instructions,
     projectSkills: projectSkills.skills,
     projectSkillsTruncated: projectSkills.truncated,
     sharedSkills,
-    folders,
   };
 }

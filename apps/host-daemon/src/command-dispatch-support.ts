@@ -13,7 +13,6 @@ import {
   type ProviderHealthResult,
   type ProviderUsageResult,
   type HostDaemonBridgeLaunch,
-  type HostDaemonInjectedSkillSource,
   type HostDaemonOnlineRpcCommand,
   type HostDaemonConnectTunnelIdentity,
   type WorkspaceContext,
@@ -27,7 +26,11 @@ import type {
 } from "@bb/provider-bridge-protocol";
 import { ensurePluginProcessDataDir } from "@bb/process-utils";
 import type { InteractiveResolveCommandInput } from "./interactive-request-registry.js";
-import { RuntimeManager, type RuntimeEntry } from "./runtime-manager.js";
+import {
+  RuntimeManager,
+  type EnsureEnvironmentArgs,
+  type RuntimeEntry,
+} from "./runtime-manager.js";
 import type { FetchProjectAttachment } from "./project-attachments.js";
 import type { SkillTreeTransport } from "./skill-trees.js";
 import type { HostDaemonLogger } from "./logger.js";
@@ -268,13 +271,15 @@ function isMessageOnlySpawnMissingExecutableError(error: unknown): boolean {
   );
 }
 
+export interface WorkspaceEnvironmentArgs extends Omit<
+  EnsureEnvironmentArgs,
+  "provision" | "workspacePath"
+> {
+  workspaceContext: WorkspaceContext;
+}
+
 export async function requireWorkspaceEnvironment(
-  args: {
-    environmentId: string;
-    injectedSkillSources?: readonly HostDaemonInjectedSkillSource[];
-    targetThreadId?: string;
-    workspaceContext: WorkspaceContext;
-  },
+  args: WorkspaceEnvironmentArgs,
   runtimeManager: RuntimeManager,
 ): Promise<RuntimeEntry> {
   const existing = await runtimeManager.getOrAwait(args.environmentId);
@@ -289,6 +294,7 @@ export async function requireWorkspaceEnvironment(
   }
 
   return runtimeManager.ensureEnvironment({
+    additionalWorkspaceFolders: args.additionalWorkspaceFolders ?? [],
     environmentId: args.environmentId,
     ...(args.injectedSkillSources !== undefined
       ? { injectedSkillSources: args.injectedSkillSources }

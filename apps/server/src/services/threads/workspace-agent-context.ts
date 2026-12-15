@@ -1,3 +1,8 @@
+import type {
+  WorkspaceFolderStatus,
+  AdditionalSkillRoot,
+  WorkspaceFolderRequest,
+} from "@bb/host-daemon-contract";
 import { DEFAULT_PATH_LIST_EXCLUDE_NAMES } from "../../routes/path-list-policy.js";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
 import type { LoggedWorkSessionDeps } from "../../types.js";
@@ -12,7 +17,6 @@ import {
   toResolvedSharedSkills,
   type ResolvedSharedSkills,
 } from "../skills/shared-skills.js";
-import type { WorkspaceFolderStatus } from "./workspace-folder-instructions.js";
 
 export interface WorkspaceAgentContext {
   agentInstructions: string | null;
@@ -27,7 +31,8 @@ export async function readWorkspaceAgentContext(
     hostId: string;
     workspacePath: string;
     includeAgentInstructions: boolean;
-    folderPaths: readonly string[];
+    folders: WorkspaceFolderRequest[];
+    additionalSkillRoots: AdditionalSkillRoot[];
   },
 ): Promise<WorkspaceAgentContext> {
   const result = await callHostRetryableOnlineRpc(deps, {
@@ -37,7 +42,8 @@ export async function readWorkspaceAgentContext(
       type: "host.read_workspace_agent_context",
       rootPath: args.workspacePath,
       includeAgentInstructions: args.includeAgentInstructions,
-      folderPaths: [...args.folderPaths],
+      folders: args.folders,
+      additionalSkillRoots: args.additionalSkillRoots,
       projectSkillRead: {
         limit: 1_000,
         maxFileBytes: 10 * 1024 * 1024,

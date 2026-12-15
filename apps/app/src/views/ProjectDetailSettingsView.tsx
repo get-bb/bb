@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
 import {
   findLocalPathProjectSourceForHost,
+  folderContextSourceSchema,
   getHostPathBasename,
   type Host,
   type LocalPathProjectSource,
@@ -15,6 +16,7 @@ import {
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
+import { Switch } from "@bb/shared-ui/switch";
 import { persistentHostIconName } from "@/lib/host-display";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ResourceOverflowMenu } from "@bb/shared-ui/resource-list";
@@ -51,6 +53,7 @@ import {
   SettingsListRows,
   SettingsRowList,
   SettingsSection,
+  SettingsWithControl,
 } from "@bb/shared-ui/settings-section";
 import {
   useAddLocalProjectSource,
@@ -632,6 +635,40 @@ export function ProjectDetailSettingsView() {
               </span>
             </button>
           ) : null}
+        </SettingsSection>
+
+        <SettingsSection
+          title="Folder context"
+          description="Choose which instructions and skills bb loads from additional folders and their worktrees. Each instruction file applies to its own folder."
+        >
+          <SettingsRowList>
+            {folderContextSourceSchema.options.map((source) => (
+              <SettingsRow key={source}>
+                <SettingsWithControl
+                  label={source}
+                  labelBadge={
+                    source === "DESIGN.md" ? "Includes main folder" : undefined
+                  }
+                >
+                  <Switch
+                    aria-label={source}
+                    checked={project.folderContextSources.includes(source)}
+                    disabled={updateProject.isPending}
+                    onCheckedChange={(enabled) =>
+                      updateProject.mutate({
+                        id: project.id,
+                        folderContextSources: enabled
+                          ? [...project.folderContextSources, source]
+                          : project.folderContextSources.filter(
+                              (entry) => entry !== source,
+                            ),
+                      })
+                    }
+                  />
+                </SettingsWithControl>
+              </SettingsRow>
+            ))}
+          </SettingsRowList>
         </SettingsSection>
 
         <SettingsSection

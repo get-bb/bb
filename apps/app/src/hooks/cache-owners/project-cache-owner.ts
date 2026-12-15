@@ -133,8 +133,12 @@ export function applyProjectUpdateResult({
   queryClient.setQueryData<ProjectResponse[]>(projectsQueryKey(), (projects) =>
     projects?.map((current) => (current.id === project.id ? project : current)),
   );
-  queryClient.setQueryData<SidebarBootstrapResponse>(
-    sidebarNavigationQueryKey(),
+  queryClient.setQueriesData<SidebarBootstrapResponse>(
+    {
+      queryKey: sidebarNavigationQueryKey(),
+      predicate: ({ queryKey }) =>
+        queryKey.length === 1 || queryKey[1] === "compact",
+    },
     (navigation) =>
       navigation
         ? {

@@ -22,6 +22,8 @@ import {
   jsonObjectSchema,
   jsonValueSchema,
   providerNativeRootsSchema,
+  folderInstructionFileSchema,
+  folderSkillRootSchema,
   FILE_LIST_EXCLUDE_NAME_MAX_LENGTH,
   FILE_LIST_EXCLUDE_NAMES_MAX,
   FILE_LIST_LIMIT_MAX,
@@ -850,21 +852,41 @@ const discoveredSkillSchema = z.object({
 });
 export type DiscoveredSkill = z.infer<typeof discoveredSkillSchema>;
 
+const additionalSkillRootSchema = z
+  .object({
+    folderPath: z.string().min(1),
+    relativePath: folderSkillRootSchema,
+  })
+  .strict();
+export type AdditionalSkillRoot = z.infer<typeof additionalSkillRootSchema>;
+
 const hostListSkillsCommandSchema = z
   .object({
     type: z.literal("host.list_skills"),
     cwd: z.string().min(1).nullable(),
     providers: z.array(hostNativeRootScanSchema),
     sharedRoots: providerNativeRootsSchema,
+    additionalSkillRoots: z.array(additionalSkillRootSchema),
     resolution: hostNativeRootResolutionSchema,
   })
   .strict();
+
+const workspaceFolderRequestSchema = z
+  .object({
+    path: z.string().min(1),
+    instructionFiles: z.array(folderInstructionFileSchema),
+  })
+  .strict();
+export type WorkspaceFolderRequest = z.infer<
+  typeof workspaceFolderRequestSchema
+>;
 
 const hostReadWorkspaceAgentContextCommandSchema = z
   .object({
     type: z.literal("host.read_workspace_agent_context"),
     includeAgentInstructions: z.boolean(),
-    folderPaths: z.array(z.string().min(1)),
+    folders: z.array(workspaceFolderRequestSchema),
+    additionalSkillRoots: z.array(additionalSkillRootSchema),
     projectSkillRead: z
       .object({
         limit: z.number().int().positive(),
@@ -1193,21 +1215,32 @@ const skillListResultSchema = z.object({
   ),
 });
 
+const workspaceFolderStatusSchema = z
+  .object({
+    path: z.string(),
+    exists: z.boolean(),
+    isGitRepo: z.boolean(),
+    instructionFiles: z
+      .array(
+        z
+          .object({
+            relativePath: folderInstructionFileSchema,
+            content: z.string(),
+          })
+          .strict(),
+      )
+      .optional(),
+  })
+  .strict();
+export type WorkspaceFolderStatus = z.infer<typeof workspaceFolderStatusSchema>;
+
 const hostReadWorkspaceAgentContextResultSchema = z
   .object({
     agentInstructions: z.string().nullable(),
     projectSkills: z.array(workspaceProjectSkillFileSchema),
     projectSkillsTruncated: z.boolean(),
     sharedSkills: z.array(discoveredSkillSchema),
-    folders: z.array(
-      z
-        .object({
-          path: z.string(),
-          exists: z.boolean(),
-          isGitRepo: z.boolean(),
-        })
-        .strict(),
-    ),
+    folders: z.array(workspaceFolderStatusSchema),
   })
   .strict();
 

@@ -15,7 +15,8 @@ const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
 const readOptions = {
   includeAgentInstructions: true,
-  folderPaths: [],
+  folders: [],
+  additionalSkillRoots: [],
   projectSkillRead: {
     limit: 1_000,
     maxFileBytes: 10 * 1024 * 1024,
@@ -63,7 +64,10 @@ describe("readWorkspaceAgentContext", () => {
     const context = await readWorkspaceAgentContext({
       type: "host.read_workspace_agent_context",
       ...readOptions,
-      folderPaths: [root, repo, nested, missing],
+      folders: [root, repo, nested, missing].map((path) => ({
+        path,
+        instructionFiles: [],
+      })),
       rootPath: root,
       sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
     });
@@ -74,6 +78,130 @@ describe("readWorkspaceAgentContext", () => {
       { path: nested, exists: true, isGitRepo: true },
       { path: missing, exists: false, isGitRepo: false },
     ]);
+  });
+
+  it("loads only the requested folder rules and leaves the main AGENTS.md to the provider", async () => {
+    const root = await makeWorkspace();
+    const repo = await makeWorkspace();
+    const docs = await makeWorkspace();
+    await execFileAsync("git", ["init", "-q"], { cwd: repo });
+    await writeFile(path.join(root, "AGENTS.md"), "Native");
+    await writeFile(path.join(root, ".bb", "AGENTS.md"), "Main");
+    await writeFile(path.join(root, "DESIGN.md"), "Use tokens");
+    await writeFile(path.join(repo, "DESIGN.md"), "Unselected");
+    await writeFile(path.join(repo, "AGENTS.md"), "Run tests");
+    await writeFile(path.join(repo, ".bb", "AGENTS.md"), "Use uv");
+    await writeFile(path.join(docs, "AGENTS.md"), "  Check spelling\n");
+    await writeFile(path.join(docs, ".bb", "AGENTS.md"), "  ");
+    const command = {
+      ...readOptions,
+      type: "host.read_workspace_agent_context" as const,
+      rootPath: root,
+      folders: [root, repo, docs, path.join(root, "missing")].map((path) => ({
+        path,
+        instructionFiles: [],
+      })),
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    };
+    const main = await readWorkspaceAgentContext(command);
+    expect(main.agentInstructions).toBe("Main");
+    expect(main.folders.every((folder) => !folder.instructionFiles)).toBe(true);
+
+    const all = await readWorkspaceAgentContext({
+      ...command,
+      folders: [
+        { path: root, instructionFiles: ["DESIGN.md"] },
+        ...command.folders.slice(1).map(({ path }) => ({
+          path,
+          instructionFiles: ["AGENTS.md" as const, ".bb/AGENTS.md" as const],
+        })),
+      ],
+    });
+    expect(all.agentInstructions).toBe("Main");
+    expect(all.folders.map((folder) => folder.instructionFiles)).toEqual([
+      [{ relativePath: "DESIGN.md", content: "Use tokens" }],
+      [
+        { relativePath: "AGENTS.md", content: "Run tests" },
+        { relativePath: ".bb/AGENTS.md", content: "Use uv" },
+      ],
+      [{ relativePath: "AGENTS.md", content: "Check spelling" }],
+      undefined,
+    ]);
+  });
+
+  it("keeps the selected alias for a linked folder and reads its rules only once", async () => {
+    const root = await makeWorkspace();
+    const extra = await makeWorkspace();
+    const alias = path.join(await makeWorkspace(), "linked");
+    await fs.symlink(extra, alias, "junction");
+    await writeFile(path.join(extra, "AGENTS.md"), "Linked rules");
+    const result = await readWorkspaceAgentContext({
+      ...readOptions,
+      type: "host.read_workspace_agent_context",
+      rootPath: root,
+      folders: [root, alias, extra].map((path) => ({
+        path,
+        instructionFiles: ["AGENTS.md"],
+      })),
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    });
+    expect(result.folders[1]).toMatchObject({
+      path: alias,
+      instructionFiles: [
+        { relativePath: "AGENTS.md", content: "Linked rules" },
+      ],
+    });
+    expect(result.folders[2].instructionFiles ?? []).toEqual([]);
+  });
+
+  it("does not repeat the main .bb/AGENTS.md when DESIGN.md points to it", async () => {
+    const root = await makeWorkspace();
+    await writeFile(path.join(root, ".bb", "AGENTS.md"), "Use tokens");
+    await fs.symlink(".bb/AGENTS.md", path.join(root, "DESIGN.md"));
+    const result = await readWorkspaceAgentContext({
+      ...readOptions,
+      type: "host.read_workspace_agent_context",
+      rootPath: root,
+      folders: [{ path: root, instructionFiles: ["DESIGN.md"] }],
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    });
+    expect(result.agentInstructions).toBe("Use tokens");
+    expect(result.folders[0].instructionFiles).toEqual([]);
+  });
+
+  it("reads a linked instruction file once and rejects links outside the additional folder", async () => {
+    const root = await makeWorkspace();
+    const extra = await makeWorkspace();
+    await writeFile(path.join(extra, "AGENTS.md"), "Use npm");
+    await fs.mkdir(path.join(extra, ".bb"));
+    const link = path.join(extra, ".bb", "AGENTS.md");
+    await fs.symlink("../AGENTS.md", link);
+    const command = {
+      ...readOptions,
+      type: "host.read_workspace_agent_context" as const,
+      rootPath: root,
+      folders: [
+        { path: root, instructionFiles: [] },
+        {
+          path: extra,
+          instructionFiles: ["AGENTS.md" as const, ".bb/AGENTS.md" as const],
+        },
+      ],
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    };
+    const result = await readWorkspaceAgentContext(command);
+    expect(result.folders[1].instructionFiles).toEqual([
+      { relativePath: "AGENTS.md", content: "Use npm" },
+    ]);
+    await fs.unlink(link);
+    await writeFile(path.join(root, "AGENTS.md"), "Outside");
+    await fs.symlink(path.join(root, "AGENTS.md"), link);
+    await expect(readWorkspaceAgentContext(command)).rejects.toMatchObject({
+      code: "invalid_path",
+    });
+    await expect(
+      readWorkspaceAgentContext({ ...command, folders: [] }),
+    ).resolves.toMatchObject({ agentInstructions: null });
   });
 
   it("reads the instructions and each direct project skill the way the server listed them", async () => {
@@ -186,6 +314,54 @@ describe("readWorkspaceAgentContext", () => {
         filePath: path.join(root, ".shared-skills", "lint", "SKILL.md"),
       }),
     ]);
+  });
+
+  it("keeps additional skills in folder order with distinct identities and respects each folder boundary", async () => {
+    const root = await makeWorkspace();
+    const first = await makeWorkspace();
+    const second = await makeWorkspace();
+    const mainAlias = path.join(await makeWorkspace(), "main");
+    await fs.symlink(root, mainAlias, "junction");
+    for (const folder of [root, first, second]) {
+      await writeFile(
+        path.join(folder, ".agents/skills/deploy/SKILL.md"),
+        skillMarkdown("deploy"),
+      );
+    }
+    await writeFile(
+      path.join(first, ".bb/skills/check/SKILL.md"),
+      skillMarkdown("check"),
+    );
+    await fs.symlink(
+      path.join(second, ".agents/skills/deploy"),
+      path.join(first, ".bb/skills/escape"),
+      "junction",
+    );
+    const command = {
+      ...readOptions,
+      type: "host.read_workspace_agent_context" as const,
+      rootPath: root,
+      sharedSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
+    };
+    expect((await readWorkspaceAgentContext(command)).sharedSkills).toEqual([]);
+    const result = await readWorkspaceAgentContext({
+      ...command,
+      additionalSkillRoots: [
+        { folderPath: mainAlias, relativePath: ".agents/skills" },
+        { folderPath: first, relativePath: ".bb/skills" },
+        { folderPath: first, relativePath: ".agents/skills" },
+        { folderPath: second, relativePath: ".agents/skills" },
+      ],
+    });
+    expect(result.sharedSkills.map((skill) => skill.filePath)).toEqual([
+      path.join(first, ".bb/skills/check/SKILL.md"),
+      path.join(first, ".agents/skills/deploy/SKILL.md"),
+      path.join(second, ".agents/skills/deploy/SKILL.md"),
+    ]);
+    expect(new Set(result.sharedSkills.map((skill) => skill.id)).size).toBe(3);
+    expect(
+      result.sharedSkills.every((skill) => skill.rootKind === "shared-project"),
+    ).toBe(true);
   });
 
   it("excludes ignored directories and requires exact-case SKILL.md", async () => {

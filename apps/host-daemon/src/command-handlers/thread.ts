@@ -190,6 +190,7 @@ async function resolveThreadStartRuntime(
     options,
   );
   const entry = await requireResolvedWorkspaceForCommand({
+    additionalWorkspaceFolders: command.additionalWorkspaceFolders,
     environmentId: command.environmentId,
     injectedSkillSources: command.injectedSkillSources,
     runtimeManager: options.runtimeManager,
@@ -350,6 +351,7 @@ export async function ensureThreadRuntime(
 ): Promise<RuntimeEntry> {
   const { resumeContext } = command;
   const entry = await requireResolvedWorkspaceForCommand({
+    additionalWorkspaceFolders: resumeContext.additionalWorkspaceFolders,
     environmentId: command.environmentId,
     injectedSkillSources: resumeContext.injectedSkillSources,
     runtimeManager: options.runtimeManager,
