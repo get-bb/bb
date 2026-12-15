@@ -2669,6 +2669,25 @@ export async function loadPluginApp(
     for (const receive of listeners)
       receive({ pluginId: appId, channel, payload });
   };
+  const topics = new Map<string, { refs: number; stop: () => void }>();
+  function subscribe(id: string) {
+    let topic = topics.get(id);
+    if (!topic) {
+      const stop =
+        remote?.onInvalidate?.(id, (tags) => {
+          void invalidateTags(queryClient, pluginTagScope(id), tags);
+        }) ?? (() => {});
+      topic = { refs: 0, stop };
+      topics.set(id, topic);
+    }
+    topic.refs++;
+    return () => {
+      if (--topic.refs === 0) {
+        topics.delete(id);
+        topic.stop();
+      }
+    };
+  }
   const clients = createClientRegistry().stage(
     appId,
     lifetime,
@@ -2680,10 +2699,7 @@ export async function loadPluginApp(
           queryClient,
           call: (id, method, input, request) =>
             remote.call(id, method, input, request ?? signal),
-          subscribe: (id) =>
-            remote.onInvalidate?.(id, (tags) => {
-              void invalidateTags(queryClient, pluginTagScope(id), tags);
-            }) ?? (() => {}),
+          subscribe,
         },
         read,
         signal,
@@ -2736,12 +2752,17 @@ export async function loadPluginApp(
         },
       },
     );
-    if (appContext)
-      for (const items of Object.values(collected))
+    if (appContext) {
+      const nested = collected.composerCustomizations.flatMap((item) => [
+        ...(item.banners ?? []),
+        ...(item.actions ?? []),
+      ]);
+      for (const items of [...Object.values(collected), nested])
         for (const registration of items) {
           appContexts.set(registration, appContext);
           signalSinks.set(registration, send);
         }
+    }
     clients.commit();
   } finally {
     loadingWithServers = false;

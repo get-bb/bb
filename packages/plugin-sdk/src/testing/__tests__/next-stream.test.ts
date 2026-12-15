@@ -420,6 +420,138 @@ it("binds relative state and events to each install and keeps its V1 refresh nam
   }
 });
 
+it("shares a V1 group across loaded views without widening exact reads or stale handles", async () => {
+  const legacyGroup = { name: "runs", by: "threadId" } as const;
+  const threadId = v.pipe(v.string(), v.trim());
+  const reports = defineService(":reports", {
+    active: state({
+      legacyGroup,
+      input: v.object({ threadId }),
+      output: v.number(),
+    }),
+    detail: state({
+      legacyGroup,
+      input: v.object({ threadId, id: v.string() }),
+      output: v.number(),
+    }),
+  });
+  const { bb, harness } = createFakePluginHost({ pluginId: "installed" });
+  let refresh!: (threadId: string) => void;
+  let calls = 0;
+  const read = async () => ++calls;
+  await testFactory(
+    definePlugin({
+      provides: { reports },
+      apply(ctx) {
+        const live = ctx.provide("reports", {
+          active: { read },
+          detail: { read },
+        });
+        refresh = (threadId) => live.refresh("active", { threadId });
+      },
+    }),
+  )(bb);
+  const owner = new AbortController();
+  const stores: Observable<StreamSnapshot<number>>[] = [];
+  const off: (() => void)[] = [];
+  await loadPluginApp(
+    definePlugin({
+      runtime: "app",
+      inject: [reports],
+      apply(ctx) {
+        stores.push(
+          ctx.reports.active({ threadId: "a" }),
+          ctx.reports.detail({ threadId: " a ", id: "1" }),
+          ctx.reports.detail({ threadId: "a", id: "2" }),
+          ctx.reports.active({ threadId: "b" }),
+        );
+      },
+    }),
+    {
+      pluginId: "installed",
+      remote: {
+        signal: owner.signal,
+        call: (_id, method, input) => harness.callRpc(method, input),
+        onInvalidate: (_id, fn) =>
+          harness.experimental_onRpcInvalidation(() =>
+            fn(harness.experimental_rpcInvalidations.at(-1) ?? null),
+          ),
+      },
+    },
+  );
+  try {
+    off.push(...stores.map((store) => store.subscribe(() => {})));
+    await vi.waitFor(() =>
+      expect(stores.every((s) => s.getSnapshot().status === "ready")).toBe(
+        true,
+      ),
+    );
+    const first = stores.map((s) => s.getSnapshot());
+    expect(calls).toBe(4);
+    refresh("a");
+    expect(harness.experimental_rpcInvalidations).toEqual([["runs:a"]]);
+    await vi.waitFor(() =>
+      expect(
+        stores.slice(0, 3).every((s, i) => s.getSnapshot() !== first[i]),
+      ).toBe(true),
+    );
+    expect(stores[3]!.getSnapshot()).toBe(first[3]);
+    expect(calls).toBe(7);
+    off[1]!();
+    bb.rpc.experimental_invalidate(["runs:a"]);
+    await vi.waitFor(() => expect(calls).toBe(9));
+    expect(() => refresh("")).toThrow(/group ID/);
+  } finally {
+    off.forEach((release) => release());
+    owner.abort();
+    await harness.dispose();
+  }
+  expect(() => refresh("b")).toThrow();
+});
+
+it("rejects unscoped, conflicting and reserved state groups", async () => {
+  const { readTags } = await import("../../internal/read-tags.js");
+  const input = v.object({ id: v.number() });
+  const legacyGroup = { name: "rows", by: "id" } as const;
+  // @ts-expect-error Group IDs are required strings, not numbers.
+  state({ legacyGroup, input, output: v.string() });
+  for (const name of ["", "  ", "stream", "read", "x:y"]) {
+    const table = defineService(":table", {
+      rows: state({
+        legacyGroup: { name, by: "id" },
+        input: v.object({ id: v.string() }),
+        output: v.number(),
+      }),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "example" });
+    try {
+      await expect(
+        testFactory(
+          definePlugin({
+            provides: { table },
+            apply(ctx) {
+              ctx.provide("table", { rows: { read: async () => 1 } });
+            },
+          }),
+        )(bb),
+      ).rejects.toThrow(/Invalid legacy state group/);
+    } finally {
+      await harness.dispose();
+    }
+  }
+  for (const scope of [
+    { legacyTag: "other" },
+    { keyed: true },
+    { tagsForKey: () => [] },
+  ]) {
+    expect(() =>
+      readTags("rows", { ...scope, legacyGroup }, { id: "a" }),
+    ).toThrow(/Invalid legacy state group/);
+  }
+  for (const bad of [null, {}, [], { id: 1 }, { id: "" }])
+    expect(() => readTags("rows", { legacyGroup }, bad)).toThrow(/group ID/);
+});
+
 it("rejects empty or reserved V1 snapshot names when publishing", async () => {
   for (const legacyTag of [" ", "stream:other", "read:other:1"]) {
     const { bb, harness } = createFakePluginHost({ pluginId: "sample" });

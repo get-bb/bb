@@ -22,7 +22,9 @@ type Endpoint = Pick<PluginRpcMethodContract, "input" | "output"> & {
   readonly keyed?: boolean;
   readonly tagsForKey?: (key: string) => readonly string[];
 };
+export type LegacyGroup = { readonly name: string; readonly by: string };
 type Projected = Endpoint & {
+  readonly legacyGroup?: LegacyGroup;
   readonly kind: "remote";
   readonly state?: true;
   readonly live?: true;
@@ -42,11 +44,30 @@ export function remote<const T extends Endpoint>(
   return Object.freeze({ ...endpoint, kind: "remote" as const });
 }
 
+type GroupConstraint<T extends Endpoint> = T extends {
+  legacyGroup: infer Group extends LegacyGroup;
+}
+  ? T extends { keyed: true } | { tagsForKey: unknown } | { legacyTag: unknown }
+    ? never
+    :
+          | StandardSchemaV1InferInput<T["input"]>
+          | StandardSchemaV1InferOutput<T["input"]> extends Record<
+          Group["by"],
+          string
+        >
+      ? unknown
+      : never
+  : unknown;
+
 /** A live app snapshot; a one-shot method on the server. */
 export function state<
-  const T extends Endpoint & { readonly legacyTag?: string },
+  const T extends Endpoint & {
+    readonly legacyTag?: string;
+    readonly legacyGroup?: LegacyGroup;
+  },
 >(
   endpoint: T &
+    GroupConstraint<T> &
     (T extends { keyed: true }
       ? { keys: string[] } extends StandardSchemaV1InferInput<T["input"]>
         ? StandardSchemaV1InferOutput<T["input"]> extends { keys: string[] }
@@ -426,6 +447,7 @@ export function mountServices<R extends Namespaces>(
                 input: wireInput(input, method),
                 keyed: member.keyed,
                 tagsForKey: member.tagsForKey,
+                legacyGroup: member.legacyGroup,
                 schema,
               }),
           ]);
