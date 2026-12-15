@@ -6,6 +6,7 @@ import {
   setQueuedThreadMessageGroupBoundary,
 } from "@bb/db";
 import { turnRequestEventDataSchema } from "@bb/domain";
+import { createDeferredPromise } from "@bb/test-helpers";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -562,6 +563,75 @@ describe("the requested queue drain", () => {
 
         expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
         expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore + 1);
+      });
+    },
+  );
+
+  it.each(["stopping", "stopped"])(
+    "keeps ordinary work paused when a dispatch hook returns a wait while %s",
+    async (phase) => {
+      await withTestHarness(async (harness) => {
+        const { thread } = seedRunnableThread(harness, {
+          hostId: "host-stop-crosses-wait",
+          status: "active",
+        });
+        const threadId = thread.id;
+        const ordinary = seedQueuedMessage(harness.deps, {
+          threadId,
+          content: textInput("Work queued before Stop"),
+          waitingOn: { kind: "turn-starting" },
+        });
+        const turnsBefore = turnRequests(harness, threadId).length;
+        const entered = createDeferredPromise<void>();
+        const release = createDeferredPromise<void>();
+        installHooks({
+          "thread.delete_finalize": [],
+          "message.dispatch": [
+            {
+              pluginId: "limiter",
+              handler: async () => {
+                entered.resolve();
+                await release.promise;
+                return { action: "wait", reason: "At capacity" } as const;
+              },
+            },
+          ],
+        });
+        const draining = runQueuedMessageDispatch(harness.deps, {
+          kind: "turn-started",
+          threadId,
+        });
+        await entered.promise;
+        const response = harness.app.request(
+          `/api/v1/threads/${threadId}/stop`,
+          { method: "POST" },
+        );
+        const stop = await waitForQueuedCommand(
+          harness,
+          ({ command }) =>
+            command.type === "thread.stop" && command.threadId === threadId,
+        );
+        if (phase === "stopping") {
+          release.resolve();
+          await draining;
+        }
+        await reportQueuedCommandSuccess(harness, stop, {
+          providerCheckpointId: null,
+        });
+        expect((await response).status).toBe(200);
+        if (phase === "stopped") {
+          release.resolve();
+          await draining;
+        }
+        setPluginHookProvider(undefined);
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 1_001);
+        await runPluginWake(harness);
+
+        expect(turnRequests(harness, threadId)).toHaveLength(turnsBefore);
+        expect(listQueuedThreadMessages(harness.db, threadId)).toMatchObject([
+          { id: ordinary.id, waitingOn: ordinary.waitingOn },
+        ]);
       });
     },
   );
