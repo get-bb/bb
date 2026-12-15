@@ -19,6 +19,7 @@ import {
 } from "../../ui/disclosure.js";
 import type { IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { useTimelinePositionKeeper } from "./TimelineWindowedItems.js";
 import { useTimelineReasoningExpansion } from "./TimelineReasoningExpansion.js";
 import {
   TIMELINE_ROW_HEADER_CONTENT_CLASS_NAME,
@@ -166,9 +167,15 @@ function ExpandableTimelineRowComponent({
   const intentHandlers = useRowIntentHandlers(onIntent);
   const horizontalPaddingClass =
     timelineRowHorizontalPaddingClassName(horizontalPadding);
+  const positionKeeper = useTimelinePositionKeeper();
+  const summaryRef = useRef<HTMLSpanElement>(null);
   const handleToggle = useCallback((): void => {
+    const row = summaryRef.current?.closest<HTMLElement>(
+      "[data-timeline-row-id]",
+    );
+    if (row && !forceExpanded) positionKeeper?.hold(row, "top");
     setManualExpansionOverride(!isExpanded);
-  }, [isExpanded, setManualExpansionOverride]);
+  }, [forceExpanded, isExpanded, positionKeeper, setManualExpansionOverride]);
   const handleCollapsedPreviewClick = useCallback(
     (event: CollapsedPreviewClickEvent): void => {
       if (
@@ -250,6 +257,7 @@ function ExpandableTimelineRowComponent({
       }
       summaryContent={
         <span
+          ref={summaryRef}
           className={cn(
             "inline-flex min-w-0 max-w-full items-center gap-1.5",
             summaryClassName,
