@@ -161,6 +161,9 @@ async function runInstaller(args: {
 }
 
 export function formatMachineServiceRemoval(serviceFile: string): string {
+  if (basename(serviceFile) === "machine-service.json") {
+    return "Stop the installed bb machine daemon and remove its Windows startup entry. Keep the data directory intact.";
+  }
   return serviceFile.endsWith(".plist")
     ? `launchctl bootout gui/$(id -u) '${serviceFile}' && rm '${serviceFile}'`
     : `systemctl --user disable --now ${basename(serviceFile)} && rm '${serviceFile}'`;
