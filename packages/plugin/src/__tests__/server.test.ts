@@ -139,6 +139,89 @@ describe("a provider", () => {
     await settled({ a1: 3, a2: 3, b1: 3, b2: 3 });
   });
 
+  it("refreshes values by tag, and works only while somebody follows", async () => {
+    const Lists = defineService("lists", {
+      open: state({
+        input: z.object({ list: z.string().default("all") }),
+        output: z.number(),
+        tags: ({ input }) => ["list:" + input.list],
+      }),
+    });
+    let version = 0;
+    const watching: string[] = [];
+    const lists = fakeService(Lists, {
+      open: {
+        read: () => version,
+        watch({ list }, { signal }) {
+          watching.push(list);
+          signal.addEventListener("abort", () => watching.pop());
+        },
+      },
+    });
+    const { bb } = createFakePluginHost({ pluginId: "reader" });
+    const seen: number[] = [];
+    const plugin = await startPlugin(
+      definePlugin({
+        inject: [Lists],
+        apply(ctx) {
+          ctx.effect(() => {
+            const open = ctx.lists.open({});
+            return open.subscribe(() => {
+              const next = open.getSnapshot();
+              if (next.status === "ready") seen.push(next.data);
+            });
+          });
+        },
+      }),
+      { bb, services: [lists] },
+    );
+    await vi.waitFor(() => expect(seen).toEqual([0]));
+    expect(watching).toEqual(["all"]);
+    version = 1;
+    lists.refreshTags(["list:other"]);
+    lists.refreshTags(["list:all"]);
+    await vi.waitFor(() => expect(seen).toEqual([0, 1]));
+    await plugin.stop();
+    expect(watching).toEqual([]);
+  });
+
+  it("watches a value for remote followers of the new and the V1 name", async () => {
+    const Counts = defineService("tasks", {
+      count: state({
+        input: z.object({ taskId: z.string() }),
+        output: z.number(),
+        alias: "taskCount",
+      }),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+    const watching = new Set<string>();
+    await startPlugin(
+      definePlugin({
+        provides: [Counts],
+        apply(ctx) {
+          ctx.provide(Counts, {
+            count: {
+              read: () => 1,
+              watch({ taskId }) {
+                watching.add(taskId);
+                return () => watching.delete(taskId);
+              },
+            },
+          });
+        },
+      }),
+      { bb },
+    );
+    for (const method of ["taskCount", "svc.tasks.count"]) {
+      const stop = harness.experimental_watchRpc(method, {
+        input: { taskId: "1" },
+      });
+      await vi.waitFor(() => expect([...watching]).toEqual(["1"]));
+      stop();
+      expect(watching.size).toBe(0);
+    }
+  });
+
   it("answers the same calls over RPC", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
     await startPlugin(tasks, { bb });

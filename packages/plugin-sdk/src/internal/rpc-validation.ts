@@ -51,10 +51,13 @@ export async function validateRpcValue(
     });
   }
   if (result.issues !== undefined) {
+    const issues = normalizeRpcIssues(result.issues);
+    const first = issues[0];
+    const where = first?.path?.length ? `${first.path.join(".")}: ` : "";
     return fail({
       code: phase === "input" ? "invalid_input" : "invalid_output",
-      message: `rpc ${phase} validation failed`,
-      issues: normalizeRpcIssues(result.issues),
+      message: `rpc ${phase} validation failed${first ? `: ${where}${first.message}` : ""}`,
+      issues,
     });
   }
   return result.value;

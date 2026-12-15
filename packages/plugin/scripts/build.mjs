@@ -25,6 +25,19 @@ await build({
   external: ["react", "zod"],
   platform: "neutral",
   splitting: true,
+  plugins: [
+    {
+      name: "bb-runtime",
+      setup({ onResolve }) {
+        // bb serves these two at run time, so an error class or a component is the
+        // same one that bb uses.
+        onResolve({ filter: /^@get-bb\/plugin-sdk(\/app)?$/ }, ({ path }) => ({
+          path,
+          external: true,
+        }));
+      },
+    },
+  ],
 });
 await build({
   ...shared,

@@ -13,6 +13,7 @@ import {
   wireMethod,
   type GraphService,
 } from "./graph-contract.js";
+import { createWatch } from "./stream-owner.js";
 import type {
   Consumer,
   GraphEntry,
@@ -156,6 +157,13 @@ export function createServerEnv(
       const names = Object.keys(contract);
       register(names.filter((name) => !discoverable.has(name)));
       register([...discoverable], { experimental_discoverable: true });
+      const watches = Object.entries(publication.watches);
+      if (!watches.length) return;
+      const watch = createWatch(api.rpc, signal);
+      for (const [method, { input, start }] of watches)
+        watch(method, { input }, (read) =>
+          "input" in read ? start(read.input, read) : undefined,
+        );
     },
   };
 }

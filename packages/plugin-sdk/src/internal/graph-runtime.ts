@@ -1,7 +1,11 @@
 // Runs @get-bb/plugin server entries. The bb server and the test host both use
 // this file, so a plugin behaves the same in both.
 import { canonicalPluginReadInput, type JsonValue } from "@bb/domain";
-import type { Observable, StreamSnapshot } from "../client.js";
+import {
+  failedSnapshot,
+  type Observable,
+  type StreamSnapshot,
+} from "../client.js";
 import {
   experimental_PluginRpcCallError as RpcError,
   type PluginRpcContract,
@@ -11,6 +15,8 @@ import {
   contextKey,
   envelope,
   rpcContract,
+  stateTag,
+  valueTags,
   wireMethod,
   type GraphAlias,
   type GraphMember,
@@ -113,6 +119,32 @@ export interface GraphPublication {
   readonly handlers: Readonly<
     Record<string, (input: unknown, call: RpcCall) => Promise<unknown>>
   >;
+  /** Work that runs only while somebody follows a value, by RPC method. */
+  readonly watches: Readonly<
+    Record<
+      string,
+      {
+        readonly input: Endpoint["input"];
+        start(packed: unknown, scope: WatchScope): void | (() => void);
+      }
+    >
+  >;
+}
+interface WatchScope {
+  readonly signal: AbortSignal;
+  refresh(): void;
+}
+interface WatchedState {
+  read: Listener;
+  watch(...args: unknown[]): void | (() => void);
+}
+function watched(value: unknown): value is WatchedState {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof Reflect.get(value, "read") === "function" &&
+    typeof Reflect.get(value, "watch") === "function"
+  );
 }
 export interface ProviderEnv {
   readonly plugin: string;
@@ -183,10 +215,10 @@ function followed(
         try {
           next = { status: "ready", data: await read() };
         } catch (error) {
-          next = {
-            status: "error",
-            error: error instanceof Error ? error : new Error(String(error)),
-          };
+          next = failedSnapshot(
+            error instanceof Error ? error : new Error(String(error)),
+            snapshot,
+          );
         }
         if (current.signal.aborted) break;
         snapshot = next;
@@ -295,13 +327,21 @@ export function createProvider(
 ) {
   const followers = new Map<
     string,
-    Set<{ key: string; id: string | undefined; changed(): void }>
+    Set<{
+      key: string;
+      id: string | undefined;
+      tags: readonly string[];
+      changed(): void;
+    }>
   >();
   const listeners = new Map<
     string,
     Set<{ consumer: Consumer; listener: Listener; signal: AbortSignal }>
   >();
   const callers = new Map<string, object>();
+  const answersV1 = Object.values(service.members).some(
+    ({ alias }) => alias !== undefined,
+  );
 
   function accept(value: unknown): object {
     if (value === null || typeof value !== "object")
@@ -313,7 +353,8 @@ export function createProvider(
         member.kind === "local"
           ? own === undefined
           : (member.kind === "method" || member.kind === "state") &&
-            typeof own !== "function";
+            typeof own !== "function" &&
+            !(member.kind === "state" && watched(own));
       if (missing)
         throw new TypeError(`"${service.id}.${name}" is not implemented`);
     }
@@ -335,10 +376,25 @@ export function createProvider(
     value: unknown,
     call: RpcCall,
   ) {
-    const fn = Reflect.get(target, name) as Listener;
+    const own: unknown = Reflect.get(target, name);
+    const [fn, self] = watched(own)
+      ? [own.read, own]
+      : [own as Listener, target];
     return env.invoke(`${service.id}.${name}`, () =>
-      Reflect.apply(fn, target, [...envelope(member).unpack(value), call]),
+      Reflect.apply(fn, self, [...envelope(member).unpack(value), call]),
     );
+  }
+  function startWatch(
+    target: object,
+    name: string,
+    member: GraphMember,
+    packed: unknown,
+    scope: WatchScope,
+  ) {
+    const own: unknown = Reflect.get(target, name);
+    return watched(own)
+      ? own.watch(...envelope(member).unpack(packed), scope)
+      : undefined;
   }
   async function call(
     target: object,
@@ -346,6 +402,7 @@ export function createProvider(
     member: GraphMember,
     args: readonly unknown[],
     consumer: Consumer,
+    seen?: (packed: unknown, value: unknown) => void,
   ) {
     const { input, output, arity, pack } = envelope(member);
     const lifetimes = [consumer.signal, env.signal];
@@ -364,6 +421,7 @@ export function createProvider(
     check(service.id, lifetimes);
     signal.throwIfAborted();
     const checked = await validate(service, name, output, result, "output");
+    seen?.(value, checked);
     return member.output ? checked : undefined;
   }
 
@@ -380,16 +438,47 @@ export function createProvider(
           call(target, name, member, args, consumer);
       else if (member.kind === "state")
         members[name] = (...args: unknown[]) => {
-          const { arity, pack } = envelope(member);
+          const { arity, input, pack } = envelope(member);
           const key = canonicalPluginReadInput(wireInput(pack(args), name));
           const id = arity > 1 ? idKey(args[0], name) : undefined;
+          const entry = {
+            key,
+            id,
+            tags: [] as readonly string[],
+            changed: () => {},
+          };
           return followed(
-            () => call(target, name, member, args, consumer),
+            () =>
+              call(target, name, member, args, consumer, (packed, value) => {
+                entry.tags = valueTags(member, packed, value);
+              }),
             (changed) => {
-              const entry = { key, id, changed };
+              entry.changed = changed;
               const group = followers.get(name) ?? new Set();
               followers.set(name, group.add(entry));
-              return () => group.delete(entry);
+              const watching = new AbortController();
+              if (watched(Reflect.get(target, name)))
+                void validate(service, name, input, pack(args), "input")
+                  .then((packed) => {
+                    const { signal } = watching;
+                    if (signal.aborted) return;
+                    const scope = { signal, refresh: changed };
+                    const cleanup = startWatch(
+                      target,
+                      name,
+                      member,
+                      packed,
+                      scope,
+                    );
+                    if (cleanup)
+                      signal.addEventListener("abort", cleanup, { once: true });
+                  })
+                  // The read reports a wrong input. A watch that fails is a missing refresh.
+                  .catch(() => {});
+              return () => {
+                group.delete(entry);
+                watching.abort();
+              };
             },
             AbortSignal.any([consumer.signal, env.signal]),
           );
@@ -501,6 +590,21 @@ export function createProvider(
         if (key === undefined || follower.key === key || follower.id === key)
           follower.changed();
     },
+    refreshTags(tags: readonly string[]) {
+      if (env.signal.aborted || !env.live() || !tags.length) return;
+      const names = new Set(tags);
+      // V1 clients follow the plain names from their own copy of the contract.
+      env.invalidate(
+        [...names].flatMap((tag) =>
+          answersV1
+            ? [stateTag(service.id, tag), tag]
+            : stateTag(service.id, tag),
+        ),
+      );
+      for (const group of followers.values())
+        for (const follower of [...group])
+          if (follower.tags.some((tag) => names.has(tag))) follower.changed();
+    },
   });
 
   const contract: Record<string, Endpoint> = {};
@@ -509,38 +613,52 @@ export function createProvider(
     string,
     (input: unknown, call: RpcCall) => Promise<unknown>
   > = {};
+  const watches: Record<string, GraphPublication["watches"][string]> = {};
   if (!service.core)
     for (const [wire, endpoint] of Object.entries(rpcContract(service))) {
       const name = wire.slice(wire.lastIndexOf(".") + 1);
       const member = service.members[name]!;
-      const handle = async (value: unknown, call: RpcCall) => {
-        let target = shared ?? callers.get(call.plugin);
+      const targetFor = (plugin: string) => {
+        let target = shared ?? callers.get(plugin);
         if (!target) {
-          target = implementationFor({
-            plugin: call.plugin,
-            signal: env.signal,
-          });
-          callers.set(call.plugin, target);
+          target = implementationFor({ plugin, signal: env.signal });
+          callers.set(plugin, target);
         }
+        return target;
+      };
+      const handle = async (value: unknown, call: RpcCall) => {
+        const target = targetFor(call.plugin);
         const result = await run(target, name, member, value, call);
         return member.output ? result : null;
       };
-      contract[wire] = endpoint;
-      handlers[wire] = handle;
+      const publish = (method: string, answers: Endpoint) => {
+        contract[method] = answers;
+        handlers[method] = handle;
+        // A provider made for each caller is asked when the first follower arrives.
+        if (
+          member.kind === "state" &&
+          (!shared || watched(Reflect.get(shared, name)))
+        )
+          watches[method] = {
+            input: answers.input,
+            start: (packed, scope) =>
+              startWatch(targetFor("bb"), name, member, packed, scope),
+          };
+      };
+      publish(wire, endpoint);
       if (member.alias !== undefined) {
         const alias =
           typeof member.alias === "string"
             ? { method: member.alias }
             : member.alias;
-        contract[alias.method] = aliased(alias, member, endpoint);
-        handlers[alias.method] = handle;
+        publish(alias.method, aliased(alias, member, endpoint));
         if (alias.discoverable) discoverable.add(alias.method);
       }
     }
   return {
     provider,
     provided,
-    publication: { contract, discoverable, handlers },
+    publication: { contract, discoverable, handlers, watches },
   };
 }
 

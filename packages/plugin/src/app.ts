@@ -1,5 +1,6 @@
 import {
   createElement,
+  useCallback,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -12,6 +13,7 @@ import type {
   Client,
   Implementation,
   Injected,
+  Live,
   Observable,
   On,
   Service,
@@ -74,8 +76,43 @@ export function definePlugin<
   });
 }
 
+interface Remote {
+  readonly pluginId: string;
+  readonly method: string;
+  readonly contract: object;
+  readonly input?: unknown;
+  pack(args: readonly unknown[]): unknown;
+  unpack(packed: unknown): unknown[];
+}
+interface Mutation {
+  mutate(packed: unknown): Promise<unknown>;
+  readonly pendingInputs: readonly unknown[];
+  readonly error: Error | null;
+  reset(): void;
+}
 interface Runtime {
   useAppContext?: () => object | undefined;
+  pluginSdkApp?: {
+    experimental_useRpcMutation(options: {
+      pluginId: string;
+      contract: object;
+      method: string;
+      optimistic(
+        packed: unknown,
+        cache: {
+          update(
+            method: string,
+            input: unknown,
+            next: (current: unknown) => unknown,
+          ): void;
+        },
+      ): void;
+    }): Mutation;
+    experimental_useRpcRefresh(): {
+      refresh(read?: object): void;
+      isRefreshing: boolean;
+    };
+  };
 }
 interface ViewScope {
   service?(service: Service): unknown;
@@ -86,11 +123,19 @@ interface ViewScope {
     children?: ReactNode;
   }) => ReactElement | null;
 }
+const runtime = () =>
+  (globalThis as { __bbPluginRuntime?: Runtime }).__bbPluginRuntime;
+function remoteOf(target: unknown): Remote {
+  const remote: unknown = Reflect.get(
+    target as object,
+    Symbol.for("bb.plugin.remote"),
+  );
+  if (!remote)
+    throw new TypeError("Expected a method or a state of a plugin's service");
+  return remote as Remote;
+}
 function useScope(): ViewScope {
-  const { __bbPluginRuntime: runtime } = globalThis as {
-    __bbPluginRuntime?: Runtime;
-  };
-  const scope = runtime?.useAppContext?.();
+  const scope = runtime()?.useAppContext?.();
   if (!scope)
     throw new Error("Use plugin hooks inside a component that bb renders");
   return scope;
@@ -130,6 +175,77 @@ export function useObserve(source: Observable<unknown> | undefined): unknown {
   if (next.key !== undefined && !same) keep(next);
   const current = same ? kept.source : next.source;
   return useSyncExternalStore(current.subscribe, current.getSnapshot);
+}
+
+type ServiceCall = (...args: never[]) => Promise<unknown>;
+/** Show what a `state` will be until the server confirms it. */
+export type Predict = <T>(value: Live<T>, next: (current: T) => T) => void;
+export interface MutationState<F extends ServiceCall> {
+  run(...args: Parameters<F>): ReturnType<F>;
+  /** The arguments of each call that the server has not answered yet. */
+  readonly pending: readonly Parameters<F>[];
+  /** Why the last call failed, until the next `run` or `reset`. */
+  readonly error: Error | null;
+  reset(): void;
+}
+
+/**
+ * Call a `method` and know what is pending. With `optimistic`, the values you
+ * predict show at once, and go back if the call fails.
+ */
+export function useMutation<F extends ServiceCall>(
+  call: F,
+  options: {
+    optimistic?(predict: Predict, ...args: Parameters<F>): void;
+  } = {},
+): MutationState<F> {
+  const { pluginId, method, contract, pack, unpack } = remoteOf(call);
+  const mutation = runtime()!.pluginSdkApp!.experimental_useRpcMutation({
+    pluginId,
+    contract,
+    method,
+    optimistic: (packed, cache) =>
+      options.optimistic?.(
+        (value, next) => {
+          const read = remoteOf(value);
+          if (read.pluginId !== pluginId)
+            throw new Error("Predict only values of the service that you call");
+          cache.update(
+            read.method,
+            read.input,
+            next as (current: unknown) => unknown,
+          );
+        },
+        ...(unpack(packed) as Parameters<F>),
+      ),
+  });
+  const { mutate, pendingInputs, error, reset } = mutation;
+  const run = useCallback(
+    (...args: Parameters<F>) => mutate(pack(args)) as ReturnType<F>,
+    [mutate, pack],
+  );
+  const pending = useMemo(
+    () => pendingInputs.map((packed) => unpack(packed) as Parameters<F>),
+    [pendingInputs, unpack],
+  );
+  return { run, pending, error, reset };
+}
+
+/** Read again on request, such as from a refresh or a retry button. */
+export function useRefresh(): {
+  /** One `state`, or everything that this plugin reads. */
+  refresh(value?: Live<unknown>): void;
+  readonly refreshing: boolean;
+} {
+  const { refresh, isRefreshing } =
+    runtime()!.pluginSdkApp!.experimental_useRpcRefresh();
+  return {
+    refresh: useCallback(
+      (value) => refresh(value && remoteOf(value)),
+      [refresh],
+    ),
+    refreshing: isRefreshing,
+  };
 }
 
 type SlotNames<S extends Service> = {

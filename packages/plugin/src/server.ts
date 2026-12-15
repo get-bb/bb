@@ -135,3 +135,14 @@ export function definePlugin<
     apply: definition.apply as unknown as ServerPlugin["apply"],
   });
 }
+
+export {
+  defineCli,
+  cliCommand,
+  PluginCliError as CliError,
+  experimental_BbHttpError as HttpError,
+  experimental_resolveHostPath as resolveHostPath,
+  experimental_getHostPathBasename as getHostPathBasename,
+  type PluginCliContext as CliContext,
+  type PluginCliResult as CliResult,
+} from "@get-bb/plugin-sdk";

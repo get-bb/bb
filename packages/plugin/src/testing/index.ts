@@ -33,11 +33,19 @@ import type { ServerPlugin } from "../server.js";
 
 export * from "@get-bb/plugin-sdk/testing";
 
-const fake = Symbol("fake service");
+/** Shared with `renderSlot`, which is built apart from this file. */
+const fake = Symbol.for("bb.plugin.fake-service");
 /** A stand-in for a service, with the provider's side so a test can emit and refresh. */
 export type FakeService<S extends Service> = Provided<S> & AnyFake;
 interface AnyFake {
   readonly [fake]: GraphProvider;
+}
+/** What `renderSlot` needs from a fake: answers to calls, and news of a refresh. */
+export interface Served {
+  readonly handlers: Readonly<
+    Record<string, (input: unknown) => Promise<unknown>>
+  >;
+  readonly invalidated: Set<(tags: readonly string[]) => void>;
 }
 /** A machine service is faked as its callers see it: the machine id comes first. */
 type Fake<S extends Service> = string extends keyof S["members"]
@@ -68,7 +76,8 @@ export function fakeService<S extends Service>(
         },
       },
     } as unknown as FakeService<S>;
-  const { provider, provided } = createProvider(
+  const invalidated: Served["invalidated"] = new Set();
+  const { provider, provided, publication } = createProvider(
     graph,
     typeof implementation === "function"
       ? (caller: Caller) => complete(graph, implementation(caller))
@@ -78,12 +87,28 @@ export function fakeService<S extends Service>(
       signal: new AbortController().signal,
       live: () => true,
       invoke: run,
-      invalidate: () => {},
+      invalidate(tags) {
+        for (const tell of invalidated) tell(tags);
+      },
       publish: () => {},
     },
   );
+  const served: Served = {
+    handlers: Object.fromEntries(
+      Object.entries(publication.handlers).map(([method, handle]) => [
+        method,
+        (input: unknown) =>
+          handle(input, {
+            plugin: provider.service.id.split("/")[0]!,
+            user: null,
+            signal: new AbortController().signal,
+          }),
+      ]),
+    ),
+    invalidated,
+  };
   return Object.assign({ ...provided } as unknown as Provided<S>, {
-    [fake]: provider,
+    [fake]: Object.assign(provider, { served }),
   });
 }
 /** A test only has to fill in what the plugin uses. */

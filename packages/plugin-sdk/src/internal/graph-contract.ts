@@ -20,6 +20,11 @@ export interface GraphMember {
   readonly output?: StandardSchemaV1;
   readonly payload?: StandardSchemaV1;
   readonly description?: string;
+  readonly tags?: (value: {
+    readonly id: unknown;
+    readonly input: unknown;
+    readonly output: unknown;
+  }) => readonly string[];
   readonly alias?: string | GraphAlias;
   /** A core member: bb validates it at its own boundary. */
   readonly native?: boolean;
@@ -55,6 +60,39 @@ export function parseWireMethod(
   const member = parts.pop();
   if (!member || parts.length < 1 || parts.length > 2) return null;
   return { service: parts.join("/"), member };
+}
+
+/** The cache tag behind a name from a state's `tags`. */
+export function stateTag(serviceId: string, tag: string): string {
+  return wireMethod(serviceId, "tag") + ":" + tag;
+}
+
+/** The names that a state gives one value. */
+export function valueTags(
+  { id, input, tags }: GraphMember,
+  packed: unknown,
+  output: unknown,
+): readonly string[] {
+  if (!tags) return [];
+  const [first, second] =
+    id && input
+      ? [(packed as { id: unknown }).id, (packed as { input?: unknown }).input]
+      : [packed, packed];
+  return tags({
+    id: id ? first : undefined,
+    input: input ? second : undefined,
+    output,
+  });
+}
+
+/** Where app hooks find the RPC method behind a member of an app client. */
+export const remoteKey = Symbol.for("bb.plugin.remote");
+export interface Remote {
+  readonly pluginId: string;
+  readonly method: string;
+  readonly contract: PluginRpcContract;
+  pack(args: readonly unknown[]): unknown;
+  unpack(packed: unknown): unknown[];
 }
 
 export function eventChannelName(serviceId: string, event: string): string {

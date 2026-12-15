@@ -103,9 +103,29 @@ export function method<const D extends CallOptions = {}>(
 
 /** A value that callers can read once or follow. The provider calls `refresh` when it changes. */
 export function state<
-  const D extends CallOptions & { readonly output: Schema },
->(options: D): State<D> {
-  return Object.freeze({ ...options, kind: "state" }) as State<D>;
+  O extends Schema,
+  I extends Schema = never,
+  P extends Schema = never,
+>(
+  options: Omit<CallOptions, "id" | "input" | "output"> & {
+    readonly id?: I;
+    readonly input?: P;
+    readonly output: O;
+    /**
+     * Names for what this value was read from. `refreshTags` refreshes every value
+     * that has one of the names, such as each list that contains a changed task.
+     */
+    readonly tags?: (value: {
+      readonly id: Out<I>;
+      readonly input: Out<P>;
+      readonly output: Out<O>;
+    }) => readonly string[];
+  },
+): State<
+  { readonly output: O } & ([I] extends [never] ? {} : { readonly id: I }) &
+    ([P] extends [never] ? {} : { readonly input: P })
+> {
+  return Object.freeze({ ...options, kind: "state" }) as never;
 }
 
 /** Something happened. Only the provider can emit it. */
@@ -319,15 +339,28 @@ type MemberClients<S, R> =
 
 type Maybe<T> = T | Promise<T>;
 type HostScope<On> = On extends "host" ? import("./host.js").HostCall : Call;
-type ImplementationMember<M, On> = M extends {
-  readonly kind: "method" | "state";
+type Answers<M, On> = (
+  ...args: [...IdOut<M>, ...InputOut<M>, call: HostScope<On>]
+) => Maybe<Answer<M>>;
+/** A state that needs work, such as polling, only while somebody follows it. */
+export interface WatchedState<M> {
+  read: Answers<M, "server">;
+  /** Starts with the first follower of a value. Clean up when the signal ends, or return a cleanup. */
+  watch(
+    ...args: [
+      ...IdOut<M>,
+      ...InputOut<M>,
+      scope: { readonly signal: AbortSignal; refresh(): void },
+    ]
+  ): void | (() => void);
 }
-  ? (
-      ...args: [...IdOut<M>, ...InputOut<M>, call: HostScope<On>]
-    ) => Maybe<Answer<M>>
-  : M extends Local<infer T>
-    ? T
-    : never;
+type ImplementationMember<M, On> = M extends { readonly kind: "method" }
+  ? Answers<M, On>
+  : M extends { readonly kind: "state" }
+    ? Answers<M, On> | WatchedState<M>
+    : M extends Local<infer T>
+      ? T
+      : never;
 export type Implementation<S> =
   S extends Service<string, infer M, infer On>
     ? {
@@ -391,6 +424,8 @@ export interface Provided<S> {
     name: K,
     ...at: Partial<[...IdIn<MembersOf<S>[K]>, ...InputIn<MembersOf<S>[K]>]>
   ): void;
+  /** Refresh every value of this service whose `tags` include one of these. */
+  refreshTags(tags: readonly string[]): void;
 }
 
 // ---- Events and hooks on ctx.on ---------------------------------------------

@@ -4,7 +4,11 @@ import type {
 } from "../rpc-contract.js";
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { StreamRead, StreamSnapshot } from "../client.js";
+import {
+  failedSnapshot,
+  type StreamRead,
+  type StreamSnapshot,
+} from "../client.js";
 import type { PluginRpcError } from "../rpc-contract.js";
 import { validateRpcValue } from "./rpc-validation.js";
 import {
@@ -198,6 +202,20 @@ async function readRpc(
   }
 }
 
+interface OneRead {
+  pluginId: string;
+  method: string;
+  input: JsonValue;
+}
+function isRead(value: unknown): value is OneRead {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "pluginId" in value &&
+    "method" in value &&
+    "input" in value
+  );
+}
 function resolvePluginId(
   host: RpcQueryHost,
   pluginId: string | undefined,
@@ -274,12 +292,14 @@ export async function watchRpcStream(
   });
   let revision = 0;
   let previous: RpcResponse | undefined;
+  let shown: StreamSnapshot<unknown> | undefined;
+  const show = (next: StreamSnapshot<unknown>) => publish((shown = next));
   const consume = (result: QueryObserverResult<RpcResponse>) => {
     if (signal.aborted) return;
     if (result.isError) {
       revision++;
       previous = undefined;
-      publish({ status: "error", error: result.error });
+      show(failedSnapshot(result.error, shown));
       return;
     }
     if (!result.isSuccess || previous === result.data) return;
@@ -293,11 +313,11 @@ export async function watchRpcStream(
     ).then(
       (data) => {
         if (!signal.aborted && current === revision)
-          publish({ status: "ready", data });
+          show({ status: "ready", data });
       },
       (error: Error) => {
         if (!signal.aborted && current === revision)
-          publish({ status: "error", error });
+          show(failedSnapshot(error, shown));
       },
     );
   };
@@ -612,16 +632,23 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
   }
   function experimental_useRpcRefresh() {
     const host = useHost();
+    const { queryClient } = host;
     const pluginId = resolvePluginId(host, undefined);
     const isRefreshing =
-      useIsFetching({ queryKey: ["plugin-rpc", pluginId] }, host.queryClient) >
-      0;
-    return {
-      isRefreshing,
-      refresh: () => {
-        void invalidateTags(host.queryClient, pluginTagScope(pluginId), null);
+      useIsFetching({ queryKey: ["plugin-rpc", pluginId] }, queryClient) > 0;
+    // Plugins pass this as an event handler, so ignore anything but a read.
+    const refresh = useCallback(
+      (read?: unknown) => {
+        const one = isRead(read) ? read : null;
+        void invalidateTags(
+          queryClient,
+          pluginTagScope(one?.pluginId ?? pluginId),
+          one && [readTag(one.method, one.input)],
+        );
       },
-    };
+      [queryClient, pluginId],
+    );
+    return { isRefreshing, refresh };
   }
   return {
     experimental_useRpcQuery,

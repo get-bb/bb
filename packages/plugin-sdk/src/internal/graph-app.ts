@@ -16,10 +16,14 @@ import {
   contextKey,
   envelope,
   eventChannelName,
+  remoteKey,
   serviceOwner,
+  stateTag,
+  valueTags,
   wireMethod,
   type GraphMember,
   type GraphService,
+  type Remote,
 } from "./graph-contract.js";
 import type { AppRealtime } from "./legacy-realtime.js";
 
@@ -124,6 +128,21 @@ export function slotTarget(service: GraphService, member: string) {
 const localKey = (service: GraphService) =>
   `${serviceOwner(service.id)}:${slotName(service, "app")}` as const;
 
+function remoteOf(
+  pluginId: string,
+  method: string,
+  member: GraphMember,
+): Remote {
+  const { input, output, pack, unpack } = envelope(member);
+  return {
+    pluginId,
+    method,
+    contract: { [method]: { input, output } },
+    pack,
+    unpack,
+  };
+}
+
 export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   const { pluginId, client, transport } = env;
   const { signal } = transport;
@@ -175,21 +194,32 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       input: accepts,
       output,
     });
+    const remote = remoteOf(owner, method, member);
     return (...args: unknown[]) => {
       const input = wireInput(pack(args), method);
       const schema = {
         input: accepts,
         output,
         // The provider can refresh every value under an id at once.
-        tags: () => [
+        tags: (packed: unknown, value: unknown) => [
           "stream:" + method,
           ...(arity > 1 ? readTags(method, {}, { id: args[0] }) : []),
+          ...valueTags(member, packed, value).map((tag) =>
+            stateTag(service.id, tag),
+          ),
         ],
       };
       let source: Observable<StreamSnapshot<unknown>> | undefined;
       const observe = () =>
-        (source ??= client.observe({ pluginId: owner, method, input, schema }));
+        (source ??= client.observe({
+          pluginId: owner,
+          method,
+          input,
+          schema,
+          remember: true,
+        }));
       return {
+        [remoteKey]: { ...remote, input },
         key: method + ":" + JSON.stringify(input),
         getSnapshot: () => observe().getSnapshot(),
         subscribe: (listener: () => void) => observe().subscribe(listener),
@@ -213,13 +243,16 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
         { input, output },
         () => !collecting,
       );
-      return async (...args: unknown[]) => {
-        const result = await invoke(
-          pack(args),
-          args[arity] as { signal?: AbortSignal } | undefined,
-        );
-        return member.output ? result : undefined;
-      };
+      return Object.assign(
+        async (...args: unknown[]) => {
+          const result = await invoke(
+            pack(args),
+            args[arity] as { signal?: AbortSignal } | undefined,
+          );
+          return member.output ? result : undefined;
+        },
+        { [remoteKey]: remoteOf(owner, method, member) },
+      );
     }
     return async (hostId: unknown, ...args: unknown[]) => {
       if (typeof hostId !== "string" || !hostId)
