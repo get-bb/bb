@@ -93,7 +93,13 @@ async function createFixture(
     });
     if (args.installFailure) throw args.installFailure;
   });
-  const runProcess = vi.fn(async () => undefined);
+  const runProcess = vi.fn(
+    async (
+      _command: string,
+      _args: string[],
+      _options: { env: NodeJS.ProcessEnv },
+    ) => undefined,
+  );
   const fetchFn = vi.fn(
     async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
@@ -428,6 +434,30 @@ describe("protocol self-update", () => {
       ],
       expect.any(Object),
     );
+  });
+
+  it("strips BB_* and NODE_ENV from the npm install environment during self-update", async () => {
+    vi.stubEnv("BB_APP_NPM_PREFIX", "/machine-data/npm");
+    vi.stubEnv("BB_SECRET_TOKEN", "secret-value");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("CUSTOM_SAFE_VAR", "keep-me");
+    const test = await createFixture({ useDefaultInstaller: true });
+
+    await expect(test.updater.handleProtocolMismatch()).resolves.toBe(
+      "updated",
+    );
+
+    expect(test.runProcess).toHaveBeenCalledOnce();
+    const call = test.runProcess.mock.calls[0];
+    expect(call).toBeDefined();
+    const launchEnv = call?.[2]?.env ?? {};
+    expect(launchEnv).not.toHaveProperty("NODE_ENV");
+    expect(launchEnv).not.toHaveProperty("BB_APP_NPM_PREFIX");
+    expect(launchEnv).not.toHaveProperty("BB_SECRET_TOKEN");
+    expect(Object.keys(launchEnv).some((key) => key.startsWith("BB_"))).toBe(
+      false,
+    );
+    expect(launchEnv.CUSTOM_SAFE_VAR).toBe("keep-me");
   });
 
   it("does nothing when auto-update is disabled", async () => {

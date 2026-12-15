@@ -60,6 +60,7 @@ describe("streamProviderInstallation", () => {
         args: ["upgrade"],
         displayCommand: "example upgrade",
       },
+      env: {},
       processSpawner: spawner,
     });
     process.stdout.write("working\n");
@@ -88,6 +89,7 @@ describe("streamProviderInstallation", () => {
     expect(spawner.spawn).toHaveBeenCalledWith({
       command: "example",
       args: ["upgrade"],
+      env: {},
     });
   });
 
@@ -96,12 +98,14 @@ describe("streamProviderInstallation", () => {
     const first = streamProviderInstallation({
       providerId: "first",
       plan: { command: "one", args: [], displayCommand: "one" },
+      env: {},
       processSpawner: { spawn: () => firstProcess },
     });
     expect(() =>
       streamProviderInstallation({
         providerId: "second",
         plan: { command: "two", args: [], displayCommand: "two" },
+        env: {},
         processSpawner: { spawn: () => fakeProcess() },
       }),
     ).toThrow(ProviderInstallationInProgressError);
@@ -112,6 +116,7 @@ describe("streamProviderInstallation", () => {
     const second = streamProviderInstallation({
       providerId: "second",
       plan: { command: "two", args: [], displayCommand: "two" },
+      env: {},
       processSpawner: { spawn: () => secondProcess },
     });
     secondProcess.close(0);

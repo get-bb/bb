@@ -2,6 +2,7 @@ import {
   hostToolchain,
   execHostFile,
   execPortableFile,
+  sanitizeInheritedChildProcessEnv,
 } from "@bb/process-utils";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -226,10 +227,11 @@ export async function defaultInstallTarball(
     tarballPath,
   ];
   const npm = hostToolchain.npmCli("npm");
+  const env = sanitizeInheritedChildProcessEnv({ env: process.env });
   const launch =
     npm === null
-      ? hostToolchain.command("npm", args)
-      : hostToolchain.command(npm.node, [npm.cli, ...args]);
+      ? hostToolchain.command("npm", args, { env })
+      : hostToolchain.command(npm.node, [npm.cli, ...args], { env });
   await runProcess(launch.command, launch.args, { env: launch.env });
 }
 
