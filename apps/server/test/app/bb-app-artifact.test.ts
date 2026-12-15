@@ -20,6 +20,7 @@ import {
   resolveBbAppPackage,
   type BbAppArtifactCommandRunner,
 } from "../../src/services/install/bb-app-artifact.js";
+import { createFullBbAppArtifactService } from "../../src/services/server-move/full-artifact.js";
 
 const execFileAsync = promisify(execFile);
 const ARTIFACT_LIFECYCLE_TIMEOUT_MS = 15_000;
@@ -237,6 +238,45 @@ describe("bb-app artifact service (desktop packaging)", () => {
     ARTIFACT_LIFECYCLE_TIMEOUT_MS,
   );
 
+  it(
+    "keeps its archive when a server move packs the same version at the same time",
+    async (context) => {
+      const test = await fixture("packaged", context);
+      await writeFile(join(test.packageRoot, "dist/bb-server.js"), "");
+      await mkdir(join(test.packageRoot, "app/dist"), { recursive: true });
+      const options = {
+        dataDir: join(test.root, "data"),
+        serverEntryUrl: pathToFileURL(test.serverEntry).href,
+      };
+      const artifact = await createBbAppArtifactService({
+        ...options,
+        commandRunner: async (command, args, cwd) => {
+          const stdout = await defaultCommandRunner(command, args, cwd);
+          await createFullBbAppArtifactService(options).build();
+          return stdout;
+        },
+      }).getArtifact();
+
+      expect(
+        JSON.parse(
+          (
+            await execFileAsync("tar", [
+              "-xOzf",
+              artifact.path,
+              "package/package.json",
+            ])
+          ).stdout,
+        ).description,
+      ).toBe("bb enrolled host runtime");
+      expect(
+        (await readdir(join(options.dataDir, "install-cache"))).filter(
+          (name) => !name.endsWith(".tgz"),
+        ),
+      ).toEqual([]);
+    },
+    ARTIFACT_LIFECYCLE_TIMEOUT_MS,
+  );
+
   it("rejects missing runtime files even when the README is absent", async (context) => {
     const test = await fixture("packaged", context);
     const runtimePath = join(
@@ -313,7 +353,9 @@ describe.concurrent.each(MODES)("bb-app artifact service (%s)", (mode) => {
       expect(listing).toContain("package/dist/bb-app.js");
       expect(listing).toContain("package/dist/bb.js");
       expect(listing).toContain("package/host-daemon/dist/daemon-bundle.mjs");
-      expect(listing).toContain("package/host-daemon/dist/bb");
+      expect(
+        (await execFileAsync("tar", ["-tvzf", artifact.path])).stdout,
+      ).toMatch(/^-rwxr-xr-x .* package\/host-daemon\/dist\/bb\r?$/mu);
       expect(listing).not.toContain("package/private.txt");
       expect(listing.some((entry) => entry.startsWith("package/app/"))).toBe(
         false,

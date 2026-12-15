@@ -1,10 +1,13 @@
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFullBbAppArtifactService } from "../../src/services/server-move/full-artifact.js";
 
+const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
 
 afterEach(async () => {
@@ -75,7 +78,7 @@ describe("full bb-app artifact availability", () => {
 });
 
 describe("full bb-app artifact packing", () => {
-  it("packs with the bundled npm when the server has no npm on PATH", async () => {
+  it("packs an executable bb command with the bundled npm when the server has no npm on PATH", async () => {
     const root = await mkdtemp(join(tmpdir(), "bb-full-artifact-pack-"));
     tempDirs.push(root);
     await writePackageFile(root, "package.json", packageJson("1.2.3"));
@@ -83,6 +86,7 @@ describe("full bb-app artifact packing", () => {
     await writePackageFile(root, "dist/bb-app.js", "b");
     await writePackageFile(root, "server/dist/index.js", "c");
     await writePackageFile(root, "app/dist/index.html", "d");
+    await writePackageFile(root, "host-daemon/dist/bb", "bb command");
     const dataDir = await mkdtemp(
       join(tmpdir(), "bb-full-artifact-pack-data-"),
     );
@@ -105,5 +109,17 @@ describe("full bb-app artifact packing", () => {
     expect(artifact.version).toBe("1.2.3");
     expect(artifact.sizeBytes).toBeGreaterThan(0);
     expect(artifact.sha256).toMatch(/^[a-f0-9]{64}$/u);
+    expect(
+      (await execFileAsync("tar", ["-tvzf", artifact.path])).stdout,
+    ).toMatch(/^-rwxr-xr-x .* package\/host-daemon\/dist\/bb\r?$/mu);
+    expect(
+      (
+        await execFileAsync("tar", [
+          "-xOzf",
+          artifact.path,
+          "package/host-daemon/dist/bb",
+        ])
+      ).stdout,
+    ).toBe("bb command");
   }, 15_000);
 });
