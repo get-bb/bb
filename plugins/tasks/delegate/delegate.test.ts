@@ -619,4 +619,232 @@ describe("delegation seed prompt", () => {
       "
     `);
   });
+
+  it("coalesces concurrent calls, replays completed attempts, rejects conflicts, and allows new attempts", async () => {
+    let spawnCount = 0;
+    let resolveFirstSpawn: ((value: { id: string }) => void) | undefined;
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "tasks",
+      sdk: {
+        threads: {
+          spawn: async () => {
+            spawnCount += 1;
+            if (spawnCount === 1) {
+              return await new Promise<{ id: string }>((resolve) => {
+                resolveFirstSpawn = resolve;
+              });
+            }
+            return { id: `thr_worker_${spawnCount}` };
+          },
+        },
+      },
+    });
+    const store = createStore(bb);
+    const project = store.tasks.createProject({
+      name: "Tasks plugin",
+      prefix: "TASK",
+      color: "blue",
+      linkedBbProjectId: "proj_bb",
+    });
+    const task = store.tasks.createTask({
+      projectId: project.id,
+      title: "Idempotent delegation",
+    });
+    const otherTask = store.tasks.createTask({
+      projectId: project.id,
+      title: "Other task",
+    });
+    registerDelegation(bb, store);
+    const preset = createTestPreset(store);
+
+    const firstCall = harness.callRpc("delegate", {
+      taskId: task.id,
+      presetId: preset.id,
+      attemptId: "att-1",
+    });
+    const secondCall = harness.callRpc("delegate", {
+      taskId: task.id,
+      presetId: preset.id,
+      attemptId: "att-1",
+    });
+
+    await expect.poll(() => spawnCount).toBe(1);
+    resolveFirstSpawn?.({ id: "thr_worker_1" });
+
+    expect(await firstCall).toEqual({ threadId: "thr_worker_1" });
+    expect(await secondCall).toEqual({ threadId: "thr_worker_1" });
+    expect(spawnCount).toBe(1);
+
+    const replay = await harness.callRpc("delegate", {
+      taskId: task.id,
+      presetId: preset.id,
+      attemptId: "att-1",
+    });
+    expect(replay).toEqual({ threadId: "thr_worker_1" });
+    expect(spawnCount).toBe(1);
+
+    await expect(
+      harness.callRpc("delegate", {
+        taskId: otherTask.id,
+        presetId: preset.id,
+        attemptId: "att-1",
+      }),
+    ).rejects.toThrow("different dispatch parameters");
+    expect(spawnCount).toBe(1);
+
+    const secondAttempt = await harness.callRpc("delegate", {
+      taskId: task.id,
+      presetId: preset.id,
+      attemptId: "att-2",
+    });
+    expect(secondAttempt).toEqual({ threadId: "thr_worker_2" });
+    expect(spawnCount).toBe(2);
+
+    await harness.dispose();
+  });
+
+  it("releases preflight failures and retains unknown outcomes after spawn begins across store reload", async () => {
+    let spawnCount = 0;
+    let shouldFailSpawn = true;
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "tasks",
+      sdk: {
+        threads: {
+          spawn: async () => {
+            spawnCount += 1;
+            if (shouldFailSpawn) {
+              throw new Error("Response lost");
+            }
+            return { id: `thr_after_${spawnCount}` };
+          },
+        },
+      },
+    });
+    const store = createStore(bb);
+    const project = store.tasks.createProject({
+      name: "Tasks plugin",
+      prefix: "TASK",
+      color: "blue",
+    });
+    const task = store.tasks.createTask({
+      projectId: project.id,
+      title: "Retry boundaries",
+    });
+    registerDelegation(bb, store);
+    const preset = createTestPreset(store);
+
+    await expect(
+      harness.callRpc("delegate", {
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-preflight",
+      }),
+    ).rejects.toThrow("not linked to a bb project");
+    expect(spawnCount).toBe(0);
+
+    store.tasks.updateProject(project.id, { linkedBbProjectId: "proj_bb" });
+    shouldFailSpawn = false;
+    expect(
+      await harness.callRpc("delegate", {
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-preflight",
+      }),
+    ).toEqual({ threadId: "thr_after_1" });
+    expect(spawnCount).toBe(1);
+
+    shouldFailSpawn = true;
+    await expect(
+      harness.callRpc("delegate", {
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-unknown",
+      }),
+    ).rejects.toThrow("Response lost");
+    expect(spawnCount).toBe(2);
+
+    shouldFailSpawn = false;
+    await expect(
+      harness.callRpc("delegate", {
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-unknown",
+      }),
+    ).rejects.toThrow("outcome is unknown");
+    expect(spawnCount).toBe(2);
+
+    const reloadedStore = createStore(bb);
+    const reloadedHandlers = (await import(".")).handlers(bb, reloadedStore);
+    await expect(
+      reloadedHandlers.delegate({
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-unknown",
+      }),
+    ).rejects.toThrow("outcome is unknown");
+    expect(spawnCount).toBe(2);
+
+    await harness.dispose();
+  });
+
+  it("retains unknown outcome if local persistence fails after spawn succeeds", async () => {
+    let spawnCount = 0;
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "tasks",
+      sdk: {
+        threads: {
+          spawn: async () => {
+            spawnCount += 1;
+            return { id: `thr_db_fail_${spawnCount}` };
+          },
+        },
+      },
+    });
+    const store = createStore(bb);
+    const project = store.tasks.createProject({
+      name: "Tasks plugin",
+      prefix: "TASK",
+      color: "blue",
+      linkedBbProjectId: "proj_bb",
+    });
+    const task = store.tasks.createTask({
+      projectId: project.id,
+      title: "Persistence failure after spawn",
+    });
+    const preset = createTestPreset(store);
+
+    const failingStore: typeof store = {
+      ...store,
+      transaction(operation) {
+        return store.transaction(() => {
+          operation();
+          throw new Error("SQLite disk full");
+        });
+      },
+    };
+    const { handlers: buildHandlers } = await import(".");
+    const failingHandlers = buildHandlers(bb, failingStore);
+
+    await expect(
+      failingHandlers.delegate({
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-tx-fail",
+      }),
+    ).rejects.toThrow("SQLite disk full");
+    expect(spawnCount).toBe(1);
+    expect(store.tasks.listTaskThreads(task.id)).toEqual([]);
+
+    const healthyHandlers = buildHandlers(bb, store);
+    await expect(
+      healthyHandlers.delegate({
+        taskId: task.id,
+        presetId: preset.id,
+        attemptId: "att-tx-fail",
+      }),
+    ).rejects.toThrow("outcome is unknown");
+    expect(spawnCount).toBe(1);
+
+    await harness.dispose();
+  });
 });

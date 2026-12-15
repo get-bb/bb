@@ -62,7 +62,7 @@ describe("tasks storage", () => {
             "SELECT COUNT(*) AS count FROM schema_version",
           )
           .get()?.count,
-      ).toBe(8);
+      ).toBe(9);
     } finally {
       await harness.dispose();
     }
@@ -877,6 +877,75 @@ describe("tasks storage", () => {
       expect(() => store.createPreset(preset)).toThrow(
         /UNIQUE constraint failed: presets.name/,
       );
+    } finally {
+      await harness.dispose();
+    }
+  });
+
+  it("claims, completes, marks unknown, and cascades delegation attempts", async () => {
+    const { harness, store } = setup();
+    try {
+      const project = store.createProject({
+        name: "Attempts",
+        prefix: "ATT",
+        color: "blue",
+      });
+      const task = store.createTask({
+        projectId: project.id,
+        title: "Track attempt",
+      });
+
+      const first = store.claimDelegationAttempt({
+        attemptId: "att-db-1",
+        taskId: task.id,
+        payloadHash: "hash-a",
+      });
+      expect(first.acquired).toBe(true);
+      expect(first.attempt).toMatchObject({
+        attemptId: "att-db-1",
+        taskId: task.id,
+        payloadHash: "hash-a",
+        status: "pending",
+        threadId: null,
+      });
+
+      const conflict = store.claimDelegationAttempt({
+        attemptId: "att-db-1",
+        taskId: task.id,
+        payloadHash: "hash-b",
+      });
+      expect(conflict.acquired).toBe(false);
+      expect(conflict.attempt.payloadHash).toBe("hash-a");
+
+      const completed = store.completeDelegationAttempt(
+        "att-db-1",
+        "thr_claimed",
+      );
+      expect(completed).toMatchObject({
+        status: "completed",
+        threadId: "thr_claimed",
+        errorMessage: null,
+      });
+
+      const second = store.claimDelegationAttempt({
+        attemptId: "att-db-2",
+        taskId: task.id,
+        payloadHash: "hash-c",
+      });
+      expect(second.acquired).toBe(true);
+      const unknown = store.markDelegationAttemptUnknown(
+        "att-db-2",
+        "Transport timeout",
+      );
+      expect(unknown).toMatchObject({
+        status: "unknown",
+        threadId: null,
+        errorMessage: "Transport timeout",
+      });
+
+      store.deleteTask(task.id);
+      expect(store.getDelegationAttempt("att-db-1")).toBeNull();
+      expect(store.getDelegationAttempt("att-db-2")).toBeNull();
     } finally {
       await harness.dispose();
     }

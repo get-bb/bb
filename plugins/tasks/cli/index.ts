@@ -2600,6 +2600,12 @@ export function registerTasksCli(
               aliases: ["extra-instructions"],
               description: "Extra instructions for this dispatch only",
             },
+            "attempt-id": {
+              type: "string",
+              placeholder: "id",
+              description:
+                "Optional idempotency key for safely retrying a dispatch",
+            },
             json: JSON_OPTION,
           },
           run(input) {
@@ -2618,6 +2624,7 @@ export function registerTasksCli(
                     taskId: task.id,
                     presetId: preset.id,
                     extraInstructions: input.options.instructions,
+                    attemptId: input.options["attempt-id"],
                   }),
                 ),
               );

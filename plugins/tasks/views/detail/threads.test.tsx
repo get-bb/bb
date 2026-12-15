@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { makeTask, rpcInput } from "../../test-fixtures.js";
@@ -164,5 +164,103 @@ describe("task detail pull request pills", () => {
         }),
       ).toBeTruthy();
     });
+  });
+
+  it("coalesces same-turn reentry and reuses attemptId across failed retries until success", async () => {
+    let rejectPending: ((reason: Error) => void) | undefined;
+    let callIndex = 0;
+
+    const slot = renderSlot(
+      app.navPanels[0]!,
+      { subPath: "task/TSK-5" },
+      {
+        rpc: detailRpc({
+          listPresets: () => ({
+            presets: [
+              {
+                id: "01HZZZZZZZZZZZZZZZZZZZZZPR",
+                name: "Worker preset",
+                providerId: "claude-code",
+                modelId: "claude-sonnet-5",
+                reasoningLevel: "high",
+                serviceTier: null,
+                permissionMode: "full",
+                environmentKind: "project-default",
+                baseBranch: null,
+                machineId: null,
+                instructions: "",
+                builtin: false,
+                createdAt: "2026-07-15T00:00:00.000Z",
+              },
+            ],
+          }),
+          delegate: () => {
+            callIndex += 1;
+            if (callIndex === 1) {
+              return new Promise<{ threadId: string }>((_resolve, reject) => {
+                rejectPending = reject;
+              });
+            }
+            if (callIndex === 2) {
+              return Promise.resolve({ threadId: "thr_replayed" });
+            }
+            return Promise.resolve({ threadId: "thr_second" });
+          },
+        }),
+      },
+    );
+
+    const [dispatchButton] = await slot.findAllByRole("button", {
+      name: "Worker preset",
+    });
+
+    await act(async () => {
+      fireEvent.click(dispatchButton!);
+      fireEvent.click(dispatchButton!);
+    });
+
+    const firstDelegateCalls = slot.rpcCalls.filter(
+      (call) => call.method === "delegate",
+    );
+    expect(firstDelegateCalls).toHaveLength(1);
+    const firstAttemptId = rpcInput(firstDelegateCalls[0]!.input).attemptId;
+    expect(typeof firstAttemptId).toBe("string");
+
+    await act(async () => {
+      rejectPending?.(new Error("RPC transport lost"));
+    });
+
+    await waitFor(() => {
+      expect(
+        slot
+          .getAllByRole("button", { name: "Worker preset" })[0]!
+          .hasAttribute("disabled"),
+      ).toBe(false);
+    });
+
+    fireEvent.click(slot.getAllByRole("button", { name: "Worker preset" })[0]!);
+
+    await waitFor(() => {
+      expect(
+        slot.rpcCalls.filter((call) => call.method === "delegate"),
+      ).toHaveLength(2);
+    });
+    const retryInput = rpcInput(
+      slot.rpcCalls.filter((call) => call.method === "delegate")[1]!.input,
+    );
+    expect(retryInput.attemptId).toBe(firstAttemptId);
+
+    fireEvent.click(slot.getAllByRole("button", { name: "Worker preset" })[0]!);
+
+    await waitFor(() => {
+      expect(
+        slot.rpcCalls.filter((call) => call.method === "delegate"),
+      ).toHaveLength(3);
+    });
+    const nextInput = rpcInput(
+      slot.rpcCalls.filter((call) => call.method === "delegate")[2]!.input,
+    );
+    expect(typeof nextInput.attemptId).toBe("string");
+    expect(nextInput.attemptId).not.toBe(firstAttemptId);
   });
 });

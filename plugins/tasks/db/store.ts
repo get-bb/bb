@@ -25,6 +25,8 @@ import type {
   CreatePresetInput,
   CreateProjectInput,
   CreateTaskInput,
+  DelegationAttempt,
+  DelegationAttemptStatus,
   DeleteFolderResult,
   Folder,
   Label,
@@ -1941,6 +1943,129 @@ export function createTasksStore(db: PluginDatabase) {
     );
   }
 
+  function getDelegationAttempt(attemptId: string): DelegationAttempt | null {
+    const row = db
+      .prepare<
+        [string],
+        {
+          attempt_id: string;
+          task_id: string;
+          payload_hash: string;
+          status: DelegationAttemptStatus;
+          thread_id: string | null;
+          error_message: string | null;
+          created_at: string;
+          updated_at: string;
+        }
+      >("SELECT * FROM delegation_attempts WHERE attempt_id = ?")
+      .get(requireNonEmpty(attemptId, "Delegation attemptId"));
+    if (!row) return null;
+    return {
+      attemptId: row.attempt_id,
+      taskId: row.task_id,
+      payloadHash: row.payload_hash,
+      status: row.status,
+      threadId: row.thread_id,
+      errorMessage: row.error_message,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  function claimDelegationAttempt(input: {
+    attemptId: string;
+    taskId: string;
+    payloadHash: string;
+  }):
+    | { acquired: true; attempt: DelegationAttempt }
+    | { acquired: false; attempt: DelegationAttempt } {
+    const attemptId = requireNonEmpty(input.attemptId, "Delegation attemptId");
+    requireTask(input.taskId);
+    const payloadHash = requireNonEmpty(
+      input.payloadHash,
+      "Delegation payloadHash",
+    );
+    const timestamp = nowIso();
+    const result = db
+      .prepare<[string, string, string, string, string]>(
+        `
+        INSERT INTO delegation_attempts (
+          attempt_id, task_id, payload_hash, status, thread_id, error_message, created_at, updated_at
+        ) VALUES (?, ?, ?, 'pending', NULL, NULL, ?, ?)
+        ON CONFLICT (attempt_id) DO NOTHING
+      `,
+      )
+      .run(attemptId, input.taskId, payloadHash, timestamp, timestamp);
+    const attempt = getDelegationAttempt(attemptId);
+    if (!attempt) {
+      throw new Error(`Delegation attempt claim failed: ${attemptId}`);
+    }
+    return result.changes === 1
+      ? { acquired: true, attempt }
+      : { acquired: false, attempt };
+  }
+
+  function completeDelegationAttempt(
+    attemptId: string,
+    threadId: string,
+  ): DelegationAttempt {
+    const normalizedAttemptId = requireNonEmpty(
+      attemptId,
+      "Delegation attemptId",
+    );
+    const validatedThreadId = validateThreadId(threadId);
+    const timestamp = nowIso();
+    const result = db
+      .prepare<[string, string, string]>(
+        `
+        UPDATE delegation_attempts
+        SET status = 'completed', thread_id = ?, error_message = NULL, updated_at = ?
+        WHERE attempt_id = ?
+      `,
+      )
+      .run(validatedThreadId, timestamp, normalizedAttemptId);
+    if (result.changes === 0) {
+      throw new Error(`Delegation attempt not found: ${normalizedAttemptId}`);
+    }
+    const attempt = getDelegationAttempt(normalizedAttemptId);
+    if (!attempt) {
+      throw new Error(`Delegation attempt not found: ${normalizedAttemptId}`);
+    }
+    return attempt;
+  }
+
+  function markDelegationAttemptUnknown(
+    attemptId: string,
+    errorMessage: string,
+  ): DelegationAttempt {
+    const normalizedAttemptId = requireNonEmpty(
+      attemptId,
+      "Delegation attemptId",
+    );
+    const timestamp = nowIso();
+    const result = db
+      .prepare<[string, string, string]>(
+        `
+        UPDATE delegation_attempts
+        SET status = 'unknown', error_message = ?, updated_at = ?
+        WHERE attempt_id = ? AND status = 'pending'
+      `,
+      )
+      .run(errorMessage, timestamp, normalizedAttemptId);
+    if (result.changes === 0) {
+      const existing = getDelegationAttempt(normalizedAttemptId);
+      if (!existing) {
+        throw new Error(`Delegation attempt not found: ${normalizedAttemptId}`);
+      }
+      return existing;
+    }
+    const attempt = getDelegationAttempt(normalizedAttemptId);
+    if (!attempt) {
+      throw new Error(`Delegation attempt not found: ${normalizedAttemptId}`);
+    }
+    return attempt;
+  }
+
   return {
     createFolder,
     getFolder,
@@ -1996,6 +2121,10 @@ export function createTasksStore(db: PluginDatabase) {
     listPresets,
     updatePreset,
     deletePreset,
+    getDelegationAttempt,
+    claimDelegationAttempt,
+    completeDelegationAttempt,
+    markDelegationAttemptUnknown,
   };
 }
 

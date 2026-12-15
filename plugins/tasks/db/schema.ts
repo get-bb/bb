@@ -242,6 +242,20 @@ const MIGRATIONS = [
     ALTER TABLE presets DROP COLUMN service_tier;
     ALTER TABLE presets RENAME COLUMN service_tier_open TO service_tier;
   `,
+  `
+    CREATE TABLE delegation_attempts (
+      attempt_id TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      payload_hash TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'unknown')),
+      thread_id TEXT CHECK (thread_id IS NULL OR thread_id GLOB 'thr_*'),
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK (status <> 'completed' OR thread_id IS NOT NULL)
+    );
+    CREATE INDEX idx_delegation_attempts_task ON delegation_attempts(task_id);
+  `,
 ] as const;
 
 export function initializeTasksSchema(db: PluginDatabase): void {

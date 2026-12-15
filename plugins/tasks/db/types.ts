@@ -15,6 +15,19 @@ type CommentKind = "user" | "agent" | "system";
 
 export type TaskThreadLiveStatus = (typeof TASK_THREAD_LIVE_STATUSES)[number];
 
+export type DelegationAttemptStatus = "pending" | "completed" | "unknown";
+
+export interface DelegationAttempt {
+  attemptId: string;
+  taskId: string;
+  payloadHash: string;
+  status: DelegationAttemptStatus;
+  threadId: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type PresetEnvironmentKind = (typeof PRESET_ENVIRONMENT_KINDS)[number];
 
 export interface Folder {
