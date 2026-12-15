@@ -248,13 +248,14 @@ export class ServiceGraph {
     const owner = serviceOwner(service);
     if (offers(view.get(owner)?.source, service)) return owner;
     if (coreServiceIds.has(service)) return core;
-    let only: string | undefined;
+    let first: { id: string; order: string } | undefined;
     for (const id of view.ids()) {
-      if (!offers(view.get(id)?.source, service)) continue;
-      if (only !== undefined) return undefined;
-      only = id;
+      const source = view.get(id)?.source;
+      if (!source || !offers(source, service)) continue;
+      if (!first || source.order < first.order)
+        first = { id, order: source.order };
     }
-    return only;
+    return first?.id;
   }
 
   private standby(id: string, source: Source, view: View) {
@@ -271,23 +272,14 @@ export class ServiceGraph {
         ? source.entry.value.provides[0]!.id
         : "";
     const provider = this.provider(service, view);
-    return provider === undefined
-      ? `On standby: choose a provider for ${service}`
-      : `On standby: ${service} is provided by ${provider === core ? "bb" : provider}`;
+    return `On standby: ${service} is provided by ${typeof provider === "string" ? provider : "bb"}`;
   }
 
   private missing(source: Source, view: View): string[] {
     return requirements(source).flatMap((key) => {
       const id = this.provider(key, view);
       if (id === core) return [];
-      if (id === undefined) {
-        const several = [...view.ids()].filter((other) =>
-          offers(view.get(other)?.source, key),
-        );
-        return several.length
-          ? [`${key} (choose ${several.sort().join(" or ")})`]
-          : [key];
-      }
+      if (id === undefined) return [key];
       const node = view.get(id);
       const range = source.ranges?.[key];
       if (

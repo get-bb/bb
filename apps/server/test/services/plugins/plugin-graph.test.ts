@@ -1,0 +1,517 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { DbConnection } from "@bb/db";
+import { createMigratedConnection } from "@bb/db/testing";
+import type { Logger } from "@bb/logger";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import {
+  createPluginService,
+  type PluginService,
+  type PluginServiceDeps,
+} from "../../../src/services/plugins/plugin-service.js";
+import { PluginHostArtifactRegistry } from "../../../src/services/plugins/plugin-host-artifact-registry.js";
+import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
+import { NotificationHub } from "../../../src/ws/hub.js";
+import {
+  seedHost,
+  seedProjectWithSource,
+  seedThread,
+} from "../../helpers/seed.js";
+import { testLogger } from "../../helpers/test-app.js";
+
+const contracts = `
+  import { z } from "zod";
+  import { defineService, event, hook, local, method, state } from "@get-bb/plugin";
+  export const Notes = defineService("notes", {
+    get: state({ id: z.string(), output: z.string().nullable() }),
+    count: state({ output: z.number() }),
+    add: method({ input: z.object({ text: z.string().min(1) }), output: z.number(), alias: "addNote" }),
+    whoami: method({ output: z.string() }),
+    added: event(z.object({ text: z.string() })),
+    beforeAdd: hook({ input: z.object({ text: z.string() }), output: z.object({ ok: z.boolean() }) }),
+  });
+  export const Clock = defineService("clock", { now: method({ output: z.string() }) });
+  export const Sensor = defineService(
+    "clock/sensor",
+    { read: method({ id: z.string(), input: z.object({ unit: z.string() }), output: z.number() }) },
+    { on: "host" },
+  );
+`;
+const head = `
+  import { definePlugin } from "@get-bb/plugin/server";
+  import * as core from "@get-bb/plugin";
+  import { Clock, Notes, Sensor } from "./contracts.ts";
+  const trace = globalThis.__bbTrace;
+`;
+const clock = (time: string, extra = "") => `${head}
+  export default definePlugin({
+    provides: [Clock],
+    apply(ctx) {
+      ctx.provide(Clock, { now: () => "${time}" });
+      ctx.effect(() => { trace.push("start ${time}"); return () => { trace.push("stop ${time}"); }; });
+      ${extra}
+    },
+  });
+`;
+const clockReader = `${head}
+  export default definePlugin({
+    inject: [Clock],
+    async apply(ctx) {
+      trace.push("read " + await ctx.clock.now());
+      globalThis.__bbRead = () => ctx.clock.now();
+    },
+  });
+`;
+const notes = `${head}
+  export default definePlugin({
+    provides: [Notes],
+    apply(ctx) {
+      const list = [];
+      const provided = ctx.provide(Notes, (caller) => ({
+        get: (id) => list[Number(id)] ?? null,
+        count: () => list.length,
+        async add({ text }, call) {
+          for (const ask of provided.listeners("beforeAdd")) {
+            const { ok } = await ask({ text });
+            trace.push(ask.plugin + " says " + ok);
+            if (!ok) return -1;
+          }
+          list.push(text);
+          trace.push(call.plugin + " added " + text);
+          provided.refresh("count");
+          provided.refresh("get", String(list.length - 1));
+          await provided.emit("added", { text });
+          return list.length;
+        },
+        whoami: () => caller.plugin,
+      }));
+      globalThis.__bbProvided = provided;
+    },
+  });
+`;
+
+describe("plugin service graph", () => {
+  let db: DbConnection;
+  let workDir: string;
+  let service: PluginService;
+  const trace: string[] = [];
+  const callPluginHost = vi.fn<
+    NonNullable<PluginServiceDeps["callPluginHost"]>
+  >(async () => 21);
+  const requestQueueDrain = vi.fn<() => void>();
+
+  function start() {
+    return createPluginService({
+      aiServices: createAiServiceRegistry(),
+      telemetry: createNoopTelemetryService(),
+      db,
+      pluginHostArtifacts: new PluginHostArtifactRegistry(),
+      requestQueueDrain,
+      sharedPorts: {
+        declareSharedPorts: vi.fn(),
+        validateSharedPortDeclaration: (_host, ports) => [...ports],
+        replaceDeclarationsForOwner: vi.fn(),
+        clearDeclarationsForOwner: vi.fn(),
+      },
+      ensureSharedPortTunnel: vi.fn(),
+      hub: {
+        getDaemonSessionIdForHost: () => null,
+        notifyPluginChanged: vi.fn(),
+        onWatchedTargets: () => () => {},
+        notifyPluginSignal: vi.fn(() => 0),
+        notifySystem: () => {},
+      },
+      logger: testLogger as unknown as Logger,
+      dataDir: join(workDir, "data"),
+      appVersion: "0.9.0",
+      getAppUrl: () => "https://bb.example.test",
+      loadTimeoutMs: 2000,
+      callPluginHost,
+      disposePluginHost: vi.fn(async () => undefined),
+    });
+  }
+  async function write(id: string, source: string, host?: string) {
+    const dir = join(workDir, id);
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "bb-plugin-" + id,
+        version: "0.1.0",
+        type: "module",
+        bb: {
+          name: id,
+          description: "Graph fixture.",
+          branding: { icon: "Zap" },
+          server: "./server.ts",
+          ...(host === undefined ? {} : { host: "./host.ts" }),
+        },
+      }),
+    );
+    await writeFile(join(dir, "contracts.ts"), contracts);
+    await writeFile(join(dir, "server.ts"), source);
+    if (host !== undefined) await writeFile(join(dir, "host.ts"), host);
+    return dir;
+  }
+  async function install(id: string, source: string, host?: string) {
+    return service.installPath(await write(id, source, host));
+  }
+  async function update(id: string, source: string) {
+    await write(id, source);
+    return service.reload(id);
+  }
+  const status = (id: string) => {
+    const plugin = service.list().find((entry) => entry.id === id);
+    const state = plugin?.context?.state;
+    return [
+      plugin?.status !== "error" && state !== undefined && state !== "active"
+        ? state
+        : plugin?.status,
+      plugin?.statusDetail ?? null,
+    ];
+  };
+  const stub = <T>(name: string) =>
+    Reflect.get(globalThis, name) as (...args: unknown[]) => T;
+
+  beforeEach(async () => {
+    trace.length = 0;
+    callPluginHost.mockClear();
+    requestQueueDrain.mockClear();
+    db = createMigratedConnection();
+    workDir = await mkdtemp(join(tmpdir(), "bb-plugin-graph-"));
+    for (const name of ["__bbTrace", "__bbRead", "__bbProvided", "__bbCtx"])
+      vi.stubGlobal(name, name === "__bbTrace" ? trace : undefined);
+    const modules = join(workDir, "node_modules");
+    await mkdir(join(modules, "@get-bb"), { recursive: true });
+    for (const name of ["@get-bb/plugin", "@get-bb/plugin-sdk", "zod"])
+      await symlink(
+        fileURLToPath(
+          new URL("../../../node_modules/" + name, import.meta.url),
+        ),
+        join(modules, name),
+        "junction",
+      );
+    service = start();
+  });
+  afterEach(async () => {
+    await service.stop();
+    vi.unstubAllGlobals();
+    await rm(workDir, { recursive: true, force: true });
+  });
+
+  it("waits for a service by name, starts when it arrives and stops when it goes", async () => {
+    await install("reader", clockReader);
+    expect(status("reader")).toEqual(["waiting", "Waiting for clock"]);
+    await install("clock", clock("noon"));
+    await vi.waitFor(() => expect(status("reader")[0]).toBe("running"));
+    expect(trace).toEqual(["start noon", "read noon"]);
+    await service.setEnabled("clock", false);
+    expect(status("reader")).toEqual(["waiting", "Waiting for clock"]);
+    expect(trace.at(-1)).toBe("stop noon");
+  });
+
+  it("lets any plugin provide a service and restarts consumers on the user's choice", async () => {
+    await install("sundial", clock("sun"));
+    await install("reader", clockReader);
+    expect(trace).toEqual(["start sun", "read sun"]);
+    await install("hourglass", clock("sand"));
+    expect(service.listServices()).toEqual([
+      expect.objectContaining({
+        id: "clock",
+        plugins: ["hourglass", "sundial"],
+        active: "sundial",
+      }),
+    ]);
+    expect(status("hourglass")[0]).toBe("standby");
+    trace.length = 0;
+    expect(await service.useProvider("clock", "hourglass")).toBeNull();
+    await vi.waitFor(() => expect(status("reader")[0]).toBe("running"));
+    expect(trace).toContain("read sand");
+    expect(status("sundial")).toEqual([
+      "standby",
+      "On standby: clock is provided by hourglass",
+    ]);
+    await install("clock", clock("official"));
+    expect(status("clock")[0]).toBe("standby");
+    expect(await service.useProvider("clock", null)).toBeNull();
+    await vi.waitFor(async () =>
+      expect(await stub<Promise<string>>("__bbRead")()).toBe("official"),
+    );
+  });
+
+  it("keeps the user's choice after a restart", async () => {
+    await install("clock", clock("official"));
+    await install("hourglass", clock("sand"));
+    expect(status("hourglass")[1]).toBe(
+      "On standby: clock is provided by clock",
+    );
+    await service.useProvider("clock", "hourglass");
+    await service.stop();
+    service = start();
+    await service.start();
+    expect(service.listServices()).toEqual([
+      {
+        id: "clock",
+        plugins: ["clock", "hourglass"],
+        core: false,
+        active: "hourglass",
+        selected: "hourglass",
+      },
+    ]);
+  });
+
+  it("keeps every old version when an update breaks a consumer", async () => {
+    await install("clock", clock("one"));
+    await install("reader", clockReader);
+    const before = service.getApi("clock");
+    await update(
+      "reader",
+      clockReader.replace(
+        "trace.push(",
+        `if (await ctx.clock.now() === "two") throw new Error("cannot read two"); trace.push(`,
+      ),
+    );
+    trace.length = 0;
+    await update("clock", clock("two"));
+    expect(status("clock")[1]).toContain("cannot read two");
+    expect(service.getApi("clock")).toBe(before);
+    expect(await stub<Promise<string>>("__bbRead")()).toBe("one");
+    expect(trace).toEqual([]);
+  });
+
+  it("delivers events and hooks only to injected listeners, in install order", async () => {
+    await install("notes", notes);
+    const listener = (answer: boolean) => `${head}
+      export default definePlugin({ inject: [Notes], apply(ctx) {
+        ctx.on("notes/beforeAdd", () => ({ ok: ${answer} }));
+        ctx.on("notes/added", ({ text }) => { trace.push(ctx.pluginId + " saw " + text); });
+        globalThis.__bbCtx = ctx;
+      } });`;
+    await install("zeta", listener(true));
+    await install("alpha", listener(true));
+    await install(
+      "loner",
+      `${head} export default definePlugin({ apply(ctx) { ctx.on("notes/added", () => {}); } });`,
+    );
+    expect(status("loner")[1]).toContain(
+      'Cannot listen to "notes/added". Add the service that declares it to inject.',
+    );
+    const ctx = Reflect.get(globalThis, "__bbCtx") as {
+      notes: { add(input: { text: string }): Promise<number> };
+      storage: unknown;
+    };
+    expect(await ctx.notes.add({ text: "hi" })).toBe(1);
+    expect(trace).toEqual([
+      "zeta says true",
+      "alpha says true",
+      "alpha added hi",
+      "zeta saw hi",
+      "alpha saw hi",
+    ]);
+    await expect(ctx.notes.add({ text: "" })).rejects.toThrow("notes.add");
+    expect(() => ctx.storage).toThrow(
+      "ctx.storage is not available. Add its contract to inject.",
+    );
+    trace.length = 0;
+    await update("zeta", listener(false));
+    const current = Reflect.get(globalThis, "__bbCtx") as typeof ctx;
+    expect(await current.notes.add({ text: "no" })).toBe(-1);
+    expect(trace).toEqual(["zeta says false"]);
+  });
+
+  it("follows state and tells callers apart", async () => {
+    await install("notes", notes);
+    await install(
+      "reader",
+      `${head} export default definePlugin({ inject: [Notes], apply(ctx) { globalThis.__bbCtx = ctx; } });`,
+    );
+    const { notes: api } = Reflect.get(globalThis, "__bbCtx") as {
+      notes: {
+        whoami(): Promise<string>;
+        count(): {
+          getSnapshot(): unknown;
+          subscribe(run: () => void): () => void;
+        };
+        add(input: { text: string }): Promise<number>;
+      };
+    };
+    expect(await api.whoami()).toBe("reader");
+    const count = api.count();
+    const stop = count.subscribe(() => {});
+    await vi.waitFor(() =>
+      expect(count.getSnapshot()).toEqual({ status: "ready", data: 0 }),
+    );
+    await api.add({ text: "a" });
+    await vi.waitFor(() =>
+      expect(count.getSnapshot()).toEqual({ status: "ready", data: 1 }),
+    );
+    stop();
+  });
+
+  it("routes calls from outside to the active provider, and keeps V1 names", async () => {
+    await install("notes", notes);
+    const call = async (method: string, input: unknown) => {
+      const found = service.getRpcHandler("notes", method);
+      if (found.outcome !== "found") return found.outcome;
+      return service.invokeRpcHandler(
+        found.owner,
+        method,
+        found.value,
+        input,
+        { kind: "client" },
+        { id: null } as never,
+        null,
+      );
+    };
+    expect(await call("svc.notes.count", null)).toMatchObject({ result: 0 });
+    expect(await call("addNote", { text: "x" })).toMatchObject({ result: 1 });
+    expect(await call("svc.notes.add", { text: "y" })).toMatchObject({
+      result: 2,
+    });
+    expect(await call("svc.notes.nope", null)).toBe("not-found");
+  });
+
+  it("waits for a required setting, and applies again when one changes", async () => {
+    await install(
+      "keyed",
+      `${head} export default definePlugin({
+        settings: {
+          apiKey: { type: "string", label: "Key", required: true },
+          size: { type: "number", label: "Size", default: 1 },
+        },
+        apply(ctx) {
+          trace.push(ctx.settings.apiKey + ":" + ctx.settings.size);
+          ctx.effect(() => () => { trace.push("stop " + ctx.settings.size); });
+          if (ctx.settings.size > 5) throw new Error("too big");
+        },
+      });`,
+    );
+    expect(status("keyed")).toEqual(["waiting", "Waiting for setting apiKey"]);
+    await service.updateSettings("keyed", { apiKey: "k" });
+    expect(status("keyed")[0]).toBe("running");
+    await service.updateSettings("keyed", { size: 2 });
+    expect(trace).toEqual(["k:1", "k:2", "stop 1"]);
+    await service.updateSettings("keyed", { size: 9 });
+    expect(status("keyed")).toEqual([
+      "running",
+      expect.stringContaining("too big"),
+    ]);
+    expect(trace).toEqual(["k:1", "k:2", "stop 1", "k:9"]);
+  });
+
+  it("sets up optional services as they come and go", async () => {
+    await install(
+      "maybe",
+      `${head} export default definePlugin({ optional: [Clock], apply(ctx) {
+        ctx.inject([Clock], (child) => {
+          trace.push("with clock");
+          child.effect(() => () => { trace.push("child effect ends"); });
+          return () => { trace.push("without clock"); };
+        });
+      } });`,
+    );
+    expect(status("maybe")[0]).toBe("running");
+    expect(trace).toEqual([]);
+    await install("clock", clock("noon"));
+    await vi.waitFor(() => expect(trace).toContain("with clock"));
+    await service.setEnabled("clock", false);
+    await vi.waitFor(() =>
+      expect(trace).toEqual(
+        expect.arrayContaining(["without clock", "child effect ends"]),
+      ),
+    );
+    expect(status("maybe")[0]).toBe("running");
+  });
+
+  it("gives core services the same names as plugin services", async () => {
+    await install(
+      "limit",
+      `${head} export default definePlugin({
+        inject: [core.Threads, core.Storage, core.Cli],
+        apply(ctx) {
+          ctx.on("threads/idle", ({ thread }) => { trace.push("idle " + thread.id); ctx.threads.recheckQueue(); });
+          ctx.on("threads/beforeDispatch", () => ({ action: "wait", reason: "full" }));
+          ctx.storage.kv.set("a", 1);
+          ctx.cli.register({ name: "limit", summary: "Limit", run: async () => ({ exitCode: 0, stdout: "ok" }) });
+        },
+      });`,
+    );
+    expect(status("limit")).toEqual(["running", null]);
+    const deps = { db, hub: new NotificationHub() };
+    const { project } = seedProjectWithSource(deps, {
+      hostId: seedHost(deps).id,
+    });
+    const thread = seedThread(deps, {
+      projectId: project.id,
+      environmentId: null,
+      status: "idle",
+    });
+    service.events.emitThreadIdle(thread as never);
+    await vi.waitFor(() => expect(trace).toEqual(["idle " + thread.id]));
+    expect(requestQueueDrain).toHaveBeenCalled();
+    const [hook] = service.hooks.listHooks("message.dispatch");
+    expect(await hook?.handler({} as never)).toEqual({
+      action: "wait",
+      reason: "full",
+    });
+    expect(
+      await service.runCliCommand("limit", [], { cwd: workDir } as never),
+    ).toMatchObject({ stdout: "ok" });
+  });
+
+  it("refuses to replace a core service from outside bb", async () => {
+    await expect(
+      install(
+        "coup",
+        `${head} export default definePlugin({ provides: [core.Threads], apply(ctx) { ctx.provide(core.Threads, {}); } });`,
+      ).then(() => status("coup")[1]),
+    ).resolves.toContain(
+      'Only a plugin that ships with bb can provide "threads"',
+    );
+  });
+
+  it("names a dependency cycle instead of waiting forever", async () => {
+    await install(
+      "clock",
+      `${head} export default definePlugin({ inject: [Notes], provides: [Clock], apply(ctx) { ctx.provide(Clock, { now: () => "" }); } });`,
+    );
+    await install(
+      "notes",
+      `${head} export default definePlugin({ inject: [Clock], provides: [Notes], apply() {} });`,
+    );
+    expect(status("notes")[1]).toContain("notes → clock → notes");
+  });
+
+  it("calls the owner's machine worker with the machine first", async () => {
+    await install(
+      "clock",
+      `${head} export default definePlugin({ inject: [Sensor], apply(ctx) { globalThis.__bbRead = (...args) => ctx.clockSensor.read(...args); } });`,
+      `export default () => {};`,
+    );
+    expect(status("clock")).toEqual(["running", null]);
+    expect(
+      await stub<Promise<number>>("__bbRead")("host-1", "cpu", { unit: "C" }),
+    ).toBe(21);
+    expect(callPluginHost.mock.calls[0]![0]).toMatchObject({
+      hostId: "host-1",
+      method: "svc.clock.sensor.read",
+      input: { id: "cpu", input: { unit: "C" } },
+    });
+    await expect(
+      stub<Promise<number>>("__bbRead")(undefined, "cpu", { unit: "C" }),
+    ).rejects.toThrow("needs a machine id first");
+  });
+
+  it("explains a service that apply forgot to provide", async () => {
+    await install(
+      "clock",
+      `${head} export default definePlugin({ provides: [Clock], apply() {} });`,
+    );
+    expect(status("clock")[1]).toContain(
+      '"clock" is listed in provides, but apply never provided it',
+    );
+  });
+});
