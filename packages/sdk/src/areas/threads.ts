@@ -93,6 +93,7 @@ import type {
   UpdateThreadRequest,
   UpdateQueuedMessageRequest,
 } from "@bb/server-contract";
+import type { SdkResponseLike } from "../response.js";
 import {
   booleanQueryValue,
   decimalQueryValue,
@@ -1316,14 +1317,23 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
       ),
     );
   }
-  const archiveAll = async (
-    input: ThreadActionArgs,
-  ): Promise<ThreadArchiveAllResult> =>
-    transport.readJson(
-      transport.api.v1.threads[":id"]["archive-all"].$post({
-        param: { id: input.threadId },
-      }),
-    );
+  function action<R extends SdkResponseLike>(
+    route: (thread: (typeof transport.api.v1.threads)[":id"]) => {
+      $post: (
+        input: { param: { id: string } },
+        ...options: ReturnType<typeof signalRequestArgs>
+      ) => Promise<R>;
+    },
+  ) {
+    return async ({ threadId, signal }: ThreadActionArgs) =>
+      transport.readJson(
+        route(transport.api.v1.threads[":id"]).$post(
+          { param: { id: threadId } },
+          ...signalRequestArgs(signal),
+        ),
+      );
+  }
+  const archiveAll = action((thread) => thread["archive-all"]);
   const events: ThreadEventsArea = {
     async list(input) {
       return transport.readJson(
@@ -1716,13 +1726,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         ),
       );
     },
-    async experimental_regenerateTitle(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].title.regenerate.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
+    experimental_regenerateTitle: action((thread) => thread.title.regenerate),
     async experimental_export(input) {
       const response = await transport.resolve(
         transport.api.v1.threads[":id"].export.$get(
@@ -1830,26 +1834,8 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         ),
       );
     },
-    async markRead(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].read.$post(
-          {
-            param: { id: input.threadId },
-          },
-          ...signalRequestArgs(input.signal),
-        ),
-      );
-    },
-    async markUnread(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].unread.$post(
-          {
-            param: { id: input.threadId },
-          },
-          ...signalRequestArgs(input.signal),
-        ),
-      );
-    },
+    markRead: action((thread) => thread.read),
+    markUnread: action((thread) => thread.unread),
     async message(input) {
       return transport.readJson(
         transport.api.v1.threads[":id"].messages[":seq"].$get(
@@ -1895,13 +1881,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         }),
       );
     },
-    async pin(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].pin.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
+    pin: action((thread) => thread.pin),
     async promptHistory(input) {
       return transport.readJson(
         transport.api.v1.threads[":id"]["prompt-history"].$get(
@@ -1949,13 +1929,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         ),
       );
     },
-    async restoreEnvironment(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"]["restore-environment"].$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
+    restoreEnvironment: action((thread) => thread["restore-environment"]),
     async retry(input) {
       return transport.readJson(
         transport.api.v1.threads[":id"].retry.$post({
@@ -1971,41 +1945,11 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         }),
       );
     },
-    async stop(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].stop.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
-    async compact(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].compact.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
-    async clearContext(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].context.clear.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
-    async cancelPlan(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].plan.cancel.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
-    async clearGoal(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].goal.clear.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
+    stop: action((thread) => thread.stop),
+    compact: action((thread) => thread.compact),
+    clearContext: action((thread) => thread.context.clear),
+    cancelPlan: action((thread) => thread.plan.cancel),
+    clearGoal: action((thread) => thread.goal.clear),
     tabs,
     experimental_backgroundTasks: backgroundTasks,
     experimental_environments: environments,
@@ -2088,20 +2032,8 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         ),
       );
     },
-    async unarchive(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].unarchive.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
-    async unpin(input) {
-      return transport.readJson(
-        transport.api.v1.threads[":id"].unpin.$post({
-          param: { id: input.threadId },
-        }),
-      );
-    },
+    unarchive: action((thread) => thread.unarchive),
+    unpin: action((thread) => thread.unpin),
     async update(input) {
       return transport.readJson(
         transport.api.v1.threads[":id"].$patch({

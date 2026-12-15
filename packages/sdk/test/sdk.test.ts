@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
 import type { Environment, JsonValue } from "@bb/domain";
 import { IDEMPOTENCY_KEY_HEADER } from "@bb/server-contract";
@@ -6,6 +6,8 @@ import { createBbSdk } from "../src/core.js";
 import { createHttpTransport } from "../src/transport-http.js";
 import {
   ThreadWaitTimeoutError,
+  type ThreadActionArgs,
+  type ThreadsArea,
   type ThreadListArgs,
 } from "../src/areas/threads.js";
 import type { EnvironmentListArgs } from "../src/areas/environments.js";
@@ -383,6 +385,69 @@ describe("@bb/sdk", () => {
     ).resolves.toEqual([]);
     expect(receivedSignal).toBe(controller.signal);
   });
+
+  const idOnlyMethods = [
+    "archive",
+    "archiveAll",
+    "cancelPlan",
+    "clearContext",
+    "clearGoal",
+    "compact",
+    "experimental_regenerateTitle",
+    "markRead",
+    "markUnread",
+    "pin",
+    "restoreEnvironment",
+    "stop",
+    "unarchive",
+    "unpin",
+    "childSummary",
+    "context",
+    "defaultExecutionOptions",
+    "experimental_export",
+    "experimental_headState",
+    "output",
+    "storageLocation",
+  ] as const;
+
+  it("covers every thread method taking only threadId and signal", () => {
+    type IdOnlyMethod = {
+      [K in keyof ThreadsArea]: ThreadsArea[K] extends (
+        ...args: infer Args
+      ) => unknown
+        ? Args extends [infer A extends ThreadActionArgs]
+          ? keyof A extends keyof ThreadActionArgs
+            ? K
+            : never
+          : never
+        : never;
+    }[keyof ThreadsArea];
+    expectTypeOf<
+      (typeof idOnlyMethods)[number]
+    >().toEqualTypeOf<IdOnlyMethod>();
+  });
+
+  it.each(idOnlyMethods)(
+    "does not dispatch threads.%s after cancellation",
+    async (action) => {
+      const sdk = createBbSdk({
+        transport: createHttpTransport({
+          baseUrl: "http://bb.test",
+          runtime: "node",
+          fetch: async (_input, init) => {
+            init?.signal?.throwIfAborted();
+            return jsonResponse({ body: { ok: true } });
+          },
+        }),
+      });
+      const cancelled = new Error("caller stopped");
+      const signal = AbortSignal.abort(cancelled);
+
+      await expect(
+        sdk.threads[action]({ threadId: "thr_test", signal }),
+      ).rejects.toBe(cancelled);
+    },
+  );
 
   it("sends telemetry as a keepalive request only when asked", async () => {
     const keepalives: Array<boolean | undefined> = [];
