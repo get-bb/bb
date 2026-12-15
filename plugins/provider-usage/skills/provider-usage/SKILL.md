@@ -17,7 +17,8 @@ Choose a machine or an Account Pooler pool from the menu at the top right of the
 card; a pool is selected by default when one exists. Each account shows its plan
 and, for each usage window, the percent used and the time until it resets.
 Accounts that are signed out, plans without reported limits, and failed
-refreshes say so; missing usage is never shown as 0%.
+refreshes say so (showing the latest same-host, same-account turn reading with
+its observation time when available); missing usage is never shown as 0%.
 
 From the CLI:
 

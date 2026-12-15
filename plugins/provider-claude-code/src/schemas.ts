@@ -433,11 +433,23 @@ export const claudeResultMessageSchema = z
   .passthrough();
 export type ClaudeResultMessage = z.infer<typeof claudeResultMessageSchema>;
 
+const claudeUnifiedRateLimitWindowSchema = z
+  .object({
+    status: z.string().min(1).nullish(),
+    resetsAt: z.number().nullish(),
+    utilization: z.number().nullish(),
+  })
+  .passthrough();
+
 const claudeRateLimitInfoSchema = z
   .object({
     status: z.string().min(1),
     resetsAt: z.number().optional(),
     rateLimitType: z.string().min(1).optional(),
+    utilization: z.number().nullish(),
+    unifiedWindows: z
+      .record(z.string().min(1), claudeUnifiedRateLimitWindowSchema)
+      .nullish(),
     overageStatus: z.string().min(1).optional(),
     overageDisabledReason: z.string().min(1).optional(),
   })

@@ -216,7 +216,11 @@ function providerUsagePlugin(
           return value;
         }
         measurements.set(key, { value, loadedAt: Date.now() });
-        failures.delete(key);
+        if (value.usage.status === "ok" && value.usage.refreshError) {
+          failures.set(key, value.usage.refreshError);
+        } else {
+          failures.delete(key);
+        }
         return value;
       })
       .finally(() => pending.delete(key));
@@ -389,6 +393,12 @@ function providerUsagePlugin(
           source.pluginId,
           providers,
         );
+        if (
+          cached?.value.observedAt !== null &&
+          cached?.value.observedAt !== undefined
+        ) {
+          provider.observedAt = cached.value.observedAt;
+        }
         const error = failures.get(key) ?? source.error;
         if (error !== null) {
           if (provider.usage === null)

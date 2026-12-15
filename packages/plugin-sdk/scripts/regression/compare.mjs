@@ -425,6 +425,29 @@ async function resources({ createFakePluginHost, definePlugin, testFactory }) {
   }
 }
 
+function withoutProviderObservedAt(trace) {
+  return trace.map((entry) =>
+    entry[0] === "snapshot"
+      ? [
+          "snapshot",
+          {
+            ...entry[1],
+            machines: entry[1].machines.map((machine) => ({
+              ...machine,
+              providers: machine.providers.map((provider) =>
+                Object.fromEntries(
+                  Object.entries(provider).filter(
+                    ([key]) => key !== "observedAt",
+                  ),
+                ),
+              ),
+            })),
+          },
+        ]
+      : entry,
+  );
+}
+
 const dir = mkdtempSync(join(pkg, ".replay-"));
 try {
   const reference = await snapshot(dir, base);
@@ -447,7 +470,10 @@ try {
     console.log(
       "Comparing " + scenario.name + " (" + expected.length + " observations)",
     );
-    assert.deepStrictEqual(actual, expected);
+    assert.deepStrictEqual(
+      scenario === usage ? withoutProviderObservedAt(actual) : actual,
+      scenario === usage ? withoutProviderObservedAt(expected) : expected,
+    );
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });

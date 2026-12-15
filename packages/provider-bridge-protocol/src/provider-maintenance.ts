@@ -58,9 +58,11 @@ export type ProviderHealth = z.infer<typeof providerHealthSchema>;
 
 export const providerUsageWindowSchema = z
   .object({
+    kind: z.string().min(1).optional(),
     label: z.string().min(1),
     usedPercent: z.number().min(0).max(100),
     resetsAt: z.string().min(1).nullable(),
+    model: z.string().min(1).nullable().optional(),
     cost: z
       .object({
         usedUsdCents: z.number().int().nonnegative(),
@@ -78,6 +80,9 @@ export const providerUsageSchema = z.discriminatedUnion("status", [
       status: z.literal("ok"),
       accountEmail: z.string().email().nullable(),
       planLabel: z.string().min(1).nullable(),
+      accountKey: z.string().min(1).nullable().optional(),
+      observedAt: z.number().int().nonnegative().optional(),
+      refreshError: z.string().min(1).optional(),
       windows: z.array(providerUsageWindowSchema),
     })
     .passthrough(),
@@ -90,6 +95,7 @@ export const providerUsageSchema = z.discriminatedUnion("status", [
       message: z.string().min(1),
       planLabel: z.string().min(1).nullable().default(null),
       accountEmail: z.string().nullable().default(null),
+      accountKey: z.string().min(1).nullable().optional(),
     })
     .passthrough(),
 ]);

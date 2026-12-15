@@ -22,6 +22,7 @@ import {
   type ClientTurnRequestId,
   type ProviderRawEvent,
   experimental_COMPACTION_PRESENTATION as COMPACTION_PRESENTATION,
+  experimental_clampPercent as clampPercent,
   experimental_planStepsPresentation as planStepsPresentation,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import {
@@ -87,6 +88,7 @@ import { claudeCodeVisibilityMetadata } from "./visibility.js";
 export interface ClaudeDeltaTranslationContext {
   threadId?: string;
   parentToolCallId?: string;
+  accountKey?: string;
 }
 
 const ASSISTANT_STREAM_KEY = "assistant";
@@ -317,8 +319,26 @@ function normalizeClaudeOverageStatus(
   }
 }
 
+function claudeUtilizationPercent(
+  utilization: number | null | undefined,
+): number | undefined {
+  if (typeof utilization !== "number" || !Number.isFinite(utilization)) {
+    return undefined;
+  }
+  return clampPercent(utilization * 100);
+}
+
+function claudeRateLimitResetsAtMs(
+  resetsAt: number | null | undefined,
+): number | null {
+  return typeof resetsAt === "number" && Number.isFinite(resetsAt)
+    ? Math.round(resetsAt * 1_000)
+    : null;
+}
+
 function normalizeClaudeRateLimits(
   message: ClaudeRateLimitEvent,
+  accountKey?: string,
 ): ProviderRateLimitState {
   const info = message.rate_limit_info;
   const windowStatus = normalizeClaudeRateLimitStatus(info.status);
@@ -330,30 +350,58 @@ function normalizeClaudeRateLimits(
         ? "warning"
         : windowStatus;
   const providerKey = info.rateLimitType ?? null;
+  const topUsedPercent = claudeUtilizationPercent(info.utilization);
+  const unifiedEntries = Object.entries(info.unifiedWindows ?? {});
+  const windows: ProviderRateLimitState["windows"] = unifiedEntries.map(
+    ([key, entry]) => {
+      const matchesTopLevel = key === providerKey;
+      const usedPercent =
+        claudeUtilizationPercent(entry.utilization) ??
+        (matchesTopLevel ? topUsedPercent : undefined);
+      const resetsAt =
+        entry.resetsAt ?? (matchesTopLevel ? info.resetsAt : undefined);
+      return {
+        providerKey: key,
+        label: claudeRateLimitLabel(key),
+        status: entry.status
+          ? normalizeClaudeRateLimitStatus(entry.status)
+          : windowStatus,
+        resetsAtMs: claudeRateLimitResetsAtMs(resetsAt),
+        ...(usedPercent === undefined ? {} : { usedPercent }),
+      };
+    },
+  );
+  const hasTopLevelWindow =
+    providerKey !== null && unifiedEntries.some(([key]) => key === providerKey);
+  if (windows.length === 0 || (providerKey !== null && !hasTopLevelWindow)) {
+    windows.push({
+      providerKey,
+      label: claudeRateLimitLabel(info.rateLimitType),
+      status: windowStatus,
+      resetsAtMs: claudeRateLimitResetsAtMs(info.resetsAt),
+      ...(topUsedPercent === undefined ? {} : { usedPercent: topUsedPercent }),
+    });
+  }
+  const hasSubscriptionWindow = windows.some(
+    (window) => window.providerKey !== null && window.providerKey !== "overage",
+  );
 
   return {
     providerId: "claude-code",
     status,
-    kind:
-      providerKey === "overage"
+    kind: hasSubscriptionWindow
+      ? "subscription-window"
+      : providerKey === "overage"
         ? "credits"
-        : providerKey === null
-          ? "unknown"
-          : "subscription-window",
-    windows: [
-      {
-        providerKey,
-        label: claudeRateLimitLabel(info.rateLimitType),
-        status: windowStatus,
-        resetsAtMs: info.resetsAt === undefined ? null : info.resetsAt * 1_000,
-      },
-    ],
+        : "unknown",
+    windows,
     reachedReason:
       windowStatus === "blocked"
         ? (info.rateLimitType ?? "rate_limit_rejected")
         : null,
     overageStatus,
     overageReason: info.overageDisabledReason ?? null,
+    ...(accountKey ? { accountKey } : {}),
   };
 }
 
@@ -1322,7 +1370,7 @@ export function createClaudeDeltaTranslator(
       return unexpectedSdkEventDeltas(event, context);
     }
     const message = parsedMessage.data;
-    const rateLimits = normalizeClaudeRateLimits(message);
+    const rateLimits = normalizeClaudeRateLimits(message, context?.accountKey);
     if (!isHardClaudeRateLimitRejection(message)) {
       if (
         rateLimits.status === "allowed" &&

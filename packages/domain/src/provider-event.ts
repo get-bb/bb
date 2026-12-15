@@ -99,6 +99,7 @@ const providerRateLimitWindowSchema = z.object({
   label: z.string().min(1).nullable(),
   status: providerRateLimitStatusSchema,
   resetsAtMs: z.number().int().nonnegative().nullable(),
+  usedPercent: z.number().min(0).max(100).optional(),
 });
 export type ProviderRateLimitWindow = z.infer<
   typeof providerRateLimitWindowSchema
@@ -114,6 +115,7 @@ export const providerRateLimitStateSchema = z.object({
     .enum(["allowed", "warning", "rejected", "unavailable"])
     .nullable(),
   overageReason: z.string().min(1).nullable(),
+  accountKey: z.string().min(1).optional(),
 });
 export type ProviderRateLimitState = z.infer<
   typeof providerRateLimitStateSchema
