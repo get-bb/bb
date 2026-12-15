@@ -121,6 +121,7 @@ function agentTaskItem(args: {
   id?: string;
   familyId?: string;
   description?: string;
+  model?: string;
   parentToolCallId?: string;
   foreground?: boolean;
 }): ThreadEventBackgroundTaskItem {
@@ -134,6 +135,7 @@ function agentTaskItem(args: {
     taskStatus: args.taskStatus,
     skipTranscript: false,
     foreground: args.foreground ?? false,
+    ...(args.model ? { model: args.model } : {}),
     ...(args.parentToolCallId
       ? { parentToolCallId: args.parentToolCallId }
       : {}),
@@ -1421,5 +1423,164 @@ describe("background task timeline projection", () => {
 
     expect(findWorkflowRows(timeline.rows)).toHaveLength(0);
     expect(timeline.activeWorkflows).toHaveLength(0);
+  });
+
+  it("projects observed background-agent model onto activeBackgroundCommands and completed rows", () => {
+    const activeTimeline = buildTimeline(
+      [
+        turnStarted("turn-1", 1),
+        agentTaskStarted(
+          agentTaskItem({
+            status: "pending",
+            taskStatus: "running",
+            id: "task:agent-observed",
+            familyId: "agent-observed",
+            description: "Inspect repository",
+          }),
+          2,
+        ),
+        withMeta(
+          {
+            type: "item/backgroundTask/progress",
+            threadId: "thread-1",
+            providerThreadId: "provider-1",
+            scope: { kind: "thread" },
+            item: agentTaskItem({
+              status: "pending",
+              taskStatus: "running",
+              id: "task:agent-observed",
+              familyId: "agent-observed",
+              description: "Inspect repository",
+              model: "claude-fable-5-1",
+            }),
+          },
+          3,
+        ),
+        withMeta(
+          {
+            type: "item/backgroundTask/progress",
+            threadId: "thread-1",
+            providerThreadId: "provider-1",
+            scope: { kind: "thread" },
+            item: agentTaskItem({
+              status: "pending",
+              taskStatus: "running",
+              id: "task:agent-observed",
+              familyId: "agent-observed",
+              description: "Inspect repository",
+            }),
+          },
+          4,
+        ),
+      ],
+      { includeNestedRows: false },
+    );
+
+    expect(activeTimeline.activeBackgroundCommands).toMatchObject([
+      {
+        itemId: "task:agent-observed",
+        model: "claude-fable-5-1",
+        taskType: "local_agent",
+      },
+    ]);
+
+    const completedTimeline = buildTimeline([
+      turnStarted("turn-1", 1),
+      agentTaskStarted(
+        agentTaskItem({
+          status: "pending",
+          taskStatus: "running",
+          id: "task:agent-observed",
+          familyId: "agent-observed",
+          description: "Inspect repository",
+          model: "claude-fable-5-1",
+        }),
+        2,
+      ),
+      agentTaskCompleted(
+        agentTaskItem({
+          status: "completed",
+          taskStatus: "completed",
+          id: "task:agent-observed",
+          familyId: "agent-observed",
+          description: "Inspect repository",
+        }),
+        3,
+      ),
+    ]);
+
+    expect(
+      findWorkflowRows(completedTimeline.rows).find(
+        (row) => row.itemId === "task:agent-observed",
+      ),
+    ).toMatchObject({
+      model: "claude-fable-5-1",
+      status: "completed",
+      taskType: "local_agent",
+    });
+  });
+
+  it("updates background-agent model when a later progress event reports a concrete model", () => {
+    const timeline = buildTimeline(
+      [
+        turnStarted("turn-1", 1),
+        withMeta(
+          {
+            type: "item/started",
+            threadId: "thread-1",
+            providerThreadId: "provider-1",
+            scope: turnScope("turn-1"),
+            item: {
+              type: "delegation",
+              id: "toolu-delegation",
+              childRef: "child-1",
+              label: "Inspect repository",
+              background: true,
+              status: "pending",
+            },
+          },
+          2,
+        ),
+        agentTaskStarted(
+          agentTaskItem({
+            status: "pending",
+            taskStatus: "running",
+            id: "task:agent-override",
+            familyId: "agent-override",
+            description: "Inspect repository",
+            model: "claude-haiku-5",
+            parentToolCallId: "toolu-delegation",
+          }),
+          3,
+        ),
+        withMeta(
+          {
+            type: "item/backgroundTask/progress",
+            threadId: "thread-1",
+            providerThreadId: "provider-1",
+            scope: { kind: "thread" },
+            item: agentTaskItem({
+              status: "pending",
+              taskStatus: "running",
+              id: "task:agent-override",
+              familyId: "agent-override",
+              description: "Inspect repository",
+              model: "claude-sonnet-5-5",
+              parentToolCallId: "toolu-delegation",
+            }),
+          },
+          4,
+        ),
+      ],
+      { includeNestedRows: false },
+    );
+
+    expect(timeline.activeBackgroundCommands).toMatchObject([
+      {
+        itemId: "task:agent-override",
+        model: "claude-sonnet-5-5",
+        taskType: "local_agent",
+      },
+    ]);
   });
 });

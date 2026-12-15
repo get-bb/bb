@@ -193,6 +193,7 @@
       "familyId": "required",
       "taskType": "required",
       "description": "required",
+      "model": "optional",
       "status": "required",
       "taskStatus": "required",
       "skipTranscript": "required",

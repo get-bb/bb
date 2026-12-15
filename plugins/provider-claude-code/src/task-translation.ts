@@ -33,6 +33,7 @@ interface ClaudeTrackedTask {
   generation: number;
   workflowName: string | undefined;
   description: string;
+  model: string | undefined;
   taskStatus: BackgroundTaskStatus;
   skipTranscript: boolean;
   foreground: boolean;
@@ -51,6 +52,7 @@ export type ClaudeTaskMap = Map<string, ClaudeTrackedTask>;
 interface TranslateClaudeTaskMessageArgs {
   event: unknown;
   tasks: ClaudeTaskMap;
+  observedModelsByToolUseId?: Map<string, string>;
   turnStartSuppressed: boolean;
   hasForwardedToolUse: (toolUseId: string) => boolean;
 }
@@ -196,6 +198,7 @@ function buildClaudeTaskShape(
     familyId: task.taskId,
     taskType: task.taskType,
     description: task.description,
+    ...(task.model !== undefined ? { model: task.model } : {}),
     status: backgroundTaskItemStatus(task.taskStatus),
     taskStatus: task.taskStatus,
     skipTranscript: task.skipTranscript,
@@ -301,6 +304,13 @@ export function translateClaudeTaskMessage(
       return [];
     }
     const foreground = message.is_backgrounded === false;
+    const observedModel =
+      message.tool_use_id !== undefined
+        ? args.observedModelsByToolUseId?.get(message.tool_use_id)
+        : undefined;
+    if (message.tool_use_id !== undefined) {
+      args.observedModelsByToolUseId?.delete(message.tool_use_id);
+    }
     const task: ClaudeTrackedTask = {
       taskId: message.task_id,
       providerItemKey: buildClaudeTaskItemKey(message.task_id, generation),
@@ -309,6 +319,7 @@ export function translateClaudeTaskMessage(
       generation,
       workflowName: message.workflow_name,
       description: message.description,
+      model: observedModel,
       taskStatus: "running",
       skipTranscript: message.skip_transcript ?? false,
       foreground,
@@ -358,8 +369,7 @@ export function translateClaudeTaskMessage(
     if (patch.error !== undefined) {
       task.error = patch.error;
     }
-    const movedToBackground =
-      patch.is_backgrounded === true && task.foreground;
+    const movedToBackground = patch.is_backgrounded === true && task.foreground;
     if (movedToBackground) {
       task.foreground = false;
     }
@@ -393,10 +403,40 @@ export function translateClaudeTaskMessage(
       task.usage = toBackgroundTaskUsage(message.usage);
     }
     task.terminal = true;
+    if (task.toolUseId !== undefined) {
+      args.observedModelsByToolUseId?.delete(task.toolUseId);
+    }
     return task.materialized ? [buildClaudeTaskCloseDelta(task)] : [];
   }
 
   return null;
+}
+
+export function applyObservedClaudeTaskModel(args: {
+  tasks: ClaudeTaskMap;
+  toolUseId: string;
+  model: string;
+  observedModelsByToolUseId: Map<string, string>;
+}): ThreadDelta[] {
+  let matchedTask = false;
+  const deltas: ThreadDelta[] = [];
+  for (const task of args.tasks.values()) {
+    if (task.toolUseId !== args.toolUseId) {
+      continue;
+    }
+    matchedTask = true;
+    if (task.terminal || task.model === args.model) {
+      continue;
+    }
+    task.model = args.model;
+    if (task.materialized) {
+      deltas.push(buildClaudeTaskProgressDelta(task, true));
+    }
+  }
+  if (!matchedTask) {
+    args.observedModelsByToolUseId.set(args.toolUseId, args.model);
+  }
+  return deltas;
 }
 
 export function buildInterruptedClaudeTaskDeltas(args: {
