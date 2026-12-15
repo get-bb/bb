@@ -7,7 +7,7 @@ export function isTimelineTerminalMessage(
   return message.kind === "assistant-text" || message.kind === "error";
 }
 
-function isTimelineSummaryGroupableSteerMessage(
+export function isTimelineSummaryGroupableSteerMessage(
   message: EventProjectionMessage,
 ): boolean {
   return (
