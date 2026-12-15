@@ -132,6 +132,13 @@ const nativeFormSchema = z.strictObject({
   required: z.array(z.string()).optional(),
 });
 
+const stringFormats = {
+  email: z.email(),
+  uri: z.url(),
+  date: z.iso.date(),
+  "date-time": z.iso.datetime({ offset: true }),
+};
+
 function validateFieldValue(
   field: McpFormField,
   value: McpFormContent[string],
@@ -139,21 +146,21 @@ function validateFieldValue(
   switch (field.kind) {
     case "string": {
       if (typeof value !== "string") return "Enter a text value.";
-      const length = [...value].length;
-      if (field.minLength !== null && length < field.minLength) {
-        return `Enter at least ${field.minLength} characters.`;
-      }
-      if (field.maxLength !== null && length > field.maxLength) {
-        return `Enter at most ${field.maxLength} characters.`;
+      const { minLength, maxLength } = field;
+      if (
+        (minLength !== null && Math.ceil(value.length / 2) < minLength) ||
+        (maxLength !== null && value.length > maxLength)
+      ) {
+        const length = [...value].length;
+        if (minLength !== null && length < minLength) {
+          return `Enter at least ${minLength} characters.`;
+        }
+        if (maxLength !== null && length > maxLength) {
+          return `Enter at most ${maxLength} characters.`;
+        }
       }
       if (field.format !== null) {
-        const formats = {
-          email: z.email(),
-          uri: z.url(),
-          date: z.iso.date(),
-          "date-time": z.iso.datetime({ offset: true }),
-        };
-        if (!formats[field.format].safeParse(value).success) {
+        if (!stringFormats[field.format].safeParse(value).success) {
           return `Enter a valid ${field.format} value.`;
         }
       }
