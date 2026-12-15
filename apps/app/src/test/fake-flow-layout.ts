@@ -38,6 +38,8 @@ export function installFakeFlowLayout({
 }: FakeFlowLayoutOptions) {
   let viewportHeight = initialViewportHeight;
   let scrollTop = 0;
+  let holdingScrollWrites = false;
+  let heldScrollWrites: number[] = [];
   let observerSnapshot: Map<Element, number> | null = null;
   const resolveScrollElement = (): HTMLElement | null =>
     typeof scrollElementOption === "function"
@@ -193,7 +195,9 @@ export function installFakeFlowLayout({
       return scrollTop;
     },
     set(this: Element, value: number) {
-      if (isScrollElement(this)) {
+      if (isScrollElement(this) && holdingScrollWrites) {
+        heldScrollWrites.push(value);
+      } else if (isScrollElement(this)) {
         scrollTop = Math.min(Math.max(0, value), layOut());
       } else {
         scrollTopDescriptor?.set?.call(this, value);
@@ -351,6 +355,28 @@ export function installFakeFlowLayout({
     },
     bounceTo(value: number) {
       scrollTop = value;
+    },
+    holdScrollWrites() {
+      holdingScrollWrites = true;
+    },
+    releaseScrollWrites() {
+      holdingScrollWrites = false;
+      heldScrollWrites = [];
+    },
+    get heldScrollWrites(): readonly number[] {
+      return [...heldScrollWrites];
+    },
+    landScrollWrite() {
+      const [write, ...rest] = heldScrollWrites;
+      if (write === undefined) throw new Error("No held scroll write");
+      scrollTop = Math.min(Math.max(0, write), layOut());
+      heldScrollWrites = rest;
+    },
+    dropScrollWrite() {
+      if (heldScrollWrites.length === 0) {
+        throw new Error("No held scroll write");
+      }
+      heldScrollWrites = heldScrollWrites.slice(1);
     },
     layoutScrollTo(value: number) {
       const scrollElement = resolveScrollElement();

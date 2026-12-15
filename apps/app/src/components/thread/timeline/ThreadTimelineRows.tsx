@@ -2115,7 +2115,7 @@ function TimelineRowItem({
   windowingEnabled,
   ...rowViewProps
 }: TimelineRowItemProps) {
-  const { row, spacing } = rowViewProps;
+  const { isStreamingMessage, row, spacing } = rowViewProps;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const composedRef = useComposedRefs(wrapperRef, itemRef);
   const isTopLevel = spacing === "top-level";
@@ -2130,7 +2130,10 @@ function TimelineRowItem({
       data-timeline-window-key={windowKey}
       className={
         isTopLevel && !windowingEnabled
-          ? topLevelTimelineRowClassName(live)
+          ? topLevelTimelineRowClassName(row, {
+              live,
+              streaming: isStreamingMessage,
+            })
           : undefined
       }
       style={
