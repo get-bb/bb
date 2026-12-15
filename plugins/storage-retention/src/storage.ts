@@ -8,6 +8,7 @@ import {
   experimental_getRelativeHostPath as getRelativeHostPath,
   type BbPluginApi,
 } from "@get-bb/plugin-sdk";
+import type { Remote } from "@get-bb/plugin-sdk/next";
 import { z } from "zod";
 import {
   diskCapacitySchema,
@@ -272,13 +273,12 @@ class StorageLocationUnavailable extends Error {
 
 export function createStorage(
   bb: BbPluginApi,
+  remote: Pick<Remote, "host">,
   devCleanupEnabled: () => Promise<boolean>,
   archiveCleanupEnabled: () => Promise<boolean>,
 ) {
   const db = openPluginDatabase(bb);
-  const worker = bb.hosts.experimental_client({
-    contract: hostStorageContract,
-  });
+  const worker = remote.host(hostStorageContract);
   const lifecycle = new AbortController();
   const busy = new Set<string>();
   const pendingDevelopmentCleanups = new Set<string>();
@@ -806,8 +806,7 @@ export function createStorage(
     projects: Project[],
   ): Promise<Scan["developerStorage"]> {
     const developerRoot = `${homeDirectory.replace(/[\\/]$/, "")}/.bb-dev`;
-    const result = await worker.call(
-      "measure",
+    const result = await worker.measure(
       {
         targets: [{ path: developerRoot, perChild: true }],
         largeFileMinBytes: null,
@@ -835,8 +834,7 @@ export function createStorage(
       projects,
     );
     for (let offset = 0; offset < developerEntries.length; offset += 500) {
-      const inspection = await worker.call(
-        "inspectDeveloperEntries",
+      const inspection = await worker.inspectDeveloperEntries(
         {
           rootPath: developerRoot,
           names: developerEntries
@@ -880,8 +878,7 @@ export function createStorage(
       Omit<Scan["externalWorktrees"][number], "sizeBytes">
     >();
     for (let offset = 0; offset < repositoryPaths.length; offset += 100) {
-      const result = await worker.call(
-        "listGitWorktrees",
+      const result = await worker.listGitWorktrees(
         {
           repositoryPaths: repositoryPaths.slice(offset, offset + 100),
           ownedPaths,
@@ -931,12 +928,11 @@ export function createStorage(
           readProjects(),
         ]);
         const environments = await readLeftoverEnvironments(allEnvironments);
-        const homeDirectory = await worker.call("homeDirectory", null, {
+        const homeDirectory = await worker.homeDirectory(null, {
           hostId,
           signal: lifecycle.signal,
         });
-        const disk = await worker.call(
-          "capacity",
+        const disk = await worker.capacity(
           { path: rootPath },
           { hostId, signal: lifecycle.signal },
         );
@@ -974,8 +970,7 @@ export function createStorage(
             largeFileMinBytes: null,
           });
         for (const batch of batches) {
-          const result = await worker.call(
-            "measure",
+          const result = await worker.measure(
             { ...batch, timeoutMs: 29 * 60_000 },
             { hostId, timeoutMs: 30 * 60_000, signal: lifecycle.signal },
           );
@@ -1097,8 +1092,7 @@ export function createStorage(
         const hold = workspaces(entry.name);
         if (hold !== undefined) await releaseWorkspace(hold);
       }
-      await worker.call(
-        "discard",
+      await worker.discard(
         {
           rootPath,
           names: batch.map((entry) => entry.name),
@@ -1169,8 +1163,7 @@ export function createStorage(
           );
         });
         if (batch.length === 0) continue;
-        const { removed } = await worker.call(
-          "discardLargeFiles",
+        const { removed } = await worker.discardLargeFiles(
           {
             rootPath,
             names: batch,
@@ -1323,8 +1316,7 @@ export function createStorage(
       let stoppedProcessCount = 0;
       for (let offset = 0; offset < targets.length; offset += 100) {
         lifecycle.signal.throwIfAborted();
-        const result = await worker.call(
-          "removeDeveloperEntries",
+        const result = await worker.removeDeveloperEntries(
           {
             rootPath: developer.path,
             names: targets
@@ -1481,7 +1473,7 @@ export function createStorage(
     try {
       await requireHost(hostId, true);
       const [homeDirectory, environments, projects] = await Promise.all([
-        worker.call("homeDirectory", null, {
+        worker.homeDirectory(null, {
           hostId,
           signal: lifecycle.signal,
         }),
@@ -1616,8 +1608,7 @@ export function createStorage(
         archivedAt === null
           ? null
           : await measureThreadStorage(hostId, rootPath, threadId);
-      await worker.call(
-        "discard",
+      await worker.discard(
         { rootPath, names: [threadId], recreate: true },
         { hostId, signal: lifecycle.signal },
       );
@@ -1637,8 +1628,7 @@ export function createStorage(
     threadId: string,
   ) {
     const directory = `${rootPath.replace(/[\\/]$/, "")}/${threadId}`;
-    const result = await worker.call(
-      "measure",
+    const result = await worker.measure(
       {
         targets: [{ path: directory, perChild: false }],
         largeFileMinBytes: null,
@@ -1780,8 +1770,7 @@ export function createStorage(
       );
       const changes = new Map<string, number>();
       for (let offset = 0; offset < interruptedPaths.length; offset += 100) {
-        const { checkouts } = await worker.call(
-          "inspectCheckouts",
+        const { checkouts } = await worker.inspectCheckouts(
           { paths: interruptedPaths.slice(offset, offset + 100) },
           { hostId, signal: lifecycle.signal },
         );
@@ -1930,8 +1919,7 @@ export function createStorage(
                 : []),
             ]
           : (
-              await worker.call(
-                "inspectGitWorktree",
+              await worker.inspectGitWorktree(
                 {
                   repositoryPath: worktree.repositoryPath,
                   path: target,
@@ -2026,8 +2014,7 @@ export function createStorage(
         for (let offset = 0; offset < group.length; offset += 100) {
           lifecycle.signal.throwIfAborted();
           const batch = group.slice(offset, offset + 100);
-          const { results } = await worker.call(
-            "removeGitWorktrees",
+          const { results } = await worker.removeGitWorktrees(
             {
               repositoryPath,
               paths: batch.map((worktree) => worktree.path),

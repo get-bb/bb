@@ -54,7 +54,10 @@ This tests a migration, not dependency changes or a deployment.
 - Storage Retention: delete an archived fixture, defer finalization while
   writing one cold copy, roll back a failed activation, then reload and
   restore the exact bytes. The fake host owns a temporary SQLite database
-  and directory. No real threads are touched.
+  and directory. Replay the worker against an isolated trash fixture:
+  reject invalid and cancelled requests, verify successful cleanup, drained
+  leases and unchanged neighboring bytes, then dispose. No real threads
+  are touched.
 
 Add a scenario when migrating a new behavior. Assert the expected outcome
 as well as comparing traces, so two broken implementations cannot silently

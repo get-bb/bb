@@ -10,6 +10,7 @@ import {
   capacity,
   retention,
   notificationLevels,
+  retentionWorker,
   threadListPreferences,
 } from "./hooks.mjs";
 import { usage, retry } from "./scenarios.mjs";
@@ -51,6 +52,7 @@ async function snapshot(dir, ref) {
     "plugins/provider-retry",
     "plugins/environment-project-checkout",
     "packages/environment-provider-host/src/progress.ts",
+    "packages/environment-provider-host/src/remove-tree.ts",
     "plugins/environment-personal-workspace",
     "plugins/docs",
     "plugins/drafts",
@@ -73,6 +75,8 @@ async function snapshot(dir, ref) {
      export { createDocsPlugin } from "./plugins/docs/server.ts";
      export { default as draftsPlugin } from "./plugins/drafts/server.ts";
      export { default as limitPlugin } from "./plugins/concurrency-limit/server.ts";
+     export { default as retentionHost } from "./plugins/storage-retention/src/host.ts";
+     export { experimental_createHostEntryHarness as createWorker } from "./packages/plugin-sdk/src/testing/host.ts";
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
      export { makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
@@ -85,11 +89,17 @@ async function snapshot(dir, ref) {
         tree,
         "packages/environment-provider-host/src/progress.ts",
       ),
+      "bb-environment-provider-host/remove-tree": join(
+        tree,
+        "packages/environment-provider-host/src/remove-tree.ts",
+      ),
+      "@get-bb/plugin-sdk/host": join(src, "host.ts"),
+      "@get-bb/plugin-sdk/process": join(src, "process.ts"),
       "@get-bb/plugin-sdk/next": join(src, "next.ts"),
       "@get-bb/plugin-sdk": join(src, "index.ts"),
     },
     banner: {
-      js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);',
+      js: 'import { createRequire as replayRequire } from "node:module"; const require = replayRequire(import.meta.url);',
     },
     nodePaths: [
       join(pkg, "node_modules"),
@@ -448,6 +458,7 @@ try {
     docsHttp,
     capacity,
     retention,
+    retentionWorker,
     guide,
     resources,
   ]) {
