@@ -77,8 +77,6 @@ const CASES: StatusCase[] = [
   ...(
     [
       ["workflows", "workflow"],
-      ["backgroundAgents", "background-agent"],
-      ["backgroundCommands", "background-command"],
       ["planMode", "plan-mode"],
     ] as const
   ).map(([activity, indicator]): StatusCase => ({
@@ -86,6 +84,26 @@ const CASES: StatusCase[] = [
     thread: { [activity]: 1 },
     indicator,
     isWorking: true,
+  })),
+  ...(
+    [
+      [
+        "backgroundAgents",
+        "background-agent",
+        "Thread ready; background agent running",
+      ],
+      [
+        "backgroundCommands",
+        "background-command",
+        "Thread ready; background command running",
+      ],
+    ] as const
+  ).map(([activity, indicator, label]): StatusCase => ({
+    name: `idle ${activity} activity`,
+    thread: { [activity]: 1 },
+    indicator,
+    label,
+    isWorking: false,
   })),
   {
     name: "an unread idle root",
@@ -147,18 +165,23 @@ const CASES: StatusCase[] = [
       indicator: "runtime",
     }),
   ),
-  ...(
-    [
-      "workflows",
-      "backgroundAgents",
-      "backgroundCommands",
-      "planMode",
-    ] as const
-  ).map((activity): StatusCase => ({
+  ...(["workflows", "planMode"] as const).map((activity): StatusCase => ({
     name: `a working draft with ${activity}`,
     thread: { [activity]: 1 },
     draft: true,
     indicator: "working-draft",
+  })),
+  ...(
+    [
+      ["backgroundAgents", "background-agent"],
+      ["backgroundCommands", "background-command"],
+    ] as const
+  ).map(([activity, indicator]): StatusCase => ({
+    name: `an idle draft with ${activity}`,
+    thread: { [activity]: 1 },
+    draft: true,
+    indicator,
+    isWorking: false,
   })),
   {
     name: "a queued send over a draft",
@@ -332,8 +355,6 @@ const CASES: StatusCase[] = [
   ...(
     [
       ["workflows", "workflow"],
-      ["backgroundAgents", "background-agent"],
-      ["backgroundCommands", "background-command"],
       ["planMode", "plan-mode"],
     ] as const
   ).map(([activity, indicator]): StatusCase => ({
@@ -342,6 +363,18 @@ const CASES: StatusCase[] = [
     hidden: [{ parented: true, [activity]: 1 }],
     indicator,
     isWorking: true,
+  })),
+  ...(
+    [
+      ["backgroundAgents", "background-agent"],
+      ["backgroundCommands", "background-command"],
+    ] as const
+  ).map(([activity, indicator]): StatusCase => ({
+    name: `a collapsed parent with descendant ${activity}`,
+    thread: {},
+    hidden: [{ parented: true, [activity]: 1 }],
+    indicator,
+    isWorking: false,
   })),
   {
     name: "a collapsed parent with unread descendants",
