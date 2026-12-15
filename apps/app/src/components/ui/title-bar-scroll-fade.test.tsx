@@ -56,6 +56,47 @@ describe("TitleBarScrollFade", () => {
     expect(fade.hasAttribute("data-visible")).toBe(false);
   });
 
+  it("clears the fade when a fresh list replaces the scrolled one", async () => {
+    const { fade, scroller } = renderScrollArea();
+    fireEvent.scroll(scroller, { target: { scrollTop: 24 } });
+    expect(fade.dataset.visible).toBeDefined();
+
+    await act(async () => scroller.replaceWith(document.createElement("div")));
+    expect(fade.dataset.visible).toBeUndefined();
+  });
+
+  it("follows the visibility of a retained scroller's parent", async () => {
+    const { fade, scroller, nested } = renderScrollArea();
+    fireEvent.scroll(nested, { target: { scrollTop: 24 } });
+
+    await act(async () => {
+      scroller.hidden = true;
+    });
+    expect(fade.dataset.visible).toBeUndefined();
+    await act(async () => {
+      scroller.hidden = false;
+    });
+    expect(fade.dataset.visible).toBeDefined();
+  });
+
+  it("rechecks the offset when content changes without a scroll event", async () => {
+    const { fade, scroller } = renderScrollArea();
+    fireEvent.scroll(scroller, { target: { scrollTop: 24 } });
+
+    await act(async () => {
+      scroller.scrollTop = 0;
+      scroller.replaceChildren();
+    });
+    expect(fade.dataset.visible).toBeUndefined();
+  });
+
+  it("keeps the fade while another top-edge source is still scrolled", () => {
+    const { fade, scroller, nested } = renderScrollArea();
+    fireEvent.scroll(scroller, { target: { scrollTop: 24 } });
+    fireEvent.scroll(nested, { target: { scrollTop: 0 } });
+    expect(fade.dataset.visible).toBeDefined();
+  });
+
   it("ignores scrollers that do not start at the top edge", () => {
     const { fade, nested } = renderScrollArea();
     vi.spyOn(nested, "getBoundingClientRect").mockReturnValue(
