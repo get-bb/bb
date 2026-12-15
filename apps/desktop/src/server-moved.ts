@@ -540,16 +540,20 @@ export async function probeLocalServerMove(
   } catch (error) {
     return isConnectionRefused(error) ? "refused" : "unanswered";
   }
+  return (await consumeServerMovedResponse(response)) ? "moved" : "answered";
+}
+
+export async function consumeServerMovedResponse(
+  response: Response,
+): Promise<boolean> {
   if (response.status !== SERVER_MOVED_STATUS) {
     await response.body?.cancel().catch(() => undefined);
-    return "answered";
+    return false;
   }
   try {
-    return serverMovedResponseSchema.safeParse(await response.json()).success
-      ? "moved"
-      : "answered";
+    return serverMovedResponseSchema.safeParse(await response.json()).success;
   } catch {
-    return "answered";
+    return false;
   }
 }
 
