@@ -144,9 +144,12 @@ describe.runIf(posix)("createCliRunner", () => {
 });
 
 describe("cliEnvironment", () => {
-  it("points the CLI at this server and drops inherited thread context", () => {
+  it("points the CLI at this server and drops inherited thread context and ARGV0", () => {
     const env = cliEnvironment(
       {
+        APPDIR: "/tmp/.mount_bb123",
+        APPIMAGE: "/opt/bb.AppImage",
+        ARGV0: "/opt/bb.AppImage",
         HOME: "/home/me",
         BB_SERVER_URL: "http://elsewhere",
         BB_PROJECT_ID: "prj",
@@ -156,11 +159,14 @@ describe("cliEnvironment", () => {
       { url: "http://127.0.0.1:9", dataDir: "/tmp/bb-data" },
     );
     expect(env).toMatchObject({
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/opt/bb.AppImage",
       HOME: "/home/me",
       BB_SERVER_URL: "http://127.0.0.1:9",
       BB_DATA_DIR: "/tmp/bb-data",
       NO_COLOR: "1",
     });
+    expect(env.ARGV0).toBeUndefined();
     expect(env.BB_PROJECT_ID).toBeUndefined();
     expect(env.BB_ENVIRONMENT_ID).toBeUndefined();
     expect(env.BB_THREAD_STORAGE).toBeUndefined();

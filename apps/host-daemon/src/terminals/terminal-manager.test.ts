@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { AgentRuntime } from "@bb/agent-runtime";
@@ -878,7 +879,10 @@ describe("TerminalManager", () => {
     ]);
   });
 
-  it("scrubs inherited bb runtime env vars before spawning a terminal", async () => {
+  it("scrubs inherited bb runtime env vars, node mode, and ARGV0 before spawning a terminal while preserving AppImage metadata", async () => {
+    vi.stubEnv("APPDIR", "/tmp/.mount_bb123");
+    vi.stubEnv("APPIMAGE", "/opt/bb.AppImage");
+    vi.stubEnv("ARGV0", "/opt/bb.AppImage");
     vi.stubEnv("BB_DATA_DIR", "/tmp/leaked-bb-data");
     vi.stubEnv("BB_HOST_DAEMON_PORT", "38887");
     vi.stubEnv("NODE_ENV", "development");
@@ -889,10 +893,13 @@ describe("TerminalManager", () => {
 
     const env = harness.adapter.spawned[0]?.args.env;
     expect(env).toMatchObject({
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/opt/bb.AppImage",
       BB_BASE_ENV: "1",
       BB_TERMINAL_SESSION_ID: "term-1",
       OPENAI_API_KEY: "external-secret",
     });
+    expect(env?.ARGV0).toBeUndefined();
     expect(env?.BB_DATA_DIR).toBeUndefined();
     expect(env?.BB_HOST_DAEMON_PORT).toBeUndefined();
     expect(env?.NODE_ENV).toBeUndefined();
@@ -1707,6 +1714,84 @@ describe("TerminalManager", () => {
       messages,
       text: `__PWD2:${expectedTargetPath}`,
     });
+    await manager.shutdownAll();
+  }, 10_000);
+
+  it("does not leak parent ARGV0 into a real PTY shell while preserving AppImage metadata", async () => {
+    if (process.platform === "win32") {
+      return;
+    }
+
+    const workspacePath = await makeTempDir("bb-terminal-argv0-");
+    await fs.writeFile(path.join(workspacePath, ".zshrc"), "\n", "utf8");
+    const zshPath = ["/bin/zsh", "/usr/bin/zsh"].find((candidate) =>
+      existsSync(candidate),
+    );
+    const shell = zshPath ?? "/bin/sh";
+    const fakeAppImage = "/opt/bb-test.AppImage";
+    const fakeAppDir = "/tmp/.mount_bb-test";
+    vi.stubEnv("APPDIR", fakeAppDir);
+    vi.stubEnv("APPIMAGE", fakeAppImage);
+    vi.stubEnv("ARGV0", fakeAppImage);
+    vi.stubEnv("ZDOTDIR", workspacePath);
+
+    const messages: HostDaemonDaemonWsMessage[] = [];
+    const runtimeManager = new RuntimeManager({
+      createRuntime: () => createFakeRuntime(),
+      provisionWorkspace: async () => createFakeWorkspace(workspacePath),
+    });
+    const manager = new TerminalManager({
+      logger: {
+        debug: vi.fn(),
+        error: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+      },
+      resolveShell: async () => shell,
+      runtimeManager,
+      sendMessage: (message) => {
+        messages.push(message);
+        return true;
+      },
+    });
+
+    const nodeProbe = `${shellQuote(process.execPath)} -e 'console.log("__PROBE__:" + JSON.stringify({ argv0: process.argv0, envArgv0: process.env.ARGV0 ?? null, appImage: process.env.APPIMAGE ?? null, appDir: process.env.APPDIR ?? null }))'`;
+    await manager.handleMessage({
+      type: "terminal.open",
+      contributedEnv: [],
+      requestId: "open-argv0",
+      terminalId: "term-argv0",
+      threadId: "thr-argv0",
+      target: {
+        kind: "workspace",
+        environmentId: "env-argv0",
+        workspaceContext: {
+          workspacePath,
+        },
+      },
+      cols: 400,
+      rows: 30,
+      start: { mode: "command", command: nodeProbe },
+    });
+    await streamTerminalOutput(manager, "term-argv0");
+
+    await waitForOutputContaining({
+      messages,
+      text: "__PROBE__:{",
+    });
+    const output = collectTerminalOutput(messages);
+    const match = output.match(/__PROBE__:(\{[^\r\n]*\})/u);
+    expect(match).not.toBeNull();
+    const observed = JSON.parse(match?.[1] ?? "{}") as {
+      argv0: string;
+      envArgv0: string | null;
+      appImage: string | null;
+      appDir: string | null;
+    };
+    expect(observed.envArgv0).toBeNull();
+    expect(observed.argv0).not.toBe(fakeAppImage);
+    expect(observed.appImage).toBe(fakeAppImage);
+    expect(observed.appDir).toBe(fakeAppDir);
     await manager.shutdownAll();
   }, 10_000);
 });

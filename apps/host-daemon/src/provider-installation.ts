@@ -3,6 +3,7 @@ import {
   prepareHostPtyCommand,
   hostToolchain,
   resolvePortableCommand,
+  sanitizeInheritedChildProcessEnv,
 } from "@bb/process-utils";
 import type { ProviderInstallationCommand } from "@bb/provider-bridge-protocol";
 import {
@@ -56,7 +57,8 @@ function createPtyProviderInstallationProcessSpawner(): ProviderInstallationProc
       const stdout = new PassThrough();
       const stderr = new PassThrough();
       const cwd = process.cwd();
-      const env = args.env ?? process.env;
+      const env =
+        args.env ?? sanitizeInheritedChildProcessEnv({ env: process.env });
       const command = resolvePortableCommand(args.command, { cwd, env });
       if (command === undefined) {
         throw new Error(`Command not found: ${args.command}`);
