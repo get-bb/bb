@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readProcessIdentity, type ProcessIdentity } from "@bb/process-utils";
+import { createProcessLifeline } from "@bb/test-helpers/child-processes";
 import {
   assertScriptProcessTreeStopped,
   buildLifecycleScriptCommand,
@@ -152,6 +153,49 @@ describe("core environment scripts", () => {
       }),
     ).rejects.toThrow("cancelled");
   });
+
+  it.skipIf(process.platform === "win32").each([
+    { name: "times out", timeoutMs: 3_000, reason: "timed out after 3000ms" },
+    { name: "is cancelled", timeoutMs: 60_000, reason: "cancelled" },
+  ])(
+    "ends a setup that $name while a detached process holds its output",
+    async ({ timeoutMs, reason }) => {
+      const lifeline = await createProcessLifeline();
+      const controller = new AbortController();
+      const output: string[] = [];
+      try {
+        const workspacePath = await workspace(
+          "setup",
+          `exec ${JSON.stringify(process.execPath)} hold.mjs\n`,
+        );
+        await writeFile(
+          join(workspacePath, "hold.mjs"),
+          `import { spawn } from "node:child_process";
+spawn(process.execPath, ["-e", ${JSON.stringify(`${lifeline.holdSource("holder", 'console.log("held"); setTimeout(() => console.log("late"), 1000);')}setTimeout(() => {}, 30_000);`)}], { detached: true, stdio: "inherit" }).unref();
+`,
+        );
+        const result = expect(
+          runSetupScript({
+            workspacePath,
+            timeoutMs,
+            signal: controller.signal,
+            onProgress: (entry) => {
+              output.push(entry.text);
+              if (entry.text === "held" && reason === "cancelled")
+                controller.abort();
+            },
+          }),
+        ).rejects.toThrow(reason);
+        const [holder] = await lifeline.waitForHolders(1);
+        await result;
+        expect(output).toContain("late");
+        expect(holder?.alive()).toBe(true);
+      } finally {
+        await lifeline.close();
+      }
+    },
+    15_000,
+  );
 
   it.runIf(process.platform === "win32")(
     "stops the programs Git Bash started when a Windows hook is cancelled",
