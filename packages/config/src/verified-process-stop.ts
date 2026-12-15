@@ -79,12 +79,12 @@ export function createNodeVerifiedProcessOps(): VerifiedProcessOps {
 
 interface VerifyProcessIdentityArgs {
   pid: number;
-  processOps: VerifiedProcessOps;
+  processOps: Pick<VerifiedProcessOps, "readIdentity">;
   startedAt: string;
   verifyTokens: string[];
 }
 
-async function verifyProcessIdentity(
+export async function verifyProcessIdentity(
   args: VerifyProcessIdentityArgs,
 ): Promise<{ command: string | null; reason: UnverifiedReason } | null> {
   const identity = await args.processOps.readIdentity(args.pid);
