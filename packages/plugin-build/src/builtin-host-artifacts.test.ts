@@ -75,7 +75,7 @@ describe("builtin host artifacts", () => {
       throw new Error("Keep Awake did not build a valid host entry");
     }
 
-    const result = await entry.handlers.setEnabled?.(
+    const result = await entry.handlers["svc.keep-awake.machine.setEnabled"]?.(
       { enabled: false },
       {
         signal: new AbortController().signal,

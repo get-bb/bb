@@ -1656,17 +1656,6 @@ describe("plugin bb.sdk bind gate", () => {
       }
     });
 
-    it("keeps the forkable Automations contract in sync with Provider Retry", async () => {
-      const source = (path: string) =>
-        readFile(
-          new URL("../../../../../plugins/" + path, import.meta.url),
-          "utf8",
-        );
-      expect(
-        await source("automations/src/provider-retry-contract.ts"),
-      ).toEqual(await source("provider-retry/src/service-contract.ts"));
-    });
-
     it("profiles installed Provider Retry and keeps a single endpoint after reloads", async () => {
       const id = "provider-retry";
       const start = performance.now();

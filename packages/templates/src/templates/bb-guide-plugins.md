@@ -94,6 +94,14 @@ under `<bb-data-dir>/plugins/<id>/` (SQLite database, secrets, logs).
                                  host-worker failures
   bb plugin run <id> [args...]   Run a plugin command explicitly (also works
                                  when a core command owns its name)
+  bb plugin services [--json]    Services that plugins provide to each other:
+                                 the plugins that can provide each one and the
+                                 active one
+  bb plugin use <service> <plugin-id>
+                                 Choose which plugin provides a service.
+                                 `default` goes back to bb's choice
+  bb plugin call <service> <member>
+                                 Call a method or read a state of a service
   bb plugin token <id> [--rotate]  Print the token for a plugin's
                                  token-authenticated HTTP routes; --rotate
                                  replaces it
@@ -612,6 +620,14 @@ testing, and getting listed) is the built-in `bb-plugin-authoring`
 skill; in a checkout it lives under plugins/bb-guide/skills/bb-plugin-authoring/.
 `plugins/` holds every bundled plugin and `examples/plugins/` holds reference
 plugins.
+
+## Use plugin services
+
+A plugin can provide services that other plugins, the app and the CLI call. `bb plugin services [--json]` lists each service with its members, the plugins that can provide it and the active one. A plugin that waits for a missing service or setting, or stands by because another plugin is active, says so in `bb plugin list`.
+
+`bb plugin use <service> <plugin-id>` switches to another provider and restarts the plugins that use the service. Every plugin keeps its old version if one of them fails to start. The choice survives restarts; `bb plugin use <service> default` clears it.
+
+`bb plugin call <service> <member> [--id <id>] [--input <json> | --input-file <json-path>] [--host <machine-id>]` calls a method or reads a state and prints the result as JSON. Pass `--id` when the member takes an ID, such as `bb plugin call provider-retry decision --id <thread-id>`. A service that runs on machines needs `--host`. SDK: `plugins.listServices()`, `plugins.useService({ service, pluginId })` and `plugins.callService({ service, member, id, input, hostId })`.
 
 ## Inspect plugin RPC
 

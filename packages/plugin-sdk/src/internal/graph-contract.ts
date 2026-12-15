@@ -6,6 +6,13 @@ import type {
   StandardSchemaV1Issue,
 } from "../rpc-contract.js";
 
+/** An RPC method from V1 that a member keeps answering. */
+export interface GraphAlias {
+  readonly method: string;
+  /** The field of the V1 input that holds the id. */
+  readonly id?: string;
+  readonly discoverable?: boolean;
+}
 export interface GraphMember {
   readonly kind: "method" | "state" | "event" | "hook" | "slot" | "local";
   readonly id?: StandardSchemaV1;
@@ -13,7 +20,7 @@ export interface GraphMember {
   readonly output?: StandardSchemaV1;
   readonly payload?: StandardSchemaV1;
   readonly description?: string;
-  readonly alias?: string;
+  readonly alias?: string | GraphAlias;
   /** A core member: bb validates it at its own boundary. */
   readonly native?: boolean;
 }
@@ -21,6 +28,10 @@ export interface GraphService {
   readonly id: string;
   readonly on: "server" | "app" | "host";
   readonly core?: boolean;
+  /** Preview service names, and the member or V1 method behind each old member. */
+  readonly formerly?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
   readonly members: Readonly<Record<string, GraphMember>>;
 }
 

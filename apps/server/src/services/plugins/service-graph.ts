@@ -4,11 +4,10 @@ import {
   createContextRuntime,
   createWatch,
   isServerCapability,
-  publishRpcMethod,
+  validateRpcValue,
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   envelope,
-  rpcContract,
   serviceOwner,
   wireMethod,
   type GraphMember,
@@ -18,8 +17,10 @@ import {
   applyGraphEntry,
   isGraphEntry,
   parseGraphEntry,
+  publishedMember,
   type GraphEntry,
   type GraphProvider,
+  type GraphPublication,
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import { createServerEnv } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
@@ -95,7 +96,7 @@ export function parseServerEntry(value: unknown): Entry {
 }
 
 type Subscribe = NonNullable<Parameters<typeof createContextRuntime>[5]>;
-type Binding = (consumer: AbortSignal) => object;
+type Binding = (consumer: AbortSignal, plugin: string) => object;
 interface Mount {
   plugin: LoadedPlugin;
   runtime?: ReturnType<typeof createContextRuntime>;
@@ -794,10 +795,18 @@ export class ServiceGraph {
           },
           (child) => run(child, env.resolve),
         ),
-      registerRpc: (contract, handlers) =>
-        handle.registerRpc(contract, handlers),
-      provided: (provider) =>
-        void mount.graph.set(provider.service.id, provider),
+      registerRpc: (contract, handlers, options) =>
+        handle.registerRpc(contract, handlers, options),
+      provided: (provider, publication) => {
+        mount.graph.set(provider.service.id, provider);
+        for (const [key, members] of Object.entries(
+          provider.service.formerly ?? {},
+        ))
+          mount.services.set(
+            key,
+            previewClient(provider, publication, members),
+          );
+      },
       whenLive(run) {
         if (live() && !mount.draft)
           void this.invoke("effect", run).catch(() => {});
@@ -870,7 +879,7 @@ export class ServiceGraph {
       signal.throwIfAborted();
       if (previewOwner(key) === id) return undefined;
       const staged = Object.values(entry.inject).includes(key);
-      return lookup(key, (staged && mount.draft) || this.live)?.(signal);
+      return lookup(key, (staged && mount.draft) || this.live)?.(signal, id);
     };
 
     try {
@@ -949,7 +958,7 @@ export class ServiceGraph {
                 child,
                 (key) =>
                   keys.includes(key)
-                    ? lookup(key, this.live)?.(child)
+                    ? lookup(key, this.live)?.(child, id)
                     : undefined,
                 subscribe(keys),
               ),
@@ -976,29 +985,68 @@ export class ServiceGraph {
   }
 }
 
+function previewClient(
+  provider: GraphProvider,
+  { contract, handlers }: GraphPublication,
+  members: Readonly<Record<string, string>>,
+): Binding {
+  return (signal, plugin) => {
+    const client = provider.client({
+      plugin,
+      signal,
+      order: "",
+      live: () => !signal.aborted,
+      invoke: async (_label, run) => run(),
+    });
+    const viaAlias =
+      (method: string) =>
+      async (input: unknown, options?: { signal?: AbortSignal }) => {
+        const lifetime = options?.signal
+          ? AbortSignal.any([signal, options.signal])
+          : signal;
+        lifetime.throwIfAborted();
+        const fail = (error: { message: string }) => {
+          throw new Error(`${method}: ${error.message}`);
+        };
+        const { input: accepts, output } = contract[method]!;
+        const value = await validateRpcValue(accepts, input, "input", fail);
+        const result = await handlers[method]!(value, {
+          plugin,
+          user: null,
+          signal: lifetime,
+        });
+        lifetime.throwIfAborted();
+        return validateRpcValue(output, result, "output", fail);
+      };
+    return Object.freeze(
+      Object.fromEntries(
+        Object.entries(members).map(([name, target]) => [
+          name,
+          Object.hasOwn(provider.service.members, target)
+            ? Reflect.get(client, target)
+            : viaAlias(target),
+        ]),
+      ),
+    );
+  };
+}
+
 function describeMember(
   service: GraphService,
   name: string,
   member: GraphMember,
 ): PluginServiceInfo["members"][number] {
-  const contract = rpcContract(service)[wireMethod(service.id, name)];
-  let schemas: ReturnType<typeof publishRpcMethod> = null;
-  if (contract)
-    try {
-      schemas = publishRpcMethod(name, contract, {
-        experimental_discoverable: true,
-        experimental_description: null,
-      });
-    } catch {
-      schemas = null;
-    }
+  const { input, output } =
+    service.core || member.kind === "local"
+      ? { input: null, output: null }
+      : publishedMember(member);
   return {
     name,
     kind: member.kind,
     description: member.description ?? null,
     id: member.id !== undefined,
-    inputSchema: schemas?.inputSchema ?? null,
-    outputSchema: schemas?.outputSchema ?? null,
+    inputSchema: input,
+    outputSchema: output,
   };
 }
 

@@ -16,6 +16,10 @@
     },
     "server": "./server.ts"
   },
+  "exports": {
+    "./contract": "./contract.ts",
+    "./src/*.js": "./src/*.ts"
+  },
   "keywords": [
     "bb-plugin"
   ],
@@ -28,6 +32,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",

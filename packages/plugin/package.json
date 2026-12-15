@@ -1,6 +1,7 @@
 {
   "name": "@get-bb/plugin",
   "version": "1.0.0-rc.0",
+  "description": "Write bb plugins: contracts, server, app and host entries, and test helpers",
   "license": "MIT",
   "homepage": "https://github.com/get-bb/bb#readme",
   "repository": {
@@ -49,10 +50,22 @@
       "default": "./dist/experimental.js"
     },
     "./testing": {
-      "source": "./src/testing.ts",
-      "types": "./dist/testing.d.ts",
-      "import": "./dist/testing.js",
-      "default": "./dist/testing.js"
+      "source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    },
+    "./testing/app": {
+      "source": "./src/testing/app.ts",
+      "types": "./dist/testing/app.d.ts",
+      "import": "./dist/testing/app.js",
+      "default": "./dist/testing/app.js"
+    },
+    "./testing/host": {
+      "source": "./src/testing/host.ts",
+      "types": "./dist/testing/host.d.ts",
+      "import": "./dist/testing/host.js",
+      "default": "./dist/testing/host.js"
     },
     "./internal/core-services": {
       "source": "./src/internal/core-services.ts",
@@ -67,7 +80,8 @@
     "clean": "rimraf dist tsconfig.tsbuildinfo",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs --noEmit",
-    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json"
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "prepack": "node scripts/build.mjs"
   },
   "dependencies": {
     "@get-bb/plugin-sdk": "workspace:*"

@@ -5389,6 +5389,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -6277,6 +6280,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -7199,12 +7205,6 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
-      bb-plugin-keep-awake:
-        specifier: workspace:*
-        version: link:../../plugins/keep-awake
-      bb-plugin-provider-retry:
-        specifier: workspace:*
-        version: link:../../plugins/provider-retry
       cordis:
         specifier: 4.0.0-rc.15
         version: 4.0.0-rc.15

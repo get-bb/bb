@@ -11,6 +11,7 @@ export type Runtime = "server" | "app" | "host";
 
 /** Tells an implementation who is calling. The signal ends when that plugin stops. */
 export interface Caller {
+  /** The calling plugin's id, or "bb" for a call from bb's app, CLI or agents. */
   readonly plugin: string;
   readonly signal: AbortSignal;
 }
@@ -26,8 +27,15 @@ interface CallOptions {
   readonly input?: Schema;
   readonly output?: Schema;
   readonly description?: string;
-  /** Keep answering an RPC method name that this plugin published on V1. Needs `input` and no `id`. */
-  readonly alias?: string;
+  /** Keep answering an RPC method that this plugin published on V1. */
+  readonly alias?: string | Alias;
+}
+export interface Alias {
+  readonly method: string;
+  /** The V1 input field that holds the id. A member with an `id` needs this. */
+  readonly id?: string;
+  /** Other plugins find this method by name, not by plugin id. */
+  readonly discoverable?: boolean;
 }
 export type Method<D extends CallOptions = CallOptions> = D & {
   readonly kind: "method";
@@ -109,6 +117,7 @@ export function event<S extends Schema>(payload: S): Event<S> {
 export function hook<I extends Schema, O extends Schema>(options: {
   input: I;
   output: O;
+  description?: string;
 }): Hook<I, O> {
   return Object.freeze({ ...options, kind: "hook" });
 }
@@ -126,6 +135,16 @@ export function local<T>(): Local<T> {
 const idPattern = /^[a-z0-9]+(?:-+[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 const memberPattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
+interface Former {
+  /**
+   * Service names from the preview SDK that this service still answers. Each old
+   * member names a method here, or a V1 method that one of them has as an alias.
+   */
+  readonly formerly?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
+}
+
 /**
  * Name a contract. The id is the owning plugin's id, or that id with a suffix:
  * `tasks`, `tasks/view`. Export the result so other plugins can import it.
@@ -133,6 +152,7 @@ const memberPattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 export function defineService<const Id extends string, const M extends Members>(
   id: Id,
   members: M,
+  options?: Former,
 ): Service<Id, M, "server">;
 export function defineService<
   const Id extends string,
@@ -142,7 +162,7 @@ export function defineService<
 export function defineService(
   id: string,
   members: Members,
-  options?: { readonly on: Runtime },
+  options?: Former & { readonly on?: Runtime },
 ): Service {
   if (typeof id !== "string" || !idPattern.test(id))
     throw new TypeError(
@@ -150,6 +170,9 @@ export function defineService(
     );
   const on = options?.on ?? "server";
   const names = Object.keys(members);
+  const methods = new Set(
+    names.filter((name) => members[name]!.kind === "method"),
+  );
   if (!names.length) throw new TypeError(`Service "${id}" has no members`);
   for (const name of names) {
     if (
@@ -167,21 +190,38 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" cannot run in the app. An app service has slots and local members.`,
       );
+    if (on === "host" && name === "exited")
+      throw new TypeError(
+        `"${id}.exited" is reserved: bb emits it when a worker dies`,
+      );
     if (on === "host" && member.kind !== "method" && member.kind !== "event")
       throw new TypeError(
         `"${id}.${name}" cannot run on a machine. A host service has methods and events.`,
       );
-    if (
-      "alias" in member &&
-      member.alias !== undefined &&
-      "id" in member &&
-      member.id !== undefined
-    )
+    const { alias, id: takesId } = member as CallOptions;
+    if (alias === undefined) continue;
+    if ((takesId !== undefined) !== (typeof alias === "object" && !!alias.id))
       throw new TypeError(
-        `"${id}.${name}" cannot have both an id and an alias`,
+        `"${id}.${name}" needs an alias id exactly when it has an id`,
       );
+    methods.add(typeof alias === "string" ? alias : alias.method);
   }
-  return Object.freeze({ id, on, members: Object.freeze({ ...members }) });
+  const formerly = options?.formerly;
+  for (const [key, old] of Object.entries(formerly ?? {})) {
+    if (!key.startsWith(id.split("/")[0] + ":"))
+      throw new TypeError(`"${id}" cannot answer for "${key}"`);
+    for (const target of Object.values(old))
+      if (!methods.has(target))
+        throw new TypeError(
+          `"${key}" needs a method or an alias of "${id}", not "${target}"`,
+        );
+  }
+  return Object.freeze({
+    id,
+    on,
+    members: Object.freeze({ ...members }),
+    ...(formerly === undefined ? {} : { formerly }),
+  });
 }
 
 // ---- What callers see -------------------------------------------------------
@@ -362,7 +402,17 @@ type ServiceEvents<S> =
             ? `${Id}/${K}`
             : never
         ]: { member: M[K]; on: S["on"] };
-      }
+      } & (S["on"] extends "host"
+        ? {
+            /** The worker on this machine died. bb starts a new one on the next call. */
+            [K in `${Id}/exited`]: {
+              member: NativeEvent<
+                (from: { readonly hostId: string }) => Maybe<void>
+              >;
+              on: "server";
+            };
+          }
+        : unknown)
     : never;
 type Union<T> = (T extends unknown ? (value: T) => void : never) extends (
   value: infer R,

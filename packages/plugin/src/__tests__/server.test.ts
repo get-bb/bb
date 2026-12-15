@@ -1,0 +1,286 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import {
+  Background,
+  defineService,
+  event,
+  hook,
+  local,
+  method,
+  state,
+  Storage,
+  Threads,
+} from "../index.js";
+import { definePlugin } from "../server.js";
+import {
+  createFakePluginHost,
+  fakeService,
+  makeThreadResponse,
+  startPlugin,
+} from "../testing/index.js";
+
+const Tasks = defineService("tasks", {
+  blockers: state({ id: z.string(), output: z.array(z.string()) }),
+  close: method({
+    id: z.string(),
+    input: z.object({ note: z.string().max(5) }),
+    output: z.boolean(),
+  }),
+  closed: event(z.object({ id: z.string() })),
+  beforeClose: hook({
+    input: z.object({ id: z.string() }),
+    output: z.object({ allow: z.boolean() }),
+  }),
+  format: local<(id: string) => string>(),
+});
+const Links = defineService("links", { count: method({ output: z.number() }) });
+
+const tasks = definePlugin({
+  provides: [Tasks],
+  apply(ctx) {
+    const open = new Map([["1", ["2", "3"]]]);
+    const service = ctx.provide(Tasks, (caller) => ({
+      blockers: (id) => open.get(id) ?? [],
+      async close(id, { note }) {
+        for (const ask of service.listeners("beforeClose"))
+          if (!(await ask({ id })).allow) return false;
+        open.set(id, []);
+        service.refresh("blockers", id);
+        await service.emit("closed", { id: `${id} ${caller.plugin} ${note}` });
+        return true;
+      },
+      format: (id) => `#${id}`,
+    }));
+  },
+});
+
+function fakeTasks() {
+  let blockers = ["2"];
+  const close = vi.fn(async (_id: string) => true);
+  const service = fakeService(Tasks, { blockers: () => blockers, close });
+  return {
+    service,
+    close,
+    set(next: string[]) {
+      blockers = next;
+      service.refresh("blockers");
+    },
+  };
+}
+
+describe("a provider", () => {
+  it("validates calls and gives each caller its own implementation", async () => {
+    const { bb } = createFakePluginHost({ pluginId: "tasks" });
+    const plugin = await startPlugin(tasks, { bb });
+    const client = plugin.service(Tasks, "links");
+    await expect(client.close("1", { note: "too long" })).rejects.toThrow(
+      /tasks.close/,
+    );
+    const seen: unknown[] = [];
+    const live = client.blockers("1");
+    const stop = live.subscribe(() => seen.push(live.getSnapshot()));
+    await vi.waitFor(() =>
+      expect(seen.at(-1)).toEqual({ status: "ready", data: ["2", "3"] }),
+    );
+    await expect(client.close("1", { note: "ok" })).resolves.toBe(true);
+    await vi.waitFor(() =>
+      expect(seen.at(-1)).toEqual({ status: "ready", data: [] }),
+    );
+    stop();
+    expect(await client.blockers("1")).toEqual([]);
+    expect(client.format("1")).toBe("#1");
+    await plugin.stop();
+    await expect(client.close("1", { note: "ok" })).rejects.toThrow("stopped");
+  });
+
+  it("answers the same calls over RPC", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+    await startPlugin(tasks, { bb });
+    await expect(
+      harness.callRpc("svc.tasks.close", { id: "1", input: { note: "ok" } }),
+    ).resolves.toBe(true);
+    await expect(harness.callRpc("svc.tasks.blockers", "1")).resolves.toEqual(
+      [],
+    );
+    expect(harness.realtimeSignals.map(({ payload }) => payload)).toEqual([
+      { id: "1 bb ok" },
+    ]);
+  });
+
+  it("fails when a listed service was never provided", async () => {
+    const { bb } = createFakePluginHost({ pluginId: "tasks" });
+    await expect(
+      startPlugin(definePlugin({ provides: [Tasks], apply() {} }), { bb }),
+    ).rejects.toThrow("never provided");
+  });
+});
+
+describe("a consumer", () => {
+  it("follows state, hears events and answers hooks of a faked service", async () => {
+    const fake = fakeTasks();
+    const { bb } = createFakePluginHost({ pluginId: "links" });
+    const heard: unknown[] = [];
+    await startPlugin(
+      definePlugin({
+        inject: [Tasks],
+        apply(ctx) {
+          ctx.on("tasks/closed", ({ id }) => void heard.push(id));
+          ctx.on("tasks/beforeClose", async ({ id }) => ({
+            allow: (await ctx.tasks.blockers(id)).length === 0,
+          }));
+        },
+      }),
+      { bb, services: [fake.service] },
+    );
+    await fake.service.emit("closed", { id: "1" });
+    expect(heard).toEqual(["1"]);
+    const [ask] = fake.service.listeners("beforeClose");
+    expect(ask!.plugin).toBe("links");
+    expect(await ask!({ id: "1" })).toEqual({ allow: false });
+    fake.set([]);
+    expect(await ask!({ id: "1" })).toEqual({ allow: true });
+  });
+
+  it("explains a missing service, a missing grant and an unfilled fake", async () => {
+    const { bb } = createFakePluginHost({ pluginId: "links" });
+    await expect(
+      startPlugin(definePlugin({ inject: [Tasks], apply() {} }), { bb }),
+    ).rejects.toThrow("fakeService");
+    await expect(
+      startPlugin(
+        definePlugin({ apply: (ctx) => void Reflect.get(ctx, "threads") }),
+        { bb },
+      ),
+    ).rejects.toThrow("Add its contract to inject");
+    await expect(
+      startPlugin(
+        definePlugin({
+          inject: [Tasks],
+          apply: async (ctx) => void (await ctx.tasks.blockers("1")),
+        }),
+        { bb, services: [fakeService(Tasks)] },
+      ),
+    ).rejects.toThrow('The fake "tasks" has no "blockers"');
+  });
+
+  it("runs optional setup only when the service is there", async () => {
+    const entry = (seen: string[]) =>
+      definePlugin({
+        optional: [Tasks],
+        apply(ctx) {
+          ctx.inject([Tasks], (child) => {
+            seen.push("start");
+            child.effect(() => () => void seen.push("stop"));
+          });
+        },
+      });
+    const without: string[] = [];
+    await startPlugin(entry(without), {
+      bb: createFakePluginHost({ pluginId: "links" }).bb,
+    });
+    expect(without).toEqual([]);
+    const seen: string[] = [];
+    const plugin = await startPlugin(entry(seen), {
+      bb: createFakePluginHost({ pluginId: "links" }).bb,
+      services: [fakeTasks().service],
+    });
+    expect(seen).toEqual(["start"]);
+    await plugin.stop();
+    expect(seen).toEqual(["start", "stop"]);
+  });
+});
+
+describe("the fake bb", () => {
+  it("serves core services, events and hooks", async () => {
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "links",
+      sdk: { threads: { listRunning: async () => [] } },
+    });
+    const idle: string[] = [];
+    await startPlugin(
+      definePlugin({
+        inject: [Background, Storage, Threads],
+        async apply(ctx) {
+          await ctx.storage.kv.set("a", 1);
+          ctx.on("threads/idle", ({ thread }) => void idle.push(thread.id));
+          ctx.on("threads/beforeDispatch", async () =>
+            (await ctx.threads.listRunning()).length
+              ? { action: "wait", reason: "busy" }
+              : { action: "proceed" },
+          );
+          ctx.background.service("loop", async ({ signal }) => {
+            await new Promise((resolve) =>
+              signal.addEventListener("abort", resolve, { once: true }),
+            );
+          });
+        },
+      }),
+      { bb },
+    );
+    expect(await bb.storage.kv.get("a")).toBe(1);
+    await harness.behavior.emitThreadEvent("thread.idle", {
+      thread: makeThreadResponse({ id: "t" }),
+      lastAssistantText: null,
+    });
+    expect(idle).toEqual(["t"]);
+    expect(harness.registrations.hooks["message.dispatch"]).not.toBeNull();
+    const loop = harness.behavior.runService("loop");
+    loop.controller.abort();
+    await loop.done;
+  });
+
+  it("reads settings, and refuses to start without a required one", async () => {
+    const entry = definePlugin({
+      settings: {
+        key: { type: "string", label: "Key", required: true },
+        size: { type: "number", label: "Size", default: 3 },
+      },
+      provides: [Links],
+      apply(ctx) {
+        ctx.provide(Links, {
+          count: () => ctx.settings.size + ctx.settings.key.length,
+        });
+      },
+    });
+    const { bb } = createFakePluginHost({ pluginId: "links" });
+    await expect(startPlugin(entry, { bb })).rejects.toThrow('"key"');
+    const next = createFakePluginHost({ pluginId: "links" });
+    const plugin = await startPlugin(entry, {
+      bb: next.bb,
+      settings: { key: "ab" },
+    });
+    expect(await plugin.service(Links).count()).toBe(5);
+  });
+});
+
+it("tells a plugin when a machine worker dies", async () => {
+  const Machine = defineService(
+    "links/machine",
+    { scan: method({ output: z.string() }) },
+    { on: "host" },
+  );
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "links",
+    experimental_callHostRpc: ({ hostId }) => `from ${hostId}`,
+  });
+  const exited: string[] = [];
+  await startPlugin(
+    definePlugin({
+      inject: [Machine],
+      provides: [Links],
+      apply(ctx) {
+        ctx.on(
+          "links/machine/exited",
+          ({ hostId }) => void exited.push(hostId),
+        );
+        ctx.provide(Links, {
+          count: async () => (await ctx.linksMachine.scan("m1")).length,
+        });
+      },
+    }),
+    { bb },
+  );
+  await expect(harness.callRpc("svc.links.count", null)).resolves.toBe(7);
+  await harness.behavior.experimental_emitHostWorkerExit("m1");
+  expect(exited).toEqual(["m1"]);
+});

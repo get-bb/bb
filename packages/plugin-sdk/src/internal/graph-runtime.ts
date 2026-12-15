@@ -12,9 +12,11 @@ import {
   envelope,
   rpcContract,
   wireMethod,
+  type GraphAlias,
   type GraphMember,
   type GraphService,
 } from "./graph-contract.js";
+import { publishedSchema } from "./published-schema.js";
 import { readTags } from "./read-tags.js";
 import { validateRpcValue } from "./rpc-validation.js";
 
@@ -106,6 +108,8 @@ export interface RpcCall extends GraphCaller {
 }
 export interface GraphPublication {
   readonly contract: PluginRpcContract;
+  /** V1 methods that other plugins find by name instead of by plugin. */
+  readonly discoverable: ReadonlySet<string>;
   readonly handlers: Readonly<
     Record<string, (input: unknown, call: RpcCall) => Promise<unknown>>
   >;
@@ -207,6 +211,75 @@ function followed(
       };
     },
     then: (resolve, reject) => read().then(resolve, reject),
+  };
+}
+
+/** The JSON Schemas of what a caller passes and gets, where the validator has them. */
+export function publishedMember({ input, output, payload }: GraphMember) {
+  const json = (
+    schema: Endpoint["input"] | undefined,
+    direction: "input" | "output",
+  ) => {
+    if (schema === undefined) return null;
+    try {
+      return publishedSchema(schema, direction);
+    } catch {
+      return null;
+    }
+  };
+  return {
+    input: json(input, "input"),
+    output: json(output ?? payload, "output"),
+  };
+}
+
+type Endpoint = PluginRpcContract[string];
+/** The same member as a V1 method: one input object, which may hold the id. */
+function aliased(alias: GraphAlias, member: GraphMember, endpoint: Endpoint) {
+  const { id, input } = member;
+  const field = alias.id;
+  if (id === undefined || field === undefined) return endpoint;
+  const json = (direction: "input" | "output") => () => {
+    const rest: { properties?: object; required?: readonly string[] } = input
+      ? publishedSchema(input, direction)
+      : {};
+    return {
+      type: "object",
+      properties: {
+        [field]: publishedSchema(id, direction),
+        ...rest.properties,
+      },
+      required: [field, ...(rest.required ?? [])],
+    };
+  };
+  const validateInput = async (value: unknown) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      return { issues: [{ message: `Expected { ${field} }` }] };
+    const { [field]: first, ...others } = value as Record<string, unknown>;
+    const checked = await id["~standard"].validate(first);
+    if (checked.issues)
+      return {
+        issues: checked.issues.map(({ message }) => ({
+          message,
+          path: [field],
+        })),
+      };
+    if (!input) return { value: checked.value };
+    const second = await input["~standard"].validate(others);
+    return second.issues
+      ? second
+      : { value: { id: checked.value, input: second.value } };
+  };
+  return {
+    ...endpoint,
+    input: {
+      "~standard": {
+        version: 1 as const,
+        vendor: "bb",
+        validate: validateInput,
+        jsonSchema: { input: json("input"), output: json("output") },
+      },
+    },
   };
 }
 
@@ -419,7 +492,8 @@ export function createProvider(
     },
   });
 
-  const contract: Record<string, PluginRpcContract[string]> = {};
+  const contract: Record<string, Endpoint> = {};
+  const discoverable = new Set<string>();
   const handlers: Record<
     string,
     (input: unknown, call: RpcCall) => Promise<unknown>
@@ -443,11 +517,20 @@ export function createProvider(
       contract[wire] = endpoint;
       handlers[wire] = handle;
       if (member.alias !== undefined) {
-        contract[member.alias] = endpoint;
-        handlers[member.alias] = handle;
+        const alias =
+          typeof member.alias === "string"
+            ? { method: member.alias }
+            : member.alias;
+        contract[alias.method] = aliased(alias, member, endpoint);
+        handlers[alias.method] = handle;
+        if (alias.discoverable) discoverable.add(alias.method);
       }
     }
-  return { provider, provided, publication: { contract, handlers } };
+  return {
+    provider,
+    provided,
+    publication: { contract, discoverable, handlers },
+  };
 }
 
 export interface ServerEnv extends ProviderEnv, Consumer {
@@ -483,6 +566,8 @@ function bindServices(
     for (const [name, { kind }] of Object.entries(service.members))
       if (kind === "event" || kind === "hook")
         events.set(`${service.id}/${name}`, { provider, member: name });
+    if (service.on === "host")
+      events.set(`${service.id}/exited`, { provider, member: "exited" });
   }
   function on(name: string, listener: unknown, options?: unknown) {
     if (consumer.signal.aborted)

@@ -33,6 +33,14 @@ type CoreServices = {
   readonly [Id in keyof Contracts]: (scope: CoreScope) => Client<Contracts[Id]>;
 };
 
+/** `bb.sdk` opens once bb listens, but a plugin gets its services before that. */
+function later<T extends object>(open: () => T): T {
+  return new Proxy({} as T, {
+    get: (_, key) => Reflect.get(open(), key),
+    has: (_, key) => key in open(),
+  });
+}
+
 const services: CoreServices = {
   threads({ products }) {
     const threads = products["@bb/threads"];
@@ -86,15 +94,17 @@ const services: CoreServices = {
     experiment: (key) => api.experimental_experiment(key),
     recordUse: () => api.internal_DO_NOT_USE_recordPluginUse(),
   }),
-  plugins: ({ api }) => api.sdk.plugins,
-  skills: ({ api }) => api.sdk.skills,
-  theme: ({ api }) => api.sdk.theme,
-  "thread-sections": ({ api }) => api.sdk.threadSections,
-  status: ({ api }) => api.sdk.status,
-  "prompt-history": ({ api }) => api.sdk.experimental_promptHistory,
-  "desktop-browsers": ({ api }) => api.sdk.experimental_desktopBrowsers,
-  access: ({ api }) => api.sdk.experimental_access,
-  "server-move": ({ api }) => api.sdk.experimental_server,
+  plugins: ({ api }) => later(() => api.sdk.plugins),
+  skills: ({ api }) => later(() => api.sdk.skills),
+  theme: ({ api }) => later(() => api.sdk.theme),
+  "thread-sections": ({ api }) => later(() => api.sdk.threadSections),
+  status: ({ api }) => later(() => api.sdk.status),
+  "prompt-history": ({ api }) =>
+    later(() => api.sdk.experimental_promptHistory),
+  "desktop-browsers": ({ api }) =>
+    later(() => api.sdk.experimental_desktopBrowsers),
+  access: ({ api }) => later(() => api.sdk.experimental_access),
+  "server-move": ({ api }) => later(() => api.sdk.experimental_server),
 };
 
 export const coreServiceIds: ReadonlySet<string> = new Set(

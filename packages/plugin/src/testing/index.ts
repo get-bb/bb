@@ -17,23 +17,25 @@ import type {
   Caller,
   Client,
   Implementation,
+  On,
   Provided,
   Service,
-} from "./contract.js";
+} from "../contract.js";
 import {
   coreEvents,
   coreProvider,
   coreServiceIds,
-} from "./internal/core-services.js";
-import type { ServerPlugin } from "./server.js";
+} from "../internal/core-services.js";
+import type { ServerPlugin } from "../server.js";
 
 export * from "@get-bb/plugin-sdk/testing";
 
 const fake = Symbol("fake service");
 /** A stand-in for a service, with the provider's side so a test can emit and refresh. */
-export type FakeService<S extends Service = Service> = Provided<S> & {
+export type FakeService<S extends Service> = Provided<S> & AnyFake;
+interface AnyFake {
   readonly [fake]: GraphProvider;
-};
+}
 /** A machine service is faked as its callers see it: the machine id comes first. */
 type Fake<S extends Service> = string extends keyof S["members"]
   ? object
@@ -111,6 +113,8 @@ function complete(service: GraphService, implementation: object): object {
 export interface StartedPlugin {
   /** Call a service this plugin provides, as the plugin `caller`. */
   service<S extends Service>(service: S, caller?: string): Client<S>;
+  /** Listen to the events and hooks of a service this plugin provides, as `caller`. */
+  listener<S extends Service>(service: S, caller?: string): On<readonly [S]>;
   /** Stop this version: abort its signal and run its cleanups. */
   stop(): Promise<void>;
 }
@@ -127,7 +131,7 @@ export async function startPlugin(
     settings = {},
   }: {
     bb: BbPluginApi;
-    services?: readonly FakeService<never>[];
+    services?: readonly AnyFake[];
     settings?: Readonly<Record<string, string | number | boolean>>;
   },
 ): Promise<StartedPlugin> {
@@ -137,10 +141,7 @@ export async function startPlugin(
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const fakes = new Map(
-    (services as readonly FakeService[]).map((service) => [
-      service[fake].service.id,
-      service[fake],
-    ]),
+    services.map((service) => [service[fake].service.id, service[fake]]),
   );
   const own = new Map<string, GraphProvider>();
   const cleanups: (() => void | Promise<void>)[] = [];
@@ -204,7 +205,8 @@ export async function startPlugin(
       else start();
       return () => stop.abort();
     },
-    registerRpc: (contract, handlers) => bb.rpc.register(contract, handlers),
+    registerRpc: (contract, handlers, options) =>
+      bb.rpc.register(contract, handlers, options),
     provided: (provider) => void own.set(provider.service.id, provider),
     whenLive(start) {
       if (waiting) waiting.push(start);
@@ -232,19 +234,37 @@ export async function startPlugin(
     throw error;
   }
   bb.onDispose(stop);
+  const consumer = (plugin: string): Consumer => ({
+    plugin,
+    signal,
+    order: plugin,
+    live,
+    invoke: run,
+  });
+  const provided = ({ id }: Service) => {
+    const provider = own.get(id);
+    if (!provider) throw new Error(`This plugin does not provide "${id}"`);
+    return provider;
+  };
   return {
-    service<S extends Service>(service: S, caller = "test") {
-      const provider = own.get(service.id);
-      if (!provider)
-        throw new Error(`This plugin does not provide "${service.id}"`);
-      const consumer: Consumer = {
-        plugin: caller,
-        signal,
-        order: caller,
-        live,
-        invoke: run,
+    service: <S extends Service>(service: S, caller = "test") =>
+      provided(service).client(consumer(caller)) as Client<S>,
+    listener: <S extends Service>(service: S, caller = "test") => {
+      const listen = (name: string, handler: (...args: never[]) => unknown) => {
+        const end = new AbortController();
+        const stopListening = provided(service).listen(
+          name.slice(service.id.length + 1),
+          consumer(caller),
+          handler,
+          undefined,
+          AbortSignal.any([signal, end.signal]),
+        );
+        return () => {
+          stopListening();
+          end.abort();
+        };
       };
-      return provider.client(consumer) as Client<S>;
+      return listen as unknown as On<readonly [S]>;
     },
     stop,
   };

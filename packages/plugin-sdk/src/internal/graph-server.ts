@@ -64,8 +64,9 @@ export interface ServerParts extends Pick<
   registerRpc(
     contract: GraphPublication["contract"],
     handlers: RpcHandlers,
+    options?: { readonly experimental_discoverable: boolean },
   ): void;
-  provided(provider: GraphProvider): void;
+  provided(provider: GraphProvider, publication: GraphPublication): void;
 }
 
 function nativeGrants(services: ReadonlySet<string>, coreEvents: CoreEvents) {
@@ -125,26 +126,36 @@ export function createServerEnv(
         { ...options, signal: lifetime },
       );
     },
-    publishService(provider, { contract, handlers }) {
-      parts.provided(provider);
-      if (!Object.keys(contract).length) return;
-      parts.registerRpc(
-        contract,
-        Object.fromEntries(
-          Object.entries(handlers).map(([name, handler]) => [
-            name,
-            (input, context) =>
-              handler(input, {
-                plugin:
-                  context.experimental_caller.kind === "plugin"
-                    ? context.experimental_caller.pluginId
-                    : "bb",
-                user: context.experimental_user.id,
-                signal: context.experimental_signal,
-              }),
-          ]),
-        ),
-      );
+    publishService(provider, publication) {
+      parts.provided(provider, publication);
+      const { contract, discoverable, handlers } = publication;
+      const register = (
+        names: readonly string[],
+        options?: { readonly experimental_discoverable: boolean },
+      ) => {
+        if (!names.length) return;
+        parts.registerRpc(
+          Object.fromEntries(names.map((name) => [name, contract[name]!])),
+          Object.fromEntries(
+            names.map((name) => [
+              name,
+              (input, context) =>
+                handlers[name]!(input, {
+                  plugin:
+                    context.experimental_caller.kind === "plugin"
+                      ? context.experimental_caller.pluginId
+                      : "bb",
+                  user: context.experimental_user.id,
+                  signal: context.experimental_signal,
+                }),
+            ]),
+          ),
+          options,
+        );
+      };
+      const names = Object.keys(contract);
+      register(names.filter((name) => !discoverable.has(name)));
+      register([...discoverable], { experimental_discoverable: true });
     },
   };
 }
@@ -215,6 +226,16 @@ function machineProvider(
       );
     },
     listen(member, consumer, listener, _options, signal) {
+      if (member === "exited") {
+        const stop = owner().experimental_onWorkerExit(async ({ hostId }) => {
+          if (signal.aborted || !consumer.live()) return;
+          await consumer.invoke(`${service.id}/exited`, () =>
+            Reflect.apply(listener, undefined, [{ hostId }]),
+          );
+        });
+        signal.addEventListener("abort", stop, { once: true });
+        return stop;
+      }
       const stop = owner().experimental_onSignal(
         eventChannelName(service.id, member),
         async ({ hostId, payload }) => {

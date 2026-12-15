@@ -147,7 +147,9 @@ describe("forkPluginPackageJson", () => {
     };
 
     const forked = forkPluginPackageJson(manifest, {
-      sdkSpecifier: "file:/tmp/get-bb-plugin-sdk.tgz",
+      packages: new Map([
+        ["@get-bb/plugin-sdk", "file:/tmp/get-bb-plugin-sdk.tgz"],
+      ]),
       workspaceBinsByPackage,
       registryDependencies: noRegistryPackages,
     });
@@ -176,7 +178,7 @@ describe("forkPluginPackageJson", () => {
         devDependencies: { react: "^19.0.0" },
       },
       {
-        sdkSpecifier: "0.5.16",
+        packages: new Map([["@get-bb/plugin-sdk", "0.5.16"]]),
         workspaceBinsByPackage,
         registryDependencies: {
           dependencies: {
@@ -202,7 +204,7 @@ describe("forkPluginPackageJson", () => {
       forkPluginPackageJson(
         { dependencies: { "@bb/client-core": "workspace:*" } },
         {
-          sdkSpecifier: "0.5.16",
+          packages: new Map([["@get-bb/plugin-sdk", "0.5.16"]]),
           workspaceBinsByPackage,
           registryDependencies: noRegistryPackages,
         },

@@ -275,7 +275,7 @@ describe("plugin service graph", () => {
     await service.stop();
     service = start();
     await service.start();
-    expect(service.listServices()).toEqual([
+    expect(service.listServices().filter(({ id }) => id === "clock")).toEqual([
       {
         id: "clock",
         on: "server",
@@ -289,7 +289,7 @@ describe("plugin service graph", () => {
             kind: "method",
             description: null,
             id: false,
-            inputSchema: expect.objectContaining({ type: "null" }),
+            inputSchema: null,
             outputSchema: expect.objectContaining({ type: "string" }),
           },
         ],

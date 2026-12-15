@@ -1,4 +1,4 @@
-import type { RetryDiagnostic } from "./diagnostics.js";
+import type { RetryDiagnostic } from "../contract.js";
 import type { ThreadQueue } from "@get-bb/plugin-sdk/next";
 import {
   PluginCliError,
