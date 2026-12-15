@@ -487,4 +487,153 @@ describe("bb-plugin-memory", () => {
     expect(duplicate.exitCode).toBe(1);
     expect(duplicate.stderr).toContain("already exists");
   });
+
+  it("keeps injected catalog order stable across memory reads", async () => {
+    const host = await loadPlugin();
+    const first = await addMemory(host, {
+      scope: "global",
+      projectId: "project-a",
+      name: "alpha-entry",
+      summary: "Alpha durable summary.",
+    });
+    const second = await addMemory(host, {
+      scope: "global",
+      projectId: "project-a",
+      name: "beta-entry",
+      summary: "Beta durable summary.",
+    });
+
+    const provider = host.harness.registrations.instructionProvider;
+    const before = provider?.({
+      threadId: "thread-a",
+      projectId: "project-a",
+    });
+    expect(before).toBeTruthy();
+
+    const firstIndex = before?.indexOf(first.id) ?? -1;
+    const secondIndex = before?.indexOf(second.id) ?? -1;
+    expect(firstIndex).toBeGreaterThan(-1);
+    expect(secondIndex).toBeGreaterThan(-1);
+
+    const trailing = firstIndex < secondIndex ? second : first;
+    const read = await host.harness.runCli(
+      ["get", trailing.id, "--scope", "all", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(read.exitCode, read.stderr).toBe(0);
+
+    const after = provider?.({
+      threadId: "thread-a",
+      projectId: "project-a",
+    });
+    expect(after).toBe(before);
+  });
+
+  it("forgets a memory when addressed by name", async () => {
+    const host = await loadPlugin();
+    const memory = await addMemory(host, {
+      scope: "project",
+      projectId: "project-a",
+      name: "forgettable-by-name",
+      summary: "Temporary workaround that can be removed.",
+    });
+
+    const forgotten = await host.harness.runCli(
+      [
+        "forget",
+        memory.name,
+        "--expected-version",
+        "1",
+        "--reason",
+        "No longer needed",
+        "--json",
+      ],
+      { projectId: "project-a", threadId: "thread-a" },
+    );
+    expect(forgotten.exitCode, forgotten.stderr).toBe(0);
+    expect(JSON.parse(forgotten.stdout ?? "").forgotten).toEqual({
+      id: memory.id,
+      version: 2,
+    });
+
+    const missing = await host.harness.runCli(
+      ["get", memory.id, "--scope", "all", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(missing.exitCode).toBe(1);
+
+    const history = await host.harness.runCli(
+      ["history", memory.id, "--json"],
+      { projectId: "project-a" },
+    );
+    expect(history.exitCode, history.stderr).toBe(0);
+    const versions = JSON.parse(history.stdout ?? "").history as Array<{
+      version: number;
+      action: string;
+    }>;
+    expect(versions.map(({ version, action }) => [version, action])).toEqual([
+      [2, "forget"],
+      [1, "create"],
+    ]);
+  });
+
+  it("filters history by --scope", async () => {
+    const host = await loadPlugin();
+    const globalMemory = await addMemory(host, {
+      scope: "global",
+      projectId: "project-a",
+      name: "global-history-check",
+      summary: "Global fact for history scope test.",
+    });
+    const projectMemory = await addMemory(host, {
+      scope: "project",
+      projectId: "project-a",
+      name: "project-history-check",
+      summary: "Project fact for history scope test.",
+    });
+
+    const globalInGlobal = await host.harness.runCli(
+      ["history", globalMemory.id, "--scope", "global", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(globalInGlobal.exitCode, globalInGlobal.stderr).toBe(0);
+    expect(JSON.parse(globalInGlobal.stdout ?? "").history).toHaveLength(1);
+
+    const globalInProject = await host.harness.runCli(
+      ["history", globalMemory.id, "--scope", "project", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(globalInProject.exitCode).toBe(1);
+
+    const projectInProject = await host.harness.runCli(
+      ["history", projectMemory.id, "--scope", "project", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(projectInProject.exitCode, projectInProject.stderr).toBe(0);
+    expect(JSON.parse(projectInProject.stdout ?? "").history).toHaveLength(1);
+
+    const projectInGlobal = await host.harness.runCli(
+      ["history", projectMemory.id, "--scope", "global", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(projectInGlobal.exitCode).toBe(1);
+
+    const projectInAll = await host.harness.runCli(
+      ["history", projectMemory.id, "--scope", "all", "--json"],
+      { projectId: "project-a" },
+    );
+    expect(projectInAll.exitCode, projectInAll.stderr).toBe(0);
+
+    const missingProjectContext = await host.harness.runCli([
+      "history",
+      projectMemory.id,
+      "--scope",
+      "project",
+      "--json",
+    ]);
+    expect(missingProjectContext.exitCode).toBe(1);
+    expect(missingProjectContext.stderr).toContain(
+      "project scope requires a BB project context",
+    );
+  });
 });
