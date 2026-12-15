@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -17,7 +18,7 @@ import {
 } from "@bb/db";
 import { threadSchema, type ThreadQueuedMessage } from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   invokePluginInline,
   setPluginHookProvider,
@@ -1133,6 +1134,85 @@ async function sendNewMessage(
 }
 
 describe("a queued retry", () => {
+  it.each([
+    { accepted: true, reject: false },
+    { accepted: false, reject: false },
+    { accepted: false, reject: true },
+  ])(
+    "supersedes a claimed retry overtaken by Send now (accepted: $accepted, reject: $reject)",
+    async ({ accepted, reject }) => {
+      await withTestHarness(async (harness) => {
+        const { environment, requestId, thread } = seedFailableThread(
+          harness,
+          "host-claimed-retry",
+        );
+        const threadId = thread.id;
+        if (accepted) {
+          seedInputAccepted(harness, {
+            environmentId: environment.id,
+            threadId,
+            requestId,
+          });
+        }
+        failThread(harness, threadId);
+        await scheduleRetry(harness, { threadId, requestId });
+        await sendNewMessage(harness, {
+          threadId,
+          text: "Do something else",
+          sendAt: Date.now() + 600_000,
+        });
+        const message = liveQueue(harness, threadId).find(
+          (entry) => entry.payload.kind === "inline",
+        )!;
+        const entered = createDeferredPromise<void>();
+        const resume = createDeferredPromise<void>();
+        installHooks({
+          "message.dispatch": [
+            {
+              pluginId: "concurrency-limit",
+              handler: async () => {
+                entered.resolve();
+                await resume.promise;
+                if (reject) return { action: "reject", message: "Unavailable" };
+                return { action: "wait", reason: "At capacity" };
+              },
+            },
+          ],
+        });
+
+        const sweep = sweepPastResume(harness);
+        await entered.promise;
+        try {
+          await sendQueuedMessageNow(harness.deps, {
+            threadId,
+            mode: "auto",
+            queuedMessageId: message.id,
+          });
+        } finally {
+          resume.resolve();
+          await sweep;
+        }
+
+        setPluginHookProvider(undefined);
+        moveThreadStatus(harness.deps, { move: "run.succeeded", threadId });
+        await runQueuedMessageDispatch(harness.deps, {
+          kind: "plugin-unregistered",
+          pluginId: "concurrency-limit",
+        });
+        expect(requestTexts(harness, threadId)).toEqual([
+          "Do the thing",
+          "Do something else",
+        ]);
+        expect(
+          liveQueue(harness, threadId).map((entry) => [
+            entry.waitingOn?.kind,
+            entry.failureReason,
+          ]),
+        ).toEqual(accepted ? [] : [["superseded", null]]);
+      });
+    },
+  );
+
   it("is kept as Not sent when a newer message overtakes input the provider never accepted", async () => {
     await withTestHarness(async (harness) => {
       const { requestId, thread } = seedFailableThread(
@@ -1175,6 +1255,79 @@ describe("a queued retry", () => {
         input: [expect.objectContaining({ text: "Do the thing" })],
       });
       expect(liveQueue(harness, thread.id)).toEqual([]);
+    });
+  });
+
+  it("does not clear a newer superseded wait during orphan recovery", async () => {
+    await withTestHarness(async (harness) => {
+      const first = seedFailableThread(harness, "host-first").thread;
+      const { thread, requestId } = seedFailableThread(harness, "host-second");
+      const threadId = thread.id;
+      failThread(harness, first.id);
+      failThread(harness, threadId);
+      installHooks({
+        "message.dispatch": [
+          {
+            pluginId: "missing",
+            handler: () => ({ action: "wait", reason: "At capacity" }),
+          },
+        ],
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        await sendNewMessage(harness, { threadId: first.id, text: "First" });
+        vi.setSystemTime(Date.now() + 1000);
+        await scheduleRetry(harness, { threadId, requestId });
+      } finally {
+        vi.useRealTimers();
+      }
+      setPluginHookProvider(undefined);
+      await sendNewMessage(harness, {
+        threadId,
+        text: "New task",
+        sendAt: Date.now() + 60_000,
+      });
+      const message = liveQueue(harness, threadId).find(
+        (entry) => entry.payload.kind === "inline",
+      )!;
+      installHooks({
+        "message.dispatch": [
+          {
+            pluginId: "other",
+            handler: async (context) => {
+              if (context.thread.id === first.id) {
+                await sendQueuedMessageNow(harness.deps, {
+                  threadId,
+                  mode: "auto",
+                  queuedMessageId: message.id,
+                });
+                moveThreadStatus(harness.deps, {
+                  move: "run.succeeded",
+                  threadId,
+                });
+              }
+              return { action: "proceed" } as const;
+            },
+          },
+        ],
+      });
+
+      await runQueuedMessageDispatch(harness.deps, {
+        kind: "orphaned-plugin-recovery",
+        plugins: { isPluginExpectedToRun: (id) => id !== "missing" },
+      });
+
+      expect(requestTexts(harness, first.id)).toEqual([
+        "Do the thing",
+        "First",
+      ]);
+      expect(requestTexts(harness, threadId)).toEqual([
+        "Do the thing",
+        "New task",
+      ]);
+      expect(onlyQueuedRow(harness, threadId).waitingOn).toEqual({
+        kind: "superseded",
+      });
     });
   });
 

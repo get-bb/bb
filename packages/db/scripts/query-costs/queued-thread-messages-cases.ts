@@ -715,6 +715,7 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
     },
     run: (db, fixture) =>
       clearQueuedThreadMessageWaitingOn(db, noopNotifier, {
+        waitHolder: "plugin:github-pr-status",
         id: fixture.queuedMessageId,
         threadId: fixture.threadId,
       }),

@@ -1183,6 +1183,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
       recheckAt: null,
     });
     clearQueuedThreadMessageWaitingOn(db, noopNotifier, {
+      waitHolder: "plugin:limits",
       id: lead.id,
       threadId: thread.id,
     });
