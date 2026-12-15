@@ -55,6 +55,9 @@ This tests a migration, not dependency changes or a deployment.
   target thread, check project isolation, pause and resume a recurring
   schedule, dispatch once for a repeated idempotency key, settle the
   fake thread, compare change signals and reload before deleting.
+- GitHub PR Status: compare discovery schemas, batched rows, a saved
+  draft across reload, CLI ready, merge method and refusal handling. Check
+  each action reaches the fake machine once, and none when disconnected.
 - Repository workers: use a disposable Git checkout for clean and edited
   status, patch contents, conditional snapshots, cancellation and teardown.
   Compare upstream refs and a batched detached-HEAD/missing-folder lookup

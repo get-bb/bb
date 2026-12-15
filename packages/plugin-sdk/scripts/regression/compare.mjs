@@ -18,7 +18,7 @@ import {
   automationLifecycle,
   workflowRuns,
 } from "./installed.mjs";
-import { repositoryWorkers } from "./repositories.mjs";
+import { repositoryWorkers, pullRequestStatus } from "./repositories.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -75,6 +75,7 @@ async function snapshot(dir, ref) {
     stdin: {
       contents: `
      export {default as gitHost} from "./plugins/git/host.ts";
+     export {default as prServer} from "./plugins/github-pr-status/server.ts";
      export {default as prHost} from "./plugins/github-pr-status/host.ts";
      export {default as workflowPlugin} from "./plugins/workflows/src/server.ts";
      export {createRun as createWorkflowRun} from "./plugins/workflows/src/data.ts";
@@ -484,6 +485,7 @@ try {
     retentionPanel,
     automationLifecycle,
     repositoryWorkers,
+    pullRequestStatus,
     workflowRuns,
     guide,
     resources,
