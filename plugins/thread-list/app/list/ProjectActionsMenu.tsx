@@ -1,11 +1,18 @@
 import type { MouseEvent, ReactNode } from "react";
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import {
   ContextMenu,
   ContextMenuContent,
+  ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Icon } from "@/components/ui/icon";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import { ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu-items";
+import {
+  ActionMenuItem,
+  ActionMenuSeparator,
+} from "@/components/ui/action-menu-items";
 import { CompactLongPressMenu } from "@/components/ui/compact-long-press-menu";
 import type { SidebarProject } from "../model/use-sidebar-data.js";
 
@@ -40,11 +47,16 @@ export function ProjectActionsMenuItems({
   onRemove,
   extraActions,
 }: ProjectActionsMenuItemsProps) {
+  const SettingsItem =
+    surface === "context" ? ContextMenuItem : DropdownMenuItem;
   return (
     <>
-      <ActionMenuItem surface={surface} icon="Settings" href={project.settingsHref}>
-        Project settings
-      </ActionMenuItem>
+      <SettingsItem asChild>
+        <UrlLink href={project.settingsHref}>
+          <Icon name="Settings" aria-hidden="true" />
+          Project settings
+        </UrlLink>
+      </SettingsItem>
       <ActionMenuItem surface={surface} icon="Edit" onSelect={onRename}>
         Rename
       </ActionMenuItem>

@@ -86,6 +86,7 @@ export function SidebarHeaderControls({
           side="right"
           align="start"
           sideOffset={8}
+          hideWhenDetached={open === false}
           onCloseAutoFocus={onCloseAutoFocus}
           mobileTitle={
             page === "organize"

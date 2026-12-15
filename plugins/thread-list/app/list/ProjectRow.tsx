@@ -2299,6 +2299,7 @@ function ProjectRowComponent({
     <SidebarHeaderControls
       label={project.name}
       sectionId={buildSidebarEntitySectionId("project", project.id)}
+      open={isDropdownActionsOpen}
       onNewThread={onCreateProjectThread ? handleCreateThread : undefined}
       onOpenChange={setIsDropdownActionsOpen}
       onCloseAutoFocus={rename.onCloseAutoFocus}
