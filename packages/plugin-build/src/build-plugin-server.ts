@@ -18,6 +18,10 @@ import {
   isPluginSdkImportProvided,
   PLUGIN_SDK_ROOT_FILTER,
 } from "./plugin-sdk-runtime.js";
+import {
+  pluginServiceManifestSchema,
+  type PluginServiceManifest,
+} from "@bb/domain/plugin-service-contract";
 import { createPluginArtifactMeta } from "./plugin-artifact-meta.js";
 import { zodLocaleStubPlugin } from "./zod-locale-stub.mjs";
 import { zodResolutionPlugin } from "./zod-resolution.js";
@@ -94,6 +98,7 @@ interface PluginServerBuildResult {
 }
 
 export interface PluginServerBuildOptions {
+  serviceManifest?: PluginServiceManifest;
   hostProvidedZod?: boolean;
   outDir?: string;
   format?: "esm" | "cjs";
@@ -150,6 +155,10 @@ export async function buildPluginServer(
   toolchain: PluginBuildToolchain,
   options: PluginServerBuildOptions = {},
 ): Promise<PluginServerBuildResult> {
+  const serviceManifest =
+    options.serviceManifest === undefined
+      ? undefined
+      : pluginServiceManifestSchema.parse(options.serviceManifest);
   const { serverEntry, packageName, pluginVersion } =
     options.validatedConfig ?? (await readPluginServerConfig(rootDir));
   const format = options.format ?? "esm";
@@ -367,7 +376,14 @@ export async function buildPluginServer(
     await writeFile(
       stagedMetaPath,
       JSON.stringify(
-        createPluginArtifactMeta({ packageName, pluginVersion, bbVersion }),
+        {
+          ...createPluginArtifactMeta({
+            packageName,
+            pluginVersion,
+            bbVersion,
+          }),
+          ...(serviceManifest === undefined ? {} : { serviceManifest }),
+        },
         null,
         2,
       ) + "\n",
