@@ -61,7 +61,7 @@ interface WritePersistedWindowStateFileArgs {
 }
 
 interface RestoreWindowStateArgs {
-  displayWorkAreas: DisplayWorkArea[];
+  displayWorkAreas: DisplayWorkArea[] | null;
   persistedState: PersistedWindowState | null;
 }
 
@@ -75,12 +75,6 @@ export interface StatefulBrowserWindow {
   isDestroyed(): boolean;
   isFullScreen(): boolean;
   isMaximized(): boolean;
-}
-
-interface RestoreBrowserWindowStateArgs {
-  displayWorkAreas: DisplayWorkArea[] | null;
-  stateKey: WindowStateKey;
-  windows: PersistedWindowStateEntry[];
 }
 
 interface CreatePersistedWindowStateEntryArgs {
@@ -141,7 +135,7 @@ export function restoreWindowState(
   if (
     !hasVisibleArea({
       bounds: args.persistedState.bounds,
-      displayWorkAreas: args.displayWorkAreas,
+      displayWorkAreas: args.displayWorkAreas ?? getDisplayWorkAreas(),
     })
   ) {
     return DEFAULT_WINDOW_STATE;
@@ -193,25 +187,6 @@ function browserWindowBounds(
     x: bounds.x,
     y: bounds.y,
   };
-}
-
-export function restoreBrowserWindowState(
-  args: RestoreBrowserWindowStateArgs,
-): PersistedWindowState {
-  const entry = args.windows.find(
-    (candidate) => candidate.stateKey === args.stateKey,
-  );
-  return restoreWindowState({
-    displayWorkAreas: args.displayWorkAreas ?? getDisplayWorkAreas(),
-    persistedState:
-      entry === undefined
-        ? null
-        : {
-            bounds: entry.bounds,
-            isFullScreen: entry.isFullScreen,
-            isMaximized: entry.isMaximized,
-          },
-  });
 }
 
 export function createPersistedWindowStateEntry(
