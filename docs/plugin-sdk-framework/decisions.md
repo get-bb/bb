@@ -90,7 +90,8 @@ A mapped API or a passing typecheck alone cannot show that.
 **Checks:** follow the [regression procedure](regression.md). Compare the
 same scenario before and after, assert the expected result independently,
 and run the archived bundles without rebuilding them. Include evidence
-and any remaining gaps in the PR.
+and any remaining gaps in the PR. Check the [support matrix](compatibility.md)
+before changing loader, artifact or release policy.
 
 [surface]: ../../packages/plugin-sdk/scripts/api-parity.test.mjs
 [services]: ../../packages/plugin-sdk/src/testing/__tests__/service.test.ts

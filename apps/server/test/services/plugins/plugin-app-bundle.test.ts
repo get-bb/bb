@@ -538,6 +538,68 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     expect(entry?.app.bundle?.compatible).toBe(true);
   }, 120_000);
 
+  it("serves the archived .324 app unchanged while ignoring a stale 0.x server build", async () => {
+    const rootDir = join(
+      harness.config.dataDir,
+      "fixtures",
+      "bb-plugin-archive",
+    );
+    await writeAppPluginFixture(rootDir, {
+      name: "bb-plugin-archive",
+      appSource: 'throw new Error("must not rebuild the npm app");',
+    });
+    const dist = join(rootDir, "dist");
+    await mkdir(dist, { recursive: true });
+    const bundle = await readFile(
+      new URL(
+        "../../../../../packages/plugin-sdk/scripts/regression/archive/0.6.324.bundle",
+        import.meta.url,
+      ),
+    );
+    const meta = JSON.stringify({
+      artifactFormatVersion: 1,
+      pluginId: "archive",
+      pluginVersion: "0.1.0",
+      sdkVersion: "0.6.324",
+      sdkMajor: 0,
+      builtWith: { bbVersion: "0.0.0-test", pluginSdkVersion: "0.6.324" },
+      runtimeSlots: [],
+    });
+    await writeFile(join(dist, "app.js"), bundle);
+    await writeFile(join(dist, "app.meta.json"), meta);
+    await writeFile(
+      join(dist, "server.js"),
+      'throw new Error("stale 0.x prebuild");',
+    );
+    await writeFile(join(dist, "server.meta.json"), meta);
+    upsertInstalledPlugin(harness.db, {
+      ...npmPersistence("bb-plugin-archive", "0.1.0"),
+      id: "archive",
+      source: "npm:bb-plugin-archive@0.1.0",
+      rootDir,
+      version: "0.1.0",
+      enabled: true,
+    });
+    for (let round = 0; round < 2; round++) {
+      await harness.pluginService.reload("archive");
+      const entry = harness.pluginService
+        .list()
+        .find((plugin) => plugin.id === "archive");
+      expect(entry?.status).toBe("running");
+      const app = entry?.app.bundle;
+      expect(app).toMatchObject({
+        sdkVersion: "0.6.324",
+        compatible: true,
+        runtimeSlots: [],
+      });
+      const response = await harness.app.request(BASE + app?.jsUrl);
+      expect(response.status).toBe(200);
+      expect(Buffer.from(await response.arrayBuffer()).equals(bundle)).toBe(
+        true,
+      );
+    }
+  });
+
   it("keeps an npm plugin's backend running with compatible:false on a major mismatch (no rebuild)", async () => {
     const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-oldie");
     await writeAppPluginFixture(rootDir, { name: "bb-plugin-oldie" });
