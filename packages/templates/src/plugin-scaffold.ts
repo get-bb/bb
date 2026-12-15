@@ -1563,8 +1563,8 @@ reviewed by BB:
    release tag such as \`v0.1.0\` (the \`v\` is required). npm: keep
    \`bb-plugin\` in \`keywords\` and run \`npm publish\`.
 
-The listing appears within about 30 minutes. To update it, release a new
-version the same way.
+The listing appears after the next crawl, usually within a few hours. To
+update it, release a new version the same way.
 
 ## Install
 

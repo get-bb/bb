@@ -246,9 +246,9 @@ plugins that BB does not review; to list one there, see the next section.
 
 `bb-community` and https://getbb.app/marketplace list every public plugin that
 opts in. There is no pull request and no review, and every listing says "Not
-reviewed by BB". A crawler finds the plugin, reads its listing from its latest
-release, and refreshes the catalog about every 30 minutes. The
-`publish-a-plugin` skill walks an agent through the whole flow.
+reviewed by BB". A crawler finds the plugin and reads its listing from its
+latest release on the next crawl, usually within a few hours of the release.
+The `publish-a-plugin` skill walks an agent through the whole flow.
 
 Opt in one of two ways:
 
@@ -322,7 +322,8 @@ and it exits 1 when an error would keep the plugin out. The crawler's verdict
 for each source, with the same reason codes (`no-release-tag`,
 `missing-category`, `invalid-screenshot`, `id-claimed`, …), is in
 https://getbb.app/marketplace/index/v1/report.json under
-`github:OWNER/REPO[/SUBDIR]` or `npm:PACKAGE`.
+`github:OWNER/REPO[/SUBDIR]` or `npm:PACKAGE`. The report's `generatedAt` is
+the time of the last crawl: a release made after that has not been read yet.
 
 To update a listing, release a new version. Plugins that were added to
 get-bb/marketplace by pull request keep working; their authors update them the

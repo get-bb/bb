@@ -15,7 +15,8 @@ reviewed by BB".
   `bb-plugin` and a semver release tag.
 - **npm:** a published package with `bb-plugin` in package.json `keywords`.
 
-The listing appears within about 30 minutes of the release.
+The listing appears after the next crawl, usually within a few hours of the
+release.
 
 An existing marketplace entry keeps working. Its author updates the listing
 (description, screenshots, category, version range) the same way: self-publish
@@ -87,6 +88,18 @@ https://getbb.app/marketplace/PLUGIN-ID to see it. `"status": "skipped"` has a
 `reason` code, the same code `bb plugin publish --check` prints: fix it,
 release a new version, and check again. `id-claimed` means another source
 holds the id; rename the package.
+
+No entry under the key means the crawler has not seen the source yet. The
+report's `generatedAt` is the time of the last crawl:
+
+```sh
+curl -s https://getbb.app/marketplace/index/v1/report.json | jq .generatedAt
+```
+
+A release made after that time is waiting for the next crawl. If
+`generatedAt` is later than the release and the key is still missing, the
+crawler did not find the source: check the topic or keyword with
+`bb plugin publish --check`.
 
 ## Completion
 

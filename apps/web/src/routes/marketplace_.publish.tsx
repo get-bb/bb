@@ -8,7 +8,7 @@ const marketplaceRoute = getRouteApi("/marketplace_");
 
 const TITLE = "Publish a plugin — bb Plugin Marketplace";
 const DESCRIPTION =
-  "List your bb plugin in the Marketplace: add the bb-plugin GitHub topic or npm keyword, release, and it appears within about 30 minutes.";
+  "List your bb plugin in the Marketplace: add the bb-plugin GitHub topic or npm keyword, release, and it appears after the next crawl, usually within a few hours.";
 
 export const Route = createFileRoute("/marketplace_/publish")({
   head: () => ({

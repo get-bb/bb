@@ -379,6 +379,24 @@ describe("bb plugin publish --check", () => {
     expect(report.nextSteps.at(-1)).toContain(LISTING_REPORT_URL);
   });
 
+  it("points at the crawl report without promising when the listing appears", async () => {
+    await writePlugin(root);
+    await initRepo(root, "git@github.com:acme/bb-plugin-notes.git");
+
+    const report = await runPublishCheck({
+      directory: root,
+      source: null,
+      offline: true,
+      environment: fakeEnvironment(world),
+    });
+
+    const lastStep = report.nextSteps.at(-1) ?? "";
+    expect(lastStep).toContain('under "github:acme/bb-plugin-notes"');
+    expect(lastStep).toContain(LISTING_REPORT_URL);
+    expect(lastStep).toContain("`generatedAt`");
+    expect(lastStep).not.toMatch(/\d+\s*(?:minutes?|hours?)/u);
+  });
+
   it("reports manifest, category, screenshot, icon, and overview failures with contract codes", async () => {
     await writePlugin(root, {
       bb: {

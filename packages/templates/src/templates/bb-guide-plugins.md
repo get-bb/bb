@@ -594,10 +594,11 @@ either give the public GitHub repository the `bb-plugin` topic and push a
 semver tag (`vX.Y.Z`, or `<dir>/vX.Y.Z` for a plugin in a subdirectory listed
 in .bb/plugins.json; the `v` is required), or keep `bb-plugin` in package.json `keywords` and run
 `npm publish`. The crawler reads the newest release, never the default
-branch, and the listing appears within about 30 minutes. A release of a
-plugin already in the catalog updates its listing the same way. Per-source
-results, with the same reason codes the check prints, are at
-https://getbb.app/marketplace/index/v1/report.json.
+branch, and the listing appears after the next crawl, usually within a few
+hours. A release of a plugin already in the catalog updates its listing the
+same way. Per-source results, with the same reason codes the check prints, are
+at https://getbb.app/marketplace/index/v1/report.json. Its `generatedAt` is
+the time of the last crawl: a release made after that has not been read yet.
 
 The full authoring reference (manifest, every API surface, build and release,
 testing, and getting listed) is the built-in `bb-plugin-authoring`

@@ -100,7 +100,8 @@ export function PublicMarketplacePublishPage({
           <p>
             Any public plugin can be listed. There is no pull request to open:
             opt in with a GitHub topic or an npm keyword, release, and your
-            plugin appears in the Marketplace and in bb within about 30 minutes.
+            plugin appears in the Marketplace and in bb after the next crawl,
+            usually within a few hours.
           </p>
           <p className="marketplace-publish-notice">
             Listings are not reviewed by BB. People install your plugin with
@@ -202,14 +203,15 @@ export function PublicMarketplacePublishPage({
 
           <Step number={4} title="Confirm the listing">
             <p>
-              The Marketplace checks for new releases about every 30 minutes.
-              Your plugin then appears at{" "}
+              The Marketplace reads new releases on its next crawl, usually
+              within a few hours. Your plugin then appears at{" "}
               <code>getbb.app/marketplace/&lt;id&gt;</code>. Each source&apos;s
               latest result, with the reason when it was skipped, is in the{" "}
               <ExternalLink href={MARKETPLACE_LISTING_REPORT_URL}>
                 listing report
               </ExternalLink>
-              .
+              . Its <code>generatedAt</code> is the time of the last crawl: a
+              release made after that has not been read yet.
             </p>
           </Step>
         </ol>

@@ -36,7 +36,6 @@ export const LISTING_REPORT_BUCKET_URL =
   "https://getbb.app/marketplace/v1/index/v1/report.json";
 export const RESERVED_PLUGIN_IDS_URL =
   "https://raw.githubusercontent.com/get-bb/marketplace/main/reserved-plugin-ids.json";
-export const LISTING_REFRESH_MINUTES = 30;
 
 export type PublishCheckCode =
   | "no-release-tag"
@@ -658,7 +657,7 @@ export async function runPublishCheck(
     );
   }
   nextSteps.push(
-    `The listing appears on https://getbb.app/marketplace within about ${LISTING_REFRESH_MINUTES} minutes. Check its status${sourceKey === null ? "" : ` under "${sourceKey}"`} in ${LISTING_REPORT_URL}.`,
+    `The listing appears on https://getbb.app/marketplace after the next crawl, usually within a few hours. Check its status${sourceKey === null ? "" : ` under "${sourceKey}"`} in ${LISTING_REPORT_URL}: its \`generatedAt\` is the time of the last crawl, so a release made after that has not been read yet.`,
   );
 
   return {
