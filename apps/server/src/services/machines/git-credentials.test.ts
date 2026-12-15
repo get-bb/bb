@@ -33,8 +33,7 @@ async function gitEnv() {
     GIT_TERMINAL_PROMPT: "0",
   };
   for (const entry of entries) {
-    if (typeof entry.value !== "string") throw new Error("Unresolved entry");
-    env[entry.name] = entry.value;
+    if (typeof entry.value === "string") env[entry.name] = entry.value;
   }
   return { home, env };
 }
@@ -79,7 +78,7 @@ describe("machine Git environment", () => {
     );
   });
 
-  it("derives login identity and public or noreply email", async () => {
+  it("derives login fallback identity and public or noreply email without overriding git config env vars", async () => {
     for (const [login, email] of [
       ["octocat", null],
       ["octo-cat", "public@example.com"],
@@ -89,12 +88,16 @@ describe("machine Git environment", () => {
       const env = Object.fromEntries(
         entries.map((entry) => [entry.name, entry.value]),
       );
-      expect(env.GIT_AUTHOR_NAME).toBe(login);
-      expect(env.GIT_COMMITTER_NAME).toBe(login);
-      expect(env.GIT_AUTHOR_EMAIL).toBe(
-        email ?? `123+${login}@users.noreply.github.com`,
-      );
-      expect(env.GIT_COMMITTER_EMAIL).toBe(env.GIT_AUTHOR_EMAIL);
+      expect(env).not.toHaveProperty("GIT_AUTHOR_NAME");
+      expect(env).not.toHaveProperty("GIT_AUTHOR_EMAIL");
+      expect(env).not.toHaveProperty("GIT_COMMITTER_NAME");
+      expect(env).not.toHaveProperty("GIT_COMMITTER_EMAIL");
+      expect(env.GIT_CONFIG_SYSTEM).toEqual({
+        gitSystemConfig: {
+          userName: login,
+          userEmail: email ?? `123+${login}@users.noreply.github.com`,
+        },
+      });
       expect(
         JSON.stringify(entries.filter((entry) => entry.name !== "GH_TOKEN")),
       ).not.toContain("test-private-token");
@@ -176,6 +179,11 @@ describe("machine Git environment", () => {
     const helpers = join(home, "helpers");
     await mkdir(helpers);
     await exec("git", ["init", source], { env });
+    await exec("git", ["config", "user.name", "Seed"], { cwd: source, env });
+    await exec("git", ["config", "user.email", "seed@example.com"], {
+      cwd: source,
+      env,
+    });
     await writeFile(join(source, "gate.txt"), "private clone succeeded");
     await exec("git", ["add", "."], { cwd: source, env });
     await exec("git", ["commit", "-m", "seed"], { cwd: source, env });
@@ -288,8 +296,13 @@ describe("server Git credential refresh", () => {
         "rotated-token",
       );
       expect(
-        refreshed.find((entry) => entry.name === "GIT_AUTHOR_NAME")?.value,
-      ).toBe("new-user");
+        refreshed.find((entry) => entry.name === "GIT_CONFIG_SYSTEM")?.value,
+      ).toEqual({
+        gitSystemConfig: {
+          userName: "new-user",
+          userEmail: "456+new-user@users.noreply.github.com",
+        },
+      });
     });
     expect(run).toHaveBeenCalledTimes(4);
   });

@@ -189,6 +189,22 @@ export const hostDaemonContributedEnvEntrySchema = z
     value: z.union([
       z.string(),
       z.object({ serverPath: z.string().startsWith("/") }).strict(),
+      z
+        .object({
+          gitSystemConfig: z
+            .object({
+              userName: z
+                .string()
+                .min(1)
+                .regex(/^[^\r\n\0]+$/u),
+              userEmail: z
+                .string()
+                .min(1)
+                .regex(/^[^\r\n\0]+$/u),
+            })
+            .strict(),
+        })
+        .strict(),
     ]),
     source: z.union([
       z.object({ plugin: z.string().min(1) }).strict(),

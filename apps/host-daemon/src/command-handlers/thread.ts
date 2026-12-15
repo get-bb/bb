@@ -9,6 +9,7 @@ import {
   STEER_UNCONFIRMED_ERROR_CODE,
   TURN_START_UNCONFIRMED_ERROR_CODE,
   type HostDaemonCommandResult,
+  type HostDaemonContributedEnvEntry,
 } from "@bb/host-daemon-contract";
 import type { RuntimeEntry } from "../runtime-manager.js";
 import {
@@ -24,6 +25,7 @@ import {
   stagePromptAttachments,
 } from "./prompt-attachments.js";
 import { providerInstallationGateKey } from "../provider-installation-gate.js";
+import { resolveHostContributedEnvEntries } from "../git-system-config.js";
 import { requireResolvedWorkspaceForCommand } from "../workspace-resolution.js";
 import {
   currentTurnSubmitTrace,
@@ -37,6 +39,16 @@ type ExistingThreadRuntimeCommand =
 
 const TURN_SUBMIT_ACTIVE_TURN_WAIT_MS = 5_000;
 const TURN_SUBMIT_STEER_ATTEMPTS = 2;
+
+function resolveThreadContributedEnv(
+  contributedEnv: readonly HostDaemonContributedEnvEntry[],
+  options: CommandDispatchOptions,
+) {
+  return resolveHostContributedEnvEntries(contributedEnv, {
+    dataDir: options.dataDir,
+    baseEnv: options.runtimeManager.getShellEnv(),
+  });
+}
 
 interface ResumeThreadRuntimeIfMissingArgs {
   command: ExistingThreadRuntimeCommand;
@@ -135,7 +147,7 @@ async function requireSupportedProviderCliForThreadStart({
         bridgeLaunch,
         checkUpdates: false,
         ...(requirement !== undefined ? { requirement } : {}),
-        contributedEnv: installationEnv,
+        contributedEnv: resolveThreadContributedEnv(installationEnv, options),
       });
     },
   );
@@ -233,7 +245,10 @@ async function resumeThreadRuntimeIfMissing(
     providerThreadId: resumeContext.providerThreadId,
     providerThreadPrompted: resumeContext.providerThreadPrompted,
     providerId: resumeContext.providerId,
-    contributedEnv: resumeContext.contributedEnv,
+    contributedEnv: resolveThreadContributedEnv(
+      resumeContext.contributedEnv,
+      options,
+    ),
     options: command.options,
     instructions: resumeContext.instructions,
     dynamicTools: resumeContext.dynamicTools,
@@ -280,7 +295,10 @@ export async function startThread(
       threadId: command.threadId,
       projectId: command.projectId,
       providerId: command.providerId,
-      contributedEnv: command.contributedEnv,
+      contributedEnv: resolveThreadContributedEnv(
+        command.contributedEnv,
+        options,
+      ),
       clientRequestId: command.requestId,
       input: staged.input,
       options: command.options,
@@ -321,7 +339,10 @@ export async function prepareThreadRewind(
     leaseId: command.leaseId,
     projectId: command.projectId,
     providerId: command.providerId,
-    contributedEnv: command.contributedEnv,
+    contributedEnv: resolveThreadContributedEnv(
+      command.contributedEnv,
+      options,
+    ),
     sourceProviderThreadId: command.sourceProviderThreadId,
     retainThroughProviderCheckpoint: command.retainThroughProviderCheckpoint,
     options: command.options,
@@ -379,6 +400,7 @@ export async function ensureThreadRuntime(
 async function runSubmittedTurn(
   command: TurnSubmitCommand,
   entry: RuntimeEntry,
+  options: CommandDispatchOptions,
   workspaceRoots: {
     additionalWorkspaceWriteRoots: readonly string[];
     additionalDirectories: readonly string[];
@@ -390,7 +412,10 @@ async function runSubmittedTurn(
     input: command.input,
     clientRequestId: command.requestId,
     options: command.options,
-    contributedEnv: command.resumeContext.contributedEnv,
+    contributedEnv: resolveThreadContributedEnv(
+      command.resumeContext.contributedEnv,
+      options,
+    ),
     instructions: command.resumeContext.instructions,
   });
   if (result.status === "unconfirmed") {
@@ -404,6 +429,7 @@ async function runSubmittedTurn(
 async function steerSubmittedTurn(
   command: TurnSubmitCommand,
   entry: RuntimeEntry,
+  options: CommandDispatchOptions,
   expectedTurnId: string,
   interrupt: boolean,
   workspaceRoots: {
@@ -422,7 +448,10 @@ async function steerSubmittedTurn(
       clientRequestId: command.requestId,
       options: command.options,
       interrupt,
-      contributedEnv: command.resumeContext.contributedEnv,
+      contributedEnv: resolveThreadContributedEnv(
+        command.resumeContext.contributedEnv,
+        options,
+      ),
       instructions: command.resumeContext.instructions,
     });
 
@@ -441,7 +470,7 @@ async function steerSubmittedTurn(
     }
     const liveTurnId = await resolveLiveSubmittedTurnTarget(command, entry);
     if (liveTurnId === null) {
-      return runSubmittedTurn(command, entry, workspaceRoots);
+      return runSubmittedTurn(command, entry, options, workspaceRoots);
     }
     if (liveTurnId === targetTurnId) {
       break;
@@ -521,11 +550,12 @@ async function deliverSubmittedTurn(
     });
   const resolvedTurnId = await resolveSubmittedTurnTarget(command, entry);
   if (command.target.mode === "start" || resolvedTurnId === null) {
-    return runSubmittedTurn(command, entry, workspaceRoots);
+    return runSubmittedTurn(command, entry, options, workspaceRoots);
   }
   return steerSubmittedTurn(
     command,
     entry,
+    options,
     resolvedTurnId,
     command.target.interrupt,
     workspaceRoots,

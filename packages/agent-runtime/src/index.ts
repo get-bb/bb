@@ -3,6 +3,7 @@ export { bridgeLaunchProcessKey } from "./bridge-launch-process-key.js";
 export type {
   AgentRuntime,
   AgentRuntimeBridgeLaunch,
+  AgentRuntimeContributedEnvEntry,
   AgentRuntimeOptions,
   AgentRuntimeProcessExitInfo,
   AgentRuntimeProviderSession,

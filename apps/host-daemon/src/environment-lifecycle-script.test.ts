@@ -44,6 +44,7 @@ describe("core environment scripts", () => {
       const output: string[] = [];
       const run = kind === "setup" ? runSetupScript : runTeardownScript;
       const result = await run({
+        dataDir: workspacePath,
         workspacePath,
         timeoutMs: 1000,
         env:
@@ -68,6 +69,7 @@ describe("core environment scripts", () => {
     );
     const output: string[] = [];
     await runSetupScript({
+      dataDir: workspacePath,
       workspacePath,
       timeoutMs: 5000,
       onProgress: (entry) => output.push(entry.text),
@@ -90,6 +92,7 @@ describe("core environment scripts", () => {
     const output: string[] = [];
     await expect(
       runSetupScript({
+        dataDir: workspacePath,
         workspacePath,
         timeoutMs: 5000,
         onProgress: (entry) => output.push(entry.text),
@@ -108,6 +111,7 @@ describe("core environment scripts", () => {
       const output: string[] = [];
       const run = kind === "setup" ? runSetupScript : runTeardownScript;
       const result = run({
+        dataDir: workspacePath,
         workspacePath,
         timeoutMs: 100,
         onProgress: (entry) => output.push(entry.text),
@@ -129,6 +133,7 @@ describe("core environment scripts", () => {
     const output: string[] = [];
     await expect(
       runTeardownScript({
+        dataDir: workspacePath,
         workspacePath,
         timeoutMs: 5000,
         onProgress: (entry) => output.push(entry.text),
@@ -143,6 +148,7 @@ describe("core environment scripts", () => {
     const controller = new AbortController();
     await expect(
       runSetupScript({
+        dataDir: workspacePath,
         workspacePath,
         timeoutMs: 5000,
         signal: controller.signal,
@@ -177,6 +183,7 @@ describe("core environment scripts", () => {
       let started: Promise<(ProcessIdentity | null)[]> = Promise.resolve([]);
       await expect(
         runSetupScript({
+          dataDir: workspacePath,
           workspacePath,
           timeoutMs: 15_000,
           signal: controller.signal,

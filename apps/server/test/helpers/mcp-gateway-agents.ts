@@ -22,7 +22,7 @@ import {
   lastAnswer,
   scriptLine,
 } from "./bb-harness.js";
-import { startGatewayServer } from "./mcp-gateway.js";
+import { startGatewayServer, withoutGitSystemConfig } from "./mcp-gateway.js";
 import { textInput } from "./prompt-input.js";
 import {
   seedEnvironment,
@@ -219,6 +219,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
     });
     await runtime.startThread({
       ...command,
+      contributedEnv: withoutGitSystemConfig(command.contributedEnv),
       clientRequestId: command.requestId,
       additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],

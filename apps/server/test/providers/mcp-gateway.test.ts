@@ -16,7 +16,10 @@ import {
   buildExecutionOptions,
   buildThreadStartCommand,
 } from "../../src/services/threads/thread-commands.js";
-import { startGatewayServer } from "../helpers/mcp-gateway.js";
+import {
+  startGatewayServer,
+  withoutGitSystemConfig,
+} from "../helpers/mcp-gateway.js";
 import { textInput } from "../helpers/prompt-input.js";
 import { seedPrimaryHost, seedThreadFixture } from "../helpers/seed.js";
 
@@ -101,6 +104,7 @@ it("adds and signs in to a protected MCP server, then withdraws it twice from a 
   onTestFinished(() => runtime.shutdown());
   await runtime.startThread({
     ...command,
+    contributedEnv: withoutGitSystemConfig(command.contributedEnv),
     clientRequestId: command.requestId,
     additionalDirectories: [],
     additionalWorkspaceWriteRoots: [],
