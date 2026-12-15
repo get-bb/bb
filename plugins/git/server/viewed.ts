@@ -1,7 +1,7 @@
+import type { Context } from "@get-bb/plugin-sdk/next";
 import {
   experimental_BbHttpError,
   experimental_PluginRpcRefusal,
-  type BbPluginApi,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
@@ -67,11 +67,14 @@ function targetKey(target: WorkspaceDiffTarget): string {
 }
 
 export function createGitViewed(
-  bb: BbPluginApi,
+  ctx: Pick<
+    Context<["environments", "storage", "logger"]>,
+    "environments" | "storage" | "logger"
+  >,
   changed: (environmentId: string) => void,
 ): GitViewed {
-  const db = bb.storage.database();
-  bb.storage.migrate(db, VIEWED_MIGRATIONS);
+  const db = ctx.storage.database();
+  ctx.storage.migrate(db, VIEWED_MIGRATIONS);
   const insert = db.prepare(
     `INSERT INTO viewed_files (environment_id, target_key, path, revision, updated_at)
      VALUES (?, ?, ?, ?, ?)
@@ -80,7 +83,7 @@ export function createGitViewed(
   );
 
   async function importCoreMarks(): Promise<void> {
-    const stored = await bb.storage.kv.get(VIEWED_MARKS_FROM_CORE_KEY);
+    const stored = await ctx.storage.kv.get(VIEWED_MARKS_FROM_CORE_KEY);
     if (stored === undefined) return;
     const marks = coreMarksSchema.parse(stored);
     db.transaction(() => {
@@ -94,12 +97,12 @@ export function createGitViewed(
         );
       }
     })();
-    await bb.storage.kv.delete(VIEWED_MARKS_FROM_CORE_KEY);
+    await ctx.storage.kv.delete(VIEWED_MARKS_FROM_CORE_KEY);
   }
 
   async function environmentExists(environmentId: string): Promise<boolean> {
     try {
-      await bb.sdk.environments.get({ environmentId });
+      await ctx.environments.get(environmentId);
       return true;
     } catch (error) {
       if (error instanceof experimental_BbHttpError && error.status === 404) {
@@ -127,12 +130,12 @@ export function createGitViewed(
   }
 
   const ready = importCoreMarks().catch((error: unknown) =>
-    bb.log.warn(`Could not import Viewed marks: ${String(error)}`),
+    ctx.logger.warn(`Could not import Viewed marks: ${String(error)}`),
   );
   void ready
     .then(forgetDeletedEnvironments)
     .catch((error: unknown) =>
-      bb.log.warn(
+      ctx.logger.warn(
         `Could not forget deleted environments' Viewed marks: ${String(error)}`,
       ),
     );
@@ -142,7 +145,7 @@ export function createGitViewed(
     target: WorkspaceDiffTarget,
   ): Promise<string> {
     await ready;
-    await requireGitEnvironment(bb, environmentId);
+    await requireGitEnvironment(ctx, environmentId);
     return targetKey(target);
   }
 

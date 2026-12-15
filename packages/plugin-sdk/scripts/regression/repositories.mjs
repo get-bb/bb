@@ -242,3 +242,182 @@ export async function pullRequestStatus({
     await current.dispose();
   }
 }
+
+export async function gitWorkingTree({
+  createFakePluginHost,
+  gitServer,
+  makeWorkspaceStatus,
+  gitPatchKey,
+  testFactory,
+}) {
+  const env = { environmentId: "work" };
+  const target = { type: "uncommitted" };
+  const input = { ...env, target };
+  const patch = gitPatchKey({
+    ...input,
+    ignoreWhitespace: false,
+    path: "file.ts",
+    revision: "r1",
+  });
+  const updates = [];
+  const calls = [];
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "bb--git",
+    sdk: {
+      subscribe: () => () => {},
+      environments: {
+        get: async ({ environmentId: id }) => ({
+          id,
+          hostId: "machine",
+          isGitRepo: id !== "plain",
+          path: "/workspace/" + id,
+          status: id === "starting" ? "provisioning" : "ready",
+          baseBranch: null,
+          defaultBranch: "main",
+          mergeBaseBranch: "release",
+        }),
+        update: async (args) => {
+          updates.push(args);
+        },
+        experimental_repos: async () => ({
+          repos: [
+            {
+              rootPath: "/workspace/work",
+              path: "/workspace/work",
+              label: "",
+              source: "main",
+            },
+          ],
+          truncated: false,
+        }),
+      },
+    },
+    experimental_callHostRpc: ({ method, input, hostId }) => {
+      assert.equal(hostId, "machine");
+      assert.equal(input.path, "/workspace/work");
+      calls.push(method);
+      switch (method) {
+        case "status":
+          return { outcome: "available", value: makeWorkspaceStatus() };
+        case "patches":
+          return {
+            outcome: "available",
+            value: {
+              patches: input.paths.map((path) => ({
+                path,
+                patch: "text",
+                truncated: false,
+              })),
+              deferred: [],
+            },
+          };
+        case "branches":
+          return {
+            branches: ["main"],
+            branchesTruncated: false,
+            remoteBranches: [],
+            remoteBranchesTruncated: false,
+            selectedBranch: null,
+          };
+        default:
+          throw new Error("Unexpected method " + method);
+      }
+    },
+  });
+  const mount = testFactory(gitServer);
+  let current = harness;
+  const call = (method, input) => current.callRpc(method, input);
+  try {
+    await mount(bb);
+    const methods = current.registrations.experimental_publishedRpcMethods;
+    assert.equal(new Set(methods.map((entry) => entry.method)).size, 15);
+    const keys = ["work", "plain", "starting"];
+    const status = await call("status", { keys });
+    assert.equal(status.work.outcome, "available");
+    assert.equal(status.plain.outcome, "not_applicable");
+    assert.equal(status.starting.outcome, "failed");
+    assert.deepEqual(await call("status", { keys }), status);
+    assert.deepEqual(calls, ["status"]);
+    const fresh = await call("workspaceStatus", env);
+    assert.deepEqual(fresh, status.work);
+    assert.deepEqual(calls, ["status", "status"]);
+    const watches = [
+      current.experimental_watchRpc("viewed", { input }),
+      current.experimental_watchRpc("branches", { input: env }),
+      current.experimental_watchRpc("patches", { key: patch }),
+    ];
+    const branches = await call("branches", env);
+    assert.deepEqual(branches.branches, ["main"]);
+    const patches = await call("patches", { keys: [patch] });
+    assert.equal(patches[patch].patch.path, "file.ts");
+    const frames = current.experimental_rpcInvalidations.slice();
+    assert.deepEqual(frames, []);
+    for (const stop of watches) stop();
+    const refreshed = await call("refresh", env);
+    assert.deepEqual(refreshed, { ok: true });
+    const change = current.experimental_rpcInvalidations.at(-1);
+    assert.deepEqual(change, ["status:work", "files:work", "refs:work"]);
+    await assert.rejects(
+      call("markViewed", { ...input, path: "", revision: "r1" }),
+      { code: "invalid_input" },
+    );
+    assert.deepEqual(await call("viewed", input), { files: [] });
+    const mark = await call("markViewed", {
+      ...input,
+      path: "file.ts",
+      revision: "r1",
+    });
+    assert.deepEqual(mark, { ok: true });
+    const saved = await call("viewed", input);
+    assert.deepEqual(saved, { files: [{ path: "file.ts", revision: "r1" }] });
+    current = (await current.reload(mount)).harness;
+    assert.deepEqual(await call("viewed", input), saved);
+    const list = await current.runCli([
+      "viewed",
+      "list",
+      "work",
+      "--target",
+      "uncommitted",
+    ]);
+    assert.equal(list.exitCode, 0);
+    assert.equal(list.stdout, "r1\tfile.ts\n");
+    const cleared = await call("clearViewed", input);
+    assert.deepEqual(await call("viewed", input), { files: [] });
+    const pending = await call("setMergeBase", {
+      environmentId: "starting",
+      mergeBaseBranch: "main",
+    });
+    assert.deepEqual(pending, { ok: false, environmentStatus: "provisioning" });
+    assert.deepEqual(
+      await call("setMergeBase", { ...env, mergeBaseBranch: "main" }),
+      { ok: true },
+    );
+    assert.deepEqual(updates, [{ ...env, mergeBaseBranch: null }]);
+    assert.deepEqual(calls, [
+      "status",
+      "status",
+      "branches",
+      "patches",
+      "status",
+    ]);
+    return [
+      methods,
+      status,
+      fresh,
+      branches,
+      patches,
+      frames,
+      refreshed,
+      change,
+      mark,
+      saved,
+      list.stdout,
+      cleared,
+      pending,
+      updates,
+      calls,
+    ];
+  } finally {
+    await current.dispose();
+  }
+}

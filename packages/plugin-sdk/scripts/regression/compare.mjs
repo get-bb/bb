@@ -18,7 +18,11 @@ import {
   automationLifecycle,
   workflowRuns,
 } from "./installed.mjs";
-import { repositoryWorkers, pullRequestStatus } from "./repositories.mjs";
+import {
+  repositoryWorkers,
+  pullRequestStatus,
+  gitWorkingTree,
+} from "./repositories.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -74,6 +78,9 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as gitServer} from "./plugins/git/server.ts";
+     export {makeWorkspaceStatus} from "./plugins/git/testing.ts";
+     export {gitPatchKey} from "./plugins/git/contract.ts";
      export {default as gitHost} from "./plugins/git/host.ts";
      export {default as prServer} from "./plugins/github-pr-status/server.ts";
      export {default as prHost} from "./plugins/github-pr-status/host.ts";
@@ -126,6 +133,7 @@ async function snapshot(dir, ref) {
     nodePaths: [
       join(pkg, "node_modules"),
       join(root, "plugins/push-notifications/node_modules"),
+      join(root, "plugins/git/node_modules"),
       join(root, "plugins/workflows/node_modules"),
       join(root, "plugins/docs/node_modules"),
     ],
@@ -485,6 +493,7 @@ try {
     retentionPanel,
     automationLifecycle,
     repositoryWorkers,
+    gitWorkingTree,
     pullRequestStatus,
     workflowRuns,
     guide,
