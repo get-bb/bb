@@ -5472,6 +5472,103 @@ describe("Account Pool plugin", () => {
       expect(body.error.code).toBe("rate_limit_exceeded");
     });
 
+    it.each([true, false])(
+      "detours a Claude credit refusal on a pinned session (fallback available: %s)",
+      async (available) => {
+        const attempts: string[] = [];
+        let now = 1_800_000_000_000;
+        let restricted = false;
+        const refusal = {
+          type: "error",
+          error: {
+            type: "rate_limit_error",
+            message: "Model unavailable",
+            details: { error_code: "credits_required" },
+          },
+        };
+        const fixture = await affinityFixture(
+          "claude",
+          async (_, init) => {
+            const account = upstreamKey(init);
+            attempts.push(account);
+            if (!restricted || (available && account === "sk-second"))
+              return Response.json({ account });
+            return Response.json(refusal, {
+              status: 429,
+              headers: {
+                "anthropic-ratelimit-unified-5h-status": "allowed",
+                "anthropic-ratelimit-unified-7d-status": "allowed",
+                "retry-after": available ? "0" : "60",
+                "request-id": account,
+              },
+            });
+          },
+          () => now,
+        );
+        const send = (model: string) =>
+          fixture.host.harness.behavior.fetchHttp("POST", "/v1/messages", {
+            headers: authHeaders(fixture.key),
+            body: claudeBody(sessionId, model),
+          });
+
+        const usual = "claude-opus-4-1";
+        expect(await (await send(usual)).json()).toEqual({
+          account: "sk-first",
+        });
+        restricted = true;
+        const result = await send("claude-fable-5");
+        const body = await result.json();
+        expect({ status: result.status, attempts }).toEqual({
+          status: available ? 200 : 429,
+          attempts: ["sk-first", "sk-first", "sk-second"],
+        });
+        expect(body).toEqual(available ? { account: "sk-second" } : refusal);
+        if (!available)
+          expect(result.headers.get("request-id")).toBe("sk-first");
+
+        if (available) {
+          attempts.length = 0;
+          expect(await (await send("claude-fable-5")).json()).toEqual({
+            account: "sk-second",
+          });
+          expect(attempts).toEqual(["sk-second"]);
+        }
+        restricted = false;
+        for (const model of [usual, "claude-fable-5-alternate"]) {
+          expect(await (await send(model)).json()).toEqual({
+            account: "sk-first",
+          });
+        }
+        now += 61_000;
+        expect(await (await send("claude-fable-5")).json()).toEqual({
+          account: "sk-first",
+        });
+      },
+    );
+
+    it("does not rotate on a credit code mentioned only in a Claude error message", async () => {
+      const attempts: string[] = [];
+      const fixture = await affinityFixture("claude", async (_, init) => {
+        attempts.push(upstreamKey(init));
+        return attempts.length === 1
+          ? Response.json(
+              { error: { message: "not credits_required" } },
+              { status: 429, headers: { "retry-after": "0" } },
+            )
+          : Response.json({});
+      });
+      const result = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: claudeBody(sessionId),
+        },
+      );
+      await result.text();
+      expect(attempts).toEqual(["sk-first", "sk-first"]);
+    });
+
     it("keeps Claude rate_limit_error when all Claude accounts are quota-exhausted", async () => {
       const now = 1_800_000_000_000;
       const fixture = await affinityFixture(

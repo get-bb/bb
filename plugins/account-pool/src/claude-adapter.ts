@@ -40,6 +40,12 @@ const refreshResponseSchema = z
   })
   .passthrough();
 
+const creditRefusal = z.object({
+  error: z.object({
+    details: z.object({ error_code: z.literal("credits_required") }),
+  }),
+});
+
 const profileResponseSchema = z
   .object({
     account: z
@@ -60,6 +66,7 @@ export function createClaudeAdapter(options: {
     parseRequest(body) {
       const parsed = parseRequestBody(body);
       return {
+        ...(parsed.model ? { model: parsed.model } : {}),
         family: parsed.family,
         affinityId: parsed.affinityId,
         parentAffinityId: parsed.parentAffinityId,
@@ -83,6 +90,7 @@ export function createClaudeAdapter(options: {
     },
     quotaFromHeaders,
     isQuotaRejection,
+    isModelRefusal: (payload) => creditRefusal.safeParse(payload).success,
     async refreshSecret(context) {
       const secret = oauthSecretDueForRefresh(context);
       if (secret === null) return { secret: context.secret, refreshed: false };
