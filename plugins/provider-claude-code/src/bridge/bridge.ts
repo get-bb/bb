@@ -1140,6 +1140,9 @@ function toSessionConstructionConfig(
     sessionOptions: {
       additionalWorkspaceWriteRoots: params.additionalWorkspaceWriteRoots,
       baseInstructions: params.baseInstructions,
+      ...(params.userInstructions !== undefined
+        ? { userInstructions: params.userInstructions }
+        : {}),
       chromeEnabled: params.chromeEnabled,
       disable1MContext: params.disable1MContext,
       artifactsEnabled: params.artifactsEnabled,
@@ -1470,9 +1473,8 @@ function buildSessionTrackingHooks(
     if (input.hook_event_name !== "SubagentStart") {
       return { continue: true };
     }
-    const threadSession = threadAttachments.get(
-      threadIdRef.current,
-    )?.residentSession;
+    const attachment = threadAttachments.get(threadIdRef.current);
+    const threadSession = attachment?.residentSession;
     if (threadSession) {
       threadSession.permissionEscalationByAgentId.set(
         input.agent_id,
@@ -1482,6 +1484,17 @@ function buildSessionTrackingHooks(
             : {}),
         }),
       );
+    }
+    const userInstructions =
+      attachment?.sessionConstructionConfig.sessionOptions.userInstructions;
+    if (userInstructions && userInstructions.length > 0) {
+      return {
+        continue: true,
+        hookSpecificOutput: {
+          hookEventName: "SubagentStart",
+          additionalContext: userInstructions,
+        },
+      };
     }
     return { continue: true };
   };

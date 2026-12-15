@@ -31,6 +31,7 @@ export type ProviderExecutionContext = {
   sessionOptions?: SessionOptionSelections;
   providerOptions: JsonObject;
   instructions?: string;
+  userInstructions?: string;
   envVars?: Record<string, string>;
   additionalWorkspaceWriteRoots: readonly string[];
   additionalDirectories: readonly string[];

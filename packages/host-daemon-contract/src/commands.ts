@@ -232,6 +232,7 @@ const hostDaemonThreadRuntimeContextSchema = z
     bridgeLaunch: hostDaemonBridgeLaunchSchema,
     options: runtimeThreadExecutionOptionsSchema,
     instructions: z.string().min(1),
+    userInstructions: z.string().min(1).nullable(),
     additionalWorkspaceFolders: z.array(z.string().min(1)),
     dynamicTools: z.array(dynamicToolSchema),
     contributedEnv: z.array(hostDaemonContributedEnvEntrySchema).default([]),

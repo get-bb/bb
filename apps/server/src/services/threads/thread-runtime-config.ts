@@ -78,11 +78,21 @@ export interface ResolvedThreadRuntimeCommandConfig {
   injectedSkillSources: HostDaemonInjectedSkillSource[];
   instructionMode: InstructionMode;
   instructions: string;
+  userInstructions: string | null;
   mcpServers: HostDaemonMcpServer[];
   projectId: string;
   providerId: string;
   threadStoragePath: string;
   workspacePath: string;
+}
+
+function formatDataDirAgentInstructions(
+  dataDirAgentInstructions: string | null,
+): string | null {
+  if (!dataDirAgentInstructions) {
+    return null;
+  }
+  return `The following user instructions come from <dataDir>/${DATA_DIR_AGENT_INSTRUCTIONS_RELATIVE_PATH}:\n\n${dataDirAgentInstructions}`;
 }
 
 function requireWorkspacePath(
@@ -234,15 +244,11 @@ export async function resolveServerPlacedRuntimeConfig(
       contribution.text,
     );
   }
-  const dataDirAgentInstructions = readDataDirAgentInstructions(
-    deps.logger,
-    deps.config.dataDir,
+  const userInstructions = formatDataDirAgentInstructions(
+    readDataDirAgentInstructions(deps.logger, deps.config.dataDir),
   );
-  if (dataDirAgentInstructions) {
-    instructionSections.push(
-      `The following user instructions come from <dataDir>/${DATA_DIR_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
-      dataDirAgentInstructions,
-    );
+  if (userInstructions) {
+    instructionSections.push(userInstructions);
   }
   return {
     dynamicTools: configuration.tools.map((contribution) => contribution.tool),
@@ -376,9 +382,8 @@ export async function resolveThreadRuntimeCommandConfig(
       pluginSkillSelections: conditionalConfiguration.selectedSkillIdsByPlugin,
     })
   ).map((entry) => entry.runtimeSource);
-  const dataDirAgentInstructions = readDataDirAgentInstructions(
-    deps.logger,
-    deps.config.dataDir,
+  const userInstructions = formatDataDirAgentInstructions(
+    readDataDirAgentInstructions(deps.logger, deps.config.dataDir),
   );
   const dynamicToolContributions = resolveDynamicTools(
     conditionalConfiguration.tools,
@@ -435,11 +440,8 @@ export async function resolveThreadRuntimeCommandConfig(
       contribution.text,
     );
   }
-  if (dataDirAgentInstructions) {
-    instructionSections.push(
-      `The following user instructions come from <dataDir>/${DATA_DIR_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
-      dataDirAgentInstructions,
-    );
+  if (userInstructions) {
+    instructionSections.push(userInstructions);
   }
   if (workspaceAgentContext.agentInstructions) {
     instructionSections.push(
@@ -460,6 +462,7 @@ export async function resolveThreadRuntimeCommandConfig(
     injectedSkillSources,
     instructionMode: "append",
     instructions,
+    userInstructions,
     mcpServers,
     projectId: args.thread.projectId,
     providerId: args.thread.providerId,

@@ -223,6 +223,7 @@ interface ThreadRuntimeConfig {
   environmentId: string;
   instructionMode: InstructionMode;
   instructions?: string;
+  userInstructions?: string | null;
   envVars: Record<string, string>;
   options: AgentRuntimeExecutionOptions;
   processKey: string;
@@ -1152,6 +1153,9 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       ...(resumeInstructions !== undefined
         ? { instructions: resumeInstructions }
         : {}),
+      ...(currentConfig.userInstructions !== undefined
+        ? { userInstructions: currentConfig.userInstructions }
+        : {}),
       ...(currentConfig.dynamicTools !== undefined
         ? { dynamicTools: currentConfig.dynamicTools }
         : {}),
@@ -1658,6 +1662,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       input,
       options: execOpts,
       instructions,
+      userInstructions,
       dynamicTools,
       mcpServers = [],
       instructionMode = "append",
@@ -1717,6 +1722,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             envVars: resolvedEnvironment.envVars,
             instructionMode,
             instructions,
+            userInstructions,
             options: execOpts,
             processKey,
             projectId,
@@ -1731,6 +1737,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             envVars: resolvedEnvironment.envVars,
             execOpts,
             instructions,
+            userInstructions,
           });
           const adapterCommand: AdapterCommand = fork
             ? {
@@ -1848,6 +1855,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       skillRoots: sessionSkillRoots = skillRoots,
       options: execOpts,
       instructions,
+      userInstructions,
       dynamicTools,
       mcpServers = [],
       instructionMode = "append",
@@ -1923,6 +1931,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                 envVars: resolvedEnvironment.envVars,
                 execOpts,
                 instructions,
+                userInstructions,
               }),
               dynamicTools: toolsForSession(
                 dynamicTools,
@@ -2036,6 +2045,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       contributedEnv = [],
       options: execOpts,
       instructions,
+      userInstructions,
       dynamicTools,
       mcpServers = [],
       instructionMode = "append",
@@ -2104,6 +2114,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             envVars: resolvedEnvironment.envVars,
             instructionMode,
             instructions,
+            userInstructions,
             options: execOpts,
             processKey,
             projectId,
@@ -2128,6 +2139,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
               envVars: resolvedEnvironment.envVars,
               execOpts,
               instructions,
+              userInstructions,
             }),
             dynamicTools: toolsForSession(
               dynamicTools,

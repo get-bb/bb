@@ -369,6 +369,7 @@ export async function buildThreadStartCommand(
       threadId: args.thread.id,
     }),
     instructions: runtimeContext.instructions,
+    userInstructions: runtimeContext.userInstructions,
     additionalWorkspaceFolders: runtimeContext.additionalWorkspaceFolders,
     dynamicTools: runtimeContext.dynamicTools,
     mcpServers: runtimeContext.mcpServers,
@@ -424,6 +425,7 @@ function buildPreparedTurnSubmitCommandPayload(
           args.threadId,
         ) === args.providerThreadId,
       instructions: args.runtimeContext.instructions,
+      userInstructions: args.runtimeContext.userInstructions,
       additionalWorkspaceFolders:
         args.runtimeContext.additionalWorkspaceFolders,
       dynamicTools: args.runtimeContext.dynamicTools,

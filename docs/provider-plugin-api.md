@@ -274,7 +274,7 @@ Execution options ride every command and carry no provider-named field:
 
 ```ts
 { model, serviceTier?, reasoningLevel, promptMode?, sessionOptions?,
-  instructions, providerOptions: JsonValue } & PermissionPolicy
+  instructions, userInstructions?, providerOptions: JsonValue } & PermissionPolicy
 ```
 
 `sessionOptions` carries the user's pending choices among the options the

@@ -1657,6 +1657,9 @@ describe("thread runtime config", () => {
       expect(runtimeConfig.instructions.indexOf(userSource)).toBeLessThan(
         runtimeConfig.instructions.indexOf(workspaceSource),
       );
+      expect(runtimeConfig.userInstructions).toBe(
+        `${userSource}\n\n# User Rules\n\nPrefer concise progress updates.`,
+      );
     });
   });
 

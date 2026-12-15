@@ -232,6 +232,8 @@ describe("claude session option passthrough", () => {
         },
         model: "claude-opus-4-7",
         instructions: "Focus on the failing tests first.",
+        userInstructions:
+          "The following user instructions come from <dataDir>/AGENTS.md:\n\nAlways verify fixes.",
         reasoningLevel: "max",
         envVars: {
           "BAD.KEY": "ignored",
@@ -262,6 +264,8 @@ describe("claude session option passthrough", () => {
       baseInstructions: expect.stringContaining(
         "Focus on the failing tests first.",
       ),
+      userInstructions:
+        "The following user instructions come from <dataDir>/AGENTS.md:\n\nAlways verify fixes.",
       dynamicTools: [
         {
           name: "bb_test_ping",

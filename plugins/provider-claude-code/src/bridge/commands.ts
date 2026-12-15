@@ -46,6 +46,7 @@ export const claudeThreadStartParamsSchema = z.object({
   threadId: z.string(),
   cwd: z.string(),
   baseInstructions: z.string(),
+  userInstructions: z.string().optional(),
   additionalWorkspaceWriteRoots: bridgeAdditionalWorkspaceWriteRootsSchema,
   plugins: bridgeClaudePluginsSchema,
   permissionMode: claudePermissionModeSchema,

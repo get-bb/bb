@@ -2003,6 +2003,31 @@ describe("bridge", () => {
     });
   });
 
+  it("excludes <BB_DATA_DIR>/AGENTS.md from native memory loading", () => {
+    const dataDir = "/tmp/bb-data-dir-test";
+    const options = buildSessionOptions(
+      {
+        chromeEnabled: false,
+        disable1MContext: false,
+        artifactsEnabled: false,
+        sandboxEnabled: true,
+        serviceTier: "default",
+        workflowsEnabled: false,
+        cwd: "/tmp/bb-data-dir-test/plugins/worktree/repo",
+        instructionMode: "append",
+        permissionMode: "default",
+        permissionScope: "workspace",
+      },
+      { BB_DATA_DIR: dataDir },
+    );
+
+    expect(options.settings).toMatchObject({
+      claudeMdExcludes: expect.arrayContaining([
+        expect.stringContaining("AGENTS.md"),
+      ]),
+    });
+  });
+
   it("leaves standard sessions on the default Claude tool preset", () => {
     const options = buildSessionOptions(
       {

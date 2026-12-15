@@ -243,6 +243,7 @@ function threadStartCommand(
     mcpServers: [],
     contributedEnv: [],
     injectedSkillSources: [],
+    userInstructions: null,
     instructionMode: "append",
   };
 }
@@ -283,6 +284,7 @@ function turnSubmitCommand(
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     },
     target: { mode: "start" },

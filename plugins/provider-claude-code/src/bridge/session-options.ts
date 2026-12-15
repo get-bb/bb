@@ -5,7 +5,7 @@ import {
   type ServiceTier,
   type RuntimePermissionScope,
 } from "@get-bb/plugin-sdk/provider-bridge";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Options, Settings } from "@anthropic-ai/claude-agent-sdk";
 import type { ClaudePermissionMode } from "../interactive-contract.js";
@@ -18,6 +18,7 @@ import type {
 export interface BuildSessionOptionsArgs {
   additionalWorkspaceWriteRoots?: readonly string[];
   baseInstructions?: string;
+  userInstructions?: string;
   cwd: string;
   instructionMode: InstructionMode;
   model?: string;
@@ -79,12 +80,49 @@ export function toSdkEffort(
   }
 }
 
-function buildFlagSettings(params: BuildSessionOptionsArgs): Settings {
+function addClaudeMdExcludePath(excludes: Set<string>, filePath: string): void {
+  excludes.add(filePath);
+  if (process.platform === "win32") {
+    excludes.add(filePath.replaceAll("\\", "/"));
+  }
+}
+
+function buildDataDirClaudeMdExcludes(
+  env: NodeJS.ProcessEnv,
+): string[] | undefined {
+  const dataDir = env.BB_DATA_DIR?.trim();
+  if (!dataDir) {
+    return undefined;
+  }
+  const excludes = new Set<string>();
+  const logicalPath = join(dataDir, "AGENTS.md");
+  addClaudeMdExcludePath(excludes, logicalPath);
+  try {
+    addClaudeMdExcludePath(excludes, realpathSync(logicalPath));
+  } catch {
+    try {
+      addClaudeMdExcludePath(
+        excludes,
+        join(realpathSync(dataDir), "AGENTS.md"),
+      );
+    } catch {
+      return [...excludes];
+    }
+  }
+  return [...excludes];
+}
+
+function buildFlagSettings(
+  params: BuildSessionOptionsArgs,
+  env: NodeJS.ProcessEnv,
+): Settings {
+  const claudeMdExcludes = buildDataDirClaudeMdExcludes(env);
   return {
     autoMemoryEnabled: params.memoryEnabled ?? true,
     enableWorkflows: params.workflowsEnabled,
     ultracode: params.reasoningLevel === "ultracode",
     fastMode: params.serviceTier === "fast",
+    ...(claudeMdExcludes ? { claudeMdExcludes } : {}),
   };
 }
 
@@ -248,7 +286,7 @@ export function buildSessionOptions(
     ? (params.additionalWorkspaceWriteRoots ?? []).filter(isExistingDirectory)
     : [];
   const pathToClaudeCodeExecutable = resolveClaudeCodeExecutable({ env });
-  const flagSettings = buildFlagSettings(params);
+  const flagSettings = buildFlagSettings(params, env);
   const effort =
     params.reasoningLevel === undefined
       ? undefined
