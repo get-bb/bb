@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmod,
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -11,7 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFilePuts, type PutChunk } from "./file-put.js";
+import { createChangeJournal, type ChangeOutcome } from "./change-journal.js";
+import { createFilePuts, type PutChunk, type PutOutcome } from "./file-put.js";
 
 function sha(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -135,6 +137,104 @@ describe("putting a file on a machine in pieces", () => {
     if (process.platform !== "win32") {
       expect((await stat(target)).mode & 0o777).toBe(0o755);
     }
+  });
+
+  it("does not place a file again over a change made after it, when its first piece is sent again while it is placed", async () => {
+    const target = join(directory, "notes.txt");
+    const pieces = chunks("put-0000007", target, Buffer.from("one\ntwo\n"), 4);
+    const changes = createChangeJournal({
+      directory: join(directory, "changes"),
+    });
+    const elsewhere = (id: string) =>
+      changes.write({ id, path: join(directory, "elsewhere"), content: id });
+    let edited: Promise<ChangeOutcome> | undefined;
+    let again: Promise<PutOutcome> | undefined;
+    const puts = createFilePuts({
+      directory: join(directory, "puts"),
+      beforeFileIsReplaced: async () => {
+        edited = changes.edit({
+          id: "change-0001",
+          path: target,
+          oldText: "two",
+          newText: "TWO",
+        });
+        await elsewhere("change-0002");
+        again = puts.put(pieces[0]!);
+        await elsewhere("change-0003");
+      },
+    });
+    await puts.put(pieces[0]!);
+    expect(await puts.put(pieces[1]!)).toMatchObject({ status: "applied" });
+    expect(await edited).toMatchObject({ status: "applied" });
+    expect(await again).toMatchObject({ status: "repeated" });
+    expect(await readFile(target, "utf8")).toBe("one\nTWO\n");
+  });
+
+  it("the repeat of a put that was cut off after the file was replaced leaves alone a change made since", async () => {
+    const target = join(directory, "notes.txt");
+    const bytes = Buffer.from("one two\n");
+    const cutOff = createFilePuts({
+      directory: join(directory, "puts"),
+      beforeFileIsReplaced: () => {
+        throw new Error("the machine went down");
+      },
+    });
+    const puts = createFilePuts({ directory: join(directory, "puts") });
+    const [first] = chunks("put-0000008", target, bytes, 4_096);
+    await cutOff.put(first!);
+    await writeFile(target, bytes);
+    expect(await puts.put(first!)).toMatchObject({
+      status: "repeated",
+      created: true,
+    });
+    expect(await readdir(join(directory, "puts"))).toEqual([
+      "put-0000008.json",
+    ]);
+
+    await writeFile(target, "old\n");
+    const [second] = chunks("put-0000009", target, bytes, 4_096);
+    await cutOff.put(second!);
+    await writeFile(target, "one TWO\n");
+    expect(await puts.put(second!)).toEqual({
+      status: "failed",
+      error: `${target} was changed by something else after this change began, so it was not applied again`,
+    });
+    expect(await readFile(target, "utf8")).toBe("one TWO\n");
+  });
+
+  it("says it replaced a file that something else made while the pieces came in", async () => {
+    const target = join(directory, "notes.txt");
+    const puts = createFilePuts({ directory: join(directory, "puts") });
+    const pieces = chunks("put-0000010", target, Buffer.from("put\n"), 2);
+    await puts.put(pieces[0]!);
+    await writeFile(target, "made meanwhile\n");
+    expect(await puts.put(pieces[1]!)).toMatchObject({
+      status: "applied",
+      created: false,
+    });
+    expect(await readFile(target, "utf8")).toBe("put\n");
+  });
+
+  it("still says it created a file that the version before this one put there", async () => {
+    const target = join(directory, "notes.txt");
+    const [only] = chunks("put-0000011", target, Buffer.from("put\n"), 4_096);
+    await mkdir(join(directory, "puts"));
+    await writeFile(
+      join(directory, "puts", "put-0000011.json"),
+      JSON.stringify({
+        state: "done",
+        path: target,
+        size: only!.size,
+        sha256: only!.sha256,
+        created: true,
+        at: Date.now(),
+      }),
+    );
+    const puts = createFilePuts({ directory: join(directory, "puts") });
+    expect(await puts.put(only!)).toMatchObject({
+      status: "repeated",
+      created: true,
+    });
   });
 
   it("writes nothing when the bytes that arrived are not the file that was sent", async () => {
