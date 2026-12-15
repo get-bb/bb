@@ -1358,21 +1358,15 @@ describe("plugin bb.sdk bind gate", () => {
       const listener = requireApi(service, "listener");
       const path = join(workDir, "bb-plugin-writer", "server.ts");
       expect(onWatchedTargets).toHaveBeenCalledOnce();
-      for (const [version, reason] of [
-        ["rejected", "reject after registration"],
-        ["exclusive", "exclusive host registrations"],
-      ] as const) {
-        await writeFile(path, writer(version));
-        expect(await service.reload("writer")).toMatchObject({
-          ok: false,
-          error: expect.stringContaining(reason),
-        });
-        expect(requireApi(service, "writer") === old).toBe(true);
-        expect(requireApi(service, "listener") === listener).toBe(true);
-        expect(onWatchedTargets).toHaveBeenCalledOnce();
-        expect(notifyPluginSignal).not.toHaveBeenCalled();
-      }
-      expect(trace).not.toContain("started");
+      await writeFile(path, writer("rejected"));
+      expect(await service.reload("writer")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("reject after registration"),
+      });
+      expect(requireApi(service, "writer") === old).toBe(true);
+      expect(requireApi(service, "listener") === listener).toBe(true);
+      expect(onWatchedTargets).toHaveBeenCalledOnce();
+      expect(notifyPluginSignal).not.toHaveBeenCalled();
       expect(
         await service.runCliCommand("listener", ["notice"], {}),
       ).toMatchObject({ stdout: "one" });
@@ -1387,6 +1381,12 @@ describe("plugin bb.sdk bind gate", () => {
       expect(
         await service.runCliCommand("listener", ["notice"], {}),
       ).toMatchObject({ stdout: "two" });
+      expect(trace).not.toContain("started");
+      const before = requireApi(service, "listener");
+      await writeFile(path, writer("exclusive"));
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      expect(requireApi(service, "listener") === before).toBe(false);
+      await vi.waitFor(() => expect(trace).toContain("started"));
     });
 
     it("rejects a result that finishes after the Context service changes hands", async () => {

@@ -1,0 +1,429 @@
+import type {
+  StandardSchemaV1,
+  StandardSchemaV1InferInput as In,
+  StandardSchemaV1InferOutput as Out,
+} from "@get-bb/plugin-sdk";
+import type { Observable, StreamSnapshot } from "@get-bb/plugin-sdk/next";
+
+export type { Observable, StreamSnapshot };
+export type Schema = StandardSchemaV1;
+export type Runtime = "server" | "app" | "host";
+
+/** Tells an implementation who is calling. The signal ends when that plugin stops. */
+export interface Caller {
+  readonly plugin: string;
+  readonly signal: AbortSignal;
+}
+
+/** One call. The signal also ends when the caller gives up on this call. */
+export interface Call extends Caller {
+  /** The signed-in person behind an app or CLI call, when bb knows one. */
+  readonly user: string | null;
+}
+
+interface CallOptions {
+  readonly id?: Schema;
+  readonly input?: Schema;
+  readonly output?: Schema;
+  readonly description?: string;
+  /** Keep answering an RPC method name that this plugin published on V1. Needs `input` and no `id`. */
+  readonly alias?: string;
+}
+export type Method<D extends CallOptions = CallOptions> = D & {
+  readonly kind: "method";
+};
+export type State<D extends CallOptions = CallOptions> = D & {
+  readonly kind: "state";
+};
+export interface Event<S extends Schema = Schema> {
+  readonly kind: "event";
+  readonly payload: S;
+}
+export interface Hook<I extends Schema = Schema, O extends Schema = Schema> {
+  readonly kind: "hook";
+  readonly input: I;
+  readonly output: O;
+}
+export interface Slot<Props extends object = object, Entry = unknown> {
+  readonly kind: "slot";
+  readonly types?: (props: Props, entry: Entry) => void;
+}
+export interface Local<T = unknown> {
+  readonly kind: "local";
+  readonly type?: T;
+}
+/** Core members. bb's own boundary validates them, so the contract carries types only. */
+export interface NativeEvent<Fn extends Handler = Handler, Options = unknown> {
+  readonly kind: "event";
+  readonly native: true;
+  readonly fn?: Fn;
+  readonly options?: Options;
+}
+export interface NativeHook<Fn extends Handler = Handler, Options = unknown> {
+  readonly kind: "hook";
+  readonly native: true;
+  readonly fn?: Fn;
+  readonly options?: Options;
+}
+type Handler = (...args: never[]) => unknown;
+
+export type Member =
+  | { readonly kind: "method" }
+  | { readonly kind: "state" }
+  | { readonly kind: "event" }
+  | { readonly kind: "hook" }
+  | { readonly kind: "slot" }
+  | { readonly kind: "local" };
+export type Members = Readonly<Record<string, Member>>;
+
+export interface Service<
+  Id extends string = string,
+  M extends Members = Members,
+  On extends Runtime = Runtime,
+> {
+  readonly id: Id;
+  readonly on: On;
+  readonly members: M;
+}
+
+/** Do something. Every caller gets a promise of the output. */
+export function method<const D extends CallOptions = {}>(
+  options?: D,
+): Method<D> {
+  return Object.freeze({ ...options, kind: "method" }) as Method<D>;
+}
+
+/** A value that callers can read once or follow. The provider calls `refresh` when it changes. */
+export function state<
+  const D extends CallOptions & { readonly output: Schema },
+>(options: D): State<D> {
+  return Object.freeze({ ...options, kind: "state" }) as State<D>;
+}
+
+/** Something happened. Only the provider can emit it. */
+export function event<S extends Schema>(payload: S): Event<S> {
+  return Object.freeze({ kind: "event", payload });
+}
+
+/** Ask listeners before acting. The provider decides how their answers count. */
+export function hook<I extends Schema, O extends Schema>(options: {
+  input: I;
+  output: O;
+}): Hook<I, O> {
+  return Object.freeze({ ...options, kind: "hook" });
+}
+
+/** A place in this plugin's UI that other plugins can add to. */
+export function slot<Props extends object = {}, Entry = {}>(): Slot<
+  Props,
+  Entry
+> {
+  return Object.freeze({ kind: "slot" });
+}
+
+/** An in-process call. It is never validated, and never crosses the network. */
+export function local<T>(): Local<T> {
+  return Object.freeze({ kind: "local" });
+}
+
+const idPattern = /^[a-z0-9]+(?:-+[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
+const memberPattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+
+/**
+ * Name a contract. The id is the owning plugin's id, or that id with a suffix:
+ * `tasks`, `tasks/view`. Export the result so other plugins can import it.
+ */
+export function defineService<const Id extends string, const M extends Members>(
+  id: Id,
+  members: M,
+): Service<Id, M, "server">;
+export function defineService<
+  const Id extends string,
+  const M extends Members,
+  const On extends Runtime,
+>(id: Id, members: M, options: { readonly on: On }): Service<Id, M, On>;
+export function defineService(
+  id: string,
+  members: Members,
+  options?: { readonly on: Runtime },
+): Service {
+  if (typeof id !== "string" || !idPattern.test(id))
+    throw new TypeError(
+      `Invalid service id "${id}". Use a plugin id, or a plugin id and a suffix such as "tasks/view".`,
+    );
+  const on = options?.on ?? "server";
+  const names = Object.keys(members);
+  if (!names.length) throw new TypeError(`Service "${id}" has no members`);
+  for (const name of names) {
+    if (
+      !memberPattern.test(name) ||
+      name === "then" ||
+      name in Object.prototype
+    )
+      throw new TypeError(`Invalid member name "${id}.${name}"`);
+    const member = members[name]!;
+    if (member.kind === "slot" && on !== "app")
+      throw new TypeError(
+        `"${id}.${name}" is a slot, so the service needs { on: "app" }`,
+      );
+    if (on === "app" && member.kind !== "slot" && member.kind !== "local")
+      throw new TypeError(
+        `"${id}.${name}" cannot run in the app. An app service has slots and local members.`,
+      );
+    if (on === "host" && member.kind !== "method" && member.kind !== "event")
+      throw new TypeError(
+        `"${id}.${name}" cannot run on a machine. A host service has methods and events.`,
+      );
+    if (
+      "alias" in member &&
+      member.alias !== undefined &&
+      "id" in member &&
+      member.id !== undefined
+    )
+      throw new TypeError(
+        `"${id}.${name}" cannot have both an id and an alias`,
+      );
+  }
+  return Object.freeze({ id, on, members: Object.freeze({ ...members }) });
+}
+
+// ---- What callers see -------------------------------------------------------
+
+type OptionalIfUndefined<T> = undefined extends T ? [value?: T] : [value: T];
+type IdIn<M> = M extends { readonly id: infer S extends Schema }
+  ? [id: In<S>]
+  : [];
+type InputIn<M> = M extends { readonly input: infer S extends Schema }
+  ? OptionalIfUndefined<In<S>>
+  : [];
+type IdOut<M> = M extends { readonly id: infer S extends Schema }
+  ? [id: Out<S>]
+  : [];
+type InputOut<M> = M extends { readonly input: infer S extends Schema }
+  ? [input: Out<S>]
+  : [];
+type Result<M> = M extends { readonly output: infer S extends Schema }
+  ? Out<S>
+  : void;
+type Answer<M> = M extends { readonly output: infer S extends Schema }
+  ? In<S>
+  : void;
+export interface RequestOptions {
+  readonly signal?: AbortSignal;
+}
+
+/** Await it to read once, or pass it to `useObserve` to follow it. */
+export interface Live<T>
+  extends PromiseLike<T>, Observable<StreamSnapshot<T>> {}
+
+type CallMember<M, On, R> = On extends "host"
+  ? R extends "host"
+    ? never
+    : (
+        hostId: string,
+        ...args: [...IdIn<M>, ...InputIn<M>, options?: RequestOptions]
+      ) => Promise<Result<M>>
+  : (
+      ...args: [...IdIn<M>, ...InputIn<M>, options?: RequestOptions]
+    ) => Promise<Result<M>>;
+/** Add during `apply`. bb removes the entry when the plugin stops. */
+export interface SlotClient<Props extends object, Entry> {
+  add(
+    entry: {
+      id: string;
+      order?: number;
+      component: import("react").ComponentType<Props>;
+    } & Entry,
+  ): void;
+}
+type ClientMember<M, On, R> = M extends { readonly kind: "method" }
+  ? CallMember<M, On, R>
+  : M extends { readonly kind: "state" }
+    ? (...args: [...IdIn<M>, ...InputIn<M>]) => Live<Result<M>>
+    : M extends Slot<infer P, infer E>
+      ? M extends NativeSlot<infer Add>
+        ? { add: Add }
+        : SlotClient<P, E>
+      : M extends Local<infer T>
+        ? R extends On
+          ? T
+          : never
+        : never;
+/** A core slot whose `add` has its own type. */
+export interface NativeSlot<Add> extends Slot<never, never> {
+  readonly native: true;
+  readonly add?: Add;
+}
+
+/** Core services show the app a different view from the one on the server. */
+export interface AppView<A> {
+  readonly app?: A;
+}
+
+/** What a plugin receives on `ctx` for a service that it injects. */
+export type Client<S, R extends Runtime = "server"> =
+  S extends AppView<infer A>
+    ? R extends "app"
+      ? A
+      : MemberClients<S, R>
+    : MemberClients<S, R>;
+type MemberClients<S, R> =
+  S extends Service<string, infer M, infer On>
+    ? {
+        readonly [
+          K in keyof M as M[K] extends { readonly kind: "event" | "hook" }
+            ? never
+            : [ClientMember<M[K], On, R>] extends [never]
+              ? never
+              : K
+        ]: ClientMember<M[K], On, R>;
+      }
+    : never;
+
+// ---- What providers write ---------------------------------------------------
+
+type Maybe<T> = T | Promise<T>;
+type HostScope<On> = On extends "host" ? import("./host.js").HostCall : Call;
+type ImplementationMember<M, On> = M extends {
+  readonly kind: "method" | "state";
+}
+  ? (
+      ...args: [...IdOut<M>, ...InputOut<M>, call: HostScope<On>]
+    ) => Maybe<Answer<M>>
+  : M extends Local<infer T>
+    ? T
+    : never;
+export type Implementation<S> =
+  S extends Service<string, infer M, infer On>
+    ? {
+        [
+          K in keyof M as M[K] extends {
+            readonly kind: "event" | "hook" | "slot";
+          }
+            ? never
+            : K
+        ]: ImplementationMember<M[K], On>;
+      }
+    : never;
+
+type MembersOf<S> = S extends Service<string, infer M> ? M : never;
+type Named<S, Kind extends string> = {
+  [K in keyof MembersOf<S>]: MembersOf<S>[K] extends { readonly kind: Kind }
+    ? K
+    : never;
+}[keyof MembersOf<S>] &
+  string;
+type PayloadIn<M> =
+  M extends Event<infer P>
+    ? In<P>
+    : M extends NativeEvent<infer F>
+      ? Parameters<F>[0]
+      : never;
+type HookIn<M> =
+  M extends NativeHook<infer F>
+    ? Parameters<F>[0]
+    : M extends Hook<infer I>
+      ? In<I>
+      : never;
+type HookOut<M> =
+  M extends NativeHook<infer F>
+    ? Awaited<ReturnType<F>>
+    : M extends Hook<Schema, infer O>
+      ? Out<O>
+      : never;
+
+/** One plugin's answer to a hook. */
+export interface HookListener<I, O> {
+  (input: I): Promise<O>;
+  readonly plugin: string;
+}
+
+/** The provider's side of a service: emit events, ask hooks and mark state as changed. */
+export interface Provided<S> {
+  emit<K extends Named<S, "event">>(
+    name: K,
+    payload: PayloadIn<MembersOf<S>[K]>,
+  ): Promise<void>;
+  /** Listeners in install order. Write the loop: stop at the first "no", collect every answer, or pass a value along. */
+  listeners<K extends Named<S, "hook">>(
+    name: K,
+  ): readonly HookListener<HookIn<MembersOf<S>[K]>, HookOut<MembersOf<S>[K]>>[];
+  /** Tell followers to read again. Pass the id and input to refresh one value, or neither to refresh them all. */
+  refresh<K extends Named<S, "state">>(
+    name: K,
+    ...at: Partial<[...IdIn<MembersOf<S>[K]>, ...InputIn<MembersOf<S>[K]>]>
+  ): void;
+}
+
+// ---- Events and hooks on ctx.on ---------------------------------------------
+
+type ServiceEvents<S> =
+  S extends Service<infer Id, infer M>
+    ? {
+        [
+          K in keyof M & string as M[K] extends {
+            readonly kind: "event" | "hook";
+          }
+            ? `${Id}/${K}`
+            : never
+        ]: { member: M[K]; on: S["on"] };
+      }
+    : never;
+type Union<T> = (T extends unknown ? (value: T) => void : never) extends (
+  value: infer R,
+) => void
+  ? R
+  : never;
+export type EventTable<D extends readonly Service[]> = Union<
+  D[number] extends infer S
+    ? S extends Service
+      ? ServiceEvents<S>
+      : never
+    : never
+>;
+type HandlerFor<E> = E extends { member: infer M; on: infer On }
+  ? M extends NativeEvent<infer F> | NativeHook<infer F>
+    ? M extends { readonly native: true }
+      ? F
+      : never
+    : M extends Event<infer P>
+      ? On extends "host"
+        ? (payload: Out<P>, from: { readonly hostId: string }) => Maybe<void>
+        : (payload: Out<P>) => Maybe<void>
+      : M extends Hook<infer I, infer O>
+        ? (input: Out<I>) => Maybe<In<O>>
+        : never
+  : never;
+type ListenOptions<E> = E extends { member: { readonly options?: infer O } }
+  ? unknown extends O
+    ? [options?: RequestOptions]
+    : object extends O
+      ? [options?: O & RequestOptions]
+      : [options: O & RequestOptions]
+  : [options?: RequestOptions];
+export type On<D extends readonly Service[]> = <
+  K extends keyof EventTable<D> & string,
+>(
+  name: K,
+  handler: HandlerFor<EventTable<D>[K]>,
+  ...options: ListenOptions<EventTable<D>[K]>
+) => () => void;
+
+// ---- ctx --------------------------------------------------------------------
+
+type Camel<S extends string> = S extends `${infer A}-${infer B}`
+  ? B extends `-${infer C}`
+    ? Camel<`${A}-${C}`>
+    : `${A}${Capitalize<Camel<B>>}`
+  : S;
+/** The name on `ctx`: `tasks/view` becomes `tasksView`, `keep-awake` becomes `keepAwake`. */
+export type ContextKey<Id extends string> = Id extends `${infer A}/${infer B}`
+  ? `${Camel<A>}${Capitalize<Camel<B>>}`
+  : Camel<Id>;
+export function contextKey(id: string): string {
+  return id.replace(/[-/]+(.)/g, (_, letter: string) => letter.toUpperCase());
+}
+export type Injected<D extends readonly Service[], R extends Runtime> = {
+  readonly [S in D[number] as ContextKey<S["id"]>]: Client<S, R>;
+};
+export type Cleanup = () => void | Promise<void>;

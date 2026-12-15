@@ -1,0 +1,217 @@
+// Runtime half of a @get-bb/plugin contract: names, wire methods and call
+// envelopes. The server, the app and machine workers all use this one mapping.
+import type {
+  PluginRpcContract,
+  StandardSchemaV1,
+  StandardSchemaV1Issue,
+} from "../rpc-contract.js";
+
+export interface GraphMember {
+  readonly kind: "method" | "state" | "event" | "hook" | "slot" | "local";
+  readonly id?: StandardSchemaV1;
+  readonly input?: StandardSchemaV1;
+  readonly output?: StandardSchemaV1;
+  readonly payload?: StandardSchemaV1;
+  readonly description?: string;
+  readonly alias?: string;
+  /** A core member: bb validates it at its own boundary. */
+  readonly native?: boolean;
+}
+export interface GraphService {
+  readonly id: string;
+  readonly on: "server" | "app" | "host";
+  readonly core?: boolean;
+  readonly members: Readonly<Record<string, GraphMember>>;
+}
+
+const wirePrefix = "svc.";
+
+/** The plugin that a contract is named after. Any plugin may provide it. */
+export function serviceOwner(serviceId: string): string {
+  const slash = serviceId.indexOf("/");
+  return slash === -1 ? serviceId : serviceId.slice(0, slash);
+}
+
+export function wireMethod(serviceId: string, member: string): string {
+  return wirePrefix + serviceId.replace("/", ".") + "." + member;
+}
+
+export function parseWireMethod(
+  method: string,
+): { service: string; member: string } | null {
+  if (!method.startsWith(wirePrefix)) return null;
+  const parts = method.slice(wirePrefix.length).split(".");
+  const member = parts.pop();
+  if (!member || parts.length < 1 || parts.length > 2) return null;
+  return { service: parts.join("/"), member };
+}
+
+export function eventChannelName(serviceId: string, event: string): string {
+  return wireMethod(serviceId, event);
+}
+
+/** The service named by a wire method, a cache tag or an event channel, if any. */
+export function wireSubject(value: string): string | null {
+  const start = value.startsWith("read:")
+    ? 5
+    : value.startsWith("stream:")
+      ? 7
+      : 0;
+  const end = value.indexOf(":", start);
+  return (
+    parseWireMethod(end === -1 ? value.slice(start) : value.slice(start, end))
+      ?.service ?? null
+  );
+}
+
+type Validate = StandardSchemaV1["~standard"]["validate"];
+function schema(
+  validate: Validate,
+  json?: StandardSchemaV1["~standard"]["jsonSchema"],
+): StandardSchemaV1 {
+  return Object.freeze({
+    "~standard": {
+      version: 1 as const,
+      vendor: "bb",
+      validate,
+      ...(json === undefined ? {} : { jsonSchema: json }),
+    },
+  });
+}
+
+const nothingJson = () => ({ type: "null" });
+/** No input or no output. The wire carries null. */
+const nothing = schema(
+  (value) =>
+    value === undefined || value === null
+      ? { value: null }
+      : { issues: [{ message: "Expected no value" }] },
+  { input: nothingJson, output: nothingJson },
+);
+const noOutput = schema(() => ({ value: null }), {
+  input: nothingJson,
+  output: nothingJson,
+});
+
+function within(
+  key: string,
+  issues: readonly StandardSchemaV1Issue[],
+): StandardSchemaV1Issue[] {
+  return issues.map((issue) => ({
+    message: issue.message,
+    path: [
+      key,
+      ...(issue.path === undefined
+        ? []
+        : Array.isArray(issue.path)
+          ? issue.path
+          : [issue.path]),
+    ] as PropertyKey[],
+  }));
+}
+
+function both(id: StandardSchemaV1, input: StandardSchemaV1): StandardSchemaV1 {
+  const convert = (direction: "input" | "output") => {
+    const a = id["~standard"].jsonSchema?.[direction];
+    const b = input["~standard"].jsonSchema?.[direction];
+    if (!a || !b) return undefined;
+    return (options: { target: string }) => ({
+      type: "object",
+      properties: { id: a(options), input: b(options) },
+      required: ["id"],
+      additionalProperties: false,
+    });
+  };
+  const jsonInput = convert("input");
+  const jsonOutput = convert("output");
+  return schema(
+    async (value) => {
+      if (value === null || typeof value !== "object" || Array.isArray(value))
+        return { issues: [{ message: "Expected { id, input }" }] };
+      const [first, second] = await Promise.all([
+        id["~standard"].validate(Reflect.get(value, "id")),
+        input["~standard"].validate(Reflect.get(value, "input")),
+      ]);
+      if (first.issues) return { issues: within("id", first.issues) };
+      if (second.issues) return { issues: within("input", second.issues) };
+      return { value: { id: first.value, input: second.value } };
+    },
+    jsonInput && jsonOutput
+      ? { input: jsonInput, output: jsonOutput }
+      : undefined,
+  );
+}
+
+function optionalInput(input: StandardSchemaV1): StandardSchemaV1 {
+  const json = input["~standard"].jsonSchema;
+  return schema(async (value) => {
+    const result = await input["~standard"].validate(value);
+    // JSON has no undefined, so an omitted input arrives as null.
+    if (!result.issues || value !== null) return result;
+    const omitted = await input["~standard"].validate(undefined);
+    return omitted.issues ? result : omitted;
+  }, json);
+}
+
+export interface Envelope {
+  readonly input: StandardSchemaV1;
+  readonly output: StandardSchemaV1;
+  /** How many of the caller's arguments the envelope carries. */
+  readonly arity: number;
+  pack(args: readonly unknown[]): unknown;
+  unpack(value: unknown): unknown[];
+}
+const envelopes = new WeakMap<GraphMember, Envelope>();
+
+export function envelope(member: GraphMember): Envelope {
+  const known = envelopes.get(member);
+  if (known) return known;
+  const { id, input } = member;
+  const made: Envelope = {
+    output: member.output ?? noOutput,
+    ...(id && input
+      ? {
+          arity: 2,
+          input: both(id, input),
+          pack: ([first, second]) => ({
+            id: first,
+            ...(second === undefined ? {} : { input: second }),
+          }),
+          unpack: (value) => {
+            const pair = value as { id: unknown; input?: unknown };
+            return [pair.id, pair.input];
+          },
+        }
+      : id || input
+        ? {
+            arity: 1,
+            input: id ?? optionalInput(input!),
+            pack: ([only]) => (only === undefined ? null : only),
+            unpack: (value) => [value],
+          }
+        : { arity: 0, input: nothing, pack: () => null, unpack: () => [] }),
+  };
+  envelopes.set(member, made);
+  return made;
+}
+
+/** The RPC contract behind a service's methods and states. */
+export function rpcContract(service: GraphService): PluginRpcContract {
+  const contract: Record<string, PluginRpcContract[string]> = {};
+  for (const [name, member] of Object.entries(service.members)) {
+    if (member.kind !== "method" && member.kind !== "state") continue;
+    const { input, output } = envelope(member);
+    contract[wireMethod(service.id, name)] = {
+      input,
+      output,
+      ...(member.description === undefined
+        ? {}
+        : { experimental_description: member.description }),
+    };
+  }
+  return contract;
+}
+
+export function contextKey(id: string): string {
+  return id.replace(/[-/]+(.)/g, (_, letter: string) => letter.toUpperCase());
+}

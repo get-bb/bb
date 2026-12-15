@@ -10,7 +10,10 @@ import type {
   PluginSettingDescriptors,
   PluginSettingValue,
 } from "@get-bb/plugin-sdk";
-import { coerceStoredPluginSettingValue } from "@get-bb/plugin-sdk/internal/host-policy";
+import {
+  coerceStoredPluginSettingValue,
+  registerSettingDescriptors,
+} from "@get-bb/plugin-sdk/internal/host-policy";
 import type { PluginSettingDescriptor as PublicPluginSettingDescriptor } from "@bb/server-contract";
 import { deleteSecretFile, writeSecretFile } from "@bb/secret-storage";
 import { pluginDirectory } from "./plugin-directory.js";
@@ -47,6 +50,32 @@ export async function readSecret(
     if (code === "ENOENT") return undefined;
     throw error;
   }
+}
+
+const plainSettingFields = ["multiline", "schema", "optionLabels"] as const;
+
+export function parseEntrySettings(
+  settings: Readonly<Record<string, unknown>>,
+): { descriptors: PluginSettingDescriptors; required: readonly string[] } {
+  const required: string[] = [];
+  const raw = Object.fromEntries(
+    Object.entries(settings).map(([key, descriptor]) => {
+      if (typeof descriptor !== "object" || descriptor === null)
+        return [key, descriptor];
+      const { required: needed, ...fields } = descriptor as Record<
+        string,
+        unknown
+      >;
+      if (needed === true) required.push(key);
+      for (const name of plainSettingFields) {
+        if (!(name in fields)) continue;
+        fields[`experimental_${name}`] = fields[name];
+        delete fields[name];
+      }
+      return [key, fields];
+    }),
+  );
+  return { descriptors: registerSettingDescriptors({}, raw), required };
 }
 
 interface PluginSettingsStoreArgs {

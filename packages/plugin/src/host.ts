@@ -1,0 +1,170 @@
+import type {
+  ExperimentalHostEntry,
+  ExperimentalHostPaths,
+  ExperimentalHostRpcContext,
+  ExperimentalHostWatchListener,
+  ExperimentalHostWatchOptions,
+  ExperimentalHostWatchSubscription,
+  ExperimentalHostWorkerLease,
+} from "@get-bb/plugin-sdk/host";
+import type { PluginRpcContract } from "@get-bb/plugin-sdk";
+import {
+  envelope,
+  rpcContract,
+  wireMethod,
+  type GraphService,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
+import type { Cleanup, Implementation, Provided, Service } from "./contract.js";
+import { checkEntry } from "./entry.js";
+
+/** One call from the server. Its signal ends when the caller gives up. */
+export interface HostCall {
+  readonly signal: AbortSignal;
+  /** Keep this worker running after the call, for work that outlives it. */
+  retainWorker(): ExperimentalHostWorkerLease;
+  /** Follow file changes for as long as this call lasts. */
+  watch(
+    options: ExperimentalHostWatchOptions,
+    listener: ExperimentalHostWatchListener,
+  ): Promise<ExperimentalHostWatchSubscription>;
+}
+export interface HostContext<
+  P extends readonly Service[] = readonly Service[],
+> {
+  /** Ends when this worker stops. */
+  readonly signal: AbortSignal;
+  readonly log: Pick<Console, "debug" | "info" | "warn" | "error">;
+  /** This plugin's folders on the machine. */
+  readonly paths: ExperimentalHostPaths;
+  provide<T extends P[number]>(
+    service: T,
+    implementation: Implementation<NoInfer<T>>,
+  ): Pick<Provided<T>, "emit">;
+  effect(start: () => Cleanup | void): void;
+}
+
+type OnHost<S> = S extends Service<string, infer _M, "host"> ? S : never;
+
+/**
+ * Define this package's `bb.host` entry: the worker bb runs on each connected
+ * machine. `apply` runs on the first call. Do machine-local work here, return
+ * plain data, and leave policy to the server entry.
+ */
+export function definePlugin<const P extends readonly Service[]>(definition: {
+  provides: P & { readonly [K in keyof P]: OnHost<P[K]> };
+  apply(ctx: HostContext<P>): void;
+}): ExperimentalHostEntry & { readonly apiVersion: "plugin.1" } {
+  const { provides } = checkEntry("host", definition);
+  const services = provides as unknown as readonly GraphService[];
+  const lifetime = new AbortController();
+  const cleanups: Cleanup[] = [];
+  const implementations = new Map<string, object>();
+  let mounted = false;
+  let closing: Promise<void> | undefined;
+  let emitSignal:
+    | ExperimentalHostRpcContext["experimental_emitSignal"]
+    | undefined;
+
+  function mount(call: ExperimentalHostRpcContext) {
+    if (mounted) return;
+    mounted = true;
+    const signal = AbortSignal.any([lifetime.signal, call.lifecycle.signal]);
+    const result: unknown = definition.apply({
+      signal,
+      log: console,
+      paths: call.experimental_paths,
+      effect(start) {
+        signal.throwIfAborted();
+        const cleanup = start();
+        if (cleanup) cleanups.push(cleanup);
+      },
+      provide(service, implementation) {
+        if (!provides.includes(service))
+          throw new Error(`"${service.id}" is not listed in provides`);
+        if (implementations.has(service.id))
+          throw new Error(`"${service.id}" is already provided`);
+        implementations.set(service.id, implementation);
+        return {
+          async emit(name: string, payload: unknown) {
+            signal.throwIfAborted();
+            if (!emitSignal) throw new Error("This worker is not connected");
+            await Reflect.apply(emitSignal, undefined, [
+              wireMethod(service.id, name),
+              payload,
+            ]);
+          },
+        } as Pick<Provided<typeof service>, "emit">;
+      },
+    });
+    if (result instanceof Promise) {
+      void result.catch(() => {});
+      throw new TypeError("A host entry's apply must be synchronous");
+    }
+    const missing = services.find(({ id }) => !implementations.has(id));
+    if (missing) throw new Error(`"${missing.id}" was never provided`);
+  }
+
+  async function release() {
+    lifetime.abort();
+    const errors: unknown[] = [];
+    for (const cleanup of cleanups.splice(0).reverse()) {
+      try {
+        await cleanup();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "Host cleanup failed");
+  }
+  const dispose = () => (closing ??= release());
+
+  const contract: PluginRpcContract = {};
+  const signals: Record<string, { payload: never }> = {};
+  const handlers: Record<
+    string,
+    (input: unknown, call: ExperimentalHostRpcContext) => unknown
+  > = {};
+  for (const service of services) {
+    Object.assign(contract, rpcContract(service));
+    for (const [name, member] of Object.entries(service.members)) {
+      const wire = wireMethod(service.id, name);
+      if (member.kind === "event") {
+        signals[wire] = { payload: member.payload as never };
+        continue;
+      }
+      handlers[wire] = async (input, call) => {
+        lifetime.signal.throwIfAborted();
+        call.lifecycle.signal.throwIfAborted();
+        call.signal.throwIfAborted();
+        emitSignal = call.experimental_emitSignal;
+        try {
+          mount(call);
+        } catch (error) {
+          await dispose();
+          throw error;
+        }
+        const implementation = implementations.get(service.id)!;
+        const fn: unknown = Reflect.get(implementation, name);
+        if (typeof fn !== "function")
+          throw new Error(`"${service.id}.${name}" is not implemented`);
+        const scope: HostCall = {
+          signal: call.signal,
+          watch: call.experimental_watch,
+          retainWorker: call.experimental_retainWorker,
+        };
+        return Reflect.apply(fn, implementation, [
+          ...envelope(member).unpack(input),
+          scope,
+        ]);
+      };
+    }
+  }
+  return {
+    apiVersion: "plugin.1",
+    experimental_apiVersion: 1,
+    contract,
+    ...(Object.keys(signals).length ? { experimental_signals: signals } : {}),
+    handlers: handlers as ExperimentalHostEntry["handlers"],
+    dispose,
+  } as ExperimentalHostEntry & { readonly apiVersion: "plugin.1" };
+}

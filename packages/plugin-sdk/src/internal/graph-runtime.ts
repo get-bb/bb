@@ -1,0 +1,641 @@
+// Runs @get-bb/plugin server entries. The bb server and the test host both use
+// this file, so a plugin behaves the same in both.
+import { canonicalPluginReadInput, type JsonValue } from "@bb/domain";
+import type { Observable, StreamSnapshot } from "../client.js";
+import {
+  experimental_PluginRpcCallError as RpcError,
+  type PluginRpcContract,
+} from "../rpc-contract.js";
+import { scoped, wireInput } from "../service.js";
+import {
+  contextKey,
+  envelope,
+  rpcContract,
+  wireMethod,
+  type GraphMember,
+  type GraphService,
+} from "./graph-contract.js";
+import { readTags } from "./read-tags.js";
+import { validateRpcValue } from "./rpc-validation.js";
+
+export interface GraphEntry {
+  readonly apiVersion: "plugin.1";
+  readonly runtime: "server";
+  readonly inject: readonly GraphService[];
+  readonly optional: readonly GraphService[];
+  readonly provides: readonly GraphService[];
+  readonly settings: Readonly<Record<string, unknown>>;
+  apply(ctx: object): void | Promise<void>;
+}
+
+export function isGraphEntry(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "apiVersion" in value &&
+    typeof value.apiVersion === "string" &&
+    value.apiVersion.startsWith("plugin.")
+  );
+}
+function isService(value: unknown): value is GraphService {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "on" in value &&
+    "members" in value &&
+    value.members !== null &&
+    typeof value.members === "object"
+  );
+}
+export function parseGraphEntry(value: unknown, runtime: string): GraphEntry {
+  const entry = value as Record<string, unknown>;
+  if (entry.apiVersion !== "plugin.1")
+    throw new Error(
+      `This plugin needs a newer version of bb (${String(entry.apiVersion)})`,
+    );
+  if (entry.runtime !== runtime)
+    throw new Error(
+      `Expected a ${runtime} entry. Import definePlugin from "@get-bb/plugin/${runtime}".`,
+    );
+  for (const key of ["inject", "optional", "provides"])
+    if (!Array.isArray(entry[key]) || !entry[key].every(isService))
+      throw new Error(`Invalid plugin definition: ${key}`);
+  if (typeof entry.apply !== "function")
+    throw new Error("Invalid plugin definition: apply");
+  return value as GraphEntry;
+}
+
+export interface GraphCaller {
+  readonly plugin: string;
+  readonly signal: AbortSignal;
+}
+type Run = (label: string, run: () => unknown) => Promise<unknown>;
+/** Whoever holds a client: a plugin, or one optional setup inside it. */
+export interface Consumer extends GraphCaller {
+  /** Sorts hook listeners: install time, then plugin id. */
+  readonly order: string;
+  /** Whether this version is the one in use. Nothing is delivered before that. */
+  live(): boolean;
+  invoke: Run;
+  /** Subscribes to an event or hook that core still dispatches itself. */
+  native?(
+    service: GraphService,
+    member: string,
+    listener: Listener,
+    options: object | undefined,
+    signal: AbortSignal,
+  ): () => void;
+}
+type Listener = (...args: never[]) => unknown;
+
+export interface GraphProvider {
+  readonly service: GraphService;
+  client(consumer: Consumer): object;
+  listen(
+    member: string,
+    consumer: Consumer,
+    listener: Listener,
+    options: object | undefined,
+    signal: AbortSignal,
+  ): () => void;
+}
+export interface RpcCall extends GraphCaller {
+  readonly user: string | null;
+}
+export interface GraphPublication {
+  readonly contract: PluginRpcContract;
+  readonly handlers: Readonly<
+    Record<string, (input: unknown, call: RpcCall) => Promise<unknown>>
+  >;
+}
+export interface ProviderEnv {
+  readonly plugin: string;
+  readonly signal: AbortSignal;
+  live(): boolean;
+  invoke: Run;
+  /** Tell remote followers of these tags to read again. */
+  invalidate(tags: string[]): void;
+  /** Send an event to the app. */
+  publish(channel: string, payload: JsonValue): void;
+}
+
+export function serviceStopped(id: string): Error {
+  return new Error(`"${id}" stopped`);
+}
+function check(id: string, signals: readonly AbortSignal[]) {
+  if (signals.some((signal) => signal.aborted)) throw serviceStopped(id);
+}
+async function validate(
+  service: GraphService,
+  member: string,
+  schema: Parameters<typeof validateRpcValue>[0],
+  value: unknown,
+  phase: "input" | "output",
+) {
+  return validateRpcValue(schema, value, phase, (error) => {
+    throw new RpcError({
+      ...error,
+      message: `${service.id}.${member}: ${error.message}`,
+    });
+  });
+}
+
+function followed(
+  read: () => Promise<unknown>,
+  watch: (changed: () => void) => () => void,
+  lifetime: AbortSignal,
+): Observable<StreamSnapshot<unknown>> & PromiseLike<unknown> {
+  let snapshot: StreamSnapshot<unknown> = { status: "loading" };
+  const listeners = new Set<() => void>();
+  let session: AbortController | undefined;
+  let release: (() => void) | undefined;
+  let reading = false;
+  let again = false;
+  function stop() {
+    lifetime.removeEventListener("abort", stop);
+    release?.();
+    release = undefined;
+    session?.abort();
+    session = undefined;
+    listeners.clear();
+    snapshot = { status: "loading" };
+  }
+  async function load(current: AbortController) {
+    if (reading) {
+      again = true;
+      return;
+    }
+    reading = true;
+    try {
+      do {
+        again = false;
+        let next: StreamSnapshot<unknown>;
+        try {
+          next = { status: "ready", data: await read() };
+        } catch (error) {
+          next = {
+            status: "error",
+            error: error instanceof Error ? error : new Error(String(error)),
+          };
+        }
+        if (current.signal.aborted) break;
+        snapshot = next;
+        for (const listener of [...listeners]) listener();
+      } while (again);
+    } finally {
+      reading = false;
+    }
+    // A new session started while the old one was still reading.
+    if (session && session !== current) void load(session);
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      if (lifetime.aborted) return () => {};
+      const entry = () => listener();
+      listeners.add(entry);
+      if (!session) {
+        const current = (session = new AbortController());
+        lifetime.addEventListener("abort", stop, { once: true });
+        release = watch(() => void load(current));
+        void load(current);
+      }
+      return () => {
+        if (listeners.delete(entry) && !listeners.size) stop();
+      };
+    },
+    then: (resolve, reject) => read().then(resolve, reject),
+  };
+}
+
+/** Turn an implementation into something other plugins can call and follow. */
+export function createProvider(
+  service: GraphService,
+  implementation: unknown,
+  env: ProviderEnv,
+) {
+  const followers = new Map<string, Set<{ key: string; changed(): void }>>();
+  const listeners = new Map<
+    string,
+    Set<{ consumer: Consumer; listener: Listener; signal: AbortSignal }>
+  >();
+  const callers = new Map<string, object>();
+
+  function accept(value: unknown): object {
+    if (value === null || typeof value !== "object")
+      throw new TypeError(`"${service.id}" needs an object of its members`);
+    if (service.core) return value;
+    for (const [name, member] of Object.entries(service.members)) {
+      const own: unknown = Reflect.get(value, name);
+      const missing =
+        member.kind === "local"
+          ? own === undefined
+          : (member.kind === "method" || member.kind === "state") &&
+            typeof own !== "function";
+      if (missing)
+        throw new TypeError(`"${service.id}.${name}" is not implemented`);
+    }
+    return value;
+  }
+  const shared =
+    typeof implementation === "function" ? undefined : accept(implementation);
+  function implementationFor(caller: GraphCaller) {
+    return (
+      shared ??
+      accept(Reflect.apply(implementation as Listener, undefined, [caller]))
+    );
+  }
+
+  async function run(
+    target: object,
+    name: string,
+    member: GraphMember,
+    value: unknown,
+    call: RpcCall,
+  ) {
+    const fn = Reflect.get(target, name) as Listener;
+    return env.invoke(`${service.id}.${name}`, () =>
+      Reflect.apply(fn, target, [...envelope(member).unpack(value), call]),
+    );
+  }
+  async function call(
+    target: object,
+    name: string,
+    member: GraphMember,
+    args: readonly unknown[],
+    consumer: Consumer,
+  ) {
+    const { input, output, arity, pack } = envelope(member);
+    const lifetimes = [consumer.signal, env.signal];
+    check(service.id, lifetimes);
+    const signal = scoped(
+      AbortSignal.any(lifetimes),
+      args[arity] as { signal?: AbortSignal } | undefined,
+    );
+    const value = await validate(service, name, input, pack(args), "input");
+    signal.throwIfAborted();
+    const result = await run(target, name, member, value, {
+      plugin: consumer.plugin,
+      signal,
+      user: null,
+    });
+    check(service.id, lifetimes);
+    signal.throwIfAborted();
+    const checked = await validate(service, name, output, result, "output");
+    return member.output ? checked : undefined;
+  }
+
+  function client(consumer: Consumer): object {
+    const target = implementationFor({
+      plugin: consumer.plugin,
+      signal: consumer.signal,
+    });
+    if (service.core) return target;
+    const members: Record<string, unknown> = {};
+    for (const [name, member] of Object.entries(service.members)) {
+      if (member.kind === "method")
+        members[name] = (...args: unknown[]) =>
+          call(target, name, member, args, consumer);
+      else if (member.kind === "state")
+        members[name] = (...args: unknown[]) => {
+          const key = canonicalPluginReadInput(
+            wireInput(envelope(member).pack(args), name),
+          );
+          return followed(
+            () => call(target, name, member, args, consumer),
+            (changed) => {
+              const entry = { key, changed };
+              const group = followers.get(name) ?? new Set();
+              followers.set(name, group.add(entry));
+              return () => group.delete(entry);
+            },
+            AbortSignal.any([consumer.signal, env.signal]),
+          );
+        };
+      else if (member.kind === "local") {
+        const own: unknown = Reflect.get(target, name);
+        members[name] = typeof own === "function" ? own.bind(target) : own;
+      }
+    }
+    return Object.freeze(members);
+  }
+
+  function owned(name: string, kind: GraphMember["kind"]): GraphMember {
+    const member = Object.hasOwn(service.members, name)
+      ? service.members[name]
+      : undefined;
+    if (member?.kind !== kind)
+      throw new Error(`"${service.id}" has no ${kind} named "${name}"`);
+    return member;
+  }
+  function active(name: string) {
+    return [...(listeners.get(name) ?? [])]
+      .filter(({ consumer, signal }) => !signal.aborted && consumer.live())
+      .sort((a, b) =>
+        a.consumer.order < b.consumer.order
+          ? -1
+          : a.consumer.order > b.consumer.order
+            ? 1
+            : 0,
+      );
+  }
+
+  const provider: GraphProvider = {
+    service,
+    client,
+    listen(name, consumer, listener, _options, signal) {
+      const entry = { consumer, listener, signal };
+      const group = listeners.get(name) ?? new Set();
+      listeners.set(name, group.add(entry));
+      const stop = () => {
+        group.delete(entry);
+        signal.removeEventListener("abort", stop);
+      };
+      signal.addEventListener("abort", stop, { once: true });
+      return stop;
+    },
+  };
+  /** What `ctx.provide` returns to the author. */
+  const provided = Object.freeze({
+    async emit(name: string, payload: unknown) {
+      const member = owned(name, "event");
+      check(service.id, [env.signal]);
+      if (!env.live())
+        throw new Error(
+          `"${service.id}/${name}" was emitted before this version was live. Emit from a handler or from ctx.effect.`,
+        );
+      let value = payload;
+      if (member.payload) {
+        const raw = wireInput(payload, name);
+        value = await validate(service, name, member.payload, raw, "input");
+        env.publish(wireMethod(service.id, name), raw);
+      }
+      await Promise.allSettled(
+        active(name).map(({ consumer, listener }) =>
+          consumer.invoke(`${service.id}/${name}`, () =>
+            Reflect.apply(listener, undefined, [value]),
+          ),
+        ),
+      );
+    },
+    listeners(name: string) {
+      const member = owned(name, "hook");
+      return Object.freeze(
+        active(name).map(({ consumer, listener }) =>
+          Object.assign(
+            async (input: unknown) => {
+              const value = member.input
+                ? await validate(service, name, member.input, input, "input")
+                : input;
+              const answer = await consumer.invoke(
+                `${service.id}/${name}`,
+                () => Reflect.apply(listener, undefined, [value]),
+              );
+              return member.output
+                ? validate(service, name, member.output, answer, "output")
+                : answer;
+            },
+            { plugin: consumer.plugin },
+          ),
+        ),
+      );
+    },
+    refresh(name: string, ...at: unknown[]) {
+      const member = owned(name, "state");
+      // Followers read again when a version goes live, so there is nobody to tell yet.
+      if (env.signal.aborted || !env.live()) return;
+      const wire = wireMethod(service.id, name);
+      const { arity, pack } = envelope(member);
+      const one =
+        arity > 0 && at.length >= arity ? wireInput(pack(at), name) : undefined;
+      env.invalidate(
+        one === undefined ? ["stream:" + wire] : readTags(wire, {}, one),
+      );
+      const key = one === undefined ? undefined : canonicalPluginReadInput(one);
+      for (const follower of [...(followers.get(name) ?? [])])
+        if (key === undefined || follower.key === key) follower.changed();
+    },
+  });
+
+  const contract: Record<string, PluginRpcContract[string]> = {};
+  const handlers: Record<
+    string,
+    (input: unknown, call: RpcCall) => Promise<unknown>
+  > = {};
+  if (!service.core)
+    for (const [wire, endpoint] of Object.entries(rpcContract(service))) {
+      const name = wire.slice(wire.lastIndexOf(".") + 1);
+      const member = service.members[name]!;
+      const handle = async (value: unknown, call: RpcCall) => {
+        let target = shared ?? callers.get(call.plugin);
+        if (!target) {
+          target = implementationFor({
+            plugin: call.plugin,
+            signal: env.signal,
+          });
+          callers.set(call.plugin, target);
+        }
+        const result = await run(target, name, member, value, call);
+        return member.output ? result : null;
+      };
+      contract[wire] = endpoint;
+      handlers[wire] = handle;
+      if (member.alias !== undefined) {
+        contract[member.alias] = endpoint;
+        handlers[member.alias] = handle;
+      }
+    }
+  return { provider, provided, publication: { contract, handlers } };
+}
+
+export interface ServerEnv extends ProviderEnv, Consumer {
+  readonly log: object;
+  readonly settings: object;
+  /** The active provider, seen from the version that is being prepared. */
+  resolve(service: GraphService): GraphProvider;
+  /** Run a setup each time every service is available. The signal ends when one goes. */
+  observe(
+    services: readonly GraphService[],
+    run: (
+      signal: AbortSignal,
+      resolve: (service: GraphService) => GraphProvider,
+    ) => void,
+  ): () => void;
+  publishService(provider: GraphProvider, publication: GraphPublication): void;
+  /** Run once this version is live. Never runs for a version that is dropped. */
+  whenLive(run: () => void): void;
+  onStop(cleanup: () => void | Promise<void>): void;
+}
+type Cleanup = () => void | Promise<void>;
+
+function bindServices(
+  services: readonly GraphService[],
+  consumer: Consumer,
+  resolve: (service: GraphService) => GraphProvider,
+) {
+  const clients: Record<string, object> = {};
+  const events = new Map<string, { provider: GraphProvider; member: string }>();
+  for (const service of services) {
+    const provider = resolve(service);
+    clients[contextKey(service.id)] = provider.client(consumer);
+    for (const [name, { kind }] of Object.entries(service.members))
+      if (kind === "event" || kind === "hook")
+        events.set(`${service.id}/${name}`, { provider, member: name });
+  }
+  function on(name: string, listener: unknown, options?: unknown) {
+    if (consumer.signal.aborted)
+      throw new Error(`ctx.on("${name}") ran after this version stopped`);
+    const event = events.get(name);
+    if (!event)
+      throw new Error(
+        `Cannot listen to "${name}". Add the service that declares it to inject.`,
+      );
+    if (typeof listener !== "function")
+      throw new TypeError(`ctx.on("${name}") needs a function`);
+    const { signal: given, ...rest } = (options ?? {}) as {
+      signal?: AbortSignal;
+    };
+    const stop = new AbortController();
+    const signal = AbortSignal.any([
+      consumer.signal,
+      stop.signal,
+      ...(given ? [given] : []),
+    ]);
+    const release = event.provider.listen(
+      event.member,
+      consumer,
+      listener as Listener,
+      Object.keys(rest).length ? rest : undefined,
+      signal,
+    );
+    return () => {
+      release();
+      stop.abort();
+    };
+  }
+  return { clients, on };
+}
+
+const inspected = new Set(["then", "toJSON", "constructor", "nodeType"]);
+function strict<T extends object>(ctx: T): T {
+  return new Proxy(Object.freeze(ctx), {
+    get(target, key) {
+      if (typeof key === "string" && !(key in target) && !inspected.has(key))
+        throw new Error(
+          `ctx.${key} is not available. Add its contract to inject.`,
+        );
+      return Reflect.get(target, key);
+    },
+  });
+}
+
+export async function applyGraphEntry(
+  entry: GraphEntry,
+  env: ServerEnv,
+): Promise<void> {
+  let registering = true;
+  const provided = new Set<string>();
+  function effect(start: () => Cleanup | void, signal: AbortSignal) {
+    if (typeof start !== "function")
+      throw new TypeError("ctx.effect needs a function");
+    env.whenLive(() => {
+      if (signal.aborted) return;
+      const cleanup: unknown = start();
+      if (cleanup instanceof Promise) {
+        void cleanup.catch(() => {});
+        throw new TypeError(
+          "ctx.effect must return its cleanup right away, not a promise",
+        );
+      }
+      if (typeof cleanup !== "function") return;
+      let done = false;
+      const once = async () => {
+        if (done) return;
+        done = true;
+        await (cleanup as Cleanup)();
+      };
+      env.onStop(once);
+      // An optional setup can end long before the plugin does.
+      if (signal !== env.signal)
+        signal.addEventListener(
+          "abort",
+          () => void env.invoke("effect cleanup", once).catch(() => {}),
+          { once: true },
+        );
+    });
+  }
+  const { clients, on } = bindServices(entry.inject, env, env.resolve);
+  const optional = new Set(entry.optional.map(({ id }) => id));
+  const ctx = {
+    ...clients,
+    pluginId: env.plugin,
+    signal: env.signal,
+    log: env.log,
+    settings: env.settings,
+    on,
+    provide(service: GraphService, implementation: unknown) {
+      if (!registering)
+        throw new Error(`"${service.id}" must be provided during apply`);
+      if (!entry.provides.some(({ id }) => id === service.id))
+        throw new Error(`"${service.id}" is not listed in provides`);
+      if (provided.has(service.id))
+        throw new Error(`"${service.id}" is already provided`);
+      const made = createProvider(service, implementation, env);
+      env.publishService(made.provider, made.publication);
+      provided.add(service.id);
+      return made.provided;
+    },
+    effect: (start: () => Cleanup | void) => effect(start, env.signal),
+    inject(services: readonly GraphService[], setup: Listener) {
+      for (const { id } of services)
+        if (!optional.has(id))
+          throw new Error(`"${id}" is not listed in optional`);
+      return env.observe(services, (signal, resolve) => {
+        const child = bindServices(
+          services,
+          {
+            plugin: env.plugin,
+            order: env.order,
+            signal,
+            live: () => env.live(),
+            invoke: env.invoke,
+            ...(env.native ? { native: env.native.bind(env) } : {}),
+          },
+          resolve,
+        );
+        const cleanup: unknown = Reflect.apply(setup, undefined, [
+          strict({
+            ...child.clients,
+            signal,
+            on: child.on,
+            effect: (start: () => Cleanup | void) => effect(start, signal),
+          }),
+        ]);
+        if (cleanup instanceof Promise) {
+          void cleanup.catch(() => {});
+          throw new TypeError("ctx.inject needs a synchronous setup");
+        }
+        if (typeof cleanup === "function") {
+          const stop = () =>
+            void env
+              .invoke("optional service cleanup", () => cleanup())
+              .catch(() => {});
+          if (signal.aborted) stop();
+          else signal.addEventListener("abort", stop, { once: true });
+        }
+      });
+    },
+  };
+  try {
+    await entry.apply(strict(ctx));
+  } finally {
+    registering = false;
+  }
+  const missing = entry.provides.find(({ id }) => !provided.has(id));
+  if (missing)
+    throw new Error(
+      `"${missing.id}" is listed in provides, but apply never provided it`,
+    );
+}

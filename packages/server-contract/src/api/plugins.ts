@@ -269,7 +269,7 @@ export const installedPluginSchema = z.object({
   handlerStats: pluginHandlerStatsSchema,
   context: z
     .object({
-      state: z.enum(["active", "waiting"]),
+      state: z.enum(["active", "waiting", "standby"]),
       provides: z.array(z.string()),
       requires: z.array(z.string()),
       missing: z.array(z.string()),

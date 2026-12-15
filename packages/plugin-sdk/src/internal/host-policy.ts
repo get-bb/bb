@@ -21,6 +21,7 @@ import {
 } from "../injection.js";
 export { createContextRuntime } from "./context-runtime.js";
 export { readTags } from "./read-tags.js";
+export { bindBackground } from "../background.js";
 export { createWatch } from "./stream-owner.js";
 export { createProducts } from "./thread-service.js";
 import type { ContractTagDeclarations } from "./rpc-tags.js";

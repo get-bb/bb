@@ -1,0 +1,1025 @@
+import {
+  readTags,
+  createContextRuntime,
+  createWatch,
+  isServerCapability,
+} from "@get-bb/plugin-sdk/internal/host-policy";
+import {
+  envelope,
+  eventChannelName,
+  rpcContract,
+  serviceOwner,
+  wireMethod,
+  type GraphService,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
+import {
+  applyGraphEntry,
+  isGraphEntry,
+  parseGraphEntry,
+  type Consumer,
+  type GraphEntry,
+  type GraphProvider,
+  type ServerEnv,
+} from "@get-bb/plugin-sdk/internal/graph-runtime";
+import type { definePlugin } from "@get-bb/plugin-sdk/next";
+import type {
+  ExperimentalPluginRpcHandlerContext,
+  PluginSettingDescriptors,
+} from "@get-bb/plugin-sdk";
+import { createKeyedLock } from "../lib/async-deduper.js";
+import {
+  coreEvents,
+  coreProvider,
+  coreServiceIds,
+  coreServiceOf,
+} from "./core-services.js";
+import type { LoadedPlugin } from "./plugin-service-internal.js";
+
+type PreviewEntry = ReturnType<typeof definePlugin>;
+type Entry =
+  | { readonly syntax: "preview"; readonly value: PreviewEntry }
+  | { readonly syntax: "plugin"; readonly value: GraphEntry };
+type Invoke = (
+  owner: LoadedPlugin,
+  label: string,
+  run: () => unknown,
+) => Promise<unknown>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function previewOwner(key: string) {
+  const match = /^([a-z0-9-]+):[a-zA-Z0-9_.-]+$/.exec(key);
+  if (!match) throw new Error("Expected a plugin-id:service key, got " + key);
+  return match[1]!;
+}
+const isPreviewKey = (key: string) => key.includes(":");
+
+export function parseServerEntry(value: unknown): Entry {
+  if (!isRecord(value) || !("apiVersion" in value)) {
+    throw new Error(
+      "server entry must default-export a factory (bb) => void or a definePlugin(...) value",
+    );
+  }
+  if (isGraphEntry(value))
+    return { syntax: "plugin", value: parseGraphEntry(value, "server") };
+  if (value.apiVersion !== "context-preview.1") {
+    throw new Error(
+      "Unsupported server Context version: " + String(value.apiVersion),
+    );
+  }
+  if (
+    typeof value.apply !== "function" ||
+    !isRecord(value.inject) ||
+    !Object.values(value.inject).every((key) => typeof key === "string")
+  ) {
+    throw new Error("Invalid server Context definition");
+  }
+  return {
+    syntax: "preview",
+    value: {
+      apiVersion: value.apiVersion,
+      direct: value.direct === true,
+      inject: { ...value.inject } as PreviewEntry["inject"],
+      apply: value.apply.bind(value),
+    },
+  };
+}
+
+type Subscribe = NonNullable<Parameters<typeof createContextRuntime>[5]>;
+type Binding = (consumer: AbortSignal) => object;
+interface Mount {
+  plugin: LoadedPlugin;
+  runtime?: ReturnType<typeof createContextRuntime>;
+  draft?: View;
+
+  services: Map<string, Binding>;
+
+  graph: Map<string, GraphProvider>;
+  starts: (() => void)[];
+}
+export interface SettingsState {
+  readonly values: Readonly<Record<string, unknown>>;
+
+  readonly missing: readonly string[];
+}
+export interface Source {
+  readonly entry: Entry;
+
+  readonly order: string;
+  readonly version: string;
+
+  readonly bundled: boolean;
+
+  readonly ranges?: Readonly<Record<string, string>>;
+  readonly descriptors: PluginSettingDescriptors;
+  settings(): Promise<SettingsState>;
+  create(): LoadedPlugin;
+  publish(plugin: LoadedPlugin): void;
+}
+interface Node {
+  source: Source;
+  mount?: Mount;
+
+  unset?: readonly string[];
+}
+interface Host {
+  invoke: Invoke;
+  run(plugin: LoadedPlugin, factory: () => Promise<void>): Promise<void>;
+  discard(plugin: LoadedPlugin): Promise<void>;
+  retire(plugin: LoadedPlugin): Promise<void>;
+  suspend(id: string, detail: string): Promise<void>;
+  wake(id: string): void;
+  loaded(id: string): LoadedPlugin | undefined;
+  satisfies(version: string, range: string): boolean;
+
+  swapped(service: string): void;
+}
+
+export type Selection = ReadonlyMap<string, string>;
+export interface SelectionStore {
+  read(): Selection;
+  write(service: string, plugin: string | null): void;
+}
+interface View {
+  get(id: string): Node | undefined;
+  ids(): Iterable<string>;
+  selected(service: string): string | undefined;
+}
+const core = Symbol("core");
+type Provider = string | typeof core | undefined;
+
+function requirements({ entry }: Source): readonly string[] {
+  if (entry.syntax === "plugin")
+    return entry.value.inject.flatMap(({ id, on }) =>
+      on === "server" ? [id] : [],
+    );
+  const keys = new Set<string>();
+  for (const key of Object.values(entry.value.inject)) {
+    const id = key.startsWith("@bb/") ? coreServiceOf(key) : key;
+    if (id !== undefined) keys.add(id);
+    else if (!isServerCapability(key)) keys.add(key);
+  }
+  return [...keys];
+}
+function offers(source: Source | undefined, service: string) {
+  return (
+    source?.entry.syntax === "plugin" &&
+    source.entry.value.provides.some(({ id }) => id === service)
+  );
+}
+function has(mount: Mount | undefined, key: string) {
+  return !!mount && (mount.services.has(key) || mount.graph.has(key));
+}
+
+export class ServiceGraph {
+  private readonly nodes = new Map<string, Node>();
+  private readonly optional = new Set<() => void>();
+  private readonly lock = createKeyedLock<string>();
+  private readonly live: View;
+
+  constructor(
+    private readonly host: Host,
+    private readonly selection: SelectionStore,
+  ) {
+    this.live = {
+      get: (id) => this.nodes.get(id),
+      ids: () => this.nodes.keys(),
+      selected: (service) => this.selection.read().get(service),
+    };
+  }
+
+  transition<T>(run: () => Promise<T>) {
+    return this.lock("graph", run);
+  }
+
+  has(id: string) {
+    return this.nodes.has(id);
+  }
+
+  ids() {
+    return this.nodes.keys();
+  }
+
+  waitingSettings(id: string): PluginSettingDescriptors | undefined {
+    const node = this.nodes.get(id);
+    return node && !node.mount ? node.source.descriptors : undefined;
+  }
+
+  readsSettingsOnce(id: string) {
+    return this.nodes.get(id)?.source.entry.syntax === "plugin";
+  }
+
+  candidates(service: string) {
+    const plugins = [...this.nodes.keys()]
+      .filter((id) => offers(this.nodes.get(id)?.source, service))
+      .sort();
+    const provider = this.provider(service, this.live);
+    return {
+      plugins,
+      core: coreServiceIds.has(service),
+      active: provider === core ? ("core" as const) : (provider ?? null),
+      selected: this.live.selected(service) ?? null,
+    };
+  }
+
+  providerOf(service: string): string | undefined {
+    const provider = this.provider(service, this.live);
+    return provider === core ? undefined : provider;
+  }
+
+  serviceIds(): string[] {
+    const ids = new Set<string>();
+    for (const { source } of this.nodes.values())
+      if (source.entry.syntax === "plugin")
+        for (const { id } of source.entry.value.provides) ids.add(id);
+    return [...ids].sort();
+  }
+
+  private provider(service: string, view: View): Provider {
+    if (isPreviewKey(service)) {
+      const owner = previewOwner(service);
+      return view.get(owner) ? owner : undefined;
+    }
+    const chosen = view.selected(service);
+    if (chosen !== undefined && offers(view.get(chosen)?.source, service))
+      return chosen;
+    const owner = serviceOwner(service);
+    if (offers(view.get(owner)?.source, service)) return owner;
+    if (coreServiceIds.has(service)) return core;
+    let only: string | undefined;
+    for (const id of view.ids()) {
+      if (!offers(view.get(id)?.source, service)) continue;
+      if (only !== undefined) return undefined;
+      only = id;
+    }
+    return only;
+  }
+
+  private standby(id: string, source: Source, view: View) {
+    if (source.entry.syntax !== "plugin") return false;
+    const { provides } = source.entry.value;
+    return (
+      provides.length > 0 &&
+      provides.every(({ id: service }) => this.provider(service, view) !== id)
+    );
+  }
+  private standbyDetail(source: Source, view: View) {
+    const service =
+      source.entry.syntax === "plugin"
+        ? source.entry.value.provides[0]!.id
+        : "";
+    const provider = this.provider(service, view);
+    return provider === undefined
+      ? `On standby: choose a provider for ${service}`
+      : `On standby: ${service} is provided by ${provider === core ? "bb" : provider}`;
+  }
+
+  private missing(source: Source, view: View): string[] {
+    return requirements(source).flatMap((key) => {
+      const id = this.provider(key, view);
+      if (id === core) return [];
+      if (id === undefined) {
+        const several = [...view.ids()].filter((other) =>
+          offers(view.get(other)?.source, key),
+        );
+        return several.length
+          ? [`${key} (choose ${several.sort().join(" or ")})`]
+          : [key];
+      }
+      const node = view.get(id);
+      const range = source.ranges?.[key];
+      if (
+        node &&
+        range !== undefined &&
+        !this.host.satisfies(node.source.version, range)
+      )
+        return [`${key} ${range} (found ${node.source.version})`];
+      return has(node?.mount, key) ? [] : [key];
+    });
+  }
+
+  private waitingFor(source: Source, missing: readonly string[]) {
+    return source.entry.syntax === "preview"
+      ? "Waiting for Context services: " + missing.join(", ")
+      : "Waiting for " + missing.join(", ");
+  }
+
+  ready(id: string) {
+    const node = this.nodes.get(id);
+    return (
+      !!node &&
+      !node.mount &&
+      !node.unset?.length &&
+      !this.standby(id, node.source, this.live) &&
+      !this.missing(node.source, this.live).length
+    );
+  }
+
+  describe(id: string) {
+    const node = this.nodes.get(id);
+    if (!node) return;
+    const { source, mount } = node;
+    const { entry } = source;
+    const requires =
+      entry.syntax === "preview"
+        ? [...new Set(Object.values(entry.value.inject))]
+        : entry.value.inject.map((service) => service.id);
+    const standby = !mount && this.standby(id, source, this.live);
+    return {
+      state: mount
+        ? ("active" as const)
+        : standby
+          ? ("standby" as const)
+          : ("waiting" as const),
+      provides:
+        entry.syntax === "plugin"
+          ? entry.value.provides.map((service) => service.id).sort()
+          : [...(mount?.services.keys() ?? [])].sort(),
+      requires: requires.sort(),
+      missing: standby
+        ? []
+        : [
+            ...this.missing(source, this.live),
+            ...(node.unset ?? []).map((key) => `setting ${key}`),
+          ],
+    };
+  }
+
+  private refreshOptional() {
+    for (const check of [...this.optional]) check();
+  }
+
+  private wakeReady() {
+    for (const id of [...this.nodes.keys()])
+      if (this.ready(id)) this.host.wake(id);
+  }
+
+  private affected(before: View, after: View, target?: string): string[] {
+    const dirty = new Set(target === undefined ? [] : [target]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [id, { source, mount }] of this.nodes) {
+        if (!mount || dirty.has(id)) continue;
+        const moved = requirements(source).some((key) => {
+          const next = this.provider(key, after);
+          return (
+            next !== this.provider(key, before) ||
+            (typeof next === "string" && dirty.has(next))
+          );
+        });
+        if (!moved) continue;
+        dirty.add(id);
+        grew = true;
+      }
+    }
+    const order: string[] = [];
+    const visited = new Set<string>();
+    const visit = (id: string) => {
+      if (visited.has(id)) return;
+      visited.add(id);
+      const source = after.get(id)?.source;
+      for (const key of source ? requirements(source) : []) {
+        const next = this.provider(key, after);
+        if (typeof next === "string" && dirty.has(next)) visit(next);
+      }
+      order.push(id);
+    };
+    for (const id of dirty) visit(id);
+    return order;
+  }
+
+  private refuseCycle(target: string, view: View) {
+    const seen = new Set<string>();
+    const visit = (id: string, path: readonly string[]) => {
+      const source = view.get(id)?.source;
+      for (const key of source ? requirements(source) : []) {
+        const next = this.provider(key, view);
+        if (next === target)
+          throw new Error(
+            "Cyclic Context dependency: " + [...path, id, target].join(" → "),
+          );
+        if (typeof next !== "string" || seen.has(next)) continue;
+        seen.add(next);
+        visit(next, [...path, id]);
+      }
+    };
+    visit(target, []);
+  }
+
+  async remove(id: string) {
+    const node = this.nodes.get(id);
+    if (!node) return;
+    const before: View = {
+      ...this.live,
+      get: (key) => (key === id ? node : this.nodes.get(key)),
+      ids: () => new Set([...this.nodes.keys(), id]),
+    };
+    this.nodes.delete(id);
+
+    const lost = this.affected(before, this.live, id).filter(
+      (other) => other !== id,
+    );
+    const suspended: { id: string; source: Source }[] = [];
+    for (const other of lost.reverse()) {
+      const child = this.nodes.get(other)!;
+      child.mount = undefined;
+      suspended.push({ id: other, source: child.source });
+    }
+    this.refreshOptional();
+    for (const { id: other, source } of suspended) {
+      const missing = this.missing(source, this.live);
+      await this.host.suspend(
+        other,
+        missing.length ? this.waitingFor(source, missing) : "Restarting",
+      );
+    }
+    this.wakeReady();
+  }
+
+  async stage(
+    target: string,
+    request: Source,
+    choose?: { readonly service: string; readonly plugin: string | null },
+  ) {
+    if (request.entry.syntax === "plugin" && !request.bundled)
+      for (const { id } of request.entry.value.provides)
+        if (coreServiceIds.has(id))
+          throw new Error(
+            `Only a plugin that ships with bb can provide "${id}" for now`,
+          );
+    const draft = new Map<string, Node>([[target, { source: request }]]);
+    const view: View = {
+      get: (id) => draft.get(id) ?? this.nodes.get(id),
+      ids: () => new Set([...this.nodes.keys(), ...draft.keys()]),
+      selected: (service) =>
+        choose?.service === service
+          ? (choose.plugin ?? undefined)
+          : this.live.selected(service),
+    };
+    this.refuseCycle(target, view);
+    const changes: LoadedPlugin[] = [];
+    const replaced: LoadedPlugin[] = [];
+    let pending: string | undefined;
+    const rollback = async () => {
+      for (const { mount } of [...draft.values()].reverse()) {
+        if (!mount) continue;
+        mount.draft = undefined;
+        await this.host.discard(mount.plugin);
+      }
+    };
+    try {
+      for (const id of this.affected(this.live, view, target)) {
+        const previous = this.nodes.get(id);
+        const source = id === target ? request : previous!.source;
+        if (this.standby(id, source, view)) {
+          draft.set(id, { source });
+          if (id === target) pending = this.standbyDetail(source, view);
+          continue;
+        }
+        const missing = this.missing(source, view);
+        const settings = await source.settings();
+        const waiting = [
+          ...missing,
+          ...settings.missing.map((key) => `setting ${key}`),
+        ];
+        if (waiting.length) {
+          const detail = this.waitingFor(source, waiting);
+
+          if (previous?.mount && missing.length)
+            throw new Error(id + ": " + detail);
+          draft.set(id, { source, unset: settings.missing });
+          if (id === target) pending = detail;
+          continue;
+        }
+        const mount: Mount = {
+          plugin: source.create(),
+          draft: view,
+          services: new Map(),
+          graph: new Map(),
+          starts: [],
+        };
+        draft.set(id, { source, mount });
+        changes.push(mount.plugin);
+        if (previous?.mount) replaced.push(previous.mount.plugin);
+        await this.host.run(mount.plugin, () =>
+          source.entry.syntax === "plugin"
+            ? this.applyPlugin(mount, source, source.entry.value, settings)
+            : this.applyPreview(mount, source.entry.value),
+        );
+      }
+    } catch (error) {
+      await rollback();
+      throw error;
+    }
+
+    return {
+      candidate: draft.get(target)?.mount?.plugin,
+      changes,
+      pending,
+      rollback,
+      commit: async () => {
+        const moved = new Set<string>();
+        for (const id of new Set([
+          ...this.serviceIds(),
+          ...[...draft.values()].flatMap(({ source }) =>
+            source.entry.syntax === "plugin"
+              ? source.entry.value.provides.map((service) => service.id)
+              : [],
+          ),
+        ]))
+          if (this.provider(id, this.live) !== this.provider(id, view))
+            moved.add(id);
+        const stopped = new Map<string, string>();
+        for (const [id, node] of draft) {
+          if (node.mount) node.mount.draft = undefined;
+          else if (this.nodes.get(id)?.mount)
+            stopped.set(
+              id,
+              this.standby(id, node.source, view)
+                ? this.standbyDetail(node.source, view)
+                : this.waitingFor(
+                    node.source,
+                    (node.unset ?? []).map((key) => `setting ${key}`),
+                  ),
+            );
+          this.nodes.set(id, node);
+        }
+        if (choose) this.selection.write(choose.service, choose.plugin);
+        for (const [id, node] of this.nodes) {
+          if (!node.mount || draft.has(id)) continue;
+          if (!this.standby(id, node.source, this.live)) continue;
+          node.mount = undefined;
+          stopped.set(id, this.standbyDetail(node.source, this.live));
+        }
+        try {
+          for (const { source, mount } of draft.values()) {
+            if (!mount) continue;
+            source.publish(mount.plugin);
+            for (const start of mount.starts.splice(0))
+              await this.host
+                .invoke(mount.plugin, "effect", start)
+                .catch(() => {});
+          }
+        } finally {
+          this.refreshOptional();
+          for (const plugin of replaced.reverse())
+            if (!plugin.released.signal.aborted) await this.host.retire(plugin);
+          for (const [id, detail] of stopped)
+            await this.host.suspend(id, detail);
+          for (const service of moved) this.host.swapped(service);
+          this.wakeReady();
+        }
+      },
+    };
+  }
+
+  private isCurrent(mount: Mount) {
+    return (
+      this.nodes.get(mount.plugin.pluginId)?.mount === mount &&
+      !mount.plugin.stopping.signal.aborted
+    );
+  }
+
+  private resolve(
+    mount: Mount,
+    service: GraphService,
+    registering: () => boolean,
+  ): GraphProvider {
+    const { plugin } = mount;
+    if (service.on === "host") return this.machines(mount, service);
+    const view = mount.draft ?? this.live;
+    const id = this.provider(service.id, view);
+    if (id === core)
+      return coreProvider(service, {
+        api: plugin.handle.api,
+        products: this.products(mount, plugin.stopping.signal),
+        signal: plugin.stopping.signal,
+        registering,
+      });
+    const provider =
+      id === undefined ? undefined : view.get(id)?.mount?.graph.get(service.id);
+    if (!provider) throw new Error(`"${service.id}" is not available`);
+    return provider;
+  }
+
+  private products(mount: Mount, signal: AbortSignal) {
+    return mount.plugin.handle.products(
+      signal,
+      () => this.isCurrent(mount),
+      true,
+    );
+  }
+
+  private machines(mount: Mount, service: GraphService): GraphProvider {
+    const owner = () => {
+      const id = serviceOwner(service.id);
+      const plugin =
+        id === mount.plugin.pluginId ? mount.plugin : this.host.loaded(id);
+      if (!plugin) throw new Error(`"${service.id}" is not running`);
+      return plugin.handle.api.hosts.experimental_client({
+        contract: rpcContract(service),
+        experimental_signals: Object.fromEntries(
+          Object.entries(service.members).flatMap(([name, member]) =>
+            member.kind === "event" && member.payload
+              ? [
+                  [
+                    eventChannelName(service.id, name),
+                    { payload: member.payload as never },
+                  ],
+                ]
+              : [],
+          ),
+        ),
+      });
+    };
+    return machineProvider(service, owner);
+  }
+
+  private observer(
+    mount: Mount,
+    keys: readonly string[],
+    find: (key: string) => unknown,
+    run: (signal: AbortSignal) => void,
+  ) {
+    const { plugin } = mount;
+    const signal = plugin.stopping.signal;
+    let active: AbortController | undefined;
+    let previous: unknown[] = [];
+    const stop = () => {
+      this.optional.delete(check);
+      signal.removeEventListener("abort", stop);
+      active?.abort();
+    };
+    const check = () => {
+      if (!this.optional.has(check) || mount.draft) return;
+      if (!this.isCurrent(mount)) {
+        stop();
+        return;
+      }
+      const next = keys.map(find);
+      if (previous.length && next.every((value, i) => value === previous[i]))
+        return;
+      previous = next;
+      active?.abort();
+      if (!this.optional.has(check) || next.includes(undefined)) return;
+      const child = new AbortController();
+      active = child;
+      void this.host
+        .invoke(plugin, "optional service setup", () => {
+          if (!child.signal.aborted) run(child.signal);
+        })
+        .catch(() => child.abort());
+    };
+    this.optional.add(check);
+    signal.addEventListener("abort", stop, { once: true });
+    check();
+    return stop;
+  }
+
+  private async applyPlugin(
+    mount: Mount,
+    source: Source,
+    entry: GraphEntry,
+    settings: SettingsState,
+  ) {
+    const { plugin } = mount;
+    const { handle } = plugin;
+    const signal = plugin.stopping.signal;
+    handle.api.settings.define(source.descriptors);
+    let registering = true;
+    const live = () => this.isCurrent(mount);
+    const injected = new Set(
+      [...entry.inject, ...entry.optional].map(({ id }) => id),
+    );
+    const native = createContextRuntime(
+      handle.api,
+      signal,
+      handle.products(signal, live, true),
+      nativeGrants(injected),
+      {
+        api: handle.api.experimental_hooks,
+        contributions: handle.contributions,
+        records: handle.hooks,
+        registering: () => registering,
+        current: live,
+      },
+    );
+    const env: ServerEnv = {
+      plugin: plugin.pluginId,
+      order: source.order,
+      signal,
+      log: handle.api.log,
+      settings: settings.values,
+      live,
+      invoke: (label, run) => this.host.invoke(plugin, label, run),
+      invalidate: (tags) => handle.api.rpc.experimental_invalidate(tags),
+      publish: (channel, payload) =>
+        handle.api.realtime.publish(channel, payload),
+      resolve: (service) => this.resolve(mount, service, () => registering),
+      native(service, member, listener, options, lifetime) {
+        const event = coreEvents[`${service.id}/${member}`];
+        if (event === undefined)
+          throw new Error(`"${service.id}/${member}" is not available`);
+        return native.on(
+          typeof event === "string" ? event : event.decision.replace("/", "."),
+          listener as (event: unknown) => unknown,
+          { ...options, signal: lifetime },
+        );
+      },
+      observe: (services, run) =>
+        this.observer(
+          mount,
+          services.map(({ id }) => id),
+          (key) => {
+            const service = services.find(({ id }) => id === key)!;
+            if (service.on === "host") return service.id;
+            const id = this.provider(key, this.live);
+            return id === core
+              ? core
+              : id !== undefined && this.nodes.get(id)?.mount?.graph.get(key);
+          },
+          (child) =>
+            run(child, (service) =>
+              this.resolve(mount, service, () => registering),
+            ),
+        ),
+      publishService(provider, { contract, handlers }) {
+        mount.graph.set(provider.service.id, provider);
+        if (Object.keys(contract).length)
+          handle.registerRpc(
+            contract,
+            Object.fromEntries(
+              Object.entries(handlers).map(([name, handler]) => [
+                name,
+                (
+                  input: unknown,
+                  context: ExperimentalPluginRpcHandlerContext,
+                ) =>
+                  handler(input, {
+                    plugin:
+                      context.experimental_caller.kind === "plugin"
+                        ? context.experimental_caller.pluginId
+                        : "bb",
+                    user: context.experimental_user.id,
+                    signal: context.experimental_signal,
+                  }),
+              ]),
+            ),
+          );
+      },
+      whenLive(run) {
+        if (live() && !mount.draft)
+          void this.invoke("effect", run).catch(() => {});
+        else mount.starts.push(run);
+      },
+      onStop: (cleanup) => void handle.disposeHooks.push(cleanup),
+    };
+    try {
+      await applyGraphEntry(entry, env);
+    } finally {
+      registering = false;
+    }
+  }
+
+  private async applyPreview(mount: Mount, entry: PreviewEntry) {
+    const { plugin } = mount;
+    const id = plugin.pluginId;
+    const signal = plugin.stopping.signal;
+    let registering = true;
+    const lookup = (key: string, view: View) =>
+      view.get(previewOwner(key))?.mount?.services.get(key);
+    const provide = (key: string, methods: unknown, scoped = false) => {
+      if (!registering || signal.aborted)
+        throw new Error("Service registration closed: " + key);
+      if (previewOwner(key) !== id)
+        throw new Error("Cannot provide another plugin's service: " + key);
+      if (mount.services.has(key))
+        throw new Error("Duplicate Context service: " + key);
+      if (!isRecord(methods) || (!scoped && !Object.keys(methods).length))
+        throw new Error("Expected service methods: " + key);
+      const wrapped = Object.entries(methods).map(([name, method]) => {
+        if (typeof method !== "function" || name === "then")
+          throw new Error("Invalid service method: " + name);
+        return [
+          name,
+          async (consumer: AbortSignal, ...args: unknown[]) => {
+            const check = () => {
+              if (
+                signal.aborted ||
+                (!mount.draft && this.nodes.get(id)?.mount !== mount)
+              )
+                throw new Error("Stale Context service: " + key);
+              consumer.throwIfAborted();
+            };
+            check();
+            const value = await this.host.invoke(plugin, key + "." + name, () =>
+              Reflect.apply(
+                method,
+                methods,
+                scoped ? [AbortSignal.any([consumer, signal]), ...args] : args,
+              ),
+            );
+            check();
+            return value;
+          },
+        ] as const;
+      });
+      mount.services.set(key, (consumer) =>
+        Object.freeze(
+          Object.fromEntries(
+            wrapped.map(([name, method]) => [
+              name,
+              method.bind(undefined, consumer),
+            ]),
+          ),
+        ),
+      );
+    };
+    const get = (key: string) => {
+      signal.throwIfAborted();
+      if (previewOwner(key) === id) return undefined;
+      const staged = Object.values(entry.inject).includes(key);
+      return lookup(key, (staged && mount.draft) || this.live)?.(signal);
+    };
+
+    try {
+      const current = () => this.isCurrent(mount);
+      const products = plugin.handle.products(signal, current, entry.direct);
+      const subscribe =
+        (keys: readonly string[]): Subscribe =>
+        (service, name, listener, options) => {
+          signal.throwIfAborted();
+          if (!keys.includes(service.key))
+            throw Error("Undeclared service: " + service.key);
+          const owner = previewOwner(service.key);
+          const source = (mount.draft ?? this.live).get(owner)?.mount;
+          const schema = service.options.events?.[name];
+          if (
+            !source?.runtime ||
+            !schema ||
+            !Object.hasOwn(service.options.events!, name)
+          )
+            throw Error("Unknown service event: " + name);
+          const subscription = new AbortController();
+          const lifetime = AbortSignal.any([
+            signal,
+            subscription.signal,
+            ...(options?.signal ? [options.signal] : []),
+          ]);
+          const active = () =>
+            current() &&
+            !lifetime.aborted &&
+            this.nodes.get(owner)?.mount === source;
+          source.runtime.receive(
+            service.key,
+            name,
+            async (value) => {
+              if (!active()) return;
+              await this.host.invoke(
+                plugin,
+                service.key + "/" + name,
+                async () => {
+                  const result = await schema["~standard"].validate(value);
+                  if (!result.issues && active()) await listener(result.value);
+                },
+              );
+            },
+            lifetime,
+          );
+          return () => subscription.abort();
+        };
+      mount.runtime = createContextRuntime(
+        plugin.handle.api,
+        signal,
+        products,
+        entry.inject,
+        {
+          api: plugin.handle.api.experimental_hooks,
+          contributions: plugin.handle.contributions,
+          records: plugin.handle.hooks,
+          registering: () => registering,
+          current,
+        },
+        subscribe(Object.values(entry.inject)),
+      );
+      await entry.apply(plugin.handle.api, {
+        signal,
+        products,
+        runtime: mount.runtime,
+        observe: (keys, run) => {
+          if (keys.some((key) => previewOwner(key) === id))
+            throw Error("Cannot inject own service");
+          return this.observer(
+            mount,
+            keys,
+            (key) => lookup(key, this.live),
+            (child) =>
+              run(
+                child,
+                (key) =>
+                  keys.includes(key)
+                    ? lookup(key, this.live)?.(child)
+                    : undefined,
+                subscribe(keys),
+              ),
+          );
+        },
+        readTags,
+        watch: createWatch(plugin.handle.api.rpc, signal),
+        get,
+        provide,
+        publish(key, methods, { contract, handlers, options }) {
+          provide(key, methods, true);
+          try {
+            if (Object.keys(contract).length)
+              plugin.handle.registerRpc(contract, handlers, options);
+          } catch (error) {
+            mount.services.delete(key);
+            throw error;
+          }
+        },
+      });
+    } finally {
+      registering = false;
+    }
+  }
+}
+
+function nativeGrants(services: ReadonlySet<string>) {
+  const grants: Record<string, string> = {};
+  for (const [event, target] of Object.entries(coreEvents)) {
+    const service = serviceOwner(event);
+    if (!services.has(service)) continue;
+    if (typeof target === "string") grants[service] = "@bb/" + service;
+    else grants[target.decision] = "@bb/" + target.decision;
+  }
+  return grants;
+}
+
+type HostClient = ReturnType<
+  LoadedPlugin["handle"]["api"]["hosts"]["experimental_client"]
+>;
+async function callMachine(
+  owner: () => HostClient,
+  service: GraphService,
+  name: string,
+  hostId: string,
+  args: readonly unknown[],
+  consumer: Consumer,
+) {
+  const member = service.members[name]!;
+  const { arity, pack } = envelope(member);
+  if (typeof hostId !== "string" || !hostId)
+    throw new TypeError(`${service.id}.${name} needs a machine id first`);
+  const options = args[arity] as { signal?: AbortSignal } | undefined;
+  const signal = options?.signal
+    ? AbortSignal.any([consumer.signal, options.signal])
+    : consumer.signal;
+  const result: unknown = await owner().call(
+    wireMethod(service.id, name),
+    pack(args) as never,
+    { hostId, signal },
+  );
+  return member.output ? result : undefined;
+}
+
+function machineProvider(
+  service: GraphService,
+  owner: () => HostClient,
+): GraphProvider {
+  return {
+    service,
+    client(consumer) {
+      return Object.freeze(
+        Object.fromEntries(
+          Object.entries(service.members).flatMap(([name, member]) =>
+            member.kind === "method"
+              ? [
+                  [
+                    name,
+                    (hostId: string, ...args: unknown[]) =>
+                      callMachine(owner, service, name, hostId, args, consumer),
+                  ],
+                ]
+              : [],
+          ),
+        ),
+      );
+    },
+    listen(member, consumer, listener, _options, signal) {
+      const stop = owner().experimental_onSignal(
+        eventChannelName(service.id, member),
+        async ({ hostId, payload }) => {
+          if (signal.aborted || !consumer.live()) return;
+          await consumer.invoke(`${service.id}/${member}`, () =>
+            Reflect.apply(listener, undefined, [payload, { hostId }]),
+          );
+        },
+      );
+      signal.addEventListener("abort", stop, { once: true });
+      return stop;
+    },
+  };
+}

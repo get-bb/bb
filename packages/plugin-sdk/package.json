@@ -183,6 +183,24 @@
       "import": "./dist/testing/vitest-global-setup.js",
       "default": "./dist/testing/vitest-global-setup.js"
     },
+    "./internal/graph-contract": {
+      "source": "./src/internal/graph-contract.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-graph-contract.d.ts",
+      "import": "./dist/internal/graph-contract.js",
+      "default": "./dist/internal/graph-contract.js"
+    },
+    "./internal/graph-runtime": {
+      "source": "./src/internal/graph-runtime.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-graph-runtime.d.ts",
+      "import": "./dist/internal/graph-runtime.js",
+      "default": "./dist/internal/graph-runtime.js"
+    },
+    "./internal/graph-types": {
+      "source": "./src/internal/graph-types.ts",
+      "types": "./bundled-types/bb-plugin-sdk-internal-graph-types.d.ts",
+      "import": "./dist/internal/graph-types.js",
+      "default": "./dist/internal/graph-types.js"
+    },
     "./internal/rpc-tags": {
       "source": "./src/internal/rpc-tags.ts",
       "types": "./bundled-types/bb-plugin-sdk-internal-rpc-tags.d.ts",

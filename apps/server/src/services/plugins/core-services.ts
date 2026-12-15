@@ -1,0 +1,167 @@
+import type * as Stable from "@get-bb/plugin";
+import type * as Experimental from "@get-bb/plugin/experimental";
+import type { Client, Service } from "@get-bb/plugin";
+import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
+import type {
+  Consumer,
+  GraphProvider,
+} from "@get-bb/plugin-sdk/internal/graph-runtime";
+import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
+import type { PluginApiHandle } from "./plugin-api.js";
+
+export interface CoreScope {
+  readonly api: PluginApiHandle["api"];
+
+  readonly products: ReturnType<PluginApiHandle["products"]>;
+  readonly signal: AbortSignal;
+  readonly registering: () => boolean;
+}
+
+type ServerContracts<M> = {
+  [
+    K in keyof M as M[K] extends Service<infer Id, infer _M, "server">
+      ? Id
+      : never
+  ]: M[K];
+};
+type Contracts = ServerContracts<typeof Stable> &
+  ServerContracts<typeof Experimental>;
+type CoreServices = {
+  readonly [Id in keyof Contracts]: (scope: CoreScope) => Client<Contracts[Id]>;
+};
+
+const services: CoreServices = {
+  threads({ products }) {
+    const threads = products["@bb/threads"];
+    return { ...threads, recheckQueue: () => threads.queue.recheck() };
+  },
+  projects: ({ products }) => products["@bb/projects"],
+  environments: ({ products }) => products["@bb/environments"],
+  hosts: ({ products }) => products["@bb/hosts"],
+  agents: ({ products }) => products["@bb/agents"],
+  providers: ({ products }) => products["@bb/providers"],
+  workspace: ({ products }) => products["@bb/workspace"],
+  files: ({ products }) => products["@bb/files"],
+  terminals: ({ products }) => products["@bb/terminals"],
+  system: ({ products }) => products["@bb/system"],
+  preferences: ({ products }) => products["@bb/preferences"],
+  storage: ({ api: { storage } }) => ({
+    kv: storage.kv,
+    sqlite: () => storage.database(),
+    migrate: (database, statements) => storage.migrate(database, statements),
+    directory: () => storage.experimental_directory(),
+  }),
+  background: ({ api, signal, registering }) =>
+    bindBackground(api.background, signal, registering),
+  cli: ({ api }) => api.cli,
+  http: ({ products }) => products["@bb/http"],
+  server: ({ products }) => products["@bb/server"],
+  mentions: ({ products }) => products["@bb/mentions"],
+  interactions: ({ products }) => products["@bb/interactions"],
+  "environment-providers": ({ products }) =>
+    products["@bb/environmentProviders"],
+  "machine-providers": ({ products }) => products["@bb/machineProviders"],
+  "server-access": ({ api }) => api.experimental_serverAccess,
+  "ai-services": ({ api, products }) => ({
+    ...products["@bb/aiServices"],
+    register: (declaration) =>
+      api.experimental_aiServices.register(declaration),
+  }),
+  "host-connections": ({ api }) => ({
+    ensureSharedPortTunnel: (hostId) =>
+      api.hosts.ensureSharedPortTunnel(hostId),
+    declareSharedPorts: (hostId, ports) =>
+      api.hosts.declareSharedPorts(hostId, ports),
+    tunnelMarker: () => api.server.experimental_tunnelMarker,
+  }),
+  "machine-environment": ({ products }) => products["@bb/machineEnvironment"],
+  "system-settings": ({ products }) => products["@bb/systemSettings"],
+  platform: ({ products }) => products["@bb/platform"],
+  sidebar: ({ products }) => products["@bb/sidebar"],
+  dialogs: ({ products }) => products["@bb/dialogs"],
+  lifecycle: ({ api }) => ({
+    onInstall: (handler) => api.onInstall(handler),
+    experiment: (key) => api.experimental_experiment(key),
+    recordUse: () => api.internal_DO_NOT_USE_recordPluginUse(),
+  }),
+  plugins: ({ api }) => api.sdk.plugins,
+  skills: ({ api }) => api.sdk.skills,
+  theme: ({ api }) => api.sdk.theme,
+  "thread-sections": ({ api }) => api.sdk.threadSections,
+  status: ({ api }) => api.sdk.status,
+  "prompt-history": ({ api }) => api.sdk.experimental_promptHistory,
+  "desktop-browsers": ({ api }) => api.sdk.experimental_desktopBrowsers,
+  access: ({ api }) => api.sdk.experimental_access,
+  "server-move": ({ api }) => api.sdk.experimental_server,
+};
+
+export const coreServiceIds: ReadonlySet<string> = new Set(
+  Object.keys(services),
+);
+
+export function coreProvider(
+  service: GraphService,
+  scope: CoreScope,
+): GraphProvider {
+  const make = services[service.id as keyof CoreServices];
+  return {
+    service,
+    client: ({ signal }: Consumer) => make({ ...scope, signal }),
+    listen(member, consumer, listener, options, signal) {
+      if (!consumer.native)
+        throw new Error(`"${service.id}/${member}" is not available here`);
+      return consumer.native(service, member, listener, options, signal);
+    },
+  };
+}
+
+export const coreEvents: Readonly<
+  Record<string, string | { readonly decision: string }>
+> = {
+  "threads/changed": "thread.changed",
+  "threads/created": "thread.created",
+  "threads/active": "thread.active",
+  "threads/idle": "thread.idle",
+  "threads/failed": "thread.failed",
+  "threads/archived": "thread.archived",
+  "threads/unarchived": "thread.unarchived",
+  "threads/deleted": "thread.deleted",
+  "threads/settled": "experimental_thread.settled",
+  "threads/read": "experimental_thread.read",
+  "threads/parentChanged": "experimental_thread.parentChanged",
+  "threads/appended": "experimental_thread.events",
+  "threads/turnFailed": "turn.failed",
+  "threads/interactionPending": "interaction.pending",
+  "threads/messageQueued": "message.queued",
+  "threads/messageDispatched": "message.dispatched",
+  "threads/messageCancelled": "message.cancelled",
+  "threads/beforeDispatch": { decision: "message/beforeDispatch" },
+  "threads/beforePurge": { decision: "thread/beforePurge" },
+  "projects/changed": "project.changed",
+  "environments/changed": "environment.changed",
+  "environments/removed": "experimental_environment.removed",
+  "hosts/changed": "host.changed",
+  "hosts/deleted": "experimental_host.deleted",
+  "agents/configure": { decision: "agent/configure" },
+  "agents/instructions": { decision: "agent/instructions" },
+  "agents/mcpServers": { decision: "agent/mcpServers" },
+  "providers/environment": { decision: "provider/environment" },
+  "providers/environmentHealth": { decision: "provider/environmentHealth" },
+  "terminals/input": "experimental_terminal.input",
+  "system/changed": "system.changed",
+  "system/configChanged": "system.configChanged",
+};
+
+export function coreServiceOf(token: string): string | undefined {
+  const name = /^@bb\/([^/]+)(?:\/.+)?$/.exec(token)?.[1];
+  if (name === undefined) return undefined;
+  if (token.includes("/", 4))
+    return {
+      message: "threads",
+      thread: "threads",
+      agent: "agents",
+      provider: "providers",
+    }[name];
+  const id = name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
+  return coreServiceIds.has(id) ? id : undefined;
+}

@@ -222,7 +222,8 @@ export type MessageActionRegistration<Data = undefined> = Omit<
   ): void | Promise<void>;
 };
 
-interface Builtins {
+/** What each core slot accepts, by slot token. */
+export interface SlotRegistrations {
   [browserToolbarAction]: View<"experimental_browserToolbarAction">;
   [composerRenderer]: Registration<"experimental_composer">;
   [diffRenderer]: View<"experimental_diffRenderer">;
@@ -322,9 +323,9 @@ export interface AppSlots {
     name: string | Slot<Props>,
     options?: { mode: "single" | "list" },
   ): AppOutlet<Props>;
-  register<K extends keyof Builtins>(
+  register<K extends keyof SlotRegistrations>(
     target: K,
-    registration: Builtins[NoInfer<K>],
+    registration: SlotRegistrations[NoInfer<K>],
   ): void;
   register<Data = undefined>(
     target: typeof messageAction,

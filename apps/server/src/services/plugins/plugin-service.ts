@@ -1,3 +1,4 @@
+import { wireSubject } from "@get-bb/plugin-sdk/internal/graph-contract";
 import {
   capturePluginUse,
   forgetPluginRecommendation,
@@ -287,6 +288,14 @@ export interface OpenPluginDatabase {
   pluginId: string;
 }
 
+export interface PluginServiceInfo {
+  readonly id: string;
+  readonly plugins: readonly string[];
+  readonly core: boolean;
+  readonly active: string | null;
+  readonly selected: string | null;
+}
+
 export interface PluginService {
   isBuiltin(id: string): boolean;
   events: PluginThreadEventEmitter;
@@ -446,6 +455,8 @@ export interface PluginService {
   ): PluginWireLookup<PluginWebSocketRouteRecord>;
   discoverRpc(query: PluginRpcDiscoveryQuery): PublishedPluginRpcMethod[];
   getRpcHandler(id: string, method: string): PluginWireLookup<PluginRpcHandler>;
+  listServices(): PluginServiceInfo[];
+  useProvider(service: string, pluginId: string | null): Promise<string | null>;
   /**
    * The caller of a plugin rpc request: a plugin when `token` is the live
    * per-load token its `bb.sdk.plugins.callRpc` attaches, the client when no
@@ -776,6 +787,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     emitThreadEvent,
     getStatus,
     describeContext,
+    readsSettingsOnce,
+    serviceCandidates,
+    serviceIds,
+    serviceProvider,
+    settingDescriptors,
+    useProvider,
     handlerStats,
     handleUncaughtException,
     hungServices,
@@ -1242,9 +1259,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       iconUrl: brandingSet?.compactIcon?.url ?? null,
       status: runtime.status,
       statusDetail: runtime.detail,
-      hasSettings:
-        loadedPlugin !== undefined &&
-        Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
+      hasSettings: Object.keys(settingDescriptors(row.id) ?? {}).length > 0,
       app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
       logoUrl: brandingSet?.logo?.url ?? null,
       logoDarkUrl: brandingSet?.logoDark?.url ?? null,
@@ -2328,24 +2343,25 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async getSettings(id) {
-      const plugin = loaded.get(id);
-      if (!plugin) return undefined;
+      const descriptors = settingDescriptors(id);
+      if (!descriptors) return undefined;
       return buildPluginSettingsView({
         db: deps.db,
         dataDir: deps.dataDir,
         pluginId: id,
-        descriptors: plugin.handle.settings.descriptors,
+        descriptors,
       });
     },
 
     async updateSettings(id, values) {
       const plugin = loaded.get(id);
-      if (!plugin) return undefined;
+      const descriptors = settingDescriptors(id);
+      if (!descriptors) return undefined;
       const storeArgs = {
         db: deps.db,
         dataDir: deps.dataDir,
         pluginId: id,
-        descriptors: plugin.handle.settings.descriptors,
+        descriptors,
       };
       const errors = validateSettingsUpdate(storeArgs.descriptors, values);
       if (errors.length > 0) {
@@ -2356,7 +2372,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       let problem: string | null = null;
       const next = await readPluginSettingsValues(storeArgs);
       if (JSON.stringify(next) !== JSON.stringify(prev)) {
-        for (const listener of plugin.handle.settings.listeners) {
+        for (const listener of plugin?.handle.settings.listeners ?? []) {
           try {
             listener(next, prev);
           } catch (error) {
@@ -2368,11 +2384,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         }
         deps.onSettingsChanged?.(id);
         notifyPluginsChanged();
-        if (statuses.get(id)?.status === "needs-configuration") {
+        const applyAgain = readsSettingsOnce(id);
+        if (applyAgain || statuses.get(id)?.status === "needs-configuration") {
           const row = getInstalledPlugin(deps.db, id);
           if (row) {
             problem = await withLifecycleLock(id, async () => {
-              await disposeOne(id);
+              if (!applyAgain) await disposeOne(id);
               return loadOne(row);
             });
             notifyPluginsChanged();
@@ -2431,8 +2448,19 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     getRpcHandler(id, method) {
-      return wireLookup(id, (plugin) => plugin.handle.rpcHandlers.get(method));
+      const service = wireSubject(method);
+      const provider =
+        (service === null ? undefined : serviceProvider(service)) ?? id;
+      return wireLookup(provider, (plugin) =>
+        plugin.handle.rpcHandlers.get(method),
+      );
     },
+
+    listServices() {
+      return serviceIds().map((id) => ({ id, ...serviceCandidates(id) }));
+    },
+
+    useProvider,
 
     resolveRpcCaller,
 
