@@ -3,6 +3,8 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
+  rename,
   rm,
   stat,
   symlink,
@@ -11,10 +13,15 @@ import {
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PLUGIN_SDK_VERSION } from "@bb/domain";
 import { createMigratedConnection } from "@bb/db/testing";
+import { createServerErrorHandler } from "../../../src/errors.js";
+import { hostArtifactFileResponse } from "../../../src/internal/host-artifact-response.js";
+import { registerInternalPluginHostArtifactRoutes } from "../../../src/internal/plugin-host-artifacts.js";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { PluginHostArtifactRegistry } from "../../../src/services/plugins/plugin-host-artifact-registry.js";
 import {
   createPluginService,
   type PluginService,
@@ -29,6 +36,7 @@ describe("mutable plugin host build policy", () => {
   let rootDir: string;
   let artifactPath: string;
   let metaPath: string;
+  let pluginHostArtifacts: PluginHostArtifactRegistry;
 
   function createService(appVersion: string): PluginService {
     return createPluginService({
@@ -36,6 +44,7 @@ describe("mutable plugin host build policy", () => {
       dataDir: join(workDir, "data"),
       appVersion,
       bundledPlugins: [],
+      pluginHostArtifacts,
       aiServices: createAiServiceRegistry(),
       telemetry: createNoopTelemetryService(),
       logger: testLogger,
@@ -52,6 +61,7 @@ describe("mutable plugin host build policy", () => {
   beforeEach(async () => {
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-host-build-policy-"));
+    pluginHostArtifacts = new PluginHostArtifactRegistry();
     service = createService("0.9.0");
     rootDir = join(workDir, "bb-plugin-host-policy");
     artifactPath = join(rootDir, "dist", "host.js");
@@ -190,6 +200,122 @@ describe("mutable plugin host build policy", () => {
 
     expect(JSON.parse(await readFile(metaPath, "utf8"))).toMatchObject({
       builtWith: { bbVersion: "0.9.1" },
+    });
+  });
+
+  describe("served host artifact", () => {
+    function servedDigest(): string {
+      const artifact = pluginHostArtifacts.get("host-policy");
+      if (artifact === undefined) throw new Error("no host artifact is served");
+      return artifact.digest;
+    }
+
+    async function download(digest: string) {
+      const app = new Hono();
+      app.onError(createServerErrorHandler(testLogger));
+      registerInternalPluginHostArtifactRoutes(app, { pluginHostArtifacts });
+      const response = await app.request(`/plugins/host-policy/host/${digest}`);
+      const body = Buffer.from(await response.arrayBuffer());
+      return {
+        status: response.status,
+        digest: createHash("sha256").update(body).digest("hex"),
+      };
+    }
+
+    it("finishes a download that started before two reloads", async () => {
+      const served = pluginHostArtifacts.get("host-policy");
+      if (served === undefined) throw new Error("no host artifact is served");
+      const response = await hostArtifactFileResponse({
+        path: served.path,
+        byteLength: served.byteLength,
+        headers: {},
+      });
+      for (const value of ["second", "third"]) {
+        await writeFile(
+          join(rootDir, "host.ts"),
+          `export default { experimental_apiVersion: 1, value: "${value}" };`,
+        );
+        expect(await service.reload("host-policy")).toMatchObject({ ok: true });
+      }
+      expect(await snapshotNames()).not.toContain(`${served.digest}.js`);
+
+      if (response === null) throw new Error("the download was refused");
+      const body = Buffer.from(await response.arrayBuffer());
+      expect(createHash("sha256").update(body).digest("hex")).toBe(
+        served.digest,
+      );
+    });
+
+    it("is deleted with its plugin", async () => {
+      const path = pluginHostArtifacts.get("host-policy")?.path ?? "";
+      expect((await stat(path)).isFile()).toBe(true);
+
+      await service.remove("host-policy");
+
+      await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
+    });
+
+    async function snapshotNames(): Promise<string[]> {
+      const key = createHash("sha256").update("host-policy").digest("hex");
+      const names = await readdir(
+        join(workDir, "data", "plugins", "runtime", "host", key),
+      );
+      return names.filter((name) => name !== "build.json");
+    }
+
+    it("stays the loaded one when an upgrade replaces the file on disk", async () => {
+      const digest = servedDigest();
+      const replacement = `${artifactPath}.next`;
+      await writeFile(replacement, "export default {};");
+      await rename(replacement, artifactPath);
+
+      expect(await download(digest)).toEqual({ status: 200, digest });
+
+      await rm(rootDir, { recursive: true });
+
+      expect(await download(digest)).toEqual({ status: 200, digest });
+    });
+
+    it("stays the running one when a reload fails", async () => {
+      const digest = servedDigest();
+      await writeFile(
+        join(rootDir, "host.ts"),
+        'export default { experimental_apiVersion: 1, value: "next" };',
+      );
+      await writeFile(
+        join(rootDir, "server.ts"),
+        'export default function plugin() { throw new Error("broken"); }',
+      );
+      expect(await service.reload("host-policy")).toMatchObject({ ok: false });
+
+      expect(servedDigest()).toBe(digest);
+      expect(await download(digest)).toEqual({ status: 200, digest });
+    });
+
+    it("is the new one after a reload, without keeping every old one", async () => {
+      for (const value of ["second", "third", "fourth"]) {
+        await writeFile(
+          join(rootDir, "host.ts"),
+          `export default { experimental_apiVersion: 1, value: "${value}" };`,
+        );
+        expect(await service.reload("host-policy")).toMatchObject({ ok: true });
+        const digest = servedDigest();
+        expect(await download(digest)).toEqual({ status: 200, digest });
+      }
+
+      const names = await snapshotNames();
+      expect(names).toContain(`${servedDigest()}.js`);
+      expect(names.length).toBeLessThanOrEqual(2);
+    });
+
+    it("is restored when its stored copy is damaged", async () => {
+      const digest = servedDigest();
+      const path = pluginHostArtifacts.get("host-policy")?.path ?? "";
+      await service.stop();
+      await writeFile(path, "truncated");
+      await service.start();
+
+      expect(await download(digest)).toEqual({ status: 200, digest });
     });
   });
 });
