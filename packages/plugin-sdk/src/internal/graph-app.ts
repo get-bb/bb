@@ -17,7 +17,10 @@ import {
   envelope,
   eventChannelName,
   remoteKey,
+  localKey,
   serviceOwner,
+  slotName,
+  slotTarget,
   stateTag,
   valueTags,
   wireMethod,
@@ -116,17 +119,6 @@ const coreClients: Readonly<Record<string, keyof AppProducts>> = {
   composer: "@bb/composer",
   navigate: "@bb/navigate",
 };
-
-function slotName(service: GraphService, member: string) {
-  const suffix = service.id.slice(serviceOwner(service.id).length + 1);
-  return suffix ? `${suffix}_${member}` : member;
-}
-/** Where contributions to a plugin's slot are stored. */
-export function slotTarget(service: GraphService, member: string) {
-  return `${serviceOwner(service.id)}:${slotName(service, member)}`;
-}
-const localKey = (service: GraphService) =>
-  `${serviceOwner(service.id)}:${slotName(service, "app")}` as const;
 
 function remoteOf(
   pluginId: string,

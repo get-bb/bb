@@ -85,6 +85,18 @@ export function valueTags(
   });
 }
 
+export function slotName(service: GraphService, member: string) {
+  const suffix = service.id.slice(serviceOwner(service.id).length + 1);
+  return suffix ? `${suffix}_${member}` : member;
+}
+/** Where contributions to a plugin's slot are stored. */
+export function slotTarget(service: GraphService, member: string) {
+  return `${serviceOwner(service.id)}:${slotName(service, member)}`;
+}
+/** Where an app service's local members are stored. */
+export const localKey = (service: GraphService) =>
+  `${serviceOwner(service.id)}:${slotName(service, "app")}` as const;
+
 /** Where app hooks find the RPC method behind a member of an app client. */
 export const remoteKey = Symbol.for("bb.plugin.remote");
 export interface Remote {

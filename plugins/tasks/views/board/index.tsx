@@ -11,6 +11,8 @@ import {
   type TaskStatus,
   type TaskThread,
 } from "../../shared/contract.js";
+import { Outlet } from "@get-bb/plugin/app";
+import { TasksView } from "../../contract.js";
 import { useTasksUi } from "../../shell/data.js";
 import { useTasksNavigation } from "../../shell/routes.js";
 import { NewTaskDialog } from "../manage/new-task-dialog.js";
@@ -150,6 +152,7 @@ function TaskCard({
             aria-label={`${meta.attachmentCount} attachments`}
           />
         ) : null}
+        <Outlet of={TasksView} slot="rowBadge" props={{ taskId: task.id }} />
       </div>
     </div>
   );

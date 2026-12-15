@@ -1,6 +1,9 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { acceptedSettings } from "@get-bb/plugin-sdk/internal/host-policy";
-import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
+import {
+  localKey,
+  type GraphService,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
 import {
   applyGraphEntry,
   createProvider,
@@ -47,6 +50,11 @@ export interface Served {
   >;
   readonly invalidated: Set<(tags: readonly string[]) => void>;
 }
+/** What `renderSlot` needs from the fake of an app service. */
+export interface ServedInApp {
+  readonly key: string;
+  readonly model: object;
+}
 /** A machine service is faked as its callers see it: the machine id comes first. */
 type Fake<S extends Service> = string extends keyof S["members"]
   ? object
@@ -74,6 +82,16 @@ export function fakeService<S extends Service>(
             "Emit machine events with harness.behavior.experimental_emitHostSignal",
           );
         },
+      },
+    } as unknown as FakeService<S>;
+  if (service.on === "app")
+    return {
+      [fake]: {
+        service: graph,
+        inApp: {
+          key: localKey(graph),
+          model: complete(graph, implementation),
+        } satisfies ServedInApp,
       },
     } as unknown as FakeService<S>;
   const invalidated: Served["invalidated"] = new Set();
@@ -125,7 +143,10 @@ function complete(service: GraphService, implementation: object): object {
     });
   return Object.fromEntries(
     Object.entries(service.members)
-      .filter(({ 1: { kind } }) => kind !== "event" && kind !== "hook")
+      .filter(
+        ({ 1: { kind } }) =>
+          kind !== "event" && kind !== "hook" && kind !== "slot",
+      )
       .map(([name]) => {
         const own: unknown = Reflect.get(implementation, name);
         return [

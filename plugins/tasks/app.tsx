@@ -5,13 +5,20 @@ import { TasksUi } from "./shared/contract.js";
 import { TasksAppShell } from "./shell/app-shell.js";
 import { useTasksBadge } from "./shell/badge.js";
 import { TasksNavigationPanel } from "./shell/navigation-panel.js";
+import { tasksRouteToSubPath } from "./shell/routes.js";
 import { requestNewTask } from "./shell/new-task-requests.js";
 import { TaskDirectiveCard, TaskEmbedPanel } from "./views/embed/index.js";
 
 export default definePlugin({
   inject: [Navigate, Shell, ThreadsView, TasksUi],
   provides: [TasksView],
-  apply({ shell, threadsView }) {
+  apply({ navigate, provide, shell, threadsView }) {
+    provide(TasksView, {
+      openTask: (taskKey) =>
+        navigate.toPluginPanel("tasks", {
+          subPath: tasksRouteToSubPath({ kind: "task", taskKey }),
+        }),
+    });
     shell.navPanel.add({
       id: "tasks",
       title: "Tasks",

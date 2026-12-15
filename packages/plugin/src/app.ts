@@ -248,13 +248,13 @@ export function useRefresh(): {
   };
 }
 
-type SlotNames<S extends Service> = {
+export type SlotNames<S extends Service> = {
   [K in keyof S["members"]]: S["members"][K] extends { readonly kind: "slot" }
     ? K
     : never;
 }[keyof S["members"]] &
   string;
-type SlotProps<S extends Service, K extends keyof S["members"]> =
+export type SlotProps<S extends Service, K extends keyof S["members"]> =
   S["members"][K] extends Slot<infer P> ? P : never;
 
 /** Draw what other plugins added to one of this plugin's slots. */

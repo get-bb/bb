@@ -1,4 +1,11 @@
-import { defineService, event, method, slot, state } from "@get-bb/plugin";
+import {
+  defineService,
+  event,
+  local,
+  method,
+  slot,
+  state,
+} from "@get-bb/plugin";
 import { z } from "zod";
 import {
   createTaskInputSchema,
@@ -49,6 +56,7 @@ export const TasksView = defineService(
   {
     detailSection: slot<{ taskId: string }>(),
     rowBadge: slot<{ taskId: string }>(),
+    openTask: local<(taskKey: string) => void>(),
   },
   { on: "app" },
 );

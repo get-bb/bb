@@ -1,9 +1,16 @@
 import {
   renderSlot as render,
+  type CapturedPluginApp,
   type RenderedSlot,
   type RenderSlotOptions,
 } from "@get-bb/plugin-sdk/testing/app";
-import type { FakeService, Served } from "./index.js";
+import {
+  slotTarget,
+  type GraphService,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
+import type { ComponentType } from "react";
+import type { SlotNames, SlotProps } from "../app.js";
+import type { FakeService, Served, ServedInApp } from "./index.js";
 import type { Service } from "../contract.js";
 
 export * from "@get-bb/plugin-sdk/testing/app";
@@ -11,13 +18,34 @@ export * from "@get-bb/plugin-sdk/testing/app";
 type AnyFake = Pick<FakeService<Service>, never> & object;
 const fake = Symbol.for("bb.plugin.fake-service");
 function servedBy(service: object) {
-  const { service: contract, served } = Reflect.get(service, fake) as {
+  const {
+    service: contract,
+    served,
+    inApp,
+  } = Reflect.get(service, fake) as {
     service: { id: string };
     served?: Served;
+    inApp?: ServedInApp;
   };
-  if (!served)
+  if (!served && !inApp)
     throw new TypeError(`"${contract.id}" cannot be called from an app`);
-  return { owner: contract.id.split("/")[0]!, served };
+  return { owner: contract.id.split("/")[0]!, served, inApp };
+}
+
+/** What a loaded app adds to a slot of another plugin's service, to pass to `renderSlot`. */
+export function addedTo<S extends Service, const K extends SlotNames<S>>(
+  app: CapturedPluginApp,
+  service: S,
+  slot: K,
+): { id: string; component: ComponentType<SlotProps<S, K>> }[] {
+  const target = slotTarget(service as unknown as GraphService, slot);
+  const items = Reflect.get(app, "appSlots") as {
+    kind: string;
+    target?: string;
+  }[];
+  return items.filter(
+    (item) => item.kind === "contribution" && item.target === target,
+  ) as never;
 }
 
 /**
@@ -37,11 +65,14 @@ export function renderSlot<Props extends object>(
   const fakes = services.map(servedBy);
   const slot = render<Props>(registration, props, {
     ...options,
-    rpc: Object.assign({}, rpc, ...fakes.map(({ served }) => served.handlers)),
+    rpc: Object.assign({}, rpc, ...fakes.map(({ served }) => served?.handlers)),
+    appServices: Object.fromEntries(
+      fakes.flatMap(({ inApp }) => (inApp ? [[inApp.key, inApp.model]] : [])),
+    ),
   });
   let refreshing = Promise.resolve();
   for (const { owner, served } of fakes)
-    served.invalidated.add((tags) => {
+    served?.invalidated.add((tags) => {
       refreshing = refreshing.then(() =>
         slot.behavior.experimental_invalidateRpc(tags, owner),
       );

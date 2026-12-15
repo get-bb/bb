@@ -299,6 +299,11 @@ export const OFFICIAL_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "task-dependencies",
+    pluginId: "bb--task-dependencies",
+    defaultEnabled: false,
+  },
+  {
     name: "theme-preview",
     pluginId: "theme-preview",
     defaultEnabled: true,

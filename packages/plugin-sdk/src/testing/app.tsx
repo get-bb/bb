@@ -408,6 +408,8 @@ interface AppSlotLink {
   current?: RpcQueryHost;
   /** Each rendered slot starts with an empty cache, like its own app. */
   forget(): void;
+  /** Replace the app services that other plugins provide. */
+  provide(models: Readonly<Record<string, object>>): void;
 }
 const slotLinks = new WeakMap<object, AppSlotLink>();
 const signalSinks = new WeakMap<
@@ -2671,7 +2673,7 @@ export async function loadPluginApp(
   });
   const appId = options.pluginId ?? "test-plugin";
   const lifetime = remote?.signal ?? new AbortController().signal;
-  const link: AppSlotLink = { forget: () => {} };
+  const link: AppSlotLink = { forget: () => {}, provide: () => {} };
   const linkedSlot = () => {
     if (!link.current)
       throw new Error("Render a slot before the app calls its services");
@@ -2701,7 +2703,8 @@ export async function loadPluginApp(
       }
     };
   }
-  const clients = createClientRegistry().stage(
+  const registry = createClientRegistry();
+  const clients = registry.stage(
     appId,
     lifetime,
     async (read, signal, publish) => {
@@ -2752,6 +2755,20 @@ export async function loadPluginApp(
     },
   );
   link.forget = clients.forget;
+  let others = new AbortController();
+  link.provide = (models) => {
+    others.abort();
+    others = new AbortController();
+    for (const [key, model] of Object.entries(models)) {
+      const other = registry.stage(
+        key.slice(0, key.indexOf(":")),
+        others.signal,
+        async () => {},
+      );
+      other.binding.provide({ key: key as `${string}:${string}` }, model);
+      other.commit();
+    }
+  };
   loadingWithServers = options.hasServers ?? false;
   let appContext: object | undefined;
   let collected: ReturnType<typeof collectPluginAppRegistrations>;
@@ -3008,6 +3025,8 @@ export interface RenderSlotOptions<
    * loaded app it belongs to, or an explicit Context double.
    */
   appContext?: object;
+  /** App services of other plugins, by client key. */
+  appServices?: Readonly<Record<string, object>>;
   experimental_rpcContract?: NoInfer<Contract>;
   /** `useSettings()` values; omitted → `{ values: undefined, isLoading: false }`. */
   settings?: Record<string, string | number | boolean>;
@@ -4142,6 +4161,7 @@ export function renderSlot<
   if (link) {
     link.forget();
     link.current = rpcQueryHost;
+    link.provide(options.appServices ?? {});
   }
   const env: SlotEnv = {
     appContext: scopeAppActions(
