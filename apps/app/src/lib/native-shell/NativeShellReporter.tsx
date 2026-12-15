@@ -1,3 +1,4 @@
+import type { SafeAreaInsets } from "@bb/mobile-bridge";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -15,15 +16,19 @@ export function NativeShellReporter() {
   useEffect(() => {
     if (shell === null || !shell.has("safe-area")) return;
     const style = document.documentElement.style;
-    const applyBottomInset = (bottom: number) => {
+    const applyInsets = ({ top, bottom }: SafeAreaInsets) => {
+      if (shell.handshake.platform === "android") {
+        style.setProperty("--bb-safe-area-top", `${top}px`);
+      }
       style.setProperty("--bb-safe-area-bottom", `${bottom}px`);
     };
-    applyBottomInset(shell.safeArea().bottom);
+    applyInsets(shell.safeArea());
     const unsubscribe = shell.subscribe((event) => {
-      if (event.type === "safe-area") applyBottomInset(event.safeArea.bottom);
+      if (event.type === "safe-area") applyInsets(event.safeArea);
     });
     return () => {
       unsubscribe();
+      style.removeProperty("--bb-safe-area-top");
       style.removeProperty("--bb-safe-area-bottom");
     };
   }, [shell]);

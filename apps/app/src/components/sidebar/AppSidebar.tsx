@@ -412,7 +412,7 @@ export function AppSidebar({
                     "relative z-10 flex shrink-0 flex-col",
                     NAV_RAIL_WIDTH_CLASS,
                     !isFramed &&
-                      "-mt-[env(safe-area-inset-top)] bg-surface-recessed pt-[env(safe-area-inset-top)]",
+                      "-mt-[var(--bb-safe-area-top,env(safe-area-inset-top))] bg-surface-recessed pt-[var(--bb-safe-area-top,env(safe-area-inset-top))]",
                   ),
                 )
               : null}

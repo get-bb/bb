@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "postcss";
 import { describe, expect, it } from "vitest";
 import { buildThemeVars, tokenKeyToCssVar } from "./theme-vars";
-import { nativeRadii, nativeThemes, nativeTypography } from "./theme.native";
+import {
+  androidThemes,
+  nativeRadii,
+  nativeThemes,
+  nativeTypography,
+} from "./theme.native";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MOBILE_ROOT = join(HERE, "..", "..");
@@ -52,6 +58,33 @@ function declaredVars(css: string): Set<string> {
 
 describe("theme vars", () => {
   const tokens = nativeThemes.default.light;
+
+  it.each(["light", "dark"] as const)(
+    "gives WebViews without modern color functions the Android %s palette",
+    (mode) => {
+      const expected = buildThemeVars(androidThemes.default[mode]);
+      const selector = mode === "light" ? ":root" : ".dark";
+      const unsupported = new Set<string>(["--canvas", "--ink"]);
+      const colors = new Map<string, string>();
+      parse(WEB_THEME_CSS).walkRules((rule) => {
+        if (!rule.selectors.includes(selector)) return;
+        const parent = rule.parent;
+        const fallback =
+          parent?.type === "atrule" &&
+          parent.name === "supports" &&
+          parent.params.startsWith("not ") &&
+          parent.params.includes("color-mix(");
+        if (parent?.type !== "root" && !fallback) return;
+        rule.walkDecls(/^--/, ({ prop, value }) => {
+          if (/^(oklch|color-mix)\(/.test(value)) unsupported.add(prop);
+          colors.set(prop, value);
+        });
+      });
+      for (const [name, value] of Object.entries(expected)) {
+        if (unsupported.has(name)) expect(colors.get(name), name).toBe(value);
+      }
+    },
+  );
 
   it("maps every generated token key to a theme.css property or a documented mobile-only one", () => {
     const webVars = declaredVars(WEB_THEME_CSS);
