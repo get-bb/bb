@@ -14,6 +14,7 @@ import {
   isPromptDraftEmpty,
   queuedInputToDraft,
 } from "@bb/client-core";
+import { BbHttpError } from "@/lib/sdk";
 import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import type { InlineComposerDraftSession } from "./useActiveComposerDraft";
 import { useQueuedMessageEditHold } from "./useQueuedMessageEditHold";
@@ -22,8 +23,8 @@ export interface InlineQueuedMessageEditState {
   draft: PromptDraftState;
   initialDraft: PromptDraftState;
   editSessionId: number;
-  expectedUpdatedAt: number;
   model: ThreadQueuedMessage["model"];
+  originalMessage: ThreadQueuedMessage;
   ownerThreadId: string;
   permissionMode: ThreadQueuedMessage["permissionMode"];
   queuedMessageId: string;
@@ -32,11 +33,23 @@ export interface InlineQueuedMessageEditState {
   serviceTier: ThreadQueuedMessage["serviceTier"];
 }
 
+export type UnsavedEditReason =
+  | "changed-after-save"
+  | "left-queue"
+  | "not-saved";
+
+interface PendingInlineQueuedMessageSave {
+  endedEdit: InlineQueuedMessageEditState | null;
+}
+
 interface UseInlineQueuedMessageEditingArgs {
   ownerThreadId: string;
   queuedMessages: readonly ThreadQueuedMessage[];
   onBeginEdit?: () => void;
-  onUnsavedEditLost: (draft: PromptDraftState) => void;
+  onUnsavedEditLost: (
+    draft: PromptDraftState,
+    reason: UnsavedEditReason,
+  ) => void;
 }
 
 interface UseInlineQueuedMessageEditingResult {
@@ -51,16 +64,18 @@ interface UseInlineQueuedMessageEditingResult {
     ) => InlineQueuedMessageEditState | null,
   ) => void;
   dismissInlineQueuedMessageEditor: () => void;
+  closeInlineQueuedMessageEditor: () => void;
   abandonInlineQueuedMessageEdit: () => void;
+  settleInlineQueuedMessageSave: (
+    savedDraft: PromptDraftState,
+    save: Promise<unknown>,
+  ) => Promise<void>;
   beginEditQueuedMessage: (request: QueuedMessageEditRequest) => void;
   queuedMessageDraftSession: InlineComposerDraftSession | null;
 }
 
-function hasUnsavedChanges(edit: InlineQueuedMessageEditState): boolean {
-  return (
-    !isPromptDraftEmpty(edit.draft) &&
-    !arePromptDraftStatesEqual(edit.draft, edit.initialDraft)
-  );
+function isThreadDeletedError(error: BbHttpError): boolean {
+  return error.code === "thread_not_found";
 }
 
 function isLiveInlineQueuedMessageEdit(
@@ -86,6 +101,7 @@ export function useInlineQueuedMessageEditing({
   const inlineEditingQueuedMessageRef =
     useRef<InlineQueuedMessageEditState | null>(null);
   const inlineEditSessionIdRef = useRef(0);
+  const pendingSaveRef = useRef<PendingInlineQueuedMessageSave | null>(null);
 
   const queuedMessagesById = useMemo(() => {
     const next = new Map<string, ThreadQueuedMessage>();
@@ -124,21 +140,89 @@ export function useInlineQueuedMessageEditing({
   const dismissInlineQueuedMessageEditor = useCallback(() => {
     commitInlineQueuedMessage(null);
   }, [commitInlineQueuedMessage]);
-  const recoverUnsavedEdit = useCallback(
-    (edit: InlineQueuedMessageEditState) => {
-      if (hasUnsavedChanges(edit)) {
-        onUnsavedEditLostRef.current(edit.draft);
+  const recoverChangedDraft = useCallback(
+    (
+      draft: PromptDraftState,
+      baseline: PromptDraftState,
+      reason: UnsavedEditReason,
+    ) => {
+      if (
+        !isPromptDraftEmpty(draft) &&
+        !arePromptDraftStatesEqual(draft, baseline)
+      ) {
+        onUnsavedEditLostRef.current(draft, reason);
       }
     },
     [onUnsavedEditLostRef],
   );
-  const abandonInlineQueuedMessageEdit = useCallback(() => {
-    const current = inlineEditingQueuedMessageRef.current;
-    if (current !== null) {
-      recoverUnsavedEdit(current);
-    }
-    commitInlineQueuedMessage(null);
-  }, [commitInlineQueuedMessage, recoverUnsavedEdit]);
+  const endInlineQueuedMessageEdit = useCallback(
+    (reason: UnsavedEditReason) => {
+      const edit = inlineEditingQueuedMessageRef.current;
+      if (edit === null) return;
+      commitInlineQueuedMessage(null);
+      if (pendingSaveRef.current !== null) {
+        pendingSaveRef.current.endedEdit = edit;
+        return;
+      }
+      recoverChangedDraft(edit.draft, edit.initialDraft, reason);
+    },
+    [commitInlineQueuedMessage, recoverChangedDraft],
+  );
+  const closeInlineQueuedMessageEditor = useCallback(
+    () => endInlineQueuedMessageEdit("not-saved"),
+    [endInlineQueuedMessageEdit],
+  );
+  const abandonInlineQueuedMessageEdit = useCallback(
+    () => endInlineQueuedMessageEdit("left-queue"),
+    [endInlineQueuedMessageEdit],
+  );
+  const endRejectedInlineQueuedMessageEdit = useCallback(
+    (error: BbHttpError) => {
+      if (isThreadDeletedError(error)) {
+        dismissInlineQueuedMessageEditor();
+      } else {
+        abandonInlineQueuedMessageEdit();
+      }
+    },
+    [abandonInlineQueuedMessageEdit, dismissInlineQueuedMessageEditor],
+  );
+  const settleInlineQueuedMessageSave = useCallback(
+    async (savedDraft: PromptDraftState, save: Promise<unknown>) => {
+      const pendingSave: PendingInlineQueuedMessageSave = { endedEdit: null };
+      pendingSaveRef.current = pendingSave;
+      await save.then(
+        () => {
+          pendingSaveRef.current = null;
+          const edit =
+            pendingSave.endedEdit ?? inlineEditingQueuedMessageRef.current;
+          commitInlineQueuedMessage(null);
+          if (edit !== null) {
+            recoverChangedDraft(edit.draft, savedDraft, "changed-after-save");
+          }
+        },
+        (error: unknown) => {
+          pendingSaveRef.current = null;
+          const isMissing =
+            error instanceof BbHttpError && error.status === 404;
+          const edit =
+            pendingSave.endedEdit ??
+            (isMissing ? inlineEditingQueuedMessageRef.current : null);
+          if (edit !== null) {
+            commitInlineQueuedMessage(null);
+            if (!(isMissing && isThreadDeletedError(error))) {
+              recoverChangedDraft(
+                edit.draft,
+                edit.initialDraft,
+                isMissing ? "left-queue" : "not-saved",
+              );
+            }
+          }
+          throw error;
+        },
+      );
+    },
+    [commitInlineQueuedMessage, recoverChangedDraft],
+  );
 
   const inlineEditingQueuedMessage = useMemo(
     () =>
@@ -158,22 +242,23 @@ export function useInlineQueuedMessageEditing({
   ) {
     setInlineEditingQueuedMessage(null);
   }
+  useEffect(
+    () => closeInlineQueuedMessageEditor,
+    [closeInlineQueuedMessageEditor],
+  );
   useEffect(() => {
     const current = inlineEditingQueuedMessageRef.current;
     if (
       current !== null &&
       !isLiveInlineQueuedMessageEdit(current, ownerThreadId, queuedMessages)
     ) {
-      inlineEditingQueuedMessageRef.current = null;
-      if (current.ownerThreadId === ownerThreadId) {
-        recoverUnsavedEdit(current);
-      }
+      endInlineQueuedMessageEdit("left-queue");
     }
-  }, [ownerThreadId, queuedMessages, recoverUnsavedEdit]);
+  }, [endInlineQueuedMessageEdit, ownerThreadId, queuedMessages]);
   useQueuedMessageEditHold({
     queuedMessageId: inlineEditingQueuedMessage?.queuedMessageId ?? null,
     threadId: inlineEditingQueuedMessage?.ownerThreadId ?? null,
-    onRejected: abandonInlineQueuedMessageEdit,
+    onRejected: endRejectedInlineQueuedMessageEdit,
   });
 
   const beginEditQueuedMessage = useCallback(
@@ -182,13 +267,14 @@ export function useInlineQueuedMessageEditing({
       if (!queuedMessage) {
         return;
       }
+      endInlineQueuedMessageEdit("not-saved");
       const initialDraft = queuedInputToDraft(queuedMessage.content);
       commitInlineQueuedMessage({
         draft: initialDraft,
         initialDraft,
         editSessionId: (inlineEditSessionIdRef.current += 1),
-        expectedUpdatedAt: queuedMessage.updatedAt,
         model: queuedMessage.model,
+        originalMessage: queuedMessage,
         ownerThreadId,
         permissionMode: queuedMessage.permissionMode,
         queuedMessageId,
@@ -198,7 +284,12 @@ export function useInlineQueuedMessageEditing({
       });
       onBeginEdit?.();
     },
-    [commitInlineQueuedMessage, onBeginEdit, ownerThreadId],
+    [
+      commitInlineQueuedMessage,
+      endInlineQueuedMessageEdit,
+      onBeginEdit,
+      ownerThreadId,
+    ],
   );
 
   const editSessionId = inlineEditingQueuedMessage?.editSessionId ?? null;
@@ -226,7 +317,9 @@ export function useInlineQueuedMessageEditing({
     commitInlineQueuedMessage,
     updateInlineQueuedMessage,
     dismissInlineQueuedMessageEditor,
+    closeInlineQueuedMessageEditor,
     abandonInlineQueuedMessageEdit,
+    settleInlineQueuedMessageSave,
     beginEditQueuedMessage,
     queuedMessageDraftSession,
   };
