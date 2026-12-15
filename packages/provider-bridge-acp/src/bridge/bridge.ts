@@ -293,6 +293,14 @@ type AcpDeferredStartEmitter = (
   rawUpdate?: unknown,
 ) => void;
 
+interface AcpSessionRebuild {
+  previous: AcpThreadSession;
+  teardown: Promise<void>;
+  continuesTurn: boolean;
+  queuedInputs: AcpPendingTurnInput[];
+}
+
+const rebuildsByThread = new Map<string, AcpSessionRebuild>();
 const sessionsByBbThreadId = new Map<string, AcpThreadSession>();
 const agentConnections = new Set<AcpAgentConnection>();
 let shuttingDown = false;
@@ -2589,8 +2597,11 @@ function liveSessionForThread(
 
 function removeSession(session: AcpThreadSession): void {
   for (const controller of session.pendingToolCalls) controller.abort();
-  if (sessionsByBbThreadId.get(session.bbThreadId) === session) {
+  const current = sessionsByBbThreadId.get(session.bbThreadId);
+  if (current === session) {
     sessionsByBbThreadId.delete(session.bbThreadId);
+  } else if (current?.providerThreadId === session.providerThreadId) {
+    return;
   }
   if (
     bbThreadIdByProviderThreadId.get(session.providerThreadId) ===
@@ -2613,7 +2624,7 @@ type AcpSessionStartRequest =
       kind: "resume";
       params: AcpSessionParams;
       resumeProviderThreadId: string;
-      continuesTurn: boolean;
+      rebuild: AcpSessionRebuild | undefined;
       instructionsPending: boolean;
     }
   | {
@@ -2669,15 +2680,27 @@ function additionalSessionDirectories(
     : {};
 }
 
+function requireCurrentRebuild(rebuild: AcpSessionRebuild): void {
+  if (rebuildsByThread.get(rebuild.previous.bbThreadId) !== rebuild) {
+    throw new Error("ACP session rebuild was cancelled");
+  }
+}
+
 async function startAgentSession(
   request: AcpSessionStartRequest,
 ): Promise<AcpThreadSession> {
   const params = request.params;
   const bbThreadId = params.threadId;
-
-  const existing = sessionsByBbThreadId.get(bbThreadId);
-  if (existing) {
-    await stopSession(existing, "dispose");
+  const rebuild = request.kind === "resume" ? request.rebuild : undefined;
+  if (rebuild) {
+    await rebuild.teardown;
+    requireCurrentRebuild(rebuild);
+  } else {
+    rebuildsByThread.delete(bbThreadId);
+    const existing = sessionsByBbThreadId.get(bbThreadId);
+    if (existing) {
+      await stopSession(existing, "dispose");
+    }
   }
 
   const dialect = resolveAcpDialect({
@@ -2727,6 +2750,7 @@ async function startAgentSession(
   };
 
   const launch = await resolveAgentLaunchArgs(params);
+  if (rebuild) requireCurrentRebuild(rebuild);
   if (launch.warning) {
     emitStartNotification(ACP_WARNING_METHOD, {
       threadId: bbThreadId,
@@ -3059,6 +3083,7 @@ async function startAgentSession(
         permissionMode: params.permissionMode,
       });
     }
+    if (rebuild) requireCurrentRebuild(rebuild);
     if (connection.exited) {
       throw new Error(
         `ACP agent "${agentLabel}" exited while its session was being set up`,
@@ -3071,7 +3096,7 @@ async function startAgentSession(
       providerThreadId: sessionId,
       sessionRestorable: session.supportsLoadSession,
     });
-    if (request.kind !== "resume" || !request.continuesTurn) {
+    if (!rebuild?.continuesTurn) {
       sendThreadDeltas(bbThreadId, [{ kind: "session.reset" }]);
     }
     publishSessionSnapshot(session);
@@ -3453,8 +3478,11 @@ function deliverSteer(
 ): void {
   const steering = session.steering;
   const prompt = buildInputContentBlocks(session, pending.input);
+  const last = session.queuedInputs.at(-1);
+  const previous = last && session.steersInFlight.get(last);
   const canInject =
     steering !== undefined &&
+    session.queuedInputs.every((input) => session.steersInFlight.has(input)) &&
     canSteerRunningPrompt(session, pending) &&
     steering.takes(prompt);
   session.queuedInputs.push(pending);
@@ -3464,7 +3492,13 @@ function deliverSteer(
     }
     return;
   }
-  const delivery = pushSteer(session, steering, pending, prompt).finally(() => {
+  const delivery = pushSteer(
+    session,
+    steering,
+    pending,
+    prompt,
+    previous,
+  ).finally(() => {
     session.steersInFlight.delete(pending);
   });
   session.steersInFlight.set(pending, delivery);
@@ -3479,7 +3513,6 @@ function canSteerRunningPrompt(
     !session.stopping &&
     !session.cancelRequested &&
     !session.connection.exited &&
-    session.queuedInputs.every((input) => session.steersInFlight.has(input)) &&
     isDeepStrictEqual(pending.options, session.promptOptions)
   );
 }
@@ -3497,7 +3530,23 @@ async function pushSteer(
   steering: AcpSessionSteering,
   pending: AcpPendingTurnInput,
   prompt: AcpContentBlock[],
+  previous: Promise<void> | undefined,
 ): Promise<void> {
+  if (previous) {
+    await previous;
+    if (!session.queuedInputs.includes(pending)) {
+      return;
+    }
+    if (
+      session.queuedInputs[0] !== pending ||
+      !canSteerRunningPrompt(session, pending)
+    ) {
+      if (pending.interrupt) {
+        requestSteerCancel(session);
+      }
+      return;
+    }
+  }
   let outcome: AcpSteerOutcome;
   try {
     outcome = await steering.send(steerAgent(session), {
@@ -4003,9 +4052,8 @@ async function rebuildAgentSession(
       : session.rebuildBeforeNextPrompt === "lost-session"
         ? "The ACP agent lost its session; the session was rebuilt before continuing."
         : "Execution settings changed; the ACP session was rebuilt to apply them.";
-  const queuedInputs = session.queuedInputs.splice(0);
-  const continuingTurn = session.activePromptKind === "turn";
-  if (continuingTurn) {
+  const continuesTurn = session.activePromptKind === "turn";
+  if (continuesTurn) {
     emitForSession(session, ACP_PROMPT_INTERRUPTED_METHOD, {
       threadId: session.bbThreadId,
     });
@@ -4014,6 +4062,13 @@ async function rebuildAgentSession(
     session.promptRequestPending = false;
     session.cancelRequested = false;
   }
+  const rebuild: AcpSessionRebuild = {
+    previous: session,
+    continuesTurn,
+    queuedInputs: session.queuedInputs.splice(0),
+    teardown: stopSession(session, "dispose"),
+  };
+  rebuildsByThread.set(session.bbThreadId, rebuild);
   const instructionsPending = session.pendingInstructions !== undefined;
   let replacement: AcpThreadSession;
   try {
@@ -4021,17 +4076,21 @@ async function rebuildAgentSession(
       kind: "resume",
       params: construction,
       resumeProviderThreadId: previousProviderThreadId,
-      continuesTurn: continuingTurn,
+      rebuild,
       instructionsPending,
     });
+    requireCurrentRebuild(rebuild);
   } catch (error) {
+    if (rebuildsByThread.get(session.bbThreadId) !== rebuild) {
+      throw error;
+    }
     unrestoredThreads.set(session.bbThreadId, {
       construction,
       providerThreadId: previousProviderThreadId,
       instructionsPending,
       promptUsageTotal: session.promptUsageTotal,
     });
-    if (continuingTurn) {
+    if (rebuild.continuesTurn) {
       const message = error instanceof Error ? error.message : String(error);
       emitForSession(session, "error", {
         threadId: session.bbThreadId,
@@ -4040,8 +4099,16 @@ async function rebuildAgentSession(
       emitSessionError(session, message);
     }
     throw error;
+  } finally {
+    if (rebuildsByThread.get(session.bbThreadId) === rebuild) {
+      rebuildsByThread.delete(session.bbThreadId);
+    }
   }
-  replacement.queuedInputs.push(...queuedInputs);
+  if (rebuild.continuesTurn) {
+    setActivePromptKind(replacement, "turn");
+    replacement.turnSettled = session.turnSettled;
+  }
+  replacement.queuedInputs.push(...rebuild.queuedInputs);
   for (const grant of session.sessionGrants) {
     replacement.sessionGrants.add(grant);
   }
@@ -4066,7 +4133,7 @@ async function restoreUnrestoredThread(
     kind: "resume",
     params: unrestored.construction,
     resumeProviderThreadId: unrestored.providerThreadId,
-    continuesTurn: false,
+    rebuild: undefined,
     instructionsPending: unrestored.instructionsPending,
   });
   replacement.promptUsageTotal = unrestored.promptUsageTotal;
@@ -4720,7 +4787,7 @@ async function handleRequest(
               kind: "resume",
               params: sessionParams,
               resumeProviderThreadId: request.params.providerThreadId,
-              continuesTurn: false,
+              rebuild: undefined,
               instructionsPending:
                 request.params.providerThreadPrompted === false,
             }
@@ -4794,6 +4861,21 @@ async function handleRequest(
 
     case "turn/steer": {
       const params = request.params;
+      const pending: AcpPendingTurnInput = {
+        clientRequestId: params.clientRequestId,
+        accepted: false,
+        input: params.input,
+        requestId: null,
+        options: params.options,
+        source: "steer",
+        interrupt: params.interrupt ?? true,
+      };
+      const rebuild = rebuildsByThread.get(params.threadId);
+      if (rebuild?.continuesTurn) {
+        rebuild.queuedInputs.push(pending);
+        sendResult(request.id, { threadId: params.threadId });
+        return;
+      }
       const session = liveSessionForThread(params.threadId);
       if (session === undefined) {
         sendError(request.id, -32000, "No active ACP session");
@@ -4801,19 +4883,7 @@ async function handleRequest(
       }
       if (session.activePromptKind === "agent") {
         sendResult(request.id, { threadId: params.threadId });
-        runTurn(
-          session,
-          {
-            clientRequestId: params.clientRequestId,
-            accepted: false,
-            input: params.input,
-            requestId: null,
-            options: params.options,
-            source: "steer",
-            interrupt: params.interrupt ?? true,
-          },
-          true,
-        );
+        runTurn(session, pending, true);
         return;
       }
       if (session.activePromptKind !== "turn") {
@@ -4823,29 +4893,36 @@ async function handleRequest(
         });
         return;
       }
-      deliverSteer(session, {
-        clientRequestId: params.clientRequestId,
-        accepted: false,
-        input: params.input,
-        requestId: null,
-        options: params.options,
-        source: "steer",
-        interrupt: params.interrupt ?? true,
-      });
+      deliverSteer(session, pending);
       sendResult(request.id, { threadId: params.threadId });
       return;
     }
 
     case "thread/stop": {
-      unrestoredThreads.delete(request.params.threadId);
-      const session = sessionsByBbThreadId.get(request.params.threadId);
-      if (session) {
-        if (request.params.intent === "release") {
+      const { threadId, intent } = request.params;
+      const rebuild = rebuildsByThread.get(threadId);
+      const session = sessionsByBbThreadId.get(threadId);
+      unrestoredThreads.delete(threadId);
+      if (rebuild) {
+        rebuildsByThread.delete(threadId);
+        for (const input of rebuild.queuedInputs.splice(0)) {
+          dropTurnInput(input, "ACP session stopped during rebuild");
+        }
+        if (intent === "interrupt" && rebuild.continuesTurn) {
+          emitForSession(rebuild.previous, ACP_TURN_COMPLETED_METHOD, {
+            threadId,
+            stopReason: "cancelled",
+          });
+        }
+      }
+      if (session && session !== rebuild?.previous) {
+        if (intent === "release" || rebuild) {
           await releaseSession(session);
         } else {
           await stopSession(session, "interrupt");
         }
       }
+      if (rebuild) await rebuild.teardown;
       sendResult(request.id, { ok: true });
       return;
     }
@@ -4912,6 +4989,7 @@ function handleParsedMessage(parsed: unknown): void {
 export const handleLine = createBridgeLineHandler({ handleParsedMessage });
 
 async function stopAllSessions(): Promise<void> {
+  rebuildsByThread.clear();
   const sessions = Array.from(sessionsByBbThreadId.values());
   const sessionConnections = new Set(
     sessions.map((session) => session.connection),

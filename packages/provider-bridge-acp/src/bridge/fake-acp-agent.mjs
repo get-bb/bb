@@ -251,6 +251,9 @@ const advertisesSessionSteering = [
   "refuse",
   "delayed-refuse",
   "inject-after-cancel",
+  "refuse-first",
+  "inject-both",
+  "end-before-reply",
 ].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -1753,6 +1756,36 @@ async function handleMessage(message) {
       });
       return;
     case "_session/steering": {
+      if (
+        ["refuse-first", "inject-both", "end-before-reply"].includes(steering)
+      ) {
+        const text = promptText(message.params?.prompt);
+        if (text === "first") {
+          if (steering === "end-before-reply") {
+            notifyUpdate(messageChunk("steered:first"));
+            while (activePromptId !== null) await sleep(20);
+          } else {
+            await sleep(100);
+            if (steering === "refuse-first") {
+              send({
+                jsonrpc: "2.0",
+                id: message.id,
+                error: { code: -32603, message: "steering failed" },
+              });
+              return;
+            }
+            notifyUpdate(messageChunk("steered:first"));
+          }
+        } else {
+          notifyUpdate(messageChunk(`steered:${text}`));
+        }
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
+        });
+        return;
+      }
       if (steering === "refuse" || steering === "delayed-refuse") {
         if (steering === "delayed-refuse") {
           await sleep(200);
