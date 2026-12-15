@@ -249,6 +249,8 @@ const advertisesSessionSteering = [
   "inject",
   "prompt-required",
   "refuse",
+  "delayed-refuse",
+  "inject-after-cancel",
 ].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -1751,11 +1753,25 @@ async function handleMessage(message) {
       });
       return;
     case "_session/steering": {
-      if (steering === "refuse") {
+      if (steering === "refuse" || steering === "delayed-refuse") {
+        if (steering === "delayed-refuse") {
+          await sleep(200);
+        }
         send({
           jsonrpc: "2.0",
           id: message.id,
           error: { code: -32603, message: "steering failed" },
+        });
+        return;
+      }
+      if (steering === "inject-after-cancel") {
+        while (activePromptId !== null) {
+          await sleep(20);
+        }
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
         });
         return;
       }

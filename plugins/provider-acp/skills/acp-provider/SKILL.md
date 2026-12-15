@@ -167,13 +167,15 @@ For every other agent, such as Antigravity, a message that must not interrupt
 next prompt in the same turn, with no cancel. An interrupting steer (the
 composer, or `bb thread tell --mode steer`) cancels the running prompt and is
 sent as the next prompt. A running tool finishes before bb cancels.
-When a follow-up prompt starts, further steers wait for turn output or
-prompt completion. For a non-interrupting notice this wait has no timeout.
-For an interrupting steer, bb allows cancellation after two seconds of
-silence so a hung prompt cannot block the queue. Explicit Stop and
-cancellation at a permission prompt or question do not wait. A steer that
-changes the model, reasoning level, permission mode, or another setting always
-takes this cancel-and-resend path, because the running prompt cannot switch
+If live steering fails, bb keeps the message ahead of later queued inputs.
+While a non-interrupting follow-up is running, further steers that require
+cancellation wait for the prompt to finish. Session updates may belong to a
+previous prompt, so they do not end this wait. For a follow-up sent as an
+interrupting steer, bb allows cancellation after two seconds so a hung
+prompt cannot block the queue. Explicit Stop and cancellation at a permission
+prompt or question do not wait. A steer that changes the model, reasoning
+level, permission mode, or another setting needs a separate prompt
+because the running prompt cannot switch
 settings. The registry's Grok Build (`grok-build`), which
 launches through npx, gets the `grok` dialect from its registry id; a custom
 agent can set `dialect` (`grok` or `fx`) itself.
