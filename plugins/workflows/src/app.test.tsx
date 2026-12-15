@@ -1,10 +1,56 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import type { ComponentType } from "react";
+import {
+  loadPluginApp,
+  renderSlot,
+  type CapturedPluginApp,
+  type RenderSlotOptions,
+} from "@get-bb/plugin-sdk/testing/app";
 import type { WorkflowRunView } from "./ui-contract.js";
 
-const app = await loadPluginApp(() => import("./app"));
+async function mount<Props extends object>(
+  select: (app: CapturedPluginApp) => { component: ComponentType<Props> },
+  props: NoInfer<Props>,
+  {
+    rpc,
+    ...options
+  }: Omit<RenderSlotOptions, "rpc"> & {
+    rpc: Record<string, (input: unknown) => unknown>;
+  },
+) {
+  const calls: { method: string; input: unknown }[] = [];
+  let invalidate: (tags: readonly string[]) => void = () => {};
+  const app = await loadPluginApp(() => import("./app"), {
+    pluginId: "workflows",
+    remote: {
+      signal: new AbortController().signal,
+      async call(id, method, input) {
+        expect(id).toBe("workflows");
+        calls.push({ method, input });
+        const handler = rpc[method];
+        if (!handler) throw Error("Unexpected method " + method);
+        return handler(input);
+      },
+      onInvalidate(_id, notify) {
+        invalidate = notify;
+        return () => {
+          invalidate = () => {};
+        };
+      },
+    },
+  });
+  const registration = select(app);
+  return {
+    ...renderSlot(registration, props, options),
+    Component: registration.component,
+    calls,
+    refresh: async (tags: string[]) => {
+      await act(async () => invalidate(tags));
+    },
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -83,7 +129,8 @@ const run: WorkflowRunView = {
 };
 
 describe("workflow composer banner", () => {
-  const banner = app.composerCustomizations[0]!.banners![0]!;
+  const banner = (app: CapturedPluginApp) =>
+    app.composerCustomizations[0]!.banners![0]!;
 
   it("re-collapses the stack after every run finishes and new runs start", async () => {
     const runs = [1, 2].map((index) => ({
@@ -92,7 +139,7 @@ describe("workflow composer banner", () => {
       name: `Build ${index}`,
     }));
     let current: WorkflowRunView[] = runs;
-    const slot = renderSlot(
+    const slot = await mount(
       banner,
       {},
       {
@@ -118,7 +165,7 @@ describe("workflow composer banner", () => {
     ).toBeTruthy();
 
     current = [];
-    await slot.experimental_invalidateRpc(["runs:thr_scope"]);
+    await slot.refresh(["runs:thr_scope"]);
     await waitFor(() =>
       expect(
         slot.queryByRole("button", { name: "Collapse 2 workflows" }),
@@ -126,7 +173,7 @@ describe("workflow composer banner", () => {
     );
 
     current = runs;
-    await slot.experimental_invalidateRpc(["runs:thr_scope"]);
+    await slot.refresh(["runs:thr_scope"]);
     expect(
       await slot.findByRole("button", {
         name: "2 workflows running. Show all",
@@ -136,7 +183,7 @@ describe("workflow composer banner", () => {
 
   it("preserves each run's expansion state across refreshes", async () => {
     let reads = 0;
-    const slot = renderSlot(
+    const slot = await mount(
       banner,
       {},
       {
@@ -167,7 +214,7 @@ describe("workflow composer banner", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
-    await slot.experimental_invalidateRpc(["runs:thr_scope"]);
+    await slot.refresh(["runs:thr_scope"]);
     expect(reads).toBe(2);
     expect(toggle.isConnected).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -176,7 +223,7 @@ describe("workflow composer banner", () => {
   it("refreshes only for its own thread's runs and keeps runs through a failed refresh", async () => {
     let runs: WorkflowRunView[] = [];
     let failing = false;
-    const slot = renderSlot(
+    const slot = await mount(
       banner,
       {},
       {
@@ -197,23 +244,23 @@ describe("workflow composer banner", () => {
       },
     );
 
-    await waitFor(() => expect(slot.rpcCalls).toHaveLength(1));
-    await slot.experimental_invalidateRpc(["runs:thr_other"]);
-    expect(slot.rpcCalls).toHaveLength(1);
+    await waitFor(() => expect(slot.calls).toHaveLength(1));
+    await slot.refresh(["runs:thr_other"]);
+    expect(slot.calls).toHaveLength(1);
 
     runs = [run];
-    await slot.experimental_invalidateRpc(["runs:thr_idle"]);
+    await slot.refresh(["runs:thr_idle"]);
     expect(await slot.findByText("Review the release")).toBeTruthy();
-    expect(slot.rpcCalls).toHaveLength(2);
+    expect(slot.calls).toHaveLength(2);
 
     failing = true;
-    await slot.experimental_invalidateRpc(["runs:thr_idle"]);
-    await waitFor(() => expect(slot.rpcCalls).toHaveLength(3));
+    await slot.refresh(["runs:thr_idle"]);
+    await waitFor(() => expect(slot.calls).toHaveLength(3));
     expect(slot.getByText("Review the release")).toBeTruthy();
 
     failing = false;
     runs = [];
-    await slot.experimental_invalidateRpc(["runs:thr_idle"]);
+    await slot.refresh(["runs:thr_idle"]);
     await waitFor(() =>
       expect(slot.queryByText("Review the release")).toBeNull(),
     );
@@ -221,7 +268,7 @@ describe("workflow composer banner", () => {
 
   it("opens the run in the workflow side panel without stopping it", async () => {
     const openTab = vi.fn(() => true);
-    const slot = renderSlot(
+    const slot = await mount(
       banner,
       {},
       {
@@ -254,16 +301,16 @@ describe("workflow composer banner", () => {
       title: "Review the release",
       params: { runId: run.id },
     });
-    expect(
-      slot.rpcCalls.some((call) => call.method === "workflowStopRun"),
-    ).toBe(false);
+    expect(slot.calls.some((call) => call.method === "workflowStopRun")).toBe(
+      false,
+    );
   });
 });
 
 describe("workflow-preview directive", () => {
-  it("rejects untrusted attributes before making an RPC call", async () => {
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
+  it("rejects untrusted attributes before reading a run", async () => {
+    const slot = await mount(
+      (app) => app.messageDirectives[0]!,
       {
         attributes: { run: run.id, surprise: "true" },
         source: `::workflow-preview{run="${run.id}" surprise="true"}`,
@@ -276,7 +323,7 @@ describe("workflow-preview directive", () => {
     expect((await slot.findByRole("alert")).textContent).toMatch(
       /requires exactly one valid run attribute/i,
     );
-    expect(slot.rpcCalls).toEqual([]);
+    expect(slot.calls).toEqual([]);
   });
 
   it("opens actionable worker rows and leaves rows without a child thread inert", async () => {
@@ -289,8 +336,8 @@ describe("workflow-preview directive", () => {
         ),
       })),
     };
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
+    const slot = await mount(
+      (app) => app.messageDirectives[0]!,
       {
         attributes: { run: run.id },
         source: `::workflow-preview{run="${run.id}"}`,
@@ -335,8 +382,8 @@ describe("workflow-preview directive", () => {
         },
       ],
     };
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
+    const slot = await mount(
+      (app) => app.messageDirectives[0]!,
       {
         attributes: { run: run.id },
         source: `::workflow-preview{run="${run.id}"}`,
@@ -365,8 +412,8 @@ describe("workflow-preview directive", () => {
       })),
       finishedAt: 4_000,
     };
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
+    const slot = await mount(
+      (app) => app.messageDirectives[0]!,
       {
         attributes: { run: run.id },
         source: `::workflow-preview{run="${run.id}"}`,
@@ -389,17 +436,17 @@ describe("workflow-preview directive", () => {
       /initial outage/i,
     );
 
-    await slot.experimental_invalidateRpc(["runs:thr_origin"]);
+    await slot.refresh(["runs:thr_origin"]);
     expect(await slot.findByText("Review the release")).toBeTruthy();
     expect(slot.queryByText("Complete")).toBeNull();
 
-    await slot.experimental_invalidateRpc(["runs:thr_origin"]);
+    await slot.refresh(["runs:thr_origin"]);
     expect((await slot.findByRole("status")).textContent).toBe(
       "Could not refresh: refresh outage.",
     );
     expect(slot.getByText("Review the release")).toBeTruthy();
 
-    await slot.experimental_invalidateRpc(["runs:thr_origin"]);
+    await slot.refresh(["runs:thr_origin"]);
     expect(await slot.findByText("Complete")).toBeTruthy();
     expect(slot.queryByRole("status")).toBeNull();
     expect(attempt).toBe(4);
@@ -407,8 +454,8 @@ describe("workflow-preview directive", () => {
 
   it("replaces a loaded missing run with a later read error", async () => {
     let failing = false;
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
+    const slot = await mount(
+      (app) => app.messageDirectives[0]!,
       {
         attributes: { run: run.id },
         source: `::workflow-preview{run="${run.id}"}`,
@@ -429,7 +476,7 @@ describe("workflow-preview directive", () => {
       "Workflow run not found.",
     );
     failing = true;
-    await slot.experimental_invalidateRpc(["runs:thr_origin"]);
+    await slot.refresh(["runs:thr_origin"]);
     await waitFor(() =>
       expect(slot.getByRole("alert").textContent).toBe("server unavailable"),
     );
@@ -437,10 +484,10 @@ describe("workflow-preview directive", () => {
 });
 
 describe("workflow thread panel", () => {
-  it("opens worker threads and stops an active run through typed RPC", async () => {
+  it("opens worker threads and stops an active run through the workflow service", async () => {
     let stopped = false;
-    const slot = renderSlot(
-      app.threadPanelActions[0]!,
+    const slot = await mount(
+      (app) => app.threadPanelActions[0]!,
       { threadId: "thr_origin", environment: null, params: { runId: run.id } },
       {
         rpc: {
@@ -475,18 +522,52 @@ describe("workflow thread panel", () => {
       threadId: "thr_worker_2",
     });
 
-    fireEvent.click(slot.getByRole("button", { name: "Stop workflow" }));
-    await waitFor(() => {
-      expect(
-        slot.rpcCalls.some((call) => call.method === "workflowStopRun"),
-      ).toBe(true);
-      expect(slot.getByText("Cancelled")).toBeTruthy();
+    const button = slot.getByRole("button", { name: "Stop workflow" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await slot.findByText("Cancelled");
+    expect(slot.calls.map((call) => call.method)).toEqual([
+      "workflowRunView",
+      "workflowStopRun",
+    ]);
+  });
+
+  it("drops the last good run when the same panel changes threads during an outage", async () => {
+    const props = {
+      threadId: "thr_origin",
+      environment: null,
+      params: { runId: run.id },
+    };
+    let attempts = 0;
+    const slot = await mount((app) => app.threadPanelActions[0]!, props, {
+      rpc: {
+        workflowRunView: () => {
+          attempts++;
+          if (attempts === 2) throw new Error("new thread unavailable");
+          return { run: attempts === 1 ? run : null };
+        },
+      },
     });
+    await slot.findByText("Review the release");
+    slot.rerender(<slot.Component {...props} threadId="thr_other" />);
+    expect(slot.queryByText("Review the release")).toBeNull();
+    expect((await slot.findByRole("alert")).textContent).toMatch(
+      /new thread unavailable/,
+    );
+    await slot.refresh(["runs:thr_other"]);
+    await slot.findByText("No workflow runs were found for this thread.");
+    await slot.refresh(["runs:thr_origin"]);
+    expect(slot.calls.map(({ input }) => input)).toEqual([
+      { threadId: props.threadId, runId: run.id },
+      { threadId: "thr_other", runId: run.id },
+      { threadId: "thr_other", runId: run.id },
+    ]);
+    expect(slot.queryByText("Review the release")).toBeNull();
   });
 
   it("rejects restored panel params with unknown fields", async () => {
-    const slot = renderSlot(
-      app.threadPanelActions[0]!,
+    const slot = await mount(
+      (app) => app.threadPanelActions[0]!,
       {
         threadId: "thr_origin",
         environment: null,
@@ -499,6 +580,6 @@ describe("workflow thread panel", () => {
       /invalid run parameters/i,
     );
     expect(slot.getByRole("alert").parentElement?.className).toContain("p-4");
-    expect(slot.rpcCalls).toEqual([]);
+    expect(slot.calls).toEqual([]);
   });
 });
