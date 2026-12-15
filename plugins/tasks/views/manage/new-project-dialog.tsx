@@ -4,7 +4,7 @@ import {
   useFolders,
   useProjects,
   useTasksQuery,
-  useTasksRpc,
+  useTasksUi,
 } from "../../shell/data.js";
 import { useTasksNavigation } from "../../shell/routes.js";
 import { PROJECT_PREFIX_PATTERN } from "../../shared/contract.js";
@@ -50,7 +50,7 @@ export function NewProjectDialog({
   open,
   onOpenChange,
 }: NewProjectDialogProps) {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const navigation = useTasksNavigation();
   const projects = useProjects();
   const folders = useFolders();
@@ -68,7 +68,10 @@ export function NewProjectDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const bbProjects = useTasksQuery("listBbProjects", null, selectBbProjects);
+  const bbProjects = useTasksQuery(
+    (api) => api.listBbProjects(),
+    selectBbProjects,
+  );
   const bbProjectList = bbProjects.data ?? [];
 
   useEffect(() => {
@@ -116,7 +119,7 @@ export function NewProjectDialog({
     if (trimmed === "") return;
     setError(null);
     try {
-      const { folder } = await rpc.call("createFolder", {
+      const { folder } = await api.createFolder({
         name: trimmed,
         parentFolderId: null,
       });
@@ -133,7 +136,7 @@ export function NewProjectDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const { project } = await rpc.call("createProject", {
+      const { project } = await api.createProject({
         name: name.trim(),
         prefix,
         color,

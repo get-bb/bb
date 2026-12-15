@@ -1,0 +1,28 @@
+import type { Implementation } from "@get-bb/plugin";
+import type { registerHandlers } from "./api";
+import type { Tasks } from "./contract";
+import type { TaskMutationResult } from "./shared/contract";
+
+function taskOf(result: TaskMutationResult) {
+  if (!result.ok) throw new Error(result.error.message);
+  return result.task;
+}
+
+export function publicTasks(
+  handlers: ReturnType<typeof registerHandlers>,
+): Implementation<typeof Tasks> {
+  return {
+    get: (taskId) => handlers.getTask({ taskId }).task,
+    byKey: (taskKey) => handlers.getTaskByKey({ taskKey }).task,
+    list: (filter) => handlers.listAllTasks(filter).tasks,
+    create: (task) => taskOf(handlers.createTask(task)),
+    update: (taskId, changes, { plugin }) =>
+      taskOf(
+        handlers.updateTask({
+          ...changes,
+          taskId,
+          authorName: plugin === "bb" ? "You" : plugin,
+        }),
+      ),
+  };
+}

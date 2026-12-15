@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { app, renderTasks } from "../../test-app.js";
 import { COMPACT_VIEWPORT_QUERY } from "@/components/ui/hooks/use-compact-viewport";
 import type { Task } from "../../shared/contract.js";
 import {
@@ -26,8 +26,6 @@ window.ResizeObserver ??= class {
   disconnect() {}
 };
 Element.prototype.scrollIntoView ??= () => {};
-
-const app = await loadPluginApp(() => import("../../app"));
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -75,7 +73,7 @@ const tasks = [
 ];
 
 function renderList() {
-  return renderSlot(
+  return renderTasks(
     app.navPanels[0]!,
     { subPath: PROJECT_ID },
     {

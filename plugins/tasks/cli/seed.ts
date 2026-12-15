@@ -1,5 +1,5 @@
 import type { registerHandlers } from "../api";
-import { tasksRpcContract, type Task } from "../shared/contract";
+import { rpc, type Task } from "../shared/contract";
 import { allocatePrefix } from "./prefix";
 
 type TasksDomain = ReturnType<typeof registerHandlers>;
@@ -27,10 +27,8 @@ async function createTask(
     labelIds?: string[];
   },
 ): Promise<Task> {
-  const parsed = tasksRpcContract.createTask.input.parse(input);
-  const result = tasksRpcContract.createTask.output.parse(
-    await domain.createTask(parsed),
-  );
+  const parsed = rpc.createTask.input.parse(input);
+  const result = rpc.createTask.output.parse(await domain.createTask(parsed));
   if (!result.ok) throw new Error(result.error.message);
   return result.task;
 }
@@ -48,20 +46,18 @@ export async function seedDemo(
   domain: TasksDomain,
   linkedBbProjectId: string | undefined,
 ): Promise<SeedDemoResult> {
-  const existing = tasksRpcContract.listProjects.output.parse(
-    await domain.listProjects(tasksRpcContract.listProjects.input.parse({})),
+  const existing = rpc.listProjects.output.parse(
+    await domain.listProjects(rpc.listProjects.input.parse({})),
   ).projects;
   const prefixes = new Set(existing.map((project) => project.prefix));
 
-  const productFolder = tasksRpcContract.createFolder.output.parse(
+  const productFolder = rpc.createFolder.output.parse(
     await domain.createFolder(
-      tasksRpcContract.createFolder.input.parse({ name: "Product" }),
+      rpc.createFolder.input.parse({ name: "Product" }),
     ),
   ).folder;
-  const lifeFolder = tasksRpcContract.createFolder.output.parse(
-    await domain.createFolder(
-      tasksRpcContract.createFolder.input.parse({ name: "Life" }),
-    ),
+  const lifeFolder = rpc.createFolder.output.parse(
+    await domain.createFolder(rpc.createFolder.input.parse({ name: "Life" })),
   ).folder;
 
   const projects = [];
@@ -89,10 +85,8 @@ export async function seedDemo(
     },
   ]) {
     projects.push(
-      tasksRpcContract.createProject.output.parse(
-        await domain.createProject(
-          tasksRpcContract.createProject.input.parse(input),
-        ),
+      rpc.createProject.output.parse(
+        await domain.createProject(rpc.createProject.input.parse(input)),
       ).project,
     );
   }
@@ -108,9 +102,9 @@ export async function seedDemo(
   const labels = [];
   for (const [project, name, color] of labelSpecs) {
     labels.push(
-      tasksRpcContract.createLabel.output.parse(
+      rpc.createLabel.output.parse(
         await domain.createLabel(
-          tasksRpcContract.createLabel.input.parse({
+          rpc.createLabel.input.parse({
             projectId: project.id,
             name,
             color,
@@ -246,7 +240,7 @@ export async function seedDemo(
   ] as const;
   for (const [taskId, body] of comments) {
     await domain.createComment(
-      tasksRpcContract.createComment.input.parse({
+      rpc.createComment.input.parse({
         taskId,
         body,
         notify: false,

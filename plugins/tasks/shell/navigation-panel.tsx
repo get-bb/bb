@@ -1,4 +1,4 @@
-import type { PluginNavPanelProps } from "@get-bb/plugin-sdk/app";
+import { type NavPanelProps } from "@get-bb/plugin/ui";
 import {
   useActiveTasks,
   useFolders,
@@ -18,7 +18,7 @@ function isAwaitingFirstResult(query: {
   return query.data === undefined && query.error === null;
 }
 
-function TasksNavigationPanelContent({ subPath }: PluginNavPanelProps) {
+function TasksNavigationPanelContent({ subPath }: NavPanelProps) {
   const route = parseTasksRoute(subPath);
   const navigation = useTasksNavigation();
   const folders = useFolders();
@@ -52,6 +52,6 @@ function TasksNavigationPanelContent({ subPath }: PluginNavPanelProps) {
   );
 }
 
-export function TasksNavigationPanel(props: PluginNavPanelProps) {
+export function TasksNavigationPanel(props: NavPanelProps) {
   return <TasksNavigationPanelContent {...props} />;
 }

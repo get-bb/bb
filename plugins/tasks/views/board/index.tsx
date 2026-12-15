@@ -11,7 +11,7 @@ import {
   type TaskStatus,
   type TaskThread,
 } from "../../shared/contract.js";
-import { useTasksRpc } from "../../shell/data.js";
+import { useTasksUi } from "../../shell/data.js";
 import { useTasksNavigation } from "../../shell/routes.js";
 import { NewTaskDialog } from "../manage/new-task-dialog.js";
 import {
@@ -180,7 +180,7 @@ interface BoardViewProps {
 }
 
 export function BoardView({ projectId }: BoardViewProps) {
-  const rpc = useTasksRpc();
+  const api = useTasksUi();
   const navigation = useTasksNavigation();
   const board = useBoard(projectId);
 
@@ -256,8 +256,8 @@ export function BoardView({ projectId }: BoardViewProps) {
       dropIndex,
     );
     setColumns(applyBoardMove(current, taskId, toStatus, dropIndex));
-    void rpc
-      .call("boardMove", {
+    void api
+      .boardMove({
         taskId,
         status: toStatus,
         beforeTaskId: neighbors.beforeTaskId,

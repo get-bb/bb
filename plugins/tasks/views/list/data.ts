@@ -1,20 +1,17 @@
 import { useCallback, useMemo } from "react";
-import {
-  experimental_useRpcKeyedQuery,
-  experimental_useRpcMutation,
-} from "@get-bb/plugin-sdk/app";
+import { useMutation } from "@get-bb/plugin/app";
 import {
   CLOSED_TASK_STATUSES,
   OPEN_TASK_STATUSES,
   selectCards,
   selectTasks,
   useTasksQuery,
-  type TasksInput,
+  useTasksUi,
 } from "../../shell/data.js";
 import {
-  tasksRpcContract,
   type Label,
   type Task,
+  type TaskFilter,
   type TaskPriority,
   type TaskStatus,
   type TaskThread,
@@ -63,12 +60,16 @@ export function useListTasks(projectId: string | null, activeOnly: boolean) {
   const scope = projectId === null ? {} : { projectId };
   const openInput = { ...scope, statuses: [...OPEN_TASK_STATUSES] };
   const closedInput = { ...scope, statuses: [...CLOSED_TASK_STATUSES] };
-  const open = useTasksQuery("listAllTasks", openInput, selectTasks);
-  const closed = useTasksQuery("listAllTasks", closedInput, selectTasks);
+  const open = useTasksQuery((api) => api.listAllTasks(openInput), selectTasks);
+  const closed = useTasksQuery(
+    (api) => api.listAllTasks(closedInput),
+    selectTasks,
+  );
   const activeInput = { ...scope, activeOnly: true };
-  const active = useTasksQuery("listAllTasks", activeInput, selectTasks, {
-    enabled: activeOnly,
-  });
+  const active = useTasksQuery(
+    (api) => (activeOnly ? api.listAllTasks(activeInput) : undefined),
+    selectTasks,
+  );
   const activeTasks = activeOnly ? active.data : NO_TASKS;
   const data = useMemo(
     () =>
@@ -103,33 +104,34 @@ export function useListTasks(projectId: string | null, activeOnly: boolean) {
   };
 }
 
-export function useListTaskEdit(reads: readonly TasksInput<"listAllTasks">[]) {
-  return experimental_useRpcMutation({
-    contract: tasksRpcContract,
-    method: "updateTask",
-    optimistic: ({ taskId, ...edit }, cache) => {
-      for (const input of reads) {
-        cache.update("listAllTasks", input, (current) => ({
+export function useListTaskEdit(reads: readonly TaskFilter[]) {
+  const api = useTasksUi();
+  return useMutation(api.updateTask, {
+    optimistic(predict, { taskId, ...edit }) {
+      for (const input of reads)
+        predict(api.listAllTasks(input), (current) => ({
           ...current,
           tasks: current.tasks.map((task) =>
             task.id === taskId ? applyEdit(task, edit) : task,
           ),
         }));
-      }
     },
   });
 }
 
+const selectAll = <T>(value: T) => value;
+
 export function useLabels(projectIds: readonly string[]) {
-  const query = experimental_useRpcKeyedQuery({
-    contract: tasksRpcContract,
-    method: "labelsByProject",
-    keys: projectIds,
-  });
-  const loaded = projectIds.every((projectId) =>
-    Object.hasOwn(query.data ?? {}, projectId),
+  const { data: rows } = useTasksQuery(
+    (api) =>
+      projectIds.length > 0
+        ? api.labelsByProject({ keys: [...projectIds] })
+        : undefined,
+    selectAll<Record<string, Label[]>>,
   );
-  const rows = query.data;
+  const loaded = projectIds.every((projectId) =>
+    Object.hasOwn(rows ?? {}, projectId),
+  );
   const data = useMemo(
     (): Label[] | undefined =>
       loaded
@@ -146,8 +148,7 @@ export interface TaskRowMeta {
 
 export function useTaskListMeta(projectId: string | null) {
   const cards = useTasksQuery(
-    "listTaskCardMeta",
-    projectId === null ? {} : { projectId },
+    (api) => api.listTaskCardMeta(projectId === null ? {} : { projectId }),
     selectCards,
   );
   const data = useMemo(

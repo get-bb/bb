@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
-import type { PluginCommandContext } from "@get-bb/plugin-sdk/app";
+import { type CommandContext } from "@get-bb/plugin/ui";
 
 const shells = new Set<() => void>();
 let pending = false;
 
-export function requestNewTask(context: PluginCommandContext): void {
+export function requestNewTask(context: CommandContext): void {
   const latest = [...shells].at(-1);
   if (latest !== undefined) {
     latest();
