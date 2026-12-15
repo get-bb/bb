@@ -317,6 +317,131 @@ it("invalidates only published streams for the lifetime of their server owner", 
   expect(refresh).toThrow();
 });
 
+it("binds relative state and events to each install and keeps its V1 refresh name", async () => {
+  const layout = defineService(
+    ":layout",
+    {
+      current: state({
+        method: "listPreferences",
+        legacyTag: "preferences",
+        input: v.null(),
+        output: v.number(),
+      }),
+      set: remote({
+        method: "setPreference",
+        input: v.number(),
+        output: v.number(),
+      }),
+    },
+    { events: { changed: v.number() }, channels: { changed: "preferences" } },
+  );
+  const server = definePlugin({
+    provides: { layout },
+    apply(ctx) {
+      let current = 0;
+      const publication = ctx.provide("layout", {
+        current: { read: async () => current },
+        async set(value) {
+          current = value;
+          await ctx.emit("layout/changed", value);
+          publication.refresh("current");
+          return value;
+        },
+      });
+    },
+  });
+  async function install(pluginId: string) {
+    const { bb, harness } = createFakePluginHost({ pluginId });
+    const owner = new AbortController();
+    await testFactory(server)(bb);
+    let client!: {
+      current(): Observable<StreamSnapshot<number>>;
+      set(value: number): Promise<number>;
+    };
+    const app = definePlugin({
+      runtime: "app",
+      inject: [layout],
+      apply(ctx) {
+        client = ctx.layout;
+        ctx.on("layout/changed", () => {});
+      },
+    });
+    await loadPluginApp(app, {
+      pluginId,
+      remote: {
+        signal: owner.signal,
+        call(id, method, input) {
+          expect(id).toBe(pluginId);
+          return harness.callRpc(method, input);
+        },
+        onInvalidate(id, refresh) {
+          expect(id).toBe(pluginId);
+          return harness.experimental_onRpcInvalidation(() =>
+            refresh(harness.experimental_rpcInvalidations.at(-1) ?? null),
+          );
+        },
+      },
+    });
+    const source = client.current();
+    const stop = source.subscribe(() => {});
+    await vi.waitFor(() =>
+      expect(source.getSnapshot()).toEqual({ status: "ready", data: 0 }),
+    );
+    return {
+      client,
+      source,
+      harness,
+      async close() {
+        stop();
+        owner.abort();
+        await harness.dispose();
+      },
+    };
+  }
+  const a = await install("original"),
+    b = await install("copy");
+  try {
+    await b.client.set(7);
+    await vi.waitFor(() =>
+      expect(b.source.getSnapshot()).toEqual({ status: "ready", data: 7 }),
+    );
+    expect(b.harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
+    expect(b.harness.realtimeSignals).toEqual([
+      { channel: "preferences", payload: 7 },
+    ]);
+    expect(a.source.getSnapshot()).toEqual({ status: "ready", data: 0 });
+    expect(a.harness.experimental_rpcInvalidations).toEqual([]);
+    expect(layout.key).toBe(":layout");
+    expect(() => definePlugin({ inject: [layout], apply() {} })).toThrow(
+      /owner/,
+    );
+  } finally {
+    await Promise.all([a.close(), b.close()]);
+  }
+});
+
+it("rejects empty or reserved V1 snapshot names when publishing", async () => {
+  for (const legacyTag of [" ", "stream:other", "read:other:1"]) {
+    const { bb, harness } = createFakePluginHost({ pluginId: "sample" });
+    const data = defineService("sample:data", {
+      get: state({ input: v.null(), output: v.number(), legacyTag }),
+    });
+    try {
+      await expect(
+        testFactory(
+          definePlugin({
+            apply(ctx) {
+              ctx.provide(data, { get: { read: async () => 1 } });
+            },
+          }),
+        )(bb),
+      ).rejects.toThrow(/Invalid legacy state tag/);
+    } finally {
+      await harness.dispose();
+    }
+  }
+});
+
 it("rejects foreign and duplicate client service publication", async () => {
   const model = defineService<{ name: string }>("owner:model");
   const entry = definePlugin({

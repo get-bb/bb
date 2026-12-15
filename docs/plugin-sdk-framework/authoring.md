@@ -182,6 +182,20 @@ const published = ctx.provide(git, {
 published.refresh("status", { keys: [changedId] });
 ```
 
+For a forkable package, SDK 0.6.328+ can resolve `defineService(":layout",
+methods)` separately for each installed copy. Use `provides: { layout }`
+and `ctx.provide("layout", implementation)` on the server. The app declares
+`inject: [layout]`. Neither entry has to hard-code a package ID. The same
+declaration can be used by two installations without either consuming the
+other's commands, events or snapshots. For server dependencies, optional
+injection and `ctx.remote.connect`, keep an explicit owner. A namespace
+with no colon is still for discovery only.
+
+A migrated `state` member can declare `legacyTag: "preferences"` to keep
+one pre-existing whole-snapshot cache name instead of the generated name.
+Omit it for new services. It does not change `refresh(method, input)` or
+key aliases, and callers cannot pass tags to `refresh`.
+
 A live app read is a lazy store with `getSnapshot` and `subscribe`.
 It must not fetch on render. Equivalent active inputs share work; an
 unused render must not leak a permanent registry entry. Keep data and

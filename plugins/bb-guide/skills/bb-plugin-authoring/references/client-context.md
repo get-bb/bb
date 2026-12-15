@@ -7,6 +7,8 @@ it is a one-shot read. For individual occurrences declare service events.
 
 ## Core registrations
 
+SDK 0.6.328+: For a plugin and its own app, defineService(":layout", methods) takes the installed plugin ID. Declare provides: { layout } and ctx.provide("layout", implementation) on the server; inject: [layout] in the app. Use an explicit owner for other consumers. A state member can declare legacyTag to keep one old whole-snapshot refresh name; new members need no tag.
+
 SDK 0.6.327+: Import targets such as sidebarNavigation, composerRenderer, browserToolbarAction, environmentProviderInputs and messageAction from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(target, registration). Keep page.onMessage scoped to its tab and onChange scoped to its form. Message and new-thread actions receive a panel, not the V1 SDK.
 
 Use Original in sidebar navigation, page in the browser toolbar (nullable), scrollElement in the thread list and fullFileContents in a diff renderer. A composerRenderer replaces the composer view; composer is a separate service. Keep useData, item, selectionItem and run on a message action rather than emitting a global event.

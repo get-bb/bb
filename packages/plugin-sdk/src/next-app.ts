@@ -58,7 +58,7 @@ export function defineAppPlugin<const I extends Imports = {}>(options: {
   readonly inject: Readonly<Record<string, string>>;
   readonly contextType?: AppContext<I>;
 } {
-  const { inject, services: contracts } = declarations(options.inject);
+  const { inject, services: contracts } = declarations(options.inject, "app");
   return Object.freeze({
     inject,
     __bbPluginApp: true as const,

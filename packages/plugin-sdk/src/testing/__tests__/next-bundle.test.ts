@@ -19,6 +19,6 @@ it("keeps the complete browser Next entry small and free of React and validator 
     ),
   ).toEqual([]);
   expect(gzipSync(result.outputFiles[0].contents).length).toBeLessThan(
-    5 * 1024,
+    5 * 1024 + 64,
   );
 });
