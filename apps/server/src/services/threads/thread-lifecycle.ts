@@ -1202,7 +1202,7 @@ function finalizeDeletedThreadInTransaction(
   if (providerEnvironmentHasPendingWork(deps.db, thread.id)) return;
   requestThreadPurge(deps.db, { now: Date.now(), threadId: thread.id });
   if (thread.environmentId !== null) {
-    refreshProviderRetirement(deps, thread.environmentId);
+    refreshProviderRetirement(deps, thread.environmentId, "thread-deleted");
   }
 }
 

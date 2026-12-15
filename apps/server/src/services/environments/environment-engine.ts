@@ -1711,7 +1711,7 @@ export function releasePluginEnvironmentHolds(
     `plugin:${pluginId}`,
   )) {
     deps.hub.notifyEnvironment(environmentId, ["metadata-changed"]);
-    refreshProviderRetirement(deps, environmentId);
+    refreshProviderRetirement(deps, environmentId, "keepers-changed");
   }
 }
 
@@ -1721,6 +1721,7 @@ export function refreshProviderRetirement(
     hub: Pick<Deps["hub"], "notifyEnvironment">;
   },
   environmentId: string,
+  trigger: "keepers-changed" | "thread-deleted",
 ): void {
   const row = getEnvironment(deps.db, environmentId);
   if (
@@ -1732,12 +1733,20 @@ export function refreshProviderRetirement(
   const provider = getEnvironmentProvider(row.environmentProviderId);
   if (provider === undefined) return;
   const grace = provider.provider.policy.retireGraceMs;
-  const retireAt =
-    grace === null ||
-    environmentHoldIsLive(deps.db, row) ||
-    environmentHasLiveThreads(deps.db, environmentId)
-      ? null
-      : (row.retireAt ?? Date.now() + grace);
+  let retireAt: number | null = null;
+  if (
+    grace !== null &&
+    !environmentHoldIsLive(deps.db, row) &&
+    !environmentHasLiveThreads(deps.db, environmentId)
+  ) {
+    const now = Date.now();
+    const deadline = row.retireAt ?? now + grace;
+    retireAt =
+      trigger === "thread-deleted" &&
+      listUndeletedEnvironmentThreads(deps.db, environmentId).length === 0
+        ? Math.min(deadline, now)
+        : deadline;
+  }
   if (row.retireAt === retireAt) return;
   setEnvironmentColumns(deps.db, environmentId, { retireAt });
   deps.hub.notifyEnvironment(environmentId, ["metadata-changed"]);

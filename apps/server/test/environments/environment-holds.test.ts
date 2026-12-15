@@ -362,7 +362,7 @@ describe("environments created before threads", () => {
       const held = await readyHeldEnvironment(harness, project.id, "user");
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
-        refreshProviderRetirement(harness.deps, held.id);
+        refreshProviderRetirement(harness.deps, held.id, "keepers-changed");
         vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
         await sweepProviderLifecycles(harness.deps);
         expect(getEnvironment(harness.db, held.id)).toMatchObject({

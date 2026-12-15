@@ -323,10 +323,10 @@ failed(message). Failed removal persists and retries after 60 seconds.
 
 The optional `policy` sets `retireGraceMs` (five minutes by default; null keeps
 the environment indefinitely) and `pathKeys` (`"per-environment"` by default, or
-`"per-attempt"`). Retirement starts after the last live thread archives or is
-deleted; rebuilds use fresh path keys. Environment responses expose only the
-read-only lifecycle projection: phase, retireAt, and teardown
-status/attempt/message.
+`"per-attempt"`). Archiving the last live thread starts the grace. Deleting
+the last thread that runs there makes cleanup due when its storage deletion
+completes and no hold or live link remains. Rebuilds use fresh path keys.
+The read-only lifecycle shows phase, retireAt, and teardown details.
 
 Core runs `.bb-env-setup.sh` on the environment's host after `create` returns
 `ownsPath: true`, or earlier when a version-2 create calls `setup(path)`, and
