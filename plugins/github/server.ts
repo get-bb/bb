@@ -320,7 +320,9 @@ const GH_HOST = "github.com";
 function parseGithubRemote(url: string): string | null {
   const match = url
     .trim()
-    .match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/);
+    .match(
+      /(?<![\w.-])(?:www\.)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/,
+    );
   if (match === null) return null;
   return `${match[1]}/${match[2]}`;
 }
@@ -668,28 +670,42 @@ export default async function plugin(bb: BbPluginApi) {
     }
     const byRepo = new Map<string, RepoInfo>();
     const projectRepos = new Map<string, string[]>();
+    const trackProjectRepo = (projectId: string, repo: string | null) => {
+      if (repo === null) return;
+      if (!byRepo.has(repo)) {
+        byRepo.set(repo, { repo, projectId });
+      }
+      const ownRepos = projectRepos.get(projectId) ?? [];
+      if (!ownRepos.includes(repo)) {
+        projectRepos.set(projectId, [...ownRepos, repo]);
+      }
+    };
     try {
-      const projects = await bb.sdk.projects.list();
+      const [projects, { primaryHostId }] = await Promise.all([
+        bb.sdk.projects.list(),
+        bb.sdk.system.config(),
+      ]);
+      const onOtherMachines: (typeof projects)[number][] = [];
       for (const project of projects) {
-        for (const source of project.sources ?? []) {
-          if (source.type !== "local_path") continue;
+        const checkouts = project.sources.filter(
+          (source) =>
+            source.type === "local_path" && source.hostId === primaryHostId,
+        );
+        if (checkouts.length === 0) onOtherMachines.push(project);
+        for (const checkout of checkouts) {
           try {
             const { stdout } = await run(
               "git",
-              ["-C", source.path, "remote", "get-url", "origin"],
+              ["-C", checkout.path, "remote", "get-url", "origin"],
               5_000,
             );
-            const repo = parseGithubRemote(stdout);
-            if (repo === null) continue;
-            if (!byRepo.has(repo)) {
-              byRepo.set(repo, { repo, projectId: project.id });
-            }
-            const ownRepos = projectRepos.get(project.id) ?? [];
-            if (!ownRepos.includes(repo)) {
-              projectRepos.set(project.id, [...ownRepos, repo]);
-            }
+            trackProjectRepo(project.id, parseGithubRemote(stdout));
           } catch {}
         }
+      }
+      for (const project of onOtherMachines) {
+        if (project.gitRemoteUrl === null) continue;
+        trackProjectRepo(project.id, parseGithubRemote(project.gitRemoteUrl));
       }
     } catch (error) {
       bb.log.warn(`project discovery failed: ${errorMessage(error)}`);
