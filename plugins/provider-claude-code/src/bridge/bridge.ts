@@ -73,6 +73,7 @@ import {
   type SdkSessionOptions,
 } from "./sdk-session.js";
 import { MissingClaudeCliError } from "./missing-cli-error.js";
+import { MissingClaudeSessionError } from "./missing-session-error.js";
 import {
   claudeConfigDirectory,
   forkClaudeSession,
@@ -3036,6 +3037,30 @@ async function toClaudeSessionParams(
   });
 }
 
+function sendTurnInputError(
+  id: string | number,
+  threadSession: ThreadSession | null,
+  error: unknown,
+): void {
+  const missing =
+    error instanceof MissingClaudeSessionError
+      ? error
+      : (threadSession?.session.missingSessionError(error) ?? null);
+  if (missing !== null) {
+    sendError(
+      id,
+      BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE,
+      missing.message,
+    );
+    return;
+  }
+  sendError(
+    id,
+    BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+    error instanceof Error ? error.message : String(error),
+  );
+}
+
 async function runTurnInput(
   id: string | number,
   params: TurnStartParams | TurnSteerParams,
@@ -3065,11 +3090,7 @@ async function runTurnInput(
       ? await applyPermissionSettings(attachment, params)
       : false;
   } catch (error) {
-    sendError(
-      id,
-      -32000,
-      error instanceof Error ? error.message : String(error),
-    );
+    sendTurnInputError(id, attachment?.residentSession ?? null, error);
     return;
   }
   const threadSession = await getWritableThreadSession(
@@ -3096,8 +3117,7 @@ async function runTurnInput(
     );
     await enterPlanModeIfRequested(threadSession, params);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    sendError(id, -32000, message);
+    sendTurnInputError(id, threadSession, error);
     return;
   }
 
@@ -3117,8 +3137,7 @@ async function runTurnInput(
     threadSession.attachment.permissionEscalation = params.permissionEscalation;
     sendResult(id, { threadId: params.threadId });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    sendError(id, -32000, message);
+    sendTurnInputError(id, threadSession, error);
   }
 }
 

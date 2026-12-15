@@ -53,6 +53,39 @@ function rejections(effects: readonly ThreadLifecycleEffect[]) {
   );
 }
 
+describe("a turn the provider refused", () => {
+  function refuse(code: string) {
+    return transitionThreadLifecycle(
+      state({
+        status: "active",
+        requests: [request({ kind: "new-turn" })],
+      }),
+      {
+        type: "request.answered",
+        requestId: "req-1",
+        answer: {
+          kind: "refused",
+          code,
+          commandType: "turn.submit",
+          expectedTurnCompleted: false,
+          message: "The provider refused.",
+          scopeTurnId: null,
+        },
+      },
+    ).effects.find((effect) => effect.kind === "append-system-error");
+  }
+
+  it("says how to recover when the provider no longer has the session", () => {
+    expect(refuse("provider_session_unavailable")).toMatchObject({
+      detail:
+        "The provider refused. Clear context (/clear or bb thread clear) for a new session, then resend; history is kept.",
+    });
+    expect(refuse("command_failed")).toMatchObject({
+      detail: "The provider refused.",
+    });
+  });
+});
+
 describe("work in the server that a restart lost", () => {
   it("interrupts an active thread with the restart as the reason and no word of a daemon", () => {
     const transition = transitionThreadLifecycle(

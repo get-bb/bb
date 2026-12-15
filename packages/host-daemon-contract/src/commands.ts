@@ -1276,6 +1276,8 @@ export const STALE_TURN_ERROR_CODE = "stale_turn" as const;
 export const STEER_UNCONFIRMED_ERROR_CODE = "steer_unconfirmed" as const;
 export const TURN_START_UNCONFIRMED_ERROR_CODE =
   "turn_start_unconfirmed" as const;
+export const PROVIDER_SESSION_UNAVAILABLE_ERROR_CODE =
+  "provider_session_unavailable" as const;
 
 const threadStopResultSchema = z
   .object({
