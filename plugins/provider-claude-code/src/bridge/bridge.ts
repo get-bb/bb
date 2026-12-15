@@ -126,6 +126,7 @@ import {
   ensureClaudeSkillPlugin,
   filterClaudeSkillRoots,
   claudeSkillsConfigDirectory,
+  isClaudeSkillPluginName,
 } from "./skill-plugins.js";
 import {
   buildBridgeMcpServer,
@@ -3042,8 +3043,8 @@ async function runTurnInput(
   acceptance: CanonicalTurnAcceptance,
   intent: "new-turn" | "steer",
 ): Promise<void> {
-  const promptText = buildPromptText(params.input);
-  if (promptText === undefined) {
+  const promptParts = readPromptParts(params.input);
+  if (promptParts === undefined) {
     sendError(id, BRIDGE_JSON_RPC_ERRORS.INVALID_PARAMS, "Missing input text");
     return;
   }
@@ -3103,6 +3104,10 @@ async function runTurnInput(
 
   try {
     await threadSession.session.waitForInitialization();
+    const promptText = renderPromptText(
+      promptParts,
+      await readUserCommandNames(threadSession, promptParts),
+    );
     const promptId = await pushPromptInput(
       threadSession,
       promptText,
@@ -3228,19 +3233,26 @@ function localAttachmentMarker(args: {
   return `[Attached ${args.kind}${namePart}${suffix}. It is on disk at ${args.path} — use the Read tool to view it.]`;
 }
 
-function buildPromptText(input: unknown): string | undefined {
+interface PromptSkillSelection {
+  chunkIndex: number;
+  start: number;
+  end: number;
+  name: string;
+}
+
+interface PromptParts {
+  chunks: readonly string[];
+  skills: readonly PromptSkillSelection[];
+}
+
+function readPromptParts(input: unknown): PromptParts | undefined {
   if (typeof input === "string") {
-    return input.length > 0 ? input : undefined;
+    return input.length > 0 ? { chunks: [input], skills: [] } : undefined;
   }
   if (!Array.isArray(input)) return undefined;
 
   const chunks: string[] = [];
-  const skills: {
-    chunkIndex: number;
-    start: number;
-    end: number;
-    name: string;
-  }[] = [];
+  const skills: PromptSkillSelection[] = [];
   for (const item of input) {
     const parsed = promptInputItemSchema.safeParse(item);
     if (!parsed.success) continue;
@@ -3279,8 +3291,57 @@ function buildPromptText(input: unknown): string | undefined {
     }
   }
 
+  return chunks.length > 0 ? { chunks, skills } : undefined;
+}
+
+function isUserInvocableCommand(
+  userCommandNames: readonly string[],
+  name: string,
+): boolean {
+  return (
+    userCommandNames.length === 0 ||
+    userCommandNames.some(
+      (command) =>
+        command === name ||
+        (command.endsWith(`:${name}`) &&
+          isClaudeSkillPluginName(command.slice(0, -name.length - 1))),
+    )
+  );
+}
+
+async function readUserCommandNames(
+  threadSession: ThreadSession,
+  parts: PromptParts,
+): Promise<string[]> {
+  if (parts.skills.length === 0) return [];
+  const commands = await threadSession.session
+    .supportedCommands()
+    .catch((error: unknown) => {
+      process.stderr.write(
+        `claude bridge: could not read the session's commands before sending a selected skill: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+      return [];
+    });
+  return commands.map((command) => command.name);
+}
+
+function skillSentenceJoiner(rest: string): string {
+  if (rest === "") return ".";
+  return /^\s/.test(rest) ? ":" : "";
+}
+
+function renderPromptText(
+  parts: PromptParts,
+  userCommandNames: readonly string[],
+): string {
+  const chunks = [...parts.chunks];
+  const { skills } = parts;
   const [skill] = skills;
-  if (skills.length === 1 && skill) {
+  if (
+    skills.length === 1 &&
+    skill &&
+    isUserInvocableCommand(userCommandNames, skill.name)
+  ) {
     const chunk = chunks[skill.chunkIndex]!;
     const leading =
       skill.chunkIndex === 0 && chunk.slice(0, skill.start).trim() === "";
@@ -3291,12 +3352,19 @@ function buildPromptText(input: unknown): string | undefined {
     const separator = argumentsText.startsWith(" ") ? "" : " ";
     return `/${skill.name}${argumentsText ? `${separator}${argumentsText}` : ""}`;
   }
-  for (const { chunkIndex, start } of skills) {
+  const lastFirst = [...skills].sort(
+    (a, b) => b.chunkIndex - a.chunkIndex || b.start - a.start,
+  );
+  for (const { chunkIndex, start, end, name } of lastFirst) {
     const chunk = chunks[chunkIndex]!;
-    chunks[chunkIndex] = `${chunk.slice(0, start)}/${chunk.slice(start + 1)}`;
+    const leading = chunkIndex === 0 && chunk.slice(0, start).trim() === "";
+    chunks[chunkIndex] =
+      leading && !isUserInvocableCommand(userCommandNames, name)
+        ? `Use the /${name} skill${skillSentenceJoiner(chunk.slice(end))}${chunk.slice(end)}`
+        : `${chunk.slice(0, start)}/${chunk.slice(start + 1)}`;
   }
 
-  return chunks.length > 0 ? chunks.join("\n") : undefined;
+  return chunks.join("\n");
 }
 
 function handleParsedMessage(parsed: unknown): void {
