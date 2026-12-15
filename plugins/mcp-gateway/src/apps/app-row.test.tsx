@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 const app = await loadPluginApp(() => import("../../app"));
@@ -24,7 +24,11 @@ function Original() {
   return <p>The board has 3 cards.</p>;
 }
 
-function renderRow(experiments: string[], calls: unknown[]) {
+function renderRow(
+  experiments: string[],
+  calls: unknown[],
+  snapshot: unknown = null,
+) {
   return renderSlot(
     gatewayRenderer(),
     {
@@ -49,7 +53,7 @@ function renderRow(experiments: string[], calls: unknown[]) {
       rpc: {
         "apps.get": (input: unknown) => {
           calls.push(input);
-          return { app: null };
+          return { app: snapshot };
         },
       },
     },
@@ -89,5 +93,54 @@ describe("a claimed row without an app", () => {
     const { container } = renderRow([], calls);
     expect(container.textContent).toBe("The board has 3 cards.");
     expect(calls).toEqual([]);
+  });
+});
+
+describe("a mounted app", () => {
+  it("binds only the original document's port and closes on pagehide without another load", async () => {
+    renderRow(["mcpGateway"], [], {
+      appId: "board",
+      connection: { name: "Board" },
+      tool: { name: "show_board", title: null },
+      html: "<p>Board</p>",
+      ui: {},
+      input: {},
+    });
+    const frame = await screen.findByTitle<HTMLIFrameElement>("Board app");
+    const source = frame.contentWindow!;
+    const posted = vi.spyOn(source, "postMessage");
+    const doc = new DOMParser().parseFromString(frame.srcdoc, "text/html");
+    const token = doc.querySelector("script")!.dataset.token;
+    expect(token).toMatch(/^[a-f0-9]{32}$/u);
+    const channel = new MessageChannel();
+    const other = new MessageChannel();
+    const received: unknown[] = [];
+    channel.port1.onmessage = (event) => received.push(event.data);
+    const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+    const send = (data: unknown, ports: MessagePort[] = [], from = source) =>
+      window.dispatchEvent(
+        new MessageEvent("message", { data, source: from, ports }),
+      );
+    try {
+      send(ping);
+      send("different", [other.port2]);
+      send(token, [other.port2], window);
+      send(token, [channel.port2]);
+      send(token, [other.port2]);
+      send(ping);
+      channel.port1.postMessage(ping);
+      await waitFor(() =>
+        expect(received).toEqual([{ jsonrpc: "2.0", id: 1, result: {} }]),
+      );
+      expect(posted).not.toHaveBeenCalled();
+      channel.port1.postMessage(null);
+      await screen.findByText(/bb closed it/);
+      expect(frame.isConnected).toBe(false);
+    } finally {
+      channel.port1.close();
+      channel.port2.close();
+      other.port1.close();
+      other.port2.close();
+    }
   });
 });
