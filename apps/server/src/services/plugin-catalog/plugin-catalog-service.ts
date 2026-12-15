@@ -1562,18 +1562,34 @@ function entriesShareSource(
   return leftKey !== null && leftKey === entrySourceKey(right);
 }
 
-function entrySourceKey(entry: MarketplaceEntry): string | null {
-  if ("bundled" in entry.source) return null;
-  if ("npm" in entry.source) {
-    const { npm } = entry.source;
-    return ["npm", npm.registry ?? "", npm.package].join("\u0000");
-  }
-  const { git } = entry.source;
+function npmSourceKey(name: string, registry: string | null): string {
+  return ["npm", registry?.replace(/\/+$/u, "") ?? "", name].join("\u0000");
+}
+
+function gitSourceKey(url: string, subdirectory: string | null): string {
+  const repository = url
+    .replace(/\/+$/u, "")
+    .replace(/\.git$/u, "")
+    .toLowerCase();
   return [
     "git",
-    gitRepositoryKey(git.url),
-    git.subdir === undefined ? "" : normalizePluginSubdirectory(git.subdir),
+    repository,
+    subdirectory === null ? "" : normalizePluginSubdirectory(subdirectory),
   ].join("\u0000");
+}
+
+function entrySourceKey(
+  entry: MarketplaceEntry,
+  defaultRegistry: string | null = null,
+): string | null {
+  const { source } = entry;
+  if ("bundled" in source) return null;
+  if ("npm" in source)
+    return npmSourceKey(
+      source.npm.package,
+      source.npm.registry ?? defaultRegistry,
+    );
+  return gitSourceKey(source.git.url, source.git.subdir ?? null);
 }
 
 function installedPluginMayComeFromEntry(
@@ -1588,27 +1604,19 @@ function installedPluginMayComeFromEntry(
       );
     case "catalog":
       return false;
-    case "direct":
-      if ("npm" in entry.source) {
-        return plugin.sourceNpmPackage === entry.source.npm.package;
-      }
-      if ("git" in entry.source) {
+    case "direct": {
+      if (plugin.sourceNpmPackage !== null)
         return (
-          plugin.sourceGitUrl !== null &&
-          gitRepositoryKey(plugin.sourceGitUrl) ===
-            gitRepositoryKey(entry.source.git.url) &&
-          plugin.sourceGitSubdirectory === (entry.source.git.subdir ?? null)
+          npmSourceKey(plugin.sourceNpmPackage, plugin.sourceNpmRegistry) ===
+          entrySourceKey(entry, plugin.sourceNpmRegistry)
         );
-      }
-      return false;
+      return (
+        plugin.sourceGitUrl !== null &&
+        gitSourceKey(plugin.sourceGitUrl, plugin.sourceGitSubdirectory) ===
+          entrySourceKey(entry)
+      );
+    }
   }
-}
-
-function gitRepositoryKey(url: string): string {
-  return url
-    .replace(/\/+$/u, "")
-    .replace(/\.git$/u, "")
-    .toLowerCase();
 }
 
 function catalogEntryKey(marketplace: string, entryId: string): string {

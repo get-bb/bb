@@ -1337,12 +1337,105 @@ describe("third-party marketplaces", () => {
     expect(installedCatalogEntries).toEqual([]);
   });
 
+  it.each([
+    ["https://other.test", false, false],
+    ["https://registry.test/", true, true],
+    [undefined, true, false],
+  ] as const)(
+    "matches direct npm installs separately from grouping for registry %s",
+    async (registry, installed, grouped) => {
+      const listing = (registry?: string) =>
+        entry({
+          source: {
+            npm: {
+              package: "bb-plugin-notes",
+              ...(registry === undefined ? {} : { registry }),
+            },
+          },
+        });
+      const catalog = service({
+        fetch: marketplaceFetch({
+          [OFFICIAL_URL]: manifest("bb-community", [listing(registry)]),
+          [ACME_URL]: manifest("acme-plugins", [
+            listing("https://registry.test"),
+          ]),
+        }),
+      });
+      await refreshCuratedMarketplace(catalog, 1_000);
+      await catalog.addMarketplace({ source: ACME_URL, subdirectory: null });
+      upsertInstalledPlugin(db, {
+        id: "notes",
+        source: "npm:bb-plugin-notes",
+        provenance: { kind: "direct" },
+        sourceIntent: {
+          kind: "npm",
+          packageName: "bb-plugin-notes",
+          registry: "https://registry.test/",
+          requestedSpec: "",
+          specKind: "default",
+        },
+        exactResolution: {
+          kind: "npm",
+          version: "1.0.0",
+          integrity: "sha512-current",
+        },
+        updateState: {
+          lastCheckAt: null,
+          availableCompatibleVersion: null,
+          newestIncompatibleVersion: null,
+          statusDetail: null,
+        },
+        activeArtifactId: null,
+        rootDir: "/plugins/notes",
+        version: "1.0.0",
+        enabled: true,
+      });
+      const results = await catalog.search("notes");
+      if (grouped) {
+        expect(results).toMatchObject([
+          {
+            installed: true,
+            listings: [
+              { marketplace: "bb-community" },
+              { marketplace: "acme-plugins" },
+            ],
+          },
+        ]);
+        return;
+      }
+      expect(results).toMatchObject([
+        {
+          marketplace: "bb-community",
+          installed,
+          conflictingInstallSource: installed ? null : "npm:bb-plugin-notes",
+        },
+        {
+          marketplace: "acme-plugins",
+          installed: true,
+          conflictingInstallSource: null,
+        },
+      ]);
+    },
+  );
+
   it("keeps installed plugins updatable after their marketplace is removed", async () => {
     const catalog = service({
       fetch: marketplaceFetch({
         [ACME_URL]: manifest("acme-plugins", [entry()]),
+        [OFFICIAL_URL]: manifest("bb-community", [
+          entry({
+            source: {
+              git: {
+                url: "https://github.com/acme/plugins.git",
+                ref: "main",
+                subdir: "./plugins/notes",
+              },
+            },
+          }),
+        ]),
       }),
     });
+    await refreshCuratedMarketplace(catalog, 1_000);
     await catalog.addMarketplace({ source: ACME_URL, subdirectory: null });
     upsertInstalledPlugin(db, {
       id: "notes",
@@ -1378,6 +1471,13 @@ describe("third-party marketplaces", () => {
 
     const removed = await catalog.removeMarketplace("acme-plugins");
     expect(removed.convertedPluginIds).toEqual(["notes"]);
+    expect(await catalog.search("notes")).toMatchObject([
+      {
+        marketplace: "bb-community",
+        installed: true,
+        conflictingInstallSource: null,
+      },
+    ]);
 
     const row = getInstalledPlugin(db, "notes");
     expect(row).toMatchObject({
