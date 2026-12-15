@@ -1,12 +1,19 @@
 import { watch as watchDirectory } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { readBbAppRuntimeFile } from "@bb/config/app-runtime-file";
+import {
+  bbAppRuntimeVerifyTokens,
+  readBbAppRuntimeFile,
+} from "@bb/config/app-runtime-file";
 import {
   formatBbAppConfigPath,
   parseBbAppManagedConfig,
 } from "@bb/config/bb-app-managed-config";
-import { isProcessRunning } from "@bb/config/verified-process-stop";
+import {
+  createNodeVerifiedProcessOps,
+  verifyProcessIdentity,
+  type VerifiedProcessOps,
+} from "@bb/config/verified-process-stop";
 import type { ConnectCredential } from "@bb/connect-client";
 import {
   fetchServerHealth,
@@ -148,7 +155,7 @@ interface ProbeLocalServerMoveArgs {
 
 interface HasLiveBbAppLauncherArgs {
   dataDir: string;
-  isRunning?: (pid: number) => boolean;
+  processOps?: Pick<VerifiedProcessOps, "isRunning" | "readIdentity">;
 }
 
 export type ServerMoveCommitResult =
@@ -557,8 +564,17 @@ export async function hasLiveBbAppLauncher(
   args: HasLiveBbAppLauncherArgs,
 ): Promise<boolean> {
   const runtimeFile = await readBbAppRuntimeFile(args.dataDir);
-  const isRunning = args.isRunning ?? isProcessRunning;
-  return runtimeFile !== null && isRunning(runtimeFile.pid);
+  const processOps = args.processOps ?? createNodeVerifiedProcessOps();
+  if (runtimeFile === null || !processOps.isRunning(runtimeFile.pid)) {
+    return false;
+  }
+  const mismatch = await verifyProcessIdentity({
+    pid: runtimeFile.pid,
+    processOps,
+    startedAt: runtimeFile.startedAt,
+    verifyTokens: bbAppRuntimeVerifyTokens(runtimeFile.entryPath),
+  });
+  return mismatch === null;
 }
 
 export async function waitForCommittedServerMove(
