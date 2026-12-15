@@ -16,6 +16,105 @@ import { withTestHarness } from "../helpers/test-app.js";
 type TimelineTurnRow = Extract<TimelineRow, { kind: "turn" }>;
 
 describe("public timeline turn summary details", () => {
+  it.each([
+    { status: "failed", replies: ["First result"], commands: ["first"] },
+    {
+      status: "interrupted",
+      replies: ["First result", "Second result"],
+      commands: ["first", "second"],
+    },
+  ] as const)(
+    "does not repeat saved replies inside overlapping $status turn summaries",
+    async ({ status, replies, commands }) => {
+      await withTestHarness(async (harness) => {
+        const { environment, thread } = seedThreadFixture(harness);
+        const context = {
+          threadId: thread.id,
+          environmentId: environment.id,
+          providerThreadId: "provider-thread-1",
+          scope: turnScope("turn-1"),
+        };
+        let sequence = 0;
+        const command = (id: string, state: "pending" | "completed") =>
+          seedEvent(harness.deps, {
+            ...context,
+            sequence: ++sequence,
+            type: state === "pending" ? "item/started" : "item/completed",
+            data: {
+              item: {
+                type: "commandExecution",
+                id,
+                command: `echo ${id}`,
+                cwd: "/tmp/test",
+                approvalStatus: null,
+                status: state,
+              },
+            },
+          });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: ++sequence,
+          type: "turn/started",
+          data: {},
+        });
+        command("first", "pending");
+        for (const text of replies) {
+          seedEvent(harness.deps, {
+            ...context,
+            sequence: ++sequence,
+            type: "item/completed",
+            data: {
+              item: { type: "agentMessage", id: `reply-${sequence}`, text },
+            },
+          });
+        }
+        if (commands.length > 1) command("second", "completed");
+        command("first", "completed");
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: ++sequence,
+          type: "provider/error",
+          data: { message: "Provider unavailable" },
+        });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: ++sequence,
+          type: "turn/completed",
+          data: { status },
+        });
+
+        const path = `/api/v1/threads/${thread.id}/timeline`;
+        const response = await harness.app.request(path);
+        expect(response.status).toBe(200);
+        const { rows } = threadTimelineResponseSchema.parse(
+          await readJson(response),
+        );
+        expect(
+          rows.flatMap((row) =>
+            row.kind === "conversation" && row.role === "assistant"
+              ? [row.text]
+              : [],
+          ),
+        ).toEqual(replies);
+        const summaries = rows.filter((row) => row.kind === "turn");
+        expect(summaries).toHaveLength(commands.length);
+        for (const [index, row] of summaries.entries()) {
+          const details = await harness.app.request(
+            `${path}/turn-summary-details?turnId=${row.turnId}&sourceSeqStart=${row.sourceSeqStart}&sourceSeqEnd=${row.sourceSeqEnd}`,
+          );
+          expect(details.status).toBe(200);
+          expect(
+            timelineTurnSummaryDetailsResponseSchema.parse(
+              await readJson(details),
+            ).rows,
+          ).toMatchObject([
+            { kind: "work", callId: commands[index], status: "completed" },
+          ]);
+        }
+      });
+    },
+  );
+
   it.each([1, 2])(
     "excludes an item completed beyond the requested range (start %s)",
     async (sourceSeqStart) => {
