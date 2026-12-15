@@ -14,6 +14,7 @@ import {
   buildCsvPreviewData,
   getCsvTruncationNote,
 } from "./FilePreview";
+import type { FilePreviewLineRange } from "@bb/client-core";
 import { SOURCE_CODE_MAX_LINES } from "@/components/code/source-code-budget";
 import { SecondaryPanelFilePreview } from "./ThreadStorageFilePreview";
 import { FilePreviewRenderPreviewContext } from "./filePreviewRenderPreviewContext";
@@ -27,6 +28,10 @@ import {
 import { settleLazyModules } from "@/test/lazy-modules";
 
 interface MockPierreFileProps {
+  options: {
+    overflow: "scroll" | "wrap";
+    onLineSelectionStart?: (range: { start: number; end: number }) => void;
+  };
   file: {
     cacheKey?: string;
     contents: string;
@@ -104,7 +109,7 @@ vi.mock("@pierre/diffs/react", async () => {
   const React = await import("react");
 
   return {
-    File: ({ file, selectedLines = null }: MockPierreFileProps) => {
+    File: ({ file, options, selectedLines = null }: MockPierreFileProps) => {
       const [instanceId] = React.useState(() => {
         pierreMock.state.mountCount += 1;
         return pierreMock.state.mountCount;
@@ -121,6 +126,8 @@ vi.mock("@pierre/diffs/react", async () => {
         const code = document.createElement("code");
         code.dataset.code = "";
         code.scrollLeft = 240;
+        const viewport = host.closest("[data-bb-source-code-viewport]");
+        let top = 700;
         code.replaceChildren(
           ...file.contents.split("\n").map((lineContents, index) => {
             const lineNumber = index + 1;
@@ -128,17 +135,17 @@ vi.mock("@pierre/diffs/react", async () => {
             line.dataset.line = String(lineNumber);
             line.dataset.lineIndex = String(index);
             line.textContent = lineContents;
-            line.getBoundingClientRect = () => ({
-              bottom: 718 + index * 18,
-              height: 18,
-              left: 0,
-              right: 800,
-              top: 700 + index * 18,
-              width: 800,
-              x: 0,
-              y: 700 + index * 18,
-              toJSON: () => ({}),
-            });
+            line.onpointerdown = () =>
+              options.onLineSelectionStart?.({
+                start: lineNumber,
+                end: lineNumber,
+              });
+            const lineTop = top;
+            const height =
+              options.overflow === "wrap" && lineContents.length > 80 ? 36 : 18;
+            top += height;
+            line.getBoundingClientRect = () =>
+              new DOMRect(0, lineTop - (viewport?.scrollTop ?? 0), 800, height);
             line.scrollIntoView = (options) => {
               pierreMock.state.scrolledIntoView.push({ lineNumber, options });
               code.scrollLeft = 0;
@@ -154,7 +161,7 @@ vi.mock("@pierre/diffs/react", async () => {
           }),
         );
         shadowRoot.replaceChildren(code);
-      }, [file.contents, selectedLines]);
+      }, [file.contents, options, selectedLines]);
 
       return React.createElement("diffs-container", {
         ref: hostRef,
@@ -182,6 +189,14 @@ function renderWithWorkerPool(ui: ReactElement) {
       {ui}
     </PierreWorkerPoolGateContext.Provider>,
   );
+}
+
+function sourceViewport() {
+  const viewport = screen
+    .getByTestId("pierre-file")
+    .closest<HTMLElement>("[data-bb-source-code-viewport]");
+  if (!viewport) throw new Error("Missing source viewport");
+  return viewport;
 }
 
 const CSV_TEST_ROW_HEIGHT_PX = 29;
@@ -301,6 +316,101 @@ describe("FilePreview", () => {
     });
 
     await screen.findByTestId("pierre-file");
+  });
+
+  it("keeps the reading position when toggling Wrap lines in a scrolled source file", async () => {
+    const contents = Array.from({ length: 160 }, (_, i) =>
+      i % 5 === 0 ? `log("${"example ".repeat(10)}");` : `run(${i});`,
+    ).join("\n");
+    render(
+      <FilePreview
+        path="src/example.ts"
+        state={{
+          kind: "ready",
+          file: { name: "example.ts", contents },
+          lineRange: null,
+          textPreviewKind: null,
+        }}
+      />,
+    );
+    const file = await screen.findByTestId("pierre-file");
+    const viewport = sourceViewport();
+    const viewportTop = 700 - 16;
+    viewport.getBoundingClientRect = () =>
+      new DOMRect(0, viewportTop, 600, 400);
+    viewport.scrollTop = 100 * 18 + 10;
+    const lineTop = (number: number) =>
+      file.shadowRoot
+        ?.querySelector(`[data-line="${number}"]`)
+        ?.getBoundingClientRect().top;
+    const wrap = screen.getByRole("button", { name: "Wrap lines" });
+    expect(lineTop(101)).toBe(viewportTop + 6);
+    fireEvent.click(wrap);
+    expect(lineTop(101)).toBe(viewportTop + 6);
+
+    viewport.scrollTop += 12 * 18;
+    expect(lineTop(111)).toBe(viewportTop + 6);
+    fireEvent.click(wrap);
+    expect(lineTop(111)).toBe(viewportTop + 6);
+  });
+
+  it("keeps manual selections still through a refresh but follows an explicit line link", async () => {
+    const preview = (
+      path: string,
+      revision: string,
+      lineRange: FilePreviewLineRange | null = null,
+    ) => (
+      <FilePreview
+        headerMode="none"
+        path={path}
+        onSelectionAddToChat={vi.fn()}
+        state={{
+          kind: "ready",
+          file: {
+            name: "prices.ts",
+            contents: "price\n".repeat(120) + revision,
+          },
+          lineRange,
+          textPreviewKind: null,
+        }}
+      />
+    );
+    const view = render(preview("a/prices.ts", "first"));
+    await screen.findByTestId("pierre-file");
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(3000);
+    sourceViewport().scrollTop = 720;
+    const line = screen
+      .getByTestId("pierre-file")
+      .shadowRoot?.querySelector('[data-line="12"]');
+    if (!line) throw new Error("Missing line");
+    fireEvent.pointerDown(line);
+    expect(
+      screen
+        .getByTestId("pierre-file")
+        .shadowRoot?.querySelector("[data-selected-line]")
+        ?.getAttribute("data-line"),
+    ).toBe("12");
+    expect(sourceViewport().scrollTop).toBe(720);
+
+    view.rerender(preview("a/prices.ts", "second"));
+    expect(pierreMock.state.lastFile?.contents).toContain("second");
+    expect(sourceViewport().scrollTop).toBe(720);
+
+    const target = { startLineNumber: 50, endLineNumber: 50 };
+    view.rerender(preview("a/prices.ts", "third", target));
+    expect(sourceViewport().scrollTop).toBe(700 + 49 * 18 + 9);
+    sourceViewport().scrollTop = 910;
+    view.rerender(preview("a/prices.ts", "fourth", target));
+    expect(sourceViewport().scrollTop).toBe(910);
+    view.rerender(
+      <FilePreview path="a/prices.ts" state={{ kind: "loading" }} />,
+    );
+    view.rerender(preview("a/prices.ts", "fourth", target));
+    expect(sourceViewport().scrollTop).toBe(910);
+    view.rerender(preview("a/prices.ts", "fourth", { ...target }));
+    expect(sourceViewport().scrollTop).toBe(700 + 49 * 18 + 9);
+    view.rerender(preview("b/prices.ts", "fourth"));
+    expect(sourceViewport().scrollTop).toBe(0);
   });
 
   it("scrolls vertically to a target line without changing the horizontal offset", async () => {
@@ -525,7 +635,9 @@ describe("FilePreview", () => {
       ),
     ).toBeTruthy();
 
+    sourceViewport().scrollTop = 85_000;
     fireEvent.click(screen.getByRole("button", { name: "Load full file" }));
+    expect(sourceViewport().scrollTop).toBe(85_000);
 
     await waitFor(() => {
       expect(pierreMock.state.lastFile?.contents).toBe(contents);
@@ -586,6 +698,44 @@ describe("FilePreview", () => {
     await screen.findByTestId("pierre-file");
     expect(pierreMock.state.lastFile?.contents).toBe(contents);
     expect(screen.queryByRole("button", { name: "Load full file" })).toBeNull();
+  });
+
+  it("keeps independent reading positions when switching Markdown between Preview and Raw", async () => {
+    const contents = Array.from(
+      { length: 40 },
+      (_, index) => `## Section ${index + 1}\n\nNotes`,
+    ).join("\n\n");
+    const { container } = render(
+      <FilePreview
+        path="Guide.md"
+        state={{
+          kind: "ready",
+          file: { name: "Guide.md", contents },
+          lineRange: null,
+          textPreviewKind: "markdown",
+        }}
+      />,
+    );
+    const preview = container.querySelector<HTMLElement>(
+      "[data-file-preview-scroll-container]",
+    );
+    if (!preview) throw new Error("Missing Markdown preview");
+    const openRaw = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Raw" }));
+      await screen.findByTestId("pierre-file");
+      return sourceViewport();
+    };
+
+    preview.scrollTop = 720;
+    fireEvent.scroll(preview);
+    const raw = await openRaw();
+    expect(raw.scrollTop).toBe(0);
+    preview.scrollTop = 0;
+    raw.scrollTop = 1600;
+    fireEvent.scroll(raw);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(preview.scrollTop).toBe(720);
+    expect((await openRaw()).scrollTop).toBe(1600);
   });
 
   it("draws a supplied Preview body under BB's header and keeps Raw as BB's code view", async () => {

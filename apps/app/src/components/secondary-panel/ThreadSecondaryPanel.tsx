@@ -47,7 +47,11 @@ import { SecondaryPanelHostLayoutContext } from "./SecondaryPanelHostLayoutConte
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
 import { SecondaryPanelTabStrip } from "./SecondaryPanelTabStrip";
 import { ImageTabLightboxProvider } from "./ImageTabLightboxContext";
-import { FilePreviewScrollPositionContext } from "./filePreviewScrollPositionContext";
+import {
+  createFilePreviewScrollPosition,
+  type FilePreviewScrollPosition,
+  FilePreviewScrollPositionContext,
+} from "./filePreviewScrollPositionContext";
 import type {
   SecondaryPanelPaneRenderContext,
   SecondaryPanelRenderableTab,
@@ -106,7 +110,7 @@ const SECONDARY_RESIZABLE_PANEL_STYLE: CSSProperties = {
   pointerEvents: "auto",
 };
 const SECONDARY_PANEL_CHROME_ICON_BUTTON_CLASS = `${COARSE_POINTER_COMPACT_ICON_BUTTON_CLASS} shrink-0 ${CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS}`;
-type FilePreviewScrollPositions = Map<string, { scrollTop: number }>;
+type FilePreviewScrollPositions = Map<string, FilePreviewScrollPosition>;
 const scopedFilePreviewScrollPositions = new Map<
   string,
   FilePreviewScrollPositions
@@ -676,9 +680,8 @@ export function ThreadSecondaryPanel({
     const filePreviewScrollPosition =
       activeSurfaceModel === null || isBrowserSurfaceActive
         ? null
-        : (filePreviewScrollPositions.get(activeSurfaceModel.id) ?? {
-            scrollTop: 0,
-          });
+        : (filePreviewScrollPositions.get(activeSurfaceModel.id) ??
+          createFilePreviewScrollPosition());
     if (activeSurfaceModel !== null && filePreviewScrollPosition !== null) {
       filePreviewScrollPositions.set(
         activeSurfaceModel.id,
