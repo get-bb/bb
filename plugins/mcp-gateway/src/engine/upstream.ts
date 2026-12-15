@@ -207,27 +207,36 @@ export class Upstream {
 
   #refreshInfo(client: Client): Promise<UpstreamInfo | null> {
     if (this.#refreshing !== null) return this.#refreshing;
-    const attempt = (async (): Promise<UpstreamInfo | null> => {
-      const discover = await client.discover({
-        timeout: this.#options.requestTimeoutMs,
+    const refresh = this.#discoverInfo(client)
+      .catch((error: unknown) => {
+        this.#options.log("upstream-discover-refresh-failed", {
+          slug: this.target.slug,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return this.#info;
+      })
+      .finally(() => {
+        if (this.#refreshing === refresh) this.#refreshing = null;
       });
-      if (this.#info === null) return null;
-      const next: UpstreamInfo = {
-        era: this.#info.era,
-        protocolVersion: this.#info.protocolVersion,
-        server: discoverServerInfo(discover) ?? this.#info.server,
-        capabilities: discover.capabilities,
-        instructions: discover.instructions,
-      };
-      this.#info = next;
-      this.#infoExpiresAt = this.#now() + discoverTtlMs(discover);
-      return next;
-    })();
-    this.#refreshing = attempt;
-    void attempt.finally(() => {
-      if (this.#refreshing === attempt) this.#refreshing = null;
+    this.#refreshing = refresh;
+    return refresh;
+  }
+
+  async #discoverInfo(client: Client): Promise<UpstreamInfo | null> {
+    const discover = await client.discover({
+      timeout: this.#options.requestTimeoutMs,
     });
-    return attempt;
+    if (this.#info === null) return null;
+    const next: UpstreamInfo = {
+      era: this.#info.era,
+      protocolVersion: this.#info.protocolVersion,
+      server: discoverServerInfo(discover) ?? this.#info.server,
+      capabilities: discover.capabilities,
+      instructions: discover.instructions,
+    };
+    this.#info = next;
+    this.#infoExpiresAt = this.#now() + discoverTtlMs(discover);
+    return next;
   }
 
   client(): Promise<Client> {

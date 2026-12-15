@@ -229,6 +229,36 @@ describe("gateway server instructions", () => {
     expect(spy.probes()).toBe(2);
   });
 
+  it("keeps the last instructions when a discovery refresh fails", async () => {
+    rig = createTestRig({ servers: { lake: "modern" } });
+    let failing = false;
+    let current = "Before outage";
+    interceptDiscover(rig, "lake", () => {
+      if (failing) throw new Error("discovery unavailable");
+      return { instructions: current, ttlMs: 0 };
+    });
+    const view = { kind: "connection", slug: "lake" } as const;
+
+    const first = await rig.connect({ era: "modern", view });
+    expect(first.getInstructions()).toBe("Before outage");
+
+    failing = true;
+    const during = await rig.connect({ era: "modern", view });
+    expect(during.getInstructions()).toBe("Before outage");
+    const aggregate = await rig.connect({
+      era: "legacy",
+      view: { kind: "aggregate" },
+    });
+    expect(aggregate.getInstructions()).toContain(
+      "## lake (lake server)\nBefore outage",
+    );
+
+    failing = false;
+    current = "After outage";
+    const after = await rig.connect({ era: "modern", view });
+    expect(after.getInstructions()).toBe("After outage");
+  });
+
   it("does not re-initialize a legacy upstream on subsequent handshakes", async () => {
     rig = createTestRig({ servers: { old: "legacy" } });
     const oldServer = rig.servers.old;
