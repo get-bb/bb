@@ -354,5 +354,13 @@ either.
 - `src/plugin-tools.ts`, `src/attachments.ts`, `src/code-mode.ts`,
   `src/bb-tool.ts`, `src/skill-tool.ts`: other plugins' tools, pictures and
   files, scripts, the bb SDK tool and skills.
+- `src/picture-shrinker.ts`, `src/picture-worker.ts`: a PNG or JPEG a person
+  attaches that is over what the thread's model takes (3.5 MB at most) is made
+  smaller to the limits of a `read`, in a worker thread so that the server
+  keeps answering (`dist/picture-worker.js`, built by
+  `scripts/stage-assets.mjs`). The smaller copy is kept among the project's
+  attachments as `<name>-smaller.jpg` (`.png` when it keeps transparency)
+  and given to the model, which is told
+  the size it was made; the attached file itself is unchanged.
 
 What is not built yet is listed in [GAPS.md](./GAPS.md).

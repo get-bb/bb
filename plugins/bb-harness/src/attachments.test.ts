@@ -1,4 +1,5 @@
 import type { Message } from "@earendil-works/pi-ai";
+import { PNG as PngFile } from "pngjs";
 import { describe, expect, it } from "vitest";
 import {
   markerOf,
@@ -8,8 +9,11 @@ import {
   picturesLeftOut,
   shapeRequest,
   textOf,
+  type MessageArgs,
   type PictureRef,
 } from "./attachments.js";
+import { createPictureShrinker } from "./picture-shrinker.js";
+import { imageHeader, IMAGE_MAX_EDGE, IMAGE_MAX_PIXELS } from "./pictures.js";
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -17,6 +21,60 @@ function bytesOf(head: readonly number[], size: number): Uint8Array {
   const bytes = new Uint8Array(size);
   bytes.set(head, 0);
   return bytes;
+}
+
+function noisePng(width: number, height: number): Uint8Array {
+  const png = new PngFile({ width, height });
+  let seed = 7;
+  for (let index = 0; index < png.data.length; index++) {
+    seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff;
+    png.data[index] = index % 4 === 3 ? 255 : (seed >>> 16) & 255;
+  }
+  return new Uint8Array(PngFile.sync.write(png));
+}
+
+interface Kept {
+  name: string;
+  mimeType: string | null;
+  bytes: Uint8Array;
+}
+
+function attachedFiles(
+  files: Record<string, { name: string; bytes: Uint8Array }>,
+  overrides: Partial<MessageArgs> = {},
+): MessageArgs & { kept: Kept[] } {
+  const kept: Kept[] = [];
+  return {
+    kept,
+    read: async ({ path, length }) => {
+      const file = files[path];
+      if (file === undefined) {
+        throw new Error("Attachment not found");
+      }
+      return {
+        name: file.name,
+        mimeType: null,
+        sizeBytes: file.bytes.length,
+        bytes:
+          length === undefined ? file.bytes : file.bytes.subarray(0, length),
+      };
+    },
+    write: async (request) => {
+      kept.push(request);
+      return { path: `agent/${request.name}` };
+    },
+    shrink: createPictureShrinker(undefined).shrink,
+    sight: {
+      sees: true,
+      modelName: "Echo",
+      limits: {
+        maxEdge: IMAGE_MAX_EDGE,
+        maxPixels: IMAGE_MAX_PIXELS,
+        maxBytes: 60_000,
+      },
+    },
+    ...overrides,
+  };
 }
 
 function user(content: Message["content"]): Message {
@@ -63,11 +121,7 @@ describe("attachments of a message to bb harness", () => {
         { type: "image", url: "https://example.com/a.png" },
         { type: "localFile", path: "/home/me/a.log", hostId: "host_1" },
       ],
-      {
-        read: () => Promise.reject(new Error("Attachment not found")),
-        sees: true,
-        modelName: "Echo",
-      },
+      attachedFiles({}),
     );
     expect(message.content).toEqual([
       {
@@ -93,11 +147,7 @@ describe("attachments of a message to bb harness", () => {
     const data = Buffer.from(bytesOf(PNG, 30)).toString("base64");
     const message = await messageOf(
       [{ type: "image", url: `data:image/png;base64,${data}` }],
-      {
-        read: () => Promise.reject(new Error("unused")),
-        sees: true,
-        modelName: "Echo",
-      },
+      attachedFiles({}),
     );
     expect(message.content).toEqual([
       { type: "image", mimeType: "image/png", data },
@@ -106,6 +156,108 @@ describe("attachments of a message to bb harness", () => {
           "- A picture given inline (image/png, 30 bytes): shown above as a picture.",
         ),
       }),
+    ]);
+  });
+
+  it("makes an attached picture over the limit smaller, keeps the smaller copy with the thread, and gives the model that copy", async () => {
+    const photo = noisePng(400, 300);
+    expect(photo.length).toBeGreaterThan(60_000);
+    const files = attachedFiles({
+      "projects/p/photo.png": { name: "photo.png", bytes: photo },
+    });
+    const message = await messageOf(
+      [{ type: "localImage", path: "projects/p/photo.png" }],
+      files,
+    );
+
+    const [copy] = files.kept;
+    expect(files.kept).toHaveLength(1);
+    expect(copy?.name).toBe("photo-smaller.jpg");
+    expect(copy?.mimeType).toBe("image/jpeg");
+    expect(copy?.bytes.length).toBeLessThanOrEqual(60_000);
+    const header = imageHeader(copy?.bytes ?? new Uint8Array());
+    expect(header?.mimeType).toBe("image/jpeg");
+    expect(message.content).toEqual([
+      {
+        type: "text",
+        text: markerOf({
+          path: "agent/photo-smaller.jpg",
+          name: "photo.png",
+          mimeType: "image/jpeg",
+          sizeBytes: copy?.bytes.length ?? 0,
+        }),
+      },
+      expect.objectContaining({
+        text: expect.stringContaining(
+          `- photo.png (image/png, ${(photo.length / 1_000).toFixed(1)} KB), id projects/p/photo.png: shown above as a picture, made smaller to ${header?.width}x${header?.height} (image/jpeg, `,
+        ),
+      }),
+    ]);
+    expect(message.warnings).toEqual([]);
+  });
+
+  it("makes a picture given inline over the limit smaller in the message itself", async () => {
+    const photo = noisePng(400, 300);
+    const message = await messageOf(
+      [
+        {
+          type: "image",
+          url: `data:image/png;base64,${Buffer.from(photo).toString("base64")}`,
+        },
+      ],
+      attachedFiles({}),
+    );
+    const [shown] = message.content as {
+      type: string;
+      mimeType?: string;
+      data?: string;
+    }[];
+    expect(shown?.type).toBe("image");
+    expect(shown?.mimeType).toBe("image/jpeg");
+    expect(Buffer.from(shown?.data ?? "", "base64").length).toBeLessThanOrEqual(
+      60_000,
+    );
+    expect(message.warnings).toEqual([]);
+  });
+
+  it("says why a picture over the limit is not shown when it cannot be made smaller", async () => {
+    const GIF = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61];
+    const files = attachedFiles({
+      "projects/p/moving.gif": {
+        name: "moving.gif",
+        bytes: bytesOf(GIF, 70_000),
+      },
+      "projects/p/broken.png": {
+        name: "broken.png",
+        bytes: bytesOf(PNG, 70_000),
+      },
+    });
+    const message = await messageOf(
+      [
+        { type: "localImage", path: "projects/p/moving.gif" },
+        { type: "localImage", path: "projects/p/broken.png" },
+      ],
+      files,
+    );
+    expect(files.kept).toEqual([]);
+    const said = JSON.stringify(message.content);
+    expect(said).toContain(
+      "moving.gif (image/gif, 70.0 KB), id projects/p/moving.gif: a picture, not shown, because it is over 60.0 KB and a GIF is not made smaller.",
+    );
+    expect(said).toContain(
+      "broken.png (image/png, 70.0 KB), id projects/p/broken.png: a picture, not shown, because it is over 60.0 KB and it could not be decoded and made small enough; the file may be damaged.",
+    );
+    expect(message.warnings).toEqual([
+      {
+        summary: "moving.gif was not shown to the model",
+        details:
+          "It is 70.0 KB, over the 60.0 KB a picture can be, and a GIF is not made smaller. The model was told of it as a file.",
+      },
+      {
+        summary: "broken.png was not shown to the model",
+        details:
+          "It is 70.0 KB, over the 60.0 KB a picture can be, and it could not be decoded and made small enough; the file may be damaged. The model was told of it as a file.",
+      },
     ]);
   });
 

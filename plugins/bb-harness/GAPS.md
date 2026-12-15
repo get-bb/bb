@@ -4,7 +4,7 @@ bb harness is the provider this plugin registers: an agent that runs inside the 
 needs no project or machine to start, and reaches machines only through tool calls. This file is
 the inventory of what it still lacks, measured against Do Code's agent, which it is modelled on.
 
-Last updated 2026-12-05. Keep it current: move an item when its state changes, and delete it
+Last updated 2026-12-11. Keep it current: move an item when its state changes, and delete it
 when it ships.
 
 ## Not yet proven
@@ -27,12 +27,11 @@ Agreed as later work, in rough order of value.
   (`src/shown-pictures.ts`). The agent still cannot put a picture in the text of its reply, and
   a background script's pictures reach neither the model nor the person.
 - **Resizing pictures.** A picture `read` from a machine is made smaller on that machine (PNG
-  and JPEG, with `jpeg-js` and `pngjs`, as Do Code does). A picture a person attaches is not: one
-  over 3.5 MB is not shown and the model is told. Doing it in the server would mean decoding on
-  the server's event loop and keeping the smaller copy somewhere, since the conversation keeps
-  only a reference to an attachment. A PNG or JPEG over 25 megapixels, and a GIF or WebP over
-  3.5 MB, are refused by `read`; Do Code asks ImageMagick, `sips` or `ffmpeg` on the machine for
-  the first, bb harness does not.
+  and JPEG, with `jpeg-js` and `pngjs`, as Do Code does). A PNG or JPEG a person attaches that is
+  over what the model takes is made smaller in the server, in a worker thread, to the same limits,
+  and the smaller copy is kept among the project's attachments. A PNG or JPEG over 25 megapixels,
+  and a GIF or WebP over 3.5 MB, are still refused, attached or `read`; Do Code asks ImageMagick,
+  `sips` or `ffmpeg` on the machine for the first, bb harness does not.
 - **PDFs as documents.** pi-ai takes only text and pictures, so a PDF is named, not read; the
   agent can put it on a machine with `save_attachment` and read it there.
 - **Whole return types from `help`.** `tools.bb({ method: "help", args })` tells a method's

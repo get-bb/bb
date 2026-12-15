@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { aiServiceDeclaration } from "./src/ai-service.js";
@@ -43,12 +44,17 @@ import {
   toCodeMode,
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
+import {
+  createPictureShrinker,
+  pictureWorkerUrl,
+} from "./src/picture-shrinker.js";
 import { createJobTools } from "./src/job-tools.js";
 import { createScriptJobs } from "./src/script-jobs.js";
 import { createScriptOutputs } from "./src/script-outputs.js";
 import { createScriptSpool } from "./src/script-spool.js";
 import { createPluginTools } from "./src/plugin-tools.js";
 import { createPromptSections } from "./src/prompt-sections.js";
+import { pictureSight } from "./src/read-pictures.js";
 import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
@@ -194,9 +200,13 @@ export default function plugin(bb: BbPluginApi): void {
   const hostClient = bb.hosts.experimental_client({
     contract: machineHostContract,
   });
+  const pictureShrinker = createPictureShrinker(
+    pictureWorkerUrl(dirname(fileURLToPath(import.meta.url))),
+  );
   const attachments = createAttachments({
     threadOf: (conversationId) => threadOf(conversationId),
-    models: () => agentModels.models,
+    sight: (model) => pictureSight(agentModels.models, model),
+    shrink: (bytes, limits) => pictureShrinker.shrink(bytes, limits),
   });
   const machineTools = createMachineTools({
     attachments,
@@ -449,5 +459,6 @@ export default function plugin(bb: BbPluginApi): void {
     registered.dispose();
     jobs.dispose();
     void codeMode.close().catch(() => undefined);
+    void pictureShrinker.close().catch(() => undefined);
   });
 }
