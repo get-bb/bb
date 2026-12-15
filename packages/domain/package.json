@@ -104,6 +104,11 @@
       "types": "./src/completed-turn-display.ts",
       "default": "./src/completed-turn-display.ts"
     },
+    "./plugin-service-contract": {
+      "source": "./src/plugin-service-contract.ts",
+      "types": "./src/plugin-service-contract.ts",
+      "default": "./src/plugin-service-contract.ts"
+    },
     "./plugin-interaction-limits": {
       "source": "./src/plugin-interaction-limits.ts",
       "types": "./src/plugin-interaction-limits.ts",

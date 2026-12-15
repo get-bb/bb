@@ -1,6 +1,6 @@
 # One service graph for bb and its plugins
 
-**Proposal for review · BB-92 / BB-204.** Based on Sawyer Hood's _bb plugin
+**Accepted direction · BB-92 / BB-204.** Based on Sawyer Hood's _bb plugin
 system redesign_. This describes a target, not a shipped SDK. For code that
 runs today see [Context authoring](authoring.md) and the [current decisions](decisions.md).
 The [roadmap](roadmap.md) defines what would prove this design.
@@ -13,9 +13,9 @@ Ship the contract before moving the implementation. First prove two things:
 bb can change an implementation without changing any caller, and an outside
 author can extend another plugin without changing bb.
 
-## What needs a decision
+## Design choices
 
-| Question                               | Recommendation                                                                                                                                                                                                               |
+| Question                               | Direction                                                                                                                                                                                                                    |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Who can implement a contract?          | Separate the contract from the installed plugin. Allow competing implementations, explicit selection and one active binding per scope. Limit core substitutions to reviewed built-ins initially.                             |
 | Where does core live?                  | Put product services in the same graph, initially as built-in wrappers. Keep boot, identity, transport and recovery in the kernel.                                                                                           |
@@ -79,6 +79,16 @@ A provider implementing only `tasks@1.4` cannot satisfy this consumer.
 - Installations keep distinct IDs, settings and storage. Switching providers
   does not copy data or confer the old owner's identity. A stateful replacement
   needs a compatible store or an explicit migration and rollback plan.
+
+The internal [R2 declarations](../../packages/domain/src/plugin-service-contract.ts)
+are data, not a new SDK builder. The [server policy](../../apps/server/src/services/plugins/service-contracts.ts)
+checks an imported schema version against its consumer range. A candidate
+must satisfy that range **and** the imported major, runtime and referenced
+member signatures. A compatible minor may add members. Two copies of the
+same version must agree, regardless of object key order. This conservative
+structural check does not prove behavior or replace call-time validation.
+The [selection tests](../../apps/server/test/services/plugins/service-contracts.test.ts)
+exercise one scope without activating code. Live routing remains R3.
 
 ### Selection and many-provider services
 

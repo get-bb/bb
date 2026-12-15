@@ -1,6 +1,6 @@
 # Plugin redesign roadmap
 
-**Plan for review, not release approval.** Start with the [design](design.md)
+**Accepted plan, not release approval.** Start with the [design](design.md)
 and [current SDK decisions](decisions.md). BB-92 is the initiative in BB
 Tasks. Filter the BB project by `sdk-redesign` for the live backlog. These
 R numbers belong to the redesign, not the earlier M6.12R experiments.
@@ -17,13 +17,13 @@ the V1 SDK is still the default. Of 118 bundled entries, 58 use Context:
 `legacy`. These numbers count entry points, not migrated component hooks
 or domains routed through the proposed graph.
 
-The independent M7.6 review stack is [workers](https://github.com/get-bb/bb/pull/9955),
+M7.6 landed at [ec8457ced9](https://github.com/get-bb/bb/tree/ec8457ced9):
+[workers](https://github.com/get-bb/bb/pull/9955),
 [PR Status](https://github.com/get-bb/bb/pull/9956) and
-[Git](https://github.com/get-bb/bb/pull/9958). Its tested tip has 60
-Context entries and five mixed servers. Track it in BB-201–BB-203;
-this plan neither merges it nor assumes it has landed. Proposed after
-that stack: pause preview-only conversions, not fixes or compatibility
-tests. Retain BB-105 (service inversion), BB-104 (adoption) and BB-103
+[Git](https://github.com/get-bb/bb/pull/9958). This brings adoption to 60/118
+(27 server, 26 app, 7 machine) with five mixed servers. Pause further
+preview-only conversions, not fixes or compatibility tests.
+Retain BB-105 (service inversion), BB-104 (adoption) and BB-103
 (compatibility and release policy) as the history and evidence for those
 workstreams.
 
