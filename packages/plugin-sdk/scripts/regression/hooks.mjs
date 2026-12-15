@@ -204,6 +204,73 @@ export async function retention({
   }
 }
 
+export async function threadListPreferences({
+  threadListPlugin,
+  createFakePluginHost,
+  testFactory,
+}) {
+  const key = "organizationMode";
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "my-sidebar",
+    sdk: {
+      system: {
+        uiPreferences: {
+          list: async () => ({
+            preferences: {
+              "sidebar.chronologicalSort": { revision: 1, value: "created" },
+            },
+          }),
+        },
+      },
+    },
+  });
+  try {
+    await testFactory(threadListPlugin)(bb);
+    const read = () => harness.callRpc("listPreferences", null);
+    const before = await read();
+    assert.equal(before.preferences[key], "chronological");
+    assert.equal(before.preferences.chronologicalSort, "created");
+    const set = await harness.callRpc("setPreference", {
+      key,
+      value: "machine",
+      origin: "window-a",
+    });
+    const cli = await harness.runCli([
+      "prefs",
+      "set",
+      key,
+      "project",
+      "--json",
+    ]);
+    assert.equal(cli.exitCode, 0);
+    await assert.rejects(
+      harness.callRpc("setPreference", { key, value: "sideways" }),
+      /Invalid value for organizationMode/,
+    );
+    const after = await read();
+    assert.equal(after.preferences[key], "project");
+    const reset = await harness.callRpc("resetPreference", { key });
+    const final = await read();
+    assert.deepEqual(final, before);
+    const signals = harness.realtimeSignals;
+    assert.deepEqual(
+      signals,
+      ["machine", "project", "chronological"].map((value, i) => ({
+        channel: "preferences",
+        payload: { key, value, origin: i === 0 ? "window-a" : null },
+      })),
+    );
+    const tags = harness.experimental_rpcInvalidations;
+    assert.deepEqual(
+      tags,
+      Array.from({ length: 4 }, () => ["preferences"]),
+    );
+    return [before, set, cli.stdout, after, reset, final, signals, tags];
+  } finally {
+    await harness.dispose();
+  }
+}
+
 export async function notificationLevels({
   createFakePluginHost,
   testFactory,

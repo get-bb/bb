@@ -1,7 +1,7 @@
 import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
-import entry, { migrateFromUiPreferences } from "./server.js";
+import entry from "./server.js";
 import { defaultPreferences } from "./shared/preferences.js";
 
 const plugin = testFactory(entry);
@@ -46,7 +46,6 @@ describe("thread-list preferences rpc", () => {
       key: "showProviderIcons",
       value: false,
     });
-    await migrateFromUiPreferences(bb, bb.sdk.system.uiPreferences);
     await expect(
       harness.behavior.callRpc("listPreferences", null),
     ).resolves.toMatchObject({
@@ -228,11 +227,8 @@ describe("migration from bb's sidebar preferences", () => {
       },
     });
     await bb.storage.kv.set("preference:sectionOrder", ["proj_mine"]);
-    const first = await migrateFromUiPreferences(
-      bb,
-      bb.sdk.system.uiPreferences,
-    );
-    expect(first.migrated).toEqual(["organizationMode"]);
+    await plugin(bb);
+    expect(await bb.storage.kv.get("migration:ui-preferences:v1")).toBe(true);
     expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
     await expect(
       bb.storage.kv.get("preference:organizationMode"),
@@ -248,23 +244,18 @@ describe("migration from bb's sidebar preferences", () => {
     ).resolves.toBeUndefined();
 
     await bb.storage.kv.delete("preference:organizationMode");
-    const second = await migrateFromUiPreferences(
-      bb,
-      bb.sdk.system.uiPreferences,
-    );
-    expect(second.migrated).toEqual([]);
-    expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
-    await expect(
-      bb.storage.kv.get("preference:organizationMode"),
-    ).resolves.toBeUndefined();
+    const next = await harness.reload(plugin);
+    expect(next.harness.experimental_rpcInvalidations).toEqual([]);
+    expect(
+      await next.bb.storage.kv.get("preference:organizationMode"),
+    ).toBeUndefined();
+    await next.harness.dispose();
   });
 
   it("skips the migration without marking it done when bb cannot be read", async () => {
-    const { bb } = setup({ uiPreferencesFail: true });
-    expect(
-      (await migrateFromUiPreferences(bb, bb.sdk.system.uiPreferences))
-        .migrated,
-    ).toEqual([]);
+    const { bb, harness } = setup({ uiPreferencesFail: true });
+    await plugin(bb);
+    expect(harness.experimental_rpcInvalidations).toEqual([]);
     await expect(
       bb.storage.kv.get("migration:ui-preferences:v1"),
     ).resolves.toBeUndefined();
@@ -282,6 +273,14 @@ describe("bb thread-list prefs", () => {
     const copy = createFakePluginHost({ pluginId: "my-sidebar" });
     await plugin(copy.bb);
     expect(copy.harness.inspection.registrations.cli?.name).toBe("my-sidebar");
+    await copy.harness.callRpc("setPreference", {
+      key: "organizationMode",
+      value: "machine",
+    });
+    expect(await builtIn.harness.callRpc("listPreferences", null)).toEqual({
+      preferences: defaultPreferences(),
+    });
+    expect(copy.harness.realtimeSignals).toHaveLength(1);
   });
 
   it("lists, gets, sets, and resets through the CLI", async () => {
