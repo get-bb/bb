@@ -2507,6 +2507,25 @@ describe("bridge", () => {
         });
         await bridge.waitForResponse(1);
 
+        const early = new AbortController();
+        const earlyResult = getLastCanUseTool()(toolName, input, {
+          decisionReason: "Automatic review requires user escalation",
+          requestId: "early-control-request",
+          signal: early.signal,
+          toolUseID: "early-tool",
+        });
+        early.abort();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(
+          bridge.messages.some(
+            (message) => interactionPayload(message)?.kind === expectedKind,
+          ),
+        ).toBe(false);
+        await expect(earlyResult).resolves.toMatchObject({
+          behavior: "deny",
+          toolUseID: "early-tool",
+        });
+
         const sdkRequest = new AbortController();
         const resultPromise = getLastCanUseTool()(toolName, input, {
           decisionReason: "Automatic review requires user escalation",
