@@ -4396,6 +4396,43 @@ describe("acp bridge", () => {
     }
   });
 
+  it.each([
+    { mode: "accept-edits" as const, inside: true, expectResult: "read:ok" },
+    {
+      mode: "accept-edits" as const,
+      inside: false,
+      expectResult: "read:denied",
+    },
+    { mode: "full" as const, inside: false, expectResult: "read:ok" },
+  ])(
+    "mediated fs reads under $mode (inside thread folders: $inside) → $expectResult",
+    async ({ mode, inside, expectResult }) => {
+      const outsideDir = inside
+        ? null
+        : mkdtempSync(join(tmpdir(), "bb-acp-read-outside-"));
+      const targetPath = outsideDir
+        ? join(outsideDir, "secret.txt")
+        : join(workspaceDir, "read-policy.txt");
+      try {
+        writeFileSync(targetPath, "readable content\n");
+        const { providerThreadId } = await startThread({
+          permissionMode: mode,
+          permissionEscalation: "ask",
+          envVars: { FAKE_ACP_WRITE_PATH: targetPath },
+        });
+        const turnId = sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "read-file", mentions: [] }],
+          options: executionOptions({ permissionMode: mode }),
+        });
+        await waitForResponse(turnId);
+        await waitForTurnCompleted();
+        expect(agentMessageTexts()).toContain(expectResult);
+      } finally {
+        if (outsideDir) rmSync(outsideDir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("allows canonical accept-edits writes into a configured extra write root", async () => {
     const outsideDir = mkdtempSync(join(tmpdir(), "bb-acp-extra-root-"));
     const targetPath = join(outsideDir, "outside.txt");

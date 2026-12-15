@@ -2506,12 +2506,26 @@ function sliceFileContent(
 }
 
 async function handleFsReadTextFile(
+  session: AcpThreadSession,
   params: unknown,
   responder: AcpAgentRequestResponder,
 ): Promise<void> {
   const parsed = acpReadTextFileParamsSchema.safeParse(params);
   if (!parsed.success) {
     responder.error(-32602, "Invalid fs/read_text_file params");
+    return;
+  }
+  if (
+    session.policy.permissionMode === "accept-edits" &&
+    !isPathInsideRoots(parsed.data.path, [
+      ...session.policy.workspaceWriteRoots,
+      ...(session.construction.additionalDirectories ?? []),
+    ])
+  ) {
+    responder.error(
+      -32000,
+      `File reads outside the thread's folders are denied by BB's accept-edits permission mode: ${parsed.data.path}`,
+    );
     return;
   }
   try {
@@ -4155,7 +4169,7 @@ function handleAgentRequest(
   }
   switch (method) {
     case "fs/read_text_file":
-      void handleFsReadTextFile(params, responder);
+      void handleFsReadTextFile(session, params, responder);
       return;
     case "fs/write_text_file":
       void handleFsWriteTextFile(session, params, responder);

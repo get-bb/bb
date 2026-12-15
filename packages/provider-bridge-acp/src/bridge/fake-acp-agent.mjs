@@ -961,6 +961,16 @@ async function handlePrompt(message) {
       messageChunk(JSON.stringify({ wrote, args: process.argv.slice(2) })),
     );
     if (text.includes("hold")) return;
+  } else if (text.includes("read-file")) {
+    try {
+      await requestClient("fs/read_text_file", {
+        sessionId: activeSessionId,
+        path: process.env.FAKE_ACP_WRITE_PATH,
+      });
+      notifyUpdate(messageChunk("read:ok"));
+    } catch {
+      notifyUpdate(messageChunk("read:denied"));
+    }
   } else if (text.includes("write-file")) {
     try {
       const result = await requestClient("fs/write_text_file", {
