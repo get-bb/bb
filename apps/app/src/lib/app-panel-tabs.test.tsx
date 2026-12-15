@@ -1,16 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalPanelTabDetail } from "@get-bb/plugin-sdk";
 import type { SecondaryPanelFixedTab } from "@/components/secondary-panel/ThreadSecondaryPanel";
 import type { SecondaryPanelRenderableTab } from "@/components/secondary-panel/secondaryPanelTab";
 import { createAppPanelController } from "./app-fixed-tab-navigation";
 import { AppNavigationHostProvider } from "./app-navigation-host";
-import {
-  AppPanelTabsPublisher,
-  buildAppPanelTabsState,
-} from "./app-panel-tabs";
+import { AppPanelTabsProvider, buildAppPanelTabsState } from "./app-panel-tabs";
 import {
   createAttachmentFilePreviewFixedPanelTab,
   createBrowserFixedPanelTab,
@@ -25,7 +22,11 @@ import {
   type FixedPanelViewTab,
   type SecondaryFileFixedPanelTab,
 } from "./fixed-panel-tabs-state";
-import { experimental_usePanelTabs } from "./plugin-sdk-hooks";
+import { pluginSdkAppImplementation } from "./plugin-sdk-app-impl";
+import {
+  experimental_usePanelTabs,
+  experimental_usePanelTabs as usePanelTabs,
+} from "./plugin-sdk-hooks";
 
 afterEach(cleanup);
 
@@ -257,15 +258,16 @@ describe("panel tabs through the panel controller", () => {
     function Surface({ children }: { children?: ReactNode }) {
       return (
         <AppNavigationHostProvider capabilities={{ panel }}>
-          <AppPanelTabsPublisher
-            publish={panel.publishTabs}
+          <AppPanelTabsProvider
+            panel={panel}
             activeTabId={terminal.tab.id}
             actionContext={{ kind: "thread" }}
             fixedTabs={[]}
             isOpen={false}
             tabs={[terminal]}
-          />
-          {children}
+          >
+            {children}
+          </AppPanelTabsProvider>
         </AppNavigationHostProvider>
       );
     }
@@ -292,5 +294,59 @@ describe("panel tabs through the panel controller", () => {
       selectedKey: null,
       tabs: [],
     });
+  });
+
+  it("draws the icon of each tab in the render that lists it", () => {
+    const first = content(createTerminalFixedPanelTab({ terminalId: "a" }));
+    const second = content(createTerminalFixedPanelTab({ terminalId: "b" }));
+    const panel = createAppPanelController(() => ({
+      activeTabId: null,
+      close: vi.fn(),
+      destinations: [],
+    }));
+    const PanelTabIcon = pluginSdkAppImplementation.experimental_PanelTabIcon;
+    const commits: { listed: string[]; drawn: string[] }[] = [];
+    function Strip() {
+      const { tabs } = usePanelTabs();
+      const icons = useRef<HTMLSpanElement>(null);
+      useLayoutEffect(() => {
+        commits.push({
+          listed: tabs.map(({ key }) => key),
+          drawn: Array.from(
+            icons.current?.querySelectorAll("[data-icon]") ?? [],
+            (icon) => icon.getAttribute("data-icon") ?? "",
+          ),
+        });
+      });
+      return (
+        <span ref={icons}>
+          {tabs.map(({ key }) => (
+            <PanelTabIcon key={key} tabKey={key} />
+          ))}
+        </span>
+      );
+    }
+    function Surface({ tabs }: { tabs: SecondaryPanelRenderableTab[] }) {
+      return (
+        <AppNavigationHostProvider capabilities={{ panel }}>
+          <AppPanelTabsProvider
+            panel={panel}
+            activeTabId={null}
+            actionContext={{ kind: "thread" }}
+            fixedTabs={[]}
+            isOpen
+            tabs={tabs}
+          >
+            <Strip />
+          </AppPanelTabsProvider>
+        </AppNavigationHostProvider>
+      );
+    }
+    const view = render(<Surface tabs={[first]} />);
+    view.rerender(<Surface tabs={[first, second]} />);
+    expect(commits.map(({ drawn }) => drawn)).toEqual(
+      commits.map(({ listed }) => listed),
+    );
+    expect(commits.at(-1)?.listed).toEqual([first.tab.id, second.tab.id]);
   });
 });
