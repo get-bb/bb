@@ -540,6 +540,69 @@ describe("preparePaletteThreadSearch", () => {
       ]);
     });
 
+    it("does not match a title on letters scattered across its words", () => {
+      const result = build({
+        query: "stian",
+        recentThreads: [
+          titled("scattered", "Configure stage lighting and lasers"),
+          titled("spread", "Ask optimization"),
+          titled("word", "Sync with Stian"),
+          titled("inside", "Christiansen notes"),
+        ],
+      });
+      expect(result.rows.map((row) => row.threadId)).toEqual([
+        "word",
+        "inside",
+      ]);
+    });
+
+    it("still matches a title on a close typo or on word initials", () => {
+      const result = build({
+        query: "stabl",
+        recentThreads: [titled("typo", "Stabilize the importer")],
+      });
+      expect(result.rows.map((row) => row.threadId)).toEqual(["typo"]);
+      const initials = build({
+        query: "sif",
+        recentThreads: [titled("initials", "Stabilize importer feature")],
+      });
+      expect(initials.rows.map((row) => row.threadId)).toEqual(["initials"]);
+    });
+
+    it("lists a message match right after the title matches, with no scattered titles before it", () => {
+      const result = build({
+        query: "stian",
+        recentThreads: [
+          titled("scattered", "Configure stage lighting and lasers"),
+          titled("word", "Sync with Stian"),
+        ],
+        searchResponse: {
+          active: {
+            total: 1,
+            totalCapped: false,
+            results: [
+              {
+                thread: titled("message-only", "Plan the rollout"),
+                matches: [
+                  {
+                    sourceKind: "user_message",
+                    text: "ask Stian about it",
+                    highlightRanges: [{ start: 4, end: 9 }],
+                    sourceSeq: 3,
+                  },
+                ],
+              },
+            ],
+          },
+          archived: { total: 0, totalCapped: false, results: [] },
+        },
+      });
+      expect(result.rows.map((row) => row.threadId)).toEqual([
+        "word",
+        "message-only",
+      ]);
+    });
+
     it("shows no loaded matches when only Archived is selected", () => {
       expect(
         build({

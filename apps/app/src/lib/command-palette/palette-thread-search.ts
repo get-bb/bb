@@ -154,6 +154,43 @@ function projectNameMatch(name: string, query: string): HighlightRange | null {
   return null;
 }
 
+const WORD_CHARACTER_PATTERN = /[\p{L}\p{N}]/u;
+
+function isWordStart(text: string, index: number): boolean {
+  const current = text[index];
+  if (current === undefined || !WORD_CHARACTER_PATTERN.test(current)) {
+    return false;
+  }
+  const previous = text[index - 1];
+  if (previous === undefined || !WORD_CHARACTER_PATTERN.test(previous)) {
+    return true;
+  }
+  const isCamelCaseHump =
+    previous !== previous.toUpperCase() && current !== current.toLowerCase();
+  return isCamelCaseHump;
+}
+
+function isCloseTitleMatch(
+  title: string,
+  query: string,
+  positions: readonly number[],
+): boolean {
+  const titleText = searchWords(title).join(" ");
+  const queryWords = searchWords(query);
+  if (
+    queryWords.length > 0 &&
+    queryWords.every((queryWord) => titleText.includes(queryWord))
+  ) {
+    return true;
+  }
+  const sorted = [...positions].sort((left, right) => left - right);
+  const first = sorted[0];
+  const last = sorted.at(-1);
+  if (first === undefined || last === undefined) return false;
+  if (last + 1 - first <= query.length * 2 + 3) return true;
+  return sorted.every((position) => isWordStart(title, position));
+}
+
 function localMatchRows(
   threads: readonly ThreadListEntry[],
   query: string,
@@ -166,10 +203,18 @@ function localMatchRows(
     query,
     getText: getThreadDisplayTitle,
     limit: threads.length,
-  }).sort(
-    (left, right) =>
-      right.score - left.score || right.item.updatedAt - left.item.updatedAt,
-  );
+  })
+    .filter((match) =>
+      isCloseTitleMatch(
+        getThreadDisplayTitle(match.item),
+        query,
+        match.positions,
+      ),
+    )
+    .sort(
+      (left, right) =>
+        right.score - left.score || right.item.updatedAt - left.item.updatedAt,
+    );
   const titleRows = titleMatches
     .slice(0, PALETTE_RESULT_LIMIT)
     .map((match) => ({
