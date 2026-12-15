@@ -565,12 +565,20 @@
   },
   {
     "area": "bb.experimental_environments",
-    "disposition": "review",
-    "availability": "unmapped",
+    "disposition": "redesign",
+    "availability": "available",
     "entries": [
-      "method bb.experimental_environments.recheck",
-      "method bb.experimental_environments.register"
-    ]
+      [
+        "method bb.experimental_environments.recheck",
+        "ctx.environmentProviders.recheck"
+      ],
+      [
+        "method bb.experimental_environments.register",
+        "ctx.environmentProviders.register"
+      ]
+    ],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-provisioning.test.ts"]
   },
   {
     "area": "bb.experimental_experiment",
@@ -595,13 +603,24 @@
   },
   {
     "area": "bb.experimental_machines",
-    "disposition": "review",
-    "availability": "unmapped",
+    "disposition": "redesign",
+    "availability": "available",
     "entries": [
-      "method bb.experimental_machines.bootstrap",
-      "method bb.experimental_machines.getResource",
-      "method bb.experimental_machines.register"
-    ]
+      [
+        "method bb.experimental_machines.bootstrap",
+        "ctx.machineProviders.bootstrap"
+      ],
+      [
+        "method bb.experimental_machines.getResource",
+        "ctx.machineProviders.getResource"
+      ],
+      [
+        "method bb.experimental_machines.register",
+        "ctx.machineProviders.register"
+      ]
+    ],
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-provisioning.test.ts"]
   },
   {
     "area": "bb.experimental_serverAccess",

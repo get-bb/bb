@@ -144,6 +144,8 @@ export function createProducts(
     | "ui"
     | "realtime"
     | "experimental_hooks"
+    | "experimental_environments"
+    | "experimental_machines"
     | "http"
     | "server"
   >,
@@ -567,6 +569,39 @@ export function createProducts(
   return {
     bind(signal: AbortSignal, current: () => boolean, direct = false) {
       return {
+        "@bb/environmentProviders": {
+          register(declaration) {
+            signal.throwIfAborted();
+            registrars.experimental_environments.register(declaration);
+          },
+          async recheck() {
+            signal.throwIfAborted();
+            await registrars.experimental_environments.recheck();
+          },
+        } satisfies BbPluginApi["experimental_environments"],
+        "@bb/machineProviders": {
+          register(declaration) {
+            signal.throwIfAborted();
+            registrars.experimental_machines.register(declaration);
+          },
+          async getResource(hostId) {
+            signal.throwIfAborted();
+            const resource = await registrars.experimental_machines.getResource(
+              resourceId(hostId),
+            );
+            signal.throwIfAborted();
+            return resource;
+          },
+          async bootstrap(request) {
+            const lifetime = scoped(signal, request);
+            const result = await registrars.experimental_machines.bootstrap({
+              ...request,
+              signal: lifetime,
+            });
+            lifetime.throwIfAborted();
+            return result;
+          },
+        } satisfies BbPluginApi["experimental_machines"],
         "@bb/http": httpService(registrars.http, signal),
         "@bb/server": serverService(registrars.server, signal),
         "@bb/realtime": {
