@@ -676,14 +676,28 @@ async function handleFxSteer(message) {
     });
     return;
   }
-  notifyUpdate(messageChunk(`steered:${promptText(message.params?.prompt)}`));
+  const outcome = process.env.FAKE_ACP_FX_RESULT ?? "absorbed";
+  if (outcome === "absorbed") {
+    notifyUpdate(messageChunk(`steered:${promptText(message.params?.prompt)}`));
+  }
   while (activePromptId === running) {
     await sleep(20);
+  }
+  if (outcome === "ended" || outcome === "refused") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: {
+        code: outcome === "ended" ? -32600 : -32603,
+        message: "steer not applied",
+      },
+    });
+    return;
   }
   send({
     jsonrpc: "2.0",
     id: message.id,
-    result: { stopReason: "end_turn", _meta: { fx: { steering: "absorbed" } } },
+    result: { stopReason: "end_turn", _meta: { fx: { steering: outcome } } },
   });
 }
 

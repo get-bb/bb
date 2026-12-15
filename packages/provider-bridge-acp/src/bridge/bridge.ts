@@ -262,7 +262,10 @@ interface AcpThreadSession {
   awaitingLateCompactionReport: boolean;
   queuedInputs: AcpPendingTurnInput[];
   steering: AcpSessionSteering | undefined;
-  steersInFlight: Map<AcpPendingTurnInput, Promise<void>>;
+  steersInFlight: Map<
+    AcpPendingTurnInput,
+    { ready: Promise<void>; settled: Promise<void> }
+  >;
   promptOptions: BridgeExecutionOptions | undefined;
   promptRequestPending: boolean;
   cancelRequested: boolean;
@@ -3127,7 +3130,9 @@ async function startAgentSession(
   } catch (error) {
     session.stopping = "dispose";
     session.deferStartEmit = undefined;
-    await connection.kill();
+    const cleanup = connection.kill();
+    if (rebuild) rebuild.teardown = cleanup;
+    await cleanup;
     removeSession(session);
     throw withAcpSignInGuidance(error, {
       command: params.agent.command,
@@ -3479,7 +3484,7 @@ function deliverSteer(
   const steering = session.steering;
   const prompt = buildInputContentBlocks(session, pending.input);
   const last = session.queuedInputs.at(-1);
-  const previous = last && session.steersInFlight.get(last);
+  const previous = last && session.steersInFlight.get(last)?.ready;
   const canInject =
     steering !== undefined &&
     session.queuedInputs.every((input) => session.steersInFlight.has(input)) &&
@@ -3492,16 +3497,22 @@ function deliverSteer(
     }
     return;
   }
-  const delivery = pushSteer(
+  let allowNext!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    allowNext = resolve;
+  });
+  const settled = pushSteer(
     session,
     steering,
     pending,
     prompt,
     previous,
+    allowNext,
   ).finally(() => {
     session.steersInFlight.delete(pending);
+    allowNext();
   });
-  session.steersInFlight.set(pending, delivery);
+  session.steersInFlight.set(pending, { ready, settled });
 }
 
 function canSteerRunningPrompt(
@@ -3531,16 +3542,18 @@ async function pushSteer(
   pending: AcpPendingTurnInput,
   prompt: AcpContentBlock[],
   previous: Promise<void> | undefined,
+  allowNext: () => void,
 ): Promise<void> {
   if (previous) {
     await previous;
-    if (!session.queuedInputs.includes(pending)) {
+    const position = session.queuedInputs.indexOf(pending);
+    if (position === -1) {
       return;
     }
-    if (
-      session.queuedInputs[0] !== pending ||
-      !canSteerRunningPrompt(session, pending)
-    ) {
+    const blocked = session.queuedInputs
+      .slice(0, position)
+      .some((input) => !input.accepted || !session.steersInFlight.has(input));
+    if (blocked || !canSteerRunningPrompt(session, pending)) {
       if (pending.interrupt) {
         requestSteerCancel(session);
       }
@@ -3554,6 +3567,7 @@ async function pushSteer(
       accept: () => {
         if (session.queuedInputs.includes(pending)) {
           acceptTurnInput(session, pending);
+          allowNext();
         }
       },
     });
@@ -3576,7 +3590,9 @@ async function pushSteer(
 
 async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   while (session.steersInFlight.size > 0) {
-    await Promise.all(session.steersInFlight.values());
+    await Promise.all(
+      Array.from(session.steersInFlight.values(), (steer) => steer.settled),
+    );
   }
 }
 

@@ -4430,6 +4430,54 @@ describe("acp bridge", () => {
     },
   );
 
+  it("waits for failed replacement cleanup before answering thread/stop during a permission rebuild", async () => {
+    const cleaning = createDeferredPromise<void>();
+    const resume = createDeferredPromise<void>();
+    const create = agentConnection.createAcpAgentConnection;
+    const spy = vi
+      .spyOn(agentConnection, "createAcpAgentConnection")
+      .mockImplementationOnce(create)
+      .mockImplementationOnce((options) => {
+        const connection = create(options);
+        const kill = connection.kill.bind(connection);
+        connection.kill = async () => {
+          cleaning.resolve();
+          await resume.promise;
+          await kill();
+        };
+        return connection;
+      });
+    onTestFinished(() => spy.mockRestore());
+    const readyFile = join(workspaceDir, "replacement-ready");
+    const { bbThreadId, providerThreadId } = await beginPermissionRebuild({
+      FAKE_ACP_SESSION_NEW_ERROR: "replacement failed",
+      FAKE_ACP_READY_FILE: readyFile,
+    });
+    await cleaning.promise;
+    const agent = trackedAgent(readyFile);
+    const id = sendRequest("thread/stop", {
+      threadId: bbThreadId,
+      providerThreadId,
+      intent: "interrupt",
+      activeTurnId: "turn-1",
+    });
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(agent.exitCode).toBeNull();
+      expect(agent.signalCode).toBeNull();
+      expect(findResponse(id)).toBeUndefined();
+    } finally {
+      resume.resolve();
+    }
+    const response = await waitForResponse(id);
+    expect(response.result).toEqual({ ok: true });
+    expect(agent.exitCode ?? agent.signalCode).not.toBeNull();
+    expectInterruptedBeforeStop(response);
+    expect(notifications("error")).toEqual([]);
+    expect(notifications("session/replaced")).toEqual([]);
+    expect(threadEventsOfType("turn/input/accepted")).toHaveLength(1);
+  });
+
   it("accepts thread/stop with the previous provider id after a permission rebuild", async () => {
     const promptLog = join(workspaceDir, "new-session-prompts.jsonl");
     const { bbThreadId, providerThreadId } = await beginPermissionRebuild(
@@ -5269,7 +5317,7 @@ describe("acp bridge", () => {
       ["refuse-first", "hang", "echo:firstecho:second"],
       ["inject-both", "slow", "echo:slowsteered:firststeered:second"],
       ["end-before-reply", "slow", "echo:slowsteered:firstecho:second"],
-      ["fx", "slow", "echo:slowsteered:firstecho:second"],
+      ["fx", "slow", "echo:slowsteered:firststeered:second"],
       ["inject-after-cancel", "hang", null],
       ["fx", "hang", null],
     ] as const)(
@@ -5302,7 +5350,7 @@ describe("acp bridge", () => {
           sendTurnRequest("turn/steer", providerThreadId, {
             expectedTurnId: "turn-1",
             clientRequestId,
-            interrupt: !stop && initial === "hang" && index === 1,
+            interrupt: (!stop || fx) && initial === "hang" && index === 1,
             input: [
               {
                 type: "text",
@@ -5314,7 +5362,33 @@ describe("acp bridge", () => {
         );
         for (const id of requests)
           expect((await waitForResponse(id)).error).toBeUndefined();
-        if (stop) await stopThread(providerThreadId);
+        if (stop) {
+          try {
+            if (fx) {
+              await waitFor(
+                () =>
+                  agentMessageTexts().join("").includes("steered:second") ||
+                  undefined,
+                "both live fx steers before Stop",
+                1500,
+              );
+              expect(agentMessageTexts().join("")).toBe(
+                "steered:firststeered:second",
+              );
+              expect(
+                threadEventsOfType("turn/input/accepted").map(
+                  (event) => event.clientRequestId,
+                ),
+              ).toEqual([CLIENT_REQUEST_ID, ...ids]);
+              expect(threadEventsOfType("turn/completed")).toEqual([]);
+              expect(methods(loggedAcpRequests(requestLog))).not.toContain(
+                "session/cancel",
+              );
+            }
+          } finally {
+            await stopThread(providerThreadId);
+          }
+        }
         const completed = await waitForTurnCompleted();
         const log = loggedAcpRequests(requestLog);
         expect(completed.status).toBe(stop ? "interrupted" : "completed");
@@ -5323,15 +5397,15 @@ describe("acp bridge", () => {
             (event) => event.clientRequestId,
           ),
         ).toEqual(
-          stop
-            ? [CLIENT_REQUEST_ID, ...ids.slice(0, fx ? 1 : 0)]
-            : [CLIENT_REQUEST_ID, ...ids],
+          stop && !fx ? [CLIENT_REQUEST_ID] : [CLIENT_REQUEST_ID, ...ids],
         );
         expect(
           methods(log).filter((method) => method === "_session/steering"),
         ).toHaveLength(fx ? 0 : steering === "inject-both" ? 2 : 1);
         if (stop) {
-          expect(promptTexts(log)).toEqual(fx ? [initial, "first"] : [initial]);
+          expect(promptTexts(log)).toEqual(
+            fx ? [initial, "first", "second"] : [initial],
+          );
           return;
         }
         expect(agentMessageTexts().join("")).toBe(reply);
@@ -5484,6 +5558,29 @@ describe("acp bridge", () => {
         expect(threadEventsOfType("turn/completed")).toMatchObject([
           { status: "interrupted" },
         ]);
+      },
+    );
+
+    it.each(["dropped", "ended", "refused"])(
+      "retries an early accepted fx steer once after a late %s result",
+      async (outcome) => {
+        const requests = await steerARunningCommand(
+          {
+            FAKE_ACP_STEERING: "fx",
+            FAKE_ACP_AGENT_META: JSON.stringify({ fx: { steering: true } }),
+            FAKE_ACP_FX_RESULT: outcome,
+          },
+          "fx",
+        );
+        expect(promptTexts(requests)).toEqual([
+          RUNNING_PROMPT,
+          "steer-text",
+          "steer-text",
+        ]);
+        expect(agentMessageTexts().join("")).toBe(
+          "command-finishedecho:steer-text",
+        );
+        expect(notifications("error")).toEqual([]);
       },
     );
 
