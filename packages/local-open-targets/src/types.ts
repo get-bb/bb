@@ -46,11 +46,18 @@ export type ExecFileHandler = (
   options?: ExecFileOptions,
 ) => Promise<ExecFileResult>;
 
+export type LaunchAppHandler = (
+  file: string,
+  args: string[],
+  options?: ExecFileOptions,
+) => Promise<void>;
+
 export interface WorkspaceOpenTargetRuntime {
   applicationDirectories: string[];
   desktopFileDirectories?: string[];
   env?: NodeJS.ProcessEnv;
   execFile: ExecFileHandler;
+  launchApp: LaunchAppHandler;
   hasExecutable: (command: string, env?: NodeJS.ProcessEnv) => Promise<boolean>;
   platform: NodeJS.Platform;
 }
