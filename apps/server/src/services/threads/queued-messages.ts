@@ -109,8 +109,14 @@ export function createAutomaticQueuedMessageGroupEligibility(
   const activeTurnId = getActiveTurnId(deps, args.thread.id);
   return (group) =>
     group.every((member) => {
-      if (isQueuedMessageFailedState(member.state) && !args.retryingFailure)
+      if (
+        isQueuedMessageFailedState(member.state) &&
+        (!args.retryingFailure ||
+          member.nextAttemptAt === null ||
+          member.nextAttemptAt > args.now)
+      ) {
         return false;
+      }
       const waitingOn = parseStoredQueuedThreadMessageWaitingOn(member);
       switch (waitingOn?.kind) {
         case undefined:

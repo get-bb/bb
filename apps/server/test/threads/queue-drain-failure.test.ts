@@ -3,6 +3,7 @@ import {
   getQueuedThreadMessage,
   listQueuedThreadMessages,
   setQueuedThreadMessageFailureReason,
+  setQueuedThreadMessageGroupBoundary,
 } from "@bb/db";
 import { turnRequestEventDataSchema } from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
@@ -658,6 +659,68 @@ describe("a failed row's booked retry", () => {
       }
     });
   });
+
+  it.each(["later", "exhausted"])(
+    "does not use a booked retry to send a grouped sibling whose retry is %s",
+    async (sibling) => {
+      await withTestHarness(async (harness) => {
+        const { thread, row } = seedQueuedRow(harness, {
+          hostConnected: true,
+          hostName: "M4",
+        });
+        seedThreadRuntimeState(harness.deps, {
+          environmentId: thread.environmentId,
+          providerThreadId: "grouped-retry-thread",
+          threadId: thread.id,
+        });
+        const other = seedQueuedMessage(harness.deps, {
+          threadId: thread.id,
+          content: textInput("Check the logs too"),
+        });
+        const now = Date.now();
+        for (const member of [row, other]) {
+          setQueuedThreadMessageFailureReason(harness.db, harness.deps.hub, {
+            id: member.id,
+            threadId: thread.id,
+            failureReason: "Provider unavailable",
+            now: member === row ? now : now + 1000,
+            retryDelaysMs:
+              member === other && sibling === "exhausted"
+                ? []
+                : QUEUED_MESSAGE_RETRY_DELAYS_MS,
+          });
+        }
+        const ids = [row.id, other.id];
+        expect(
+          setQueuedThreadMessageGroupBoundary({
+            db: harness.db,
+            notifier: harness.deps.hub,
+            threadId: thread.id,
+            expectedGroupedPrefixQueuedMessageIds: ids,
+            groupBoundaryQueuedMessageId: other.id,
+          }).kind,
+        ).toBe("updated");
+
+        const booked = rereadRow(harness, row.id).nextAttemptAt!;
+        await runQueuedMessageDispatch(harness.deps, {
+          kind: "failed-retry",
+          now: booked,
+        });
+        expect(
+          listQueuedThreadMessages(harness.db, thread.id).map(
+            (item) => item.id,
+          ),
+        ).toEqual(ids);
+        await runQueuedMessageDispatch(harness.deps, {
+          kind: "failed-retry",
+          now: booked + 1000,
+        });
+        expect(listQueuedThreadMessages(harness.db, thread.id)).toHaveLength(
+          sibling === "later" ? 0 : 2,
+        );
+      });
+    },
+  );
 
   it("sends a row whose wait went stale while it sat failed", async () => {
     await withTestHarness(async (harness) => {
