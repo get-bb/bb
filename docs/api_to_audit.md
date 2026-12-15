@@ -211,6 +211,10 @@ Inject files from /next on the server. ctx.files.onHost(hostId) binds a host wit
 
 A host-bound file handle also exposes write, mkdir, move, remove and createPreview. Use expectedSha256 to guard edits, null for create-only, and handle a conflict explicitly. Keep rootPath on root-scoped operations. Preview requests accept ttlMs and signal.
 
+## Core app registrations
+
+SDK 0.6.327+: Import targets such as sidebarNavigation, composerRenderer, browserToolbarAction, environmentProviderInputs and messageAction from @get-bb/plugin-sdk/next/app. Inject slots and call ctx.slots.register(target, registration). Keep page.onMessage scoped to its tab and onChange scoped to its form. Message and new-thread actions receive a panel, not the V1 SDK. Check duplicate ownership across generations, action projections, prop aliases and tab teardown.
+
 ## Provisioning providers
 
 SDK 0.6.326+: Inject environmentProviders to register an environment or composition and recheck waiting work. Inject machineProviders separately to register a machine provider, read getResource(hostId) or bootstrap a machine with the provisioning signal. Resource reads (environments and hosts) do not grant registration.

@@ -137,12 +137,17 @@ sizes and export checks run. No report is generated into a shipping package.
   protected entry or evidence file, review the specific move and account for
   it in the comparison with a focused test. Do not disable a whole check.
 
-| SDK .322 entry | Raw bytes | Ceiling | Values |
+| SDK .327 entry | Raw bytes | Ceiling | Values |
 | -------------- | --------: | ------: | -----: |
-| `/next`        |    27,332 |  29,000 |     26 |
-| `/next/app`    |     1,962 |   2,100 |     25 |
+| `/next`        |    27,368 |  29,000 |     26 |
+| `/next/app`    |     3,387 |   3,400 |     46 |
 | `/next/react`  |       974 |   1,050 |      4 |
 | `/next/system` |       259 |     280 |      4 |
+
+The .327 app budget adds 21 named slot targets to the same import path.
+The 1,425 new bytes are string constants and their exports. The collector,
+React wrappers and action projections stay in the host, not in plugin bundles.
+No other entry budget changes.
 
 The SDK and server suites gate **work**, not wall time:
 
