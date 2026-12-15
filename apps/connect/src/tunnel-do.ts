@@ -18,7 +18,7 @@ import {
   type Frame,
   type HeaderPair,
 } from "@bb/tunnel-contract";
-import { requestBodyChunks } from "./request-body-chunks.js";
+import { sendRequestBody } from "./request-body-chunks.js";
 import { relayedResponse } from "./response-encoding.js";
 import { RESP_HEAD_TIMEOUT_MS } from "./response-head-timeout.js";
 import {
@@ -635,37 +635,21 @@ export class TunnelDO {
       return this.offlineResponse();
     }
 
-    if (hasBody) {
-      void this.pumpRequestBody(streamId, request.body!, tunnel);
+    if (request.body !== null) {
+      void sendRequestBody(tunnel, streamId, request.body).catch(() => {
+        this.failHttpStream(streamId, 502, "request body error");
+        this.trySend(
+          tunnel,
+          encodeFrame({
+            type: "close-stream",
+            streamId,
+            code: 1011,
+            reason: "request body error",
+          }),
+        );
+      });
     }
     return responsePromise;
-  }
-
-  private async pumpRequestBody(
-    streamId: number,
-    body: ReadableStream<Uint8Array>,
-    tunnel: WebSocket,
-  ): Promise<void> {
-    try {
-      for await (const data of requestBodyChunks(body)) {
-        const sent = this.trySend(
-          tunnel,
-          encodeFrame({ type: "body-chunk", streamId, data }),
-        );
-        if (!sent) return;
-      }
-      this.trySend(tunnel, encodeFrame({ type: "body-end", streamId }));
-    } catch {
-      this.trySend(
-        tunnel,
-        encodeFrame({
-          type: "close-stream",
-          streamId,
-          code: 1011,
-          reason: "request body error",
-        }),
-      );
-    }
   }
 
   private abandonStreams(httpReason: string, wsReason: string): void {

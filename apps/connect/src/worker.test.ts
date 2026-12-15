@@ -2575,6 +2575,50 @@ function openHttpStreamId(sent: Uint8Array[], index: number): number {
 }
 
 describe("TunnelDO request body", () => {
+  it.each(["read", "body-chunk", "body-end"])(
+    "fails the waiting request and cancels the client stream on %s failure",
+    async (failure) => {
+      const sent: Uint8Array[] = [];
+      const state = mockDoState({ protocolVersion: 1 });
+      const dob = new TunnelDO(state.api, makeDoEnv());
+      await state.restore;
+      const capture = captureSent(sent);
+      const tunnel = fakeTunnelSocket((data) => {
+        if (data instanceof Uint8Array && decodeFrame(data).type === failure) {
+          throw new Error("send failed");
+        }
+        capture(data);
+      });
+      state.addSocket(tunnel, ["tunnel"]);
+
+      vi.useFakeTimers();
+      try {
+        const pending = dob.fetch(
+          new Request("https://do.internal/upload", {
+            method: "POST",
+            body:
+              failure === "read"
+                ? new ReadableStream<Uint8Array>({
+                    start(controller) {
+                      controller.error(new Error("upload failed"));
+                    },
+                  })
+                : "data",
+            duplex: "half",
+          } as RequestInit),
+        );
+        await vi.advanceTimersByTimeAsync(RESP_HEAD_TIMEOUT_MS);
+        expect((await pending).status).toBe(502);
+        expect(decodeFrame(sent.at(-1)!)).toMatchObject({
+          type: "close-stream",
+          streamId: openHttpStreamId(sent, 0),
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("coalesces small body reads into full-size frames", async () => {
     const sent: Uint8Array[] = [];
     const state = mockDoState({ protocolVersion: 1 });

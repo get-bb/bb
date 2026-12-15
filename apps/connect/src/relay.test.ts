@@ -207,6 +207,74 @@ describe("fetchThroughRelay", () => {
     expect(requests[0]?.headers.get(RELAY_HAS_BODY_HEADER)).toBe("1");
   });
 
+  it.each(["read", "body-chunk", "body-end"])(
+    "closes the relay promptly on upload %s failure",
+    async (failure) => {
+      const socket = new FakeRelaySocket();
+      const { stub } = upgradedWith(socket);
+      const send = socket.send.bind(socket);
+      socket.send = (data) => {
+        if (decodeFrame(data).type === failure) throw new Error("send failed");
+        send(data);
+      };
+      const progress = newProgress();
+      const pending = fetchThroughRelay(
+        stub,
+        new Request("https://example.test/upload", {
+          method: "POST",
+          body: new ReadableStream<Uint8Array>({
+            start(controller) {
+              if (failure === "read")
+                controller.error(new Error("upload failed"));
+              else {
+                controller.enqueue(new Uint8Array([1]));
+                controller.close();
+              }
+            },
+          }),
+          duplex: "half",
+        } as RequestInit),
+        progress,
+        new AbortController().signal,
+      );
+
+      await vi.waitFor(() => expect(socket.closes).toHaveLength(1));
+      expect((await pending)?.status).toBe(502);
+      expect(progress.stage).toBe("request-body");
+      expect(socket.sent.some((frame) => frame.type === "body-end")).toBe(
+        false,
+      );
+    },
+  );
+
+  it("cancels unread upload bytes if forwarding a chunk fails", async () => {
+    const socket = new FakeRelaySocket();
+    const { stub } = upgradedWith(socket);
+    const cancel = vi.fn();
+    socket.send = () => {
+      throw new Error("send failed");
+    };
+    const request = new Request("https://example.test/upload", {
+      method: "POST",
+      duplex: "half",
+      body: new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new Uint8Array(MAX_CHUNK_BYTES));
+        },
+        cancel,
+      }),
+    } as RequestInit);
+    const pending = fetchThroughRelay(
+      stub,
+      request,
+      newProgress(),
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+    expect((await pending)?.status).toBe(502);
+    expect(request.body?.locked).toBe(false);
+  });
+
   it("coalesces small body reads into full-size frames", async () => {
     const socket = new FakeRelaySocket();
     const { stub } = upgradedWith(socket);
