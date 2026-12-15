@@ -2,6 +2,8 @@ import type { CSSProperties } from "react";
 
 const SIDEBAR_MOBILE_VIEWPORT_FRACTION = 0.86;
 const SIDEBAR_MOBILE_MAX_WIDTH_PX = 360;
+const SIDEBAR_MOBILE_MIN_WIDTH_PX = 240;
+const SIDEBAR_MOBILE_MIN_RIGHT_GUTTER_PX = 48;
 const SIDEBAR_WIDTH_MOBILE = `min(${SIDEBAR_MOBILE_VIEWPORT_FRACTION * 100}vw, ${SIDEBAR_MOBILE_MAX_WIDTH_PX}px)`;
 export const SIDEBAR_MOBILE_DRAG_SETTLE_MS = 220;
 const SIDEBAR_MOBILE_DRAG_SETTLE_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -16,7 +18,30 @@ export const sidebarMobileWidthStyle: SidebarMobileWidthStyle = {
   "--sidebar-width-mobile": SIDEBAR_WIDTH_MOBILE,
 };
 
-export function getSidebarMobilePanelWidth(): number {
+export function clampSidebarMobileWidth(value: number): number {
+  const rounded = Math.round(value);
+  if (typeof window === "undefined") {
+    return Math.max(SIDEBAR_MOBILE_MIN_WIDTH_PX, rounded);
+  }
+
+  const maxWidth = Math.max(
+    SIDEBAR_MOBILE_MIN_WIDTH_PX,
+    window.innerWidth - SIDEBAR_MOBILE_MIN_RIGHT_GUTTER_PX,
+  );
+  return Math.min(maxWidth, Math.max(SIDEBAR_MOBILE_MIN_WIDTH_PX, rounded));
+}
+
+export function getSidebarMobilePanelWidth(
+  mobileWidth?: number | null,
+): number {
+  if (
+    mobileWidth !== undefined &&
+    mobileWidth !== null &&
+    Number.isFinite(mobileWidth)
+  ) {
+    return clampSidebarMobileWidth(mobileWidth);
+  }
+
   if (typeof window === "undefined") {
     return SIDEBAR_MOBILE_MAX_WIDTH_PX;
   }
@@ -52,12 +77,14 @@ function getSidebarMobileMotionNodes(): {
 export function applySidebarMobileDragStyles({
   progress,
   settling,
+  panelWidth,
 }: {
   progress: number;
   settling: boolean;
+  panelWidth?: number;
 }) {
   const { panel, backdrop, inset } = getSidebarMobileMotionNodes();
-  const translate = `${getSidebarMobilePanelWidth() * progress}px`;
+  const translate = `${(panelWidth ?? getSidebarMobilePanelWidth()) * progress}px`;
 
   panel?.setAttribute("data-vaul-animate", "false");
 

@@ -14,9 +14,12 @@ import { setCompactSidebarDrawerShowing } from "./sidebar-mobile-drawer-visibili
 import { usePanelShelfState } from "./secondary-panel-shelf-visibility.js";
 import {
   applySidebarMobileDragStyles,
+  clampSidebarMobileWidth,
   clearSidebarMobileDragAttributes,
+  getSidebarMobilePanelWidth,
   SIDEBAR_MOBILE_DRAG_SETTLE_MS,
   sidebarMobileWidthStyle,
+  type SidebarMobileWidthStyle,
 } from "./sidebar-mobile-motion.js";
 import { MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
 import { loadWithDownloadRetries } from "@/lib/define-split";
@@ -164,6 +167,10 @@ type SidebarContext = {
   setSuppressMobileCloseAnimation: (suppress: boolean) => void;
   isCompactViewport: boolean;
   toggleSidebar: () => void;
+  mobileWidth: number | null;
+  onMobileWidthChange?: (width: number | null) => void;
+  setPreviewMobileWidth: (width: number | null) => void;
+  getMobilePanelWidth: () => number;
 };
 
 const SidebarContext = React.createContext<SidebarContext | null>(null);
@@ -223,6 +230,8 @@ const SidebarProvider = React.forwardRef<
     width?: string;
     collapsedRailWidth?: string;
     framed?: boolean;
+    mobileWidth?: number | null;
+    onMobileWidthChange?: (width: number | null) => void;
   }
 >(
   (
@@ -233,6 +242,8 @@ const SidebarProvider = React.forwardRef<
       width = SIDEBAR_WIDTH,
       collapsedRailWidth,
       framed = false,
+      mobileWidth = null,
+      onMobileWidthChange,
       className,
       style,
       children,
@@ -257,6 +268,20 @@ const SidebarProvider = React.forwardRef<
     const realizeMobileSidebar = React.useCallback(() => {
       setHasRealizedMobileSidebar(true);
     }, []);
+    const [previewMobileWidth, setPreviewMobileWidth] = React.useState<
+      number | null
+    >(null);
+    const activePreviewMobileWidth =
+      openMobile && isCompactViewport ? previewMobileWidth : null;
+    const effectiveMobileWidth = activePreviewMobileWidth ?? mobileWidth;
+    const clampedMobileWidth =
+      effectiveMobileWidth !== null && Number.isFinite(effectiveMobileWidth)
+        ? clampSidebarMobileWidth(effectiveMobileWidth)
+        : null;
+    const getMobilePanelWidth = React.useCallback(
+      () => getSidebarMobilePanelWidth(clampedMobileWidth),
+      [clampedMobileWidth],
+    );
     const mobileSettleTimeoutRef = React.useRef<number | null>(null);
 
     const clearMobileSettleTimeout = React.useCallback(() => {
@@ -293,7 +318,11 @@ const SidebarProvider = React.forwardRef<
         return;
       }
 
-      applySidebarMobileDragStyles({ progress: 0, settling: true });
+      applySidebarMobileDragStyles({
+        progress: 0,
+        settling: true,
+        panelWidth: getMobilePanelWidth(),
+      });
       mobileSettleTimeoutRef.current = window.setTimeout(() => {
         mobileSettleTimeoutRef.current = null;
         flushSync(() => {
@@ -304,7 +333,7 @@ const SidebarProvider = React.forwardRef<
         });
         clearSidebarMobileDragAttributes();
       }, SIDEBAR_MOBILE_DRAG_SETTLE_MS);
-    }, [isMobileSidebarClosing]);
+    }, [getMobilePanelWidth, isMobileSidebarClosing]);
 
     const openMobileSidebarRef = React.useRef<() => void>(() => {});
     const openMobileSidebar = React.useCallback(() => {
@@ -323,7 +352,11 @@ const SidebarProvider = React.forwardRef<
       React.startTransition(() => {
         realizeMobileSidebar();
       });
-      applySidebarMobileDragStyles({ progress: 1, settling: true });
+      applySidebarMobileDragStyles({
+        progress: 1,
+        settling: true,
+        panelWidth: getMobilePanelWidth(),
+      });
       mobileSettleTimeoutRef.current = window.setTimeout(() => {
         mobileSettleTimeoutRef.current = null;
         flushSync(() => {
@@ -333,7 +366,7 @@ const SidebarProvider = React.forwardRef<
         });
         clearSidebarMobileDragAttributes();
       }, SIDEBAR_MOBILE_DRAG_SETTLE_MS);
-    }, [realizeMobileSidebar]);
+    }, [getMobilePanelWidth, realizeMobileSidebar]);
     React.useEffect(() => {
       openMobileSidebarRef.current = openMobileSidebar;
     }, [openMobileSidebar]);
@@ -419,6 +452,10 @@ const SidebarProvider = React.forwardRef<
         suppressMobileCloseAnimation,
         setSuppressMobileCloseAnimation,
         toggleSidebar,
+        mobileWidth: clampedMobileWidth,
+        onMobileWidthChange,
+        setPreviewMobileWidth,
+        getMobilePanelWidth,
       }),
       [
         state,
@@ -436,10 +473,20 @@ const SidebarProvider = React.forwardRef<
         suppressMobileCloseAnimation,
         setSuppressMobileCloseAnimation,
         toggleSidebar,
+        clampedMobileWidth,
+        onMobileWidthChange,
+        getMobilePanelWidth,
       ],
     );
 
     const isSidebarShowing = isCompactViewport ? openMobile : open;
+    const resolvedMobileWidthStyle = React.useMemo<SidebarMobileWidthStyle>(
+      () =>
+        clampedMobileWidth !== null
+          ? { "--sidebar-width-mobile": `${clampedMobileWidth}px` }
+          : sidebarMobileWidthStyle,
+      [clampedMobileWidth],
+    );
 
     return (
       <SidebarContext.Provider value={contextValue}>
@@ -454,7 +501,7 @@ const SidebarProvider = React.forwardRef<
                   data-framed={isFramed ? "" : undefined}
                   style={
                     {
-                      ...sidebarMobileWidthStyle,
+                      ...resolvedMobileWidthStyle,
                       ...(isFramed
                         ? {
                             "--bb-window-card-collapsed-left":
@@ -511,6 +558,9 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
       setSuppressMobileOpenAnimation,
       suppressMobileCloseAnimation,
       setSuppressMobileCloseAnimation,
+      getMobilePanelWidth,
+      onMobileWidthChange,
+      setPreviewMobileWidth,
     } = useSidebar();
     const mobile = useSidebarMobileModule(isCompactViewport);
     const width = React.useContext(SidebarWidthContext);
@@ -565,6 +615,9 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
           onDismiss={closeMobileSidebar}
           suppressOpenAnimation={suppressMobileOpenAnimation}
           backdropStyle={mobileBackdropStyle}
+          getPanelWidth={getMobilePanelWidth}
+          onWidthChange={onMobileWidthChange}
+          onPreviewWidthChange={setPreviewMobileWidth}
           className={className}
           style={style}
           {...props}
@@ -715,6 +768,7 @@ const SidebarInset = React.forwardRef<
     suppressMobileOpenAnimation,
     setSuppressMobileOpenAnimation,
     setSuppressMobileCloseAnimation,
+    getMobilePanelWidth,
   } = useSidebar();
   const isFramed = useIsSidebarFramed();
   const mobile = useSidebarMobileModule(isCompactViewport);
@@ -759,6 +813,7 @@ const SidebarInset = React.forwardRef<
           openMobileSidebar={openMobileSidebar}
           setSuppressMobileOpenAnimation={setSuppressMobileOpenAnimation}
           setSuppressMobileCloseAnimation={setSuppressMobileCloseAnimation}
+          getMobilePanelWidth={getMobilePanelWidth}
         />
       )}
       {isFramed ? (
@@ -893,6 +948,7 @@ const SidebarMenuButton = React.forwardRef<
 SidebarMenuButton.displayName = "SidebarMenuButton";
 
 export {
+  clampSidebarMobileWidth,
   Sidebar,
   SidebarCollapsibleBody,
   SidebarContent,
