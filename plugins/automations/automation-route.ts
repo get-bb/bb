@@ -1,7 +1,9 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
-import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
-import type { automationRpcContract } from "./src/rpc.js";
-import type { AutomationDetailReadResult } from "./src/rpc-types";
+import { useEffect, useMemo } from "react";
+import type entry from "./app.js";
+import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+export const useAutomationContext = createContextHook<typeof entry>();
+import type { AutomationDetailReadResult } from "./src/schemas";
 
 export const PANEL_PATH = "automations";
 
@@ -30,24 +32,6 @@ export function parseSubPath(subPath: string): ParsedDetailRoute | null {
   return null;
 }
 
-export interface AutomationSignal {
-  projectId: string;
-  kind: "automations-changed" | "automation-runs-changed";
-}
-
-export function asSignal(payload: unknown): AutomationSignal | null {
-  if (payload === null || typeof payload !== "object") return null;
-  const record = payload as { projectId?: unknown; kind?: unknown };
-  if (
-    typeof record.projectId !== "string" ||
-    (record.kind !== "automations-changed" &&
-      record.kind !== "automation-runs-changed")
-  ) {
-    return null;
-  }
-  return { projectId: record.projectId, kind: record.kind };
-}
-
 export const automationQueryClient = new QueryClient();
 
 export function useAutomation(route: DetailRoute | null): {
@@ -55,18 +39,19 @@ export function useAutomation(route: DetailRoute | null): {
   error: string | null;
   refetch: () => void;
 } {
-  const rpc = useRpc<typeof automationRpcContract>();
-  const queryKey = [
-    "automation",
-    route?.projectId ?? null,
-    route?.automationId ?? null,
-  ];
+  const { automations, on } = useAutomationContext();
+  const projectId = route?.projectId ?? null;
+  const automationId = route?.automationId ?? null;
+  const queryKey = useMemo(
+    () => ["automation", projectId, automationId],
+    [projectId, automationId],
+  );
   const query = useQuery(
     {
       queryKey,
       queryFn: () => {
         if (!route) throw new Error("Automation route required");
-        return rpc.call("automations_get", route);
+        return automations.get(route);
       },
       enabled: route !== null,
       staleTime: 30_000,
@@ -74,15 +59,18 @@ export function useAutomation(route: DetailRoute | null): {
     },
     automationQueryClient,
   );
-  useRealtime("automations", (payload) => {
-    const signal = asSignal(payload);
-    if (route && signal?.projectId === route.projectId) {
-      void automationQueryClient.invalidateQueries(
-        { queryKey },
-        { cancelRefetch: false },
-      );
-    }
-  });
+  useEffect(
+    () =>
+      on("automations/changed", (signal) => {
+        if (signal.projectId === projectId) {
+          void automationQueryClient.invalidateQueries(
+            { queryKey },
+            { cancelRefetch: false },
+          );
+        }
+      }),
+    [on, projectId, queryKey],
+  );
   return {
     automation: query.data ?? null,
     error: query.error ? errorText(query.error) : null,

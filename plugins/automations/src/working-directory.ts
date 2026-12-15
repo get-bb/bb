@@ -1,6 +1,5 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import type { AutomationScriptWorkingDirectory } from "./rpc-types.js";
+import type { AutomationScriptWorkingDirectory } from "./schemas.js";
 import { scriptsRoot } from "./script-files.js";
 
 const projectSourcesSchema = z
@@ -15,11 +14,7 @@ const localPathProjectSourceSchema = z
   })
   .passthrough();
 
-export type ProjectsSdk = {
-  get(
-    args: Parameters<BbPluginApi["sdk"]["projects"]["get"]>[0],
-  ): Promise<unknown>;
-};
+export type ProjectLookup = { get(projectId: string): Promise<unknown> };
 
 export type ScriptWorkingDirectoryResolver = (
   projectId: string,
@@ -42,11 +37,11 @@ export function projectPathForHost(
 }
 
 export function createScriptWorkingDirectoryResolver(args: {
-  sdk: { projects: ProjectsSdk };
+  projects: ProjectLookup;
   pluginDataDir: string;
   serverHostId: string | null;
 }): ScriptWorkingDirectoryResolver {
-  const { sdk, pluginDataDir, serverHostId } = args;
+  const { projects, pluginDataDir, serverHostId } = args;
   const projectPaths = new Map<string, Promise<string | null>>();
   return async (projectId, workingDirectory) => {
     if (workingDirectory.type === "automation-storage") {
@@ -56,8 +51,8 @@ export function createScriptWorkingDirectoryResolver(args: {
     if (serverHostId === null) return null;
     let projectPath = projectPaths.get(projectId);
     if (projectPath === undefined) {
-      projectPath = sdk.projects
-        .get({ projectId })
+      projectPath = projects
+        .get(projectId)
         .then((project) => projectPathForHost(project, serverHostId));
       projectPaths.set(projectId, projectPath);
     }

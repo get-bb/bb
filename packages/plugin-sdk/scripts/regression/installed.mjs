@@ -97,3 +97,140 @@ export async function retentionPanel({
     await harness.dispose();
   }
 }
+
+export async function automationLifecycle({
+  automationPlugin,
+  createFakePluginHost,
+  makeThreadResponse,
+  testFactory,
+}) {
+  const projectId = "proj_example",
+    targetThreadId = "thr_fixture";
+  const project = {
+    id: projectId,
+    kind: "standard",
+    name: "Sample",
+    deletedAt: null,
+    sources: [],
+  };
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "automations",
+    sdk: {
+      system: { config: async () => ({ primaryHostId: "fixture" }) },
+      projects: { get: async () => project, list: async () => [project] },
+      providers: {
+        list: async () => [
+          { id: "demo", capabilities: { permissionModes: ["auto"] } },
+        ],
+      },
+      threads: {
+        get: async () => makeThreadResponse({ id: targetThreadId }),
+        send: async () => ({ ok: true }),
+      },
+    },
+  });
+  let current = harness;
+  const mount = testFactory(automationPlugin);
+  const call = (method, input) =>
+    current.callRpc("automations_" + method, input);
+  try {
+    await mount(bb);
+    const trigger = {
+      triggerType: "schedule",
+      cron: "0 9 * * *",
+      timezone: "UTC",
+    };
+    const input = {
+      projectId,
+      name: "Morning",
+      trigger,
+      origin: "human",
+      execution: {
+        mode: "agent",
+        prompt: "Read fixture",
+        providerId: "demo",
+        model: "sample",
+        permissionMode: "auto",
+        environment: { type: "project-default" },
+        targetThreadId,
+      },
+    };
+    const invalid = [
+      { ...input, unknown: true },
+      { ...input, execution: { ...input.execution, prompt: "" } },
+      {
+        ...input,
+        execution: {
+          ...input.execution,
+          environment: {
+            type: "host",
+            workspace: { type: "unmanaged", path: null },
+          },
+        },
+      },
+      { ...input, execution: { mode: "script", script: "x", scriptFile: "x" } },
+      { ...input, execution: { mode: "script", timeoutMs: 0 } },
+    ];
+    for (const candidate of invalid)
+      await assert.rejects(call("create", candidate));
+    assert.deepEqual(await call("list", { projectId }), []);
+    const created = await call("create", input);
+    const route = { projectId, automationId: created.id };
+    assert.equal(created.enabled, true);
+    assert.equal(created.execution.reasoningLevel, "medium");
+    assert.deepEqual(created.trigger, trigger);
+    assert.ok(created.nextRunAt > 0);
+    const [listed] = await call("list", { targetThreadId });
+    assert.equal(listed.id, created.id);
+    await assert.rejects(call("get", { ...route, projectId: "elsewhere" }));
+    await assert.rejects(call("update", route));
+    const paused = await call("pause", route);
+    assert.equal(paused.enabled, false);
+    const resumed = await call("resume", route);
+    assert.equal(resumed.enabled, true);
+    const request = { ...route, idempotencyKey: "double-click" };
+    const started = await call("run", request);
+    const repeated = await call("run", request);
+    assert.equal(started.run.id, repeated.run.id);
+    for (let i = 0; !harness.sdk.callsTo("threads.send").length && i < 100; i++)
+      await delay(5);
+    assert.equal(harness.sdk.callsTo("threads.send").length, 1);
+    await harness.emitThreadEvent("experimental_thread.settled", {
+      outcome: "completed",
+      thread: makeThreadResponse({ id: targetThreadId }),
+      lastAssistantText: "Done",
+    });
+    const { runs } = await call("runs", route);
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].status, "succeeded");
+    const changes = harness.realtimeSignals
+      .filter((s) => s.channel === "automations")
+      .map((s) => s.payload);
+    assert.ok(
+      changes.some((change) => change.kind === "automation-runs-changed"),
+    );
+    assert.ok(changes.every((change) => change.projectId === projectId));
+    current = (await harness.reload(mount)).harness;
+    const saved = await call("get", route);
+    assert.equal(saved.name, input.name);
+    assert.equal(saved.runCount, 0);
+    assert.equal((await call("runs", route)).runs[0].id, started.run.id);
+    assert.deepEqual(await call("delete", route), { ok: true });
+    const empty = await call("overview", null);
+    assert.deepEqual(empty, { automations: [] });
+    return [
+      invalid.length,
+      listed.name,
+      created.execution,
+      created.trigger,
+      paused.enabled,
+      resumed.enabled,
+      runs[0].status,
+      changes,
+      saved.runCount,
+      empty,
+    ];
+  } finally {
+    await current.dispose();
+  }
+}

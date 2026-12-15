@@ -1,3 +1,4 @@
+import type { Projects } from "@get-bb/plugin-sdk/next";
 import { isAbsolute } from "node:path";
 import {
   experimental_resolveHostPath as resolveHostPath,
@@ -26,7 +27,7 @@ import type {
   ResolvedCreateAutomationInput,
   ScriptExecutionUpdate,
   UpdateAutomationInput,
-} from "./rpc-types.js";
+} from "./schemas.js";
 import {
   providerRoutingForEnvironment,
   type ProviderReads,
@@ -43,7 +44,7 @@ import {
   automationScriptInterpreterSchema,
   permissionModeSchema,
   reasoningLevelSchema,
-} from "./rpc-types.js";
+} from "./schemas.js";
 import { interpreterForPath } from "./script-files.js";
 
 const DURATION_PATTERN =
@@ -441,7 +442,17 @@ function looksLikePath(value: string): boolean {
   );
 }
 
-type PlacementReads = Pick<BbPluginApi, "sdk"> & {
+type PlacementReads = {
+  threads: {
+    get(id: string, options: { include: "environment" }): Promise<unknown>;
+  };
+  hosts: { list(): Promise<unknown> };
+  projects: {
+    newThreadExecution(
+      id: string,
+      options: Parameters<Projects["newThreadExecution"]>[1],
+    ): Promise<{ providerId: string; model: string }>;
+  };
   system: import("./service.js").SystemReads;
 };
 async function resolveAgentHostId(
@@ -531,17 +542,17 @@ const threadEnvironmentHostSchema = z
   .passthrough();
 
 async function readThreadHostId(
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   threadId: string,
 ): Promise<string | null> {
   const thread = threadEnvironmentHostSchema.parse(
-    await bb.sdk.threads.get({ threadId, include: "environment" }),
+    await bb.threads.get(threadId, { include: "environment" }),
   );
   return thread.environment?.hostId ?? null;
 }
 
 async function resolveScriptFileHostId(
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   ctx: Pick<PluginCliContext, "threadId">,
   override: string | undefined,
 ): Promise<string | undefined> {
@@ -550,7 +561,7 @@ async function resolveScriptFileHostId(
     if (query.length === 0) {
       throw cliError("--host requires a name or id.", "invalid_value");
     }
-    const hosts = scriptFileHostListSchema.parse(await bb.sdk.hosts.list());
+    const hosts = scriptFileHostListSchema.parse(await bb.hosts.list());
     const idMatch = hosts.find((host) => host.id === query);
     if (idMatch) return idMatch.id;
     const nameMatches = hosts.filter(
@@ -594,7 +605,7 @@ type ScriptFileSource = {
 
 async function loadScriptFileSource(
   readScript: ReadScript,
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   options: ScriptOptionValues,
   ctx: Pick<PluginCliContext, "cwd" | "threadId">,
 ): Promise<ScriptFileSource | undefined> {
@@ -634,7 +645,7 @@ type BuiltExecution = {
 };
 
 async function resolveAgentExecutionSelection(
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   options: AgentOptionValues,
   ctx: Pick<PluginCliContext, "threadId">,
   projectId: string,
@@ -651,9 +662,8 @@ async function resolveAgentExecutionSelection(
   if (providerId !== undefined && model !== undefined) {
     return { providerId, model };
   }
-  return bb.sdk.projects.newThreadExecution({
+  return bb.projects.newThreadExecution(projectId, {
     ...routing,
-    projectId,
     ...(ctx.threadId !== undefined ? { parentThreadId: ctx.threadId } : {}),
     ...(providerId !== undefined ? { providerId } : {}),
     ...(model !== undefined ? { model } : {}),
@@ -809,7 +819,7 @@ function hasAgentOptions(options: AgentOptionValues): boolean {
 
 async function buildScriptExecutionUpdate(
   readScript: ReadScript,
-  bb: Pick<BbPluginApi, "sdk">,
+  bb: PlacementReads,
   options: ScriptOptionValues,
   ctx: Pick<PluginCliContext, "cwd" | "threadId">,
 ): Promise<{ update: ScriptExecutionUpdate; scriptSource?: ScriptFileSource }> {
@@ -1166,19 +1176,12 @@ function printRunTable(runs: AutomationRunResponse[]): string {
 }
 
 export function registerAutomationCli(args: {
-  system: PlacementReads["system"];
   readScript: ReadScript;
   providers: ProviderReads;
-  bb: Pick<BbPluginApi, "cli" | "sdk">;
+  bb: PlacementReads & Pick<BbPluginApi, "cli">;
   service: AutomationService;
 }): void {
   const { bb, service } = args;
-  const placement = {
-    get sdk() {
-      return bb.sdk;
-    },
-    system: args.system,
-  };
   bb.cli.register(
     defineCli({
       name: "automation",
@@ -1264,7 +1267,7 @@ export function registerAutomationCli(args: {
             const { execution, scriptSource } = await buildExecution(
               args.readScript,
               args.providers,
-              placement,
+              bb,
               input.options,
               ctx,
               projectId,
@@ -1332,7 +1335,7 @@ export function registerAutomationCli(args: {
             const { request, scriptSource } = await buildUpdateRequest(
               args.readScript,
               args.providers,
-              placement,
+              bb,
               service,
               input.options,
               input.positionals.automationId,

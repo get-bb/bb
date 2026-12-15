@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { AutomationResponse } from "./src/rpc-types";
+import type { AutomationResponse } from "./src/schemas";
 import { Icon, type IconName } from "@/components/ui/icon";
 import {
   Tooltip,

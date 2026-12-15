@@ -11,7 +11,7 @@ import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
 import type {
   AgentExecutionUpdate,
   AutomationDetailResponse,
-} from "./rpc-types.js";
+} from "./schemas.js";
 import { AutomationDetailView as AutomationDetailViewBase } from "../detail-view.js";
 
 vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({

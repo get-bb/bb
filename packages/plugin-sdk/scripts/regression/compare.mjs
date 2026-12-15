@@ -13,7 +13,7 @@ import {
   retentionWorker,
   threadListPreferences,
 } from "./hooks.mjs";
-import { retentionPanel } from "./installed.mjs";
+import { retentionPanel, automationLifecycle } from "./installed.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -59,6 +59,7 @@ async function snapshot(dir, ref) {
     "plugins/drafts",
     "plugins/concurrency-limit",
     "plugins/storage-retention",
+    "plugins/automations",
   );
   execFileSync("tar", ["-xf", "-", "-C", tree], { input: archive });
   const src = join(tree, "packages/plugin-sdk/src");
@@ -66,6 +67,7 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as automationPlugin} from "./plugins/automations/src/server.ts";
      export {default as threadListPlugin} from "./plugins/thread-list/server.ts";
      export {default as pushPlugin} from "./plugins/push-notifications/server.ts";
      export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
@@ -461,6 +463,7 @@ try {
     retention,
     retentionWorker,
     retentionPanel,
+    automationLifecycle,
     guide,
     resources,
   ]) {

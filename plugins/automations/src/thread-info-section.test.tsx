@@ -3,9 +3,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AutomationResponse } from "./rpc-types.js";
-
-const app = await loadPluginApp(() => import("../app"));
+import type { AutomationResponse } from "./schemas.js";
 
 afterEach(cleanup);
 
@@ -44,17 +42,29 @@ function automation(
 
 describe("automations thread Info section", () => {
   it("lists the thread's automations, refreshes on any project's automation change but not run-only signals, and opens one", async () => {
+    let listed: AutomationResponse[] = [];
+    const calls: { method: string; input: unknown }[] = [];
+    const app = await loadPluginApp(() => import("../app"), {
+      pluginId: "automations",
+      remote: {
+        signal: new AbortController().signal,
+        async call(owner, method, input) {
+          expect(owner).toBe("automations");
+          calls.push({ method, input });
+          return listed;
+        },
+      },
+    });
     const section = app.threadInfoSections[0];
     if (section === undefined) throw new Error("missing Info section");
-    let listed: AutomationResponse[] = [];
-    const slot = renderSlot(
-      section,
-      { threadId: "thr_1", projectId: "proj_1", environment: null },
-      { rpc: { automations_list: () => listed } },
-    );
+    const slot = renderSlot(section, {
+      threadId: "thr_1",
+      projectId: "proj_1",
+      environment: null,
+    });
 
     await waitFor(() => {
-      expect(slot.inspection.rpcCalls).toEqual([
+      expect(calls).toEqual([
         { method: "automations_list", input: { targetThreadId: "thr_1" } },
       ]);
     });
@@ -64,7 +74,7 @@ describe("automations thread Info section", () => {
       projectId: "proj_1",
       kind: "automation-runs-changed",
     });
-    expect(slot.inspection.rpcCalls).toHaveLength(1);
+    expect(calls).toHaveLength(1);
 
     listed = [
       automation({

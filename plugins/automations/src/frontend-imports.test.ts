@@ -144,8 +144,10 @@ describe("automations frontend bundle", () => {
     expect(unfollowed).toEqual([]);
   });
 
-  it("never reaches the zod schema module through a value import", () => {
-    expect(reachedPaths).not.toContain("src/rpc-types.ts");
+  it("reaches the shared validator but not server-side storage or legacy schemas", () => {
+    expect(reachedPaths).toContain("src/schemas.ts");
+    expect(reachedPaths).not.toContain("src/legacy-import.ts");
+    expect(reachedPaths).not.toContain("src/data.ts");
   });
 
   it("imports nothing from zod", () => {

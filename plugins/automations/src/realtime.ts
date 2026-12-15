@@ -1,13 +1,13 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
-
-type AutomationSignalKind = "automations-changed" | "automation-runs-changed";
+import type { AutomationChange } from "./contract.js";
+export type Changes = { changed: (event: AutomationChange) => void };
+type Kind = AutomationChange["kind"];
 
 export function publishAutomationChange(
-  bb: Pick<BbPluginApi, "realtime">,
+  owner: Changes,
   projectId: string,
-  kinds: AutomationSignalKind | AutomationSignalKind[],
+  kinds: Kind | Kind[],
 ): void {
   for (const kind of Array.isArray(kinds) ? kinds : [kinds]) {
-    bb.realtime.publish("automations", { projectId, kind });
+    owner.changed({ projectId, kind });
   }
 }

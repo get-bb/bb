@@ -1,5 +1,5 @@
 import type { Providers } from "@get-bb/plugin-sdk/next";
-import type { AgentEnvironment, PermissionMode } from "./rpc-types.js";
+import type { AgentEnvironment, PermissionMode } from "./schemas.js";
 
 export type ProviderReads = Pick<Providers, "list">;
 type ProviderRouting = NonNullable<Parameters<ProviderReads["list"]>[0]>;

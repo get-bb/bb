@@ -9,7 +9,7 @@ import type {
   AutomationReadProblem,
   AutomationResponse,
   AutomationsOverviewResponse,
-} from "./src/rpc-types.js";
+} from "./src/schemas.js";
 import { CREATE_AUTOMATION_PROMPT } from "./composer";
 import {
   AutomationLifecycleControl,
