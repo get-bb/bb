@@ -15,6 +15,7 @@ export const bridgeExecutionOptionsSchema = z
     promptMode: promptModeSchema.optional(),
     sessionOptions: sessionOptionSelectionsSchema.optional(),
     instructions: z.string().optional(),
+    userInstructions: z.string().optional(),
     envVars: z.record(z.string(), z.string()).optional(),
     providerOptions: z.record(z.string(), z.unknown()).optional(),
   })

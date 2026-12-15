@@ -234,6 +234,7 @@ function createTurnSubmitCommand(
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     },
     target,
@@ -339,6 +340,7 @@ function createInstallationGatedThreadStart(
     mcpServers: [],
     contributedEnv: [],
     injectedSkillSources: [],
+    userInstructions: null,
     instructionMode: "append",
   };
 }
@@ -834,6 +836,7 @@ describe("dispatchCommand", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       },
     };
@@ -914,6 +917,7 @@ describe("dispatchCommand", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       },
       target: { mode: "start" },
@@ -1315,6 +1319,7 @@ describe("dispatchCommand", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       },
     };
@@ -1410,6 +1415,7 @@ describe("dispatchCommand", () => {
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     };
 
@@ -1491,6 +1497,7 @@ describe("dispatchCommand", () => {
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     };
     const providerInstallationStatus = vi.fn(async () => {
@@ -1560,6 +1567,7 @@ describe("dispatchCommand", () => {
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     };
     const supportedCodexStatus: ProviderCliStatus = {
@@ -1807,6 +1815,7 @@ describe("dispatchCommand", () => {
       mcpServers: start.mcpServers,
       contributedEnv: [],
       injectedSkillSources: start.injectedSkillSources,
+      userInstructions: start.userInstructions,
       instructionMode: start.instructionMode,
     };
 
@@ -2392,6 +2401,7 @@ describe("dispatchCommand", () => {
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [fixture.source],
+      userInstructions: null,
       instructionMode: "append",
     };
 
@@ -2477,6 +2487,7 @@ describe("dispatchCommand", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [fixture.source],
+        userInstructions: null,
         instructionMode: "append",
       },
       target: { mode: "start" },

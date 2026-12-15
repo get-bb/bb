@@ -1201,7 +1201,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(298)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -1853,6 +1854,7 @@ describe("host-daemon command schemas", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
         requestId: CLIENT_REQUEST_ID,
         input: [{ type: "text", text: "hello", mentions: [] }],
@@ -1891,6 +1893,7 @@ describe("host-daemon command schemas", () => {
           mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
+          userInstructions: null,
           instructionMode: "append",
         },
         target: { mode: "start" },
@@ -1963,6 +1966,7 @@ describe("host-daemon command schemas", () => {
         ],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "replace",
       }),
     ).toMatchObject({
@@ -2033,6 +2037,7 @@ describe("host-daemon command schemas", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append" as const,
       };
 
@@ -2078,6 +2083,7 @@ describe("host-daemon command schemas", () => {
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "replace",
     };
 
@@ -2125,6 +2131,7 @@ describe("host-daemon command schemas", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       },
       target: { mode: "start" },
@@ -2189,6 +2196,7 @@ describe("host-daemon command schemas", () => {
       mcpServers: [],
       contributedEnv: CONTRIBUTED_ENV,
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     };
     const threadStartRoundTrip = JSON.parse(JSON.stringify(threadStartCommand));
@@ -2229,6 +2237,7 @@ describe("host-daemon command schemas", () => {
         mcpServers: [],
         contributedEnv: CONTRIBUTED_ENV,
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       },
       target: { mode: "start" },
@@ -2309,6 +2318,7 @@ describe("host-daemon command schemas", () => {
       mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
+      userInstructions: null,
       instructionMode: "append",
     };
     expect(
@@ -2336,6 +2346,7 @@ describe("host-daemon command schemas", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       },
     };
@@ -2481,6 +2492,7 @@ describe("host-daemon command schemas", () => {
           mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
+          userInstructions: null,
           instructionMode: "append",
         },
         target: { mode: "start" },
@@ -2530,6 +2542,7 @@ describe("host-daemon command schemas", () => {
           mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
+          userInstructions: null,
           instructionMode: "append",
         },
         target: { mode: "auto", expectedTurnId: "turn_123", interrupt: true },
@@ -2636,6 +2649,7 @@ describe("host-daemon command schemas", () => {
         mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
+        userInstructions: null,
         instructionMode: "append",
       }),
     ).toThrow();
@@ -2674,6 +2688,7 @@ describe("host-daemon command schemas", () => {
           mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
+          userInstructions: null,
           instructionMode: "append",
         },
         target: { mode: "start" },

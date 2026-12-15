@@ -72,6 +72,7 @@ export type ClaudeSessionExecutionOptions = RuntimePermissionPolicy & {
   reasoningLevel?: ReasoningLevel | undefined;
   serviceTier?: ServiceTier | undefined;
   instructions?: string | undefined;
+  userInstructions?: string | undefined;
   envVars?: Record<string, string> | undefined;
   claudeCodePermissionMode?: "plan" | undefined;
   workflowsEnabled: boolean;
@@ -122,6 +123,9 @@ function buildInternalSessionParams(
   const skillConfig = buildClaudeSkillConfigParams(args.options.skillRoots);
   return {
     baseInstructions,
+    ...(args.options.userInstructions
+      ? { userInstructions: args.options.userInstructions }
+      : {}),
     threadId: args.threadId,
     cwd: args.cwd,
     instructionMode: args.instructionMode,
@@ -176,6 +180,7 @@ type ClaudeCanonicalExecutionOptions = RuntimePermissionPolicy & {
   reasoningLevel?: ReasoningLevel | undefined;
   serviceTier?: ServiceTier | undefined;
   instructions?: string | undefined;
+  userInstructions?: string | undefined;
   envVars?: Record<string, string> | undefined;
   providerOptions?: Record<string, unknown> | undefined;
 };

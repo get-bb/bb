@@ -101,6 +101,7 @@ const EXECUTION_OPTION_FIELDS = {
   promptMode: "promptMode",
   sessionOptions: "sessionOptions",
   instructions: "instructions",
+  userInstructions: "userInstructions",
   providerOptions: "providerOptions",
 } as const satisfies Record<
   string,

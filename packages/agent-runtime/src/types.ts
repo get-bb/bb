@@ -151,6 +151,7 @@ export interface StartThreadArgs {
   input?: PromptInput[];
   options: AgentRuntimeExecutionOptions;
   instructions?: string;
+  userInstructions?: string | null;
   dynamicTools?: DynamicTool[];
   mcpServers?: readonly AgentRuntimeMcpServer[];
   instructionMode?: InstructionMode;
@@ -179,6 +180,7 @@ interface PrepareThreadRewindArgs {
   retainThroughProviderCheckpoint: string;
   options: AgentRuntimeExecutionOptions;
   instructions?: string;
+  userInstructions?: string | null;
   dynamicTools?: DynamicTool[];
   mcpServers?: readonly AgentRuntimeMcpServer[];
   instructionMode?: InstructionMode;
@@ -206,6 +208,7 @@ export interface ResumeThreadArgs {
   contributedEnv?: readonly AgentRuntimeContributedEnvEntry[];
   options: AgentRuntimeExecutionOptions;
   instructions?: string;
+  userInstructions?: string | null;
   dynamicTools?: DynamicTool[];
   mcpServers?: readonly AgentRuntimeMcpServer[];
   instructionMode?: InstructionMode;

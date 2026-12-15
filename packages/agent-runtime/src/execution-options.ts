@@ -15,6 +15,7 @@ interface ToProviderExecutionContextArgs {
   envVars: Record<string, string>;
   execOpts: AgentRuntimeExecutionOptions;
   instructions: string | undefined;
+  userInstructions?: string | null | undefined;
 }
 
 export function assertProviderSupportsExecutionOptions(
@@ -75,6 +76,9 @@ export function toProviderExecutionContext(
     providerOptions: args.execOpts.providerOptions,
     ...permissionPolicy,
     instructions: args.instructions,
+    ...(args.userInstructions
+      ? { userInstructions: args.userInstructions }
+      : {}),
     envVars: args.envVars,
     additionalWorkspaceWriteRoots: args.additionalWorkspaceWriteRoots,
     additionalDirectories: args.additionalDirectories,
