@@ -15,8 +15,12 @@ function isUnreachableServerError(error: unknown): boolean {
   );
 }
 
-function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve, reject) => {
+export async function waitForNextPoll(
+  ms: number,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  signal?.throwIfAborted();
+  await new Promise<void>((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);
       reject(signal?.reason);
@@ -27,6 +31,7 @@ function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
     }, ms);
     signal?.addEventListener("abort", abort, { once: true });
   });
+  signal?.throwIfAborted();
 }
 
 export async function waitForJob<TJob>(args: {
@@ -41,17 +46,22 @@ export async function waitForJob<TJob>(args: {
   let unreachableSince: number | null = null;
   while (job === null || args.isActive(job)) {
     if (job !== null || unreachableSince !== null) {
-      await delay(args.intervalMs, args.signal);
+      await waitForNextPoll(args.intervalMs, args.signal);
+    } else {
+      args.signal?.throwIfAborted();
     }
     try {
       job = await args.read();
-      unreachableSince = null;
-      args.onJob?.(job);
     } catch (error) {
+      args.signal?.throwIfAborted();
       if (!isUnreachableServerError(error)) throw error;
       unreachableSince ??= Date.now();
       if (Date.now() - unreachableSince >= UNREACHABLE_LIMIT_MS) throw error;
+      continue;
     }
+    args.signal?.throwIfAborted();
+    unreachableSince = null;
+    args.onJob?.(job);
   }
   return job;
 }

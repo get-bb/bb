@@ -149,6 +149,57 @@ describe("@bb/sdk", () => {
     ]);
   });
 
+  it.each(["host", "environment"])(
+    "stops %s creation while waiting for a poll",
+    async (kind) => {
+      vi.useFakeTimers();
+      try {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const queue = createFetchQueue([
+          {
+            body:
+              kind === "host"
+                ? { id: "host_do", lifecycle: { phase: "creating" } }
+                : { ...makeEnvironment({ status: "creating" }) },
+          },
+        ]);
+        const sdk = createBbSdk({
+          transport: createHttpTransport({
+            baseUrl: "http://bb.test",
+            fetch: queue.fetch,
+            runtime: "node",
+          }),
+        });
+        const pending =
+          kind === "host"
+            ? sdk.hosts.experimental_create({
+                machineProviderId: "digitalocean",
+                inputs: {},
+                signal,
+              })
+            : sdk.environments.experimental_create({
+                projectId: "proj_test",
+                hold: "user",
+                wait: true,
+                signal,
+              });
+        const rejected = vi.fn();
+        void pending.catch(rejected);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(rejected).not.toHaveBeenCalled();
+        const reason = new Error("cancel creation");
+        controller.abort(reason);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(rejected).toHaveBeenCalledWith(reason);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(queue.requests.map((entry) => entry.method)).toEqual(["POST"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("creates a DigitalOcean machine through the SDK without a project", async () => {
     const host = {
       id: "host_do",
