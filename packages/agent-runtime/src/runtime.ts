@@ -905,26 +905,24 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
   function observeProviderSessionIdleState(event: ThreadEvent): void {
     if (event.type === "turn/started") {
       const pendingTurnStart = pendingTurnStarts.get(event.threadId);
-      if (pendingTurnStart !== undefined) {
+      if (pendingTurnStart !== undefined && !event.parentToolCallId) {
         turnState.noteActiveTurnRequest(
           event.threadId,
           pendingTurnStart.clientRequestId,
         );
+        pendingTurnStarts.delete(event.threadId);
       }
-      pendingTurnStarts.delete(event.threadId);
       markProviderSessionNotIdle(event.threadId);
       return;
     }
 
-    if (event.type === "turn/completed") {
-      pendingTurnStarts.delete(event.threadId);
-      markHostedProviderSessionIdle(event.threadId);
-      resolveTurnWaitersIfSettled(event.threadId);
-      return;
-    }
-
-    if (event.type === "provider/error" && event.willRetry !== true) {
-      pendingTurnStarts.delete(event.threadId);
+    if (
+      event.type === "turn/completed" ||
+      (event.type === "provider/error" && event.willRetry !== true)
+    ) {
+      if (event.type === "provider/error" && event.scope.kind === "thread") {
+        pendingTurnStarts.delete(event.threadId);
+      }
       markHostedProviderSessionIdle(event.threadId);
       resolveTurnWaitersIfSettled(event.threadId);
     }
