@@ -29,6 +29,7 @@ import {
   bbDesktopBrowserRevealRequestSchema,
   type BbDesktopBrowserControlState,
   type BbDesktopClipboardContent,
+  type BbDesktopClipboardPng,
   type BbDesktopBrowserRevealRequest,
   bbDesktopInfoSchema,
   bbDesktopWindowStateSchema,
@@ -121,6 +122,7 @@ import {
   BB_DESKTOP_OPEN_SERVER_DAEMON_LOGS_CHANNEL,
   BB_DESKTOP_WINDOW_STATE_CHANGED_CHANNEL,
   BB_DESKTOP_WRITE_CLIPBOARD_CHANNEL,
+  BB_DESKTOP_COPY_PNG_CHANNEL,
 } from "./desktop-window-command-ipc.js";
 import {
   getDesktopVersion,
@@ -573,6 +575,9 @@ const bbDesktopApi: BbDesktopApi = {
   },
   async writeClipboard(content: BbDesktopClipboardContent): Promise<void> {
     await ipcRenderer.invoke(BB_DESKTOP_WRITE_CLIPBOARD_CHANNEL, content);
+  },
+  async copyPng(content: BbDesktopClipboardPng): Promise<void> {
+    await ipcRenderer.invoke(BB_DESKTOP_COPY_PNG_CHANNEL, content);
   },
 };
 

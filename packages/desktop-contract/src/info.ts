@@ -47,6 +47,16 @@ export type BbDesktopClipboardContent = z.infer<
   typeof bbDesktopClipboardContentSchema
 >;
 
+export const bbDesktopClipboardPngSchema = z
+  .object({
+    dataUrl: z
+      .string()
+      .regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/)
+      .max(64 * 1024 * 1024),
+  })
+  .strict();
+export type BbDesktopClipboardPng = z.infer<typeof bbDesktopClipboardPngSchema>;
+
 export const bbDesktopPairServerRequestSchema = z
   .object({ code: z.string().min(1).max(64) })
   .strict();
@@ -138,4 +148,5 @@ export interface BbDesktopApi extends BbDesktopInfo {
   ): void;
   setTheme(theme: BbDesktopTheme): void;
   writeClipboard?(content: BbDesktopClipboardContent): Promise<void>;
+  copyPng?(content: BbDesktopClipboardPng): Promise<void>;
 }

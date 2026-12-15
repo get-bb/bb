@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownMermaidDiagram } from "./markdown-mermaid-diagram";
 import {
@@ -12,6 +19,19 @@ import {
   readMermaidRenderCache,
   storeMermaidRenderCache,
 } from "./markdown-mermaid-render-cache";
+
+const toastMocks = vi.hoisted(() => ({
+  error: vi.fn(),
+  success: vi.fn(),
+}));
+vi.mock("@/components/ui/app-toast", () => ({
+  appToast: toastMocks,
+}));
+
+const rasterizeSvgToPngMock = vi.hoisted(() => vi.fn());
+vi.mock("./markdown-mermaid-image.js", () => ({
+  rasterizeSvgToPng: rasterizeSvgToPngMock,
+}));
 
 const mermaidRender = vi.hoisted(() =>
   vi.fn(async (id: string, source: string) => ({
@@ -87,9 +107,42 @@ function diagramContainer(container: HTMLElement): Element {
 
 async function flushRenders() {
   await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
   });
+}
+
+async function renderVisibleDiagram(source = "graph TD; A-->B") {
+  const view = render(
+    <MarkdownMermaidDiagram preferredTheme="light" source={source} />,
+  );
+  act(() => {
+    enterViewport(diagramContainer(view.container));
+  });
+  await flushRenders();
+  return view;
+}
+
+function openCopyMenu(trigger: HTMLElement): HTMLElement {
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  return screen.getByRole("menu");
+}
+
+function installBrowserPngClipboard(write: ReturnType<typeof vi.fn>) {
+  const items: Record<string, Blob | Promise<Blob>>[] = [];
+  vi.stubGlobal(
+    "ClipboardItem",
+    class TestClipboardItem {
+      constructor(data: Record<string, Blob | Promise<Blob>>) {
+        items.push(data);
+      }
+    },
+  );
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { write, writeText },
+  });
+  return { items, writeText };
 }
 
 beforeEach(() => {
@@ -100,10 +153,20 @@ beforeEach(() => {
   mermaidInitialize.mockClear();
   mermaidDetectors.registered = false;
   clearMermaidRenderCache();
+  rasterizeSvgToPngMock
+    .mockReset()
+    .mockResolvedValue("data:image/png;base64,cG5n");
+  toastMocks.error.mockReset();
+  toastMocks.success.mockReset();
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: undefined,
+  });
 });
 
 afterEach(() => {
   cleanup();
+  document.body.removeAttribute("style");
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -381,6 +444,219 @@ describe("MarkdownMermaidDiagram render gating", () => {
     );
     await flushRenders();
     expect(mermaidRender).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("MarkdownMermaidDiagram copy and PNG export", () => {
+  it.each(["loading", "failed"] as const)(
+    "copies source without a success toast while the diagram is %s",
+    async (state) => {
+      const source = "graph TD; A-->B";
+      const { writeText } = installBrowserPngClipboard(vi.fn());
+      let view;
+      if (state === "failed") {
+        mermaidRender.mockRejectedValueOnce(new Error("Invalid Mermaid"));
+        view = await renderVisibleDiagram(source);
+        expect(view.container.querySelector("code")?.textContent).toBe(source);
+      } else {
+        view = render(
+          <MarkdownMermaidDiagram preferredTheme="light" source={source} />,
+        );
+        await flushRenders();
+        expect(view.getByText("Rendering diagram...")).toBeTruthy();
+      }
+
+      const menu = openCopyMenu(view.getByRole("button", { name: "Copy" }));
+      expect(
+        within(menu).queryByRole("menuitem", { name: "Copy PNG" }),
+      ).toBeNull();
+      fireEvent.click(
+        within(menu).getByRole("menuitem", { name: "Copy source" }),
+      );
+      await flushRenders();
+
+      expect(writeText).toHaveBeenCalledWith(source);
+      expect(toastMocks.success).not.toHaveBeenCalled();
+      expect(toastMocks.error).not.toHaveBeenCalled();
+      expect(
+        view.container.querySelectorAll('[data-icon="Check"]'),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("exports contrast-adjusted SVG with export-only HTML label settings", async () => {
+    document.body.style.color = "rgb(255, 255, 255)";
+    const rawSvg = `<svg width="100" height="50" aria-roledescription="flowchart-v2">
+      <g class="node">
+        <rect class="label-container" style="fill:rgb(255, 255, 255)" />
+        <g class="label"><foreignObject><span class="nodeLabel">Label</span></foreignObject></g>
+      </g>
+    </svg>`;
+    mermaidRender
+      .mockResolvedValueOnce({ svg: rawSvg, bindFunctions: undefined })
+      .mockResolvedValueOnce({ svg: rawSvg, bindFunctions: undefined });
+    const view = await renderVisibleDiagram("flowchart LR; A");
+    const host = diagramContainer(view.container) as HTMLElement;
+    host.style.backgroundColor = "rgb(12, 34, 56)";
+    const write = vi.fn().mockResolvedValue(undefined);
+    const { items, writeText } = installBrowserPngClipboard(write);
+
+    const menu = openCopyMenu(view.getByRole("button", { name: "Copy" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy PNG" }));
+
+    expect(write).toHaveBeenCalledOnce();
+    expect(items[0]?.["image/png"]).toBeInstanceOf(Promise);
+    await flushRenders();
+    expect(rasterizeSvgToPngMock).toHaveBeenCalledOnce();
+    const [rasterSvg, rasterOptions] =
+      rasterizeSvgToPngMock.mock.calls[0] ?? [];
+    expect(typeof rasterSvg).toBe("string");
+    expect(rasterSvg).not.toBe(rawSvg);
+    const exportedSvg = document.createElement("div");
+    exportedSvg.innerHTML = String(rasterSvg);
+    const label = exportedSvg.querySelector<HTMLElement>(".nodeLabel");
+    expect(label?.style.color).toBe("black");
+    expect(rasterOptions).toEqual({ background: "rgb(12, 34, 56)", scale: 2 });
+
+    expect(mermaidInitialize.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const liveConfig = mermaidInitialize.mock.calls[0]?.[0];
+    const exportConfig = mermaidInitialize.mock.calls.at(-1)?.[0];
+    expect(liveConfig).not.toHaveProperty("htmlLabels");
+    expect(exportConfig).toMatchObject({
+      htmlLabels: false,
+      themeVariables: { background: "rgb(12, 34, 56)" },
+    });
+    expect(exportConfig?.secure).toContain("htmlLabels");
+    await expect(items[0]?.["image/png"]).resolves.toBeInstanceOf(Blob);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toastMocks.success).not.toHaveBeenCalled();
+    expect(toastMocks.error).not.toHaveBeenCalled();
+    expect(view.container.querySelectorAll('[data-icon="Check"]')).toHaveLength(
+      1,
+    );
+  });
+
+  it("uses the mindmap layout for PNG export with export-only overrides", async () => {
+    const source = "mindmap\n  root((Mind map))\n    Branch";
+    const view = await renderVisibleDiagram(source);
+    const host = diagramContainer(view.container) as HTMLElement;
+    host.style.backgroundColor = "rgb(20, 30, 40)";
+    const write = vi.fn().mockResolvedValue(undefined);
+    installBrowserPngClipboard(write);
+
+    expect(mermaidInitialize).toHaveBeenCalledTimes(2);
+    expect(mermaidInitialize.mock.calls[0]?.[0]).toMatchObject({
+      layout: "dagre",
+    });
+    expect(mermaidInitialize.mock.calls[1]?.[0]).toMatchObject({
+      layout: "cose-bilkent",
+    });
+    expect(mermaidInitialize.mock.calls[1]?.[0]).not.toHaveProperty(
+      "htmlLabels",
+    );
+
+    const menu = openCopyMenu(view.getByRole("button", { name: "Copy" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy PNG" }));
+    await flushRenders();
+
+    expect(mermaidRender).toHaveBeenCalledTimes(2);
+    expect(mermaidRender.mock.calls[1]?.[1]).toBe(source);
+    expect(mermaidInitialize).toHaveBeenCalledTimes(4);
+    expect(mermaidInitialize.mock.calls[2]?.[0]).toMatchObject({
+      htmlLabels: false,
+      layout: "dagre",
+      themeVariables: { background: "rgb(20, 30, 40)" },
+    });
+    const exportConfig = mermaidInitialize.mock.calls[3]?.[0];
+    expect(exportConfig).toMatchObject({
+      htmlLabels: false,
+      layout: "cose-bilkent",
+      themeVariables: { background: "rgb(20, 30, 40)" },
+    });
+    expect(exportConfig?.secure).toEqual(
+      expect.arrayContaining(["htmlLabels", "secure", "securityLevel"]),
+    );
+    expect(rasterizeSvgToPngMock).toHaveBeenCalledWith(expect.any(String), {
+      background: "rgb(20, 30, 40)",
+      scale: 2,
+    });
+    expect(toastMocks.error).not.toHaveBeenCalled();
+  });
+
+  it("uses the dialog viewport background instead of the inline host", async () => {
+    const view = await renderVisibleDiagram();
+    (diagramContainer(view.container) as HTMLElement).style.backgroundColor =
+      "rgb(1, 2, 3)";
+    fireEvent.click(view.getByRole("button", { name: "Open Mermaid diagram" }));
+    const dialog = screen.getByRole("dialog");
+    const viewport = dialog.querySelector<HTMLElement>(".touch-none");
+    expect(viewport).not.toBeNull();
+    viewport!.style.backgroundColor = "rgb(90, 80, 70)";
+    const write = vi.fn().mockResolvedValue(undefined);
+    installBrowserPngClipboard(write);
+
+    const menu = openCopyMenu(
+      within(dialog).getByRole("button", { name: "Copy" }),
+    );
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy PNG" }));
+    await flushRenders();
+
+    expect(rasterizeSvgToPngMock).toHaveBeenCalledWith(expect.any(String), {
+      background: "rgb(90, 80, 70)",
+      scale: 2,
+    });
+  });
+
+  it.each(["render", "raster"] as const)(
+    "reports %s failure without invoking the native clipboard or flashing success",
+    async (failure) => {
+      const view = await renderVisibleDiagram();
+      const copyPng = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("bbDesktop", { copyPng });
+      const clipboardItemConstructor = vi.fn();
+      vi.stubGlobal(
+        "ClipboardItem",
+        class TestClipboardItem {
+          constructor() {
+            clipboardItemConstructor();
+          }
+        },
+      );
+      if (failure === "render") {
+        mermaidRender.mockRejectedValueOnce(new Error("Export render failed"));
+      } else {
+        rasterizeSvgToPngMock.mockRejectedValueOnce(
+          new Error("Rasterization failed"),
+        );
+      }
+
+      const menu = openCopyMenu(view.getByRole("button", { name: "Copy" }));
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy PNG" }));
+      await flushRenders();
+
+      expect(copyPng).not.toHaveBeenCalled();
+      expect(clipboardItemConstructor).not.toHaveBeenCalled();
+      expect(toastMocks.error).toHaveBeenCalledWith("Failed to copy image");
+      expect(toastMocks.success).not.toHaveBeenCalled();
+      expect(view.container.querySelector('[data-icon="Check"]')).toBeNull();
+    },
+  );
+
+  it("shows an error without a copied check when the clipboard rejects", async () => {
+    const view = await renderVisibleDiagram();
+    const copyPng = vi.fn().mockRejectedValue(new Error("Clipboard denied"));
+    vi.stubGlobal("bbDesktop", { copyPng });
+
+    const menu = openCopyMenu(view.getByRole("button", { name: "Copy" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy PNG" }));
+    await flushRenders();
+
+    expect(copyPng).toHaveBeenCalledWith({
+      dataUrl: "data:image/png;base64,cG5n",
+    });
+    expect(toastMocks.error).toHaveBeenCalledWith("Failed to copy image");
+    expect(toastMocks.success).not.toHaveBeenCalled();
+    expect(view.container.querySelector('[data-icon="Check"]')).toBeNull();
   });
 });
 

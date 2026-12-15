@@ -17,6 +17,7 @@ export const CLOSE_WINDOW_REQUEST_TIMEOUT_MS = 1000;
 export const BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL =
   "bb-desktop:set-split-navigation-enabled";
 export const BB_DESKTOP_WRITE_CLIPBOARD_CHANNEL = "bb-desktop:write-clipboard";
+export const BB_DESKTOP_COPY_PNG_CHANNEL = "bb-desktop:copy-png";
 export const BB_DESKTOP_OPEN_WINDOW_FIND_CHANNEL =
   "bb-desktop:open-window-find";
 export const BB_DESKTOP_RELOAD_WINDOW_CHANNEL = "bb-desktop:reload-window";

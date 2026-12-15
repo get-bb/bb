@@ -13,7 +13,11 @@ vi.mock("@/components/ui/app-toast", () => ({
   appToast: toastMocks,
 }));
 
-import { copyToClipboard, copyToClipboardWithToast } from "./clipboard";
+import {
+  copyToClipboard,
+  copyToClipboardWithToast,
+  copyPngToClipboardWithToast,
+} from "./clipboard";
 import { readMessageClipboardHtml } from "./message-clipboard";
 
 function installClipboard(writeText: (text: string) => Promise<void>): void {
@@ -381,5 +385,158 @@ describe("copyToClipboardWithToast", () => {
 
     expect(toastMocks.error).toHaveBeenCalledWith("Couldn't copy");
     expect(toastMocks.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("PNG data URL clipboard writes", () => {
+  const pngDataUrl = "data:image/png;base64,cG5n";
+
+  async function expectNoUnhandledRejection(run: () => Promise<void>) {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      await run();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  }
+
+  it("routes the data URL to desktop copyPng when available", async () => {
+    const copyPng = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("bbDesktop", { copyPng });
+    const writeText = vi.fn();
+    installClipboard(writeText);
+
+    await expect(copyPngToClipboardWithToast(pngDataUrl)).resolves.toBe(true);
+
+    expect(copyPng).toHaveBeenCalledWith({ dataUrl: pngDataUrl });
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("writes a browser ClipboardItem with image/png when no desktop bridge", async () => {
+    const items: Record<string, Blob | Promise<Blob>>[] = [];
+    vi.stubGlobal(
+      "ClipboardItem",
+      class TestClipboardItem {
+        constructor(data: Record<string, Blob | Promise<Blob>>) {
+          items.push(data);
+        }
+      },
+    );
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { write },
+    });
+
+    await expect(copyPngToClipboardWithToast(pngDataUrl)).resolves.toBe(true);
+
+    expect(write).toHaveBeenCalledOnce();
+    const blob = await items[0]?.["image/png"];
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob?.type).toBe("image/png");
+    await expect(blob?.text()).resolves.toBe("png");
+  });
+
+  it("handles an asynchronous image data URL rejection", async () => {
+    const items: Record<string, Blob | Promise<Blob>>[] = [];
+    vi.stubGlobal(
+      "ClipboardItem",
+      class TestClipboardItem {
+        constructor(data: Record<string, Blob | Promise<Blob>>) {
+          items.push(data);
+        }
+      },
+    );
+    const write = vi.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { write, writeText },
+    });
+
+    await expectNoUnhandledRejection(async () => {
+      await expect(
+        copyPngToClipboardWithToast(
+          Promise.reject(new Error("render failed")),
+          {
+            errorMessage: "PNG failed",
+          },
+        ),
+      ).resolves.toBe(false);
+    });
+
+    expect(write).toHaveBeenCalledOnce();
+    expect(items[0]?.["image/png"]).toBeInstanceOf(Promise);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toastMocks.error).toHaveBeenCalledWith("PNG failed");
+    expect(toastMocks.success).not.toHaveBeenCalled();
+  });
+
+  it("handles data URL rejection when browser clipboard writes are unavailable", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    installClipboard(writeText);
+
+    await expectNoUnhandledRejection(async () => {
+      await expect(
+        copyPngToClipboardWithToast(
+          Promise.reject(new Error("render failed")),
+          {
+            errorMessage: "PNG failed",
+          },
+        ),
+      ).resolves.toBe(false);
+    });
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toastMocks.error).toHaveBeenCalledWith("PNG failed");
+    expect(toastMocks.success).not.toHaveBeenCalled();
+  });
+
+  it("handles browser clipboard rejection after receiving a promised blob", async () => {
+    const items: Record<string, Blob | Promise<Blob>>[] = [];
+    vi.stubGlobal(
+      "ClipboardItem",
+      class TestClipboardItem {
+        constructor(data: Record<string, Blob | Promise<Blob>>) {
+          items.push(data);
+          expect(data["image/png"]).toBeInstanceOf(Promise);
+        }
+      },
+    );
+    const write = vi.fn().mockRejectedValue(new Error("clipboard denied"));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { write, writeText },
+    });
+
+    await expectNoUnhandledRejection(async () => {
+      await expect(
+        copyPngToClipboardWithToast(pngDataUrl, {
+          errorMessage: "PNG failed",
+        }),
+      ).resolves.toBe(false);
+    });
+
+    expect(write).toHaveBeenCalledOnce();
+    await expect(items[0]?.["image/png"]).resolves.toBeInstanceOf(Blob);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(toastMocks.error).toHaveBeenCalledWith("PNG failed");
+    expect(toastMocks.success).not.toHaveBeenCalled();
+  });
+
+  it("reports failure without writing empty text on error", async () => {
+    installClipboard(vi.fn().mockResolvedValue(undefined));
+
+    await expect(
+      copyPngToClipboardWithToast(pngDataUrl, {
+        errorMessage: "PNG failed",
+      }),
+    ).resolves.toBe(false);
+
+    expect(toastMocks.error).toHaveBeenCalledWith("PNG failed");
   });
 });

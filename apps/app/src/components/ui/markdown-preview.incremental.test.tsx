@@ -2,7 +2,14 @@
 
 import { LazyMarkdownHtml } from "./lazy-markdown-html";
 
-import { act, cleanup, render, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useEffect, type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import {
@@ -192,6 +199,30 @@ function mutationSignature(record: MutationRecord): string {
   ].join(":");
 }
 
+const RADIX_GENERATED_ID_PATTERN = /^radix-_r_[a-z0-9]+_$/iu;
+
+function normalizeGeneratedRadixIds(html: string): string {
+  const normalizedIds = new Map<string, string>();
+  return html.replace(
+    /\b(id|aria-controls|aria-describedby|aria-labelledby)="([^"]*)"/gu,
+    (attributeWithValue, attribute: string, value: string) => {
+      const normalizedValue = value
+        .split(/\s+/u)
+        .map((token) => {
+          if (!RADIX_GENERATED_ID_PATTERN.test(token)) return token;
+          let normalized = normalizedIds.get(token);
+          if (normalized === undefined) {
+            normalized = `radix-generated-${normalizedIds.size}`;
+            normalizedIds.set(token, normalized);
+          }
+          return normalized;
+        })
+        .join(" ");
+      return `${attribute}="${normalizedValue}"`;
+    },
+  );
+}
+
 function createDifferentialLegs(initialContent = "") {
   const { queryClient, wrapper } = createQueryClientTestHarness();
   const views = {
@@ -228,9 +259,9 @@ function createDifferentialLegs(initialContent = "") {
         );
       }
       expect(
-        views.incremental.container.innerHTML,
+        normalizeGeneratedRadixIds(views.incremental.container.innerHTML),
         JSON.stringify(content),
-      ).toBe(views.legacy.container.innerHTML);
+      ).toBe(normalizeGeneratedRadixIds(views.legacy.container.innerHTML));
       observers.legacy.takeRecords();
       return { incrementalRecords: observers.incremental.takeRecords() };
     },
@@ -320,6 +351,29 @@ describe("MarkdownPreview incremental blocks", () => {
       within(container).getByTestId("inline-vis").getAttribute("data-file"),
     ).toBe("a.html");
     expect(container.textContent).toContain("Related thread");
+  });
+
+  it("links the Mermaid copy trigger to its generated popup", async () => {
+    const view = render(
+      <PreviewTree
+        leg="legacy"
+        wrapper={({ children }) => <div>{children}</div>}
+        content={"```mermaid\ngraph TD\nA-->B\n```"}
+      />,
+      { wrapper: TestQueryClientProvider },
+    );
+    const trigger = view.getByRole("button", { name: "Copy" });
+    expect(trigger.id).toMatch(RADIX_GENERATED_ID_PATTERN);
+
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const menu = await view.findByRole("menu");
+
+    expect(menu.id).toMatch(RADIX_GENERATED_ID_PATTERN);
+    expect(trigger.getAttribute("aria-controls")).toBe(menu.id);
+    expect(menu.getAttribute("aria-labelledby")).toBe(trigger.id);
+    expect(
+      within(menu).getByRole("menuitem", { name: "Copy source" }),
+    ).toBeTruthy();
   });
 
   it.each(CURATED_DOCUMENTS)(

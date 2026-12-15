@@ -16,9 +16,17 @@ import {
   DialogTitle,
 } from "@bb/shared-ui/dialog";
 import { Button } from "@bb/shared-ui/button";
-import { CopyButton } from "./copy-button.js";
+import { useCopiedFeedback } from "@bb/shared-ui/copy-button";
 import { Icon } from "@bb/shared-ui/icon";
+import { copyPngToClipboardWithToast } from "@/lib/clipboard";
+import {
+  opaqueColorLuminance,
+  resolveElementBackgroundColor,
+  toSrgbColor,
+} from "@/lib/color";
+import { MermaidCopyMenu } from "./markdown-mermaid-copy-menu.js";
 import { loadMermaid } from "./markdown-mermaid-loader.js";
+import { rasterizeSvgToPng } from "./markdown-mermaid-image.js";
 import {
   buildMermaidRenderCacheKey,
   MERMAID_SOURCE_RENDER_DEBOUNCE_MS,
@@ -78,7 +86,10 @@ type MermaidDiagramOpenChangeHandler = (open: boolean) => void;
 type MermaidDiagramDisplayMode = "preview" | "source";
 
 interface MermaidDiagramDialogProps {
+  copied: boolean;
   diagram: RenderedMermaidDiagram;
+  markCopied: () => void;
+  onCopyPng: (backgroundHost?: Element | null) => Promise<void>;
   onOpenChange: MermaidDiagramOpenChangeHandler;
   open: boolean;
   source: string;
@@ -110,41 +121,22 @@ const MERMAID_TOKEN = {
   background: "--background",
 } as const;
 
-let srgbCanvasContext: CanvasRenderingContext2D | null | undefined;
-
-function toSrgbColor(color: string): string {
-  if (srgbCanvasContext === undefined) {
-    srgbCanvasContext =
-      document.createElement("canvas").getContext("2d", {
-        willReadFrequently: true,
-      }) ?? null;
+function applyMermaidLabelContrast(svg: string): string {
+  const temp = document.createElement("div");
+  temp.style.position = "absolute";
+  temp.style.left = "-10000px";
+  temp.style.top = "0";
+  temp.style.visibility = "hidden";
+  temp.style.pointerEvents = "none";
+  temp.setAttribute("aria-hidden", "true");
+  document.body.appendChild(temp);
+  try {
+    temp.innerHTML = svg;
+    improveFlowchartLabelContrast(temp);
+    return temp.innerHTML;
+  } finally {
+    temp.remove();
   }
-  const ctx = srgbCanvasContext;
-  if (!ctx) return color;
-  ctx.clearRect(0, 0, 1, 1);
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 1, 1);
-  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-  return a === 255
-    ? `rgb(${r}, ${g}, ${b})`
-    : `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
-}
-
-function opaqueColorLuminance(color: string): number | null {
-  const rgbPattern = /^rgb\((\d+), (\d+), (\d+)\)$/u;
-  const rgb =
-    rgbPattern.exec(color) ??
-    (globalThis.CSS?.supports("color", color)
-      ? rgbPattern.exec(toSrgbColor(color))
-      : null);
-  if (!rgb) return null;
-  const [red, green, blue] = rgb.slice(1).map((value) => {
-    const channel = Number(value) / 255;
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
 function improveFlowchartLabelContrast(container: HTMLDivElement) {
@@ -265,12 +257,11 @@ function detectMermaidDiagramType(
   }
 }
 
-function initializeMermaidForSource(
+function initializeMermaidWithConfig(
   mermaid: Mermaid,
-  preferredTheme: Theme,
   source: string,
+  config: MermaidConfig,
 ) {
-  const config = buildMermaidConfig(preferredTheme);
   mermaid.initialize(config);
   const layout = mermaidLayoutForDiagramType(
     detectMermaidDiagramType(mermaid, source),
@@ -278,6 +269,15 @@ function initializeMermaidForSource(
   if (layout !== config.layout) {
     mermaid.initialize({ ...config, layout });
   }
+}
+
+function initializeMermaidForSource(
+  mermaid: Mermaid,
+  preferredTheme: Theme,
+  source: string,
+) {
+  const config = buildMermaidConfig(preferredTheme);
+  initializeMermaidWithConfig(mermaid, source, config);
 }
 
 function buildMermaidConfig(preferredTheme: Theme): MermaidConfig {
@@ -293,6 +293,45 @@ function buildMermaidConfig(preferredTheme: Theme): MermaidConfig {
     theme: MERMAID_THEME,
     themeVariables: resolveMermaidThemePalette(),
   };
+}
+
+const MERMAID_EXPORT_SECURE = [
+  "secure",
+  "securityLevel",
+  "startOnLoad",
+  "maxTextSize",
+  "suppressErrorRendering",
+  "maxEdges",
+  "htmlLabels",
+] as const;
+
+function buildMermaidExportConfig(
+  preferredTheme: Theme,
+  backgroundColor?: string,
+): MermaidConfig {
+  const base = buildMermaidConfig(preferredTheme);
+  return {
+    ...base,
+    htmlLabels: false,
+    secure: [...MERMAID_EXPORT_SECURE],
+    themeVariables: {
+      ...base.themeVariables,
+      ...(backgroundColor !== undefined ? { background: backgroundColor } : {}),
+    },
+  };
+}
+
+async function renderMermaidForExport(
+  mermaid: Mermaid,
+  preferredTheme: Theme,
+  source: string,
+  renderId: string,
+  backgroundColor?: string,
+): Promise<string> {
+  const config = buildMermaidExportConfig(preferredTheme, backgroundColor);
+  initializeMermaidWithConfig(mermaid, source, config);
+  const result = await mermaid.render(renderId, source);
+  return applyMermaidLabelContrast(result.svg);
 }
 
 function buildMermaidRenderId(reactId: string): string {
@@ -349,7 +388,10 @@ function MermaidSvg({
 }
 
 function MermaidDiagramDialog({
+  copied,
   diagram,
+  markCopied,
+  onCopyPng,
   onOpenChange,
   open,
   source,
@@ -401,11 +443,13 @@ function MermaidDiagramDialog({
           >
             <Icon name="RotateCcw" />
           </Button>
-          <CopyButton
-            text={source}
-            label="Copy Mermaid source"
-            className="size-7 rounded-md hover:bg-state-hover hover:text-foreground"
-            iconClassName="size-4"
+          <MermaidCopyMenu
+            backgroundHost={dialogViewportElement}
+            canCopyPng
+            copied={copied}
+            markCopied={markCopied}
+            onCopyPng={onCopyPng}
+            source={source}
           />
         </div>
         <div
@@ -459,6 +503,7 @@ export function MarkdownMermaidDiagram({
       : { kind: "rendered", diagram: initialCachedDiagram },
   );
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const { copied, markCopied } = useCopiedFeedback();
   const [displayMode, setDisplayMode] =
     useState<MermaidDiagramDisplayMode>("preview");
   const [hasEnteredViewport, setHasEnteredViewport] = useState(
@@ -585,6 +630,29 @@ export function MarkdownMermaidDiagram({
     };
   }, [preparedRender, renderId]);
 
+  const copyPng = (
+    backgroundHost: Element | null = containerElementRef.current,
+  ): Promise<void> => {
+    const backgroundColor = resolveElementBackgroundColor(backgroundHost);
+    const dataUrl = (async () => {
+      const mermaid = await loadMermaid();
+      const svg = await renderMermaidForExport(
+        mermaid,
+        preferredTheme,
+        source,
+        `${renderId}-export`,
+        backgroundColor,
+      );
+      return rasterizeSvgToPng(svg, {
+        background: backgroundColor,
+        scale: 2,
+      });
+    })();
+    return copyPngToClipboardWithToast(dataUrl).then((ok) => {
+      if (ok) markCopied();
+    });
+  };
+
   const isRendered = renderState.kind === "rendered";
   const showRenderedDiagram = isRendered && displayMode === "preview";
   const showSource =
@@ -627,7 +695,13 @@ export function MarkdownMermaidDiagram({
               <Icon name="Maximize2" />
             </Button>
           ) : null}
-          <CopyButton text={source} label="Copy Mermaid source" />
+          <MermaidCopyMenu
+            canCopyPng={isRendered}
+            copied={copied}
+            markCopied={markCopied}
+            onCopyPng={copyPng}
+            source={source}
+          />
         </div>
       </div>
       {showRenderedDiagram ? (
@@ -650,7 +724,10 @@ export function MarkdownMermaidDiagram({
       ) : null}
       {isRendered ? (
         <MermaidDiagramDialog
+          copied={copied}
           diagram={renderState.diagram}
+          markCopied={markCopied}
+          onCopyPng={copyPng}
           open={isDialogOpen}
           onOpenChange={setIsDialogOpen}
           source={source}

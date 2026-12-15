@@ -60,6 +60,7 @@ export interface ClipboardContent {
   text: string;
   html?: string;
   imageUrl?: string;
+  imageDataUrl?: string | Promise<string>;
 }
 
 async function writeWithDesktopClipboard(
@@ -135,6 +136,9 @@ function writeWithCopyCommand({ text, html }: ClipboardContent): boolean {
 export async function copyToClipboard(
   content: ClipboardContent,
 ): Promise<boolean> {
+  if (content.imageDataUrl !== undefined) {
+    return copyPngToClipboard(content.imageDataUrl);
+  }
   if (content.imageUrl !== undefined) {
     return copyTextAndImageToClipboard(content.text, content.imageUrl);
   }
@@ -143,6 +147,78 @@ export async function copyToClipboard(
     (await writeWithClipboardApi(content)) ||
     writeWithCopyCommand(content)
   );
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(",");
+  const base64 = dataUrl.slice(comma + 1);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: "image/png" });
+}
+
+async function copyPngToClipboard(
+  dataUrl: string | Promise<string>,
+): Promise<boolean> {
+  const resolvedDataUrl = Promise.resolve(dataUrl);
+  void resolvedDataUrl.catch(() => undefined);
+  const desktop = getBbDesktopInfo();
+  if (desktop?.copyPng !== undefined) {
+    try {
+      await desktop.copyPng({ dataUrl: await resolvedDataUrl });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.clipboard?.write !== "function" ||
+    typeof ClipboardItem === "undefined"
+  ) {
+    return false;
+  }
+  const blob = resolvedDataUrl.then(dataUrlToBlob);
+  void blob.catch(() => undefined);
+  try {
+    const write = navigator.clipboard.write([
+      new ClipboardItem({ "image/png": blob }),
+    ]);
+    await Promise.all([write, blob]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function reportCopyResult(
+  copied: boolean,
+  successMessage: string | null | undefined,
+  errorMessage: string | null | undefined,
+): boolean {
+  if (copied) {
+    if (successMessage) appToast.success(successMessage);
+    return true;
+  }
+  if (errorMessage) appToast.error(errorMessage);
+  return false;
+}
+
+export async function copyPngToClipboardWithToast(
+  dataUrl: string | Promise<string>,
+  {
+    successMessage = null,
+    errorMessage = "Failed to copy image",
+  }: Pick<CopyToClipboardOptions, "successMessage" | "errorMessage"> = {},
+): Promise<boolean> {
+  let copied = false;
+  try {
+    copied = await copyToClipboard({ text: "", imageDataUrl: dataUrl });
+  } catch {
+    copied = false;
+  }
+  return reportCopyResult(copied, successMessage, errorMessage);
 }
 
 async function copyTextAndImageToClipboard(
@@ -212,16 +288,11 @@ export async function copyToClipboardWithToast(
   const copied = await copyToClipboard(
     imageUrl === undefined ? { text } : { text, imageUrl },
   );
-  if (copied) {
-    if (successMessage) appToast.success(successMessage);
-    return true;
-  }
-  if (imageUrl && text && (await copyToClipboard({ text }))) {
+  if (!copied && imageUrl && text && (await copyToClipboard({ text }))) {
     appToast.success("Copied text; image could not be copied");
     return true;
   }
-  if (errorMessage) appToast.error(errorMessage);
-  return false;
+  return reportCopyResult(copied, successMessage, errorMessage);
 }
 
 export interface ClipboardCopyOptions extends CopyToClipboardOptions {
