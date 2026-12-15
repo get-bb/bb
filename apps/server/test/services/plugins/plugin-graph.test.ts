@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DbConnection } from "@bb/db";
+import { getOwnerUserId, type DbConnection } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
+import type { PluginServiceCallRequest } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
@@ -133,7 +134,28 @@ describe("plugin service graph", () => {
       disposePluginHost: vi.fn(async () => undefined),
     });
   }
-  async function write(id: string, source: string, host?: string) {
+  async function call(request: PluginServiceCallRequest) {
+    const target = service.serviceRequest(request);
+    if ("problem" in target) return target.problem;
+    const found = service.getRpcHandler("any", target.method);
+    if (found.outcome !== "found") return found.outcome;
+    const outcome = await service.invokeRpcHandler(
+      found.owner,
+      target.method,
+      found.value,
+      target.input,
+      { kind: "client" },
+      { id: getOwnerUserId(db) },
+      null,
+    );
+    return outcome.ok ? outcome.result : outcome.error.code;
+  }
+  async function write(
+    id: string,
+    source: string,
+    host?: string,
+    packageJson: object = {},
+  ) {
     const dir = join(workDir, id);
     await mkdir(dir, { recursive: true });
     await writeFile(
@@ -149,6 +171,7 @@ describe("plugin service graph", () => {
           server: "./server.ts",
           ...(host === undefined ? {} : { host: "./host.ts" }),
         },
+        ...packageJson,
       }),
     );
     await writeFile(join(dir, "contracts.ts"), contracts);
@@ -255,10 +278,21 @@ describe("plugin service graph", () => {
     expect(service.listServices()).toEqual([
       {
         id: "clock",
+        on: "server",
         plugins: ["clock", "hourglass"],
         core: false,
         active: "hourglass",
         selected: "hourglass",
+        members: [
+          {
+            name: "now",
+            kind: "method",
+            description: null,
+            id: false,
+            inputSchema: expect.objectContaining({ type: "null" }),
+            outputSchema: expect.objectContaining({ type: "string" }),
+          },
+        ],
       },
     ]);
   });
@@ -353,25 +387,22 @@ describe("plugin service graph", () => {
 
   it("routes calls from outside to the active provider, and keeps V1 names", async () => {
     await install("notes", notes);
-    const call = async (method: string, input: unknown) => {
-      const found = service.getRpcHandler("notes", method);
-      if (found.outcome !== "found") return found.outcome;
-      return service.invokeRpcHandler(
-        found.owner,
-        method,
-        found.value,
-        input,
-        { kind: "client" },
-        { id: null } as never,
-        null,
-      );
-    };
-    expect(await call("svc.notes.count", null)).toMatchObject({ result: 0 });
-    expect(await call("addNote", { text: "x" })).toMatchObject({ result: 1 });
-    expect(await call("svc.notes.add", { text: "y" })).toMatchObject({
-      result: 2,
-    });
-    expect(await call("svc.notes.nope", null)).toBe("not-found");
+    expect(await call({ service: "notes", member: "count" })).toBe(0);
+    expect(
+      await call({ service: "notes", member: "add", input: { text: "x" } }),
+    ).toBe(1);
+    expect(await call({ service: "notes", member: "get", id: "0" })).toBe("x");
+    expect(await call({ service: "notes", member: "whoami" })).toBe("bb");
+    expect(
+      await call({ service: "notes", member: "add", input: { text: "" } }),
+    ).toBe("invalid_input");
+    expect(await call({ service: "notes", member: "nope" })).toBe(
+      '"notes" has no method or state named "nope". It has: get, count, add, whoami.',
+    );
+    expect(await call({ service: "notes", member: "count", id: "0" })).toBe(
+      '"notes.count" takes no id',
+    );
+    expect(service.getRpcHandler("notes", "addNote").outcome).toBe("found");
   });
 
   it("waits for a required setting, and applies again when one changes", async () => {
@@ -503,6 +534,35 @@ describe("plugin service graph", () => {
     await expect(
       stub<Promise<number>>("__bbRead")(undefined, "cpu", { unit: "C" }),
     ).rejects.toThrow("needs a machine id first");
+    const read = {
+      service: "clock/sensor",
+      member: "read",
+      id: "cpu",
+      input: { unit: "F" },
+    };
+    expect(await call({ ...read, hostId: "host-2" })).toBe(21);
+    expect(callPluginHost.mock.calls[1]![0]).toMatchObject({
+      hostId: "host-2",
+      input: { id: "cpu", input: { unit: "F" } },
+    });
+    expect(await call(read)).toContain("needs a machine id");
+  });
+
+  it("waits for a version that matches the contract dependency", async () => {
+    await install("clock", clock("noon"));
+    const needs = (range: string) => ({
+      dependencies: { "bb-plugin-clock": range },
+    });
+    await service.installPath(
+      await write("reader", clockReader, undefined, needs("^2")),
+    );
+    expect(status("reader")).toEqual([
+      "waiting",
+      "Waiting for clock ^2 (found 0.1.0)",
+    ]);
+    await write("reader", clockReader, undefined, needs("^0.1.0"));
+    await service.reload("reader");
+    expect(status("reader")[0]).toBe("running");
   });
 
   it("explains a service that apply forgot to provide", async () => {

@@ -86,6 +86,8 @@ import {
   readPluginSettingsValues,
   readPluginSettingsValuesSync,
 } from "./plugin-settings.js";
+import type { PluginServiceCallRequest } from "@bb/server-contract";
+import { readContractRanges } from "./contract-ranges.js";
 import {
   nextCronRunAt,
   raceTimeout,
@@ -2581,7 +2583,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         } else {
           stage = await contexts.stage(
             row.id,
-            describeSource(entry),
+            describeSource(entry, await readContractRanges(row.rootDir)),
             choices.get(row.id),
           );
           plugin = stage.candidate;
@@ -2681,7 +2683,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       return null;
     }
 
-    function describeSource(value: unknown): Source {
+    function describeSource(value: unknown, ranges: Source["ranges"]): Source {
       const entry = parseServerEntry(value);
       const { descriptors, required } = parseEntrySettings(
         entry.syntax === "plugin" ? entry.value.settings : {},
@@ -2690,6 +2692,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         entry,
         order: `${String(row.installedAt).padStart(16, "0")}:${row.id}`,
         version: manifest.version,
+        ranges,
         bundled: row.sourceKind === "builtin",
         descriptors,
         async settings() {
@@ -2725,25 +2728,17 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     service: string,
     pluginId: string | null,
   ): Promise<string | null> {
-    const { plugins, core, active, selected } = contexts.candidates(service);
-    if (!core && !plugins.length)
-      return `No installed plugin provides ${service}`;
-    const chosen = pluginId === "core" && core ? null : pluginId;
-    if (chosen !== null && !plugins.includes(chosen))
-      return `${chosen} does not provide ${service}. Choose ${[
-        ...plugins,
-        ...(core ? ["core"] : []),
-      ].join(" or ")}.`;
-    if (chosen === selected) return null;
-    const target =
-      chosen ??
-      plugins.find((id) => id === serviceOwner(service)) ??
-      (active === "core" || active === null ? selected : active);
+    const plugins = contexts.candidates(service);
+    if (!plugins.length) return `No installed plugin provides ${service}`;
+    if (pluginId !== null && !plugins.includes(pluginId))
+      return `${pluginId} does not provide ${service}. Choose ${plugins.join(" or ")}.`;
+    if (pluginId === contexts.selected(service)) return null;
+    const target = contexts.choose(service, pluginId);
     if (target === null) return null;
     const row = getInstalledPlugin(deps.db, target);
     if (!row) return `${target} is not installed`;
     return withLifecycleLock(target, async () => {
-      choices.set(target, { service, plugin: chosen });
+      choices.set(target, { service, plugin: pluginId });
       try {
         const problem = await loadOne(row);
         settingsChanged();
@@ -2940,8 +2935,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     emitThreadEvent,
     getStatus,
     describeContext: (id: string) => contexts.describe(id),
-    serviceCandidates: (service: string) => contexts.candidates(service),
-    serviceIds: () => contexts.serviceIds(),
+    describeServices: () => contexts.describeServices(),
+    serviceRequest: (call: PluginServiceCallRequest) => contexts.request(call),
     serviceProvider: (service: string) => contexts.providerOf(service),
     readsSettingsOnce: (id: string) => contexts.readsSettingsOnce(id),
     settingDescriptors: (id: string) =>

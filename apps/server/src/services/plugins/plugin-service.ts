@@ -1,4 +1,12 @@
-import { wireSubject } from "@get-bb/plugin-sdk/internal/graph-contract";
+import type {
+  PluginServiceCallRequest,
+  PluginServiceInfo,
+} from "@bb/server-contract";
+import {
+  serviceOwner,
+  wireSubject,
+} from "@get-bb/plugin-sdk/internal/graph-contract";
+import { machineRelay } from "./service-graph.js";
 import {
   capturePluginUse,
   forgetPluginRecommendation,
@@ -288,14 +296,6 @@ export interface OpenPluginDatabase {
   pluginId: string;
 }
 
-export interface PluginServiceInfo {
-  readonly id: string;
-  readonly plugins: readonly string[];
-  readonly core: boolean;
-  readonly active: string | null;
-  readonly selected: string | null;
-}
-
 export interface PluginService {
   isBuiltin(id: string): boolean;
   events: PluginThreadEventEmitter;
@@ -456,6 +456,9 @@ export interface PluginService {
   discoverRpc(query: PluginRpcDiscoveryQuery): PublishedPluginRpcMethod[];
   getRpcHandler(id: string, method: string): PluginWireLookup<PluginRpcHandler>;
   listServices(): PluginServiceInfo[];
+  serviceRequest(
+    call: PluginServiceCallRequest,
+  ): { method: string; input: unknown } | { problem: string };
   useProvider(service: string, pluginId: string | null): Promise<string | null>;
   /**
    * The caller of a plugin rpc request: a plugin when `token` is the live
@@ -788,8 +791,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     getStatus,
     describeContext,
     readsSettingsOnce,
-    serviceCandidates,
-    serviceIds,
+    describeServices,
+    serviceRequest,
     serviceProvider,
     settingDescriptors,
     useProvider,
@@ -2449,16 +2452,21 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     getRpcHandler(id, method) {
       const service = wireSubject(method);
-      const provider =
-        (service === null ? undefined : serviceProvider(service)) ?? id;
-      return wireLookup(provider, (plugin) =>
-        plugin.handle.rpcHandlers.get(method),
+      if (service === null)
+        return wireLookup(id, (plugin) =>
+          plugin.handle.rpcHandlers.get(method),
+        );
+      const provider = serviceProvider(service);
+      return wireLookup(
+        provider ?? serviceOwner(service),
+        (plugin) =>
+          plugin.handle.rpcHandlers.get(method) ??
+          (provider === undefined ? machineRelay(plugin, method) : undefined),
       );
     },
 
-    listServices() {
-      return serviceIds().map((id) => ({ id, ...serviceCandidates(id) }));
-    },
+    listServices: describeServices,
+    serviceRequest,
 
     useProvider,
 

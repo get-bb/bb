@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
   derivePluginId,
   jsonValueSchema,
+  type JsonValue,
   PLUGIN_SDK_VERSION,
 } from "@bb/domain";
 import { pluginCliCall, RESERVED_BB_CLI_COMMANDS } from "@bb/domain/plugin-cli";
@@ -1084,6 +1085,120 @@ export function registerPluginCommands(
               JSON.stringify(method.outputSchema, null, 2),
             );
           }
+        },
+      ),
+    );
+
+  plugin
+    .command("services [service]")
+    .description(
+      "List the services that plugins provide, who provides each one, and what you can call",
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(async (service: string | undefined, opts: JsonOutputOptions) => {
+        const services = (
+          await createCliBbSdk(getUrl()).plugins.listServices()
+        ).filter(({ id }) => service === undefined || id === service);
+        if (service !== undefined && services.length === 0)
+          throw new CliExitError(`No installed plugin provides ${service}`, 1);
+        if (outputJson(opts, { services })) return;
+        if (services.length === 0) console.log("No plugin provides a service.");
+        for (const entry of services) {
+          console.log(
+            `${entry.id}  provided by ${entry.active ?? "nobody"}${entry.on === "host" ? " on each machine" : ""}`,
+          );
+          const standby = entry.plugins.filter((id) => id !== entry.active);
+          if (standby.length) console.log(`  standby: ${standby.join(", ")}`);
+          for (const member of entry.members) {
+            const args = [
+              ...(member.id ? ["id"] : []),
+              ...(member.inputSchema !== null &&
+              member.inputSchema.type !== "null"
+                ? ["input"]
+                : []),
+            ];
+            console.log(
+              `  ${member.kind} ${member.name}${args.length ? `(${args.join(", ")})` : ""}${member.description === null ? "" : `  ${member.description}`}`,
+            );
+          }
+        }
+      }),
+    );
+
+  plugin
+    .command("use <service> <plugin-id>")
+    .description(
+      'Choose which plugin provides a service. "default" goes back to bb\'s choice',
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(
+        async (service: string, pluginId: string, opts: JsonOutputOptions) => {
+          const services = await createCliBbSdk(getUrl()).plugins.useService({
+            service,
+            pluginId: pluginId === "default" ? null : pluginId,
+          });
+          const entry = services.find(({ id }) => id === service);
+          if (outputJson(opts, { service: entry ?? null })) return;
+          console.log(`${service} is provided by ${entry?.active ?? "nobody"}`);
+        },
+      ),
+    );
+
+  plugin
+    .command("call <service> <member>")
+    .description(
+      "Call a method, or read a state, of a service that a plugin provides",
+    )
+    .option("--id <id>", "The id argument, when the member takes one")
+    .option("--input <json>", "The input argument as JSON")
+    .option("--input-file <path>", "Read the input argument from a JSON file")
+    .option("--host <machine-id>", "The machine, for a service that runs there")
+    .action(
+      action(
+        async (
+          service: string,
+          member: string,
+          opts: {
+            id?: string;
+            input?: string;
+            inputFile?: string;
+            host?: string;
+          },
+        ) => {
+          if (opts.input !== undefined && opts.inputFile !== undefined)
+            throw new CliExitError("Pass --input or --input-file, not both", 1);
+          const text =
+            opts.inputFile === undefined
+              ? opts.input
+              : await readFile(opts.inputFile, "utf8");
+          let input: JsonValue | undefined;
+          if (text !== undefined) {
+            try {
+              input = jsonValueSchema.parse(JSON.parse(text));
+            } catch {
+              throw new CliExitError("The input is not valid JSON", 1);
+            }
+          }
+          const result = await createCliBbSdk(getUrl())
+            .plugins.callService({
+              service,
+              member,
+              ...(opts.id === undefined ? {} : { id: opts.id }),
+              ...(input === undefined ? {} : { input }),
+              ...(opts.host === undefined ? {} : { hostId: opts.host }),
+              outputSchema: jsonValueSchema,
+            })
+            .catch((error: unknown) => {
+              if (error instanceof BbHttpError && error.code !== null)
+                throw new CliExitError(`${error.code}: ${error.message}`, 1, {
+                  code: error.code,
+                  hint: null,
+                });
+              throw error;
+            });
+          printJsonResult(result);
         },
       ),
     );

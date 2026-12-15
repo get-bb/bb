@@ -3,7 +3,7 @@ import {
   pluginUpdateJobListResponseSchema,
   type PluginUpdateJob,
 } from "@bb/server-contract";
-export type { PluginUpdateJob } from "@bb/server-contract";
+export type { PluginServiceInfo, PluginUpdateJob } from "@bb/server-contract";
 import { jsonValueSchema, type JsonValue } from "@bb/domain";
 import {
   installedPluginSchema,
@@ -37,6 +37,10 @@ import {
   pluginSafeModeUpdateResponseSchema,
   pluginSettingsResponseSchema,
   pluginSettingsUpdateRequestSchema,
+  pluginServiceCallRequestSchema,
+  pluginServicesResponseSchema,
+  pluginServiceUseRequestSchema,
+  type PluginServiceInfo,
   pluginSourceDetailSchema,
   pluginTokenRequestSchema,
   pluginTokenResponseSchema,
@@ -233,6 +237,25 @@ export interface PluginSetSafeModeArgs {
   enabled: boolean;
 }
 
+export interface PluginListServicesArgs {
+  signal?: AbortSignal;
+}
+
+export interface PluginUseServiceArgs {
+  service: string;
+  pluginId: string | null;
+}
+
+export interface PluginCallServiceArgs<TOutput> {
+  service: string;
+  member: string;
+  id?: JsonValue;
+  input?: JsonValue;
+  hostId?: string;
+  outputSchema: z.ZodType<TOutput>;
+  signal?: AbortSignal;
+}
+
 export interface PluginPruneCacheArgs {
   dryRun?: boolean;
   signal?: AbortSignal;
@@ -322,6 +345,9 @@ export interface PluginsArea {
   ): Promise<PluginUpdateJob>;
   experimental_updateJobs: PluginUpdateJobsArea;
   callRpc<TOutput>(args: PluginRpcArgs<TOutput>): Promise<TOutput>;
+  callService<TOutput>(args: PluginCallServiceArgs<TOutput>): Promise<TOutput>;
+  listServices(args?: PluginListServicesArgs): Promise<PluginServiceInfo[]>;
+  useService(args: PluginUseServiceArgs): Promise<PluginServiceInfo[]>;
   checkUpdates(
     args?: PluginCheckUpdatesArgs,
   ): Promise<PluginCheckUpdatesResult>;
@@ -654,6 +680,33 @@ export function createPluginsArea(args: CreateSdkAreaArgs): PluginsArea {
         { ...jsonInit("POST", input.input ?? null), signal: input.signal },
       );
       return input.outputSchema.parse(envelope.result);
+    },
+    async callService({ outputSchema, signal, ...call }) {
+      const envelope = await requestParsed(
+        "/api/v1/plugins/services/call",
+        z.object({ ok: z.literal(true), result: jsonValueSchema }),
+        {
+          ...jsonInit("POST", pluginServiceCallRequestSchema.parse(call)),
+          signal,
+        },
+      );
+      return outputSchema.parse(envelope.result);
+    },
+    async listServices(input = {}) {
+      const { services } = await requestParsed(
+        "/api/v1/plugins/services",
+        pluginServicesResponseSchema,
+        { signal: input.signal },
+      );
+      return services;
+    },
+    async useService(input) {
+      const { services } = await requestParsed(
+        "/api/v1/plugins/services",
+        pluginServicesResponseSchema,
+        jsonInit("PUT", pluginServiceUseRequestSchema.parse(input)),
+      );
+      return services;
     },
     async checkUpdates(input = {}) {
       const body = pluginUpdateCheckRequestSchema.parse(

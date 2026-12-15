@@ -3,6 +3,7 @@ import {
   createContextRuntime,
   createWatch,
   isServerCapability,
+  publishRpcMethod,
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   envelope,
@@ -10,6 +11,7 @@ import {
   rpcContract,
   serviceOwner,
   wireMethod,
+  type GraphMember,
   type GraphService,
 } from "@get-bb/plugin-sdk/internal/graph-contract";
 import {
@@ -25,7 +27,13 @@ import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {
   ExperimentalPluginRpcHandlerContext,
   PluginSettingDescriptors,
+  StandardSchemaV1,
 } from "@get-bb/plugin-sdk";
+import type {
+  PluginServiceCallRequest,
+  PluginServiceInfo,
+} from "@bb/server-contract";
+import { z } from "zod";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import {
   coreEvents,
@@ -33,6 +41,7 @@ import {
   coreServiceIds,
   coreServiceOf,
 } from "./core-services.js";
+import type { PluginRpcHandler } from "./plugin-api.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
 type PreviewEntry = ReturnType<typeof definePlugin>;
@@ -112,7 +121,7 @@ export interface Source {
 
   readonly bundled: boolean;
 
-  readonly ranges?: Readonly<Record<string, string>>;
+  readonly ranges: Readonly<Record<string, string>>;
   readonly descriptors: PluginSettingDescriptors;
   settings(): Promise<SettingsState>;
   create(): LoadedPlugin;
@@ -212,16 +221,9 @@ export class ServiceGraph {
   }
 
   candidates(service: string) {
-    const plugins = [...this.nodes.keys()]
+    return [...this.nodes.keys()]
       .filter((id) => offers(this.nodes.get(id)?.source, service))
       .sort();
-    const provider = this.provider(service, this.live);
-    return {
-      plugins,
-      core: coreServiceIds.has(service),
-      active: provider === core ? ("core" as const) : (provider ?? null),
-      selected: this.live.selected(service) ?? null,
-    };
   }
 
   providerOf(service: string): string | undefined {
@@ -229,12 +231,115 @@ export class ServiceGraph {
     return provider === core ? undefined : provider;
   }
 
-  serviceIds(): string[] {
+  selected(service: string) {
+    return this.live.selected(service) ?? null;
+  }
+
+  choose(service: string, plugin: string | null) {
+    const next = this.provider(service, {
+      ...this.live,
+      selected: () => plugin ?? undefined,
+    });
+    return typeof next === "string"
+      ? next
+      : (this.live.selected(service) ?? null);
+  }
+
+  private contracts(): Map<string, GraphService> {
+    const found = new Map<string, GraphService>();
+    const collect = (services: readonly GraphService[]) => {
+      for (const service of services)
+        if (!found.has(service.id)) found.set(service.id, service);
+    };
+    for (const { source } of this.nodes.values())
+      if (source.entry.syntax === "plugin")
+        collect(source.entry.value.provides);
+    for (const { source } of this.nodes.values())
+      if (source.entry.syntax === "plugin")
+        collect(
+          [...source.entry.value.inject, ...source.entry.value.optional].filter(
+            ({ on }) => on === "host",
+          ),
+        );
+    return found;
+  }
+
+  describeServices(): PluginServiceInfo[] {
+    return [...this.contracts().values()]
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((service) => {
+        const owner = serviceOwner(service.id);
+        const provider = this.provider(service.id, this.live);
+        return {
+          id: service.id,
+          on: service.on === "host" ? ("host" as const) : ("server" as const),
+          core: coreServiceIds.has(service.id),
+          ...(service.on === "host"
+            ? {
+                plugins: [owner],
+                active: this.nodes.get(owner)?.mount ? owner : null,
+                selected: null,
+              }
+            : {
+                plugins: this.candidates(service.id),
+                active: provider === core ? "core" : (provider ?? null),
+                selected: this.live.selected(service.id) ?? null,
+              }),
+          members: Object.entries(service.members).map(([name, member]) =>
+            describeMember(service, name, member),
+          ),
+        };
+      });
+  }
+
+  request(
+    call: PluginServiceCallRequest,
+  ): { method: string; input: unknown } | { problem: string } {
+    const service = this.contracts().get(call.service);
+    if (!service)
+      return {
+        problem: coreServiceIds.has(call.service)
+          ? `"${call.service}" is a core service. Use bb's own commands for it.`
+          : `No installed plugin provides "${call.service}"`,
+      };
+    const callable = Object.entries(service.members).flatMap(
+      ([name, { kind }]) =>
+        kind === "method" || kind === "state" ? [name] : [],
+    );
+    const member = callable.includes(call.member)
+      ? service.members[call.member]
+      : undefined;
+    if (!member)
+      return {
+        problem: `"${service.id}" has no method or state named "${call.member}". It has: ${callable.join(", ") || "none"}.`,
+      };
+    if (call.id !== undefined && member.id === undefined)
+      return { problem: `"${service.id}.${call.member}" takes no id` };
+    if (call.input !== undefined && member.input === undefined)
+      return { problem: `"${service.id}.${call.member}" takes no input` };
+    if ((call.hostId !== undefined) !== (service.on === "host"))
+      return {
+        problem:
+          service.on === "host"
+            ? `"${service.id}" runs on machines, so the call needs a machine id`
+            : `"${service.id}" runs on the server, so the call takes no machine id`,
+      };
+    const input = envelope(member).pack([
+      ...(member.id === undefined ? [] : [call.id]),
+      ...(member.input === undefined ? [] : [call.input]),
+    ]);
+    return {
+      method: wireMethod(service.id, call.member),
+      input: call.hostId === undefined ? input : { hostId: call.hostId, input },
+    };
+  }
+
+  private serviceIds(): string[] {
     const ids = new Set<string>();
     for (const { source } of this.nodes.values())
       if (source.entry.syntax === "plugin")
         for (const { id } of source.entry.value.provides) ids.add(id);
-    return [...ids].sort();
+    return [...ids];
   }
 
   private provider(service: string, view: View): Provider {
@@ -281,7 +386,7 @@ export class ServiceGraph {
       if (id === core) return [];
       if (id === undefined) return [key];
       const node = view.get(id);
-      const range = source.ranges?.[key];
+      const range = id === serviceOwner(key) ? source.ranges[id] : undefined;
       if (
         node &&
         range !== undefined &&
@@ -937,6 +1042,65 @@ export class ServiceGraph {
       registering = false;
     }
   }
+}
+
+function describeMember(
+  service: GraphService,
+  name: string,
+  member: GraphMember,
+): PluginServiceInfo["members"][number] {
+  const contract = rpcContract(service)[wireMethod(service.id, name)];
+  let schemas: ReturnType<typeof publishRpcMethod> = null;
+  if (contract)
+    try {
+      schemas = publishRpcMethod(name, contract, {
+        experimental_discoverable: true,
+        experimental_description: null,
+      });
+    } catch {
+      schemas = null;
+    }
+  return {
+    name,
+    kind: member.kind,
+    description: member.description ?? null,
+    id: member.id !== undefined,
+    inputSchema: schemas?.inputSchema ?? null,
+    outputSchema: schemas?.outputSchema ?? null,
+  };
+}
+
+const anything: StandardSchemaV1 = {
+  "~standard": {
+    version: 1,
+    vendor: "bb",
+    validate: (value) => ({ value }),
+  },
+};
+const machineRequest = z.object({
+  hostId: z.string().min(1),
+  input: z.unknown(),
+});
+
+export function machineRelay(
+  plugin: LoadedPlugin,
+  method: string,
+): PluginRpcHandler | undefined {
+  if (plugin.hostArtifact === null) return undefined;
+  return {
+    declarations: {},
+    publication: null,
+    inputSchema: machineRequest,
+    outputSchema: anything,
+    handler(request, { experimental_signal: signal }) {
+      const { hostId, input } = machineRequest.parse(request);
+      return plugin.handle.api.hosts
+        .experimental_client({
+          contract: { [method]: { input: anything, output: anything } },
+        })
+        .call(method, input ?? null, { hostId, signal });
+    },
+  };
 }
 
 function nativeGrants(services: ReadonlySet<string>) {
