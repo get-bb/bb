@@ -186,14 +186,37 @@ const ThreadSecondaryPanelSplit = defineSplit<LazyThreadSecondaryPanelProps>({
   tier: "preload",
 });
 
+// Allow the 220 ms panel transition and a paint before speculative imports.
+const PANEL_CONTENT_WARMUP_DELAY_MS = 250;
+
 export const LazyThreadSecondaryPanel = Object.assign(
   function ThreadSecondaryPanelWithTabWarmup(
     props: LazyThreadSecondaryPanelProps,
   ) {
     useEffect(() => {
-      if (props.isOpen) {
+      if (
+        !props.isOpen ||
+        panelContentSplits.every((split) => split.isLoaded())
+      )
+        return;
+
+      let idle: number | undefined;
+      const warm = () => {
+        idle = undefined;
         for (const split of panelContentSplits) void split.preload();
-      }
+      };
+      const delay = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === "function") {
+          idle = window.requestIdleCallback(warm, { timeout: 1000 });
+        } else {
+          warm();
+        }
+      }, PANEL_CONTENT_WARMUP_DELAY_MS);
+
+      return () => {
+        window.clearTimeout(delay);
+        if (idle !== undefined) window.cancelIdleCallback(idle);
+      };
     }, [props.isOpen]);
     return <ThreadSecondaryPanelSplit {...props} />;
   },
@@ -328,9 +351,9 @@ export const LazyAttachmentFilePreviewTabContent = defineSplit({
   tier: "intent",
 });
 
+// The terminal split starts xterm imports, so it is not speculative.
 const panelContentSplits = [
   LazyBrowserTabDeck,
-  LazyThreadTerminalPanel,
   LazyNewTabPage,
   LazyFilePreview,
   LazyWorkspaceFilePreviewTabContent,
