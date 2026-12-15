@@ -322,4 +322,53 @@ describe("startWalCheckpointer", () => {
       });
     },
   );
+
+  it("shrinks a WAL that a reader let grow past the size limit, on a commit after the reader is done", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bb-wal-truncate-"));
+    const path = join(dir, "bb.db");
+    const setup = new Database(path);
+    setup.pragma("page_size = 4096");
+    setup.pragma("journal_mode = WAL");
+    setup.exec(
+      "CREATE TABLE blobs (id INTEGER PRIMARY KEY, body BLOB NOT NULL)",
+    );
+    setup.close();
+    const db = createConnection(path);
+    const reader = new Database(path, { readonly: true });
+    const logger = new CapturingLogger();
+    const checkpointer = startWalCheckpointer({ logger });
+    try {
+      checkpointer.attach(db.$client);
+      await checkpointer.checkpoint(db.$client);
+      reader.exec("BEGIN");
+      reader.prepare("SELECT count(*) FROM blobs").get();
+      const insert = db.$client.prepare(
+        "INSERT INTO blobs (body) VALUES (randomblob(3500))",
+      );
+      db.$client.transaction(() => {
+        for (let row = 0; row < 10_000; row += 1) insert.run();
+      })();
+      await checkpointer.checkpoint(db.$client);
+      expect(statSync(`${path}-wal`).size).toBeGreaterThan(32 * 1024 * 1024);
+
+      reader.exec("COMMIT");
+      const deadline = performance.now() + 10_000;
+      while (
+        statSync(`${path}-wal`).size > 32 * 1024 * 1024 &&
+        performance.now() < deadline
+      ) {
+        await checkpointer.checkpoint(db.$client);
+        insert.run();
+      }
+      expect(statSync(`${path}-wal`).size).toBeLessThanOrEqual(
+        32 * 1024 * 1024,
+      );
+    } finally {
+      if (reader.inTransaction) reader.exec("COMMIT");
+      reader.close();
+      await checkpointer.stop();
+      if (db.$client.open) db.$client.close();
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });

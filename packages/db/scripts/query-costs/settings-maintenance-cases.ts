@@ -68,6 +68,8 @@ import {
 } from "../../src/data/provider-model-catalogs.js";
 import { pruneRateLimitSnapshotWindow } from "../../src/data/rate-limit-pruning.js";
 import { pruneProviderEnvValueWindow } from "../../src/data/provider-env-value-pruning.js";
+import { pruneExtensionStateWindow } from "../../src/data/extension-state-pruning.js";
+import { pruneDiagnosticEventWindow } from "../../src/data/diagnostics-pruning.js";
 import {
   advanceLiveEventPruning,
   rewindResolvedItemPruning,
@@ -138,6 +140,8 @@ const UI_PREFERENCES = `${DATA}/ui-preferences.ts`;
 const MAINTENANCE = `${DATA}/maintenance.ts`;
 const RATE_LIMIT_PRUNING = `${DATA}/rate-limit-pruning.ts`;
 const PROVIDER_ENV_VALUE_PRUNING = `${DATA}/provider-env-value-pruning.ts`;
+const EXTENSION_STATE_PRUNING = `${DATA}/extension-state-pruning.ts`;
+const DIAGNOSTICS_PRUNING = `${DATA}/diagnostics-pruning.ts`;
 const RESOLVED_ITEM_PRUNING = `${DATA}/resolved-item-pruning.ts`;
 const RETAINED_EVENT_OUTPUTS = `${DATA}/retained-event-outputs.ts`;
 const SWEEPS = `${DATA}/sweeps.ts`;
@@ -615,6 +619,30 @@ const MAINTENANCE_CASES: readonly Case[] = [
           threadId: seed.rateLimitThreadId,
           afterSequence: 0,
           throughSequence: seed.rateLimitLatestSequence,
+          limit: RATE_LIMIT_CHUNK_SIZE,
+        }),
+      ),
+  },
+  {
+    name: `${EXTENSION_STATE_PRUNING}#pruneExtensionStateWindow`,
+    run: (db, fixture) =>
+      db.transaction((tx) =>
+        pruneExtensionStateWindow(tx, {
+          threadId: fixture.threadId,
+          afterSequence: 0,
+          throughSequence: fixture.latestSequence,
+          limit: RATE_LIMIT_CHUNK_SIZE,
+        }),
+      ),
+  },
+  {
+    name: `${DIAGNOSTICS_PRUNING}#pruneDiagnosticEventWindow`,
+    run: (db, fixture) =>
+      db.transaction((tx) =>
+        pruneDiagnosticEventWindow(tx, {
+          threadId: fixture.threadId,
+          afterSequence: 0,
+          throughSequence: fixture.latestSequence,
           limit: RATE_LIMIT_CHUNK_SIZE,
         }),
       ),

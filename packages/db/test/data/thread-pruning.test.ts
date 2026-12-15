@@ -8,6 +8,7 @@ import { eq, sql } from "drizzle-orm";
 import { createConnection } from "../../src/connection.js";
 import { events, threadPruningCursors, threadPruningWork, threads } from "../../src/schema.js";
 import { noopNotifier } from "../../src/notifier.js";
+import { getAppSettings, setAppSettings } from "../../src/data/app-settings.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
 import { archiveThread, createThread, unarchiveThread } from "../../src/data/threads.js";
@@ -381,6 +382,8 @@ describe("thread pruning", () => {
             "usage",
             "turn-diffs",
             "provider-env-values",
+            "extension-states",
+            "diagnostics",
           ]),
         ),
       ).toBe("resolved-items");
@@ -788,6 +791,22 @@ describe("thread pruning", () => {
         }
         for (let i = 0; i < 2; i++)
           add({ type: "item/backgroundTask/progress", itemId: "task" });
+        for (let i = 0; i < 3; i++)
+          add({
+            type: "thread/extensionState/updated",
+            data: JSON.stringify({
+              kind: "bb/provider-commands",
+              payload: { commands: [{ name: "cmd" }] },
+            }),
+          });
+        add({
+          type: "provider/unhandled",
+          data: JSON.stringify({
+            providerId: "codex",
+            rawType: "sdk/noise",
+            rawEvent: { method: "sdk/noise" },
+          }),
+        });
         add({ type: "turn/completed", data: "{}" });
       });
       for (const policy of THREAD_PRUNING_POLICIES) cycle(f, policy);
@@ -1493,6 +1512,8 @@ describe("thread pruning", () => {
         "usage",
         "resolved-items",
         "provider-env-values",
+        "extension-states",
+        "diagnostics",
       ]);
       insertUnqueuedDiffs(1, 3);
       expect(f.db.select().from(threadPruningWork).all()).toEqual([]);
@@ -1535,6 +1556,140 @@ describe("thread pruning", () => {
       expect(f.db.select().from(threadPruningCursors).all()).toHaveLength(1);
       cycle(f, "turn-diffs");
       expect(f.db.select().from(threadPruningCursors).all()).toHaveLength(2);
+    } finally {
+      f.db.$client.close();
+    }
+  });
+
+  it("prunes repeated extension state snapshots without changing the state at any point of the thread", () => {
+    const f = setup();
+    const kinds = ["bb/provider-commands", "bb/session-options"];
+    const stateAt = (sequence: number) => {
+      const state: Record<string, string> = {};
+      for (const row of f.db
+        .select({ data: events.data, sequence: events.sequence })
+        .from(events)
+        .where(eq(events.threadId, f.thread.id))
+        .orderBy(events.sequence)
+        .all()) {
+        const kind = JSON.parse(row.data).kind;
+        if (row.sequence <= sequence && kinds.includes(kind))
+          state[kind] = row.data;
+      }
+      return state;
+    };
+    try {
+      const snapshots = [
+        [0, "a"],
+        [1, "x"],
+        [0, "a"],
+        [0, "a"],
+        [0, "b"],
+        [1, "x"],
+        [0, "a"],
+        [0, "a"],
+        [0, "a"],
+      ] as const;
+      snapshots.forEach(([kind, name], index) =>
+        seed(f, index + 1, {
+          type: "thread/extensionState/updated",
+          data: JSON.stringify({ kind: kinds[kind], payload: { name } }),
+        }),
+      );
+      seed(f, 10, { type: "turn/completed" });
+      const before = snapshots.map((_, index) => stateAt(index + 1));
+
+      cycle(f, "extension-states");
+
+      expect(sequences(f)).toEqual([1, 2, 5, 6, 7, 9, 10]);
+      expect(snapshots.map((_, index) => stateAt(index + 1))).toEqual(before);
+    } finally {
+      f.db.$client.close();
+    }
+  });
+
+  it("keeps diagnostic events while the user has them shown", () => {
+    const f = setup();
+    try {
+      const settings = getAppSettings(f.db);
+      setAppSettings(f.db, { ...settings, showDiagnosticEvents: true });
+      seed(f, 1, {
+        type: "provider/unhandled",
+        data: JSON.stringify({ providerId: "codex", rawType: "sdk/noise" }),
+      });
+      seed(f, 2, { type: "turn/completed" });
+      cycle(f, "diagnostics");
+      expect(sequences(f)).toEqual([1, 2]);
+
+      setAppSettings(f.db, settings);
+      markThreadPruningWork(f.db, [f.thread.id]);
+      cycle(f, "diagnostics");
+      expect(sequences(f)).toEqual([2]);
+    } finally {
+      f.db.$client.close();
+    }
+  });
+
+  it("prunes diagnostic provider/unhandled rows while preserving model fallbacks and imageGeneration items", () => {
+    const f = setup();
+    try {
+      seed(f, 1, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "codex",
+          rawType: "sdk/noise",
+          rawEvent: { method: "sdk/noise" },
+        }),
+      });
+      seed(f, 2, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "claude-code",
+          rawType: "sdk/message",
+          rawEvent: {
+            jsonrpc: "2.0",
+            method: "sdk/message",
+            params: {
+              message: {
+                subtype: "model_fallback",
+                original_model: "claude-opus",
+                fallback_model: "claude-sonnet",
+              },
+            },
+          },
+        }),
+      });
+      seed(f, 3, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "codex",
+          rawType: "item/completed",
+          rawEvent: {
+            method: "item/completed",
+            params: {
+              item: {
+                type: "imageGeneration",
+                result: "small",
+              },
+            },
+          },
+        }),
+      });
+      seed(f, 4, {
+        type: "provider/unhandled",
+        data: JSON.stringify({
+          providerId: "codex",
+          rawType: "sdk/noise-2",
+          rawEvent: { method: "sdk/noise-2" },
+        }),
+      });
+
+      cycle(f, "diagnostics");
+      expect(sequences(f)).toEqual([2, 3, 4]);
+
+      seed(f, 5, { type: "turn/completed", data: "{}" });
+      cycle(f, "diagnostics");
+      expect(sequences(f)).toEqual([2, 3, 5]);
     } finally {
       f.db.$client.close();
     }

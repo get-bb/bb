@@ -95,7 +95,9 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
 - `showDiagnosticEvents` (default false) shows provider environment resolution
   (variable names and sources; values only where a plugin records them) and
   unhandled provider events in the timeline. Warnings, errors, and model
-  fallback stay visible either way.
+  fallback stay visible either way. While it is false, bb deletes unhandled
+  provider events from a thread after its turn ends, so turn it on before you
+  record the events you want to see.
 - `steerActiveThreadOnEnter` (default true for a new install; an earlier
   install with saved settings or work keeps false): when on, Enter steers a
   running thread and Command+Enter queues a follow-up; when off, those are
