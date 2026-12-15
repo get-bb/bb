@@ -1153,4 +1153,105 @@ describe("buildTimelineViewRows caching", () => {
     expect(first.childRows?.map((row) => row.kind)).toEqual(["bundle-summary"]);
     expect(second.childRows?.map((row) => row.kind)).toEqual(["step-summary"]);
   });
+
+  it("preserves step-summary and bundle-summary identity across streamed deltas and invalidates when children change", () => {
+    const cache = createTimelineViewRowsCache();
+    const stepWork1 = commandRow({ id: "step-cmd-1", sourceSeqStart: 1 });
+    const stepWork2 = commandRow({ id: "step-cmd-2", sourceSeqStart: 2 });
+    const boundary = assistantRow({
+      id: "assistant-boundary",
+      sourceSeqStart: 3,
+      sourceSeqEnd: 3,
+      text: "done",
+    });
+    const bundleWork1 = commandRow({ id: "bundle-cmd-1", sourceSeqStart: 4 });
+    const bundleWork2 = commandRow({ id: "bundle-cmd-2", sourceSeqStart: 5 });
+    const streaming1 = assistantRow({
+      id: "streaming-reply",
+      sourceSeqStart: 6,
+      sourceSeqEnd: 6,
+      status: "pending",
+      text: "hello",
+    });
+    const streaming2 = assistantRow({
+      id: "streaming-reply",
+      sourceSeqStart: 6,
+      sourceSeqEnd: 7,
+      status: "pending",
+      text: "hello world",
+    });
+
+    const first = buildTimelineViewRows(
+      [stepWork1, stepWork2, boundary, bundleWork1, bundleWork2],
+      { cache },
+    );
+    const second = buildTimelineViewRows(
+      [stepWork1, stepWork2, boundary, bundleWork1, bundleWork2, streaming1],
+      { cache },
+    );
+    const third = buildTimelineViewRows(
+      [stepWork1, stepWork2, boundary, bundleWork1, bundleWork2, streaming2],
+      { cache },
+    );
+
+    expect(first[0]?.kind).toBe("step-summary");
+    expect(second[0]).toBe(first[0]);
+    expect(third[0]).toBe(first[0]);
+    expect(first[2]?.kind).toBe("bundle-summary");
+    expect(second[2]?.kind).toBe("step-summary");
+    expect(third[2]).toBe(second[2]);
+
+    const openFirst = buildTimelineViewRows(
+      [stepWork1, stepWork2, boundary, bundleWork1, bundleWork2],
+      { cache },
+    );
+    const openSecond = buildTimelineViewRows(
+      [
+        stepWork1,
+        stepWork2,
+        boundary,
+        bundleWork1,
+        bundleWork2,
+        commandRow({ id: "bundle-cmd-3", sourceSeqStart: 7 }),
+      ],
+      { cache },
+    );
+    expect(openFirst[2]).toBe(first[2]);
+    expect(openSecond[2]).not.toBe(first[2]);
+    expect(openSecond[2]?.kind).toBe("bundle-summary");
+    if (openSecond[2]?.kind === "bundle-summary") {
+      expect(openSecond[2].children).toHaveLength(3);
+    }
+  });
+
+  it("preserves rolled-up open-step bundle identity when trailing pending user rows change", () => {
+    const cache = createTimelineViewRowsCache();
+    const work1 = commandRow({ id: "rollup-cmd-1", sourceSeqStart: 1 });
+    const work2 = commandRow({ id: "rollup-cmd-2", sourceSeqStart: 2 });
+    const pendingUser1 = userRow({
+      id: "pending-user-1",
+      sourceSeqStart: 3,
+      request: "pending",
+    });
+    const pendingUser2 = userRow({
+      id: "pending-user-2",
+      sourceSeqStart: 4,
+      request: "pending",
+    });
+
+    const first = buildTimelineViewRows([work1, work2, pendingUser1], {
+      cache,
+      rollUpOpenStep: true,
+    });
+    const second = buildTimelineViewRows(
+      [work1, work2, pendingUser1, pendingUser2],
+      {
+        cache,
+        rollUpOpenStep: true,
+      },
+    );
+
+    expect(first[0]?.kind).toBe("bundle-summary");
+    expect(second[0]).toBe(first[0]);
+  });
 });
