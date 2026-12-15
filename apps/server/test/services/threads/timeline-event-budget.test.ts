@@ -1734,3 +1734,104 @@ it("keeps a pending steer off every page and on the latest page until the turn a
     db.$client.close();
   }
 });
+
+it("drops a steer left unacknowledged by an interrupted turn once the next turn starts", () => {
+  const { db, thread: idleThread } = setup();
+  try {
+    insertTurns(db, idleThread, 3, 4);
+    db.$client
+      .prepare("UPDATE threads SET status = 'active' WHERE id = ?")
+      .run(idleThread.id);
+    const thread: Thread = { ...idleThread, status: "active" };
+    let sequence = 3 * (3 + 4);
+    const turnEvent = (
+      turnId: string,
+      type: "turn/started" | "turn/completed",
+      data: object,
+    ) => ({
+      threadId: thread.id,
+      sequence: ++sequence,
+      type,
+      scope: turnScope(turnId),
+      providerThreadId,
+      itemId: null,
+      itemKind: null,
+      parentToolCallId: null,
+      data: JSON.stringify(data),
+    });
+    const clientRequest = (value: number, text: string, target: object) => ({
+      threadId: thread.id,
+      sequence: ++sequence,
+      type: "client/turn/requested" as const,
+      scope: threadScope(),
+      itemId: null,
+      itemKind: null,
+      parentToolCallId: null,
+      data: JSON.stringify({
+        direction: "outbound",
+        source: "tell",
+        initiator: "user",
+        request: { method: "turn/start", params: {} },
+        requestId: requestId(value),
+        senderThreadId: null,
+        input: [{ type: "text", text, mentions: [] }],
+        target,
+        execution,
+      }),
+    });
+    const agentMessage = (turnId: string, item: number) => ({
+      threadId: thread.id,
+      sequence: ++sequence,
+      type: "item/completed" as const,
+      scope: turnScope(turnId),
+      providerThreadId,
+      itemId: `${turnId}-item-${item}`,
+      itemKind: "agentMessage" as const,
+      parentToolCallId: null,
+      data: JSON.stringify({
+        item: {
+          type: "agentMessage",
+          id: `${turnId}-item-${item}`,
+          text: `Running item ${item}`,
+        },
+      }),
+    });
+    insertEvents(db, noopNotifier, [
+      turnEvent("turn-4", "turn/started", {}),
+      clientRequest(98, "Stale steer", {
+        kind: "steer",
+        expectedTurnId: "turn-4",
+      }),
+      turnEvent("turn-4", "turn/completed", { status: "interrupted" }),
+      clientRequest(99, "Next task", { kind: "new-turn" }),
+      turnEvent("turn-5", "turn/started", {}),
+      agentMessage("turn-5", 0),
+      agentMessage("turn-5", 1),
+    ]);
+    const build = (
+      eventBudget: number,
+      page: Parameters<typeof buildThreadTimelineWithProfile>[2]["page"],
+    ) =>
+      buildThreadTimelineWithProfile(db, thread, {
+        completedTurnDisplay: "collapse",
+        eventBudget,
+        includeClearedContextHistory: false,
+        includeDiagnosticOperations: false,
+        compactionOfferEnabled: false,
+        summarizeShellCommands: true,
+        includeNestedRows: true,
+        maxInlineOutputChars: null,
+        maxSeq: sequence,
+        page,
+      }).response;
+
+    expect(
+      build(LARGE_BUDGET, { kind: "latest", segmentLimit: 20 }).pendingSteers,
+    ).toEqual([]);
+    expect(build(3, { kind: "latest", segmentLimit: 1 }).pendingSteers).toEqual(
+      [],
+    );
+  } finally {
+    db.$client.close();
+  }
+});
