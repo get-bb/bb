@@ -107,6 +107,48 @@ function terminalToolShape(
 
 const IMAGE_READ_PATH_PATTERN = /\.(?:png|jpe?g|gif|webp|bmp)$/i;
 
+const COMPACTION_NOOP_ERROR = "Not enough messages to compact.";
+const COMPACTION_SKIPPED_PREFIX = "skipped: ";
+const COMPACTION_ABORT_ERRORS: ReadonlySet<string> = new Set([
+  "API Error: Request was aborted.",
+  "aborted",
+]);
+
+function skippedCompactionDelta(details: string): ThreadDelta {
+  return {
+    kind: "provider.warning",
+    category: "compaction-skipped",
+    summary: "Context compaction skipped",
+    details,
+    vouchedTurn: true,
+  };
+}
+
+function unfinishedCompactionDeltas(error: string | undefined): ThreadDelta[] {
+  if (error !== undefined && COMPACTION_ABORT_ERRORS.has(error)) {
+    return [];
+  }
+  if (
+    error === COMPACTION_NOOP_ERROR ||
+    error?.startsWith(COMPACTION_SKIPPED_PREFIX)
+  ) {
+    return [
+      skippedCompactionDelta(
+        error.startsWith(COMPACTION_SKIPPED_PREFIX)
+          ? error.slice(COMPACTION_SKIPPED_PREFIX.length)
+          : error,
+      ),
+    ];
+  }
+  return [
+    {
+      kind: "provider.error",
+      message: "Context compaction failed",
+      detail: error ?? "Claude Code reported that context compaction failed",
+    },
+  ];
+}
+
 function imageReadPath(shape: DeltaItemShape): string | null {
   return shape.type === "fileRead" &&
     isAbsolute(shape.path) &&
@@ -422,7 +464,7 @@ interface ClaudeThreadDialectState {
   selectedModelContextWindow: number | null;
   suppressUnacceptedTurnStart: boolean;
   continuationBlocked: boolean;
-  openCompaction: { segment: number } | undefined;
+  openCompaction: { segment: number; skipped: boolean } | undefined;
   startedTools: Map<string, ClaudeClassifiedTool>;
   deferredImageReads: Set<string>;
   heldSkillOpen: HeldSkillOpen | undefined;
@@ -510,6 +552,29 @@ export function createClaudeDeltaTranslator(
     state.mainRunIdle = false;
     state.startedTools.clear();
     state.deferredImageReads.clear();
+  }
+
+  function currentOpenCompaction(state: ClaudeThreadDialectState) {
+    return state.mirror.turnOpen &&
+      state.openCompaction?.segment === state.mirror.segment
+      ? state.openCompaction
+      : undefined;
+  }
+
+  function closeCompaction(state: ClaudeThreadDialectState): ThreadDelta[] {
+    const open = currentOpenCompaction(state) !== undefined;
+    state.openCompaction = undefined;
+    return open
+      ? [
+          {
+            kind: "item.close",
+            key: { channel: "compaction" },
+            status: "completed",
+            item: { type: "compaction" },
+            presentation: COMPACTION_PRESENTATION,
+          },
+        ]
+      : [];
   }
 
   function holdTurnForBackgroundWork(
@@ -738,28 +803,41 @@ export function createClaudeDeltaTranslator(
           presentation: COMPACTION_PRESENTATION,
         },
       ]);
-      state.openCompaction = { segment: state.mirror.segment };
+      state.openCompaction = {
+        segment: state.mirror.segment,
+        skipped: false,
+      };
       return deltas;
     }
     if (statusMessage.success) {
-      const openCompaction = state.openCompaction;
-      state.openCompaction = undefined;
       if (
-        openCompaction !== undefined &&
-        state.mirror.turnOpen &&
-        openCompaction.segment === state.mirror.segment
+        typeof statusMessage.data.status === "string" ||
+        statusMessage.data.permissionMode !== undefined
       ) {
-        return [
-          {
-            kind: "item.close",
-            key: { channel: "compaction" },
-            status: "completed",
-            item: { type: "compaction" },
-            presentation: COMPACTION_PRESENTATION,
-          },
-        ];
+        return [];
       }
-      return [];
+      const openCompaction = currentOpenCompaction(state);
+      if (openCompaction === undefined) {
+        state.openCompaction = undefined;
+        return [];
+      }
+      switch (statusMessage.data.compact_result) {
+        case "success":
+          return closeCompaction(state);
+        case "failed":
+          state.openCompaction = undefined;
+          return unfinishedCompactionDeltas(statusMessage.data.compact_error);
+        default:
+          if (openCompaction.skipped) {
+            return [];
+          }
+          openCompaction.skipped = true;
+          return [
+            skippedCompactionDelta(
+              "Claude Code ended the compaction without a result",
+            ),
+          ];
+      }
     }
 
     const compactBoundaryMessage =
@@ -767,6 +845,7 @@ export function createClaudeDeltaTranslator(
     if (compactBoundaryMessage.success) {
       state.latestRequestContextTokens = undefined;
       return [
+        ...closeCompaction(state),
         {
           kind: "context.compacted",
           noTurnFallback: noTurnFallbackFor(event, context),
