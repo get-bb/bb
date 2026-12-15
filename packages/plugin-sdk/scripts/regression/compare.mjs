@@ -41,6 +41,7 @@ async function snapshot(dir, ref) {
     "plugins/bb-guide/server.ts",
     "plugins/bb-guide/introduction.ts",
     "plugins/provider-retry",
+    "plugins/docs",
     "plugins/drafts",
     "plugins/concurrency-limit",
     "plugins/storage-retention",
@@ -54,6 +55,7 @@ async function snapshot(dir, ref) {
      export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
      export { default as retryPlugin } from "./plugins/provider-retry/server.ts";
+     export { createDocsPlugin } from "./plugins/docs/server.ts";
      export { default as draftsPlugin } from "./plugins/drafts/server.ts";
      export { default as limitPlugin } from "./plugins/concurrency-limit/server.ts";
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
@@ -67,7 +69,13 @@ async function snapshot(dir, ref) {
       "@get-bb/plugin-sdk/next": join(src, "next.ts"),
       "@get-bb/plugin-sdk": join(src, "index.ts"),
     },
-    nodePaths: [join(pkg, "node_modules")],
+    banner: {
+      js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);',
+    },
+    nodePaths: [
+      join(pkg, "node_modules"),
+      join(root, "plugins/docs/node_modules"),
+    ],
     external: ["better-sqlite3", "hono", "cron-parser", "zod"],
     bundle: true,
     platform: "node",
@@ -78,6 +86,47 @@ async function snapshot(dir, ref) {
   });
   console.log(ref, sha);
   return import(pathToFileURL(outfile).href);
+}
+
+async function docsHttp({
+  createDocsPlugin,
+  createFakePluginHost,
+  testFactory,
+}) {
+  const { bb, harness } = createFakePluginHost({ pluginId: "docs" });
+  try {
+    await testFactory(createDocsPlugin(() => () => {}))(bb);
+    const routes = harness.registrations.httpRoutes.map(
+      ({ method, path, auth }) => [method, path, auth],
+    );
+    assert.deepEqual(
+      routes,
+      [
+        "/list",
+        "/read",
+        "/write",
+        "/mkdir",
+        "/move",
+        "/remove",
+        "/sync/snapshot",
+        "/sync/apply",
+      ].map((path) => ["POST", path, "token"]),
+    );
+    const trace = [routes];
+    for (const [body, code] of [
+      ["{", "invalid_json"],
+      ["false", "invalid_input"],
+    ]) {
+      const response = await harness.fetchHttp("POST", "/list", { body });
+      const result = await response.json();
+      assert.equal(response.status, 400);
+      assert.equal(result.error.code, code);
+      trace.push(result);
+    }
+    return trace;
+  } finally {
+    await harness.dispose();
+  }
 }
 
 async function guide({
@@ -219,6 +268,7 @@ try {
     usage,
     retry,
     drafts,
+    docsHttp,
     capacity,
     retention,
     guide,

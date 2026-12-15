@@ -311,6 +311,8 @@ export interface GatewayPluginOptions {
 }
 
 const inject = [
+  "http",
+  "server",
   "agents",
   "agent/configure",
   "agent/mcpServers",
@@ -566,7 +568,7 @@ function setUpGateway(
 
   const serve = (context: Context): Response | Promise<Response> => {
     const principal = tokens.verify(context.req.header(TOKEN_HEADER));
-    const caller = bb.http.experimental_caller(context);
+    const caller = ctx.http.caller(context);
     const allowed =
       principal !== null &&
       (caller.kind === "machine"
@@ -595,9 +597,9 @@ function setUpGateway(
       slug === undefined ? { kind: "aggregate" } : { kind: "connection", slug };
     return gateway.handle(context.req.raw, view, principal);
   };
-  bb.http.route("POST", ROUTE_PATH, serve, { auth: "local" });
-  bb.http.route("GET", ROUTE_PATH, serve, { auth: "local" });
-  bb.http.route("DELETE", ROUTE_PATH, serve, { auth: "local" });
+  ctx.http.route("POST", ROUTE_PATH, serve, { auth: "local" });
+  ctx.http.route("GET", ROUTE_PATH, serve, { auth: "local" });
+  ctx.http.route("DELETE", ROUTE_PATH, serve, { auth: "local" });
   ctx.on(
     "agent/mcpServers",
     nativeMcpServer({
@@ -811,7 +813,7 @@ function setUpGateway(
       manage,
       skills,
       endpoint: () =>
-        `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
+        `${ctx.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
       projectOfThread,
     }),
   );

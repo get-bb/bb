@@ -482,6 +482,34 @@ describe("plugin bb.sdk bind gate", () => {
       expect(new Set(requests).size).toBe(1);
       expect(requests[0]).toContain("selectedModel=saved");
     });
+    it("keeps server information live without reading the loopback address at activation", async () => {
+      let read: () => {
+        appUrl: string | null;
+        loopbackBaseUrl: string;
+      } = () => {
+        throw Error("Missing service");
+      };
+      vi.stubGlobal("__captureServerInfo", (getter: typeof read) => {
+        read = getter;
+      });
+      expect(
+        await install(
+          "server-info",
+          next(
+            "globalThis.__captureServerInfo(()=>({appUrl:ctx.server.appUrl,loopbackBaseUrl:ctx.server.loopbackBaseUrl}));",
+            '["server"]',
+          ),
+        ),
+      ).toMatchObject({ status: "running" });
+      expect(read).toThrow(/not available until the server is listening/);
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      expect(read()).toEqual({ appUrl, loopbackBaseUrl: "http://127.0.0.1:9" });
+      appUrl = null;
+      expect(read().appUrl).toBeNull();
+      await service.setEnabled("server-info", false);
+      expect(read).toThrow();
+    });
+
     it("binds caller resources before startup without loading an ambient SDK", async () => {
       type Resources = Pick<
         import("@get-bb/plugin-sdk/next").Context<{

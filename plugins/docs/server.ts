@@ -353,7 +353,7 @@ function waitForDelay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-const inject = ["legacy", "files", "system"] as const;
+const inject = ["http", "legacy", "files", "system"] as const;
 export function createDocsPlugin(watchVault: WatchVault = watchNativeVault) {
   return definePlugin({
     inject,
@@ -1939,7 +1939,7 @@ async function register(ctx: Context<typeof inject>, watchVault: WatchVault) {
     schema: Schema,
     handle: (input: z.output<Schema>) => object | Promise<object>,
   ): void {
-    bb.http.route(
+    ctx.http.route(
       "POST",
       routePath,
       async (context) => {

@@ -1459,7 +1459,15 @@ export function createPluginApi(options: {
     products: createProducts(
       callerProducts,
       threadEventHandlers["experimental_thread.events"],
-      { agents, providers, ui, realtime, experimental_hooks: hooks.api },
+      {
+        agents,
+        providers,
+        ui,
+        realtime,
+        experimental_hooks: hooks.api,
+        http,
+        server,
+      },
     ).bind,
     disposeHooks,
     installHandlers,

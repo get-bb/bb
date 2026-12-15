@@ -17,6 +17,7 @@ import { preferenceService, systemService } from "./system.js";
 import { terminalService } from "./terminals.js";
 import { fileService } from "./files.js";
 import { workspaceService } from "./workspace.js";
+import { httpService, serverService } from "./server-services.js";
 import { providerService } from "./providers.js";
 import { agentService } from "./agents.js";
 import type {
@@ -138,7 +139,13 @@ export function createProducts(
   handlers: Handlers,
   registrars: Pick<
     BbPluginApi,
-    "agents" | "providers" | "ui" | "realtime" | "experimental_hooks"
+    | "agents"
+    | "providers"
+    | "ui"
+    | "realtime"
+    | "experimental_hooks"
+    | "http"
+    | "server"
   >,
 ) {
   const resolve = () => sdk().threads;
@@ -560,6 +567,8 @@ export function createProducts(
   return {
     bind(signal: AbortSignal, current: () => boolean, direct = false) {
       return {
+        "@bb/http": httpService(registrars.http, signal),
+        "@bb/server": serverService(registrars.server, signal),
         "@bb/realtime": {
           publish: publisher(registrars.realtime, signal),
           onConnection(listener, options) {
