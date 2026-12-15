@@ -250,3 +250,63 @@ function machineProvider(
     },
   };
 }
+
+const plainSettingFields = ["multiline", "schema", "optionLabels"];
+
+/** Split an entry's settings into the descriptors bb stores and what the loader acts on. */
+export function readEntrySettings(
+  settings: Readonly<Record<string, unknown>>,
+): {
+  descriptors: Record<string, unknown>;
+  required: readonly string[];
+  live: readonly string[];
+} {
+  const required: string[] = [];
+  const live: string[] = [];
+  const descriptors = Object.fromEntries(
+    Object.entries(settings).map(([key, descriptor]) => {
+      if (typeof descriptor !== "object" || descriptor === null)
+        return [key, descriptor];
+      const {
+        required: needed,
+        live: inPlace,
+        ...fields
+      } = descriptor as Record<string, unknown>;
+      if (needed === true) required.push(key);
+      if (inPlace === true) live.push(key);
+      for (const name of plainSettingFields) {
+        if (!(name in fields)) continue;
+        fields[`experimental_${name}`] = fields[name];
+        delete fields[name];
+      }
+      return [key, fields];
+    }),
+  );
+  return { descriptors, required, live };
+}
+
+/** `ctx.settings`: a live setting reads its latest value, the others stay as they were. */
+export function settingsView(
+  values: Readonly<Record<string, unknown>>,
+  live: readonly string[],
+  onChange: (
+    listener: (next: Readonly<Record<string, unknown>>) => void,
+  ) => void,
+): Readonly<Record<string, unknown>> {
+  if (!live.length) return Object.freeze({ ...values });
+  let latest = values;
+  onChange((next) => {
+    latest = next;
+  });
+  return Object.freeze(
+    Object.defineProperties(
+      { ...values },
+      Object.fromEntries(
+        live.map((key) => [
+          key,
+          { get: () => latest[key], enumerable: true, configurable: true },
+        ]),
+      ),
+    ),
+  );
+}

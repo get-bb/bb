@@ -1,3 +1,4 @@
+import { readEntrySettings } from "@get-bb/plugin-sdk/internal/graph-server";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -52,30 +53,15 @@ export async function readSecret(
   }
 }
 
-const plainSettingFields = ["multiline", "schema", "optionLabels"] as const;
-
 export function parseEntrySettings(
   settings: Readonly<Record<string, unknown>>,
-): { descriptors: PluginSettingDescriptors; required: readonly string[] } {
-  const required: string[] = [];
-  const raw = Object.fromEntries(
-    Object.entries(settings).map(([key, descriptor]) => {
-      if (typeof descriptor !== "object" || descriptor === null)
-        return [key, descriptor];
-      const { required: needed, ...fields } = descriptor as Record<
-        string,
-        unknown
-      >;
-      if (needed === true) required.push(key);
-      for (const name of plainSettingFields) {
-        if (!(name in fields)) continue;
-        fields[`experimental_${name}`] = fields[name];
-        delete fields[name];
-      }
-      return [key, fields];
-    }),
-  );
-  return { descriptors: registerSettingDescriptors({}, raw), required };
+): {
+  descriptors: PluginSettingDescriptors;
+  required: readonly string[];
+  live: readonly string[];
+} {
+  const { descriptors, ...rest } = readEntrySettings(settings);
+  return { descriptors: registerSettingDescriptors({}, descriptors), ...rest };
 }
 
 interface PluginSettingsStoreArgs {

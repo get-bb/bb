@@ -24,6 +24,7 @@ import { createPluginEventLog, logPluginBuildWarnings } from "./plugin-log.js";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  acceptedSettings,
   providerWithoutBridgeMessage,
   type NormalizedPluginProviderDeclaration,
 } from "@get-bb/plugin-sdk/internal/host-policy";
@@ -2685,7 +2686,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
 
     function describeSource(value: unknown, ranges: Source["ranges"]): Source {
       const entry = parseServerEntry(value);
-      const { descriptors, required } = parseEntrySettings(
+      const { descriptors, required, live } = parseEntrySettings(
         entry.syntax === "plugin" ? entry.value.settings : {},
       );
       return {
@@ -2695,13 +2696,19 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         ranges,
         bundled: row.sourceKind === "builtin",
         descriptors,
+        liveSettings: live,
         async settings() {
-          const values = await readPluginSettingsValues({
-            db: deps.db,
-            dataDir: deps.dataDir,
-            pluginId: row.id,
+          const values = acceptedSettings(
             descriptors,
-          });
+            await readPluginSettingsValues({
+              db: deps.db,
+              dataDir: deps.dataDir,
+              pluginId: row.id,
+              descriptors,
+            }),
+            (error) =>
+              pluginLog.warn(row.id, `using the default instead: ${error}`),
+          );
           return {
             values: Object.freeze(values),
             missing: required.filter(
@@ -2938,7 +2945,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     describeServices: () => contexts.describeServices(),
     serviceRequest: (call: PluginServiceCallRequest) => contexts.request(call),
     serviceProvider: (service: string) => contexts.providerOf(service),
-    readsSettingsOnce: (id: string) => contexts.readsSettingsOnce(id),
+    restartsFor: (id: string, settings: readonly string[]) =>
+      contexts.restartsFor(id, settings),
     settingDescriptors: (id: string) =>
       loaded.get(id)?.handle.settings.descriptors ??
       contexts.waitingSettings(id),

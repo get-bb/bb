@@ -2,7 +2,7 @@ import {
   cliCommand,
   PluginCliError,
   defineCli,
-  type BbPluginApi,
+  type PluginCli,
   type PluginCliContext,
   type PluginCliResult,
 } from "@get-bb/plugin-sdk";
@@ -16,7 +16,10 @@ import type { WorkflowRunRow } from "./data.js";
 import type { WorkflowSourceInput } from "./source-resolution.js";
 import { parseStoredWorkflowSettings } from "./settings.js";
 import { utf8Prefix } from "./utf8.js";
-import { prepareWorkflowSource } from "./workflow-input.js";
+import {
+  prepareWorkflowSource,
+  type SourceServices,
+} from "./workflow-input.js";
 
 const STATUS_INLINE_RESULT_MAX_BYTES = 8 * 1024;
 const STATUS_DISPLAY_TEXT_MAX_BYTES = 1_024;
@@ -305,11 +308,11 @@ const SOURCE_CONSTRAINT = {
 } as const;
 
 export function registerWorkflowCli(
-  bb: BbPluginApi,
-  directory: import("./workflow-input.js").ProviderReads,
+  cli: PluginCli,
+  services: SourceServices,
   service: WorkflowService,
 ): void {
-  bb.cli.register(
+  cli.register(
     defineCli({
       name: "workflows",
       summary: "Run and inspect durable BB workflows",
@@ -338,8 +341,7 @@ export function registerWorkflowCli(
           async run(input, ctx) {
             const context = requireContext(ctx);
             const prepared = await prepareWorkflowSource(
-              bb,
-              directory,
+              services,
               context,
               sourceInput(input.options, ctx.cwd),
             );
@@ -367,8 +369,7 @@ export function registerWorkflowCli(
           async run(input, ctx) {
             const context = requireContext(ctx);
             const prepared = await prepareWorkflowSource(
-              bb,
-              directory,
+              services,
               context,
               sourceInput(input.options, ctx.cwd),
             );

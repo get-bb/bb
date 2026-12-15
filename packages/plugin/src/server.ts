@@ -14,10 +14,23 @@ type PlainName<K> = K extends `experimental_${infer Name}` ? Name : K;
 type Plain<T> = T extends unknown
   ? { [K in keyof T as PlainName<K>]: T[K] }
   : never;
-/** `required` makes the plugin wait until the user sets a value. */
-export type SettingDescriptor = Plain<PluginSettingDescriptor> & {
-  readonly required?: boolean;
-};
+export type SettingDescriptor = Plain<PluginSettingDescriptor> &
+  (
+    | {
+        /** The plugin waits until the user sets a value. */
+        readonly required?: boolean;
+        readonly live?: false;
+      }
+    | {
+        /**
+         * A change shows up in `ctx.settings` at once and does not apply the plugin
+         * again. Use it when a restart would throw away running work, and read
+         * the value each time you need it.
+         */
+        readonly live: true;
+        readonly required?: false;
+      }
+  );
 export type SettingDescriptors = Readonly<Record<string, SettingDescriptor>>;
 type ValueOf<D> = D extends { readonly type: "boolean" }
   ? boolean
@@ -45,7 +58,7 @@ type Base<
   /** Ends when this version stops. */
   readonly signal: AbortSignal;
   readonly log: BbPluginApi["log"];
-  /** Current values. When one changes, bb applies the plugin again. */
+  /** Current values. When one that is not `live` changes, bb applies the plugin again. */
   readonly settings: SettingValues<S>;
   /** Listen to an event, or answer a hook, of a service you inject. */
   readonly on: On<D>;

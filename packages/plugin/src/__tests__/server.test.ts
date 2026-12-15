@@ -93,6 +93,52 @@ describe("a provider", () => {
     await expect(client.close("1", { note: "ok" })).rejects.toThrow("stopped");
   });
 
+  it("refreshes one value, or every value under an id", async () => {
+    const Pages = defineService("pages", {
+      page: state({
+        id: z.string(),
+        input: z.object({ at: z.number() }),
+        output: z.number(),
+      }),
+    });
+    let version = 0;
+    const pages = fakeService(Pages, { page: () => version });
+    const { bb } = createFakePluginHost({ pluginId: "reader" });
+    const seen: Record<string, number> = {};
+    await startPlugin(
+      definePlugin({
+        inject: [Pages],
+        apply(ctx) {
+          ctx.effect(() => {
+            const stops = (["a", "b"] as const).flatMap((id) =>
+              [1, 2].map((at) => {
+                const page = ctx.pages.page(id, { at });
+                return page.subscribe(() => {
+                  const next = page.getSnapshot();
+                  if (next.status === "ready") seen[id + at] = next.data;
+                });
+              }),
+            );
+            return () => stops.forEach((stop) => stop());
+          });
+        },
+      }),
+      { bb, services: [pages] },
+    );
+    const settled = (expected: Record<string, number>) =>
+      vi.waitFor(() => expect(seen).toEqual(expected));
+    await settled({ a1: 0, a2: 0, b1: 0, b2: 0 });
+    version = 1;
+    pages.refresh("page", "a", { at: 1 });
+    await settled({ a1: 1, a2: 0, b1: 0, b2: 0 });
+    version = 2;
+    pages.refresh("page", "a");
+    await settled({ a1: 2, a2: 2, b1: 0, b2: 0 });
+    version = 3;
+    pages.refresh("page");
+    await settled({ a1: 3, a2: 3, b1: 3, b2: 3 });
+  });
+
   it("answers the same calls over RPC", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
     await startPlugin(tasks, { bb });

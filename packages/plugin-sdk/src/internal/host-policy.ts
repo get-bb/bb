@@ -481,6 +481,27 @@ export function validateSettingsUpdate(
   return errors;
 }
 
+/** Replace stored values that a setting's schema no longer accepts with its default. */
+export function acceptedSettings<
+  T extends Readonly<Record<string, PluginSettingValue | undefined>>,
+>(
+  descriptors: PluginSettingDescriptors,
+  values: T,
+  onRejected: (error: string) => void = () => {},
+): T {
+  const accepted: Record<string, PluginSettingValue | undefined> = {
+    ...values,
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    const [error] = validateSettingsUpdate(descriptors, { [key]: value });
+    if (error === undefined) continue;
+    accepted[key] = descriptors[key]?.default;
+    onRejected(error);
+  }
+  return accepted as T;
+}
+
 export function coerceStoredPluginSettingValue(
   descriptor: PluginSettingDescriptor,
   value: unknown,

@@ -142,9 +142,9 @@ export const usage = definePlugin({
     }));
   },
 });
-export const codex = definePlugin({
+export const pooled = definePlugin({
   inject: [Usage],
   apply(ctx) {
-    ctx.providerUsage.register({ id: "codex", list: () => [1] });
+    ctx.providerUsage.register({ id: "pool", list: () => [1] });
   },
 });

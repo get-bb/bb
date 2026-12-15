@@ -146,6 +146,10 @@ async function validate(
   });
 }
 
+function idKey(id: unknown, name: string) {
+  return canonicalPluginReadInput(wireInput({ id }, name));
+}
+
 function followed(
   read: () => Promise<unknown>,
   watch: (changed: () => void) => () => void,
@@ -289,7 +293,10 @@ export function createProvider(
   implementation: unknown,
   env: ProviderEnv,
 ) {
-  const followers = new Map<string, Set<{ key: string; changed(): void }>>();
+  const followers = new Map<
+    string,
+    Set<{ key: string; id: string | undefined; changed(): void }>
+  >();
   const listeners = new Map<
     string,
     Set<{ consumer: Consumer; listener: Listener; signal: AbortSignal }>
@@ -373,13 +380,13 @@ export function createProvider(
           call(target, name, member, args, consumer);
       else if (member.kind === "state")
         members[name] = (...args: unknown[]) => {
-          const key = canonicalPluginReadInput(
-            wireInput(envelope(member).pack(args), name),
-          );
+          const { arity, pack } = envelope(member);
+          const key = canonicalPluginReadInput(wireInput(pack(args), name));
+          const id = arity > 1 ? idKey(args[0], name) : undefined;
           return followed(
             () => call(target, name, member, args, consumer),
             (changed) => {
-              const entry = { key, changed };
+              const entry = { key, id, changed };
               const group = followers.get(name) ?? new Set();
               followers.set(name, group.add(entry));
               return () => group.delete(entry);
@@ -481,14 +488,18 @@ export function createProvider(
       if (env.signal.aborted || !env.live()) return;
       const wire = wireMethod(service.id, name);
       const { arity, pack } = envelope(member);
+      // An id without an input stands for every value under that id.
       const one =
-        arity > 0 && at.length >= arity ? wireInput(pack(at), name) : undefined;
+        arity > 0 && at[0] !== undefined
+          ? wireInput(pack(at.slice(0, arity)), name)
+          : undefined;
       env.invalidate(
         one === undefined ? ["stream:" + wire] : readTags(wire, {}, one),
       );
       const key = one === undefined ? undefined : canonicalPluginReadInput(one);
       for (const follower of [...(followers.get(name) ?? [])])
-        if (key === undefined || follower.key === key) follower.changed();
+        if (key === undefined || follower.key === key || follower.id === key)
+          follower.changed();
     },
   });
 

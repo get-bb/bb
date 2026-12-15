@@ -1,3 +1,4 @@
+import { acceptedSettings } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   readTags,
   bindBackground,
@@ -22,7 +23,10 @@ import {
   type GraphProvider,
   type GraphPublication,
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
-import { createServerEnv } from "@get-bb/plugin-sdk/internal/graph-server";
+import {
+  createServerEnv,
+  settingsView,
+} from "@get-bb/plugin-sdk/internal/graph-server";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {
   PluginSettingDescriptors,
@@ -122,6 +126,8 @@ export interface Source {
 
   readonly ranges: Readonly<Record<string, string>>;
   readonly descriptors: PluginSettingDescriptors;
+
+  readonly liveSettings: readonly string[];
   settings(): Promise<SettingsState>;
   create(): LoadedPlugin;
   publish(plugin: LoadedPlugin): void;
@@ -215,8 +221,11 @@ export class ServiceGraph {
     return node && !node.mount ? node.source.descriptors : undefined;
   }
 
-  readsSettingsOnce(id: string) {
-    return this.nodes.get(id)?.source.entry.syntax === "plugin";
+  restartsFor(id: string, settings: readonly string[]) {
+    const node = this.nodes.get(id);
+    if (node?.source.entry.syntax !== "plugin") return false;
+    const { liveSettings } = node.source;
+    return !node.mount || settings.some((key) => !liveSettings.includes(key));
   }
 
   candidates(service: string) {
@@ -760,7 +769,7 @@ export class ServiceGraph {
     const { plugin } = mount;
     const { handle } = plugin;
     const signal = plugin.stopping.signal;
-    handle.api.settings.define(source.descriptors);
+    const stored = handle.api.settings.define(source.descriptors);
     let registering = true;
     const live = () => this.isCurrent(mount);
     const env = createServerEnv(entry, {
@@ -774,7 +783,11 @@ export class ServiceGraph {
       },
       coreEvents,
       order: source.order,
-      settings: settings.values,
+      settings: settingsView(settings.values, source.liveSettings, (listener) =>
+        stored.onChange((next) =>
+          listener(acceptedSettings(source.descriptors, next)),
+        ),
+      ),
       registering: () => registering,
       live,
       invoke: (label, run) => this.host.invoke(plugin, label, run),
@@ -789,9 +802,8 @@ export class ServiceGraph {
             const service = services.find(({ id }) => id === key)!;
             if (service.on === "host") return service.id;
             const id = this.provider(key, this.live);
-            return id === core
-              ? core
-              : id !== undefined && this.nodes.get(id)?.mount?.graph.get(key);
+            if (id === undefined || id === core) return id;
+            return this.nodes.get(id)?.mount?.graph.get(key);
           },
           (child) => run(child, env.resolve),
         ),

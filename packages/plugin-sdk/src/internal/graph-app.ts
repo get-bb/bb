@@ -8,6 +8,7 @@ import type {
   StreamSnapshot,
 } from "../client.js";
 import type { AppOutlet, AppSlots } from "../next-app.js";
+import { readTags } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
 import { wrapAppAction } from "./app-actions.js";
@@ -168,19 +169,23 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
 
   function state(service: GraphService, name: string, member: GraphMember) {
     const method = wireMethod(service.id, name);
-    const { input: accepts, output, pack } = envelope(member);
+    const { input: accepts, output, arity, pack } = envelope(member);
     const owner = serviceOwner(service.id);
     const read = remoteMethod(transport, owner, method, {
       input: accepts,
       output,
     });
-    const schema = {
-      input: accepts,
-      output,
-      tags: () => ["stream:" + method],
-    };
     return (...args: unknown[]) => {
       const input = wireInput(pack(args), method);
+      const schema = {
+        input: accepts,
+        output,
+        // The provider can refresh every value under an id at once.
+        tags: () => [
+          "stream:" + method,
+          ...(arity > 1 ? readTags(method, {}, { id: args[0] }) : []),
+        ],
+      };
       let source: Observable<StreamSnapshot<unknown>> | undefined;
       const observe = () =>
         (source ??= client.observe({ pluginId: owner, method, input, schema }));

@@ -1,4 +1,4 @@
-import { defineService, state, remote } from "@get-bb/plugin-sdk/next";
+import { defineService, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 
 const workflowRunStatusSchema = z.enum([
@@ -55,42 +55,32 @@ const workflowRunViewSchema = z
   })
   .strict();
 
-const runLookupInputSchema = z
-  .object({
-    threadId: z.string().trim().min(1),
-    runId: z.string().trim().min(1).nullable(),
-  })
-  .strict();
+const threadId = z.string().trim().min(1);
+const runId = z.string().trim().min(1);
 
-const threadLookupInputSchema = z
-  .object({ threadId: z.string().trim().min(1) })
-  .strict();
-
-const legacyGroup = { name: "runs", by: "threadId" } as const;
-export const workflows = defineService(":workflows", {
+export const Workflows = defineService("workflows", {
   active: state({
-    method: "workflowActiveRuns",
-    legacyGroup,
-    input: threadLookupInputSchema,
+    description: "The runs a thread started that have not finished.",
+    id: threadId,
     output: z.object({ runs: z.array(workflowRunViewSchema) }).strict(),
+    alias: { method: "workflowActiveRuns", id: "threadId" },
   }),
   view: state({
-    method: "workflowRunView",
-    legacyGroup,
-    input: runLookupInputSchema,
+    description:
+      "One run of a thread with its phases and agent calls. A null runId means the latest run.",
+    id: threadId,
+    input: z.object({ runId: runId.nullable() }).strict(),
     output: z.object({ run: workflowRunViewSchema.nullable() }).strict(),
+    alias: { method: "workflowRunView", id: "threadId" },
   }),
-  stop: remote({
-    method: "workflowStopRun",
-    input: z
-      .object({
-        threadId: z.string().trim().min(1),
-        runId: z.string().trim().min(1),
-      })
-      .strict(),
+  stop: method({
+    description: "Stop a run and the agents it is waiting for.",
+    id: threadId,
+    input: z.object({ runId }).strict(),
     output: z
       .object({ stopped: z.boolean(), run: workflowRunViewSchema })
       .strict(),
+    alias: { method: "workflowStopRun", id: "threadId" },
   }),
 });
 

@@ -383,7 +383,10 @@ export interface Provided<S> {
   listeners<K extends Named<S, "hook">>(
     name: K,
   ): readonly HookListener<HookIn<MembersOf<S>[K]>, HookOut<MembersOf<S>[K]>>[];
-  /** Tell followers to read again. Pass the id and input to refresh one value, or neither to refresh them all. */
+  /**
+   * Tell followers to read again: one value when you pass its id and input, all
+   * values under an id when you pass only the id, and otherwise every value.
+   */
   refresh<K extends Named<S, "state">>(
     name: K,
     ...at: Partial<[...IdIn<MembersOf<S>[K]>, ...InputIn<MembersOf<S>[K]>]>

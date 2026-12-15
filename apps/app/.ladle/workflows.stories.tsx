@@ -6,7 +6,7 @@ import {
   setPluginSlotRegistrations,
   removePluginSlotRegistrations,
 } from "../src/lib/plugin-slots";
-import type { WorkflowRunView } from "../../../plugins/workflows/src/ui-contract.js";
+import type { WorkflowRunView } from "../../../plugins/workflows/contract.js";
 
 const workflowAppModule = await import("../../../plugins/workflows/src/app.js");
 const { EmptyOrError, LoadingPreview, WorkflowRunPanelState } =

@@ -790,7 +790,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     emitThreadEvent,
     getStatus,
     describeContext,
-    readsSettingsOnce,
+    restartsFor,
     describeServices,
     serviceRequest,
     serviceProvider,
@@ -2387,7 +2387,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         }
         deps.onSettingsChanged?.(id);
         notifyPluginsChanged();
-        const applyAgain = readsSettingsOnce(id);
+        const applyAgain = restartsFor(
+          id,
+          Object.keys(descriptors).filter((key) => next[key] !== prev[key]),
+        );
         if (applyAgain || statuses.get(id)?.status === "needs-configuration") {
           const row = getInstalledPlugin(deps.db, id);
           if (row) {

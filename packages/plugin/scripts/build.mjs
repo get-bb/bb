@@ -8,7 +8,6 @@ import packageJson from "../package.json" with { type: "json" };
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 await rm(path.join(root, "dist"), { recursive: true, force: true });
 const entries = Object.values(packageJson.exports).map(({ source }) => source);
-// Tests share the fake host with the SDK package, so they must not bundle it.
 const forTests = entries.filter((file) => file.includes("testing"));
 const shared = {
   absWorkingDir: root,

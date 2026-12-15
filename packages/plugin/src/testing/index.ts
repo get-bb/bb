@@ -1,4 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { acceptedSettings } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { GraphService } from "@get-bb/plugin-sdk/internal/graph-contract";
 import {
   applyGraphEntry,
@@ -10,6 +11,8 @@ import {
 import {
   bindBackground,
   createServerEnv,
+  readEntrySettings,
+  settingsView,
   testGraph,
   type TestGraph,
 } from "@get-bb/plugin-sdk/internal/graph-server";
@@ -150,23 +153,24 @@ export async function startPlugin(
   const available = ({ id, on }: GraphService) =>
     fakes.has(id) || on === "host" || coreServiceIds.has(id);
 
-  const values: Record<string, unknown> = {};
-  for (const [key, descriptor] of Object.entries(definition.settings)) {
-    values[key] =
-      settings[key] ??
-      ("default" in descriptor ? descriptor.default : undefined);
-    if (values[key] === undefined && descriptor.required)
-      throw new Error(
-        `The setting "${key}" is required, so bb waits for it before it starts this plugin`,
-      );
-  }
-  bb.settings.define(
-    Object.fromEntries(
-      Object.entries(definition.settings).map(
-        ([key, { required: _, ...descriptor }]) => [key, descriptor],
-      ),
-    ) as Parameters<typeof bb.settings.define>[0],
+  const {
+    descriptors,
+    required,
+    live: inPlace,
+  } = readEntrySettings(definition.settings);
+  const accepted = descriptors as Parameters<typeof bb.settings.define>[0];
+  const stored = bb.settings.define(accepted);
+  const values: Record<string, unknown> = {
+    ...acceptedSettings(accepted, await stored.get()),
+    ...settings,
+  };
+  const unset = required.find(
+    (key) => values[key] === undefined || values[key] === "",
   );
+  if (unset !== undefined)
+    throw new Error(
+      `The setting "${unset}" is required, so bb waits for it before it starts this plugin`,
+    );
 
   const real = createServerEnv(entry, {
     api: bb,
@@ -175,7 +179,9 @@ export async function startPlugin(
     hooks: host.hooks,
     coreEvents,
     order: bb.pluginId,
-    settings: Object.freeze(values),
+    settings: settingsView(values, inPlace, (listener) =>
+      stored.onChange(listener),
+    ),
     registering: () => waiting !== undefined,
     live,
     invoke: run,

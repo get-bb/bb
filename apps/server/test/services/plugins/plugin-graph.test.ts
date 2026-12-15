@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getOwnerUserId, type DbConnection } from "@bb/db";
+import {
+  getOwnerUserId,
+  setPluginSettingsValues,
+  type DbConnection,
+} from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
 import type { PluginServiceCallRequest } from "@bb/server-contract";
@@ -433,6 +437,41 @@ describe("plugin service graph", () => {
     expect(trace).toEqual(["k:1", "k:2", "stop 1", "k:9"]);
   });
 
+  it("changes a live setting in place", async () => {
+    await install(
+      "steady",
+      `${head} export default definePlugin({
+        settings: {
+          limit: { type: "number", label: "Limit", default: 1, live: true },
+          mode: { type: "string", label: "Mode", default: "a" },
+        },
+        apply(ctx) {
+          trace.push("apply " + ctx.settings.limit + ctx.settings.mode);
+          ctx.effect(() => () => { trace.push("stop " + ctx.settings.limit + ctx.settings.mode); });
+        },
+      });`,
+    );
+    await service.updateSettings("steady", { limit: 7 });
+    expect(trace).toEqual(["apply 1a"]);
+    await service.updateSettings("steady", { mode: "b" });
+    expect(trace).toEqual(["apply 1a", "apply 7b", "stop 7a"]);
+  });
+
+  it("uses the default for a stored setting that the plugin no longer accepts", async () => {
+    setPluginSettingsValues(db, "strict", { limit: "0" });
+    await install(
+      "strict",
+      `${head} export default definePlugin({
+        settings: { limit: { type: "number", label: "Limit", default: 3, schema: {
+          "~standard": { version: 1, vendor: "test", validate: (value) =>
+            value > 0 ? { value } : { issues: [{ message: "too small" }] } },
+        } } },
+        apply(ctx) { trace.push(ctx.settings.limit); },
+      });`,
+    );
+    expect(trace).toEqual([3]);
+  });
+
   it("sets up optional services as they come and go", async () => {
     await install(
       "maybe",
@@ -444,7 +483,7 @@ describe("plugin service graph", () => {
         });
       } });`,
     );
-    expect(status("maybe")[0]).toBe("running");
+    expect(status("maybe")).toEqual(["running", null]);
     expect(trace).toEqual([]);
     await install("clock", clock("noon"));
     await vi.waitFor(() => expect(trace).toContain("with clock"));
@@ -454,7 +493,7 @@ describe("plugin service graph", () => {
         expect.arrayContaining(["without clock", "child effect ends"]),
       ),
     );
-    expect(status("maybe")[0]).toBe("running");
+    expect(status("maybe")).toEqual(["running", null]);
   });
 
   it("gives core services the same names as plugin services", async () => {
