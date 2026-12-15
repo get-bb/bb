@@ -3054,6 +3054,7 @@ async function startAgentSession(
         env: childEnv,
         sessionId,
         permissionMode: params.permissionMode,
+        agent: selectedOpenCodeAgent(session),
       });
     }
     if (connection.exited) {
@@ -3252,6 +3253,39 @@ function startsAgentWork(events: readonly AcpSessionEvent[]): boolean {
   );
 }
 
+function selectedOpenCodeAgent(session: AcpThreadSession): string | undefined {
+  const option = session.model
+    .snapshot()
+    .configOptions.find((candidate) => candidate.category === "mode");
+  return option?.type === "select" ? option.currentValue : undefined;
+}
+
+async function reconcileOpenCodeSessionPermissions(
+  session: AcpThreadSession,
+): Promise<void> {
+  if (
+    session.dialect.id !== "opencode" ||
+    !openCodeUsesSessionPermissions(session.capabilities?.agentInfo?.version)
+  ) {
+    return;
+  }
+  await applyOpenCodeSessionPermissions({
+    agentCommand: session.construction.agent.command,
+    agentArgs: session.construction.agent.args,
+    cwd: session.cwd,
+    env: buildProviderCliEnv({
+      ...session.construction.envVars,
+      ...dialectLaunchEnv(
+        session.dialect.id,
+        session.construction.permissionMode,
+      ),
+    }),
+    sessionId: session.providerThreadId,
+    permissionMode: session.construction.permissionMode,
+    agent: selectedOpenCodeAgent(session),
+  });
+}
+
 function publishThreadState(
   session: AcpThreadSession,
   kind: ExtensionKind,
@@ -3330,6 +3364,9 @@ async function applySessionOptionSelections(
         session,
         session.model.applyConfigOptionValue(optionId, value),
       );
+    }
+    if (option.category === "mode") {
+      await reconcileOpenCodeSessionPermissions(session);
     }
   }
 }
