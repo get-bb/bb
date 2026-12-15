@@ -18,7 +18,7 @@
     "grammarDrops": 0
   },
   "acp-grok/resume": {
-    "events": 34,
+    "events": 32,
     "rows": 4,
     "unhandled": 0,
     "grammarDrops": 0
@@ -30,7 +30,7 @@
     "grammarDrops": 0
   },
   "acp-grok/stop-interrupt": {
-    "events": 87,
+    "events": 85,
     "rows": 5,
     "unhandled": 0,
     "grammarDrops": 0
