@@ -496,7 +496,7 @@ class MemoryStore {
           writeReason,
           forgotten.version,
           forgotten.updatedAt,
-          id,
+          forgotten.id,
           current.version,
         );
       if (result.changes !== 1)
@@ -546,8 +546,7 @@ class MemoryStore {
          WHERE m.deleted_at IS NULL AND ${scoped.sql}
          ORDER BY m.pinned DESC,
            CASE WHEN m.scope = 'project' THEN 0 ELSE 1 END,
-           m.importance DESC, COALESCE(m.last_accessed_at, 0) DESC,
-           m.updated_at DESC, m.name ASC
+           m.importance DESC, m.updated_at DESC, m.name ASC
          LIMIT ?`,
       )
       .all(...scoped.params, limit);
@@ -599,8 +598,13 @@ class MemoryStore {
     return rows.map(parseMemoryRow);
   }
 
-  history(id: string, projectId: string | undefined, limit: number): unknown[] {
-    const scoped = scopeSql("all", projectId);
+  history(
+    id: string,
+    scope: ReadScope,
+    projectId: string | undefined,
+    limit: number,
+  ): unknown[] {
+    const scoped = scopeSql(scope, projectId);
     return this.db
       .prepare(
         `SELECT h.version, h.action, h.snapshot_json, h.source_thread_id,
@@ -1189,6 +1193,12 @@ export default async function plugin(bb: BbPluginApi) {
             { name: "id", description: "Memory id", required: true },
           ],
           options: {
+            scope: {
+              type: "enum",
+              values: READ_SCOPES,
+              default: "all",
+              description: SCOPE_DESCRIPTION,
+            },
             limit: {
               type: "integer",
               min: 1,
@@ -1205,6 +1215,7 @@ export default async function plugin(bb: BbPluginApi) {
             const id = input.positionals.id;
             const history = store.history(
               id,
+              input.options.scope,
               ctx.projectId,
               input.options.limit,
             );
