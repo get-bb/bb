@@ -5,7 +5,13 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
-import { drafts, capacity, retention, notificationLevels } from "./hooks.mjs";
+import {
+  drafts,
+  capacity,
+  retention,
+  notificationLevels,
+  threadListPreferences,
+} from "./hooks.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -38,6 +44,7 @@ async function snapshot(dir, ref) {
     sha,
     "packages/plugin-sdk/src",
     "plugins/push-notifications",
+    "plugins/thread-list",
     "plugins/provider-usage",
     "plugins/bb-guide/server.ts",
     "plugins/bb-guide/introduction.ts",
@@ -56,6 +63,7 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as threadListPlugin} from "./plugins/thread-list/server.ts";
      export {default as pushPlugin} from "./plugins/push-notifications/server.ts";
      export {default as guidePlugin} from "./plugins/bb-guide/server.ts";
      export { default as usagePlugin } from "./plugins/provider-usage/server.ts";
@@ -434,6 +442,7 @@ try {
     retry,
     drafts,
     notificationLevels,
+    threadListPreferences,
     projectCheckout,
     personalFolder,
     docsHttp,

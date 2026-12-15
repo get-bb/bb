@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
@@ -10,7 +10,10 @@ import {
   sidebarNavigationQueryKey,
   systemConfigQueryKey,
 } from "@/hooks/queries/query-keys";
-import { collectPluginAppRegistrations } from "@/lib/plugin-app-definition";
+import {
+  collectSidebarPlugin,
+  defaultPreferences,
+} from "@/test/fixtures/sidebar-plugin";
 import {
   removePluginSlotRegistrations,
   setPluginSlotRegistrations,
@@ -110,81 +113,37 @@ function createThreadListQueryClient() {
   return queryClient;
 }
 
-function installThreadListPreferenceRpc(
-  initial: Record<string, unknown>,
-): () => void {
-  const preferences = { ...initial };
-  const prefix = `/api/v1/plugins/${THREAD_LIST_PLUGIN_ID}/rpc/`;
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    const url =
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
-    const method = url.includes(prefix) ? url.split(prefix)[1] : null;
-    const reply = (result: unknown) =>
-      new Response(JSON.stringify({ ok: true, result }), {
-        headers: { "content-type": "application/json" },
-      });
-    if (method === "listPreferences") return reply({ preferences });
-    if (method === "setPreference" && typeof init?.body === "string") {
-      const { key, value } = JSON.parse(init.body) as {
-        key: string;
-        value: unknown;
-      };
-      preferences[key] = value;
-      return reply({ key, value });
-    }
-    return originalFetch(input, init);
-  };
-  return () => {
-    globalThis.fetch = originalFetch;
-  };
-}
-
-function createThreadListPreferenceRpc(initial: Record<string, unknown>) {
-  const listeners = new Set<() => void>();
-  let installed = false;
-  const setInstalled = (next: boolean) => {
-    installed = next;
-    for (const listener of listeners) listener();
-  };
-  return {
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    isInstalled: () => installed,
-    install() {
-      const restore = installThreadListPreferenceRpc(initial);
-      setInstalled(true);
-      return () => {
-        restore();
-        setInstalled(false);
-      };
-    },
-  };
-}
-
-function useThreadListPreferenceRpc(initial: Record<string, unknown>) {
-  const [rpc] = useState(() => createThreadListPreferenceRpc(initial));
-  const ready = useSyncExternalStore(rpc.subscribe, rpc.isInstalled);
-  useEffect(() => rpc.install(), [rpc]);
-  return ready;
-}
-
-function useThreadListPlugin() {
+function useThreadListPlugin(initial: Record<string, unknown>) {
   useEffect(() => {
+    const owner = new AbortController();
+    const preferences: Record<string, unknown> = {
+      ...defaultPreferences(),
+      ...initial,
+    };
+    const { appContext, threadLists } = collectSidebarPlugin(
+      THREAD_LIST_PLUGIN_ID,
+      threadListApp,
+      owner.signal,
+      async (_id, method, input) => {
+        if (method === "listPreferences")
+          return { preferences: { ...preferences } };
+        if (method === "setPreference") {
+          const { key, value } = input as { key: string; value: unknown };
+          preferences[key] = value;
+          return { key, value };
+        }
+        throw Error("Unexpected sidebar method: " + method);
+      },
+    );
     setPluginSlotRegistrations(
       THREAD_LIST_PLUGIN_ID,
-      makePluginRegistrationSet({
-        threadLists: collectPluginAppRegistrations(threadListApp).threadLists,
-      }),
+      makePluginRegistrationSet({ appContext, threadLists }),
     );
-    return () => removePluginSlotRegistrations(THREAD_LIST_PLUGIN_ID);
-  }, []);
+    return () => {
+      owner.abort();
+      removePluginSlotRegistrations(THREAD_LIST_PLUGIN_ID);
+    };
+  }, [initial]);
 }
 
 function ThreadListSidebar() {
@@ -278,9 +237,7 @@ const READ_STATUS_PREFERENCES = {
 
 export function InboxReadStatus() {
   const [queryClient] = useState(createThreadListQueryClient);
-  const rpcReady = useThreadListPreferenceRpc(READ_STATUS_PREFERENCES);
-  useThreadListPlugin();
-  if (!rpcReady) return null;
+  useThreadListPlugin(READ_STATUS_PREFERENCES);
   return (
     <QueryClientProvider client={queryClient}>
       <ThreadActionsProvider>
@@ -346,9 +303,7 @@ export function ActionAlignment() {
     );
     return client;
   });
-  const ready = useThreadListPreferenceRpc(ACTION_PREFERENCES);
-  useThreadListPlugin();
-  if (!ready) return null;
+  useThreadListPlugin(ACTION_PREFERENCES);
   return (
     <QueryClientProvider client={queryClient}>
       <ThreadActionsProvider>

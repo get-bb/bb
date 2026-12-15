@@ -39,6 +39,9 @@ This tests a migration, not dependency changes or a deployment.
   retries with the draft first or later. The V1 server is run as a factory.
 - Push Notifications: compare discovery metadata, the device list, an old
   keyed read and parent-level edit, inherited results and exact refresh tags.
+- Thread List: rename the installation, migrate stored preferences, edit
+  via the V1 client and CLI, reject a bad update and reset. Compare the
+  full snapshots, event origins and exact invalidations.
 - Project checkout: refuse a busy branch switch, attach a shared checkout,
   deliver matching worker progress and ignore unrelated and late events.
 - Personal folder: create, refuse removal without a machine, then clean up.

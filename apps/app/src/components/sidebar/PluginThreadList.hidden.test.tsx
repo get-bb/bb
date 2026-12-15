@@ -16,6 +16,7 @@ import {
   SidebarThreadListHarness,
   stubPluginRpcFetch,
 } from "@/test/fixtures/sidebar-thread-list";
+import { defaultPreferences } from "@/test/fixtures/sidebar-plugin";
 import { SidebarThreadListContent } from "./PluginThreadList";
 
 const replacement = await loadPluginThreadListReplacement({
@@ -40,7 +41,10 @@ class InertObserver {
 it("a hidden plugin thread list mounts no rows and subscribes no thread ids", async () => {
   resetThreadActionRegistryForTest();
   stubPluginRpcFetch((method) => ({
-    result: method === "listPreferences" ? { preferences: {} } : null,
+    result:
+      method === "listPreferences"
+        ? { preferences: defaultPreferences() }
+        : null,
   }));
   vi.stubGlobal("IntersectionObserver", InertObserver);
   vi.stubGlobal("ResizeObserver", InertObserver);

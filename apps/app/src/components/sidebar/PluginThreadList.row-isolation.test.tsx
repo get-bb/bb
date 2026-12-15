@@ -28,6 +28,7 @@ import {
   SidebarThreadListHarness,
   stubPluginRpcFetch,
 } from "@/test/fixtures/sidebar-thread-list";
+import { defaultPreferences } from "@/test/fixtures/sidebar-plugin";
 import { SidebarThreadListContent } from "./PluginThreadList";
 
 const renderedRows = vi.hoisted(() => new Set<string>());
@@ -64,7 +65,10 @@ function AppTitleMentionResources({ children }: { children: ReactNode }) {
 function prepareThreadList() {
   resetThreadActionRegistryForTest();
   stubPluginRpcFetch((method) => ({
-    result: method === "listPreferences" ? { preferences: {} } : null,
+    result:
+      method === "listPreferences"
+        ? { preferences: defaultPreferences() }
+        : null,
   }));
   vi.stubGlobal("IntersectionObserver", undefined);
   return seedSidebarQueryClient(60);

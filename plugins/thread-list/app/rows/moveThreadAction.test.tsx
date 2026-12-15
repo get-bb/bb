@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
 import { cleanup, waitFor } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import { observable } from "@get-bb/plugin-sdk/next";
+import { defaultPreferences } from "../../shared/preferences.js";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  BbNavigate,
-  PluginBrowserBbSdk,
   PluginThreadAction,
   PluginThreadActionTarget,
 } from "@get-bb/plugin-sdk/app";
@@ -22,8 +21,7 @@ import {
 } from "../preferences/preferences-sync.js";
 
 installTestPluginRuntime();
-const { experimental_useAppPanel, useBbNavigate, useSdk } =
-  await import("@get-bb/plugin-sdk/app");
+const { experimental_useAppPanel } = await import("@get-bb/plugin-sdk/app");
 const { moveThreadAction } = await import("./moveThreadAction.js");
 
 afterEach(() => {
@@ -64,22 +62,20 @@ interface Collected {
 function Probe({ collected }: { collected: { current: Collected | null } }) {
   const useData = moveThreadAction.useData;
   if (useData === undefined) throw new Error("Move reads its destinations");
-  const data = useData({ threadIds: [], experimental_threads: [] });
-  const sdk: PluginBrowserBbSdk = useSdk();
-  const navigate: BbNavigate = useBbNavigate();
+  const data = useData({ threadIds: [], threads: [] });
   const panel = experimental_useAppPanel();
   collected.current = {
     item: (thread) =>
       moveThreadAction.item({
         thread,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
+        panel,
       }),
     bulkItem: (threads) =>
-      moveThreadAction.experimental_bulkItem?.({
+      moveThreadAction.bulkItem?.({
         threads,
         data,
-        ...experimental_makeActionContext({ sdk, navigate, panel }),
+        panel,
       }) ?? null,
   };
   return null;
@@ -122,18 +118,26 @@ function renderMove(
         sections: [makeSection("sec_a", "Alpha"), makeSection("sec_b", "Beta")],
       },
       sdk: { threads: { unpin, update, experimental_listAncestors } },
-      rpc: {
-        listPreferences: () => ({
-          preferences: {
-            organizationMode,
-            manualSectionOrder: [
-              "pinned",
-              "threads",
-              "section:sec_b",
-              "section:sec_a",
-            ],
-          },
-        }),
+      appContext: {
+        on: () => () => {},
+        layout: {
+          current: () =>
+            observable({
+              status: "ready",
+              data: {
+                preferences: {
+                  ...defaultPreferences(),
+                  organizationMode,
+                  manualSectionOrder: [
+                    "pinned",
+                    "threads",
+                    "section:sec_b",
+                    "section:sec_a",
+                  ],
+                },
+              },
+            }),
+        },
       },
     },
   );

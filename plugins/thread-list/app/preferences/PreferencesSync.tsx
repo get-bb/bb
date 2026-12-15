@@ -1,12 +1,8 @@
 import { useEffect } from "react";
 import { useAtomValue, useStore } from "jotai";
-import {
-  experimental_usePluginId,
-  useRealtime,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
-import type { threadListRpcContract } from "../../server.js";
-import { PREFERENCES_CHANGED_CHANNEL } from "../../shared/preferences.js";
+import { experimental_usePluginId } from "@get-bb/plugin-sdk/app";
+import { createContextHook } from "@get-bb/plugin-sdk/next/react";
+import type entry from "../../app.js";
 import {
   applyRemotePreferenceSignal,
   attachPreferencesStore,
@@ -19,31 +15,53 @@ export function usePreferencesReady(): boolean {
   return useAtomValue(preferencesReadyAtom());
 }
 
-let syncOwnerCount = 0;
+const useEntry = createContextHook<typeof entry>();
+
+function subscribe(
+  { layout, on }: ReturnType<typeof useEntry>,
+  pluginId: string,
+  store: ReturnType<typeof useStore>,
+) {
+  attachPreferencesStore(store, pluginId, layout.set);
+  hydratePreferencesFromMirror();
+  const source = layout.current();
+  function update() {
+    const snapshot = source.getSnapshot();
+    if (snapshot.status === "ready")
+      hydratePreferences(snapshot.data.preferences);
+    if (snapshot.status === "error") {
+      store.set(preferencesReadyAtom(), true);
+      console.warn(
+        `${pluginId}: loading preferences failed: ${snapshot.error.message}`,
+      );
+    }
+  }
+  const off = on("layout/changed", applyRemotePreferenceSignal);
+  const stop = source.subscribe(update);
+  update();
+  return () => {
+    stop();
+    off();
+  };
+}
+
+let owners = 0;
+let unsubscribe: (() => void) | undefined;
 
 export function usePreferencesSync(): void {
-  const rpc = useRpc<typeof threadListRpcContract>();
+  const ctx = useEntry();
   const store = useStore();
   const pluginId = experimental_usePluginId();
   useEffect(() => {
-    attachPreferencesStore(store, pluginId);
-    syncOwnerCount += 1;
-    if (syncOwnerCount === 1) {
-      hydratePreferencesFromMirror();
-      void hydratePreferences(rpc).catch((error: unknown) => {
-        store.set(preferencesReadyAtom(), true);
-        console.warn(
-          `${pluginId}: loading preferences failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      });
-    }
+    unsubscribe ??= subscribe(ctx, pluginId, store);
+    owners++;
     return () => {
-      syncOwnerCount -= 1;
+      if (--owners === 0) {
+        unsubscribe?.();
+        unsubscribe = undefined;
+      }
     };
-  }, [pluginId, rpc, store]);
-  useRealtime(PREFERENCES_CHANGED_CHANNEL, applyRemotePreferenceSignal);
+  }, [pluginId, ctx, store]);
 }
 
 export function PreferencesSync() {
