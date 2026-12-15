@@ -382,9 +382,7 @@ function FollowUpPromptBoxWithComposer({
     cleanup?.();
   }, []);
   const holdLayoutDuringPress = useCallback(
-    (target: EventTarget | null, selector: string) => {
-      if (!(target instanceof Element) || !target.closest(selector)) return;
-
+    (editor: Element | null = null) => {
       cancelPendingFocusExpansion();
       cancelPendingFocusLoss();
       cancelPressedComposerControl();
@@ -400,6 +398,10 @@ function FollowUpPromptBoxWithComposer({
           releaseTimeout = null;
           pressedComposerControlRef.current = false;
           pressedComposerControlCleanupRef.current = null;
+          if (editor && document.activeElement === editor) {
+            setWidePromptBoxCollapsedFor(null);
+            setInteractionExpanded(true);
+          }
           const resumeFocusLoss = deferredControlFocusLossRef.current;
           deferredControlFocusLossRef.current = null;
           resumeFocusLoss?.();
@@ -427,11 +429,29 @@ function FollowUpPromptBoxWithComposer({
       cancelPendingFocusExpansion,
       cancelPendingFocusLoss,
       cancelPressedComposerControl,
+      setInteractionExpanded,
     ],
   );
   const handleComposerPointerDown = useCallback(
-    (event: ReactPointerEvent) =>
-      holdLayoutDuringPress(event.target, COMPOSER_CONTROL_SELECTOR),
+    (event: ReactPointerEvent) => {
+      const { target } = event;
+      if (!(target instanceof Element)) return;
+      if (target.closest(COMPOSER_CONTROL_SELECTOR)) {
+        holdLayoutDuringPress();
+        return;
+      }
+      if (
+        event.pointerType === "mouse" &&
+        event.button === 0 &&
+        !interactionExpandedRef.current &&
+        composerInteractionRef.current?.contains(target)
+      ) {
+        const editor = target.closest(
+          '[contenteditable="true"], input, textarea',
+        );
+        if (editor) holdLayoutDuringPress(editor);
+      }
+    },
     [holdLayoutDuringPress],
   );
   const bottomAnchor = useBottomAnchoredScroll();
@@ -447,9 +467,10 @@ function FollowUpPromptBoxWithComposer({
         composerInteractionRef.current?.contains(document.activeElement) &&
         target instanceof Element &&
         target.closest("[data-page-scroll-viewport]") === viewport &&
-        !target.closest("[data-promptbox-shell], [data-scroll-footer]")
+        !target.closest("[data-promptbox-shell], [data-scroll-footer]") &&
+        target.closest(TIMELINE_CONTROL_SELECTOR)
       ) {
-        holdLayoutDuringPress(target, TIMELINE_CONTROL_SELECTOR);
+        holdLayoutDuringPress();
       }
     };
     viewport.addEventListener("pointerdown", handleTimelinePress, true);
@@ -939,13 +960,12 @@ function DefaultFollowUpComposer({
   const shellRef = useRef<HTMLDivElement>(null);
   const composerMaxHeight = useComposerPaneMaxHeight(shellRef);
   return (
-    <>
+    <div className="contents" onPointerDownCapture={onPointerDownCapture}>
       {showScrollToBottomButton ? (
         <ThreadTimelineScrollToBottomButton active={active} />
       ) : null}
       <div
         ref={shellRef}
-        onPointerDownCapture={onPointerDownCapture}
         data-app-composer=""
         data-app-composer-role={isPrimaryComposer ? "primary" : "secondary"}
         data-promptbox-shell=""
@@ -969,7 +989,7 @@ function DefaultFollowUpComposer({
           </ComposerMaxHeightContext.Provider>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
