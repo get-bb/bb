@@ -367,7 +367,7 @@ describe("Codex credential health and usage", () => {
       supported: true,
       usage: {
         status: "ok",
-        accountKey: "openai:chatgpt:account-123",
+        accountKey: "openai:chatgpt:account-123:codex@example.com",
         accountEmail: "codex@example.com",
         planLabel: "Plus",
         plan: { id: "plus", multiplier: null },

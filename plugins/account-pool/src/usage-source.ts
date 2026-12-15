@@ -21,10 +21,20 @@ export function usageWindowLabel(
     : `${minutes / 60} hour limit`;
 }
 
-function accountKey(account: AccountSummary): string | null {
+// A ChatGPT account id names the workspace, which every member of a Team or
+// Business workspace shares, so the signed-in email tells those users apart.
+// provider-codex builds the same key for the host's own Codex login.
+export function accountKey(
+  account: Pick<
+    AccountSummary,
+    "provider" | "codexAccountId" | "accountUuid" | "email"
+  >,
+): string | null {
   return account.provider === "codex"
     ? account.codexAccountId
-      ? `openai:chatgpt:${account.codexAccountId}`
+      ? account.email
+        ? `openai:chatgpt:${account.codexAccountId}:${account.email.toLowerCase()}`
+        : `openai:chatgpt:${account.codexAccountId}`
       : null
     : account.accountUuid
       ? `anthropic:account:${account.accountUuid}`

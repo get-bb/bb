@@ -396,8 +396,12 @@ export async function getCodexProviderUsage(
       supported: true,
       usage: {
         ...normalizeUsage(await response.json(), credentials.accountEmail),
+        // Same key as the Account Pooler's: the account id names the
+        // workspace, so the email separates users who share one.
         accountKey: credentials.accountId
-          ? `openai:chatgpt:${credentials.accountId}`
+          ? credentials.accountEmail
+            ? `openai:chatgpt:${credentials.accountId}:${credentials.accountEmail.toLowerCase()}`
+            : `openai:chatgpt:${credentials.accountId}`
           : null,
       },
     };
