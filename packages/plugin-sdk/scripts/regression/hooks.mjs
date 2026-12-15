@@ -67,10 +67,15 @@ export async function capacity({
   try {
     await testFactory(limitPlugin)(bb);
     const ask = harness.registrations.hooks["message.dispatch"];
+    trace.push(await harness.callRpc("getConfiguration"));
     await harness.callRpc("setConfiguration", {
       globalLimit: 1,
       hostOverrides: [],
     });
+    const saved = await harness.callRpc("getConfiguration");
+    assert.equal(saved.globalLimit, 1);
+    assert.equal(harness.realtimeSignals.length, 1);
+    trace.push(saved, harness.realtimeSignals[0]);
     trace.push(await bb.storage.kv.get("configuration"), harness.recheckCount);
     assert.equal(harness.recheckCount, 1);
     const decide = async (input, action) => {
