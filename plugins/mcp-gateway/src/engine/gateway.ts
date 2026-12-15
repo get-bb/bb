@@ -806,6 +806,49 @@ function directFailure(message: string): never {
 }
 
 const EXTENSION_LIST_MAX_PAGES = 100;
+const AGGREGATE_INSTRUCTIONS_PREAMBLE =
+  "Tools, resources and prompts from the MCP servers connected to bb. Each tool and prompt name starts with its connection's short name, and each resource address names its connection.";
+const AGGREGATE_INSTRUCTIONS_PER_CONNECTION_MAX = 4_096;
+const AGGREGATE_INSTRUCTIONS_TOTAL_MAX = 16_384;
+
+function mergeAggregateInstructions(
+  entries: readonly {
+    slug: string;
+    name: string;
+    instructions: string | undefined;
+  }[],
+): string {
+  const ordered = [...entries].sort((left, right) =>
+    left.slug < right.slug ? -1 : left.slug > right.slug ? 1 : 0,
+  );
+  let merged = AGGREGATE_INSTRUCTIONS_PREAMBLE;
+  for (const entry of ordered) {
+    const text = entry.instructions?.trim();
+    if (text === undefined || text === "") continue;
+    const label = entry.name.trim();
+    const heading =
+      label === "" || label.toLowerCase() === entry.slug.toLowerCase()
+        ? `## ${entry.slug}`
+        : `## ${entry.slug} (${label})`;
+    const body =
+      text.length <= AGGREGATE_INSTRUCTIONS_PER_CONNECTION_MAX
+        ? text
+        : `${text.slice(0, AGGREGATE_INSTRUCTIONS_PER_CONNECTION_MAX - 3).trimEnd()}...`;
+    const prefix = `\n\n${heading}\n`;
+    const section = `${prefix}${body}`;
+    const remaining = AGGREGATE_INSTRUCTIONS_TOTAL_MAX - merged.length;
+    if (remaining <= 0) break;
+    if (section.length <= remaining) {
+      merged += section;
+      continue;
+    }
+    if (remaining > prefix.length + 3) {
+      merged += `${prefix}${body.slice(0, remaining - prefix.length - 3).trimEnd()}...`;
+    }
+    break;
+  }
+  return merged;
+}
 
 const pageSchema = z.looseObject({
   nextCursor: z.string().optional().catch(undefined),
@@ -985,6 +1028,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         resourceSubscriptions.forget(target.id);
       },
       log,
+      now,
       ...transportOptions,
     });
     upstreams.set(target.id, { fingerprint: print, upstream });
@@ -2117,35 +2161,42 @@ export function createGateway(options: GatewayOptions): Gateway {
     };
   }
 
-  async function capabilitiesFor(
+  async function handshakeFor(
     resolved: Resolved,
     principal: Principal,
     exact: boolean,
-  ): Promise<ServerCapabilities> {
+    refresh: boolean,
+  ): Promise<{
+    capabilities: ServerCapabilities;
+    instructions: string | undefined;
+  }> {
     if (resolved.kind === "connection") {
       const offered = resolved.info.capabilities;
       return {
-        ...(offered.tools === undefined
-          ? {}
-          : { tools: { listChanged: true } }),
-        ...(offered.resources === undefined
-          ? {}
-          : {
-              resources: {
-                listChanged: true,
-                ...(offered.resources.subscribe === true
-                  ? { subscribe: true }
-                  : {}),
-              },
-            }),
-        ...(offered.prompts === undefined
-          ? {}
-          : { prompts: { listChanged: true } }),
-        ...(mayComplete(offered) ? { completions: {} } : {}),
-        ...(offered.logging === undefined ? {} : { logging: {} }),
-        ...(offered.extensions === undefined || !hasKeys(offered.extensions)
-          ? {}
-          : { extensions: offered.extensions }),
+        capabilities: {
+          ...(offered.tools === undefined
+            ? {}
+            : { tools: { listChanged: true } }),
+          ...(offered.resources === undefined
+            ? {}
+            : {
+                resources: {
+                  listChanged: true,
+                  ...(offered.resources.subscribe === true
+                    ? { subscribe: true }
+                    : {}),
+                },
+              }),
+          ...(offered.prompts === undefined
+            ? {}
+            : { prompts: { listChanged: true } }),
+          ...(mayComplete(offered) ? { completions: {} } : {}),
+          ...(offered.logging === undefined ? {} : { logging: {} }),
+          ...(offered.extensions === undefined || !hasKeys(offered.extensions)
+            ? {}
+            : { extensions: offered.extensions }),
+        },
+        instructions: resolved.info.instructions,
       };
     }
     const always: ServerCapabilities = {
@@ -2155,32 +2206,52 @@ export function createGateway(options: GatewayOptions): Gateway {
       completions: {},
       logging: {},
     };
-    if (!exact) return always;
+    if (!exact) {
+      return {
+        capabilities: always,
+        instructions: AGGREGATE_INSTRUCTIONS_PREAMBLE,
+      };
+    }
     const settled = await Promise.allSettled(
       options.connections(scopeOf(principal)).map(async (target) => {
         const upstream = upstreamFor(target);
-        await upstream.client();
-        return upstream.info;
+        const info = refresh
+          ? await upstream.freshInfo()
+          : (await upstream.client(), upstream.info);
+        return info === null ? null : { target, info };
       }),
     );
-    const infos = settled.flatMap((result) =>
+    const connected = settled.flatMap((result) =>
       result.status === "fulfilled" && result.value !== null
         ? [result.value]
         : [],
     );
     const extensions = advertisedExtensions(
       handlers,
-      infos.map((info) => info.capabilities.extensions),
+      connected.map(({ info }) => info.capabilities.extensions),
     );
-    return hasKeys(extensions) ? { ...always, extensions } : always;
+    return {
+      capabilities: hasKeys(extensions) ? { ...always, extensions } : always,
+      instructions: mergeAggregateInstructions(
+        connected.map(({ target, info }) => ({
+          slug: target.slug,
+          name: target.name,
+          instructions: info.instructions,
+        })),
+      ),
+    };
   }
 
   function buildServer(
     resolved: Resolved,
     era: ProtocolEra,
     principal: Principal,
-    capabilities: ServerCapabilities,
+    handshake: {
+      capabilities: ServerCapabilities;
+      instructions: string | undefined;
+    },
   ): Server {
+    const { capabilities, instructions } = handshake;
     const scope = scopeOf(principal);
     const server = new Server(
       resolved.kind === "aggregate"
@@ -2192,10 +2263,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           },
       {
         capabilities,
-        instructions:
-          resolved.kind === "aggregate"
-            ? "Tools, resources and prompts from the MCP servers connected to bb. Each tool and prompt name starts with its connection's short name, and each resource address names its connection."
-            : resolved.info.instructions,
+        instructions,
       },
     );
 
@@ -2782,13 +2850,15 @@ export function createGateway(options: GatewayOptions): Gateway {
   async function resolveView(
     view: View,
     principal: Principal,
+    refresh = false,
   ): Promise<Resolved | null> {
     if (view.kind === "aggregate") return view;
     const target = visibleTarget(scopeOf(principal), view.slug);
     if (target === undefined) return null;
     const upstream = upstreamFor(target);
-    await upstream.client();
-    const { info } = upstream;
+    const info = refresh
+      ? await upstream.freshInfo()
+      : (await upstream.client(), upstream.info);
     return info === null ? null : { kind: "connection", upstream, info };
   }
 
@@ -2828,7 +2898,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       const { view, principal } = requestContextSchema.parse(
         context.authInfo?.extra,
       );
-      const resolved = await resolveView(view, principal);
+      const resolved = await resolveView(view, principal, false);
       if (resolved === null) throw new Error("the connection is not available");
       const exact =
         context.requestInfo?.headers.get("mcp-method") === "server/discover";
@@ -2836,7 +2906,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         resolved,
         "modern",
         principal,
-        await capabilitiesFor(resolved, principal, exact),
+        await handshakeFor(resolved, principal, exact, exact),
       );
     },
     {
@@ -2974,13 +3044,14 @@ export function createGateway(options: GatewayOptions): Gateway {
     server: Server;
     transport: WebStandardStreamableHTTPServerTransport;
   } | null> {
-    const resolved = await resolveView(view, principal);
+    const refresh = fixedId === null;
+    const resolved = await resolveView(view, principal, refresh);
     if (resolved === null) return null;
     const server = buildServer(
       resolved,
       "legacy",
       principal,
-      await capabilitiesFor(resolved, principal, true),
+      await handshakeFor(resolved, principal, true, refresh),
     );
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => fixedId ?? randomUUID(),
@@ -3179,14 +3250,14 @@ export function createGateway(options: GatewayOptions): Gateway {
         if (request.method !== "POST" || (await isLegacyRequest(request))) {
           return await handleLegacy(request, view, principal);
         }
+        const method = request.headers.get("mcp-method");
         const resolved =
           view.kind === "connection"
-            ? await resolveView(view, principal)
+            ? await resolveView(view, principal, method === "server/discover")
             : null;
         if (view.kind === "connection" && resolved === null) {
           return jsonRpcError(404, -32001, "Connection not found");
         }
-        const method = request.headers.get("mcp-method");
         if (resolved?.kind === "connection" && method === "tools/call") {
           const rejected = await checkParamHeaders(request, resolved.upstream);
           if (rejected !== null) return rejected;
