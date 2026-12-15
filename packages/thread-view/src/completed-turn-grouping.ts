@@ -180,6 +180,7 @@ function nextVisibleTriggerMessage(
 }
 
 function findVisibleResponseMessageIds(
+  status: EventProjectionTurn["status"],
   summaryMessages: readonly EventProjectionMessage[],
   terminalMessage: EventProjectionMessage | undefined,
 ): Set<string> {
@@ -187,6 +188,10 @@ function findVisibleResponseMessageIds(
   for (let index = 0; index < summaryMessages.length; index += 1) {
     const message = summaryMessages[index];
     if (!isAssistantResponseMessage(message)) {
+      continue;
+    }
+    if (status === "error" || status === "interrupted") {
+      visibleIds.add(message.id);
       continue;
     }
     const nextMessage = nextVisibleTriggerMessage(
@@ -215,6 +220,7 @@ function groupCompletedTurnSummaryMessages(
       sequence < terminalMessage.sourceSeqStart,
   );
   const visibleResponseIds = findVisibleResponseMessageIds(
+    turn.status,
     summaryMessages,
     terminalMessage,
   );

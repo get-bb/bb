@@ -2553,7 +2553,27 @@ function projectTimelineTurnSummaryDetails(
     exactEventRows,
     turnId: options.turnId,
   });
+  const includedRequests = new Set(clientRequestIds);
+  const missingRequestKeys = acceptedInputRowsByTurn.requestedTurnRows.flatMap(
+    (row) => {
+      const requestId = parseAcceptedInputClientRequestId(row);
+      return includedRequests.has(requestId)
+        ? []
+        : [{ threadId: thread.id, requestId, acceptedSequence: row.sequence }];
+    },
+  );
+  const earlierSteers = listStoredClientTurnRequestRowsByKeys(db, {
+    keys: missingRequestKeys,
+  }).filter((row) => {
+    const event = parseStoredEvent(row);
+    return (
+      event.type === "client/turn/requested" &&
+      "expectedTurnId" in event.target &&
+      event.target.expectedTurnId === options.turnId
+    );
+  });
   const eventRows = mergeStoredEventRowsById([
+    ...earlierSteers,
     ...exactEventRowsForRequestedTurn,
     ...acceptedInputRowsByTurn.requestedTurnRows,
   ]);
