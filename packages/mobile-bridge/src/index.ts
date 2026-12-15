@@ -22,6 +22,8 @@ export {
   type PageToShellMessage,
 } from "./messages.js";
 export {
+  buildPageNavigationEvent,
+  INITIAL_PROMPT_MAX_LENGTH,
   parseShellToPageEvent,
   type BridgeResponse,
   type ShellToPageEvent,

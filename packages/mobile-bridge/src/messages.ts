@@ -81,7 +81,7 @@ const bridgeRequestSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-const PAGE_CAPABILITIES = ["navigate"] as const;
+const PAGE_CAPABILITIES = ["navigate", "shared-prompt"] as const;
 export type PageCapability = (typeof PAGE_CAPABILITIES)[number];
 
 function isPageCapability(value: string): value is PageCapability {
