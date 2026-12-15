@@ -90,6 +90,144 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("keeps edits made during a save dirty and uses the acknowledged revision next", async () => {
+  let finish = () => {};
+  const write = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ outcome: "written", sha256: "first" });
+        }),
+    )
+    .mockResolvedValue({ outcome: "written", sha256: "second" });
+  renderSlot(registration, base, {
+    rpc: {
+      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+      read: () => file,
+      write,
+    },
+  });
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+  act(() => editor.setValue("typed during save"));
+  await act(async () => finish());
+  fireEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(write).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        content: "typed during save",
+        expectedSha256: "first",
+      }),
+    ),
+  );
+});
+
+it("does not apply a previous file's save revision to the active file", async () => {
+  let finish = () => {};
+  const write = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ outcome: "written", sha256: "first" });
+        }),
+    )
+    .mockResolvedValue({ outcome: "written", sha256: "second" });
+  create.mockReturnValueOnce(editor).mockReturnValueOnce({ ...editor });
+  const slot = renderSlot(registration, base, {
+    rpc: {
+      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+      read: () => file,
+      write,
+    },
+  });
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+  slot.lifecycle.rerender(<Component {...base} path="other.ts" />);
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  await act(async () => finish());
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+  expect(write).toHaveBeenLastCalledWith(
+    expect.objectContaining({ path: "other.ts", expectedSha256: file.sha256 }),
+  );
+});
+
+it("excludes a save shortcut in the same turn as a disk reload", async () => {
+  let finish = () => {};
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(file)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(file);
+        }),
+    );
+  const write = vi
+    .fn()
+    .mockResolvedValue({ outcome: "written", sha256: "new" });
+  renderSlot(registration, base, {
+    rpc: {
+      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+      read,
+      write,
+    },
+  });
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  const reload = screen.getByRole("button", { name: "Reload from disk" });
+  act(() => {
+    reload.click();
+    editor.addCommand.mock.calls[0]![1]();
+  });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await act(async () => finish());
+  expect(write).not.toHaveBeenCalled();
+  expect(editor.getValue()).toBe(file.content);
+});
+
+it("keeps edits typed while a reload is pending", async () => {
+  let finish = () => {};
+  const read = vi
+    .fn()
+    .mockReturnValueOnce(file)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(file);
+        }),
+    );
+  mount(null, read);
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  act(() => editor.setValue("typed during reload"));
+  await act(async () => finish());
+  expect(editor.getValue()).toBe("typed during reload");
+});
+
+it("confirms discard before reloading after a failed save", async () => {
+  renderSlot(registration, base, {
+    rpc: {
+      assets: () => ({ baseUrl: "/assets", expiresAtMs: 99999 }),
+      read: () => file,
+      write: () => {
+        throw new Error("disk full");
+      },
+    },
+  });
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText(/disk full/);
+  fireEvent.click(screen.getByRole("button", { name: "Reload from disk" }));
+  expect(screen.getByRole("button", { name: "Discard" })).toBeDefined();
+});
+
 it("saves edits with the toolbar button and prevents duplicate pending saves", async () => {
   let finishSave = (_value: { outcome: "written"; sha256: string }) => {};
   const write = vi.fn(
