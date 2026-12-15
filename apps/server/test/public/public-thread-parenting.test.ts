@@ -211,6 +211,78 @@ describe("public thread parenting routes", () => {
     });
   });
 
+  it("makes a child of a hidden side-chat fork visible by default unless the request states hidden", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+      });
+      const sourceThread = seedThread(harness.deps, {
+        environmentId: environment.id,
+        projectId: project.id,
+      });
+      const sideChatThread = seedThread(harness.deps, {
+        environmentId: environment.id,
+        originKind: "fork",
+        originPluginId: "side-chat",
+        projectId: project.id,
+        sourceThreadId: sourceThread.id,
+        visibility: "hidden",
+      });
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        inputText: "Reply in side chat",
+        providerThreadId: "provider-side-chat-create-child",
+        threadId: sideChatThread.id,
+      });
+      const createChild = async (visibility?: "hidden" | "visible") =>
+        harness.app.request("/api/v1/threads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            origin: "app",
+            projectId: project.id,
+            providerId: "codex",
+            model: "gpt-5",
+            input: [{ type: "text", text: "Create child work" }],
+            environment: { type: "reuse", environmentId: environment.id },
+            parentThreadId: sideChatThread.id,
+            ...(visibility === undefined ? {} : { visibility }),
+          }),
+        });
+
+      const defaultResponse = await createChild();
+      expect(defaultResponse.status).toBe(201);
+      const defaultThread = threadSchema.parse(await readJson(defaultResponse));
+      expect(defaultThread.parentThreadId).toBe(sideChatThread.id);
+      expect(defaultThread.visibility).toBe("visible");
+
+      const listResponse = await harness.app.request(
+        `/api/v1/threads?projectId=${project.id}`,
+      );
+      expect(listResponse.status).toBe(200);
+      const listedThreads = threadListResponseSchema.parse(
+        await readJson(listResponse),
+      );
+      expect(listedThreads.map((thread) => thread.id)).toContain(
+        defaultThread.id,
+      );
+      expect(listedThreads.map((thread) => thread.id)).not.toContain(
+        sideChatThread.id,
+      );
+
+      const explicitHiddenResponse = await createChild("hidden");
+      expect(explicitHiddenResponse.status).toBe(201);
+      expect(
+        threadSchema.parse(await readJson(explicitHiddenResponse)).visibility,
+      ).toBe("hidden");
+    });
+  });
+
   it("defaults a new child's parent notifications to auto and accepts updates", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps);
