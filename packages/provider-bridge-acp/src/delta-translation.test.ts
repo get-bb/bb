@@ -3880,4 +3880,66 @@ describe("acp dialect tool call event normalization", () => {
     expect(close).toMatchObject({ status: "completed" });
     expect(close).not.toHaveProperty("resultText");
   });
+
+  it("distinguishes blocking open tool calls from backgrounded calls followed by assistant prose", () => {
+    const translator = createAcpDeltaTranslator({ cwd: SESSION_CWD });
+    const ctx = { threadId: THREAD_ID };
+
+    expect(translator.hasOpenToolCalls(ctx)).toBe(false);
+    expect(translator.hasBlockingToolCalls(ctx)).toBe(false);
+
+    // 1. Synchronous command starts: both open and blocking.
+    translator.translateAcpEvent(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "bg-cmd",
+        title: "deploy",
+        kind: "execute",
+        status: "in_progress",
+      }),
+      ctx,
+    );
+    expect(translator.hasOpenToolCalls(ctx)).toBe(true);
+    expect(translator.hasBlockingToolCalls(ctx)).toBe(true);
+
+    // 2. Agent streams prose while bg-cmd remains open -> treated as backgrounded.
+    translator.translateAcpEvent(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Deploy is running in the background." },
+      }),
+      ctx,
+    );
+    expect(translator.hasOpenToolCalls(ctx)).toBe(true);
+    expect(translator.hasBlockingToolCalls(ctx)).toBe(false);
+
+    // 3. A subsequent synchronous tool call blocks again until it finishes.
+    translator.translateAcpEvent(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "fg-cmd",
+        title: "git status",
+        kind: "execute",
+        status: "in_progress",
+      }),
+      ctx,
+    );
+    expect(translator.hasBlockingToolCalls(ctx)).toBe(true);
+
+    translator.translateAcpEvent(
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "fg-cmd",
+        status: "completed",
+      }),
+      ctx,
+    );
+    expect(translator.hasOpenToolCalls(ctx)).toBe(true);
+    expect(translator.hasBlockingToolCalls(ctx)).toBe(false);
+
+    // 4. Closing the turn clears all open and backgrounded tracking.
+    translator.translateAcpEvent(turnCompletedEvent("end_turn"), ctx);
+    expect(translator.hasOpenToolCalls(ctx)).toBe(false);
+    expect(translator.hasBlockingToolCalls(ctx)).toBe(false);
+  });
 });

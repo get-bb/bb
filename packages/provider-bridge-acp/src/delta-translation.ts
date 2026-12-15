@@ -263,6 +263,7 @@ export function createAcpDeltaTranslator(
 
   const openAgentCompactions = new Set<string>();
   const finishedAgentCompactions = new Set<string>();
+  const backgroundedToolCalls = new Set<string>();
 
   let injectedToolsByName = new Map<string, AcpInjectedTool>();
   const injectedToolBindings = new Map<string, AcpInjectedToolBinding>();
@@ -311,6 +312,7 @@ export function createAcpDeltaTranslator(
     for (const [key] of threadCallEntries(context)) {
       mergedToolCalls.delete(key);
       injectedToolBindings.delete(key);
+      backgroundedToolCalls.delete(key);
     }
     unannouncedBridgeCalls.delete(context?.threadId ?? "");
   }
@@ -319,6 +321,19 @@ export function createAcpDeltaTranslator(
     context: AcpDeltaTranslationContext | undefined,
   ): boolean {
     return threadCallEntries(context).length > 0;
+  }
+
+  /**
+   * True while the thread has an open tool call that the agent has not moved
+   * past by streaming assistant prose afterward (as happens when an ACP agent
+   * backgrounds a command and continues its reply).
+   */
+  function hasBlockingToolCalls(
+    context: AcpDeltaTranslationContext | undefined,
+  ): boolean {
+    return threadCallEntries(context).some(
+      ([key]) => !backgroundedToolCalls.has(key),
+    );
   }
 
   function configureInjectedTools(tools: readonly AcpInjectedTool[]): void {
@@ -731,6 +746,7 @@ export function createAcpDeltaTranslator(
     const deltas: ThreadDelta[] = [];
     for (const [key, open] of threadCallEntries(context)) {
       mergedToolCalls.delete(key);
+      backgroundedToolCalls.delete(key);
       deltas.push(
         ...toolCallClose({
           context,
@@ -850,6 +866,12 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
+        // Assistant prose emitted after a tool call started means the model is
+        // no longer blocked waiting for that call's synchronous result (e.g. a
+        // backgrounded command awaiting reactive wakeup).
+        for (const [key] of threadCallEntries(context)) {
+          backgroundedToolCalls.add(key);
+        }
         return [
           closeThoughtStream(),
           {
@@ -869,6 +891,12 @@ export function createAcpDeltaTranslator(
           : undefined;
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
+        }
+        // Assistant prose emitted after a tool call started means the model is
+        // no longer blocked waiting for that call's synchronous result (e.g. a
+        // backgrounded command awaiting reactive wakeup).
+        for (const [key] of threadCallEntries(context)) {
+          backgroundedToolCalls.add(key);
         }
         return [
           {
@@ -947,6 +975,7 @@ export function createAcpDeltaTranslator(
         }
         if (isTerminalAcpStatus(merged.status)) {
           mergedToolCalls.delete(key);
+          backgroundedToolCalls.delete(key);
           return toolCallClose({
             context,
             event: merged,
@@ -1470,6 +1499,7 @@ export function createAcpDeltaTranslator(
   return {
     configureInjectedTools,
     getInjectedToolBinding,
+    hasBlockingToolCalls,
     hasOpenToolCalls,
     noteDelegationReport,
     noteInjectedToolCall,

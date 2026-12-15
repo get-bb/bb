@@ -3456,7 +3456,7 @@ function deliverSteer(
   ) {
     session.queuedInputs.push(pending);
     if (pending.interrupt) {
-      requestSteerCancel(session);
+      requestSteerCancel(session, session.steerCancelHeld);
     }
     return;
   }
@@ -3513,7 +3513,7 @@ async function pushSteer(
   }
   session.queuedInputs.push(pending);
   if (outcome === "refused" && pending.interrupt) {
-    requestSteerCancel(session);
+    requestSteerCancel(session, session.steerCancelHeld);
   }
 }
 
@@ -3523,7 +3523,10 @@ async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   }
 }
 
-function requestSteerCancel(session: AcpThreadSession): void {
+function requestSteerCancel(
+  session: AcpThreadSession,
+  force = false,
+): void {
   if (
     session.stopping ||
     session.cancelRequested ||
@@ -3533,7 +3536,7 @@ function requestSteerCancel(session: AcpThreadSession): void {
     session.steerCancelHeld = false;
     return;
   }
-  if (toolCallRunning(session)) {
+  if (!force && toolCallRunning(session)) {
     session.steerCancelHeld = true;
     return;
   }
@@ -3549,7 +3552,7 @@ function toolCallRunning(session: AcpThreadSession): boolean {
   return (
     session.pendingPermissions.size === 0 &&
     session.pendingElicitations.size === 0 &&
-    session.translator.hasOpenToolCalls({ threadId: session.bbThreadId })
+    session.translator.hasBlockingToolCalls({ threadId: session.bbThreadId })
   );
 }
 
