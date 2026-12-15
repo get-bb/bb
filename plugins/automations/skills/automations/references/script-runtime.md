@@ -108,7 +108,9 @@ a `[bb] warning:` line. A later `bb` call then fails normally.
   `SIGTERM` to each running script's process group, then `SIGKILL` after one
   second. The run becomes skipped with an `interrupted` reason.
 - A process that starts its own session or process group, such as `setsid`,
-  `tmux`, or a daemon, leaves the script's group and is not stopped.
+  `tmux`, or a daemon, leaves the script's group and is not stopped. If it
+  keeps the script's output open, the run waits for it and fails at the timeout.
+  Redirect the output of such a process, for example to a file.
 - Startup settles runs left open by a crash or forced quit. Script runs without
   a process become skipped.
 - Agent runs without a thread become skipped. Other agent runs follow their
