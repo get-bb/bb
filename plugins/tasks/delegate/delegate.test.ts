@@ -129,6 +129,41 @@ describe("task delegation", () => {
     await harness.dispose();
   });
 
+  it("does not reopen a task canceled while its worker was spawning", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+    const store = createStore(bb);
+    const project = store.tasks.createProject({
+      name: "Tasks plugin",
+      prefix: "TASK",
+      color: "blue",
+      linkedBbProjectId: "proj_bb",
+    });
+    const task = store.tasks.createTask({
+      projectId: project.id,
+      title: "Slow dispatch",
+      status: "todo",
+    });
+    registerDelegation(bb, store);
+    harness.sdk.stub("threads.spawn", async () => {
+      store.tasks.updateTask(task.id, { status: "canceled" });
+      return makeThreadResponse({ id: "thr_late" });
+    });
+
+    await harness.callRpc("delegate", {
+      taskId: task.id,
+      presetId: createTestPreset(store).id,
+    });
+
+    expect(store.tasks.getTask(task.id)?.status).toBe("canceled");
+    expect(
+      store.tasks.getTaskThreadByThreadId(task.id, "thr_late"),
+    ).toBeDefined();
+    expect(
+      store.tasks.listComments(task.id).map((comment) => comment.body),
+    ).toEqual(["Dispatched to Test worker"]);
+    await harness.dispose();
+  });
+
   it("applies a delegated thread's transition that fires before spawn returns", async () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "tasks",
