@@ -1,4 +1,5 @@
 import type {
+  EventProjectionAssistantTextMessage,
   EventProjectionMessage,
   EventProjectionTurn,
 } from "./event-projection-types.js";
@@ -7,6 +8,7 @@ import { getMessageStartedAt } from "./format-helpers.js";
 import {
   findLastTerminalTimelineMessage,
   isSingletonContextManagementOperation,
+  isTimelineSummaryGroupableSteerMessage,
   isTimelineUngroupableMessage,
 } from "./timeline-message-helpers.js";
 
@@ -144,7 +146,7 @@ function splitCompletedTurnMessages(
 
 function isAssistantResponseMessage(
   message: EventProjectionMessage | undefined,
-): boolean {
+): message is EventProjectionAssistantTextMessage {
   return (
     message?.kind === "assistant-text" && message.isLegacyUserMessage !== true
   );
@@ -184,6 +186,25 @@ function findVisibleResponseMessageIds(
   terminalMessage: EventProjectionMessage | undefined,
 ): Set<string> {
   const visibleIds = new Set<string>();
+  if (terminalMessage?.kind === "error" && !terminalMessage.willRetry) {
+    for (let index = summaryMessages.length - 1; index >= 0; index -= 1) {
+      const message = summaryMessages[index];
+      if (
+        isReasoningOperationMessage(message) ||
+        isTimelineSummaryGroupableSteerMessage(message)
+      ) {
+        continue;
+      }
+      if (
+        isAssistantResponseMessage(message) &&
+        message.status === "completed"
+      ) {
+        visibleIds.add(message.id);
+      }
+      break;
+    }
+  }
+
   for (let index = 0; index < summaryMessages.length; index += 1) {
     const message = summaryMessages[index];
     if (!isAssistantResponseMessage(message)) {
