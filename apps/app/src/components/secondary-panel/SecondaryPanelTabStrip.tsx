@@ -423,7 +423,7 @@ export function SecondaryPanelTabStrip({
           ))}
         </SortableContext>
         {createPortal(
-          <DragOverlay className="cursor-grabbing">
+          <DragOverlay className="cursor-grabbing rounded-md bg-sidebar">
             {draggingTab === null ? null : (
               <PanelTab
                 isActive={draggingTab.tab.id === activeTabId}
