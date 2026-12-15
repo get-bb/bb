@@ -267,6 +267,7 @@ interface AcpThreadSession {
   promptRequestPending: boolean;
   cancelRequested: boolean;
   steerCancelHeld: boolean;
+  awaitingFollowUpOutput: boolean;
   turnStartedAtMs: number | undefined;
   rebuildBeforeNextPrompt: AcpSessionRebuildCause | null;
   loading: boolean;
@@ -330,6 +331,7 @@ const pendingRuntimeRequests = new Map<
 let runtimeRequestIdCounter = 0;
 let dynamicToolBridgePromise: Promise<AcpDynamicToolBridge> | null = null;
 
+const STEER_STARTUP_GRACE_MS = 2_000;
 const THREAD_STOP_CANCEL_TIMEOUT_MS = 4_000;
 const SHUTDOWN_CANCEL_TIMEOUT_MS = 1_500;
 const AGENT_TURN_QUIET_MS = 5_000;
@@ -2811,6 +2813,7 @@ async function startAgentSession(
     promptRequestPending: false,
     cancelRequested: false,
     steerCancelHeld: false,
+    awaitingFollowUpOutput: false,
     turnStartedAtMs: undefined,
     rebuildBeforeNextPrompt: null,
     loading: false,
@@ -3416,6 +3419,7 @@ function emitSessionUpdate(
   session.agentUpdateCount += 1;
   if (turnOutput) {
     session.turnOutputCount += 1;
+    session.awaitingFollowUpOutput = false;
   }
   if (session.activePromptKind === null && startsAgentWork(events)) {
     openAgentTurn(session);
@@ -3523,6 +3527,22 @@ async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   }
 }
 
+function beginPromptStartup(
+  session: AcpThreadSession,
+  pending: AcpPendingTurnInput,
+): ReturnType<typeof setTimeout> | undefined {
+  session.awaitingFollowUpOutput = pending.source === "steer";
+  if (!session.awaitingFollowUpOutput || !pending.interrupt) {
+    return undefined;
+  }
+  return setTimeout(() => {
+    if (session.awaitingFollowUpOutput) {
+      session.awaitingFollowUpOutput = false;
+      releaseHeldSteerCancel(session);
+    }
+  }, STEER_STARTUP_GRACE_MS);
+}
+
 function requestSteerCancel(session: AcpThreadSession): void {
   if (
     session.stopping ||
@@ -3533,7 +3553,7 @@ function requestSteerCancel(session: AcpThreadSession): void {
     session.steerCancelHeld = false;
     return;
   }
-  if (toolCallRunning(session)) {
+  if (shouldHoldSteerCancel(session)) {
     session.steerCancelHeld = true;
     return;
   }
@@ -3545,11 +3565,12 @@ function requestSteerCancel(session: AcpThreadSession): void {
   });
 }
 
-function toolCallRunning(session: AcpThreadSession): boolean {
+function shouldHoldSteerCancel(session: AcpThreadSession): boolean {
   return (
     session.pendingPermissions.size === 0 &&
     session.pendingElicitations.size === 0 &&
-    session.translator.hasOpenToolCalls({ threadId: session.bbThreadId })
+    (session.awaitingFollowUpOutput ||
+      session.translator.hasOpenToolCalls({ threadId: session.bbThreadId }))
   );
 }
 
@@ -3733,10 +3754,11 @@ function runTurn(
             inputAccepted = true;
             acceptTurnInput(session, pending);
           }
-          if (session.queuedInputs.some((queued) => queued.interrupt)) {
-            requestSteerCancel(session);
-          }
+          const startupTimer = beginPromptStartup(session, pending);
           try {
+            if (session.queuedInputs.some((queued) => queued.interrupt)) {
+              requestSteerCancel(session);
+            }
             const result = await promptResult;
             stopReason = result.stopReason;
             emitPromptTokenUsage(session, result);
@@ -3759,6 +3781,9 @@ function runTurn(
             if (!(await waitForAgentQuiet(session))) {
               throw error;
             }
+          } finally {
+            clearTimeout(startupTimer);
+            session.awaitingFollowUpOutput = false;
           }
         }
       } catch (error) {

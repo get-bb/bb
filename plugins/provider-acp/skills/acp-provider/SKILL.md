@@ -165,10 +165,12 @@ For every other agent, such as Antigravity, a message that must not interrupt
 another agent thread) waits until the running prompt ends and is sent as the
 next prompt in the same turn, with no cancel. A steer from a person (the
 composer, or `bb thread tell --mode steer`) cancels the running prompt and is
-sent as the next prompt. That cancel waits until no tool call is running, so
-a command the agent is running finishes first; if the prompt ends before
-then, the message is sent without a cancel. An agent waiting on a permission
-prompt or question is cancelled at once. A steer that
+sent as the next prompt. A running tool finishes before bb cancels.
+When a follow-up prompt starts, further steers wait for turn output or
+prompt completion. For a non-interrupting notice this wait has no timeout.
+For an interrupting steer, bb allows cancellation after two seconds of
+silence so a hung prompt cannot block the queue. Explicit Stop and
+cancellation at a permission prompt or question do not wait. A steer that
 changes the model, reasoning level, permission mode, or another setting always
 takes this cancel-and-resend path, because the running prompt cannot switch
 settings. The registry's Grok Build (`grok-build`), which
