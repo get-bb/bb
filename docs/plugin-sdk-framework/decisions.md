@@ -10,15 +10,22 @@ before changing direction. Record what supersedes it, why, and the checks
 for the new behavior in the same change. An old example or an unmapped row
 is not a reversal.
 
-## Redesign review (BB-204)
+## Redesign direction (BB-204, accepted)
 
-The [proposed service graph](design.md) and [roadmap](roadmap.md) are
-design work, not a change to the current authoring API. The six decisions
-below still govern work on the current SDK. Record which changes are
-accepted and for which generation before implementing them. Link the
-checks below as they land. Do not silently reinterpret installed entries.
+[Design](design.md) and [roadmap](roadmap.md) accepted in
+[#9961](https://github.com/get-bb/bb/pull/9961). The table applies to
+the **new generation only**. V1 and the shipped Context preview keep
+the six rules below, including their narrower grants and compiled
+bindings. Adoption requires the evidence in the last column.
 
-| Current decision  | Proposed change for the new API                                                                                                                                                 | Evidence before adoption                                                                                    |
+Resolve by versioned contract instead of provider ID so core and plugins
+can use the same binding. Allow only reviewed built-in replacements for
+core initially. Wrap core before extraction, but route bb's own callers
+before claiming replaceability. Pause preview-only conversions after M7.6.
+Target a separate prerelease package, subject to name and compatibility
+checks. This is not approval to publish, deploy or change defaults.
+
+| Current decision  | Accepted direction for the new API                                                                                                                                              | Evidence before adoption                                                                                    |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | 1 · Services      | Keep RPC private. Replace owner-derived routing, explicit remote clients and discovery with injected contracts, selected providers and registries.                              | R2–R3 and R6: version matching, caller identity, replacement, rollback and no duplicate writes.             |
 | 2 · Grants        | Inject the whole public service for the runtime, including listeners. Reserve emit, hook dispatch and refresh for the provider. Keep existing narrower grants on old entries.   | R3–R4 and R8: reject untyped undeclared access and retired handles; show old listeners gain no new rights.  |
