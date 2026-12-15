@@ -1,5 +1,10 @@
 import type { Context } from "@earendil-works/chord/context";
-import type { ImageContent, Message, TextContent } from "@earendil-works/pi-ai";
+import type {
+  Api,
+  ImageContent,
+  Message,
+  TextContent,
+} from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
   AgentDoc,
@@ -19,6 +24,7 @@ import type {
   experimental_PluginServerBridgeTurnStartParams as TurnStartParams,
 } from "@get-bb/plugin-sdk";
 import { pictureType } from "./picture-type.js";
+import { pictureSize, PROVIDER_MAX_EDGE } from "./pictures.js";
 
 export { pictureType };
 
@@ -398,7 +404,12 @@ function describe(picture: Found, mimeType: string | undefined): string {
   return `${name} (${mimeType ?? picture.marker?.mimeType ?? "image"}, ${sizeText(bytes)})`;
 }
 
+function anthropicMaxEdge(imageCount: number): number {
+  return imageCount > 20 ? 3000 : PROVIDER_MAX_EDGE;
+}
+
 export interface ShapeArgs {
+  api?: Api;
   sees: boolean;
   limits?: PictureLimits;
   read(path: string): Promise<Uint8Array>;
@@ -418,6 +429,10 @@ export async function shapeRequest(
         args.limits,
       )
     : pictures.length;
+  const maxEdge =
+    args.api === "anthropic-messages"
+      ? anthropicMaxEdge(pictures.length - leftOut)
+      : undefined;
   const replaced = new Map<number, Map<number, Block>>();
   const put = (picture: Found, block: Block): void => {
     const blocks = replaced.get(picture.message) ?? new Map<number, Block>();
@@ -444,16 +459,33 @@ export async function shapeRequest(
       });
       continue;
     }
-    if (picture.marker === null) {
-      continue;
-    }
     try {
-      const bytes = await args.read(picture.marker.path);
-      put(picture, {
-        type: "image",
-        mimeType: picture.marker.mimeType,
-        data: Buffer.from(bytes).toString("base64"),
-      });
+      const bytes =
+        picture.marker === null
+          ? undefined
+          : await args.read(picture.marker.path);
+      if (maxEdge !== undefined) {
+        const data =
+          bytes ??
+          (original?.type === "image"
+            ? Buffer.from(original.data, "base64")
+            : undefined);
+        const size = data && pictureSize(data);
+        if (size && Math.max(size.width, size.height) > maxEdge) {
+          put(picture, {
+            type: "text",
+            text: `[${describe(picture, mimeType)} is left out of this request: ${size.width}x${size.height} exceeds the ${maxEdge}-pixel limit per side.]`,
+          });
+          continue;
+        }
+      }
+      if (bytes !== undefined && picture.marker !== null) {
+        put(picture, {
+          type: "image",
+          mimeType: picture.marker.mimeType,
+          data: Buffer.from(bytes).toString("base64"),
+        });
+      }
     } catch (error) {
       put(picture, {
         type: "text",
@@ -480,14 +512,6 @@ export interface AttachmentsArgs {
   threadOf(conversationId: ConversationId): Promise<string | undefined>;
   models(): Models;
   limits?: PictureLimits;
-}
-
-function seesPictures(models: Models, model: ModelRef | undefined): boolean {
-  if (model === undefined) {
-    return true;
-  }
-  const found = models.getModel(model.provider, model.modelId);
-  return found === undefined || found.input.includes("image");
 }
 
 export function createAttachments(args: AttachmentsArgs): Attachments {
@@ -534,8 +558,11 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
       return messages;
     }
     const agent = await api.snapshot(AgentDoc, api.conversationId, context);
+    const model = agent?.model;
+    const known = model && api.models.getModel(model.provider, model.modelId);
     return shapeRequest(messages, {
-      sees: seesPictures(api.models, agent?.model),
+      api: known?.api,
+      sees: known?.input.includes("image") ?? true,
       ...(args.limits === undefined ? {} : { limits: args.limits }),
       read: async (path) => (await read(api.conversationId, { path })).bytes,
     });
@@ -564,7 +591,7 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
       const known = models.getModel(model.provider, model.modelId);
       return messageOf(params.input, {
         read: (request) => readFor(params.threadId, request),
-        sees: seesPictures(models, model),
+        sees: known?.input.includes("image") ?? true,
         modelName: known?.name ?? model.modelId,
       });
     },
