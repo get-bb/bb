@@ -220,7 +220,7 @@ describe("legacy automation export/import round trip", () => {
               },
             },
           },
-          log: { info: () => {} },
+          logger: { info: () => {} },
         },
         db: pluginDb.$client,
         pluginDataDir,
