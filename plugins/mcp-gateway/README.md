@@ -515,7 +515,7 @@ An MCP App (`io.modelcontextprotocol/ui`, stable 2026-01-26) is a server's HTML 
 
 **Deviation from the spec's web-host recipe.** The spec has a sandbox proxy on a second origin with `allow-scripts allow-same-origin`. bb has one origin (and `bee.getbb.app` remote access has one hostname), so bb uses an opaque origin instead, which is also a different origin from bb and is tighter. The costs: apps get no `localStorage`, cookies or IndexedDB; `_meta.ui.domain` is ignored; there are no `ui/notifications/sandbox-proxy-ready` / `sandbox-resource-ready` messages. A dedicated second origin is a possible later core project if real apps need storage.
 
-**Bridge** (`src/apps/bridge.ts`). A message is taken only when its `event.source` is that frame's window, it is JSON-RPC 2.0, under 256 KB, and within 40 a second.
+**Bridge** (`src/apps/bridge.ts`). Before the app's scripts run, a script in `srcdoc` creates a `MessageChannel` and transfers one port to bb. bb accepts the port once, from the expected frame with a random token unique to that mount. All JSON-RPC travels over that channel, never over the frame's window, which survives navigation. The app uses `parent.postMessage` and listens for `message` events as usual; `top.postMessage` does not reach the bridge. Messages must be JSON-RPC 2.0, under 256 KB, and within 40 a second. Tool calls and resource reads require `ui/initialize` followed by `ui/notifications/initialized`.
 
 | From the app                    | What bb does                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -531,12 +531,11 @@ An MCP App (`io.modelcontextprotocol/ui`, stable 2026-01-26) is a server's HTML 
 | `notifications/message`         | Dropped                                                                                                                                                                                                                                                                                                                            |
 | anything else                   | `-32601`                                                                                                                                                                                                                                                                                                                           |
 
-bb sends `ui/resource-teardown` when the row closes. If the page navigates its frame away (a second `load`), bb removes the frame and says so.
+bb sends `ui/resource-teardown` when the row closes. On `pagehide` the app document closes its port and tells bb to remove the frame. A second `load` also closes the row as a fallback. A new document has no port even if neither event fires.
 
 **Known limits.**
 
 - Core does not tell a plugin who called an RPC method (BB-54 was dropped), so a thread's shell can call `apps.callTool` or `apps.sendMessage` as the person, the same as the cards above. `apps.callTool` reaches only what the app itself could: tools of the app's own connection with `"app"` visibility that are on for the thread.
-- Messages a page posts between navigating away and the next `load` event could still reach the bridge. They can do only what the page could already do.
 - A sandboxed frame still learns bb's origin (`location.ancestorOrigins`). It cannot use it: the CSP blocks requests to it and bb refuses `Origin: null`.
 - The mobile app shows the ordinary body.
 - Projected tools (`<slug>__<tool>`, BB-60) get no app yet. `ownsTool` is answered synchronously and the frontend has no synchronous list of connection slugs, so matching that name shape would also claim other plugins' tools. It needs the row to say which plugin's tool source supplied the tool, a core seam.
