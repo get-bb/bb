@@ -13,6 +13,7 @@ import {
   retentionWorker,
   threadListPreferences,
 } from "./hooks.mjs";
+import { retentionPanel } from "./installed.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -78,7 +79,7 @@ async function snapshot(dir, ref) {
      export { default as retentionHost } from "./plugins/storage-retention/src/host.ts";
      export { experimental_createHostEntryHarness as createWorker } from "./packages/plugin-sdk/src/testing/host.ts";
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
-     export { makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
+     export { makeHostResponse,makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
      export { definePlugin,testFactory } from "./packages/plugin-sdk/src/next.ts";
    `,
@@ -459,6 +460,7 @@ try {
     capacity,
     retention,
     retentionWorker,
+    retentionPanel,
     guide,
     resources,
   ]) {

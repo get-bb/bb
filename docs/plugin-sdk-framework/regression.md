@@ -51,7 +51,10 @@ This tests a migration, not dependency changes or a deployment.
 - Concurrency Limit: join-turn bypass, persisted limits, wait decisions,
   configuration readback and legacy notifications, idle-event rechecks, then
   release after capacity frees.
-- Storage Retention: delete an archived fixture, defer finalization while
+- Storage Retention: rename the installation, reject an offline scan,
+  save policy via CLI and a V1 client during a blocked machine read, then
+  compare partial results, machine scope and both change channels.
+  Delete an archived fixture, defer finalization while
   writing one cold copy, roll back a failed activation, then reload and
   restore the exact bytes. The fake host owns a temporary SQLite database
   and directory. Replay the worker against an isolated trash fixture:

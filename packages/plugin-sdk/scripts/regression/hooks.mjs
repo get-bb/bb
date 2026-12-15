@@ -140,8 +140,9 @@ export async function retention({
           deleted = true;
           return { ok: true };
         },
-        experimental_export: async (input) => {
-          trace.push(["export", input]);
+        experimental_export: async ({ threadId }) => {
+          assert.equal(threadId, thread.threadId);
+          trace.push(["export", { threadId }]);
           await held.promise;
           return file;
         },
