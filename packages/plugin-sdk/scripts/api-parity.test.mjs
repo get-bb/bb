@@ -528,6 +528,12 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
       routing: "not-proven",
     });
+  expect(byName.get("bb.events.on")).toMatchObject({
+    target: "Lifecycle snapshots",
+    status: "implemented",
+    test: "apps/server/test/services/plugins/plugin-thread-events.test.ts",
+    routing: "not-proven",
+  });
   expect(byName.get("bb.experimental_hooks.on")).toMatchObject({
     target: "Threads.beforeDispatch / ThreadRetention.beforePurge",
     status: "partial",

@@ -17,3 +17,13 @@ export const ThreadRetention = defineService("threads/retention", {
     ]),
   }),
 });
+
+export {
+  ThreadLifecycle,
+  TerminalLifecycle,
+  HostLifecycle,
+  EnvironmentLifecycle,
+} from "./lifecycle-events.js";
+export { InteractionLifecycle } from "./interaction-lifecycle.js";
+export { MessageLifecycle } from "./message-lifecycle.js";
+export { TurnLifecycle } from "./turn-lifecycle.js";

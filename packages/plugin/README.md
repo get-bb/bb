@@ -358,6 +358,40 @@ These descriptors support non-secret string, number, boolean and select settings
 Never put a credential in a default or a plain string setting. The V1
 settings and setup path is unchanged.
 
+## Listening to lifecycle events
+
+For a snapshot at a transition rather than a change notification,
+inject the relevant contract from `@get-bb/plugin/lifecycle`. These
+events grant no commands and do not decide whether a transition occurs.
+
+- `ThreadLifecycle`: `ctx.on("threads/lifecycle/idle", ({ thread, lastAssistantText }) => …)`.
+  The same prefix accepts `created`, `active`, `failed` (with `error`),
+  `archived`, `unarchived`, `deleted`, `parentChanged` (with
+  `previousParentThreadId`), `read` and `events` (with `sequence`).
+  Include hidden threads in your policy. A deletion is a soft deletion.
+- `MessageLifecycle`: `threads/queue/lifecycle/queued`, `dispatched`
+  and `cancelled` carry each queued `entry`. A group still reports
+  each row in order. A queued row can be announced again if its wait
+  changes. Dispatch is already decided by the time a notice arrives.
+- `TurnLifecycle`: `threads/turns/failed` includes the request ID,
+  attempt, origin, input acceptance, provider error and rate limits.
+  `threads/turns/settled` carries a thread and an outcome. A cancelled
+  queue row supplies its `entry`, not the text of a completed turn.
+- `InteractionLifecycle`: `interactions/lifecycle/pending` carries
+  `thread` and `interaction`. Validate opaque request data before use.
+  This event grants neither a response method nor permission to render.
+- `EnvironmentLifecycle`: `environments/lifecycle/removed` reports
+  `removal`, including the original path and whether the provider owns it.
+- `HostLifecycle`: `hosts/lifecycle/deleted` carries the last `host`
+  record. It is not an offline or reconnect event.
+- `TerminalLifecycle`: `terminals/lifecycle/input` reports the
+  `terminal` session on accepted input, not the keystrokes.
+
+Delivery is deferred. The plugin that spawns or forks a thread can
+record its ID before its listeners see that thread's failure. Snapshot
+listeners do not replace the narrower `Threads` events used by queue
+and retry policies.
+
 ## Delaying thread removal
 
 When cleanup needs time, inject `ThreadRetention` from

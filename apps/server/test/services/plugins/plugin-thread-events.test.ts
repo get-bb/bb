@@ -4,6 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { threadScope, turnScope } from "@bb/domain";
+import { definePlugin } from "@get-bb/plugin/server";
+import {
+  InteractionLifecycle,
+  ThreadLifecycle,
+  EnvironmentLifecycle,
+  HostLifecycle,
+  TerminalLifecycle,
+} from "@get-bb/plugin/lifecycle";
+import { installServiceEntry } from "../../helpers/service-reader.js";
 import { moveThreadStatus } from "../../helpers/thread-status.js";
 import { beginProjectDeletion } from "../../../src/services/projects/project-deletion.js";
 import { createThreadRecord } from "../../../src/services/threads/thread-create-helpers.js";
@@ -90,6 +99,173 @@ function lifecycleDeps(harness: TestAppHarness) {
 }
 
 describe("plugin thread lifecycle events", () => {
+  it("matches installed lifecycle snapshots without granting any product methods", async () => {
+    const names = [
+      "thread.created",
+      "thread.active",
+      "thread.idle",
+      "thread.failed",
+      "thread.archived",
+      "thread.unarchived",
+      "thread.deleted",
+      "experimental_thread.parentChanged",
+      "experimental_thread.read",
+      "experimental_thread.events",
+      "experimental_environment.removed",
+      "experimental_host.deleted",
+      "experimental_terminal.input",
+    ];
+    const previous = vi.fn();
+    const read = vi.fn();
+    vi.stubGlobal("__recordLifecycle", previous);
+    const { harness, cleanup } = await setUpPluginHarness(`export default bb=>{
+    for(const name of ${JSON.stringify(names)})bb.events.on(name,value=>globalThis.__recordLifecycle(name,value))
+   }`);
+    const plugins = harness.pluginService;
+    try {
+      const { host, thread, environment } = seedThreadFixture(harness, {
+        thread: { visibility: "hidden" },
+      });
+      await installServiceEntry(
+        harness,
+        "timeline-observer",
+        definePlugin({
+          inject: [
+            ThreadLifecycle,
+            EnvironmentLifecycle,
+            HostLifecycle,
+            TerminalLifecycle,
+          ],
+          apply(ctx) {
+            for (const key of [
+              "threads",
+              "hosts",
+              "environments",
+              "terminals",
+              "threadsRetention",
+            ])
+              expect(ctx).not.toHaveProperty(key);
+            const save = (name: string) => (value: unknown) => {
+              read(name, value);
+            };
+            ctx.on("threads/lifecycle/created", save("thread.created"));
+            ctx.on("threads/lifecycle/active", save("thread.active"));
+            ctx.on("threads/lifecycle/idle", save("thread.idle"));
+            ctx.on("threads/lifecycle/failed", save("thread.failed"));
+            ctx.on("threads/lifecycle/archived", save("thread.archived"));
+            ctx.on("threads/lifecycle/unarchived", save("thread.unarchived"));
+            ctx.on("threads/lifecycle/deleted", save("thread.deleted"));
+            ctx.on(
+              "threads/lifecycle/parentChanged",
+              save("experimental_thread.parentChanged"),
+            );
+            ctx.on("threads/lifecycle/read", save("experimental_thread.read"));
+            ctx.on(
+              "threads/lifecycle/events",
+              save("experimental_thread.events"),
+            );
+            ctx.on(
+              "environments/lifecycle/removed",
+              save("experimental_environment.removed"),
+            );
+            ctx.on(
+              "hosts/lifecycle/deleted",
+              save("experimental_host.deleted"),
+            );
+            ctx.on(
+              "terminals/lifecycle/input",
+              save("experimental_terminal.input"),
+            );
+            ctx.on("threads/lifecycle/deleted", ({ thread }) => {
+              thread.title = "changed by observer";
+              throw Error("listener failed");
+            });
+          },
+        }),
+      );
+      const emit = plugins.events;
+      const path = "/fixture";
+      const removal = {
+        environmentId: environment.id,
+        hostId: host.id,
+        removedAt: 1,
+        path,
+        providerOwnedPath: false,
+      };
+      const terminal = {
+        id: "term_1",
+        hostId: host.id,
+        environmentId: environment.id,
+        threadId: thread.id,
+        title: "fixture",
+        initialCwd: path,
+        cols: 80,
+        rows: 24,
+        status: "running" as const,
+        exitCode: null,
+        closeReason: null,
+        createdAt: 1,
+        updatedAt: 2,
+        lastUserInputAt: 2,
+      };
+      previous.mockClear();
+      emit.emitThreadCreated(thread);
+      emit.emitThreadActive(thread);
+      emit.emitThreadIdle(thread);
+      emit.emitThreadFailed(thread);
+      emit.emitThreadArchived(thread);
+      emit.emitThreadUnarchived(thread);
+      emit.emitThreadDeleted(thread);
+      emit.emitThreadParentChanged(thread, "old-parent");
+      emit.emitThreadRead(thread.id);
+      emit.emitThreadEvents(thread.id);
+      emit.emitEnvironmentRemoved(removal);
+      emit.emitHostDeleted(host);
+      emit.emitTerminalInput(terminal);
+      expect(read).not.toHaveBeenCalled();
+      await vi.waitFor(() =>
+        expect(previous).toHaveBeenCalledTimes(names.length),
+      );
+      expect(previous.mock.calls.map(([name]) => name)).toEqual(names);
+      expect(read.mock.calls).toEqual(previous.mock.calls);
+      expect(read).toHaveBeenCalledWith(
+        "thread.deleted",
+        expect.objectContaining({
+          thread: expect.objectContaining({
+            visibility: "hidden",
+            title: thread.title,
+          }),
+        }),
+      );
+      expect(read).toHaveBeenCalledWith(
+        "experimental_thread.parentChanged",
+        expect.objectContaining({ previousParentThreadId: "old-parent" }),
+      );
+      expect(read).toHaveBeenCalledWith("experimental_host.deleted", {
+        host: expect.objectContaining({ id: host.id, status: "disconnected" }),
+      });
+      expect(read).toHaveBeenCalledWith("experimental_terminal.input", {
+        terminal,
+      });
+      expect(read).toHaveBeenCalledWith("experimental_environment.removed", {
+        removal,
+      });
+      expect(
+        plugins.list().find((row) => row.id === "timeline-observer")
+          ?.statusDetail,
+      ).toContain("listener failed");
+      await plugins.setEnabled("timeline-observer", false);
+      emit.emitThreadCreated(thread);
+      emit.emitHostDeleted(host);
+      await vi.waitFor(() =>
+        expect(previous).toHaveBeenCalledTimes(names.length + 2),
+      );
+      expect(read).toHaveBeenCalledTimes(names.length);
+    } finally {
+      await cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
   it("delivers thread.active once when run.started enters active", async () => {
     const recorded: RecordedThreadPayload[] = [];
     globals.__activeEvents = recorded;
@@ -446,6 +622,20 @@ describe("plugin thread lifecycle events", () => {
       }
     `);
     try {
+      const pending = vi.fn();
+      await installServiceEntry(
+        harness,
+        "question",
+        definePlugin({
+          inject: [InteractionLifecycle],
+          apply(ctx) {
+            expect(ctx).not.toHaveProperty("interactions");
+            ctx.on("interactions/lifecycle/pending", (value) => {
+              pending(value);
+            });
+          },
+        }),
+      );
       const { thread } = seedThreadFixture(harness, {
         thread: { status: "active" },
       });
@@ -479,7 +669,36 @@ describe("plugin thread lifecycle events", () => {
         throw new Error(result.reason);
       }
       expect(recorded[0]?.interaction).toEqual(result.interaction);
+      expect(pending).toHaveBeenCalledExactlyOnceWith(recorded[0]);
+      const plugin = {
+        threadId: thread.id,
+        id: "form",
+        status: "pending" as const,
+        statusReason: null,
+        createdAt: 1,
+        resolvedAt: null,
+        turnId: null,
+        origin: {
+          kind: "plugin" as const,
+          pluginId: "owner",
+          rendererId: "request",
+        },
+        payload: {
+          kind: "plugin" as const,
+          title: "Question",
+          data: { key: [1, 2] },
+        },
+        resolution: null,
+      };
+      harness.pluginService.events.emitInteractionPending(thread, plugin);
+      await vi.waitFor(() => expect(recorded).toHaveLength(2));
+      expect(pending).toHaveBeenCalledTimes(2);
+      expect(pending.mock.calls[1]?.[0]).toEqual(recorded[1]);
+      expect(pending.mock.calls[1]?.[0].interaction.payload.data).not.toBe(
+        plugin.payload.data,
+      );
     } finally {
+      vi.unstubAllGlobals();
       delete globals.__pendingInteractionEvents;
       await cleanup();
     }

@@ -14,6 +14,7 @@ import {
   withMachineServices,
 } from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
+import { builtinLifecycle } from "./builtin-lifecycle.js";
 import { builtinChanges } from "./builtin-changes.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
@@ -537,6 +538,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const registrations = builtinRegistrations(deps.db);
   const { storage } = registrations;
   const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api);
+  const lifecycle = builtinLifecycle();
   const threads = builtinThreads(
     deps,
     (id) => loaded.get(id)?.handle.api.sdk.threads,
@@ -558,6 +560,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         storage,
         ...registrations.sources,
         ...workspace,
+        ...lifecycle.sources,
         threads.purge,
         threads.source,
         ai,
@@ -1149,7 +1152,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   }
 
   function hasThreadEventHandlers(event: PluginThreadEventName): boolean {
-    if (threads.listeners(event).length) return true;
+    if (threads.listeners(event).length || lifecycle.listeners(event).length)
+      return true;
     if (loaded.size === 0) return false;
     for (const plugin of loaded.values()) {
       if (plugin.handle.threadEventHandlers[event].length > 0) return true;
@@ -1329,19 +1333,29 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                 getThread(deps.db, thread.threadId)?.createdAt ??
                 null,
             };
-      if (thread) {
-        for (const listener of threads.listeners(event)) {
+      const dispatch = (
+        listeners: ReturnType<typeof threads.listeners>,
+        payload: () => unknown,
+      ) => {
+        for (const listener of listeners) {
           const plugin = loaded.get(listener.pluginId);
           if (!plugin) continue;
           plugin.handle.threadEventGate.deliver(subject, () => {
             if (loaded.get(listener.pluginId) !== plugin || listener.detached())
               return;
             void invokeWrapped(plugin, event + " handler", () =>
-              listener(threads.notification(event, thread.threadId, delivered)),
+              listener(payload()),
             );
           });
         }
-      }
+      };
+      if (thread)
+        dispatch(threads.listeners(event), () =>
+          threads.notification(event, thread.threadId, delivered),
+        );
+      dispatch(lifecycle.listeners(event), () =>
+        lifecycle.notification(event, delivered),
+      );
       for (const plugin of loaded.values()) {
         if (plugin.handle.threadEventHandlers[event].length === 0) continue;
         plugin.handle.threadEventGate.deliver(subject, () => {
