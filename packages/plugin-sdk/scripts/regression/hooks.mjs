@@ -11,6 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+function namedTags(harness) {
+  return harness.experimental_rpcInvalidations.map((tags) =>
+    tags.filter((tag) => !tag.startsWith("svc.")),
+  );
+}
+
 export async function drafts({
   draftsPlugin,
   createFakePluginHost,
@@ -327,7 +333,9 @@ export async function threadListPreferences({
     const reset = await harness.callRpc("resetPreference", { key });
     const final = await read();
     assert.deepEqual(final, before);
-    const signals = harness.realtimeSignals;
+    const signals = harness.realtimeSignals.filter(
+      ({ channel }) => !channel.startsWith("svc."),
+    );
     assert.deepEqual(
       signals,
       ["machine", "project", "chronological"].map((value, i) => ({
@@ -335,7 +343,7 @@ export async function threadListPreferences({
         payload: { key, value, origin: i === 0 ? "window-a" : null },
       })),
     );
-    const tags = harness.experimental_rpcInvalidations;
+    const tags = namedTags(harness);
     assert.deepEqual(
       tags,
       Array.from({ length: 4 }, () => ["preferences"]),
@@ -401,19 +409,11 @@ export async function notificationLevels({
         ancestorCap: { level: "muted", threadId: "parent" },
       },
     });
-    assert.deepEqual(harness.experimental_rpcInvalidations, [
-      ["thread:parent", "thread:child"],
-    ]);
+    const tags = namedTags(harness);
+    assert.deepEqual(tags, [["thread:parent", "thread:child"]]);
     const devices = await harness.callRpc("pushSubscriptions.list", {});
     assert.deepEqual(devices, { subscriptions: [] });
-    return [
-      published,
-      before,
-      written,
-      after,
-      harness.experimental_rpcInvalidations,
-      devices,
-    ];
+    return [published, before, written, after, tags, devices];
   } finally {
     await harness.dispose();
   }

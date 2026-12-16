@@ -1,8 +1,5 @@
 import { resolve } from "node:path";
-import {
-  collectPluginAppRegistrations,
-  isPluginAppDefinition,
-} from "@/lib/plugin-app-definition";
+import { isPluginAppDefinition } from "@/lib/plugin-app-definition";
 import { installPluginRuntime } from "@/lib/plugin-frontend";
 import {
   getPluginSlotSnapshot,
@@ -10,6 +7,7 @@ import {
   setPluginSlotRegistrations,
   type ExperimentalSidebarNavigationSlot,
 } from "@/lib/plugin-slots";
+import { collectFixturePlugin } from "./plugin-context";
 import { makePluginRegistrationSet } from "./plugins";
 
 const NAVIGATION_APP_MODULE = resolve(
@@ -17,9 +15,12 @@ const NAVIGATION_APP_MODULE = resolve(
   "../../../../../plugins/navigation/app.tsx",
 );
 
-type NavigationRegistrations = ReturnType<
-  typeof collectPluginAppRegistrations
->["experimentalSidebarNavigations"];
+const NAVIGATION_PLUGIN_ID = "navigation";
+
+type NavigationRegistrations = Pick<
+  ReturnType<typeof collectFixturePlugin>,
+  "appContext" | "experimentalSidebarNavigations"
+>;
 
 let registrations: Promise<NavigationRegistrations> | null = null;
 
@@ -32,21 +33,20 @@ function loadNavigationRegistrations(): Promise<NavigationRegistrations> {
     if (!isPluginAppDefinition(module.default)) {
       throw new Error("navigation's app.tsx exports no plugin app definition");
     }
-    return collectPluginAppRegistrations(module.default)
-      .experimentalSidebarNavigations;
+    const { appContext, experimentalSidebarNavigations } = collectFixturePlugin(
+      NAVIGATION_PLUGIN_ID,
+      module.default,
+    );
+    return { appContext, experimentalSidebarNavigations };
   })();
   return registrations;
 }
-
-const NAVIGATION_PLUGIN_ID = "navigation";
 
 export async function registerNavigationPlugin(): Promise<void> {
   setBuiltinPluginIds([NAVIGATION_PLUGIN_ID]);
   setPluginSlotRegistrations(
     NAVIGATION_PLUGIN_ID,
-    makePluginRegistrationSet({
-      experimentalSidebarNavigations: await loadNavigationRegistrations(),
-    }),
+    makePluginRegistrationSet(await loadNavigationRegistrations()),
   );
 }
 

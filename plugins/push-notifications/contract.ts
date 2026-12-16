@@ -1,4 +1,4 @@
-import { defineService, remote, state } from "@get-bb/plugin-sdk/next";
+import { defineService, event, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import {
   ownNotificationLevelSchema,
@@ -82,21 +82,18 @@ export type SendNotificationOutput = z.infer<
   typeof sendNotificationOutputSchema
 >;
 
-export const outbound = defineService(
-  "push-notifications:outbound",
+export const Outbound = defineService(
+  "push-notifications/outbound",
   {
-    send: remote({
-      method: "notifications.send",
+    send: method({
+      alias: { method: "notifications.send", discoverable: true },
       description:
         "Send a notification to every enabled channel: connected web and desktop clients and registered mobile devices. Title and body are cut to 80 and 180 characters. With threadId, a click opens that thread. Returns the channels it reached; an empty list means nothing was delivered.",
       input: sendNotificationInputSchema,
       output: sendNotificationOutputSchema,
     }),
   },
-  {
-    discoverable: true,
-    description: "Notifications on bb's mobile, web and desktop channels.",
-  },
+  { formerly: { "push-notifications:outbound": { send: "send" } } },
 );
 
 export const THREAD_NOTIFICATIONS_LIST_MAX_IDS = 200;
@@ -108,43 +105,60 @@ export const listPushSubscriptionsOutputSchema = z
   .object({ subscriptions: z.array(pushSubscriptionSummarySchema) })
   .strict();
 
-export const notifications = defineService(
-  "push-notifications:delivery",
+const levelsInputSchema = z
+  .object({
+    keys: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(THREAD_NOTIFICATIONS_LIST_MAX_IDS),
+  })
+  .strict();
+const levelsOutputSchema = z.record(z.string(), threadNotificationInputsSchema);
+const setLevelInputSchema = z
+  .object({
+    threadId: z.string().min(1),
+    level: ownNotificationLevelSchema,
+  })
+  .strict();
+export const threadLevelTag = (threadId: string) => `thread:${threadId}`;
+
+export const Notifications = defineService(
+  "push-notifications/delivery",
   {
-    acknowledge: remote({
-      method: "notifications.received",
+    acknowledge: method({
+      alias: "notifications.received",
       input: z.object({ id: z.string().min(1) }).strict(),
       output: z.object({ ok: z.literal(true) }).strict(),
     }),
-    touch: remote({
-      method: "presence.touch",
+    touch: method({
+      alias: "presence.touch",
       input: z.object({ channel: deliveryChannelSchema }).strict(),
       output: z.object({ ok: z.literal(true) }).strict(),
     }),
-    test: remote({
-      method: "notifications.test",
+    test: method({
+      alias: "notifications.test",
       input: z.object({ channel: clientChannelSchema }).strict(),
       output: z.object({ ok: z.literal(true) }).strict(),
     }),
-    devices: remote({
-      method: "pushSubscriptions.list",
+    devices: method({
+      alias: "pushSubscriptions.list",
       input: emptyInputSchema,
       output: listPushSubscriptionsOutputSchema,
     }),
-    addDevice: remote({
-      method: "pushSubscriptions.add",
+    addDevice: method({
+      alias: "pushSubscriptions.add",
       input: addPushSubscriptionInputSchema,
       output: z
         .object({ id: z.string().min(1), created: z.boolean() })
         .strict(),
     }),
-    removeDevice: remote({
-      method: "pushSubscriptions.remove",
+    removeDevice: method({
+      alias: "pushSubscriptions.remove",
       input: removePushSubscriptionInputSchema,
       output: z.object({ ok: z.literal(true) }).strict(),
     }),
-    listLevels: remote({
-      method: "threadNotifications.list",
+    listLevels: method({
+      alias: "threadNotifications.list",
       input: z
         .object({
           threadIds: z
@@ -160,49 +174,39 @@ export const notifications = defineService(
         .strict(),
     }),
     levels: state({
-      keyed: true,
-      method: "threadNotifications.keyed",
-      input: z
-        .object({
-          keys: z
-            .array(z.string().min(1))
-            .min(1)
-            .max(THREAD_NOTIFICATIONS_LIST_MAX_IDS),
-        })
-        .strict(),
-      output: z.record(z.string(), threadNotificationInputsSchema),
-      tagsForKey: (key: string) => [`thread:${key}`],
+      alias: "threadNotifications.keyed",
+      input: levelsInputSchema,
+      output: levelsOutputSchema,
+      keyTags: (key) => [threadLevelTag(key)],
     }),
-    setLevel: remote({
-      method: "threadNotifications.set",
-      input: z
-        .object({
-          threadId: z.string().min(1),
-          level: ownNotificationLevelSchema,
-        })
-        .strict(),
+    setLevel: method({
+      alias: "threadNotifications.set",
+      input: setLevelInputSchema,
       output: threadNotificationInputsSchema,
+    }),
+    received: event(clientNotificationSchema, {
+      alias: CLIENT_NOTIFICATION_CHANNEL,
+    }),
+    dismissed: event(clientNotificationDismissalSchema, {
+      alias: CLIENT_NOTIFICATION_DISMISS_CHANNEL,
     }),
   },
   {
-    events: {
-      received: clientNotificationSchema,
-      dismissed: clientNotificationDismissalSchema,
-    },
-    channels: {
-      received: CLIENT_NOTIFICATION_CHANNEL,
-      dismissed: CLIENT_NOTIFICATION_DISMISS_CHANNEL,
+    formerly: {
+      "push-notifications:delivery": {
+        acknowledge: "acknowledge",
+        touch: "touch",
+        test: "test",
+        devices: "devices",
+        addDevice: "addDevice",
+        removeDevice: "removeDevice",
+        listLevels: "listLevels",
+        levels: "threadNotifications.keyed",
+        setLevel: "setLevel",
+      },
     },
   },
 );
-export const notificationQueries = {
-  "threadNotifications.keyed": {
-    ...notifications.methods.levels,
-    keyTags: notifications.methods.levels.tagsForKey,
-  },
-  "threadNotifications.set": notifications.methods.setLevel,
-};
-
 export type PushSubscription = z.infer<typeof pushSubscriptionSchema>;
 export type PushSubscriptionSummary = z.infer<
   typeof pushSubscriptionSummarySchema

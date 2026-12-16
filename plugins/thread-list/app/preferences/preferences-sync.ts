@@ -1,7 +1,7 @@
 import { atom, getDefaultStore, type PrimitiveAtom } from "jotai";
 
-import type { ServiceClient } from "@get-bb/plugin-sdk/next";
-import type { layout } from "../../shared/layout.js";
+import type { Client } from "@get-bb/plugin";
+import type { Layout } from "../../shared/layout.js";
 import {
   getPreferenceDefault,
   parseStoredPreferenceValue,
@@ -19,7 +19,7 @@ export function preferencesMirrorStorageKey(pluginId: string): string {
 }
 
 type PreferencesStore = ReturnType<typeof getDefaultStore>;
-type Write = ServiceClient<typeof layout>["set"];
+type Write = Client<typeof Layout, "app">["set"];
 
 interface SyncState {
   valueAtoms: Map<PreferenceKey, PrimitiveAtom<unknown>>;

@@ -1,11 +1,11 @@
-import type { PluginSidebarSplitPane } from "@get-bb/plugin-sdk/app";
+import type { SidebarSplitPane } from "@get-bb/plugin/ui";
 import { describe, expect, it } from "vitest";
 import {
   splitPaneMiniMapRepresentsFocusedPane,
   splitPaneMiniMapSlotGeometry,
 } from "@/components/ui/split-pane-mini-map";
 
-function visibleBounds(slot: PluginSidebarSplitPane) {
+function visibleBounds(slot: SidebarSplitPane) {
   const { x, y, width, height, strokeWidth } =
     splitPaneMiniMapSlotGeometry(slot);
   return {
@@ -18,13 +18,13 @@ function visibleBounds(slot: PluginSidebarSplitPane) {
 
 describe("SplitPaneMiniMap", () => {
   it("keeps filled and outlined slots the same size", () => {
-    const outlined: PluginSidebarSplitPane = {
+    const outlined: SidebarSplitPane = {
       paneId: "pane-left",
       rect: { x: 0, y: 0, width: 0.5, height: 1 },
       isMe: false,
       isFocused: false,
     };
-    const filled: PluginSidebarSplitPane = {
+    const filled: SidebarSplitPane = {
       paneId: "pane-right",
       rect: { x: 0.5, y: 0, width: 0.5, height: 1 },
       isMe: true,

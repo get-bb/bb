@@ -1,12 +1,12 @@
 import { VideoThumbnail } from "@/components/ui/video-thumbnail";
 import { useEffect, useState, type ReactElement } from "react";
 import {
-  experimental_ImageLightbox as ImageLightbox,
-  experimental_useComposerRenderer as useComposerRenderer,
-  type ComposerAttachment,
-  type ExperimentalComposerPendingUpload as PendingAttachmentUpload,
-  type ExperimentalComposerRendererApi,
-} from "@get-bb/plugin-sdk/app";
+  ImageLightbox,
+  useComposerRenderer,
+  type ComposerPendingUpload as PendingAttachmentUpload,
+  type ComposerRendererApi,
+} from "@get-bb/plugin/experimental-ui";
+import type { ComposerAttachment } from "@get-bb/plugin/ui";
 import {
   isImageAttachment,
   isVideoAttachment,
@@ -16,7 +16,7 @@ import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 
 function resolveAttachmentPreviewSrc(
-  renderer: ExperimentalComposerRendererApi,
+  renderer: ComposerRendererApi,
   path: string,
   attachmentProjectId: string | undefined,
 ): string {

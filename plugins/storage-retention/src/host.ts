@@ -1,4 +1,5 @@
-import { definePlugin, type HostHandlers } from "@get-bb/plugin-sdk/next";
+import type { Implementation } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/host";
 import { experimental_killProcessesWithCwdUnder } from "@get-bb/plugin-sdk/host";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,7 +9,7 @@ import {
   removeDeveloperEntries,
 } from "./developer-storage.js";
 import { randomUUID } from "node:crypto";
-import { hostStorageContract } from "./host-contract.js";
+import { Machine } from "./host-contract.js";
 import {
   inspectCheckouts,
   inspectGitWorktree,
@@ -35,15 +36,16 @@ function assertStorageEntry(rootPath: string, name: string) {
 
 export function createStorageHostEntry() {
   return definePlugin({
-    runtime: "host",
-    contract: hostStorageContract,
-    apply: storageHandlers,
+    provides: [Machine],
+    apply(ctx) {
+      ctx.provide(Machine, storageHandlers());
+    },
   });
 }
 
 export default createStorageHostEntry();
 
-function storageHandlers(): HostHandlers<typeof hostStorageContract> {
+function storageHandlers(): Implementation<typeof Machine> {
   return {
     inspectDeveloperEntries: (input, context) =>
       inspectDeveloperEntries(input, context.signal),

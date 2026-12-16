@@ -17,6 +17,7 @@ const service = (change: Partial<PluginServiceInfo> = {}) => ({
   id: "ai-services",
   on: "server" as const,
   plugins: ["bb--ai-services", "my-ai"],
+  description: null,
   core: false,
   active: "bb--ai-services",
   selected: null,

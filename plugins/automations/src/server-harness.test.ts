@@ -1,17 +1,22 @@
 import * as v from "valibot";
 import { unlink } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginThreadSettledEvent } from "@get-bb/plugin-sdk";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { ThreadSettledEvent } from "@get-bb/plugin/server";
 import {
   createFakePluginHost,
+  fakeService,
   makeQueueEntry,
   makeThreadResponse,
   PluginContextStaleError,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
+import {
+  ProviderRetry,
+  type RetryDiagnostic,
+} from "bb-plugin-provider-retry/contract";
 import { createScriptRunScope } from "./script-runner.js";
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import { createTestService as createAutomationService } from "./test-service.js";
 import {
@@ -23,8 +28,6 @@ import {
   automationRunRpcResponseSchema,
   type AutomationRunResponse,
 } from "./schemas.js";
-
-const plugin = testFactory(entry);
 
 function observeCompletedRun(host: FakePluginHost, automationId: string) {
   const { harness } = host;
@@ -136,7 +139,12 @@ const rpcMethods = [
   "automations_resume",
   "automations_run",
   "automations_runs",
-].sort();
+]
+  .flatMap((name) => [
+    name,
+    `svc.automations.${name.slice("automations_".length)}`,
+  ])
+  .sort();
 
 function project(projectId = PROJECT_ID) {
   return {
@@ -170,7 +178,7 @@ async function bootAutomationsPlugin(
   ],
   routedPermissionModes?: Array<"accept-edits" | "auto" | "full">,
   loopbackBaseUrl?: string,
-  mount = plugin,
+  services?: NonNullable<Parameters<typeof startPlugin>[1]>["services"],
 ): Promise<FakePluginHost> {
   const host = createFakePluginHost({
     pluginId: "automations",
@@ -260,14 +268,9 @@ async function bootAutomationsPlugin(
           },
         },
       },
-      plugins: {
-        async experimental_discoverRpc() {
-          return [];
-        },
-      },
     },
   });
-  await mount(host.bb as unknown as Parameters<typeof plugin>[0]);
+  await startPlugin(entry, { bb: host.bb, services });
   return host;
 }
 
@@ -1839,9 +1842,9 @@ describe("automations server plugin harness", () => {
     );
     expect(started.run.status).toBe("running");
 
-    const reloaded = await harness.reload(
-      plugin as unknown as Parameters<typeof harness.reload>[0],
-    );
+    const reloaded = await harness.reload(async (bb) => {
+      await startPlugin(entry, { bb });
+    });
     const service = reloaded.harness.runService("automation-sweep");
     await vi.waitFor(async () => {
       const runs = v.parse(
@@ -2047,11 +2050,9 @@ describe("automations server plugin harness", () => {
   });
 
   const SETTLED_RUNS: Record<
-    PluginThreadSettledEvent["outcome"],
+    ThreadSettledEvent["outcome"],
     {
-      event: (
-        thread: PluginThreadSettledEvent["thread"],
-      ) => PluginThreadSettledEvent;
+      event: (thread: ThreadSettledEvent["thread"]) => ThreadSettledEvent;
       run: Partial<AutomationRunResponse>;
     }
   > = {
@@ -2216,6 +2217,19 @@ describe("automations server plugin harness", () => {
     return automation;
   }
 
+  async function bootWithProviderRetry() {
+    const decision = vi.fn(
+      async (_threadId: string): Promise<RetryDiagnostic | null> => null,
+    );
+    const { harness } = await bootAutomationsPlugin(
+      undefined,
+      undefined,
+      undefined,
+      [fakeService(ProviderRetry, { decision })],
+    );
+    return { harness, decision };
+  }
+
   function stubFailedThread(
     harness: FakePluginHost["harness"],
     state: {
@@ -2225,6 +2239,7 @@ describe("automations server plugin harness", () => {
       providerRetry: "absent" | { decidedRequestId: string | null };
       retryQueuedWithDecision?: boolean;
     },
+    decision?: Awaited<ReturnType<typeof bootWithProviderRetry>>["decision"],
   ) {
     let decisionRead = false;
     harness.sdk.stub(
@@ -2264,32 +2279,22 @@ describe("automations server plugin harness", () => {
         ] as never,
     );
     const providerRetry = state.providerRetry;
-    harness.sdk.stub("plugins.experimental_discoverRpc", async () =>
-      providerRetry === "absent"
-        ? []
-        : [
-            {
-              pluginId: "another-plugin",
-              displayName: "Other",
-              method: "decision.get",
-            },
-            {
-              pluginId: "provider-retry",
-              displayName: "Provider retry",
-              method: "decision.get",
-            },
-          ],
-    );
-    harness.sdk.stub("plugins.callRpc", async () => {
+    if (providerRetry === "absent") return;
+    decision?.mockImplementation(async () => {
       decisionRead = true;
-      return providerRetry === "absent" ||
-        providerRetry.decidedRequestId === null
+      return providerRetry.decidedRequestId === null
         ? null
         : {
             requestId: providerRetry.decidedRequestId,
+            observedAt: Date.now(),
+            availability: { kind: "not-routed" },
             decision:
               state.retryQueuedWithDecision === true
-                ? { kind: "retry", reason: "Provider unavailable" }
+                ? {
+                    kind: "retry",
+                    reason: "Provider unavailable",
+                    sendAt: Date.now(),
+                  }
                 : { kind: "decline", reason: "not-retryable" },
           };
     });
@@ -2395,9 +2400,12 @@ describe("automations server plugin harness", () => {
   ] as const)(
     "hands a failed recurring run's retry over when $name",
     async ({ thread, reRuns, reason }) => {
-      const { harness } = await bootAutomationsPlugin();
+      const { harness, decision } =
+        thread.providerRetry === "absent"
+          ? { ...(await bootAutomationsPlugin()), decision: undefined }
+          : await bootWithProviderRetry();
       const automation = await failScheduledRun(harness);
-      stubFailedThread(harness, thread);
+      stubFailedThread(harness, thread, decision);
 
       await sweepAt(harness, "2026-01-01T01:00:40.000Z", async () => {
         expect(await listRuns(harness, automation.id)).toHaveLength(2);
@@ -2426,63 +2434,32 @@ describe("automations server plugin harness", () => {
     },
   );
 
-  it("reads the live local retry service without RPC, then falls back when withdrawn", async () => {
-    const getDecision = vi.fn(async () => null);
-    const services: Parameters<typeof testFactory>[1] = {
-      "provider-retry:decisions": { getDecision },
-    };
-    const { harness } = await bootAutomationsPlugin(
-      undefined,
-      undefined,
-      undefined,
-      testFactory(entry, services),
-    );
+  it("reads provider retry's decision once per sweep and waits for it", async () => {
+    const { harness, decision } = await bootWithProviderRetry();
     const automation = await failScheduledRun(harness);
-    stubFailedThread(harness, {
-      status: "error",
-      queuedRetryReason: null,
-      latestRequest: { requestId: FAILED_REQUEST_ID },
-      providerRetry: { decidedRequestId: FAILED_REQUEST_ID },
-    });
+    stubFailedThread(
+      harness,
+      {
+        status: "error",
+        queuedRetryReason: null,
+        latestRequest: { requestId: FAILED_REQUEST_ID },
+        providerRetry: { decidedRequestId: null },
+      },
+      decision,
+    );
     await sweepAt(harness, "2026-01-01T01:00:40.000Z", async () => {
-      expect(getDecision).toHaveBeenCalledWith("thr_spawned");
+      expect(decision).toHaveBeenCalledWith("thr_spawned", expect.anything());
     });
-    expect(
-      harness.sdk.callsTo("plugins.experimental_discoverRpc"),
-    ).toHaveLength(0);
+    expect(decision).toHaveBeenCalledTimes(1);
     expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(0);
     expect(await listRuns(harness, automation.id)).toHaveLength(1);
-    delete services["provider-retry:decisions"];
-    await sweepAt(harness, "2026-01-01T01:00:50.000Z", async () => {
-      expect(await listRuns(harness, automation.id)).toHaveLength(2);
-    });
-    expect(harness.sdk.callsTo("plugins.callRpc")).toMatchObject([
-      [
-        {
-          pluginId: "provider-retry",
-          method: "decision.get",
-          input: { threadId: "thr_spawned" },
-        },
-      ],
-    ]);
     await harness.dispose();
   });
 
   it.each(["error", "timeout"])(
-    "keeps the failed-run grace period on local %s without a second RPC read",
+    "keeps the failed-run grace period on a decision %s without a second read",
     async (failure) => {
-      const getDecision = vi.fn(async () => {
-        if (failure === "error") throw new Error("read failed");
-        return new Promise<never>(() => {});
-      });
-      const { harness } = await bootAutomationsPlugin(
-        undefined,
-        undefined,
-        undefined,
-        testFactory(entry, {
-          "provider-retry:decisions": { getDecision },
-        }),
-      );
+      const { harness, decision } = await bootWithProviderRetry();
       const automation = await failScheduledRun(harness);
       stubFailedThread(harness, {
         status: "error",
@@ -2490,27 +2467,34 @@ describe("automations server plugin harness", () => {
         latestRequest: { requestId: FAILED_REQUEST_ID },
         providerRetry: { decidedRequestId: FAILED_REQUEST_ID },
       });
+      decision.mockImplementation(async () => {
+        if (failure === "error") throw new Error("read failed");
+        return new Promise<never>(() => {});
+      });
+      const timeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation((ms) => {
+          const controller = new AbortController();
+          setTimeout(() => controller.abort(), ms);
+          return controller.signal;
+        });
+      onTestFinished(() => timeout.mockRestore());
       for (const [i, at] of ["01:00:40", "01:01:10"].entries()) {
         vi.setSystemTime(new Date("2026-01-01T" + at + ".000Z"));
         const sweep = harness.runService("automation-sweep");
-        await vi.waitFor(() =>
-          expect(getDecision).toHaveBeenCalledTimes(i + 1),
-        );
+        await vi.waitFor(() => expect(decision).toHaveBeenCalledTimes(i + 1));
         if (failure === "timeout") await vi.advanceTimersByTimeAsync(5_000);
         sweep.controller.abort();
         await sweep.done;
         expect(await listRuns(harness, automation.id)).toHaveLength(i + 1);
       }
       expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(0);
-      expect(
-        harness.sdk.callsTo("plugins.experimental_discoverRpc"),
-      ).toHaveLength(0);
       await harness.dispose();
     },
   );
 
   it("waits for provider retry to decide on the failed turn before re-running it", async () => {
-    const { harness } = await bootAutomationsPlugin();
+    const { harness, decision } = await bootWithProviderRetry();
     const automation = await failScheduledRun(harness);
     const undecided = {
       status: "error",
@@ -2518,19 +2502,23 @@ describe("automations server plugin harness", () => {
       latestRequest: { requestId: FAILED_REQUEST_ID },
       providerRetry: { decidedRequestId: null },
     } as const;
-    stubFailedThread(harness, undecided);
+    stubFailedThread(harness, undecided, decision);
 
     await sweepAt(harness, "2026-01-01T01:00:40.000Z", async () => {
-      expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(1);
+      expect(decision).toHaveBeenCalledTimes(1);
     });
     expect(
       (await listRuns(harness, automation.id)).map((run) => run.status),
     ).toEqual(["failed"]);
 
-    stubFailedThread(harness, {
-      ...undecided,
-      queuedRetryReason: "Provider unavailable",
-    });
+    stubFailedThread(
+      harness,
+      {
+        ...undecided,
+        queuedRetryReason: "Provider unavailable",
+      },
+      decision,
+    );
     await sweepAt(harness, "2026-01-01T01:00:50.000Z", async () => {
       expect(await listRuns(harness, automation.id)).toHaveLength(2);
     });
@@ -2542,14 +2530,18 @@ describe("automations server plugin harness", () => {
   });
 
   it("re-runs a failed recurring run once provider retry has not decided for a minute", async () => {
-    const { harness } = await bootAutomationsPlugin();
+    const { harness, decision } = await bootWithProviderRetry();
     const automation = await failScheduledRun(harness);
-    stubFailedThread(harness, {
-      status: "error",
-      queuedRetryReason: null,
-      latestRequest: { requestId: FAILED_REQUEST_ID },
-      providerRetry: { decidedRequestId: null },
-    });
+    stubFailedThread(
+      harness,
+      {
+        status: "error",
+        queuedRetryReason: null,
+        latestRequest: { requestId: FAILED_REQUEST_ID },
+        providerRetry: { decidedRequestId: null },
+      },
+      decision,
+    );
 
     await sweepAt(harness, "2026-01-01T01:01:10.000Z", async () => {
       expect(harness.sdk.callsTo("threads.spawn")).toHaveLength(2);
@@ -2562,20 +2554,24 @@ describe("automations server plugin harness", () => {
   });
 
   it("waits while provider retry's decision cannot be read, then re-runs after a minute", async () => {
-    const { harness } = await bootAutomationsPlugin();
+    const { harness, decision } = await bootWithProviderRetry();
     const automation = await failScheduledRun(harness);
-    stubFailedThread(harness, {
-      status: "error",
-      queuedRetryReason: null,
-      latestRequest: { requestId: FAILED_REQUEST_ID },
-      providerRetry: { decidedRequestId: null },
-    });
-    harness.sdk.stub("plugins.callRpc", async () => {
+    stubFailedThread(
+      harness,
+      {
+        status: "error",
+        queuedRetryReason: null,
+        latestRequest: { requestId: FAILED_REQUEST_ID },
+        providerRetry: { decidedRequestId: null },
+      },
+      decision,
+    );
+    decision.mockImplementation(async () => {
       throw new Error("The operation was aborted due to timeout");
     });
 
     await sweepAt(harness, "2026-01-01T01:00:40.000Z", async () => {
-      expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(1);
+      expect(decision).toHaveBeenCalledTimes(1);
     });
     expect(
       (await listRuns(harness, automation.id)).map((run) => run.status),

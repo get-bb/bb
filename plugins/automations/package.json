@@ -48,6 +48,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "bb-plugin-provider-retry": "workspace:*",
     "better-sqlite3": "13.0.3",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",

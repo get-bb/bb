@@ -1,9 +1,9 @@
-import type { Threads } from "@get-bb/plugin-sdk/next";
+import type { Client, Threads } from "@get-bb/plugin";
 import {
-  experimental_BbHttpError,
-  type BbPluginApi,
-  type PluginThreadSettledEvent,
-} from "@get-bb/plugin-sdk";
+  HttpError,
+  type ServerContext,
+  type ThreadSettledEvent,
+} from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
   closeAutomationRun,
@@ -30,8 +30,11 @@ import type {
 } from "./working-directory.js";
 
 type RunFailureHandler = (error: unknown) => void;
-export type AgentThreads = Pick<Threads, "spawn" | "get" | "send">;
-export type AgentRunApi = Changes & { logger: BbPluginApi["log"] };
+export type AgentThreads = Pick<
+  Client<typeof Threads>,
+  "spawn" | "get" | "send"
+>;
+export type AgentRunApi = Changes & { logger: ServerContext["log"] };
 export type ReconcileApi = AgentRunApi & {
   threads: {
     get(threadId: string): Promise<unknown>;
@@ -61,7 +64,7 @@ const sdkThreadSchema = z
 type SdkThread = z.infer<typeof sdkThreadSchema>;
 
 function isThreadGoneError(error: unknown): boolean {
-  return error instanceof experimental_BbHttpError && error.status === 404;
+  return error instanceof HttpError && error.status === 404;
 }
 
 export function errorMessage(error: unknown): string {
@@ -70,7 +73,7 @@ export function errorMessage(error: unknown): string {
 
 function isProjectGoneError(error: unknown): boolean {
   return (
-    error instanceof experimental_BbHttpError &&
+    error instanceof HttpError &&
     error.status === 404 &&
     (error.code === "project_not_found" || error.code === "project_unavailable")
   );
@@ -322,7 +325,7 @@ async function runScript(
 
 function settledRunOutcome(
   pluginId: string,
-  event: PluginThreadSettledEvent,
+  event: ThreadSettledEvent,
 ): ReconcileOutcome | null {
   const threadId = event.thread.id;
   switch (event.outcome) {
@@ -353,7 +356,7 @@ function settledRunOutcome(
 export function settleAutomationRunsForThread(
   bb: Changes & { pluginId: string },
   db: Db,
-  event: PluginThreadSettledEvent,
+  event: ThreadSettledEvent,
 ): void {
   if (event.outcome === "deleted") {
     disableAutomationsForDeletedThreadEvent(bb, db, event.thread.id);

@@ -2,7 +2,8 @@ import * as v from "valibot";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Storage } from "@get-bb/plugin";
+import type { ServerContext } from "@get-bb/plugin/server";
 import type { Db } from "./data.js";
 import {
   automationOriginSchema,
@@ -111,8 +112,8 @@ export const legacyImportFileSchema = z
   .strict();
 
 type LegacyImportApi = {
-  storage: { kv: Pick<BbPluginApi["storage"]["kv"], "get" | "set"> };
-  logger: Pick<BbPluginApi["log"], "info">;
+  storage: { kv: Pick<Client<typeof Storage>["kv"], "get" | "set"> };
+  logger: Pick<ServerContext["log"], "info">;
 };
 
 async function fileExists(path: string): Promise<boolean> {

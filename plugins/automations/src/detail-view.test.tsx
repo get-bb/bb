@@ -4,10 +4,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  ExperimentalPermissionModePickerProps,
-  ExperimentalProviderModelPickerProps,
-} from "@get-bb/plugin-sdk/app";
-import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
+  PermissionModePickerProps,
+  ProviderModelPickerProps,
+} from "@get-bb/plugin/experimental-ui";
+import { installTestPluginRuntime } from "@get-bb/plugin/testing/app";
 import type {
   AgentExecutionUpdate,
   AutomationDetailResponse,
@@ -22,7 +22,7 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
     routing,
     allowProviderChange,
     disabled,
-  }: ExperimentalProviderModelPickerProps) => (
+  }: ProviderModelPickerProps) => (
     <button
       type="button"
       data-testid="bb-provider-model-picker"
@@ -60,7 +60,7 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
     onChange,
     routing,
     disabled,
-  }: ExperimentalPermissionModePickerProps) => (
+  }: PermissionModePickerProps) => (
     <button
       type="button"
       aria-label="Permission mode"

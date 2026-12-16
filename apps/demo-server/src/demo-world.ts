@@ -105,6 +105,11 @@ export const MAX_MESSAGE_CHARS = 4_000;
 
 export const MAX_TURNS_PER_THREAD = 20;
 
+const THREAD_LIST_LAYOUT_PATHS = new Set([
+  "/plugins/thread-list/rpc/svc.thread-list.layout.current",
+  "/plugins/thread-list/rpc/listPreferences",
+]);
+
 const THREAD_PATH =
   /^\/threads\/(thr_[a-z0-9]+)(?:\/([a-z-]+(?:\/[a-z0-9_-]+)*))?$/u;
 
@@ -353,10 +358,7 @@ export class DemoWorld {
       return this.updateUiPreference(request, key);
     }
 
-    if (
-      request.method === "POST" &&
-      api === "/plugins/thread-list/rpc/listPreferences"
-    ) {
+    if (request.method === "POST" && THREAD_LIST_LAYOUT_PATHS.has(api)) {
       await request.arrayBuffer();
       return json({ ok: true, result: { preferences: {} } });
     }

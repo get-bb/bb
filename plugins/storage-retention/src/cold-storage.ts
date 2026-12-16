@@ -3,10 +3,6 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type {
-  ThreadDeleteFinalizeHookContext,
-  ThreadDeleteFinalizeHookDecision,
-} from "@get-bb/plugin-sdk";
-import type {
   ColdThread,
   ColdThreadCursor,
   ColdThreadList,
@@ -69,7 +65,7 @@ const LISTED_COLUMNS = `thread_id, project_id, title, provider_id,
   thread_created_at, archived_at, stored_at, file_bytes`;
 
 export function createColdStorage(
-  ctx: Pick<RetentionContext, "threads" | "logger" | "storage">,
+  ctx: Pick<RetentionContext, "threads" | "log" | "storage">,
   changed: () => void,
 ) {
   const db = openPluginDatabase(ctx);
@@ -177,7 +173,7 @@ export function createColdStorage(
       else changed();
     } catch (error) {
       await rm(partial, { force: true });
-      ctx.logger.warn(
+      ctx.log.warn(
         `Could not move thread ${threadId} to cold storage yet: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
@@ -185,9 +181,9 @@ export function createColdStorage(
     }
   }
 
-  function beforeDeleteFinalize(
-    context: ThreadDeleteFinalizeHookContext,
-  ): ThreadDeleteFinalizeHookDecision {
+  function beforeDeleteFinalize(context: {
+    readonly threadId: string;
+  }): { action: "proceed" } | { action: "wait" } {
     const row = pendingRow(context.threadId);
     if (row === undefined || row.stored_at !== null)
       return { action: "proceed" };
@@ -222,7 +218,7 @@ export function createColdStorage(
       if (row.stored_at === null) {
         if (thread !== undefined && thread.deletedAt !== null) continue;
         if (thread === undefined) {
-          ctx.logger.warn(
+          ctx.log.warn(
             `Thread ${row.thread_id} was removed before it could be moved to cold storage`,
           );
         }
@@ -334,7 +330,7 @@ export function createColdStorage(
       try {
         await restoreOne(linkedId, restored, visiting);
       } catch (error) {
-        ctx.logger.warn(
+        ctx.log.warn(
           `Could not restore ${linkedId} before ${threadId}, so ${threadId} comes back without its link to it: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
