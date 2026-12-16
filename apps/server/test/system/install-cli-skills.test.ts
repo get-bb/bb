@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   systemCliSkillsStatusResponseSchema,
   systemInstallCliSkillsResponseSchema,
@@ -13,7 +13,13 @@ import {
   type HostRpcHandlerResult,
 } from "../helpers/host-rpc.js";
 import { seedHost, seedHostSession } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { CliChecks, CliSkills } from "@get-bb/plugin/cli-maintenance";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { resolveServerOwnedSkillCatalogEntries } from "../../src/services/skills/injected-skills.js";
 
 const CLI_SKILL_MD =
@@ -122,6 +128,105 @@ function installRequest(hostIds: string[]): Request {
     body: JSON.stringify({ hostIds }),
   });
 }
+
+it("checks a scoped CLI skill tree and keeps each installation result with its machine", async () => {
+  const server = await startTestServer();
+  try {
+    await writeBuiltinCliSkill(server);
+    const laptop = seedHostSession(server.deps, { id: "cli-laptop" });
+    const studio = seedHostSession(server.deps, { id: "cli-studio" });
+    const hosts = [laptop.host.id, studio.host.id];
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: checks } = await installServiceReader(
+      server,
+      "cli-checks",
+      CliChecks,
+      (c) => c.skills(hosts),
+    );
+    const { client: skills, refused } = await installServiceReader(
+      server,
+      "cli-skill-installer",
+      CliSkills,
+      (c) => c.install(hosts),
+    );
+    expect(refused).toContain("active plugin");
+    expect(checks).not.toHaveProperty("install");
+    expect(skills).not.toHaveProperty("remove");
+    const expected = await expectedCliSkillTreeHash(server);
+    const responders = [laptop, studio].map(({ host, session }) =>
+      registerHostRpcResponder(server, {
+        hostId: host.id,
+        sessionId: session.id,
+        handle({ command }): HostRpcHandlerResult {
+          if (command.type === "host.global_skills_status")
+            return statusResponse(
+              host.id,
+              host.id === laptop.host.id ? expected : null,
+            );
+          if (command.type !== "host.install_global_skills")
+            throw Error(command.type);
+          expect(command.skills.map((s) => s.name)).toEqual(["bb-cli"]);
+          if (host.id === studio.host.id)
+            return {
+              ok: false,
+              errorCode: "install_failed",
+              errorMessage: "disk is full",
+            };
+          return {
+            ok: true,
+            result: {
+              installations: [{ name: "bb-cli", path: "/tmp/sample/skills" }],
+            },
+          };
+        },
+      }),
+    );
+    await expect(checks.skills([hosts.join(",")])).rejects.toThrow();
+    await expect(skills.install([])).rejects.toThrow();
+    await expect(
+      skills.install(Array.from({ length: 65 }, () => laptop.host.id)),
+    ).rejects.toThrow();
+    await expect(checks.skills(hosts, AbortSignal.abort())).rejects.toThrow();
+    await expect(
+      skills.install([laptop.host.id, "not-present"]),
+    ).rejects.toMatchObject({ status: 404, code: "host_not_found" });
+    expect(responders.flatMap((r) => r.requests)).toHaveLength(0);
+    const legacy = server.pluginService.getApi("cli-checks")!.sdk.system;
+    const result = await checks.skills(hosts);
+    expect(result).toEqual(await legacy.cliSkillsStatus({ hostIds: hosts }));
+    expect(
+      [...result.machines]
+        .sort((a, b) => a.hostId.localeCompare(b.hostId))
+        .map((m) => [m.hostId, m.status]),
+    ).toEqual([
+      [laptop.host.id, "installed"],
+      [studio.host.id, "missing"],
+    ]);
+    expect(await checks.skills([])).toEqual({ machines: [] });
+    const first = await skills.install(hosts);
+    expect(
+      [...first.results].sort((a, b) => a.hostId.localeCompare(b.hostId)),
+    ).toMatchObject([
+      { ok: true, hostId: laptop.host.id, installations: [{ name: "bb-cli" }] },
+      {
+        ok: false,
+        hostId: studio.host.id,
+        errorMessage: expect.stringContaining("disk is full"),
+      },
+    ]);
+    for (const r of responders)
+      expect(
+        r.requests.filter(
+          (row) => row.command.type === "host.install_global_skills",
+        ),
+      ).toHaveLength(1);
+    expect(first).toEqual(await legacy.installCliSkills({ hostIds: hosts }));
+    for (const r of responders) r.unregister();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("install cli skills", () => {
   it("installs the built-in bb-cli tree on every requested machine", async () => {

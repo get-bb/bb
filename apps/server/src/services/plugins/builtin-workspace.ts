@@ -27,6 +27,8 @@ import { builtinCustomization } from "./builtin-customization.js";
 import { builtinPreferences } from "./builtin-preferences.js";
 import { builtinActivity } from "./builtin-activity.js";
 import { builtinReleases } from "./builtin-releases.js";
+import { builtinAppUpdates } from "./builtin-app-updates.js";
+import { builtinCliMaintenance } from "./builtin-cli-maintenance.js";
 import { builtinHostWorkspace } from "./builtin-host-workspace.js";
 import { builtinLocations } from "./builtin-locations.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
@@ -108,6 +110,8 @@ export function builtinWorkspace(
     ...builtinPreferences((caller) => operations(caller).system.uiPreferences),
     ...builtinActivity(operations),
     builtinReleases((caller) => operations(caller).system),
+    ...builtinAppUpdates((caller) => operations(caller).system),
+    ...builtinCliMaintenance((caller) => operations(caller).system),
     ...builtinHostWorkspace((caller) => operations(caller).hosts),
     ...builtinLocations(operations),
     ...builtinThreadDirectory(operations),

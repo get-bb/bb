@@ -720,6 +720,33 @@ Use the Android result only when non-null. The server matches the
 checksum-named asset and size before reporting it; this check neither
 downloads an installer nor grants update authority.
 
+### Maintaining the installation
+
+These private, server-local contracts operate on the installation, not a
+plugin's own settings. Request only those you need. None are app, host or
+user-callable methods. Existing server restrictions still apply.
+
+- From `@get-bb/plugin/releases`, `AppUpdates` reads launcher details
+  with `ctx.systemUpdates.check({ force: false }, ctx.signal)`. The result
+  can include diagnostic output; do not forward it to end users.
+  `UpdateResults` acknowledges a specific result by ID.
+- `UpdateSchedule` can **cause a restart** when bb is idle.
+  `ctx.systemUpdateSchedule.schedule()` requests an update, `cancel()`
+  withdraws a pending request, and `setAuto(enabled)` changes persistent
+  automatic update policy. `AppUpgrade` separately provides
+  `ctx.systemUpgrade.apply({ confirmInterruptingThreads: false })`.
+  A running-thread refusal is not consent. Never infer confirmation or
+  automatically resubmit a command after a lost response.
+- From `@get-bb/plugin/cli-maintenance`, `CliChecks` reads command
+  availability with `ctx.systemCliChecks.command(ctx.signal)` and compares
+  built-in skill trees with `skills(hostIds, ctx.signal)`. An omitted
+  list selects all eligible machines; an empty list selects none.
+- `CliCommand` installs or removes the **bb command on the server**
+  without a caller-supplied executable. `CliSkills` installs only the
+  server's built-in CLI skills on the specified 1–64 machines. Check each
+  result of `ctx.systemCliSkills.install(hostIds)` separately; one machine
+  can succeed while another fails.
+
 ### Workspace appearance and layout
 
 Use server grants from `@get-bb/plugin/customization`:

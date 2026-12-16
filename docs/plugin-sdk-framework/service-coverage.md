@@ -662,6 +662,21 @@ mismatched metadata return no Android details. No update permission,
 installer download or product routing change. 199 implemented, 24
 partial, 168 open.
 
+### Platform maintenance
+
+A [scripted launcher](../../apps/server/test/public/public-system-app-update.test.ts)
+exercises separate reads, acknowledgment, scheduling and immediate
+application. Scheduling twice while a thread is active requests one
+deferred update. An invalid confirmation cannot start it. A refusal
+stays a 409. A lost reply after the simulated restart does not trigger a
+second apply. These are administrative grants, not release approval.
+The [command test](../../apps/server/test/public/public-system-cli-command.test.ts)
+uses a recording launcher; no executable or PATH changed. [Two simulated
+machines](../../apps/server/test/system/install-cli-skills.test.ts)
+receive one install each and retain distinct success and failure results.
+An unknown machine prevents the batch before dispatch. No real updates
+or skill installations. 210 implemented, 24 partial, 157 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

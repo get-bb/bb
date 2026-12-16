@@ -646,6 +646,61 @@ const proofs = [
     ],
     "apps/server/test/app/mobile-app-releases.test.ts",
   ],
+  [
+    "service",
+    "AppUpdates.check",
+    ["bb.sdk.system.appUpdate"],
+    "apps/server/test/public/public-system-app-update.test.ts",
+  ],
+  [
+    "service",
+    "AppUpgrade.apply",
+    ["bb.sdk.system.applyAppUpdate"],
+    "apps/server/test/public/public-system-app-update.test.ts",
+  ],
+  [
+    "service",
+    "UpdateResults.acknowledge",
+    ["bb.sdk.system.acknowledgeAppUpdate"],
+    "apps/server/test/public/public-system-app-update.test.ts",
+  ],
+  [
+    "service",
+    "UpdateSchedule",
+    [
+      "bb.sdk.system.experimental_scheduleAppUpdate",
+      "bb.sdk.system.experimental_cancelScheduledAppUpdate",
+      "bb.sdk.system.experimental_setAppUpdateAuto",
+    ],
+    "apps/server/test/public/public-system-app-update.test.ts",
+  ],
+  [
+    "service",
+    "CliChecks.command",
+    ["bb.sdk.system.experimental_cliCommand"],
+    "apps/server/test/public/public-system-cli-command.test.ts",
+  ],
+  [
+    "service",
+    "CliCommand",
+    [
+      "bb.sdk.system.experimental_installCliCommand",
+      "bb.sdk.system.experimental_removeCliCommand",
+    ],
+    "apps/server/test/public/public-system-cli-command.test.ts",
+  ],
+  [
+    "service",
+    "CliChecks.skills",
+    ["bb.sdk.system.cliSkillsStatus"],
+    "apps/server/test/system/install-cli-skills.test.ts",
+  ],
+  [
+    "service",
+    "CliSkills.install",
+    ["bb.sdk.system.installCliSkills"],
+    "apps/server/test/system/install-cli-skills.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",
