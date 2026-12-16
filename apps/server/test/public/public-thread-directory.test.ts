@@ -1,11 +1,28 @@
-import { archiveThread, createThreadSection } from "@bb/db";
+import { eq } from "drizzle-orm";
+import {
+  EnvironmentDirectory,
+  HostDirectory,
+  ThreadLocation,
+} from "@get-bb/plugin/locations";
+import {
+  hosts,
+  environments,
+  updateHost,
+  archiveThread,
+  createThreadSection,
+} from "@bb/db";
 import {
   ThreadDirectory,
   ThreadSearch,
   ThreadMarkers,
 } from "@get-bb/plugin/thread-directory";
 import { it, vi, expect } from "vitest";
-import { seedThreadFixture, seedThread } from "../helpers/seed.js";
+import {
+  seedEnvironment,
+  seedHost,
+  seedThreadFixture,
+  seedThread,
+} from "../helpers/seed.js";
 import { installServiceReader } from "../helpers/service-reader.js";
 import { startTestServer } from "../helpers/test-app.js";
 
@@ -19,6 +36,155 @@ async function fixture() {
     seedThread(server.deps, { title, projectId: project.id });
   return { server, thread, project, environment, host, peer };
 }
+
+it("keeps expanded placement, removed machines and held environments separate from lifecycle controls", async () => {
+  const { server, thread, environment, project, host, peer } = await fixture();
+  try {
+    const threadId = thread.id;
+    const { client: places, refused } = await installServiceReader(
+      server,
+      "placement",
+      ThreadLocation,
+      (c) => c.get(threadId, ["host"]),
+    );
+    const { client: machines } = await installServiceReader(
+      server,
+      "host-info",
+      HostDirectory,
+      (c) => c.list(),
+    );
+    const { client: workspaces } = await installServiceReader(
+      server,
+      "env-info",
+      EnvironmentDirectory,
+      (c) => c.get(environment.id),
+    );
+    expect(refused).toContain("active plugin");
+    expect(machines).not.toHaveProperty("experimental_getEnrollmentCommand");
+    expect(workspaces).not.toHaveProperty("delete");
+    expect(places).not.toHaveProperty("list");
+    const legacy = server.pluginService.getApi("placement")!.sdk;
+    expect(await machines.list()).toEqual(await legacy.hosts.list());
+    expect(await machines.get(host.id)).toEqual(
+      await legacy.hosts.get({ hostId: host.id }),
+    );
+    expect(await machines.list({ ownerThreadId: threadId })).toEqual([]);
+    const creating = seedHost(server.deps, { name: "Starting runner" });
+    server.db
+      .update(hosts)
+      .set({ phase: "creating", ownerThreadId: threadId })
+      .where(eq(hosts.id, creating.id))
+      .run();
+    expect(await machines.list({ ownerThreadId: threadId })).toEqual([]);
+    const starting = { ownerThreadId: threadId, includeCreating: true };
+    expect(await machines.list(starting)).toEqual(
+      await legacy.hosts.list(starting),
+    );
+    expect(await machines.list(starting)).toMatchObject([
+      { id: creating.id, lifecycle: { phase: "creating" } },
+    ]);
+    const both = ["environment", "host"] as const;
+    const complete = await places.get(threadId, both);
+    expect(complete).toEqual(
+      await legacy.threads.get({ threadId, include: "environment,host" }),
+    );
+    expect(complete.environment?.id).toBe(environment.id);
+    expect(complete.host?.id).toBe(host.id);
+    expect(complete.host).not.toHaveProperty("threadStorageRootPath");
+    expect(await places.get(threadId, ["host"])).not.toHaveProperty(
+      "environment",
+    );
+    expect(await places.get(threadId, ["environment"])).not.toHaveProperty(
+      "host",
+    );
+    expect(await places.get(peer("No workspace").id, both)).toMatchObject({
+      host: null,
+      environment: null,
+      environmentHostName: null,
+    });
+    await expect(
+      Reflect.apply(places.get, null, [threadId, ["host,environment"]]),
+    ).rejects.toThrow();
+    const ids = { hostId: host.id, projectId: project.id };
+    const held = seedEnvironment(server.deps, {
+      ...ids,
+      path: "/tmp/held-work",
+      environmentProviderId: "worktree",
+      environmentProviderInstanceKey: "held-work",
+    });
+    server.db
+      .update(environments)
+      .set({ heldBy: "plugin:env-info" })
+      .where(eq(environments.id, held.id))
+      .run();
+    const filter = {
+      ...ids,
+      heldBy: "plugin:env-info" as const,
+      status: "ready" as const,
+      limit: 5,
+    };
+    expect(await workspaces.list(filter)).toEqual(
+      await legacy.environments.list(filter),
+    );
+    expect(await workspaces.list(filter)).toMatchObject([
+      { id: held.id, heldBy: "plugin:env-info" },
+    ]);
+    expect(await workspaces.list({ ...filter, offset: 1 })).toEqual([]);
+    expect(await workspaces.get(held.id)).toEqual(
+      await legacy.environments.get({ environmentId: held.id }),
+    );
+    await expect(workspaces.list({ ...filter, limit: 0 })).rejects.toThrow();
+    await expect(
+      workspaces.get(environment.id, AbortSignal.abort()),
+    ).rejects.toThrow();
+    const removed = seedHost(server.deps, { name: "Former runner" });
+    const gone = seedEnvironment(server.deps, {
+      ...ids,
+      hostId: removed.id,
+      status: "destroyed",
+      path: "/tmp/old-work",
+    });
+    const leftover = seedThread(server.deps, {
+      projectId: project.id,
+      environmentId: gone.id,
+    });
+    updateHost(server.db, server.hub, removed.id, {
+      phase: "destroyed",
+      destroyedAt: 1000,
+    });
+    await expect(machines.get(removed.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(
+      await machines.get(removed.id, { includeRemoved: true }),
+    ).toMatchObject({
+      id: removed.id,
+      name: "Former runner",
+      status: "disconnected",
+      connectMachineId: null,
+      threadStorageRootPath: null,
+    });
+    expect(await workspaces.list({ hostId: removed.id, limit: 1 })).toEqual([]);
+    expect(
+      await workspaces.list({
+        hostId: removed.id,
+        status: "destroyed",
+        limit: 1,
+      }),
+    ).toMatchObject([{ id: gone.id, hostLifecycle: "removed" }]);
+    expect(await places.get(leftover.id, both)).toMatchObject({
+      host: null,
+      environmentHostName: "Former runner",
+      environment: { id: gone.id },
+    });
+    await server.pluginService.setEnabled("host-info", false);
+    expect(() => machines.list()).toThrow();
+    expect((await workspaces.get(environment.id)).id).toBe(environment.id);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 it("keeps list filters, capacity, grouped counts and mentions distinct from message search", async () => {
   const { server, thread, project, environment, host, peer } = await fixture();

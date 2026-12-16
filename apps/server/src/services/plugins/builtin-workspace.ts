@@ -18,6 +18,7 @@ import { builtinThreadDelivery } from "./builtin-thread-delivery.js";
 import { builtinThreadCreation } from "./builtin-thread-creation.js";
 import { builtinThreadEvents } from "./builtin-thread-events.js";
 import { builtinThreadTimeline } from "./builtin-thread-timeline.js";
+import { builtinLocations } from "./builtin-locations.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
 import { builtinThreadTree } from "./builtin-thread-tree.js";
 import { builtinHistory } from "./builtin-history.js";
@@ -33,6 +34,7 @@ type Workspace = Pick<
   | "threadSections"
   | "experimental_promptHistory"
   | "projects"
+  | "hosts"
   | "environments"
   | "files"
   | "providers"
@@ -83,6 +85,7 @@ export function builtinWorkspace(
     builtinThreadCreation((caller) => operations(caller).threads),
     ...builtinThreadEvents((caller) => operations(caller).threads),
     ...builtinThreadTimeline((caller) => operations(caller).threads),
+    ...builtinLocations(operations),
     ...builtinThreadDirectory(operations),
     ...builtinThreadTree((caller) => operations(caller).threads),
     ...builtinHistory(operations),
