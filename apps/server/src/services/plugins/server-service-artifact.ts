@@ -5,6 +5,7 @@ import {
   pluginServiceManifestSchema,
 } from "@bb/domain/plugin-service-contract";
 import { z } from "zod";
+import type { ServiceActivation, ServiceSource } from "./service-graph.js";
 import { validatePluginArtifactMeta } from "./app-bundle.js";
 import {
   readServiceEntry,
@@ -47,4 +48,25 @@ export function verifyServiceExport(
     throw new Error(
       `Service declarations differ from the built manifest for ${entry.pluginId}`,
     );
+}
+
+const definition = z.object({
+  services: z.unknown(),
+  apply: z.custom<(scope: ServiceActivation) => unknown>(
+    (value) => typeof value === "function",
+  ),
+});
+
+export function serverServiceSource(
+  entry: ServiceEntry,
+  load: () => Promise<unknown>,
+): ServiceSource {
+  return {
+    ...entry,
+    async apply(scope) {
+      const loaded = definition.parse(await load());
+      verifyServiceExport(entry, loaded.services);
+      await loaded.apply(scope);
+    },
+  };
 }

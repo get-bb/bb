@@ -1,0 +1,308 @@
+import { createDeferredPromise } from "@bb/test-helpers";
+import { describe, it, expect, vi } from "vitest";
+import { readServiceEntry } from "../../../src/services/plugins/service-contracts.js";
+import {
+  ServiceGraph,
+  type ServiceSource,
+  type ServiceCaller,
+} from "../../../src/services/plugins/service-graph.js";
+
+function contract(id: string) {
+  return {
+    id,
+    version: "2.0.0",
+    runtime: "server",
+    members: { read: { kind: "method", schema: {} } },
+  };
+}
+const need = (id: string) => ({ contract: contract(id), range: "^2" });
+
+function entry(
+  pluginId: string,
+  provides: string[],
+  inject: string[],
+  apply: ServiceSource["apply"],
+  optional: string[] = [],
+): ServiceSource {
+  return {
+    ...readServiceEntry(
+      {
+        format: 1,
+        inject: inject.map(need),
+        optional: optional.map(need),
+        provides: provides.map(contract),
+      },
+      {
+        pluginId,
+        runtime: "server",
+        coreNames: new Set(["threads"]),
+        allowedCore: new Set(pluginId === "builtin" ? ["threads"] : []),
+      },
+    ),
+    apply,
+  };
+}
+
+describe("native service transactions", () => {
+  it("keeps a diamond live during preparation, rolls back a failed leaf and swaps the entire group once", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const trace: string[] = [];
+    const gate = createDeferredPromise<void>();
+    const entered = createDeferredPromise<void>();
+    const discarded: string[] = [];
+    const commands: string[] = [];
+    const core = entry("builtin", ["threads"], [], (ctx) => {
+      ctx.provide("threads", { read: (caller) => caller.pluginId });
+    });
+    let fail = false;
+    function provider(id: string) {
+      return entry(id, ["tasks"], ["threads"], (ctx) => {
+        const caller = ctx.get("threads").read();
+        ctx.signal.addEventListener("abort", () => discarded.push(id));
+        ctx.provide("tasks", {
+          read: ({ pluginId }) => {
+            commands.push(pluginId);
+            return caller;
+          },
+        });
+        ctx.effect(() => {
+          trace.push("start " + id);
+          return () => {
+            trace.push("stop " + id);
+          };
+        });
+      });
+    }
+    function branch(id: string) {
+      return entry(id, [id], ["tasks"], (ctx) => {
+        const { read } = ctx.get("tasks");
+        ctx.signal.addEventListener("abort", () => discarded.push(id));
+        ctx.provide(id, { read: () => read() });
+        ctx.effect(() => {
+          trace.push("start " + id);
+          return () => {
+            trace.push("stop " + id);
+          };
+        });
+      });
+    }
+    let run!: () => unknown[];
+    const leaf = entry("leaf", [], ["left", "right"], async (ctx) => {
+      const left = ctx.get("left");
+      const right = ctx.get("right");
+      ctx.signal.addEventListener("abort", () => discarded.push("leaf"));
+      ctx.effect(() => {
+        run = () => [left.read(), right.read()];
+        trace.push("start leaf");
+        return () => {
+          trace.push("stop leaf");
+        };
+      });
+      if (fail) {
+        entered.resolve();
+        await gate.promise;
+        throw Error("leaf rejected candidate");
+      }
+    });
+    await graph.install(leaf, branch("left"), branch("right"), provider("a"));
+    expect(graph.plan.waiting.get("leaf")).toContain("threads");
+    expect(trace).toEqual([]);
+    await graph.install(core);
+    expect(run()).toEqual(["a", "a"]);
+    const old = run;
+    const starts = ["start a", "start right", "start left", "start leaf"];
+    expect(trace).toEqual(starts);
+    await graph.install(provider("b"));
+    expect(trace).toEqual(starts);
+    fail = true;
+    const attempt = graph.select("tasks", "b");
+    await entered.promise;
+    expect(run()).toEqual(["a", "a"]);
+    gate.resolve();
+    await expect(attempt).rejects.toThrow("leaf rejected candidate");
+    expect(discarded).toEqual(["leaf", "left", "right", "b"]);
+    expect(trace).toEqual(starts);
+    expect(run()).toEqual(["a", "a"]);
+    fail = false;
+    await graph.select("tasks", "b");
+    expect(run()).toEqual(["b", "b"]);
+    expect(old).toThrow();
+    expect(commands).toEqual(Array(4).fill(["left", "right"]).flat());
+    expect(trace.slice(4)).toEqual([
+      "start b",
+      "start right",
+      "start left",
+      "start leaf",
+      "stop leaf",
+      "stop left",
+      "stop right",
+      "stop a",
+    ]);
+    await graph.stop();
+    expect(run).toThrow();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("follows committed optional bindings, never reuses a retired child and honors an explicit choice through disable", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const trace: string[] = [];
+    let current!: (...args: unknown[]) => unknown;
+    const follower = entry(
+      "reader",
+      [],
+      [],
+      (ctx) => {
+        trace.push("apply");
+        expect(() => ctx.get("tasks")).toThrow("Undeclared");
+        ctx.follow(["tasks"], (child) => {
+          current = child.get("tasks").read;
+          trace.push(String(current()));
+          return () => {
+            trace.push("removed");
+          };
+        });
+      },
+      ["tasks"],
+    );
+    const tasks = (id: string) =>
+      entry(id, ["tasks"], [], (ctx) =>
+        ctx.provide("tasks", { read: () => id }),
+      );
+    await graph.install(follower, tasks("a"));
+    const old = current;
+    await graph.install(tasks("b"));
+    await graph.select("tasks", "b");
+    expect(old).toThrow();
+    await graph.remove("b");
+    expect(current).toThrow();
+    expect(graph.plan.selections.get("tasks")?.status).toBe("waiting");
+    await graph.install(tasks("b"));
+    await graph.stop();
+    expect(trace).toEqual([
+      "apply",
+      "a",
+      "removed",
+      "b",
+      "removed",
+      "b",
+      "removed",
+    ]);
+  });
+
+  it("checks caller and owner on both sides of awaits and keeps registration closed", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const gate = createDeferredPromise<number>();
+    let run!: () => unknown;
+    let caller!: ServiceCaller;
+    let late!: () => void;
+    const invoked = vi.fn((origin: ServiceCaller) => {
+      caller = origin;
+      return gate.promise;
+    });
+    const source = entry("owner", ["tasks"], [], (ctx) => {
+      ctx.provide("tasks", { read: invoked });
+      late = () => ctx.provide("tasks", { read: invoked });
+    });
+    const reader = entry("reader", [], ["tasks"], (ctx) => {
+      run = ctx.get("tasks").read;
+    });
+    await graph.install(reader, source);
+    const result = run();
+    expect(caller.pluginId).toBe("reader");
+    expect(late).toThrow("closed");
+    await graph.remove("reader");
+    expect(caller.signal.aborted).toBe(true);
+    expect(run).toThrow();
+    gate.resolve(1);
+    await expect(result).rejects.toThrow();
+    expect(invoked).toHaveBeenCalledTimes(1);
+    await graph.stop();
+  });
+
+  it("serializes a waiting update against the last committed selection without retrying commands", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const gate = createDeferredPromise<void>();
+    const entered = createDeferredPromise<void>();
+    const result = createDeferredPromise<number>();
+    let run!: () => unknown;
+    const invoke = vi.fn(() => result.promise);
+    const a = entry("a", ["tasks"], [], (ctx) =>
+      ctx.provide("tasks", { read: invoke }),
+    );
+    const b = entry("b", ["tasks"], [], async (ctx) => {
+      entered.resolve();
+      await gate.promise;
+      ctx.provide("tasks", { read: () => "b" });
+    });
+    const reader = entry("user", [], ["tasks"], (ctx) => {
+      const read = ctx.get("tasks").read;
+      ctx.effect(() => {
+        run = read;
+      });
+    });
+    await graph.install(a, reader);
+    await graph.install(b);
+    const original = run;
+    const started = run();
+    const first = graph.select("tasks", "b");
+    await entered.promise;
+    const second = graph.install(
+      entry("b", ["tasks"], [], (ctx) =>
+        ctx.provide("tasks", { read: () => "latest" }),
+      ),
+    );
+    expect(run).toBe(original);
+    gate.resolve();
+    await Promise.all([first, second]);
+    result.resolve(1);
+    await expect(started).rejects.toThrow();
+    expect(original).toThrow();
+    expect(run()).toBe("latest");
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await graph.stop();
+  });
+
+  it("refuses missing, foreign, extra and undeclared bindings", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    await expect(
+      graph.install(entry("bad", ["tasks"], [], () => {})),
+    ).rejects.toThrow("Missing implementation");
+    await expect(
+      graph.install(entry("bad", [], [], (ctx) => ctx.provide("tasks", {}))),
+    ).rejects.toThrow("Undeclared provision");
+    await expect(
+      graph.install(
+        entry("bad", ["tasks"], [], (ctx) =>
+          ctx.provide("tasks", { read: () => 1, write: () => 2 }),
+        ),
+      ),
+    ).rejects.toThrow("Invalid implementation");
+    await expect(
+      graph.install(
+        entry("bad", [], [], (ctx) => ctx.follow(["tasks"], () => {})),
+      ),
+    ).rejects.toThrow("Undeclared optional");
+    expect(graph.plan.active.size).toBe(0);
+  });
+
+  it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const apply = vi.fn();
+    const failure = Error("effect failed");
+    const owner = entry("exclusive", ["tasks"], [], (ctx) => {
+      ctx.provide("tasks", { read: () => 1 });
+      ctx.effect(() => {
+        throw failure;
+      });
+    });
+    await graph.install({ ...owner, exclusive: true });
+    expect(report).toHaveBeenCalledWith("exclusive", failure);
+    await graph.install(entry("other", ["tasks"], [], apply));
+    await expect(graph.select("tasks", "other")).rejects.toThrow("restart");
+    expect(apply).not.toHaveBeenCalled();
+    expect(graph.plan.active.has("exclusive")).toBe(true);
+    await graph.stop();
+  });
+});
