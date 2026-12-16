@@ -525,6 +525,16 @@ A message reader cannot issue raw event queries. The existing narrower
 request and model projections are unchanged. 143 implemented, 29 partial,
 219 open.
 
+### Thread timeline and current state
+
+[Installed scrollback](../../apps/server/test/public/public-thread-timeline-scrollback.test.ts)
+compares recent and older windows with V1 and hydrates a collapsed turn
+from its recorded range. Applying a retained delta yields the same page
+as a fresh legacy read; an unknown tag returns the full window. A separate
+head reader sees usage updates after the timeline reader is disabled.
+No change to the product renderer or push protocol. 146 implemented,
+29 partial, 216 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

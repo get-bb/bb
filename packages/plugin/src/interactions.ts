@@ -3,7 +3,9 @@ import { defineService, local } from "./contract.js";
 import type { Json } from "./schema.js";
 
 type Presentation = NonNullable<AgentTool<unknown>["presentation"]>;
-type Row = Required<Pick<Presentation, "label" | "icon">> &
+export type InteractionPresentation = Required<
+  Pick<Presentation, "label" | "icon">
+> &
   Presentation & {
     title?: string;
     detail?: string;
@@ -47,7 +49,7 @@ type Subject = { itemId: string } & (
       permissions: Permissions;
     }
   | { kind: "plan"; plan: string; planFilePath: string | null }
-  | { kind: "tool_use"; tool: string; presentation: Row }
+  | { kind: "tool_use"; tool: string; presentation: InteractionPresentation }
 );
 type Approval =
   | {
@@ -55,7 +57,7 @@ type Approval =
       grantedPermissions: Permissions | null;
     }
   | { decision: "deny" };
-type Question = {
+export type Question = {
   id: string;
   prompt: string;
   shortLabel?: string;
@@ -115,7 +117,7 @@ export type Interaction = {
         kind: "plugin";
         title: string;
         data: Json;
-        presentation?: Row;
+        presentation?: InteractionPresentation;
       };
       resolution: { kind: "plugin_submitted"; description?: Submission } | null;
     }

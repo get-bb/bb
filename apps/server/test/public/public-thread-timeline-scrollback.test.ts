@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
@@ -17,6 +17,7 @@ import {
 import {
   applyThreadTimelineDelta,
   isThreadTimelineDelta,
+  threadTimelineReadResponseSchema,
   threadTimelineResponseSchema,
   threadTimelineSignalSchema,
   type ThreadTimelineResponse,
@@ -26,7 +27,13 @@ import {
 import { readJson } from "../helpers/json.js";
 import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
 import { seedEvent, seedThreadFixture } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ThreadHead, ThreadTimeline } from "@get-bb/plugin/thread-timeline";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 
 type SeedEventType = Parameters<typeof seedEvent>[1]["type"];
 
@@ -359,6 +366,124 @@ function expectEndsWithLatest(client: ScrollbackClient): void {
 const SMALL_WINDOW = {
   featureFlags: { ...defaultFeatureFlags, timelineWindowEventBudget: 6 },
 };
+
+it("walks stored turns, hydrates a collapsed command and reconciles a live delta with a V1 window", async () => {
+  const server = await startTestServer();
+  try {
+    const script = createThreadScript(server);
+    const { threadId } = script;
+    for (let turn = 1; turn <= 5; turn++) script.finishedTurn(turn);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: head } = await installServiceReader(
+      server,
+      "head",
+      ThreadHead,
+      (c) => c.current(threadId),
+    );
+    const { client, refused } = await installServiceReader(
+      server,
+      "timeline",
+      ThreadTimeline,
+      (c) => c.page(threadId),
+    );
+    expect(refused).toContain("active plugin");
+    expect(head).not.toHaveProperty("page");
+    const legacy = server.pluginService.getApi("timeline")!.sdk.threads;
+    expect(await head.current(threadId)).toEqual(
+      await legacy.experimental_headState({ threadId }),
+    );
+    const options = {
+      segmentLimit: 1,
+      deferContent: true,
+      includeNestedRows: false,
+    };
+    const recent = await client.page(threadId, options);
+    expect(recent).toEqual(await legacy.timeline({ threadId, ...options }));
+    const before = recent.timelinePage.olderCursor;
+    if (!before) throw Error("Expected a cursor");
+    const older = await client.page(threadId, { ...options, before });
+    expect(older).toEqual(
+      await legacy.timeline({
+        ...options,
+        threadId,
+        beforeAnchorSeq: before.anchorSeq,
+        beforeAnchorId: before.anchorId,
+      }),
+    );
+    expect(older.rows[0]?.id).not.toBe(recent.rows[0]?.id);
+    const whole = await client.page(threadId);
+    const turn = whole.rows.find((row) => row.kind === "turn");
+    if (!turn || turn.kind !== "turn") throw Error("Expected a collapsed turn");
+    const { turnId, sourceSeqStart, sourceSeqEnd } = turn;
+    const detail = { turnId, sourceSeqStart, sourceSeqEnd };
+    const restored = await client.details(threadId, detail);
+    expect(restored).toEqual(
+      await legacy.timelineTurnSummaryDetails({ threadId, ...detail }),
+    );
+    expect(restored.rows).toContainEqual(
+      expect.objectContaining({
+        kind: "work",
+        workKind: "command",
+        output: expect.stringContaining("output"),
+      }),
+    );
+    const next = script.startTurn(6);
+    const held = await client.page(threadId);
+    script.append("item/agentMessage/delta", turnScope(next), {
+      itemId: "in-progress",
+      delta: "Still checking",
+    });
+    const result = await client.changes(threadId, held.tag);
+    const delta = threadTimelineReadResponseSchema.parse(result);
+    if (!isThreadTimelineDelta(delta))
+      throw Error("Expected retained timeline");
+    expect(delta.delta.afterTag).toBe(held.tag);
+    const merged = applyThreadTimelineDelta(
+      threadTimelineResponseSchema.parse(held),
+      delta,
+    );
+    expect(merged).toEqual(await legacy.timeline({ threadId }));
+    expect(merged?.maxSeq).toBe(held.maxSeq + 1);
+    expect(await client.changes(threadId, "unknown-tag")).toEqual(merged);
+    const calls = vi.spyOn(legacy, "timeline");
+    await expect(
+      Reflect.apply(client.page, null, [
+        threadId,
+        { before: { anchorId: "missing" } },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.page, null, [threadId, { afterTag: held.tag }]),
+    ).rejects.toThrow();
+    await expect(
+      client.page(threadId, { segmentLimit: 101 }),
+    ).rejects.toThrow();
+    await expect(
+      client.changes(threadId, held.tag, {}, AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(calls).not.toHaveBeenCalled();
+    await server.pluginService.setEnabled("timeline", false);
+    const usage = {
+      usedTokens: 300,
+      modelContextWindow: 1000,
+      estimated: false,
+    };
+    script.append("thread/contextWindowUsage/updated", threadScope(), {
+      contextWindowUsage: usage,
+    });
+    expect((await head.current(threadId)).contextWindowUsage).toEqual(usage);
+    expect(() => client.page(threadId)).toThrow();
+    expect(await head.current(threadId)).toEqual(
+      await server.pluginService
+        .getApi("head")!
+        .sdk.threads.experimental_headState({ threadId }),
+    );
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe.each(["refetch", "push"] as const)(
   "timeline scrollback against the server (%s)",

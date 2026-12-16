@@ -431,6 +431,18 @@ const proofs = [
     ],
     directory,
   ],
+  [
+    "service",
+    "ThreadTimeline",
+    ["bb.sdk.threads.timeline", "bb.sdk.threads.timelineTurnSummaryDetails"],
+    "apps/server/test/public/public-thread-timeline-scrollback.test.ts",
+  ],
+  [
+    "service",
+    "ThreadHead",
+    ["bb.sdk.threads.experimental_headState"],
+    "apps/server/test/public/public-thread-timeline-scrollback.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",
