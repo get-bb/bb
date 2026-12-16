@@ -812,9 +812,13 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   );
   expect(byName.get("bb.sdk.system.aiServices")?.routing).toBe("tested");
   expect(byName.get("bb.status.needsConfiguration")?.kind).toBe("review");
-  expect(byName.get("bb.sdk.plugins.experimental_discoverRpc")?.target).toBe(
-    "Registry",
-  );
+  expect(byName.get("bb.sdk.plugins.experimental_discoverRpc")).toMatchObject({
+    kind: "service",
+    target: "UsageSources",
+    status: "partial",
+    routing: "not-proven",
+    test: "tests/integration/fake/usage-registry.test.ts",
+  });
   const review = report.paths.filter((row) => row.kind === "review");
   expect(
     byName.get("bb.sdk.hosts.experimental_getEnrollmentCommand"),

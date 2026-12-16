@@ -17,6 +17,7 @@
     }
   },
   "include": [
+    "usage",
     "concurrency",
     "keep-awake",
     "tasks",

@@ -2823,6 +2823,9 @@ importers:
       bb-plugin-account-pool:
         specifier: workspace:*
         version: link:../../plugins/account-pool
+      bb-plugin-bb--provider-usage:
+        specifier: workspace:*
+        version: link:../../plugins/provider-usage
       bb-plugin-concurrency-limit:
         specifier: workspace:*
         version: link:../../plugins/concurrency-limit

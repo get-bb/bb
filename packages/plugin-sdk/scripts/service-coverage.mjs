@@ -668,6 +668,13 @@ const proofs = [
   ],
   [
     "service",
+    "UsageSources",
+    ["bb.sdk.plugins.experimental_discoverRpc"],
+    "tests/integration/fake/usage-registry.test.ts",
+    "partial",
+  ],
+  [
+    "service",
     "MachineProviders.register",
     ["bb.experimental_machines.register"],
     "apps/server/test/services/machines/provider-orchestration.test.ts",
