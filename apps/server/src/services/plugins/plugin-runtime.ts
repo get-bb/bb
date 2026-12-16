@@ -14,6 +14,7 @@ import {
   withMachineServices,
 } from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
+import { builtinProviderEnvironment } from "./builtin-provider-environment.js";
 import { builtinLifecycle } from "./builtin-lifecycle.js";
 import { builtinChanges } from "./builtin-changes.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
@@ -538,6 +539,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const registrations = builtinRegistrations(deps.db);
   const { storage } = registrations;
   const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api);
+  const providerEnvironment = builtinProviderEnvironment();
   const lifecycle = builtinLifecycle();
   const threads = builtinThreads(
     deps,
@@ -560,6 +562,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         storage,
         ...registrations.sources,
         ...workspace,
+        ...providerEnvironment.sources,
         ...lifecycle.sources,
         threads.dispatch,
         threads.purge,
@@ -3249,6 +3252,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    providerEnvironment,
     serviceInstallHandlers: registrations.installHandlers,
     serviceAgentSelectors: registrations.selectors,
     serviceInstructions: registrations.instructions,

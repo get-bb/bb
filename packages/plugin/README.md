@@ -1082,6 +1082,37 @@ A stale write returns 409. Read again before deciding whether to change
 the newer value. `reset(key)` restores the default and advances the
 revision. For visible sidebar panels, `null` means all and `[]` means none.
 
+### Contributing provider process settings
+
+`ProviderEnvironment` and `ProviderEnvironmentHealth` from
+`@get-bb/plugin/providers` are separate server grants. Register for
+one provider ID at a time, once per hook and ID. There's no wildcard.
+
+```ts
+ctx.on(
+  "providers/environment/entries",
+  ({ threadId }) =>
+    threadId
+      ? [{ name: "DEMO_MODE", value: "local", reason: "Use local examples" }]
+      : [],
+  { id: "demo" },
+);
+```
+
+The input contains `id` (provider), `hostId`, `threadId` and `projectId`.
+The last two are null for a host-only query. Return up to 32 unique
+names, with string or `{ serverPath }` values. The first plugin to
+contribute a given name wins. Values are not recorded by default.
+Never set `recordValue` for sensitive values.
+
+The `providers/environment-health/check` hook gets only `id` and
+`hostId`, with the same required ID filter. Return `null` or a label
+and status message when your contribution can supply readiness.
+Only a plugin with a live entries listener for this provider is
+eligible. This hook cannot override a provider's own ready result.
+Neither grant includes reading another plugin's entries or registering
+a provider.
+
 ### Provider readiness and quota windows
 
 `ProviderReadiness` and `ProviderUsage` from `@get-bb/plugin/providers`

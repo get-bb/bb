@@ -804,6 +804,18 @@ const proofs = [
   ],
   [
     "service",
+    "ProviderEnvironment.entries",
+    ["bb.providers.experimental_contributeEnv"],
+    sessions,
+  ],
+  [
+    "service",
+    "ProviderEnvironmentHealth.check",
+    ["bb.providers.experimental_contributeEnvHealth"],
+    "apps/server/test/system/provider-states.test.ts",
+  ],
+  [
+    "service",
     "ProviderReadiness.states",
     ["bb.sdk.system.providerStates"],
     "apps/server/test/system/provider-states.test.ts",

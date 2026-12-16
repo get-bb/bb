@@ -11,6 +11,11 @@ import {
   AgentServers,
   AgentInstructions,
 } from "@get-bb/plugin/agents";
+import {
+  ProviderEnvironment,
+  ProviderEnvironmentHealth,
+} from "@get-bb/plugin/providers";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { Http } from "@get-bb/plugin/http";
 import * as v from "valibot";
 import { installServiceEntry } from "../../helpers/service-reader.js";
@@ -1106,10 +1111,161 @@ describe("plugin agent contributions reach thread runtime config", () => {
     },
   );
 
-  it("resolves provider environment per command, keeps the first plugin on conflicts and carries recordValue", async () => {
-    const firstRoot = await writePlugin(pluginsDir, {
-      name: "bb-plugin-env-first",
-      serverSource: `
+  it("scopes provider contributions by ID, retires pending replies and requires the same owner for health", async () => {
+    const service = harness.pluginService;
+    const entered = createDeferredPromise<void>();
+    const resume = createDeferredPromise<void>();
+    const health = vi.fn(),
+      entries = vi.fn(),
+      other = vi.fn();
+    const short = new AbortController();
+    let mode = "ok";
+    const contribution = {
+      name: "SESSION_NAME",
+      value: "Fixture",
+      reason: "Test only",
+    };
+    await installServiceEntry(
+      harness,
+      "only-health",
+      definePlugin({
+        inject: [ProviderEnvironmentHealth],
+        apply(ctx) {
+          expect(() =>
+            Reflect.apply(ctx.on, ctx, [
+              "providers/environment/entries",
+              entries,
+              { id: "demo" },
+            ]),
+          ).toThrow("Undeclared");
+          ctx.on(
+            "providers/environment-health/check",
+            () => {
+              other();
+              return { label: "unrelated", statusMessage: "Ignored" };
+            },
+            { id: "demo" },
+          );
+        },
+      }),
+    );
+    await installServiceEntry(
+      harness,
+      "env-example",
+      definePlugin({
+        inject: [ProviderEnvironment, ProviderEnvironmentHealth],
+        apply(ctx) {
+          expect(ctx).not.toHaveProperty("providers");
+          expect(() =>
+            Reflect.apply(ctx.on, ctx, [
+              "providers/environment/entries",
+              other,
+            ]),
+          ).toThrow(/ID/);
+          expect(() =>
+            Reflect.apply(ctx.on, ctx, [
+              "providers/environment/entries",
+              other,
+              { id: " demo" },
+            ]),
+          ).toThrow(/ID/);
+          ctx.on(
+            "providers/environment/entries",
+            async (context) => {
+              entries(context);
+              if (mode === "pending") {
+                entered.resolve();
+                await resume.promise;
+              }
+              if (mode === "invalid") return [contribution, contribution];
+              if (mode === "broken") throw Error("Not available");
+              return [contribution];
+            },
+            { id: "demo", signal: short.signal },
+          );
+          ctx.on(
+            "providers/environment/entries",
+            () => {
+              other();
+              return [];
+            },
+            { id: "other" },
+          );
+          ctx.on(
+            "providers/environment-health/check",
+            async (context) => {
+              health(context);
+              if (mode === "pending") await resume.promise;
+              if (mode === "broken")
+                return { label: " ", statusMessage: "ignored" };
+              if (mode === "invalid") return null;
+              return { label: "Demo", statusMessage: "Local sample" };
+            },
+            { id: "demo" },
+          );
+        },
+      }),
+    );
+    const hostId = "host-env-demo";
+    const request = {
+      providerId: "demo",
+      context: { hostId, projectId: null, threadId: null },
+    };
+    const inspect = () =>
+      service.resolveProviderEnvHealth({
+        providerId: "demo",
+        context: { hostId },
+      });
+    expect(await service.resolveProviderEnv(request)).toEqual({
+      entries: [
+        {
+          ...contribution,
+          source: { plugin: "env-example" },
+          recordValue: false,
+        },
+      ],
+    });
+    expect(entries).toHaveBeenCalledExactlyOnceWith({
+      id: "demo",
+      ...request.context,
+    });
+    expect(await inspect()).toEqual({
+      label: "Demo",
+      statusMessage: "Local sample",
+    });
+    expect(health).toHaveBeenCalledExactlyOnceWith({ id: "demo", hostId });
+    expect(other).not.toHaveBeenCalled();
+    for (mode of ["invalid", "broken"]) {
+      expect(await service.resolveProviderEnv(request)).toEqual({
+        entries: [],
+      });
+      expect(await inspect()).toBeNull();
+    }
+    mode = "pending";
+    const pending = service.resolveProviderEnv(request);
+    const readiness = inspect();
+    await entered.promise;
+    await vi.waitFor(() => expect(health).toHaveBeenCalledTimes(4));
+    short.abort();
+    resume.resolve();
+    expect(await pending).toEqual({ entries: [] });
+    expect(await readiness).toBeNull();
+    mode = "ok";
+    expect(await inspect()).toBeNull();
+    expect(await service.resolveProviderEnv(request)).toEqual({ entries: [] });
+    expect(other).not.toHaveBeenCalled();
+    await service.resolveProviderEnv({ ...request, providerId: "other" });
+    expect(other).toHaveBeenCalledOnce();
+    await service.setEnabled("env-example", false);
+    await service.resolveProviderEnv({ ...request, providerId: "other" });
+    expect(other).toHaveBeenCalledOnce();
+  });
+  it.each(["V1", "service"])(
+    "resolves %s environment per command, keeps the first plugin on conflicts and carries recordValue",
+    async (implementation) => {
+      const firstRoot = await writePlugin(pluginsDir, {
+        name: "bb-plugin-env-first",
+        serverSource: `
         export default function plugin(bb) {
           bb.providers.experimental_contributeEnv("codex", (context) => [
             {
@@ -1125,10 +1281,10 @@ describe("plugin agent contributions reach thread runtime config", () => {
           ]);
         }
       `,
-    });
-    const secondRoot = await writePlugin(pluginsDir, {
-      name: "bb-plugin-env-second",
-      serverSource: `
+      });
+      const secondRoot = await writePlugin(pluginsDir, {
+        name: "bb-plugin-env-second",
+        serverSource: `
         export default function plugin(bb) {
           bb.providers.experimental_contributeEnv("codex", () => [
             {
@@ -1145,73 +1301,100 @@ describe("plugin agent contributions reach thread runtime config", () => {
           ]);
         }
       `,
-    });
-    await harness.pluginService.installPath(firstRoot);
-    await harness.pluginService.installPath(secondRoot);
+      });
+      if (implementation === "service") {
+        await installServiceEntry(
+          harness,
+          "env-first",
+          definePlugin({
+            inject: [ProviderEnvironment],
+            apply(ctx) {
+              ctx.on(
+                "providers/environment/entries",
+                ({ threadId, projectId, hostId }) => [
+                  {
+                    name: "PLUGIN_CONTEXT",
+                    value: [threadId, projectId, hostId].join(":"),
+                    reason: "Expose resolution context",
+                  },
+                  {
+                    name: "SHARED_TOKEN",
+                    value: "first",
+                    reason: "First registration wins",
+                  },
+                ],
+                { id: "codex" },
+              );
+            },
+          }),
+        );
+      } else await harness.pluginService.installPath(firstRoot);
+      await harness.pluginService.installPath(secondRoot);
 
-    const { host } = seedHostSession(harness.deps, {
-      id: "host-provider-env",
-    });
-    const { project } = seedProjectWithSource(harness.deps, {
-      hostId: host.id,
-    });
-    const environment = seedEnvironment(harness.deps, {
-      hostId: host.id,
-      projectId: project.id,
-      path: join(harness.config.dataDir, "provider-env-workspace"),
-    });
-    const thread = seedThread(harness.deps, {
-      projectId: project.id,
-      environmentId: environment.id,
-      providerId: "codex",
-    });
-    const execution = await buildExecutionOptions(
-      harness.deps,
-      { model: "gpt-5" },
-      { threadId: thread.id },
-    );
-    const command = await buildThreadStartCommand(harness.deps, {
-      environment,
-      execution,
-      fork: null,
-      permissionEscalation: "ask",
-      input: textInput("hello"),
-      projectId: project.id,
-      providerId: "codex",
-      requestId: encodeClientTurnRequestIdNumber({ value: 3 }),
-      syncGeneratedTitle: false,
-      thread,
-    });
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-provider-env",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+        path: join(harness.config.dataDir, "provider-env-workspace"),
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        providerId: "codex",
+      });
+      const execution = await buildExecutionOptions(
+        harness.deps,
+        { model: "gpt-5" },
+        { threadId: thread.id },
+      );
+      const command = await buildThreadStartCommand(harness.deps, {
+        environment,
+        execution,
+        fork: null,
+        permissionEscalation: "ask",
+        input: textInput("hello"),
+        projectId: project.id,
+        providerId: "codex",
+        requestId: encodeClientTurnRequestIdNumber({ value: 3 }),
+        syncGeneratedTitle: false,
+        thread,
+      });
 
-    expect(command.contributedEnv).toEqual([
-      {
-        name: "PLUGIN_CONTEXT",
-        value: `${thread.id}:${project.id}:${host.id}`,
-        reason: "Expose resolution context",
-        source: { plugin: "env-first" },
-        recordValue: false,
-      },
-      {
-        name: "SHARED_TOKEN",
-        value: "first",
-        reason: "First registration wins",
-        source: { plugin: "env-first" },
-        recordValue: false,
-      },
-      {
-        name: "PLUGIN_PROXY_URL",
-        value: { serverPath: "/plugins/env-second/proxy" },
-        reason: "Use the server auth proxy",
-        source: { plugin: "env-second" },
-        recordValue: true,
-      },
-      {
-        name: "BB_THREAD_TOKEN",
-        value: harness.deps.threadTokens.issue(thread.id),
-        reason: "Proves bb CLI calls from this agent come from this thread",
-        source: { core: "thread-token" },
-        recordValue: false,
-      },
-    ]);
-  });
+      expect(command.contributedEnv).toEqual([
+        {
+          name: "PLUGIN_CONTEXT",
+          value: `${thread.id}:${project.id}:${host.id}`,
+          reason: "Expose resolution context",
+          source: { plugin: "env-first" },
+          recordValue: false,
+        },
+        {
+          name: "SHARED_TOKEN",
+          value: "first",
+          reason: "First registration wins",
+          source: { plugin: "env-first" },
+          recordValue: false,
+        },
+        {
+          name: "PLUGIN_PROXY_URL",
+          value: { serverPath: "/plugins/env-second/proxy" },
+          reason: "Use the server auth proxy",
+          source: { plugin: "env-second" },
+          recordValue: true,
+        },
+        {
+          name: "BB_THREAD_TOKEN",
+          value: harness.deps.threadTokens.issue(thread.id),
+          reason: "Proves bb CLI calls from this agent come from this thread",
+          source: { core: "thread-token" },
+          recordValue: false,
+        },
+      ]);
+    },
+  );
 });

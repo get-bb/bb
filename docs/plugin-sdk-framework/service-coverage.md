@@ -889,6 +889,22 @@ for static tools remains partial: dynamic listings do not make it part
 of `Agents.tool`. No conversion of MCP Gateway or other stock entries.
 237 implemented, 19 partial and 135 open including 90 review proposals.
 
+### Provider environment and readiness contributions
+
+[Paired starts](../../apps/server/test/services/plugins/plugin-agent-contributions.test.ts)
+compare the V1 and service contributions, first-wins conflicts, attribution
+and default value omission. The [graph](../../apps/server/test/services/plugins/service-graph.test.ts)
+requires a single provider ID even for untyped callers. No global listener
+or cross-provider evaluation. A failed second registration rolls back;
+a replacement has its own registration lifetime.
+
+[Scripted readiness](../../apps/server/test/system/provider-states.test.ts)
+uses a matching contribution for an expired result, not a ready result.
+An unrelated owner, a different provider ID or withdrawal while health
+is being resolved cannot supply that answer. 239 implemented, 19 partial,
+133 open including 90 review proposals. These are synthetic settings and
+responses, not a switch of the shipped Account Pool plugin.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -41,10 +41,10 @@ type Handler<I extends List, Name extends string, App extends boolean> = {
     ? Subscriptions<I, App>[K][Name]
     : never;
 }[keyof Subscriptions<I, App>];
-type ResourcePaths<I extends List> = {
+type ResourcePaths<I extends List, Mode extends true | "required" = true> = {
   [S in I[number] as S["id"]]: {
     [K in keyof S["members"] & string]: S["members"][K] extends {
-      resource: true;
+      resource: Mode;
     }
       ? `${S["id"]}/${K}`
       : never;
@@ -58,10 +58,14 @@ export type ReadBase<I extends List, App extends boolean = false> = Caller & {
   on<Name extends Paths<I, App>>(
     name: Name,
     handler: Handler<I, Name, App>,
-    options?: {
-      signal?: AbortSignal;
-      id?: Name extends ResourcePaths<I> ? string : never;
-    },
+    ...options: Name extends ResourcePaths<I, "required">
+      ? [options: { signal?: AbortSignal; id: string }]
+      : [
+          options?: {
+            signal?: AbortSignal;
+            id?: Name extends ResourcePaths<I> ? string : never;
+          },
+        ]
   ): () => void;
 };
 export type Base<P extends List, D extends Settings = {}> = {
@@ -128,6 +132,12 @@ function listenerOptions(
   descriptor: Member,
   options?: ListenerOptions,
 ): ListenerOptions {
+  if (
+    "resource" in descriptor &&
+    descriptor.resource === "required" &&
+    options?.id === undefined
+  )
+    throw Error("Expected a listener ID");
   if (options === undefined) return {};
   if (
     !options ||
@@ -140,7 +150,7 @@ function listenerOptions(
   if (
     id !== undefined &&
     (!("resource" in descriptor) ||
-      descriptor.resource !== true ||
+      (descriptor.resource !== true && descriptor.resource !== "required") ||
       typeof id !== "string" ||
       !id.trim() ||
       id !== id.trim())

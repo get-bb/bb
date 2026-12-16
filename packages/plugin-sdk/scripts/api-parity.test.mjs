@@ -406,6 +406,26 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
         ? "apps/server/test/system/install-cli-skills.test.ts"
         : "apps/server/test/public/public-system-cli-command.test.ts",
     });
+  for (const [suffix, target, test] of [
+    [
+      "Env",
+      "ProviderEnvironment.entries",
+      "apps/server/test/services/plugins/plugin-agent-contributions.test.ts",
+    ],
+    [
+      "EnvHealth",
+      "ProviderEnvironmentHealth.check",
+      "apps/server/test/system/provider-states.test.ts",
+    ],
+  ])
+    expect(
+      byName.get("bb.providers.experimental_contribute" + suffix),
+    ).toMatchObject({
+      target,
+      test,
+      status: "implemented",
+      routing: "not-proven",
+    });
   for (const [method, target] of [
     ["providerStates", "ProviderReadiness.states"],
     ["usageLimits", "ProviderUsage.limits"],
