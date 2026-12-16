@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@bb/plugin-pilots": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@types/node": "^22.20.5",

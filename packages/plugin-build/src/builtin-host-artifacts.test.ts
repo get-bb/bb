@@ -54,6 +54,8 @@ describe("builtin host artifacts", () => {
       "package.json",
       "server.ts",
       "contract.ts",
+      "controller.ts",
+      "power.ts",
       "host.ts",
     ]) {
       await cp(join(source, fileName), join(root, fileName));

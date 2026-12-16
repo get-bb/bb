@@ -2,6 +2,7 @@ import { experimental_createHostEntryHarness } from "@get-bb/plugin-sdk/testing/
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { keepAwakeHostContract } from "./contract.js";
+import { createAwakeController } from "./controller.js";
 import { keepAwakeHost } from "./host.js";
 
 function createKeepAwakeHostEntry(deps: Parameters<typeof keepAwakeHost>[1]) {
@@ -62,6 +63,40 @@ describe("builtin Keep Awake host entry", () => {
       harness.experimental_call("setEnabled", { enabled: true }),
     ).resolves.toEqual({ enabled: true, supported: true });
     await harness.experimental_dispose();
+  });
+
+  it("does not claim a requested hold until it owns a worker lease", () => {
+    const child = createChild();
+    const spawn = vi.fn(() => child);
+    const controller = createAwakeController(new AbortController().signal, {
+      pid: 1234,
+      platform: "darwin",
+      spawn,
+    });
+    const input = { enabled: true };
+    expect(() =>
+      controller.setEnabled(input, {
+        retainWorker() {
+          throw Error("retired call");
+        },
+      }),
+    ).toThrow("retired call");
+    expect(controller.inspect()).toEqual({
+      enabled: false,
+      requested: false,
+      supported: true,
+    });
+    expect(spawn).not.toHaveBeenCalled();
+    const dispose = vi.fn(async () => {});
+    controller.setEnabled(input, { retainWorker: () => ({ dispose }) });
+    expect(controller.inspect()).toEqual({
+      enabled: true,
+      requested: true,
+      supported: true,
+    });
+    controller.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(child.kill).toHaveBeenCalledOnce();
   });
 
   it("retries when spawning caffeinate fails synchronously", async () => {
