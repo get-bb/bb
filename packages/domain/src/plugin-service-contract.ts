@@ -75,6 +75,31 @@ export const pluginServiceManifestSchema = z.strictObject({
   provides: z.array(contract),
 });
 
+export const serverServiceDeclarationSchema = z
+  .object({
+    serviceManifest: pluginServiceManifestSchema,
+    v1Owner: z.literal(true).optional(),
+  })
+  .refine(
+    ({ serviceManifest: manifest, v1Owner }) =>
+      !v1Owner ||
+      (!manifest.settings &&
+        !manifest.inject.length &&
+        !manifest.optional.length &&
+        manifest.provides.length > 0 &&
+        manifest.provides.every(
+          (contract) =>
+            contract.runtime === "server" &&
+            Object.values(contract.members).every(
+              (member) =>
+                member.kind === "method" ||
+                member.kind === "state" ||
+                member.kind === "event",
+            ),
+        )),
+    "A V1 owner can only provide server methods, state and events",
+  );
+
 export const machineServiceManifestSchema = pluginServiceManifestSchema.refine(
   (manifest) =>
     !manifest.inject.length &&

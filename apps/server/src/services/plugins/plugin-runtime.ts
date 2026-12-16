@@ -197,6 +197,27 @@ let nextMutableRootId = 1;
 let nextMutableRootEpoch = 1;
 let mutableRootHooks: { deregister: () => void } | null = null;
 
+function bindOwnerImports(
+  url: string,
+  signal: AbortSignal,
+  builtinZod: boolean,
+) {
+  signal.throwIfAborted();
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL !== url) return nextResolve(specifier, context);
+      const target =
+        specifier === ZOD_SPECIFIER && builtinZod && availableZodRuntimePath
+          ? pathToFileURL(availableZodRuntimePath).href
+          : pluginRuntimeExternalUrls.get(specifier);
+      return target
+        ? { url: target, shortCircuit: true }
+        : nextResolve(specifier, context);
+    },
+  });
+  signal.addEventListener("abort", () => hooks.deregister(), { once: true });
+}
+
 function registerMutableRootHooks(): void {
   if (mutableRootHooks !== null) return;
   mutableRootHooks = registerHooks({
@@ -1518,12 +1539,36 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     const { digest } = await hashFile(path);
     const url = pathToFileURL(path);
     url.searchParams.set("bb-service", digest);
-    return serverServiceSource(entry, async () => {
+    const owners = entry.v1Owner
+      ? new WeakMap<AbortSignal, LoadedPlugin>()
+      : undefined;
+    const source = serverServiceSource(entry, async (signal) => {
       if ((await hashFile(path)).digest !== digest)
         throw Error(`Service entry changed before activation: ${row.id}`);
       pluginCodeLocations.set(url.href, row.id);
-      return import(url.href);
+      if (owners)
+        bindOwnerImports(
+          url.href,
+          signal,
+          usesServerZodRuntime(row.sourceKind, path),
+        );
+      const module: unknown = await import(url.href);
+      if (!owners) return module;
+      signal.throwIfAborted();
+      const owner = owners.get(signal);
+      owners.delete(signal);
+      if (
+        !owner ||
+        !module ||
+        typeof module !== "object" ||
+        !("default" in module) ||
+        typeof module.default !== "function"
+      )
+        throw Error("A V1 owner requires a server factory");
+      const factory = module.default;
+      return factory(owner.handle.api);
     });
+    return { source, owners };
   }
 
   async function resolveServerEntry(
@@ -2531,9 +2576,11 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         if (hostArtifactProblem) throw Error(hostArtifactProblem);
         if (!services.has(row.id) && (previous || contexts.has(row.id)))
           throw Error("Changing the service entry generation requires restart");
+        if (service.owners && hostArtifactCandidate?.machineServices)
+          throw Error("A V1 service owner cannot offer machine services");
         const candidate: ServiceSource = {
           ...(await withMachineServices(
-            service,
+            service.source,
             hostArtifactCandidate?.machineServices,
             hostArtifacts,
             deps,
@@ -2557,8 +2604,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
               };
             },
           )),
-          create() {
+          create(signal) {
             const plugin = create();
+            service.owners?.set(signal, plugin);
             return {
               log: (level, message) => pluginLog[level](row.id, message),
               invoke(run) {
@@ -2573,7 +2621,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                 }
                 return result;
               },
-              run: (apply) => runEntry(plugin, apply),
+              async run(apply) {
+                await runEntry(plugin, apply);
+                if (service.owners && !plugin.handle.canOverlap)
+                  throw Error(
+                    "A V1 service owner cannot hold exclusive host registrations",
+                  );
+              },
               withdraw() {
                 if (loaded.get(row.id) === plugin) loaded.delete(row.id);
               },

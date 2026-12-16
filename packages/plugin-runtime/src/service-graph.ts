@@ -105,7 +105,7 @@ interface ServiceInstance {
 
 export interface ServiceSource extends ServiceEntry {
   configuration?: ServiceSettings;
-  create?(): ServiceInstance;
+  create?(signal: AbortSignal): ServiceInstance;
   exclusive?: boolean;
   apply(scope: ServiceActivation): void | Promise<void>;
 }
@@ -510,7 +510,7 @@ export class ServiceGraph {
         };
         staged.push(mount);
         draft.mounts.set(id, mount);
-        mount.instance = source.create?.();
+        mount.instance = source.create?.(mount.controller.signal);
         if (mount.instance) await mount.instance.run(() => this.apply(mount));
         else await this.apply(mount);
       }

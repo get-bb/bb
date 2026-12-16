@@ -120,6 +120,25 @@ the existing plugin status and Context diagnostics for waits. The
 [installed tests](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
 exercise disable, recovery, restart and a failed dependent during reload.
 
+### Exposing a service from a V1 owner
+
+A V1 plugin can offer a typed read surface before its UI and old callers
+have migrated. This is an explicit, provider-only migration path, not
+a new Context member. A prebuilt ESM server opts into `v1Owner: true`
+**beside** `serviceManifest` in the build options. Its V1 factory receives
+the same installed API and returns a `definePlugin` definition over the
+store it just opened. A normal service entry never receives the V1 API.
+Old artifacts have no marker and their return values are still ignored.
+
+The [declaration check](../../packages/domain/src/plugin-service-contract.ts)
+permits only server methods, state and events on this path. It rejects
+injections, settings, local handles and machine offers. The host verifies
+the returned declaration, refuses exclusive host registrations and stages
+both surfaces on one instance. A failed dependent keeps both old surfaces
+active. Disable or safe mode retires both. V1 setup may still perform
+external work, so keep migrations additive. Do not use this adapter to
+count a V1 entry as converted or to expose its private database.
+
 ### Selection and many-provider services
 
 Keep the current compatible selection when another implementation appears.
