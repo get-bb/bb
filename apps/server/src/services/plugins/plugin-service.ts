@@ -710,10 +710,20 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
   const logger = deps.logger;
   const installHandlerTimeoutMs = deps.installHandlerTimeoutMs ?? 30_000;
 
-  async function runInstallHandlers(id: string): Promise<void> {
+  function prepareInstallHandlers(id: string) {
+    const fresh = loaded.get(id);
+    const serviceHandlers = serviceInstallHandlers(id);
+    return () =>
+      runInstallHandlers(id, loaded.get(id) === fresh ? serviceHandlers : []);
+  }
+
+  async function runInstallHandlers(
+    id: string,
+    serviceHandlers: readonly (() => Promise<void>)[],
+  ): Promise<void> {
     const plugin = loaded.get(id);
     if (plugin === undefined) return;
-    const handlers = [...plugin.handle.installHandlers];
+    const handlers = [...plugin.handle.installHandlers, ...serviceHandlers];
     if (handlers.length === 0) return;
     const run = (async () => {
       for (const handler of handlers) {
@@ -786,6 +796,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    serviceInstallHandlers,
     serviceAgentSelectors,
     serviceSettings,
     configureService,
@@ -864,7 +875,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     restoreRegistration,
     sourceFingerprint,
   } = createPluginRegistration({
-    runInstallHandlers,
+    prepareInstallHandlers,
     pluginLog,
     safeModeActivationRefusal,
     deps,

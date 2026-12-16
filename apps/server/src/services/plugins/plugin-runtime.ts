@@ -3193,6 +3193,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    serviceInstallHandlers: registrations.installHandlers,
     serviceAgentSelectors: registrations.selectors,
     serviceSettings: (id: string) => {
       const settings = services.settings(id);

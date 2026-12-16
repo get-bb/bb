@@ -1,6 +1,7 @@
 import { Agents, type AgentTool } from "@get-bb/plugin/agents";
 import { sessionSelectors } from "./service-agent-selection.js";
 import { describeService } from "@get-bb/plugin";
+import { PluginLifecycle } from "@get-bb/plugin/lifecycle";
 import { Cli, type CliRegistration } from "@get-bb/plugin/cli";
 import { Background, type BackgroundWork } from "@get-bb/plugin/background";
 import {
@@ -22,6 +23,7 @@ import { createPluginKv } from "./plugin-kv.js";
 import { reservedServerRoots } from "./server-service-artifact.js";
 import {
   readServiceEntry,
+  type ServiceActivation,
   type ServiceCaller,
   type ServiceMethods,
   type ServiceSource,
@@ -93,6 +95,7 @@ export function takeReadSignal(
 export function builtinSource(
   contract: PluginServiceContract,
   methods: ServiceMethods,
+  activate?: (scope: ServiceActivation) => () => void,
 ): ServiceSource {
   return {
     ...readServiceEntry(
@@ -106,6 +109,7 @@ export function builtinSource(
     ),
     apply(scope) {
       scope.provide(contract.id, methods);
+      if (activate) scope.effect(() => activate(scope));
     },
   };
 }
@@ -125,6 +129,31 @@ export function builtinRegistrations(db: DbConnection) {
     const api = drafts.get(caller.pluginId);
     if (!api) throw Error("No active registration");
     return api;
+  }
+  let lifecycle: ServiceActivation | undefined;
+  const installation = builtinSource(
+    describeService(PluginLifecycle),
+    {},
+    (scope) => {
+      lifecycle = scope;
+      return () => {
+        if (lifecycle === scope) lifecycle = undefined;
+      };
+    },
+  );
+  function installHandlers(pluginId: string) {
+    if (!lifecycle || lifecycle.signal.aborted) return [];
+    return lifecycle
+      .listeners(PluginLifecycle.id, "install", "event")
+      .filter((listener) => listener.pluginId === pluginId)
+      .map((listener) => async () => {
+        if (listener.detached()) return;
+        try {
+          await listener({ pluginId });
+        } catch (error) {
+          if (!listener.detached()) throw error;
+        }
+      });
   }
   const cli = builtinSource(describeService(Cli), {
     register(caller, ...args) {
@@ -170,7 +199,8 @@ export function builtinRegistrations(db: DbConnection) {
     storage: builtinStorage(db, (caller, ...args) =>
       draft(caller).sqlite.open(caller, args),
     ),
-    sources: [cli, background, agents.source],
+    sources: [cli, background, agents.source, installation],
+    installHandlers,
     selectors: agents.selectors,
     async stage(
       id: string,

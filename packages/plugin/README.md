@@ -84,6 +84,26 @@ Declare `optional: [Tasks]` instead of `inject` to use
 disappears. The child loses access on replacement or withdrawal. Return
 a cleanup from the callback for work outside the framework.
 
+### Fresh installations
+
+Inject `PluginLifecycle` from `@get-bb/plugin/lifecycle`. Register a
+listener during `apply` for initial setup **of your own plugin only**.
+
+```ts
+ctx.on("plugin/install", ({ pluginId }) => {
+  ctx.log.info("Installed " + pluginId);
+});
+```
+
+The host captures listeners on a fresh installation, then invokes them
+in order after activation. A listener failure is logged and does not
+roll back the install or skip later listeners. Installation stops waiting
+after the shared host timeout (normally 30 seconds). Respect `ctx.signal`.
+Removing and installing again counts as fresh; updates, reload, enable,
+restart and delayed dependency availability do not. Use migrations or
+an idempotent activation step for required initialization. An install
+listener is not a migration and is never replayed to a replacement.
+
 ### Running a supervised job
 
 Inject `Background` from `@get-bb/plugin/background` in a server.

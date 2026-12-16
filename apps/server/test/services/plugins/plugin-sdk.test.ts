@@ -52,6 +52,8 @@ import { Environments, Files } from "@get-bb/plugin/workspace";
 import * as v from "valibot";
 import { Agents } from "@get-bb/plugin/agents";
 import { Background } from "@get-bb/plugin/background";
+import * as commands from "../../../src/services/plugins/plugin-commands-skill.js";
+import { PluginLifecycle } from "@get-bb/plugin/lifecycle";
 import { Cli } from "@get-bb/plugin/cli";
 import { AiServices } from "@get-bb/plugin/ai-services";
 import { createNodeBbSdk } from "@bb/sdk";
@@ -639,6 +641,151 @@ describe("plugin bb.sdk bind gate", () => {
         "Undeclared service: background",
       );
       expect(undeclared.services).toEqual([]);
+    });
+
+    it("delivers plugin/install only to the fresh service generation, in order after commit", async () => {
+      const state = { loaded: [] as string[], trace: [] as string[] };
+      vi.stubGlobal("__serviceGraph", state);
+      const manifest = describeServices({ inject: [PluginLifecycle, Storage] });
+      const entry = (id: string, extra = "") =>
+        artifact(
+          id,
+          manifest,
+          `
+       const db=ctx.get("storage").sqlite([]);
+       const record=label=>state.trace.push(ctx.pluginId+":"+label);
+       const listen=fn=>ctx.on("plugin","install",fn);
+       let release;
+       listen(async event=>{
+        if(event.pluginId!==ctx.pluginId)throw Error("Install of another plugin");
+        db.prepare("CREATE TABLE IF NOT EXISTS first_run (label TEXT)").run();
+        await Promise.resolve();
+        record("first");
+        release();
+       });
+       release=listen(()=>record("detached"));
+       listen(()=>{throw Error("isolated install error")});
+       listen(()=>record("last"));
+       ctx.effect(()=>{record("published")});
+       ${extra}
+      `,
+        );
+      const installed = async (id: string) => {
+        const row = await service.installPath(await entry(id));
+        expect(row.status, row.statusDetail ?? id).toBe("running");
+      };
+      await installed("alpha");
+      expect(state.trace).toEqual([
+        "alpha:published",
+        "alpha:first",
+        "alpha:last",
+      ]);
+      state.trace.length = 0;
+      await installed("beta");
+      expect(state.trace).toEqual([
+        "beta:published",
+        "beta:first",
+        "beta:last",
+      ]);
+      state.trace.length = 0;
+      await installed("alpha");
+      expect(await service.reload("alpha")).toMatchObject({ ok: true });
+      await service.setEnabled("alpha", false);
+      await service.setEnabled("alpha", true);
+      await service.stop();
+      service = await restart();
+      expect(
+        state.trace.filter((item) => !item.endsWith(":published")),
+      ).toEqual([]);
+      await service.remove("alpha");
+      state.trace.length = 0;
+      await installed("alpha");
+      expect(state.trace).toEqual([
+        "alpha:published",
+        "alpha:first",
+        "alpha:last",
+      ]);
+      state.trace.length = 0;
+      const rejected = await service.installPath(
+        await entry("rejected", 'throw Error("no install")'),
+      );
+      expect(rejected.status).not.toBe("running");
+      const denied = await service.installPath(
+        await artifact(
+          "denied",
+          describeServices({}),
+          'ctx.on("plugin","install",()=>{})',
+        ),
+      );
+      expect(denied.statusDetail).toContain("Undeclared");
+      const spoof = await service.installPath(
+        await artifact(
+          "spoof",
+          describeServices({ provides: [PluginLifecycle] }),
+          'ctx.provide("plugin",{})',
+        ),
+      );
+      expect(spoof.statusDetail).toContain("Reserved core service");
+      expect(state.trace).toEqual([]);
+    });
+
+    it("does not replay a fresh install when a missing provider later becomes available", async () => {
+      const state = {
+        loaded: [] as string[],
+        trace: [] as string[],
+        stops: [] as string[],
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const request = describeServices({ inject: [PluginLifecycle] });
+      const reader = await artifact(
+        "waiting",
+        { ...consumes, inject: [...consumes.inject, ...request.inject] },
+        `
+        ctx.on("plugin","install",()=>state.trace.push("unexpected install"));
+        ctx.effect(()=>{state.trace.push("active")});
+      `,
+      );
+      expect((await service.installPath(reader)).status).toBe("degraded");
+      expect(state.loaded).toEqual([]);
+      expect((await service.installPath(await provider("v1"))).status).toBe(
+        "running",
+      );
+      expect(state.trace).toEqual(["active"]);
+    });
+
+    it("never forwards a first install to a replacement loaded during CLI sync", async () => {
+      const state = { loaded: [] as string[], trace: [] as string[] };
+      vi.stubGlobal("__serviceGraph", state);
+      const entry = (label: string) =>
+        artifact(
+          "delayed",
+          describeServices({ inject: [PluginLifecycle] }),
+          `
+       ctx.effect(()=>{state.trace.push("active:${label}")});
+       ctx.on("plugin","install",()=>state.trace.push("install:${label}"));
+      `,
+        );
+      const path = await entry("first");
+      let resume!: () => void;
+      const wait = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const paused = vi
+        .spyOn(commands, "syncPluginCommandsSkill")
+        .mockImplementationOnce(() => wait);
+      const installing = service.installPath(path);
+      try {
+        await vi.waitFor(() => expect(paused).toHaveBeenCalled(), {
+          timeout: 5000,
+        });
+        expect(state.trace).toEqual(["active:first"]);
+        await entry("second");
+        expect(await service.reload("delayed")).toMatchObject({ ok: true });
+      } finally {
+        resume();
+      }
+      expect((await installing).status).toBe("running");
+      expect(state.trace).toEqual(["active:first", "active:second"]);
     });
 
     it("stages CLI contributions on the installed caller and keeps the old command through rejected reloads", async () => {
