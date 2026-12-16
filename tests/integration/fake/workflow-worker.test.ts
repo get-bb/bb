@@ -1,5 +1,6 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { removePathWithRetry } from "../helpers/remove-path.js";
 import { buildWorkflowFixture } from "../helpers/workflow-fixture.js";
 import {
   appCatalogSchema,
@@ -129,15 +130,19 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
       { name: "workflow-worker", state: "running" },
     ]);
   };
-  const swap = async (from: string, to: string) => {
+  const copy = (from: string, to: string) =>
+    cp(from, to, { recursive: true, errorOnExist: true, force: false });
+  const swap = async (from: string) => {
     await plugins.disable({ pluginId });
-    await rename(dir, to);
-    await rename(from, dir);
+    await removePathWithRetry(dir);
+    await copy(from, dir);
     enabled(await plugins.enable({ pluginId }));
   };
 
-  const install = async () =>
+  const install = async () => {
     enabled(await plugins.install({ source: "path:" + dir }));
+    await copy(dir, old);
+  };
   return {
     root,
     project,
@@ -154,8 +159,8 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
     running,
     enabled,
     install,
-    upgrade: () => swap(next, old),
-    rollback: () => swap(old, next),
+    upgrade: () => swap(next),
+    rollback: () => swap(old),
   };
 }
 
