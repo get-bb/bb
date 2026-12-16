@@ -28,8 +28,8 @@ Remove `bb.app` and those files when the plugin is headless.
 
 Use `bb plugin new hello --services` only for the private services preview.
 It does not install dependencies. Read `bb guide plugins` and the generated
-README, obtain a trusted local @get-bb/plugin tarball, then use the starter's
-build script. It runs `bb plugin build --services` with services.json.
+README, obtain a trusted local @get-bb/plugin tarball, then run `npm test`
+for an offline provider check. The starter's build script runs `bb plugin build --services` with services.json.
 Install .bb-preview/package. Verify settings against
 `bb plugin call example/hello current`. This is not the --next workflow.
 

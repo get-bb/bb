@@ -351,6 +351,50 @@ Add `providerId` or `--provider` to fail if the selection has changed.
 The host never retries a failed method against another implementation.
 A late failure does not mean a write was rolled back.
 
+## Test a server implementation
+
+Use `testProvider` from `@get-bb/plugin/testing` in a test process.
+Pass the contract, the **same implementation** you pass to
+`ctx.provide` and a synthetic caller. Use only fakes for storage,
+accounts, the OS and any other external effects. The helper invokes
+your code; it does not sandbox it.
+
+```ts
+import { testProvider } from "@get-bb/plugin/testing";
+import { Message } from "./services.js";
+import { messageProvider } from "./provider.js";
+
+const writes: string[] = [];
+const implementation = messageProvider(
+  {
+    async get() {
+      return writes.at(-1);
+    },
+    async set(_key, value) {
+      writes.push(String(value));
+    },
+  },
+  () => {},
+);
+const client = testProvider(Message, implementation, {
+  pluginId: "reader",
+  signal: new AbortController().signal,
+});
+await client.save("New message");
+```
+
+Use a `userId` **instead of** a `pluginId` to get only user-facing
+methods and states. IDs, input and output pass through the normal
+validators. A local operation stays local. Aborting does not undo a
+write. In the private starter run `npm test` for a user example that
+checks rejection, call count, refresh order and readback. Compare the
+same scenarios against each candidate and the expected results.
+
+This is not a Context or a grant. It does not simulate activation,
+event delivery, provider selection, storage transactions, reconnect or
+transport. Check those separately against a real installation before
+claiming compatibility.
+
 ## Server settings
 
 Include settings on the definition, next to `inject` and `apply`. The
