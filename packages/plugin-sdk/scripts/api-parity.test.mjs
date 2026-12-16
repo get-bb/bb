@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { compare, inventory } from "./api-parity.mjs";
 import { dispatchInventory } from "./dispatch-inventory.mjs";
+import { attachLimitations } from "./service-limitations.mjs";
 import { serviceCoverage, mixedCoverage } from "./service-coverage.mjs";
 import { inspectSdk } from "./parity-surface.mjs";
 
@@ -77,6 +78,12 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.size).toBe(
     rows.filter((row) => ["method", "property"].includes(row.kind)).length,
   );
+  for (const path of report.paths) {
+    if (path.status === "partial")
+      expect(path.limitation).toEqual(expect.any(String));
+    else expect(path).not.toHaveProperty("limitation");
+    if (path.status === "open") expect(path.kind).toBe("review");
+  }
   for (const [name, target] of [
     ["bb.sdk.threads.events.list", "ThreadEvents"],
     ["bb.sdk.threads.events.wait", "ThreadEvents"],
@@ -1081,6 +1088,8 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   });
   expect(broken.issues).toEqual(
     expect.arrayContaining([
+      "Missing service disposition: method bb.storage.kv.extra",
+      "Missing service disposition: method bb.experimental_machines.extra",
       "Stale service proof: bb.storage.kv.get",
       "No service destination: method bb.storageOther.get",
       "Missing service evidence: apps/server/test/ai/ai-routing.test.ts",
@@ -1094,6 +1103,8 @@ it("requires mixed-entry review when legacy is added, removed or cannot be deter
     {
       kind: "context-preview.1",
       path: "plugins/git/server.ts",
+      runtime: "server",
+      capabilities: ["@bb/legacy"],
       usesLegacy: true,
     },
     {
@@ -1101,16 +1112,36 @@ it("requires mixed-entry review when legacy is added, removed or cannot be deter
       path: "plugins/docs/server.ts",
       usesLegacy: false,
     },
+    {
+      kind: "context-preview.1",
+      path: "plugins/workflows/src/server.ts",
+      runtime: "server",
+      capabilities: [
+        "@bb/storage",
+        "@bb/providers",
+        "@bb/legacy",
+        "@bb/background",
+        "@bb/agent/configure",
+      ],
+      usesLegacy: true,
+    },
     { kind: "context-preview.1", path: "extra", usesLegacy: true },
     { kind: "review", path: "unknown", usesLegacy: null },
   ]);
   expect(result.mixed.map((row) => row.path)).toEqual([
     "plugins/git/server.ts",
+    "plugins/workflows/src/server.ts",
     "extra",
     "unknown",
   ]);
   expect(result.issues).toContain(
     "Stale mixed decision: plugins/docs/server.ts",
+  );
+  expect(result.issues).toContain(
+    "Mixed dependencies changed: plugins/git/server.ts",
+  );
+  expect(result.issues).not.toContain(
+    "Mixed dependencies changed: plugins/workflows/src/server.ts",
   );
   expect(result.issues).toContain("Unreviewed mixed entry: extra");
   expect(result.issues).toContain("Unreviewed mixed entry: unknown");
@@ -1652,4 +1683,21 @@ it("requires a real Next target and evidence for available and partial mappings"
       ]).issues,
     ).toEqual(["Missing compatibility test: " + tests[0]]);
   }
+});
+
+it("rejects partial behavior without a limit and stale limits after a promotion", () => {
+  const issues = [];
+  attachLimitations(
+    [
+      { key: "method bb.demo", name: "bb.demo", status: "partial" },
+      {
+        key: "method bb.storage.database",
+        name: "bb.storage.database",
+        status: "implemented",
+      },
+    ],
+    issues,
+  );
+  expect(issues).toContain("Unexplained partial service: method bb.demo");
+  expect(issues).toContain("Stale service limitation: bb.storage.database");
 });

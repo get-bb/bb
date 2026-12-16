@@ -65,7 +65,22 @@ console.log(
     " test-linked",
 );
 const current = serviceEntries(root);
-issues.push(...serviceCoverage(rows).issues, ...mixedCoverage(current).issues);
+const services = serviceCoverage(rows);
+const mixed = mixedCoverage(current);
+issues.push(...services.issues, ...mixed.issues);
+const total = (status) =>
+  services.paths.filter((row) => row.status === status).length;
+console.log(
+  "Service coverage: " +
+    total("implemented") +
+    " implemented, " +
+    total("partial") +
+    " partial, " +
+    total("open") +
+    " open; " +
+    mixed.mixed.length +
+    " mixed entries",
+);
 const decisions = "packages/plugin-sdk/scripts/parity-decisions.json";
 if (base) {
   const sha = execFileSync(

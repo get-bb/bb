@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { definePlugin, Outlet } from "@get-bb/plugin/app";
+import { appServices } from "./api.js";
 import { TasksView } from "@get-bb/tasks-api";
 import { tasksApp } from "../../../plugins/tasks/app.js";
 import { TaskOutlets } from "../../../plugins/tasks/components/task-outlet.js";
@@ -27,7 +28,7 @@ export function v1App(Root: ComponentType<{ children?: ReactNode }>) {
 }
 
 export default definePlugin({
-  provides: [TasksView],
+  ...appServices,
   apply(ctx) {
     ctx.provide(TasksView, {});
   },

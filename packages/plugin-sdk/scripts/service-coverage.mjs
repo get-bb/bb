@@ -1,3 +1,4 @@
+import { attachLimitations } from "./service-limitations.mjs";
 import { attachReviews } from "./service-reviews.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -1329,23 +1330,70 @@ const proofs = [
 const mixedOwners = new Map([
   [
     "plugins/account-pool/src/server.ts",
-    "Account state and operations; setup, model environment, CLI and database",
+    {
+      target:
+        "Account state and operations; setup, model environment, CLI and database",
+      capabilities: [
+        "@bb/http",
+        "@bb/legacy",
+        "@bb/provider/environment",
+        "@bb/provider/environmentHealth",
+        "@bb/server",
+      ],
+    },
   ],
   [
     "plugins/docs/server.ts",
-    "Note commands, invalidation, mentions, database and thread storage",
+    {
+      target:
+        "Note commands, invalidation, mentions, database and thread storage",
+      capabilities: ["@bb/files", "@bb/http", "@bb/legacy", "@bb/system"],
+    },
   ],
   [
     "plugins/git/server.ts",
-    "Git reads and commands; preserve grouped invalidation and first/last watch",
+    {
+      target:
+        "Git reads and commands; preserve grouped invalidation and first/last watch",
+      capabilities: [
+        "@bb/cli",
+        "@bb/environments",
+        "@bb/files",
+        "@bb/hosts",
+        "@bb/legacy",
+        "@bb/logger",
+        "@bb/settings",
+        "@bb/storage",
+        "@bb/threads",
+      ],
+    },
   ],
   [
     "plugins/mcp-gateway/src/server.ts",
-    "Gateway catalog and operations, tools, host client and mentions",
+    {
+      target: "Gateway catalog and operations, tools, host client and mentions",
+      capabilities: [
+        "@bb/agent/configure",
+        "@bb/agent/mcpServers",
+        "@bb/agents",
+        "@bb/http",
+        "@bb/legacy",
+        "@bb/server",
+      ],
+    },
   ],
   [
     "plugins/workflows/src/server.ts",
-    "Run orchestration, retry decisions, setup, CLI and tools",
+    {
+      target: "Run orchestration, retry decisions, setup, CLI and tools",
+      capabilities: [
+        "@bb/agent/configure",
+        "@bb/background",
+        "@bb/legacy",
+        "@bb/providers",
+        "@bb/storage",
+      ],
+    },
   ],
 ]);
 
@@ -1392,6 +1440,7 @@ export function serviceCoverage(
     });
   }
   for (const name of exact.keys()) issues.push("Stale service proof: " + name);
+  attachLimitations(paths, issues);
   attachReviews(paths, issues, exists);
   return { paths, issues };
 }
@@ -1402,9 +1451,19 @@ export function mixedCoverage(entries) {
   const mixed = [];
   for (const entry of entries) {
     if (entry.kind === "legacy" || entry.usesLegacy === false) continue;
-    const target = pending.get(entry.path);
+    const decision = pending.get(entry.path);
+    const target = decision?.target;
     if (!target || entry.usesLegacy !== true)
       issues.push("Unreviewed mixed entry: " + entry.path);
+    if (
+      decision &&
+      (entry.kind !== "context-preview.1" ||
+        entry.runtime !== "server" ||
+        !Array.isArray(entry.capabilities) ||
+        JSON.stringify([...entry.capabilities].sort()) !==
+          JSON.stringify(decision.capabilities))
+    )
+      issues.push("Mixed dependencies changed: " + entry.path);
     pending.delete(entry.path);
     mixed.push({ ...entry, target });
   }

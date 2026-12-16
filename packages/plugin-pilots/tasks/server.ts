@@ -1,4 +1,5 @@
 import { definePlugin } from "@get-bb/plugin/server";
+import { serverServices } from "./api.js";
 import { Tasks } from "@get-bb/tasks-api";
 import type { RefreshPath } from "@get-bb/plugin";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -11,7 +12,7 @@ export default async function tasksPlugin(bb: BbPluginApi) {
   const store = watchTasks(createStore(bb), (changes) => notify?.(changes));
   await registerTasks(bb, store);
   return definePlugin({
-    provides: [Tasks],
+    ...serverServices,
     apply(ctx) {
       const { tasks } = store;
       const owner = ctx.provide(Tasks, {
