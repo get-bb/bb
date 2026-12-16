@@ -72,6 +72,20 @@ pnpm exec turbo run test --filter=bb-plugin-provider-retry --filter=@bb/plugin-p
 pnpm exec turbo run test --filter=@bb/integration-tests -- fake/retry-services.test.ts
 ```
 
+## Workflows source preparation
+
+[workflowInputs](retry/inputs.ts) binds the stock resolver and validator
+to Threads, Environments, Files and Providers. It needs no agent session,
+database or command grants. The [installed comparison](../../tests/integration/fake/workflow-inputs.test.ts)
+loads both generations against a temporary folder and the scripted model
+catalog. It resolves a named, relative and inline source, and rejects
+mismatched projects, outside paths, unknown models, missing providers and
+unsupported reasoning. No workflow script is executed by validation.
+
+```sh
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/workflow-inputs.test.ts
+```
+
 ## Workflows retry handoff
 
 [workflowHandoff](retry/handoff.ts) injects Threads 1.2 and follows the

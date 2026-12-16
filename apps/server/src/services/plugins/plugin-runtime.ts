@@ -16,6 +16,7 @@ import {
 import { ServiceSettings } from "./service-settings.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
+import { builtinWorkspace } from "./builtin-workspace.js";
 import { builtinThreads } from "./builtin-threads.js";
 import { builtinRegistrations } from "./builtin-service-sources.js";
 import { stageSqlite } from "./service-sqlite.js";
@@ -533,6 +534,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   );
   const registrations = builtinRegistrations(deps.db);
   const { storage } = registrations;
+  const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api.sdk);
   const threads = builtinThreads(
     deps,
     (id) => loaded.get(id)?.handle.api.sdk.threads,
@@ -549,6 +551,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       await services.install(
         storage,
         ...registrations.sources,
+        ...workspace,
         threads.source,
         ai,
         aiCoreConsumer(deps.aiServices),

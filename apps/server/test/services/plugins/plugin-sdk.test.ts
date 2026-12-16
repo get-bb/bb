@@ -46,6 +46,8 @@ import {
   type ServiceClient,
 } from "@get-bb/plugin";
 import { Storage, type PluginSqlite } from "@get-bb/plugin/storage";
+import { Providers } from "@get-bb/plugin/providers";
+import { Environments, Files } from "@get-bb/plugin/workspace";
 import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { AiServices } from "@get-bb/plugin/ai-services";
@@ -700,6 +702,87 @@ describe("plugin bb.sdk bind gate", () => {
         ),
       );
       expect(missing.statusDetail).toContain("Undeclared");
+    });
+
+    it("checks local workspace reads before I/O, forwards cancellation and revokes retained callers", async () => {
+      interface Calls {
+        models: (...args: unknown[]) => Promise<unknown>;
+        read: (...args: unknown[]) => Promise<unknown>;
+        location: (...args: unknown[]) => Promise<unknown>;
+      }
+      const state: { loaded: string[]; draft?: string; calls?: Calls } = {
+        loaded: [],
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const manifest = describeServices({
+        inject: [Providers, Files, Environments],
+      });
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      const row = await service.installPath(
+        await artifact(
+          "inputs",
+          manifest,
+          `
+         const {models,list}=ctx.get("providers");
+         const {read}=ctx.get("files");
+         const {location}=ctx.get("environments");
+         try{await list("folder")}catch(error){state.draft=error.message}
+         ctx.effect(()=>{state.calls={models,read,location}});
+      `,
+        ),
+      );
+      expect(row.status, row.statusDetail ?? "inputs").toBe("running");
+      expect(state.draft).toContain("active plugin");
+      if (!state.calls) throw Error("Missing read bindings");
+      const { models, location, read } = state.calls;
+      const { sdk } = requireApi(service, "inputs");
+      const outstanding: AbortSignal[] = [];
+      const catalog = vi
+        .spyOn(sdk.providers, "models")
+        .mockImplementation(async (input) => {
+          const signal = input?.signal;
+          if (!signal) throw Error("Expected signal");
+          outstanding.push(signal);
+          return new Promise<never>((_, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason), {
+              once: true,
+            }),
+          );
+        });
+      const file = vi.spyOn(sdk.files, "read");
+      const environment = vi.spyOn(sdk.environments, "get");
+      const query = { environmentId: "folder", selectedModel: "test" };
+      const target = { rootPath: "/project", path: "/project/check.js" };
+      for (const call of [
+        () => location("folder", "extra"),
+        () => read("bee", { path: "check.js" }),
+        () => read("bee", { ...target, hostId: "other" }),
+        () => read("bee", target, null),
+        () => models("fake", { ...query, providerId: "override" }),
+        () => models("fake", query, {}),
+        () => models("fake", query, undefined, {}),
+        () => models("fake", query, AbortSignal.abort()),
+      ])
+        await expect(call()).rejects.toThrow();
+      expect(catalog).not.toHaveBeenCalled();
+      expect(file).not.toHaveBeenCalled();
+      expect(environment).not.toHaveBeenCalled();
+      const cancel = new AbortController();
+      const first = expect(
+        models("fake", query, cancel.signal),
+      ).rejects.toThrow("cancelled read");
+      cancel.abort(Error("cancelled read"));
+      await first;
+      const second = expect(models("fake", query)).rejects.toThrow();
+      expect(outstanding.map((signal) => signal.aborted)).toEqual([
+        true,
+        false,
+      ]);
+      await service.setEnabled("inputs", false);
+      await second;
+      expect(outstanding[1]?.aborted).toBe(true);
+      expect(() => models("fake", query)).toThrow();
+      expect(catalog).toHaveBeenCalledTimes(2);
     });
 
     it("keeps SQLite separate from KV, rejects malformed declarations and late opens", async () => {
@@ -1417,6 +1500,8 @@ describe("plugin bb.sdk bind gate", () => {
           { input: false },
           { member: "before" },
           { member: "idle" },
+          { contractId: Providers.id, member: "models" },
+          { contractId: Files.id, member: "read" },
           { contractId: Storage.id, member: "sqlite" },
           { contractId: Background.id, member: "service" },
           { contractId: Background.id, member: "schedule" },

@@ -66,7 +66,7 @@ function builtinStorage(
   };
 }
 
-function registrationSource(
+export function builtinSource(
   contract: PluginServiceContract,
   methods: ServiceMethods,
 ): ServiceSource {
@@ -101,7 +101,7 @@ export function builtinRegistrations(db: DbConnection) {
     if (!api) throw Error("No active registration");
     return api;
   }
-  const cli = registrationSource(describeService(Cli), {
+  const cli = builtinSource(describeService(Cli), {
     register(caller, ...args) {
       const { cli } = draft(caller);
       if (args.length !== 1) throw Error("Expected one CLI registration");
@@ -112,7 +112,7 @@ export function builtinRegistrations(db: DbConnection) {
     const { background } = draft(caller);
     return bindBackground(background, caller.signal, () => !caller.committed);
   }
-  const background = registrationSource(describeService(Background), {
+  const background = builtinSource(describeService(Background), {
     service(caller, ...args) {
       const [name, work] = args;
       if (args.length !== 2 || typeof name !== "string")

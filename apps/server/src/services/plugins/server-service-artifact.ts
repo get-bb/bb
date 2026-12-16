@@ -22,6 +22,7 @@ export const reservedServerRoots: ReadonlySet<string> = new Set([
   "background",
   "cli",
   "projects",
+  "files",
   "environments",
   "hosts",
   "machines",

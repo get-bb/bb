@@ -437,6 +437,24 @@ options are returned. The [Workflows policy](../../plugins/workflows/src/handoff
 checks lifecycle before the optional decision, then the queue before
 the most recent request. Do not infer pending work from a past event.
 
+### Resolving a workflow input on the server
+
+Threads 1.3 adds `origin(threadId)`, returning the provider ID and a
+nullable environment ID. Inject `Environments` and `Files` separately
+from `@get-bb/plugin/workspace`. `location(environmentId)` returns the
+ID, owning project, host and nullable folder path. Check the project
+and resolve the requested file inside that folder before calling
+`ctx.files.read(hostId, { rootPath, path })`. This server-local operation
+returns `content`, `contentEncoding` and `sizeBytes` for the working file.
+
+Inject `Providers` from `@get-bb/plugin/providers` for model selection.
+`list(environmentId)` returns provider IDs, availability and permission
+modes. The server-local `models(providerId, { environmentId, selectedModel }, signal)`
+includes selected-only models, reasoning options and any model-load error.
+The last argument is optional. A cancelled request is not an empty catalog.
+Use these reads after commit, not in `apply`. See the [input adapter](../plugin-pilots/retry/inputs.ts)
+and [the shared resolver](../../plugins/workflows/src/source-resolution.ts).
+
 ## App outlets
 
 The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,

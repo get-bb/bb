@@ -74,6 +74,13 @@ export function builtinThreads(
     }),
     apply(scope) {
       scope.provide(id, {
+        async origin(caller, ...args) {
+          const [threadId] = v.parse(v.strictTuple([members.origin.id]), args);
+          return v.parse(
+            members.origin.output,
+            await operations(caller).get({ threadId, signal: caller.signal }),
+          );
+        },
         async lifecycle(caller, ...args) {
           const [threadId] = v.parse(
             v.strictTuple([members.lifecycle.id]),

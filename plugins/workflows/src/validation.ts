@@ -1,4 +1,4 @@
-import Ajv from "ajv";
+import { Ajv } from "ajv";
 import { z } from "zod";
 import { canonicalizeJson } from "./cache.js";
 import type {
