@@ -39,6 +39,10 @@ import {
   minimumNextSdk,
   readAuthorManifest,
 } from "../plugin-doctor.js";
+import {
+  readServiceDeclarations,
+  stageServicePackage,
+} from "../plugin-service-build.js";
 import { action, CliExitError } from "../action.js";
 import {
   outputJson,
@@ -1865,35 +1869,57 @@ export function registerPluginCommands(
       "Scaffold a plugin in ./bb-plugin-<name>; accepts @scope/bb-plugin-<name>",
     )
     .option("--next", "Use the opt-in Plugin SDK Next server and app Contexts")
+    .addOption(
+      new Option(
+        "--services",
+        "Create a private services preview without installing unpublished packages",
+      ).conflicts("next"),
+    )
     .action(
-      action(async (name: string, opts: { next?: boolean }) => {
-        const target = resolveNewPluginTarget(name);
-        if (target === null) {
-          throw new CliExitError(
-            `Invalid or reserved plugin name "${name}" — use a non-core name, bb-plugin-name, or @scope/bb-plugin-name.`,
-            1,
-          );
-        }
-        const creationTelemetry = recordPluginCreationStarted(getUrl);
-        const { directoryName, packageName } = target;
-        const targetDir = resolve(process.cwd(), directoryName);
-        await scaffoldPlugin({
-          targetDir,
-          packageName,
-          bbVersion: resolveBbCliVersion(),
-          next: opts.next ?? false,
-        });
-        console.log(`Created ${directoryName}/ (${packageName}).`);
-        await warnIfSdkVersionUnpublished();
-        const installed = await installScaffoldDependencies(targetDir);
-        console.log("Next steps:");
-        console.log(`  cd ${directoryName}`);
-        if (!installed) {
-          console.log("  npm install --include=dev");
-        }
-        console.log("  bb plugin install .");
-        await creationTelemetry;
-      }),
+      action(
+        async (name: string, opts: { next?: boolean; services?: boolean }) => {
+          const target = resolveNewPluginTarget(name);
+          if (target === null) {
+            throw new CliExitError(
+              `Invalid or reserved plugin name "${name}" — use a non-core name, bb-plugin-name, or @scope/bb-plugin-name.`,
+              1,
+            );
+          }
+          const creationTelemetry = opts.services
+            ? undefined
+            : recordPluginCreationStarted(getUrl);
+          const { directoryName, packageName } = target;
+          const targetDir = resolve(process.cwd(), directoryName);
+          await scaffoldPlugin({
+            targetDir,
+            packageName,
+            bbVersion: resolveBbCliVersion(),
+            next: opts.next ?? false,
+            services: opts.services ?? false,
+          });
+          console.log(`Created ${directoryName}/ (${packageName}).`);
+          if (opts.services) {
+            console.log(
+              "Private services preview. Dependencies were not installed.",
+            );
+            console.log(
+              "Use a matching local @get-bb/plugin tarball. See " +
+                directoryName +
+                "/README.md.",
+            );
+            return;
+          }
+          await warnIfSdkVersionUnpublished();
+          const installed = await installScaffoldDependencies(targetDir);
+          console.log("Next steps:");
+          console.log(`  cd ${directoryName}`);
+          if (!installed) {
+            console.log("  npm install --include=dev");
+          }
+          console.log("  bb plugin install .");
+          await creationTelemetry;
+        },
+      ),
     );
 
   plugin
@@ -2078,11 +2104,18 @@ export function registerPluginCommands(
     .description(
       "Compile the plugin into dist/: the bb.server backend bundle (server.js, server.meta.json), plus, when declared, the bb.app frontend bundle (app.js, chunks/ for dynamic imports, app.css, app.meta.json) and the self-contained bb.host daemon bundle (host.js, host.js.map, host.meta.json) — which carries the plugin's host RPC entry, its provider bridge, or both; each *.meta.json stamps SDK/identity metadata; no server required",
     )
+    .option(
+      "--services",
+      "Read services.json and stage a private compiled package in .bb-preview/package",
+    )
     .action(
-      action(async (path: string | undefined) => {
+      action(async (path: string | undefined, opts: { services?: boolean }) => {
         const rootDir = resolve(process.cwd(), path ?? ".");
         const bbVersion = resolveBbCliVersion();
         const manifest = await readAuthorManifest(rootDir);
+        const services = opts.services
+          ? await readServiceDeclarations(rootDir, manifest)
+          : undefined;
         const hasApp = manifest.bb.app !== undefined;
         const hasHost = manifest.bb.host !== undefined;
         await checkPluginSdkLayout(rootDir);
@@ -2093,20 +2126,43 @@ export function registerPluginCommands(
         );
         if (problems.length) throw new CliExitError(problems.join("\n"), 1);
         const toolchain = await cliBuildToolchain();
-        const server = await buildPluginServer(rootDir, bbVersion, toolchain);
+        const server = await buildPluginServer(
+          rootDir,
+          bbVersion,
+          toolchain,
+          services ? { serviceManifest: services.server } : undefined,
+        );
         for (const warning of server.migrationWarnings)
           console.warn(`warning: ${warning}`);
         const files = [server.jsPath, server.mapPath, server.metaPath];
         if (hasApp) {
-          const app = await buildPluginApp(rootDir, bbVersion, toolchain);
+          const app = await buildPluginApp(
+            rootDir,
+            bbVersion,
+            toolchain,
+            services?.app
+              ? {
+                  serviceManifest: services.app,
+                  minify: true,
+                  hostProvidedZod: false,
+                }
+              : undefined,
+          );
           for (const warning of app.migrationWarnings)
             console.warn(`warning: ${warning}`);
           files.push(app.jsPath, ...app.chunkPaths, app.cssPath, app.metaPath);
         }
         if (hasHost) {
-          const host = await buildPluginHost(rootDir, bbVersion, toolchain);
+          const host = await buildPluginHost(
+            rootDir,
+            bbVersion,
+            toolchain,
+            services?.host ? { serviceManifest: services.host } : undefined,
+          );
           files.push(host.jsPath, host.mapPath, host.metaPath);
         }
+        if (services)
+          files.push(await stageServicePackage(rootDir, manifest.name));
         for (const file of files) {
           console.log(relative(process.cwd(), file));
         }

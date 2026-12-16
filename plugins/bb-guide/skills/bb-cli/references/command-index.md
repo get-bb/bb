@@ -307,6 +307,10 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb plugin update`
 - `bb plugin update-jobs`
 - `bb plugin new`
+  Private preview only: `bb plugin new hello --services` skips installation.
+  With the matching local tarball, `npm run build` in the starter writes
+  services.json and runs `bb plugin build --services`. Install
+  `.bb-preview/package`, not the source. See `bb guide plugins`.
 - `bb plugin types`
 - `bb plugin migrate`
 - `bb plugin build`

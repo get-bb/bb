@@ -5,7 +5,7 @@ import { hostToolchain, execHostFile } from "@bb/process-utils";
 
 export async function installTasksContracts(
   cwd: string,
-  options: { react?: true } = {},
+  options: { react?: true; starter?: true } = {},
 ) {
   const root = join(import.meta.dirname, "..");
   const plugin = join(root, "../plugin");
@@ -26,7 +26,18 @@ export async function installTasksContracts(
 
   const packed = join(cwd, "pack");
   await mkdir(packed);
-  const folders = [root, plugin];
+  const folders = options.starter ? [plugin] : [root, plugin];
+  if (options.starter) {
+    const compiler = createRequire(
+      await realpath(join(root, "node_modules/typescript/package.json")),
+    );
+    const out = join(cwd, "deps/typescript");
+    await cp(dirname(compiler.resolve("@typescript/old/package.json")), out, {
+      recursive: true,
+      filter: (path) => basename(path) !== "node_modules",
+    });
+    folders.push(out);
+  }
   for (const name of [
     "valibot",
     "@valibot/to-json-schema",
@@ -57,6 +68,7 @@ export async function installTasksContracts(
   await npm(
     "install",
     "--strict-peer-deps",
+    ...(options.starter ? ["--no-save"] : []),
     ...files.map((file) => join(packed, file)),
   );
 

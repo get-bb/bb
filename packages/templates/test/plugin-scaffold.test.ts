@@ -26,6 +26,23 @@ describe("scaffoldPlugin SDK dependency", () => {
     await rm(workDir, { recursive: true, force: true });
   });
 
+  it("rejects conflicting starter choices or invalid service IDs before touching the destination", async () => {
+    const targetDir = join(workDir, "new");
+    const request = {
+      targetDir,
+      packageName: "bb-plugin-test",
+      bbVersion: "0.9.0",
+      services: true,
+    };
+    await expect(scaffoldPlugin({ ...request, next: true })).rejects.toThrow(
+      /not both/,
+    );
+    await expect(
+      scaffoldPlugin({ ...request, packageName: "bb-plugin-9d" }),
+    ).rejects.toThrow(/Start each part/);
+    await expect(access(targetDir)).rejects.toThrow();
+  });
+
   it("pins @get-bb/plugin-sdk exactly and vendors no declarations", async () => {
     const targetDir = join(workDir, "bb-plugin-todo");
     await scaffoldPlugin({

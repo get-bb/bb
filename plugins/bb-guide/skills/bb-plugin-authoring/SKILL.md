@@ -26,6 +26,13 @@ Use bb plugin new <name> --next to opt in to server and app Context.
 Declare core dependencies in inject. The legacy token is opt-in per entry.
 Remove `bb.app` and those files when the plugin is headless.
 
+Use `bb plugin new hello --services` only for the private services preview.
+It does not install dependencies. Read `bb guide plugins` and the generated
+README, obtain a trusted local @get-bb/plugin tarball, then use the starter's
+build script. It runs `bb plugin build --services` with services.json.
+Install .bb-preview/package. Verify settings against
+`bb plugin call example/hello current`. This is not the --next workflow.
+
 New public Plugin SDK surfaces use the experimental\_ prefix except on
 `@get-bb/plugin-sdk/next`, where the path marks the preview and names are
 unprefixed. Add an entry in docs/api_to_audit.md, a Plugin Guide card and

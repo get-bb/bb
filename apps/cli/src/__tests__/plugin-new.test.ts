@@ -113,6 +113,30 @@ describe("bb plugin new dependency install", () => {
     );
   });
 
+  it("leaves the private services starter offline and separate from --next", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    await runPluginNew(["@acme/bb-plugin-hello", "--services"]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await isInstalled("bb-plugin-hello", "@get-bb/plugin")).toBe(false);
+    const root = join(workDir, "bb-plugin-hello");
+    const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+    expect(pkg).toMatchObject({
+      name: "@acme/bb-plugin-hello",
+      private: true,
+      scripts: { build: "npm run declarations && bb plugin build --services" },
+      dependencies: { "@get-bb/plugin": "0.0.0-next.0" },
+    });
+    expect(pkg.dependencies["@get-bb/plugin-sdk"]).toBeUndefined();
+    expect(await readFile(join(root, "services.ts"), "utf8")).toContain(
+      '"example/hello"',
+    );
+    expect(logged.join(" ")).toContain("Dependencies were not installed");
+    await expect(
+      runPluginNew(["both", "--services", "--next"]),
+    ).rejects.toThrow(/cannot be used|conflicts/i);
+  });
+
   it("accepts a tree npm hoisted to a workspace root", async () => {
     await writeFile(
       join(workDir, "package.json"),
