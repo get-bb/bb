@@ -3,14 +3,20 @@ import {
   threadCascadeListResponseSchema,
   threadChildSummaryResponseSchema,
 } from "@bb/server-contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
 import {
   seedHostSession,
   seedProjectWithSource,
   seedThread,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { ThreadTree } from "@get-bb/plugin/thread-tree";
 
 async function request(
   harness: TestAppHarness,
@@ -79,6 +85,98 @@ function seedTree(harness: TestAppHarness) {
 }
 
 describe("POST /threads/cascade", () => {
+  it("distinguishes parentage from lifecycle-owned cascades on an installed read-only client", async () => {
+    const server = await startTestServer();
+    try {
+      const {
+        root,
+        child,
+        grandchild,
+        archivedChild,
+        hiddenChild,
+        helper,
+        other,
+      } = seedTree(server);
+      server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+      const pluginId = "thread-tree";
+      const { client, refused } = await installServiceReader(
+        server,
+        pluginId,
+        ThreadTree,
+        (c) => c.ancestors([root.id]),
+      );
+      expect(refused).toContain("active plugin");
+      expect(client).not.toHaveProperty("archive");
+      expect(client).not.toHaveProperty("delete");
+      expect(client).not.toHaveProperty("patch");
+      const legacy = server.pluginService.getApi(pluginId)?.sdk.threads;
+      if (!legacy) throw Error("Missing SDK");
+      const leaf = [grandchild.id, "unknown", grandchild.id];
+      const ancestors = await client.ancestors(leaf);
+      expect(ancestors).toEqual(
+        await legacy.experimental_listAncestors({ threadIds: leaf }),
+      );
+      expect(ancestors.threads).toEqual([
+        { threadId: grandchild.id, ancestorIds: [child.id, root.id] },
+      ]);
+      const ids = [root.id, other.id];
+      const defaults = await client.descendants(ids);
+      expect(defaults).toEqual(
+        await legacy.experimental_listDescendants({ threadIds: ids }),
+      );
+      expect(
+        defaults.threads.find((row) => row.threadId === root.id)?.descendantIds,
+      ).toEqual([child.id, grandchild.id]);
+      const flags = { includeArchived: true, includeHidden: true };
+      const expanded = await client.descendants(ids, flags);
+      expect(expanded).toEqual(
+        await legacy.experimental_listDescendants({ threadIds: ids, ...flags }),
+      );
+      expect(
+        expanded.threads
+          .find((row) => row.threadId === root.id)
+          ?.descendantIds.sort(),
+      ).toEqual(
+        [child.id, grandchild.id, archivedChild.id, hiddenChild.id].sort(),
+      );
+      const summary = await client.childSummary(root.id);
+      expect(summary).toEqual(await legacy.childSummary({ threadId: root.id }));
+      expect(summary.unarchivedDescendantCount).toBe(3);
+      for (const action of ["archive", "delete"] as const) {
+        const impact = await client.cascade(ids, action);
+        expect(impact).toEqual(
+          await legacy.experimental_listCascade({ threadIds: ids, action }),
+        );
+        const expected = [child.id, grandchild.id, helper.id];
+        if (action === "delete") expected.push(archivedChild.id);
+        expect(
+          impact.threads
+            .find((row) => row.threadId === root.id)
+            ?.cascadeThreadIds.sort(),
+        ).toEqual(expected.sort());
+      }
+      expect(getThread(server.db, child.id)).toMatchObject({
+        archivedAt: null,
+        deletedAt: null,
+      });
+      await expect(client.ancestors([])).rejects.toThrow();
+      await expect(
+        client.cascade(Array<string>(201).fill(root.id), "delete"),
+      ).rejects.toThrow();
+      await expect(
+        client.descendants(ids, {}, AbortSignal.abort()),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(client.descendants, null, [ids, { threadIds: leaf }]),
+      ).rejects.toThrow();
+      await server.pluginService.setEnabled(pluginId, false);
+      expect(() => client.childSummary(root.id)).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
+    }
+  });
+
   it("lists the visible threads archive and delete would also take, including lifecycle dependents", async () => {
     await withTestHarness(async (harness) => {
       const { root, child, grandchild, archivedChild, helper, other } =

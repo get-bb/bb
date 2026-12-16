@@ -78,6 +78,11 @@
       "types": "./dist/thread-view.d.ts",
       "default": "./dist/thread-view.js"
     },
+    "./thread-tree": {
+      "source": "./src/thread-tree.ts",
+      "types": "./dist/thread-tree.d.ts",
+      "default": "./dist/thread-tree.js"
+    },
     "./threads": {
       "source": "./src/threads.ts",
       "types": "./dist/threads.d.ts",

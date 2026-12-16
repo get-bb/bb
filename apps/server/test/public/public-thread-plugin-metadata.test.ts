@@ -9,7 +9,13 @@ import {
   seedProjectWithSource,
   seedThread,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { ThreadMetadata } from "@get-bb/plugin/thread-tree";
 
 const PLUGIN_ID_MESSAGE =
   "Invalid string: must match pattern /^[a-z0-9][a-z0-9-]*$/u";
@@ -89,6 +95,102 @@ function namespaceShape(metadataJson: string | undefined) {
 }
 
 describe("public thread plugin metadata routes", () => {
+  it("limits installed metadata callers to their own namespace while preserving explicit V1 access", async () => {
+    const server = await startTestServer();
+    try {
+      const { id } = seedMetadataThread(server);
+      const key = { threadId: id };
+      server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+      const owner = "notes";
+      const { client, refused } = await installServiceReader(
+        server,
+        owner,
+        ThreadMetadata,
+        (c) => c.patch(id, { set: { draft: true } }),
+      );
+      expect(refused).toContain("active plugin");
+      const { client: peer } = await installServiceReader(
+        server,
+        "other",
+        ThreadMetadata,
+        (c) => c.get(id),
+      );
+      const legacy = server.pluginService.getApi(owner)?.sdk.threads;
+      if (!legacy) throw Error("Missing thread SDK");
+      const update = vi.spyOn(legacy, "updatePluginMetadata");
+      const initial = { nested: [true, null, { priority: 2 }], toJSON: "text" };
+      expect(await client.get(id)).toEqual({});
+      expect(await client.patch(id, { set: initial })).toEqual(initial);
+      expect(await legacy.getPluginMetadata(key)).toEqual(initial);
+      expect(await peer.get(id)).toEqual({});
+      expect(await peer.list([id])).toEqual({ threads: [] });
+      const other = { tag: "another" };
+      await legacy.updatePluginMetadata({
+        ...key,
+        pluginId: "other",
+        set: other,
+      });
+      expect(await peer.get(id)).toEqual(other);
+      expect(await client.get(id)).toEqual(initial);
+      await expect(
+        Reflect.apply(client.get, null, [id, { pluginId: "other" }]),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(client.list, null, [[id], { pluginId: "other" }]),
+      ).rejects.toThrow();
+      update.mockClear();
+      const cycle: Record<string, unknown> = {};
+      cycle.self = cycle;
+      for (const invalid of [
+        { pluginId: "other", set: { tag: "ignored" } },
+        { threadId: id, remove: ["nested"] },
+        { set: { tag: "x" }, remove: ["tag"] },
+        { remove: ["tag", "tag"] },
+        { set: cycle },
+        { set: [1] },
+        { set: { invalid: new Date() } },
+        { set: { big: "a".repeat(PLUGIN_METADATA_MAX_BYTES) } },
+      ])
+        await expect(
+          Reflect.apply(client.patch, null, [id, invalid]),
+        ).rejects.toThrow();
+      await expect(
+        client.patch(id, { remove: ["toJSON"] }, AbortSignal.abort()),
+      ).rejects.toThrow();
+      expect(update).not.toHaveBeenCalled();
+      const revised = await client.patch(id, {
+        set: { tag: "saved" },
+        remove: ["toJSON"],
+      });
+      expect(revised).toEqual({ nested: initial.nested, tag: "saved" });
+      expect(update).toHaveBeenCalledTimes(1);
+      const ids = [id, id, "missing"];
+      expect(await client.list(ids)).toEqual(
+        await legacy.experimental_listPluginMetadata({ threadIds: ids }),
+      );
+      const large = "a".repeat(PLUGIN_METADATA_MAX_BYTES - 100);
+      await client.patch(id, { set: { data: large } });
+      await expect(
+        client.patch(id, { set: { more: "a".repeat(200) } }),
+      ).rejects.toMatchObject({ status: 413 });
+      expect(update).toHaveBeenCalledTimes(3);
+      expect((await client.get(id)).data === large).toBe(true);
+      expect(await client.patch(id, { remove: ["data"] })).toEqual(revised);
+      expect(await peer.get(id)).toEqual(other);
+      markThreadDeleted(server.db, server.hub, key);
+      expect(await client.list(ids)).toEqual({
+        threads: [{ threadId: id, metadata: revised }],
+      });
+      await expect(client.get(id)).rejects.toMatchObject({ status: 404 });
+      await server.pluginService.setEnabled(owner, false);
+      expect(() => client.patch(id, { remove: ["tag"] })).toThrow();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      await server.close();
+    }
+  });
+
   it("returns 413 when a patch pushes the namespace over 256 KiB and keeps the stored namespace", async () => {
     await withTestHarness(async (harness) => {
       const thread = seedMetadataThread(harness);
