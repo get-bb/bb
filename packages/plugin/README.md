@@ -84,6 +84,32 @@ Declare `optional: [Tasks]` instead of `inject` to use
 disappears. The child loses access on replacement or withdrawal. Return
 a cleanup from the callback for work outside the framework.
 
+### Running a supervised job
+
+Inject `Background` from `@get-bb/plugin/background` in a server.
+Register your job in `apply`, not inside an effect or a callback.
+
+```ts
+ctx.background.service("capacity-detector", async (run) => {
+  run.effect(() => ctx.on("hosts/changed", onChange));
+  await detect(run.signal);
+});
+ctx.background.schedule("trim", "0 2 * * *", (run) => trim(run.signal));
+```
+
+This example also needs `Hosts`. See the [detector](../plugin-pilots/concurrency/server.ts).
+Use `run.signal` for one attempt and `ctx.signal` for the whole plugin.
+`run.sleep(ms)` resolves on timeout or cancellation; omit the delay to
+wait for cancellation. Attempt cleanup runs in reverse order before the
+supervisor restarts a crashed job. Returning normally stops it. Cron is
+server-local, persisted by plugin and name, with no concurrent runs of
+the same schedule. Inspect names and state with `bb plugin list`.
+
+Failed drafts start nothing. Named services start after the old generation
+retires. If a worker ignores cancellation, a reload reports the failure
+and does not start another copy. Once the worker exits, reload again.
+Routing has already changed at this point; other effects are not rolled back.
+
 ### Contributing a CLI command
 
 Import `Cli` from `@get-bb/plugin/cli` and include it in the server's

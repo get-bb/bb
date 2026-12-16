@@ -225,6 +225,9 @@ it("shares CLI output, refusal and configuration writes with the preview across 
     await f.build(f.dir, "preview", "preview");
     const initial = await f.install();
     expect(initial.status, initial.statusDetail ?? "preview").toBe("running");
+    expect(initial.services).toEqual([
+      { name: "desired-state-reconciler", state: "running" },
+    ]);
     expect(initial.app.bundle?.compatible).toBe(true);
     expect(await f.app()).toBeUndefined();
     const status = await f.cli("status", "--json");
@@ -246,6 +249,7 @@ it("shares CLI output, refusal and configuration writes with the preview across 
     await f.build(f.dir);
     const upgraded = await f.plugins.enable({ pluginId });
     expect(upgraded.status, upgraded.statusDetail ?? "graph").toBe("running");
+    expect(upgraded.services).toEqual(initial.services);
     expect(upgraded.app.bundle?.jsUrl).toContain("bb_services=1");
     const app = await f.app();
     expect(app?.hash).toBe(upgraded.app.bundle?.hash);

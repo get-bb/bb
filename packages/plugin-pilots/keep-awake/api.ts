@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { defineService, state, method } from "@get-bb/plugin";
 import { workerExited, Hosts } from "@get-bb/plugin/hosts";
 import { SettingsView } from "@get-bb/plugin/settings-view";
+import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { StorageKv } from "@get-bb/plugin/storage";
 import {
@@ -34,7 +35,7 @@ export const Configuration = defineService("keep-awake/configuration", {
   }),
 });
 export const serverServices = {
-  inject: [Hosts, StorageKv, Awake, Cli],
+  inject: [Hosts, StorageKv, Awake, Cli, Background],
   provides: [Configuration],
 } as const;
 export const hostServices = { provides: [Awake] } as const;

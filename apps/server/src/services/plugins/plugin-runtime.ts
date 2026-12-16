@@ -17,7 +17,10 @@ import { ServiceSettings } from "./service-settings.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
 import { builtinThreads } from "./builtin-threads.js";
-import { builtinStorage, builtinCli } from "./builtin-service-sources.js";
+import {
+  builtinStorage,
+  builtinRegistrations,
+} from "./builtin-service-sources.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
@@ -531,7 +534,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     pluginLog.warn(id, "AI service refresh failed", error),
   );
   const storage = builtinStorage(deps.db);
-  const cli = builtinCli();
+  const registrations = builtinRegistrations();
   const threads = builtinThreads(
     deps,
     (id) => loaded.get(id)?.handle.api.sdk.threads,
@@ -547,7 +550,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     if (!services.has(storage.pluginId))
       await services.install(
         storage,
-        cli.source,
+        ...registrations.sources,
         threads.source,
         ai,
         aiCoreConsumer(deps.aiServices),
@@ -925,7 +928,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     service.restartTimer = timer;
   }
 
-  async function stopServices(id: string, plugin: LoadedPlugin): Promise<void> {
+  function cancelServices(plugin: LoadedPlugin) {
     for (const service of plugin.services) {
       service.disposed = true;
       if (service.restartTimer !== null) {
@@ -934,6 +937,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       }
       service.controller?.abort();
     }
+  }
+
+  async function stopServices(id: string, plugin: LoadedPlugin): Promise<void> {
+    cancelServices(plugin);
     for (const service of plugin.services) {
       const current = service.current;
       const name = service.record.name;
@@ -2650,7 +2657,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                 return result;
               },
               async run(apply) {
-                await cli.stage(row.id, plugin.handle.api.cli, () =>
+                await registrations.stage(row.id, plugin.handle.api, () =>
                   runEntry(plugin, apply),
                 );
                 if (service.owners && !plugin.handle.canOverlap)
@@ -2660,13 +2667,23 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
               },
               withdraw() {
                 if (loaded.get(row.id) === plugin) loaded.delete(row.id);
+                cancelServices(plugin);
               },
               activate() {
                 loaded.set(row.id, plugin);
               },
               publish() {
+                if (!service.owners) needsConfiguration.delete(row.id);
                 plugin.handle.activate();
-                publish(plugin);
+                publish(plugin, true);
+                if (plugin.services.length)
+                  return () => {
+                    if (
+                      loaded.get(row.id) === plugin &&
+                      !hungServices.has(row.id)
+                    )
+                      startServices(plugin);
+                  };
               },
               discard: () => discardCandidate(plugin),
               retire: () =>
@@ -2683,7 +2700,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             await services.install(candidate);
             updateServiceWaiters();
           });
-        return null;
+        const hung = hungServices.get(row.id);
+        return hung?.size ? hungServicesDetail(hung) : null;
       }
       if (hostArtifactCandidate?.machineServices)
         throw Error(
@@ -2772,7 +2790,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         : message;
     }
 
-    function publish(plugin: LoadedPlugin) {
+    function startServices(plugin: LoadedPlugin) {
+      for (const service of plugin.services) runService(row.id, service);
+    }
+    function publish(plugin: LoadedPlugin, deferServices = false) {
       const { handle } = plugin;
       plugin.services = handle.backgroundServices.map((record) => ({
         record,
@@ -2804,9 +2825,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           nextRunAt: nextCronRunAt(schedule.cron, now),
         });
       }
-      for (const service of plugin.services) {
-        runService(row.id, service);
-      }
+      if (!deferServices) startServices(plugin);
       if (!needsConfiguration.has(row.id)) {
         const details = [
           registrationProblems.get(row.id),

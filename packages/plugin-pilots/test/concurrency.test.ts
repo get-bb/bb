@@ -6,6 +6,8 @@ import {
 import { defineService, describeServices } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/server";
 import { Threads } from "@get-bb/plugin/threads";
+import { Background, type BackgroundWork } from "@get-bb/plugin/background";
+import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
 import { Cli } from "@get-bb/plugin/cli";
 import { StorageKv } from "@get-bb/plugin/storage";
 import { Hosts } from "@get-bb/plugin/hosts";
@@ -15,6 +17,7 @@ import { Capacity, Limits } from "../concurrency/api.js";
 import pilot from "../concurrency/server.js";
 
 it("filters host state, preserves old clients, rechecks freed capacity and cancels the detector on withdrawal", async () => {
+  let detector: ((signal: AbortSignal) => void | Promise<void>) | undefined;
   const failure = vi.fn();
   const graph = new ServiceGraph(failure);
   const active = {
@@ -70,7 +73,9 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
     await graph.install(
       {
         ...readServiceEntry(
-          describeServices({ provides: [Threads, Cli, StorageKv, Hosts] }),
+          describeServices({
+            provides: [Threads, Cli, StorageKv, Hosts, Background],
+          }),
           { pluginId: "core", runtime: "server", coreNames: new Set() },
         ),
         apply(ctx) {
@@ -85,6 +90,27 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
             cancelQueued: vi.fn(),
             recheckQueue: recheck,
             listRunning: async () => [{ id: "other", hostId: active.id }],
+          });
+          ctx.provide(Background.id, {
+            service(caller, name, work) {
+              if (
+                typeof work !== "function" ||
+                name !== "capacity-detector" ||
+                caller.committed
+              )
+                throw Error("Expected a staged detector");
+              bindBackground(
+                {
+                  service(_name, job) {
+                    detector = job.start;
+                  },
+                  schedule: vi.fn(),
+                },
+                caller.signal,
+                () => !caller.committed,
+              ).service(name, work as BackgroundWork);
+            },
+            schedule: vi.fn(),
           });
           ctx.provide(Cli.id, { register: () => {} });
           ctx.provide(Hosts.id, {
@@ -127,6 +153,9 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
       source("observer", observer),
       source("original", first),
     );
+    expect(readings).toEqual([]);
+    if (!detector) throw Error("Missing detector");
+    const task = detector(new AbortController().signal);
     await vi.waitFor(() => expect(recheck).toHaveBeenCalledOnce());
     expect(await oldRunning()).toEqual([{ id: "other", hostId: active.id }]);
     expect(await readOld()).toEqual(
@@ -170,6 +199,7 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
     await vi.waitFor(() => expect(readings).toEqual(["active", "paused"]));
     expect(cancellation?.aborted).toBe(false);
     await graph.remove("limits");
+    await task;
     expect(cancellation?.aborted).toBe(true);
     expect(saved).toHaveBeenCalledOnce();
     expect(recheck).toHaveBeenCalledTimes(5);

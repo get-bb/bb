@@ -453,6 +453,15 @@ rejects overlapping groups with [exclusive registrations](../../apps/server/src/
 Prove a handoff for each such resource or defer the switch until restart.
 Do not promise to swap active turns. Report post-commit failures explicitly.
 
+Named [background services](../../packages/plugin/src/background.ts)
+use a narrower handoff than general effects. Registration is private to
+the draft. Withdrawal cancels the previous attempt and any pending restart.
+Publication installs the new records; the supervisor starts them only
+after the graph has retired the old instances. A stop timeout degrades
+the plugin and withholds the replacement worker. Reload after the old
+attempt exits. This is post-commit failure, not rollback of the graph.
+Cron uses the existing persistent schedule and in-flight claim per name.
+
 ## What stays in core
 
 Keep the loader and graph, sign-in and connections, database connection and

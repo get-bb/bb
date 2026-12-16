@@ -113,7 +113,7 @@ interface ServiceInstance {
   invoke<T>(run: () => T): T;
   withdraw(): void;
   activate(): void;
-  publish(): void;
+  publish(): void | (() => void);
   discard(): Promise<void>;
   retire(): Promise<void>;
 }
@@ -648,9 +648,11 @@ export class ServiceGraph {
     for (const mount of retired) mount.instance?.withdraw();
     for (const mount of staged) mount.instance?.activate();
     for (const mount of retired) mount.controller.abort();
+    const afterRetirement = new Map<Generation, () => void>();
     for (const mount of staged) {
       try {
-        mount.instance?.publish();
+        const start = mount.instance?.publish();
+        if (start) afterRetirement.set(mount, start);
       } catch (error) {
         this.report(mount.source.pluginId, error);
       }
@@ -675,6 +677,13 @@ export class ServiceGraph {
         await this.cleanup(mount, () => invoke(mount, cleanup));
       if (mount.instance)
         await this.cleanup(mount, () => mount.instance!.retire());
+    }
+    for (const [mount, start] of afterRetirement) {
+      try {
+        start();
+      } catch (error) {
+        this.report(mount.source.pluginId, error);
+      }
     }
   }
 

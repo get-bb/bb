@@ -3,6 +3,7 @@ import { SettingsView } from "@get-bb/plugin/settings-view";
 import { Threads } from "@get-bb/plugin/threads";
 import { Hosts } from "@get-bb/plugin/hosts";
 import { StorageKv } from "@get-bb/plugin/storage";
+import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { z } from "zod";
 import {
@@ -31,7 +32,7 @@ export const Limits = defineService("concurrency-limit/limits", {
   changed: event(z.object({}).strict()),
 });
 export const serverServices = {
-  inject: [Threads, Hosts, Capacity, StorageKv, Cli],
+  inject: [Threads, Hosts, Capacity, StorageKv, Cli, Background],
   provides: [Limits],
 } as const;
 export const hostServices = { provides: [Capacity] } as const;

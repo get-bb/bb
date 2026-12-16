@@ -49,16 +49,17 @@ export default definePlugin({
         return read();
       },
     });
-    ctx.on("hosts/changed", ({ type }) => {
-      publication.refresh("getConfiguration");
-      if (type === "connected") reconcile.requestReconcile();
-    });
     ctx.on("keep-awake/machine/exited", ({ hostId }) =>
       reconcile.workerExited(hostId),
     );
-    ctx.effect(() => {
-      const done = reconcile.run(ctx.signal);
-      return () => done;
+    ctx.background.service("desired-state-reconciler", async (run) => {
+      run.effect(() =>
+        ctx.on("hosts/changed", ({ type }) => {
+          publication.refresh("getConfiguration");
+          if (type === "connected") reconcile.requestReconcile();
+        }),
+      );
+      await reconcile.run(run.signal);
     });
   },
 });

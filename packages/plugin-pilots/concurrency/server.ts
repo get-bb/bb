@@ -24,10 +24,6 @@ export default definePlugin({
       configuration: policy.readConfiguration,
       update: policy.update,
     });
-    ctx.on("hosts/changed", (event) => {
-      if (event.type !== "updated")
-        policy.hostChanged(ctx.signal, event.hostId);
-    });
     for (const name of [
       "threads/idle",
       "threads/failed",
@@ -39,9 +35,14 @@ export default definePlugin({
       });
     }
     ctx.on("threads/beforeDispatch", policy.dispatch);
-    ctx.effect(() => {
-      const done = policy.run(ctx.signal);
-      return () => done;
+    ctx.background.service("capacity-detector", async (run) => {
+      run.effect(() =>
+        ctx.on("hosts/changed", (event) => {
+          if (event.type !== "updated")
+            policy.hostChanged(run.signal, event.hostId);
+        }),
+      );
+      await policy.run(run.signal);
     });
   },
 });
