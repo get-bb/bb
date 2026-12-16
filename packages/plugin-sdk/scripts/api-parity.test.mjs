@@ -237,6 +237,20 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
         ? "apps/server/test/public/public-environments.test.ts"
         : "apps/server/test/environments/environment-holds.test.ts",
     });
+  for (const [method, target] of [
+    ["directory", "HostWorkspace"],
+    ["cloneDefaultPath", "HostWorkspace"],
+    ["experimental_discoverRepos", "HostWorkspace"],
+    ["pathsExist", "HostWorkspace"],
+    ["pickFolder", "HostPicker.pickFolder"],
+    ["update", "HostLabels.update"],
+  ])
+    expect(byName.get("bb.sdk.hosts." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-host-discovered-repos.test.ts",
+    });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],

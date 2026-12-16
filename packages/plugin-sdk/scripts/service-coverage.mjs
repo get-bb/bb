@@ -499,6 +499,29 @@ const proofs = [
     ["bb.sdk.environments.delete"],
     "apps/server/test/public/public-environments.test.ts",
   ],
+  [
+    "service",
+    "HostWorkspace",
+    [
+      "bb.sdk.hosts.directory",
+      "bb.sdk.hosts.cloneDefaultPath",
+      "bb.sdk.hosts.experimental_discoverRepos",
+      "bb.sdk.hosts.pathsExist",
+    ],
+    "apps/server/test/public/public-host-discovered-repos.test.ts",
+  ],
+  [
+    "service",
+    "HostPicker.pickFolder",
+    ["bb.sdk.hosts.pickFolder"],
+    "apps/server/test/public/public-host-discovered-repos.test.ts",
+  ],
+  [
+    "service",
+    "HostLabels.update",
+    ["bb.sdk.hosts.update"],
+    "apps/server/test/public/public-host-discovered-repos.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",
