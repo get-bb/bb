@@ -8,6 +8,7 @@ import {
   hook,
   describeServices,
 } from "../src/index.js";
+import { Agents } from "../src/agents.js";
 import { definePlugin } from "../src/server.js";
 
 it("derives server aliases, listeners, handles and child grants without running an entry", () => {
@@ -76,6 +77,36 @@ it("derives server aliases, listeners, handles and child grants without running 
       // @ts-expect-error Invalid event payload.
       void tasks.emit("changed", { id: 1 });
     },
+  });
+});
+
+it("infers validated agent input and restricts selection to the session projection", () => {
+  const entry = definePlugin({
+    inject: [Agents],
+    apply(ctx) {
+      expectTypeOf<keyof typeof ctx.agents>().toEqualTypeOf<"tool">();
+      ctx.agents.tool({
+        name: "lookup",
+        description: "Find a note",
+        input: v.strictObject({ id: v.optional(v.string(), "latest") }),
+        execute({ id }, call) {
+          expectTypeOf(id).toBeString();
+          expectTypeOf(call.signal).toEqualTypeOf<AbortSignal>();
+          return id;
+        },
+      });
+      ctx.on("agents/configure", (session) => {
+        expectTypeOf<keyof typeof session>().toEqualTypeOf<
+          "thread" | "project" | "origin"
+        >();
+        expectTypeOf(session.origin.pluginId).toEqualTypeOf<string | null>();
+        return { tools: ["lookup"], skills: [] };
+      });
+    },
+  });
+  expect(entry.services.inject[0].contract.members).toMatchObject({
+    tool: { kind: "local" },
+    configure: { kind: "hook" },
   });
 });
 

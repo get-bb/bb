@@ -2643,7 +2643,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           create(signal) {
             const plugin = create();
             service.owners?.set(signal, plugin);
-            const { cli, background, storage } = plugin.handle.api;
+            const { cli, background, storage, agents } = plugin.handle.api;
             const sqlite = stageSqlite(storage);
             return {
               beforeCommit: sqlite.beforeCommit,
@@ -2663,7 +2663,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
               async run(apply) {
                 await registrations.stage(
                   row.id,
-                  { cli, background, sqlite },
+                  { cli, background, sqlite, agents },
                   () => runEntry(plugin, apply),
                 );
                 if (service.owners && !plugin.handle.canOverlap)
@@ -3193,6 +3193,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    serviceAgentSelectors: registrations.selectors,
     serviceSettings: (id: string) => {
       const settings = services.settings(id);
       return settings instanceof ServiceSettings ? settings : undefined;

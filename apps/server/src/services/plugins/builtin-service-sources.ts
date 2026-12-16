@@ -1,8 +1,17 @@
+import { Agents, type AgentTool } from "@get-bb/plugin/agents";
+import { sessionSelectors } from "./service-agent-selection.js";
 import { describeService } from "@get-bb/plugin";
 import { Cli, type CliRegistration } from "@get-bb/plugin/cli";
 import { Background, type BackgroundWork } from "@get-bb/plugin/background";
-import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
-import type { PluginBackground, PluginCli } from "@get-bb/plugin-sdk";
+import {
+  agentService,
+  bindBackground,
+} from "@get-bb/plugin-sdk/internal/host-policy";
+import type {
+  PluginAgents,
+  PluginBackground,
+  PluginCli,
+} from "@get-bb/plugin-sdk";
 import { Storage, StorageKv } from "@get-bb/plugin/storage";
 import type { stageSqlite } from "./service-sqlite.js";
 import type { DbConnection } from "@bb/db";
@@ -87,6 +96,7 @@ export function builtinSource(
 }
 
 interface Registrars {
+  agents: PluginAgents;
   cli: PluginCli;
   background: PluginBackground;
   sqlite: ReturnType<typeof stageSqlite>;
@@ -108,6 +118,17 @@ export function builtinRegistrations(db: DbConnection) {
       cli.register(args[0] as CliRegistration);
     },
   });
+  const agents = sessionSelectors(
+    builtinSource(describeService(Agents), {
+      tool(caller, ...args) {
+        const { agents } = draft(caller);
+        if (args.length !== 1) throw Error("Expected one tool declaration");
+        agentService(agents, caller.signal, true).tool(
+          args[0] as AgentTool<unknown>,
+        );
+      },
+    }),
+  );
   function jobs(caller: ServiceCaller) {
     const { background } = draft(caller);
     return bindBackground(background, caller.signal, () => !caller.committed);
@@ -134,7 +155,8 @@ export function builtinRegistrations(db: DbConnection) {
     storage: builtinStorage(db, (caller, ...args) =>
       draft(caller).sqlite.open(caller, args),
     ),
-    sources: [cli, background],
+    sources: [cli, background, agents.source],
+    selectors: agents.selectors,
     async stage(
       id: string,
       registrars: Registrars,

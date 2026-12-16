@@ -55,7 +55,10 @@ import {
   copyBuiltinSkills,
   resolveBuiltinSkillsRootPath,
 } from "../../../apps/server/src/services/skills/builtin-skills-copy.js";
-import { SkillTreeRegistry } from "../../../apps/server/src/services/skills/injected-skills.js";
+import {
+  discoverPluginSkillIds,
+  SkillTreeRegistry,
+} from "../../../apps/server/src/services/skills/injected-skills.js";
 import { PluginHostArtifactRegistry } from "../../../apps/server/src/services/plugins/plugin-host-artifact-registry.js";
 import {
   PluginToolCallRegistry,
@@ -115,6 +118,11 @@ const testLogger: ServerLogger = {
 };
 
 export interface RunningTestServer {
+  pluginTools: Pick<
+    ReturnType<typeof createApp>["pluginService"],
+    "findAgentTool" | "invokeAgentTool" | "resolveAgentConfiguration"
+  >;
+  pluginSkillIds(): ReturnType<typeof discoverPluginSkillIds>;
   sweepEnvironments(): Promise<void>;
   baseUrl: string;
   localAuthorization: string;
@@ -440,6 +448,14 @@ async function startIntegrationServer(
     machineAuth,
     pendingInteractions,
     providerRegistry,
+    pluginTools: pluginService,
+    pluginSkillIds: () =>
+      discoverPluginSkillIds(testLogger, {
+        skillTreeRegistry,
+        pluginSkillRoots: pluginService.listSkillRootContributions(
+          "agent-configuration",
+        ),
+      }),
     async close(): Promise<void> {
       await pluginService.stop();
       const closed = new Promise<void>((resolve, reject) => {

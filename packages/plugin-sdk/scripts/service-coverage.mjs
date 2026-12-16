@@ -112,6 +112,7 @@ const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
+const tools = "tests/integration/fake/workflow-worker.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
@@ -135,6 +136,8 @@ const proofs = [
     ["bb.background.service", "bb.background.schedule"],
     "apps/server/test/services/plugins/plugin-background.test.ts",
   ],
+  ["service", "Agents.tool", ["bb.agents.registerTool"], tools, "partial"],
+  ["service", "Agents.configure", ["bb.agents.configure"], tools, "partial"],
   ["binding", "Context.pluginId", ["bb.pluginId"], installed],
   ["binding", "Context.effect", ["bb.onDispose"], installed],
   ["binding", "Context.settings", ["bb.settings.define"], installed, "partial"],

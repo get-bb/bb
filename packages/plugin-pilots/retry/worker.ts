@@ -1,4 +1,5 @@
 import { definePlugin } from "@get-bb/plugin/server";
+import { Agents } from "@get-bb/plugin/agents";
 import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { Storage } from "@get-bb/plugin/storage";
@@ -8,12 +9,16 @@ import { migrations } from "../../../plugins/workflows/src/data.js";
 import { checkRetryHandoff } from "../../../plugins/workflows/src/handoff-policy.js";
 import { createWorkflowWorker } from "../../../plugins/workflows/src/service.js";
 import { validateWorkflowSettings } from "../../../plugins/workflows/src/settings.js";
+import {
+  workflowTools,
+  workflowSelection,
+} from "../../../plugins/workflows/src/tools.js";
 import { inputServices, workflowInputs } from "./inputs.js";
 import { createReader } from "./reader.js";
 import { settings } from "./settings.js";
 
 export default definePlugin({
-  inject: [...inputServices, Storage, Background, Cli],
+  inject: [...inputServices, Storage, Background, Cli, Agents],
   optional: [RetryDecisions],
   settings,
   apply(ctx) {
@@ -38,6 +43,15 @@ export default definePlugin({
       worker.updateSettings(validateWorkflowSettings(next)),
     );
     registerWorkflowCommands(ctx.cli, prepare, worker);
+    const {
+      runTool: { parameters: runInput, ...runTool },
+      resultTool: { parameters: resultInput, ...resultTool },
+    } = workflowTools(worker, prepare);
+    ctx.agents.tool({ ...runTool, input: runInput });
+    ctx.agents.tool({ ...resultTool, input: resultInput });
+    ctx.on("agents/configure", (context) =>
+      workflowSelection(worker, ctx.pluginId, context),
+    );
     ctx.on("threads/settled", async (event) => {
       const id = event.threadId;
       switch (event.outcome) {

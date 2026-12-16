@@ -38,6 +38,11 @@
       "types": "./dist/providers.d.ts",
       "default": "./dist/providers.js"
     },
+    "./agents": {
+      "source": "./src/agents.ts",
+      "types": "./dist/agents.d.ts",
+      "default": "./dist/agents.js"
+    },
     "./threads": {
       "source": "./src/threads.ts",
       "types": "./dist/threads.d.ts",

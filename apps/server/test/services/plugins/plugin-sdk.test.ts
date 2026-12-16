@@ -48,6 +48,8 @@ import {
 import { Storage, type PluginSqlite } from "@get-bb/plugin/storage";
 import { Providers } from "@get-bb/plugin/providers";
 import { Environments, Files } from "@get-bb/plugin/workspace";
+import * as v from "valibot";
+import { Agents } from "@get-bb/plugin/agents";
 import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { AiServices } from "@get-bb/plugin/ai-services";
@@ -699,6 +701,201 @@ describe("plugin bb.sdk bind gate", () => {
           "missing",
           { ...consumes, inject: [] },
           'ctx.get("cli")',
+        ),
+      );
+      expect(missing.statusDetail).toContain("Undeclared");
+    });
+
+    it("binds tool calls and per-session selections to one installed service generation", async () => {
+      const state = {
+        loaded: [] as string[],
+        trace: [] as string[],
+        late: () => {},
+        mode: "ready",
+        off: () => {},
+        release: () => {},
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const manifest = describeServices({ inject: [Agents] });
+      const selector = `
+       const schema=()=>({type:"object",properties:{id:{type:"number"}}});
+       const tool={name:"service_lookup",description:"Service lookup",input:{
+         "~standard":{version:1,vendor:"fixture",jsonSchema:{input:schema,output:schema},validate:async value=>typeof value.id==="number"?{value:value.id}:{issues:[{message:"Expected id"}]}}
+       },execute(value,call){state.trace.push(value+":"+call.callId);return "accepted"}};
+       const agents=ctx.get("agents");
+       agents.tool(tool);
+       state.late=()=>agents.tool({...tool,name:"too_late"});
+       state.off=ctx.on("agents","configure",async input=>{
+         state.trace.push(Object.keys(input).sort().join(","));
+         if(state.mode==="held")await new Promise(resolve=>{state.release=resolve});
+         if(state.mode==="bad")return {tools:["not_mine"],skills:[]};
+         if(state.mode==="invalid")return {tools:["service_lookup"],skills:[],extra:1};
+         if(state.mode==="schema")return {tools:[{name:"service_lookup",parameters:{type:"number"}}],skills:[]};
+         if(state.mode==="skill")return {tools:["service_lookup"],skills:["elsewhere"]};
+         if(input.origin.pluginId==="service-tools")return {tools:[],skills:[]};
+         return {tools:["service_lookup"],skills:["test-skill"],instructions:"Select "+input.thread.id};
+       });
+      `;
+      const install = async (id: string, body: string) =>
+        service.installPath(await artifact(id, manifest, body));
+      const row = await install("service-tools", selector);
+      expect(row.status, row.statusDetail ?? "tools").toBe("running");
+      const resolve = (pluginId: string | null = null) =>
+        service.resolveAgentConfiguration({
+          context: {
+            ...agentConfigurationContext("testing"),
+            origin: { kind: null, pluginId },
+          },
+          skillIdsByPlugin: new Map([[row.id, ["test-skill"]]]),
+        });
+      const selected = await resolve();
+      expect(selected.tools.map(({ tool }) => tool.name)).toEqual([
+        "service_lookup",
+      ]);
+      expect(selected.dynamicInstructions).toEqual([
+        { pluginId: row.id, text: "Select testing" },
+      ]);
+      expect(selected.selectedSkillIdsByPlugin.get(row.id)).toEqual(
+        new Set(["test-skill"]),
+      );
+      expect(state.trace).toEqual(["origin,project,thread"]);
+      expect((await resolve(row.id)).tools).toEqual([]);
+      expect(state.late).toThrow(/activation/);
+      const found = service.findAgentTool("service_lookup");
+      if (!found) throw Error("Missing service tool");
+      expect(found.record.inputSchema).toMatchObject({
+        properties: { id: { type: "number" } },
+      });
+      const invoke = (input: unknown, signal = new AbortController().signal) =>
+        service.invokeAgentTool({
+          ...found,
+          input,
+          ctx: {
+            threadId: "testing",
+            projectId: "project",
+            callId: "call",
+            signal,
+          },
+        });
+      expect((await invoke({})).success).toBe(false);
+      expect((await invoke({ id: 2 }, AbortSignal.abort())).success).toBe(
+        false,
+      );
+      expect((await invoke({ id: 3 })).success).toBe(true);
+      expect(state.trace.slice(2)).toEqual(["3:call"]);
+      for (const mode of ["bad", "invalid", "schema", "skill"]) {
+        state.mode = mode;
+        const denied = await resolve();
+        expect(denied.tools).toEqual([]);
+        expect(denied.dynamicInstructions).toEqual([]);
+        expect(denied.selectedSkillIdsByPlugin.get(row.id)).toEqual(new Set());
+      }
+      state.mode = "ready";
+      await artifact(
+        row.id,
+        manifest,
+        'ctx.get("agents").tool({name:"bad",input:{},execute(){}})',
+      );
+      expect((await service.reload(row.id)).ok).toBe(false);
+      expect((await invoke({ id: 4 })).success).toBe(true);
+      state.mode = "held";
+      const previous = state.release;
+      const held = resolve();
+      await vi.waitFor(() => expect(state.release).not.toBe(previous));
+      state.off();
+      state.release();
+      expect((await held).tools).toEqual([]);
+      await service.setEnabled(row.id, false);
+      expect((await invoke({ id: 5 })).success).toBe(false);
+      expect((await resolve()).tools).toEqual([]);
+      expect(service.findAgentTool("service_lookup")).toBeUndefined();
+    });
+
+    it("isolates slow or duplicate selectors without losing another plugin's tools", async () => {
+      const state = {
+        loaded: [] as string[],
+        input: v.strictObject({ text: v.optional(v.string(), "brief") }),
+        release: () => {},
+        single: () => {},
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const manifest = describeServices({ inject: [Agents] });
+      async function install(id: string, body: string) {
+        const dir = await artifact(
+          id,
+          manifest,
+          `
+          ctx.get("agents").tool({name:"lookup_${id}",description:"Lookup",alwaysListed:true,
+            input:state.input,execute:input=>input.text});
+          ${body}
+        `,
+        );
+        const row = await service.installPath(dir);
+        expect(row.status, row.statusDetail ?? id).toBe("running");
+      }
+      await install("first", "");
+      await install(
+        "second",
+        `
+        const delayed=()=>new Promise(resolve=>{state.release=()=>resolve({tools:["lookup_second"],skills:[]})});
+        ctx.on("agents","configure",delayed);
+        state.single=ctx.on("agents","configure",delayed);
+      `,
+      );
+      const selection = () =>
+        service.resolveAgentConfiguration({
+          context: agentConfigurationContext("read"),
+          skillIdsByPlugin: new Map(),
+        });
+      const expected = [
+        {
+          pluginId: "first",
+          tool: {
+            name: "lookup_first",
+            alwaysListed: true,
+            inputSchema: { properties: { text: { type: "string" } } },
+          },
+        },
+      ];
+      expect((await selection()).tools).toMatchObject(expected);
+      const tool = service.findAgentTool("lookup_first");
+      if (!tool) throw Error("Missing first tool");
+      expect(
+        await service.invokeAgentTool({
+          ...tool,
+          input: {},
+          ctx: {
+            threadId: "read",
+            projectId: "project",
+            callId: "call",
+            signal: new AbortController().signal,
+          },
+        }),
+      ).toEqual({
+        success: true,
+        contentItems: [{ type: "inputText", text: "brief" }],
+      });
+      state.single();
+      const expiry = new AbortController();
+      const timeout = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockReturnValueOnce(expiry.signal);
+      try {
+        const initial = state.release;
+        const pending = selection();
+        await vi.waitFor(() => expect(state.release).not.toBe(initial));
+        expect(timeout).toHaveBeenCalledWith(5000);
+        expiry.abort();
+        expect((await pending).tools).toMatchObject(expected);
+      } finally {
+        timeout.mockRestore();
+        state.release();
+      }
+      const missing = await service.installPath(
+        await artifact(
+          "undeclared",
+          describeServices({}),
+          'ctx.on("agents","configure",()=>({tools:[],skills:[]}))',
         ),
       );
       expect(missing.statusDetail).toContain("Undeclared");
@@ -1500,6 +1697,8 @@ describe("plugin bb.sdk bind gate", () => {
           { input: false },
           { member: "before" },
           { member: "idle" },
+          { contractId: Agents.id, member: "tool" },
+          { contractId: Agents.id, member: "configure" },
           { contractId: Providers.id, member: "models" },
           { contractId: Files.id, member: "read" },
           { contractId: Storage.id, member: "sqlite" },

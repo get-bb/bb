@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Manifest } from "@get-bb/plugin";
 import {
@@ -13,18 +13,27 @@ export async function buildWorkflowFixture(
   entry: string,
   serviceManifest?: Manifest,
 ) {
+  const skills =
+    entry === "workflow-worker" || entry === "workflow-worker-preview";
   const pkg = {
     name: "bb-plugin-" + pluginId,
     version: "1.0.0",
     type: "module",
     bb: {
       name: pluginId,
+      ...(skills ? { skills: ["skills"] } : {}),
       description: "Workflow worker",
       branding: { icon: "Workflow" },
       server: "./dist/server.js",
     },
   };
   await mkdir(dir);
+  if (skills)
+    await cp(
+      join(import.meta.dirname, "../../../plugins/workflows/skills"),
+      join(dir, "skills"),
+      { recursive: true },
+    );
   await writeFile(join(dir, "package.json"), JSON.stringify(pkg));
   const toolchain = await resolvePluginBuildToolchain(dir, {
     onFetchStart() {

@@ -1,4 +1,5 @@
 import { decisionEvents } from "../decision-events.js";
+export { agentService } from "./agents.js";
 export { bindBackground } from "../background.js";
 export { dispatchSerial } from "../local-events.js";
 import {

@@ -95,6 +95,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
     test: "tests/integration/fake/thread-children.test.ts",
   });
+  expect(byName.get("bb.agents.configure")).toMatchObject({
+    target: "Agents.configure",
+    status: "partial",
+    routing: "not-proven",
+  });
+  expect(byName.get("bb.agents.registerTool")).toMatchObject({
+    target: "Agents.tool",
+    status: "partial",
+  });
+  expect(byName.get("bb.agents.experimental_registerToolSource")?.status).toBe(
+    "open",
+  );
   expect(byName.get("bb.sdk.threads.fork")).toMatchObject({
     target: "Threads",
     status: "open",
