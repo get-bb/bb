@@ -31,6 +31,16 @@ import {
   type JsonValue,
 } from "@bb/domain";
 import type { Logger } from "@bb/logger";
+import {
+  buildPluginServer,
+  resolvePluginBuildToolchain,
+} from "@bb/plugin-build";
+import {
+  describeServices,
+  type Provider,
+  type ServiceClient,
+} from "@get-bb/plugin";
+import { Gate } from "../../fixtures/dispatch-contract.js";
 import { storageKv } from "../../../src/services/plugins/builtin-service-sources.js";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
@@ -646,6 +656,145 @@ describe("plugin bb.sdk bind gate", () => {
       await service.setSafeMode(false);
       expect(state.read()).toBe("reader:other");
     });
+    it("loads separately bundled server definitions and keeps decisions and event delivery scoped", async () => {
+      const state = {
+        loaded: [] as string[],
+        calls: [] as string[],
+        clients: new Map<string, ServiceClient<typeof Gate>>(),
+        owners: new Map<string, Provider<typeof Gate>>(),
+        invalid: false,
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const toolchain = await resolvePluginBuildToolchain(workDir, {
+        onFetchStart() {
+          throw Error("Expected workspace toolchain");
+        },
+      });
+      const bundle = async (id: string, owner: boolean, body: string) => {
+        const declaration = owner ? { provides: [Gate] } : { inject: [Gate] };
+        const manifest = describeServices(declaration);
+        const dir = await artifact(id, manifest, "");
+        const source = join(dir, "server.ts");
+        await writeFile(
+          source,
+          `
+          import {definePlugin} from "@get-bb/plugin/server";
+          import {Gate} from "fixture/dispatch";
+          const state=globalThis.__serviceGraph;
+          export default definePlugin({
+            ${owner ? "provides" : "inject"}:[Gate],
+            apply(ctx){
+              if(["get","rpc","status","coreDeps"].some(key=>key in ctx))throw Error("extra grants");
+              ${body}
+            }
+          })
+        `,
+        );
+        const author = fileURLToPath(
+          new URL("../../../../../packages/plugin/src/", import.meta.url),
+        );
+        await buildPluginServer(dir, "0.9.0", toolchain, {
+          validatedConfig: {
+            serverEntry: source,
+            packageName: "bb-plugin-" + id,
+            pluginVersion: "7.1.0",
+          },
+          serviceManifest: manifest,
+          runtimeImports: {
+            "@get-bb/plugin": { path: join(author, "index.ts") },
+            "@get-bb/plugin/server": { path: join(author, "server.ts") },
+            "fixture/dispatch": {
+              path: fileURLToPath(
+                new URL("../../fixtures/dispatch-contract.ts", import.meta.url),
+              ),
+            },
+          },
+        });
+        const row = await service.installPath(dir);
+        expect(row.status, row.statusDetail ?? id).toBe(
+          owner && id === "replacement" ? "degraded" : "running",
+        );
+      };
+      const provider = `
+        const owner=ctx.provide(Gate,{
+          running:id=>id.length,
+          recheck(input){
+            state.calls.push(this.pluginId+":"+input);
+            return ctx.pluginId;
+          },
+        });
+        ctx.effect(()=>{state.owners.set(ctx.pluginId,owner)});
+      `;
+      await bundle("gate", true, provider);
+      for (const id of ["one", "two", "three"])
+        await bundle(
+          id,
+          false,
+          `
+        const gate=ctx.dispatchGate;
+        if("emit" in gate||"listeners" in gate||"refresh" in gate)throw Error("provider grant");
+        ctx.on("dispatch/gate/before",input=>{
+          state.calls.push(ctx.pluginId+":"+input);
+          if(state.invalid)return "bad";
+          return input===ctx.pluginId?"reject":"wait";
+        });
+        ctx.on("dispatch/gate/idle",id=>gate.recheck(id));
+        ctx.effect(()=>{state.clients.set(ctx.pluginId,gate)});
+      `,
+        );
+      const dispatch = async (input: string) => {
+        const decisions = [];
+        for (const ask of state.owners.get("gate")!.listeners("before")) {
+          const result = await ask(input);
+          decisions.push(result);
+          if (result === "reject") break;
+        }
+        return decisions;
+      };
+      const owner = state.owners.get("gate")!;
+      const original = state.clients.get("one")!;
+      await expect(original.running("bad")).rejects.toThrow("ID");
+      expect(await original.running("project_1")).toBe(9);
+      expect(await dispatch("none")).toEqual(["wait", "wait", "wait"]);
+      expect(await dispatch("two")).toEqual(["wait", "reject"]);
+      expect(state.calls.splice(0)).toEqual([
+        "one:none",
+        "two:none",
+        "three:none",
+        "one:two",
+        "two:two",
+      ]);
+      state.invalid = true;
+      await expect(dispatch("one")).rejects.toThrow("output");
+      state.invalid = false;
+      expect(state.calls.splice(0)).toEqual(["one:one"]);
+      await owner.emit("idle", "ready");
+      expect(state.calls.splice(0)).toEqual([
+        "one:ready",
+        "two:ready",
+        "three:ready",
+      ]);
+      expect(() => owner.refresh("running/bad")).toThrow("ID");
+      const saved = owner.listeners("before")[1];
+      await service.setEnabled("two", false);
+      await expect(saved("stale")).rejects.toThrow("active");
+      expect(await dispatch("none")).toEqual(["wait", "wait"]);
+      expect(state.calls.splice(0)).toEqual(["one:none", "three:none"]);
+      await bundle("replacement", true, provider);
+      await service.useServiceProvider({
+        contractId: "dispatch/gate",
+        pluginId: "replacement",
+      });
+      expect(() => original.running("project_1")).toThrow();
+      expect(() => owner.listeners("before")).toThrow();
+      expect(() => owner.refresh("running")).toThrow();
+      await expect(owner.emit("idle", "stale")).rejects.toThrow();
+      expect(await state.clients.get("one")!.recheck("new")).toBe(
+        "replacement",
+      );
+      expect(state.calls.splice(0)).toEqual(["one:new"]);
+    });
+
     it("does not evaluate a package claiming a reserved core contract", async () => {
       const state = { loaded: [] };
       vi.stubGlobal("__serviceGraph", state);

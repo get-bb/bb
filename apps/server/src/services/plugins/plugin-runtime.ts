@@ -2461,6 +2461,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           create() {
             const plugin = create();
             return {
+              log: (level, message) => pluginLog[level](row.id, message),
               invoke(run) {
                 const result = pluginCodeContext.run(row.id, run);
                 if (result instanceof Promise) {

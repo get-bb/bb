@@ -39,3 +39,44 @@ one ID segment. Use `encodeURIComponent` on the ID exactly once, so
 validate synchronously without transformation. An ID names every filter
 and page of that ID, not other IDs with the same prefix. Event names are
 not refresh paths. Only the provider may refresh.
+
+## Server entries
+
+Default-export one definition. Its `services` snapshot is the build input;
+the installed loader preflights that data before importing the entry, then
+compares the loaded definition with it. This is still a programmatic build
+path, not a change to the stable CLI scaffold.
+
+```ts
+import { definePlugin } from "@get-bb/plugin/server";
+import { Tasks } from "./api.js";
+
+export default definePlugin({
+  inject: [Tasks],
+  apply(ctx) {
+    ctx.on("tasks/changed", ({ id }) => ctx.log.info(id));
+    ctx.effect(() => {
+      const timer = setInterval(() => {
+        void ctx.tasks.list("proj_1", { page: 1 }).catch((error) => {
+          if (!ctx.signal.aborted) ctx.log.warn(String(error));
+        });
+      }, 30_000);
+      return () => clearInterval(timer);
+    });
+  },
+});
+```
+
+Declare `provides: [Tasks]` to implement the service. In `apply`,
+`ctx.provide(Tasks, implementation)` returns the only handle that can
+refresh state, emit events or ask hooks. Method functions receive the
+installed caller and lifetime as `this.pluginId` and `this.signal`.
+Use ordinary methods rather than arrow functions if you need that receiver.
+A hook owner iterates `handle.listeners("beforeDispatch")` in registration
+order and decides when to stop. No listener or notification is published
+from a discarded version.
+
+Declare `optional: [Tasks]` instead of `inject` to use
+`ctx.inject([Tasks], child => ...)`. The parent remains active when Tasks
+disappears. The child loses access on replacement or withdrawal. Return
+a cleanup from the callback for work outside the framework.

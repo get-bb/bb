@@ -109,7 +109,12 @@ export function serverServiceSource(
   return {
     ...entry,
     async apply(scope) {
-      const loaded = definition.parse(await load());
+      const module = await load();
+      const loaded = definition.parse(
+        module && typeof module === "object" && "default" in module
+          ? module.default
+          : module,
+      );
       verifyServiceExport(entry, loaded.services);
       await loaded.apply(scope);
     },

@@ -26,10 +26,27 @@ export type ServiceMethods = Readonly<
 type Client = Readonly<Record<string, Method>>;
 type Cleanup = () => void | Promise<void>;
 type Start = () => Cleanup | void;
+type Channel = "event" | "hook" | "state";
+type Listener = (value: unknown) => unknown;
+interface Subscription {
+  id: string;
+  name: string;
+  subscriber: Generation;
+  signal: AbortSignal;
+  fn: Listener;
+}
+type LogLevel = "debug" | "info" | "warn" | "error";
 interface Reader extends Identity {
+  on(id: string, name: string, fn: Listener): () => void;
+  log(level: LogLevel, message: string): void;
   get(id: string): Client;
 }
 export interface ServiceActivation extends Reader {
+  listeners(
+    id: string,
+    name: string,
+    kind: Channel,
+  ): ReadonlyArray<(value: unknown) => Promise<unknown>>;
   provide(id: string, methods: ServiceMethods): void;
   effect(start: Start): void;
   follow(
@@ -40,6 +57,7 @@ export interface ServiceActivation extends Reader {
 
 interface ServiceInstance {
   run(apply: () => Promise<void>): Promise<void>;
+  log(level: LogLevel, message: string): void;
   invoke<T>(run: () => T): T;
   withdraw(): void;
   activate(): void;
@@ -69,6 +87,7 @@ interface Generation {
   source: ServiceSource;
   controller: AbortController;
   services: Map<string, ServiceMethods>;
+  subscriptions: Set<Subscription>;
   effects: Start[];
   followers: Follower[];
   cleanups: Cleanup[];
@@ -322,6 +341,7 @@ export class ServiceGraph {
           source,
           controller: new AbortController(),
           services: new Map(),
+          subscriptions: new Set(),
           effects: [],
           followers: [],
           cleanups: [],
@@ -448,6 +468,50 @@ export class ServiceGraph {
     }
   }
 
+  private listeners(
+    owner: Generation,
+    id: string,
+    name: string,
+    kind: Channel,
+  ) {
+    const member = owner.source.manifest.provides.find(
+      (contract) => contract.id === id,
+    )?.members[name];
+    const check = () => {
+      if (ownerOf(this.live, id) !== owner || owner.controller.signal.aborted)
+        throw Error("Service provider is not active: " + id);
+    };
+    check();
+    if (
+      !member ||
+      member.kind !== kind ||
+      !["event", "hook", "state"].includes(kind)
+    )
+      throw Error("Invalid service channel: " + id + "/" + name);
+    const active = (item: Subscription) =>
+      !item.signal.aborted &&
+      owner.subscriptions.has(item) &&
+      this.live.mounts.get(item.subscriber.source.pluginId) === item.subscriber;
+    return [...owner.subscriptions]
+      .filter((item) => item.id === id && item.name === name && active(item))
+      .map((item) => {
+        const assertActive = () => {
+          check();
+          if (!active(item))
+            throw Error("Service listener is no longer active");
+        };
+        const { fn } = item;
+        return async (value: unknown) => {
+          assertActive();
+          try {
+            return await invoke(item.subscriber, () => fn(value));
+          } finally {
+            assertActive();
+          }
+        };
+      });
+  }
+
   private reader(
     mount: Generation,
     ids: readonly string[],
@@ -494,7 +558,39 @@ export class ServiceGraph {
         ),
       );
     };
-    return { pluginId, signal, get };
+    const on = (id: string, name: string, fn: Listener) => {
+      if (!ids.includes(id)) throw Error("Undeclared service: " + id);
+      signal.throwIfAborted();
+      const owner = ownerOf(current(), id);
+      const member = owner?.source.manifest.provides.find(
+        (contract) => contract.id === id,
+      )?.members[name];
+      if (
+        !owner ||
+        !member ||
+        !["event", "hook", "state"].includes(member.kind) ||
+        typeof fn !== "function"
+      )
+        throw Error("Invalid service channel: " + id + "/" + name);
+      const subscription = { subscriber: mount, id, name, signal, fn };
+      const remove = () => {
+        owner.subscriptions.delete(subscription);
+        signal.removeEventListener("abort", remove);
+      };
+      owner.subscriptions.add(subscription);
+      signal.addEventListener("abort", remove, { once: true });
+      return remove;
+    };
+    function log(level: LogLevel, message: string) {
+      signal.throwIfAborted();
+      if (
+        !["debug", "info", "warn", "error"].includes(level) ||
+        typeof message !== "string"
+      )
+        throw Error("Invalid plugin log");
+      mount.instance?.log(level, message);
+    }
+    return { pluginId, signal, get, on, log };
   }
 
   private async apply(mount: Generation) {
@@ -513,6 +609,7 @@ export class ServiceGraph {
     try {
       await source.apply({
         ...reader,
+        listeners: (id, name, kind) => this.listeners(mount, id, name, kind),
         provide(id, methods) {
           check();
           register(mount, id, methods);
