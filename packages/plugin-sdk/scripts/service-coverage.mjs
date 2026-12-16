@@ -450,6 +450,13 @@ const proofs = [
   ],
   [
     "service",
+    "ComposerFrames.frame",
+    ["app.slots.experimental_composer"],
+    "apps/app/src/components/promptbox/composer-contract.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
     "FileOpeners.file",
     ["app.slots.fileOpener"],
     "apps/app/src/components/plugin/ServiceApps.test.tsx",

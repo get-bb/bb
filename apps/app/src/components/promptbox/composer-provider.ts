@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useAtomValue } from "jotai";
 import {
   createPickPreferenceAtom,
@@ -6,7 +7,12 @@ import {
   useExclusiveResolution,
   type ExclusiveResolution,
 } from "@/lib/plugin-replacement-preference";
-import { usePluginSlotKind, type PluginComposerSlot } from "@/lib/plugin-slots";
+import { availableComposers } from "@/lib/composer-frame";
+import {
+  useBbPluginIds,
+  usePluginSlotKind,
+  type PluginComposerSlot,
+} from "@/lib/plugin-slots";
 import { useRememberSurfaceProvider } from "@/lib/plugin-surface-providers";
 
 export const composerRendererProviderAtom =
@@ -14,8 +20,13 @@ export const composerRendererProviderAtom =
 
 const rememberedComposer = createRememberedAutomatic("bb.composer-resolved");
 
+export function useComposerChoices() {
+  const slots = usePluginSlotKind("composers");
+  const core = useBbPluginIds();
+  return useMemo(() => availableComposers(slots, core), [slots, core]);
+}
 export function useComposerReplacement(): ExclusiveResolution<PluginComposerSlot> {
-  const composers = usePluginSlotKind("composers");
+  const composers = useComposerChoices();
   const preference = useAtomValue(composerRendererProviderAtom);
   const resolved = useExclusiveResolution(
     composers,

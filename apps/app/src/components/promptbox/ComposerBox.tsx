@@ -39,6 +39,7 @@ import {
   type PromptMentionLinkResolver,
 } from "@bb/client-core";
 import { isProjectAttachmentPath } from "@/lib/file-content-urls";
+import { ComposerFrameContext, isFrame } from "@/lib/composer-frame";
 import { getThreadDisplayTitle } from "@/lib/thread-title";
 import { composerMentionResource } from "./mentions/prompt-mention-pill";
 import {
@@ -727,6 +728,27 @@ export function ComposerRendererHostProvider({
   );
 }
 
+function WithEditor({
+  editor,
+  children,
+}: {
+  editor: ReactNode;
+  children: ReactNode;
+}) {
+  const { input, inputLocked } = useComposerRendererApi();
+  return (
+    <ComposerFrameContext.Provider
+      value={{
+        surface: input.surface,
+        locked: inputLocked,
+        enter: input.submission.enter.kind,
+        editor,
+      }}
+    >
+      {children}
+    </ComposerFrameContext.Provider>
+  );
+}
 export function ComposerBox(props: ComposerBoxProps) {
   const replacement = useComposerReplacement();
   const bootSettled = usePluginFrontendsSettled();
@@ -784,6 +806,20 @@ export function ComposerBox(props: ComposerBoxProps) {
     />
   );
   const FallbackComposer = fallback?.component;
+  const editor =
+    fallback === null || FallbackComposer === undefined ? (
+      crashedPlaceholder
+    ) : (
+      <PluginSlotMount
+        key={`${fallback.pluginId}/${fallback.id}/${fallback.generation}`}
+        pluginId={fallback.pluginId}
+        slotKind={COMPOSER_SLOT_KIND}
+        slotId={fallback.id}
+        crashFallback={crashedPlaceholder}
+      >
+        <FallbackComposer />
+      </PluginSlotMount>
+    );
   return (
     <ComposerRendererHostProvider {...props}>
       <div data-composer-box="" className="w-full">
@@ -792,24 +828,16 @@ export function ComposerBox(props: ComposerBoxProps) {
           pluginId={registration.pluginId}
           slotKind={COMPOSER_SLOT_KIND}
           slotId={registration.id}
-          crashFallback={
-            fallback === null || FallbackComposer === undefined ? (
-              crashedPlaceholder
-            ) : (
-              <PluginSlotMount
-                key={`${fallback.pluginId}/${fallback.id}/${fallback.generation}`}
-                pluginId={fallback.pluginId}
-                slotKind={COMPOSER_SLOT_KIND}
-                slotId={fallback.id}
-                crashFallback={crashedPlaceholder}
-              >
-                <FallbackComposer />
-              </PluginSlotMount>
-            )
-          }
+          crashFallback={editor}
           onCrash={handleCrash}
         >
-          <Composer />
+          {isFrame(Composer) ? (
+            <WithEditor editor={editor}>
+              <Composer />
+            </WithEditor>
+          ) : (
+            <Composer />
+          )}
         </PluginSlotMount>
       </div>
     </ComposerRendererHostProvider>
