@@ -10,6 +10,7 @@ import type { PluginBbSdk, BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
 import { builtinProjectWorkspace } from "./builtin-project-workspace.js";
+import { builtinThreadTree } from "./builtin-thread-tree.js";
 import { builtinHistory } from "./builtin-history.js";
 import { builtinProjects } from "./builtin-projects.js";
 import { builtinFiles } from "./builtin-files.js";
@@ -65,6 +66,7 @@ export function builtinWorkspace(
         };
       },
     ),
+    ...builtinThreadTree((caller) => operations(caller).threads),
     ...builtinHistory(operations),
     ...builtinProjectWorkspace(operations),
     ...builtinProjects((caller) => operations(caller).projects),

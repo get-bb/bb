@@ -430,6 +430,27 @@ const proofs = [
   ],
   [
     "service",
+    "ThreadTree",
+    [
+      "bb.sdk.threads.experimental_listAncestors",
+      "bb.sdk.threads.experimental_listDescendants",
+      "bb.sdk.threads.experimental_listCascade",
+      "bb.sdk.threads.childSummary",
+    ],
+    "apps/server/test/public/public-thread-cascade.test.ts",
+  ],
+  [
+    "service",
+    "ThreadMetadata",
+    [
+      "bb.sdk.threads.experimental_listPluginMetadata",
+      "bb.sdk.threads.updatePluginMetadata",
+    ],
+    "apps/server/test/public/public-thread-plugin-metadata.test.ts",
+    "partial",
+  ],
+  [
+    "service",
     "Threads.metadata",
     ["bb.sdk.threads.getPluginMetadata"],
     children,

@@ -661,6 +661,31 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Thread relationships and metadata
+
+Inject `ThreadTree` from `@get-bb/plugin/thread-tree` to inspect
+relationships without the ability to archive or delete threads.
+`ctx.threadsTree.ancestors(ids)` returns parents up to the root.
+`descendants(ids, { includeArchived, includeHidden })` follows parent
+links, children first. Omit the filter for live visible descendants.
+`cascade(ids, "archive")` or `cascade(ids, "delete")` previews the
+other visible threads affected, including lifecycle dependents that
+are not children. Archive excludes already archived threads. Use
+`childSummary(threadId)` for counts. Batch requests take 1–200 IDs;
+match entries by `threadId`, not by array position.
+
+`ThreadMetadata` from the same import is scoped to the calling plugin.
+Use `ctx.threadsMetadata.get(threadId)` for a single live thread or
+`list(ids)` to find stored entries, including archived and soft-deleted
+threads. `patch(threadId, { set, remove })` sets or removes top-level
+keys. Supply only plain JSON. Do not repeat keys in `remove` or include
+the same key in `set`. The merged namespace cannot exceed 256 KiB.
+The host rejects a merged overflow with 413 without applying the patch.
+
+All these operations accept a final optional abort signal. Cancellation
+cannot reverse a submitted patch. There is no namespace override. Keep
+explicit cross-plugin metadata callers on V1 pending review.
+
 ### Prompt history and sections
 
 Use separate server grants from `@get-bb/plugin/history`. None are

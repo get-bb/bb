@@ -217,6 +217,33 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.get("bb.agents.experimental_registerToolSource")?.status).toBe(
     "open",
   );
+  for (const method of [
+    "childSummary",
+    "experimental_listAncestors",
+    "experimental_listDescendants",
+    "experimental_listCascade",
+  ]) {
+    expect(byName.get("bb.sdk.threads." + method)).toMatchObject({
+      target: "ThreadTree",
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-thread-cascade.test.ts",
+    });
+  }
+  for (const method of [
+    "experimental_listPluginMetadata",
+    "updatePluginMetadata",
+  ]) {
+    expect(byName.get("bb.sdk.threads." + method)).toMatchObject({
+      target: "ThreadMetadata",
+      status: "partial",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-thread-plugin-metadata.test.ts",
+    });
+  }
+  expect(byName.get("bb.sdk.threads.getPluginMetadata")?.status).toBe(
+    "partial",
+  );
   expect(byName.get("bb.sdk.threads.fork")).toMatchObject({
     target: "Threads",
     status: "open",

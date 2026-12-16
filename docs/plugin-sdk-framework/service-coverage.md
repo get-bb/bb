@@ -413,6 +413,18 @@ name conflicts, rename and deletion are checked against a real assigned
 thread. Seven paths, no product routing change. 84 implemented, 37 partial,
 270 open.
 
+### Thread relationships and attribution
+
+[ThreadTree](../../apps/server/test/public/public-thread-cascade.test.ts)
+compares ancestor, descendant and cascade results to V1. A lifecycle
+dependent can be affected without being a child. The read-only grant
+cannot perform an archive or delete. [ThreadMetadata](../../apps/server/test/public/public-thread-plugin-metadata.test.ts)
+tests distinct installed namespaces, exact patch counts, failed merged
+updates and batch reads after soft deletion. All three metadata paths
+remain partial: V1 permits an explicit other plugin ID. Keep those
+callers on V1; review typed owner contracts instead of widening a
+caller-owned namespace. 88 implemented, 39 partial, 264 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
