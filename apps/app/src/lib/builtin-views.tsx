@@ -18,6 +18,11 @@ import {
 } from "./builtin-renderers";
 import { builtinDecorations } from "./builtin-decorations";
 import { ThreadDecorations } from "@get-bb/plugin/thread-decorations";
+import { InputOutlet } from "./input-outlet";
+import {
+  MachineInputView,
+  EnvironmentInputView,
+} from "@get-bb/plugin/provider-inputs";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -37,6 +42,8 @@ import {
 const ThreadOutlet = lazy(() => import("./thread-view-outlet"));
 export const appCoreNames: ReadonlySet<string> = new Set([
   "files",
+  "machines",
+  "environments",
   "plugin",
   "interactions",
   "settings",
@@ -46,6 +53,8 @@ const views = [
   InteractionView,
   SettingsView,
   ThreadView,
+  MachineInputView,
+  EnvironmentInputView,
   ...displayContracts,
   ...renderContracts,
 ];
@@ -53,6 +62,8 @@ const contracts = [...views, AppCommands, ComposerCommands, ThreadDecorations];
 const slotOwners = {
   ...renderOwners,
   panel: SettingsView.id,
+  machineInputs: MachineInputView.id,
+  environmentInputs: EnvironmentInputView.id,
   ...displayOwners,
   form: InteractionView.id,
   section: SettingsView.id,
@@ -113,6 +124,22 @@ function register(
         ),
       });
       break;
+    case "machineInputs":
+      app.slots.experimental_machineProviderInputs({
+        machineProviderId: id,
+        component: (props) => (
+          <InputOutlet {...props} item={item} active={active} />
+        ),
+      });
+      return;
+    case "environmentInputs":
+      app.slots.experimental_environmentProviderInputs({
+        environmentProviderId: id,
+        component: (props) => (
+          <InputOutlet {...props} item={item} active={active} />
+        ),
+      });
+      return;
     case "panel": {
       const { page, title, description } = readPanel(item.options);
       app.slots.settingsSection({

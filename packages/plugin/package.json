@@ -98,6 +98,11 @@
       "types": "./dist/thread-decorations.d.ts",
       "default": "./dist/thread-decorations.js"
     },
+    "./provider-inputs": {
+      "source": "./src/provider-inputs.ts",
+      "types": "./dist/provider-inputs.d.ts",
+      "default": "./dist/provider-inputs.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

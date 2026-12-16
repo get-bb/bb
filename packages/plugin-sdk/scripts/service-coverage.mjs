@@ -347,6 +347,18 @@ const proofs = [
   ],
   [
     "service",
+    "EnvironmentInputView.environmentInputs",
+    ["app.slots.experimental_environmentProviderInputs"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+  ],
+  [
+    "service",
+    "MachineInputView.machineInputs",
+    ["app.slots.experimental_machineProviderInputs"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+  ],
+  [
+    "service",
     "FileOpeners.file",
     ["app.slots.fileOpener"],
     "apps/app/src/components/plugin/ServiceApps.test.tsx",

@@ -128,6 +128,23 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
     test: "apps/app/src/lib/installed-service-apps.test.tsx",
   });
+  for (const [name, target] of [
+    [
+      "app.slots.experimental_environmentProviderInputs",
+      "EnvironmentInputView.environmentInputs",
+    ],
+    [
+      "app.slots.experimental_machineProviderInputs",
+      "MachineInputView.machineInputs",
+    ],
+  ])
+    expect(byName.get(name)).toMatchObject({
+      kind: "service",
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/app/src/components/plugin/ServiceApps.test.tsx",
+    });
   expect(byName.get("app.slots.pendingInteraction")).toMatchObject({
     status: "implemented",
     target: "InteractionView.form",

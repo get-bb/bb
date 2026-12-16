@@ -1042,6 +1042,18 @@ after commit; they do not promise V1's stylesheet-ready barrier, numbered
 scripts, asynchronous mount timeout or rollback of external work.
 **258 implemented, 27 partial, 106 open** including 90 review proposals.
 
+### Provider input controls
+
+[App graph and picker checks](../../apps/app/src/components/plugin/ServiceApps.test.tsx)
+cover separate machine and environment control slots with the same ID,
+an unmatched owner, blocking and ready states, JSON copies, projectless
+and existing-host placement, stale callbacks and withdrawal. The form
+does not register, create or connect a machine. Provider-side parsing
+remains authoritative.
+
+**260 implemented, 27 partial, 104 open** including 90 review proposals.
+No product routing credit.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
