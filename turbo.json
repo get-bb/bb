@@ -673,9 +673,25 @@
         "$TURBO_ROOT$/vitest*.ts"
       ]
     },
+    "@bb/plugin-pilots#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "topo",
+        "@get-bb/plugin-sdk#build:types"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/plugins/tasks/**/*.ts",
+        "$TURBO_ROOT$/vitest*.ts"
+      ]
+    },
     "@bb/plugin-pilots#typecheck": {
       "dependsOn": ["topo", "@get-bb/plugin-sdk#build:types"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/plugins/keep-awake/*.ts"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/plugins/keep-awake/*.ts",
+        "$TURBO_ROOT$/plugins/tasks/**/*.ts"
+      ]
     },
     // Integration tests typecheck without the `source` condition, so
     // both plugin packages reached through apps/server need built types.
@@ -683,12 +699,15 @@
       "dependsOn": [
         "@get-bb/plugin-sdk#build:types",
         "@get-bb/plugin#build",
+        "@get-bb/tasks-api#build",
         "topo"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-pilots/keep-awake/**",
+        "$TURBO_ROOT$/packages/plugin-pilots/tasks/**",
         "$TURBO_ROOT$/plugins/keep-awake/*.ts",
+        "$TURBO_ROOT$/plugins/tasks/**/*.ts",
         "$TURBO_ROOT$/apps/server/package.json",
         "$TURBO_ROOT$/apps/server/tsconfig.json",
         "$TURBO_ROOT$/apps/server/src/**",
@@ -1014,6 +1033,7 @@
       "env": ["BB_TEST_TIMEOUT_SCALE"],
       "dependsOn": [
         "@get-bb/plugin#build",
+        "@get-bb/tasks-api#build",
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",
         "topo"
@@ -1021,6 +1041,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-pilots/keep-awake/**",
+        "$TURBO_ROOT$/packages/plugin-pilots/tasks/**",
         "$TURBO_ROOT$/apps/server/package.json",
         "$TURBO_ROOT$/apps/server/tsconfig.json",
         "$TURBO_ROOT$/apps/server/src/**",

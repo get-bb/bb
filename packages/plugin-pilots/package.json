@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./keep-awake": "./keep-awake/build.ts"
+    "./keep-awake": "./keep-awake/build.ts",
+    "./tasks": "./tasks/build.ts"
   },
   "scripts": {
+    "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs --noEmit",
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json"
   },
@@ -14,12 +16,16 @@
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
+    "@get-bb/tasks-api": "workspace:*",
     "valibot": "^1.6.0"
   },
   "devDependencies": {
+    "@bb/plugin-runtime": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@types/node": "^22.20.5",
+    "bb-plugin-tasks": "workspace:*",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "vitest": "^5.1.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
