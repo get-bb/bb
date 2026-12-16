@@ -154,6 +154,58 @@ See [Keep Awake](../plugin-pilots/keep-awake/server.ts) for sharing a
 helper in its [server build](../plugin-pilots/keep-awake/build.ts); the
 CLI contract itself has no dependency on the old SDK.
 
+### Composer mentions and AI models
+
+Register these independent, server-local contributions during `apply`.
+The host supplies your plugin ID. Registering a contribution does not
+grant the rest of the feature.
+
+```ts
+import { Mentions } from "@get-bb/plugin/interactions";
+
+export default definePlugin({
+  inject: [Mentions],
+  apply(ctx) {
+    ctx.interactionsMentions.register({
+      id: "notes",
+      label: "Notes",
+      triggers: ["#"],
+      search: ({ query, projectId, signal }) =>
+        searchNotes(projectId, query, signal),
+      resolve: async (id) => ({ context: await readNote(id) }),
+    });
+  },
+});
+```
+
+Use an ID with letters, digits, underscores or hyphens. Search returns
+rows with an `id` and `title`, optionally `subtitle` and `icon`. Project
+and thread IDs can be null. Observe the search signal: a newer query,
+a disconnect, the two-second limit or retirement can cancel work.
+Resolution receives your local item ID, without the provider prefix.
+Return nonempty text and optionally `images` for the agent. Failure to
+resolve blocks the send. This grant cannot open a question form.
+
+To **offer** text generation or transcription, inject
+`ModelContributions` from `@get-bb/plugin/ai-services` instead:
+
+```ts
+const offer = ctx.aiServicesModels.register({
+  id: "example",
+  displayName: "Example",
+  complete: (prompt, { signal }) => generate(prompt, signal),
+  transcribe: (file, { hint, signal }) => transcribe(file, hint, signal),
+  status: async () => ({ ready: true }),
+});
+```
+
+Supply at least one of `complete` or `transcribe`; readiness is optional.
+Pass the signal on to the underlying work. The contribution appears
+only on commit. `offer.dispose()` withdraws just that registration;
+otherwise the host removes it on retirement. The ID is local to this
+plugin; `automatic` and `off` are reserved. Registering a model does not
+grant `AiServices`, change task selections or replace the catalog.
+
 ### Selecting tools for a thread
 
 Inject `Agents` from `@get-bb/plugin/agents` on the server. Declare tools

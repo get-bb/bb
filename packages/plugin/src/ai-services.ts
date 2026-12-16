@@ -65,3 +65,23 @@ export const AiServices = defineService("ai-services", {
       ) => Promise<AiResult>
     >(),
 });
+
+export interface Model {
+  readonly id: string;
+  readonly displayName: string;
+  readonly complete?: (
+    prompt: string,
+    options: { readonly signal: AbortSignal },
+  ) => Promise<string>;
+  readonly transcribe?: (
+    audio: File,
+    options: { readonly signal: AbortSignal; readonly hint: string | null },
+  ) => Promise<string>;
+  readonly status?: () => Promise<
+    | { readonly ready: true }
+    | { readonly ready: false; readonly message: string }
+  >;
+}
+export const ModelContributions = defineService("ai-services/models", {
+  register: local<(model: Model) => { dispose(): void }>(),
+});

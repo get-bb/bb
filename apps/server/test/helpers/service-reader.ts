@@ -17,13 +17,15 @@ export async function installServiceReader<S extends Service>(
   pluginId: string,
   contract: S,
   probe: (client: ServiceClient<S>) => Promise<unknown>,
+  mode: "probe" | "register" = "probe",
 ) {
   const state: {
     probe: typeof probe;
+    mode: typeof mode;
     client?: ServiceClient<S>;
     scoped?: (signal: AbortSignal) => ServiceClient<S>;
     refused?: string;
-  } = { probe };
+  } = { probe, mode };
   const key = "__bbReader_" + pluginId;
   vi.stubGlobal(key, state);
   const serviceManifest = describeServices({ inject: [contract] });
@@ -49,7 +51,7 @@ export async function installServiceReader<S extends Service>(
    export async function apply(ctx){
     const state=globalThis[${JSON.stringify(key)}];
     const client=ctx.get(${JSON.stringify(contract.id)});
-    try{await state.probe(client)}catch(error){state.refused=error.message}
+    try{await state.probe(client)}catch(error){if(state.mode==="register")throw error;state.refused=error.message}
     ctx.effect(()=>{
       state.client=client;
       state.scoped=signal=>ctx.get(${JSON.stringify(contract.id)},signal);

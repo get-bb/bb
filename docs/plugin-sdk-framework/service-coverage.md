@@ -724,6 +724,32 @@ Switching providers closes the watch once and does not replay progress.
 ABI 1 and the daemon protocol are unchanged. 218 implemented, 27
 partial, 146 open.
 
+### Server contributions and ownership review
+
+[Installed mention providers](../../apps/server/test/services/plugins/plugin-mention-providers.test.ts)
+compare the same provider and item IDs in two plugins, one using V1.
+The composer search route returns matching rows, filters triggers and
+keeps resolution separate. Disabling the contributor cancels an
+outstanding search; its replacement answers once. This is not a
+conversion of Docs.
+
+[Installed models](../../apps/server/test/services/plugins/plugin-ai-services.test.ts)
+use the same service ID in two plugins. Product title and voice calls
+reach the selected fixture. A rejected draft keeps the first offer.
+On replacement, the old registration is released before publication,
+a pending title is cancelled, and the next call sees the new offer.
+Disposal cannot remove a replacement. This exercises the existing
+catalog path, not a second selection policy or an agent provider.
+
+The [review ledger](../../packages/plugin-sdk/scripts/service-reviews.mjs)
+now separates desktop listings, user-visible control and native profile
+transfer. Connect and Tailscale server access and Modal's machine
+resource lookup need owner-specific review. The installed directory
+reader gets neither these older surfaces nor provisioning, forced
+removal or registration. These 15 proposals remain open, not approved
+exclusions. 220 implemented, 27 partial, 144 open (including 90 review
+proposals). No additional routing claims.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

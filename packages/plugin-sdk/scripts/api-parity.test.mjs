@@ -482,6 +482,20 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     test: "tests/integration/fake/machine-services.test.ts",
     routing: "not-proven",
   });
+  expect(byName.get("bb.experimental_aiServices.register")).toMatchObject({
+    kind: "service",
+    target: "ModelContributions.register",
+    status: "implemented",
+    test: "apps/server/test/services/plugins/plugin-ai-services.test.ts",
+    routing: "not-proven",
+  });
+  expect(byName.get("bb.ui.registerMentionProvider")).toMatchObject({
+    kind: "service",
+    target: "Mentions.register",
+    status: "implemented",
+    test: "apps/server/test/services/plugins/plugin-mention-providers.test.ts",
+    routing: "not-proven",
+  });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
@@ -699,7 +713,36 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     status: "open",
     review: { proposal: "operator" },
   });
-  expect(review).toHaveLength(75);
+  expect(review).toHaveLength(90);
+  for (const [method, proposal] of [
+    ["listTabs", "projection"],
+    ["subscribe", "projection"],
+    ["revealTab", "operator"],
+    ["captureTab", "operator"],
+    ["importCookies", "kernel"],
+  ])
+    expect(
+      byName.get("bb.sdk.experimental_desktopBrowsers." + method),
+    ).toMatchObject({
+      kind: "review",
+      preview: "unmapped",
+      review: { proposal },
+    });
+  for (const method of ["register", "recheck"])
+    expect(byName.get("bb.experimental_serverAccess." + method)).toMatchObject({
+      kind: "review",
+      review: { proposal: "scoped" },
+    });
+  expect(byName.get("bb.experimental_machines.getResource")).toMatchObject({
+    kind: "review",
+    preview: "available",
+    review: { proposal: "scoped" },
+  });
+  expect(byName.get("bb.experimental_machines.register")).toMatchObject({
+    kind: "service",
+    status: "open",
+  });
+
   for (const row of review) {
     expect(row).toMatchObject({
       status: "open",
