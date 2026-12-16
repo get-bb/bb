@@ -666,10 +666,13 @@
       ]
     },
     // Integration tests typecheck without the `source` condition, so
-    // @get-bb/plugin-sdk (reached through apps/server sources) resolves to the
-    // package's published `types`: bundled-types/.
+    // both plugin packages reached through apps/server need built types.
     "@bb/integration-tests#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin-sdk#build:types",
+        "@get-bb/plugin#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/server/package.json",
