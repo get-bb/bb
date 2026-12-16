@@ -78,7 +78,7 @@ async function buildMeter(root: string, id: string, standby = false) {
 const status = z.object({
   instance: z.string(),
   snapshot: z.object({
-    pid: z.number(),
+    bootId: z.string(),
     owner: z.string(),
     caller: z.string(),
     writes: z.array(z.string()),
@@ -122,7 +122,7 @@ it("uses only the selected worker on the addressed machine and recovers without 
         writes: [],
       });
       expect(before.instance).toBe(other.instance);
-      expect(before.snapshot.pid).not.toBe(other.snapshot.pid);
+      expect(before.snapshot.bootId).not.toBe(other.snapshot.bootId);
       await expect(
         call({ contractId: "meter/machine", member: "snapshot", id: a }),
       ).rejects.toThrow();
@@ -138,12 +138,13 @@ it("uses only the selected worker on the addressed machine and recovers without 
       expect(await pending).toBe("cancelled");
       expect(await run(a, "second", "timeout")).toBe("timeout:" + a);
       expect((await inspect(a)).snapshot).toMatchObject({
-        pid: before.snapshot.pid,
+        bootId: before.snapshot.bootId,
         aborted: 2,
       });
       expect(await run(a, "third", "exit")).toBe("worker_exit:" + a);
       const recovered = await inspect(a);
       expect(recovered.instance).toBe(before.instance);
+      expect(recovered.snapshot.bootId).not.toBe(before.snapshot.bootId);
       expect(recovered.snapshot.writes).toEqual([]);
       expect(await inspect(b)).toEqual(other);
       await harness.shutdownDaemon();
@@ -160,6 +161,7 @@ it("uses only the selected worker on the addressed machine and recovers without 
       );
       const fresh = await inspect(a);
       expect(fresh.instance).toBe(before.instance);
+      expect(fresh.snapshot.bootId).not.toBe(recovered.snapshot.bootId);
       expect(fresh.snapshot.writes).toEqual([]);
       const spare = await plugins.install({
         source: await buildMeter(root, "spare", true),
@@ -196,7 +198,7 @@ it("uses only the selected worker on the addressed machine and recovers without 
         "write fourth",
       ]);
       expect(
-        journal.filter((row) => row === "retired " + other.snapshot.pid),
+        journal.filter((row) => row === "retired " + other.snapshot.bootId),
       ).toHaveLength(1);
     } finally {
       await peer.daemon.shutdown("test-done", 0);

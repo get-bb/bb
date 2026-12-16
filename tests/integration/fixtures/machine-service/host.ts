@@ -6,16 +6,17 @@ import { journal } from "./journal.js";
 export default definePlugin({
   provides: [Machine],
   apply(ctx) {
+    const bootId = crypto.randomUUID();
     const writes: string[] = [];
     let aborted = 0;
     const record = (entry: string) => appendFileSync(journal, entry + "\n");
-    ctx.effect(() => () => record("retired " + process.pid));
+    ctx.effect(() => () => record("retired " + bootId));
     ctx.provide(Machine, {
       snapshot() {
         return {
           owner: ctx.pluginId,
           caller: this.pluginId,
-          pid: process.pid,
+          bootId,
           writes,
           aborted,
         };

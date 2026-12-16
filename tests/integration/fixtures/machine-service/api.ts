@@ -5,7 +5,7 @@ const id = v.pipe(v.string(), v.nonEmpty());
 const snapshot = v.strictObject({
   owner: id,
   caller: id,
-  pid: v.number(),
+  bootId: id,
   writes: v.array(id),
   aborted: v.number(),
 });
