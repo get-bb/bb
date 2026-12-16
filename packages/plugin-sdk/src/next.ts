@@ -212,6 +212,7 @@ function legacyName(table: object, key: string) {
 
 type DescriptorKeys<T> = T extends unknown ? keyof T : never;
 const fields: Renamed<DescriptorKeys<PluginSettingDescriptor>> = {
+  link: true,
   multiline: true,
   schema: true,
   optionLabels: true,

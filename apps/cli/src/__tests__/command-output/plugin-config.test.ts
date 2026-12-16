@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  collectLogPayloads,
   runCommand,
   setupCommandOutputTestEnvironment,
   type CommandRegistrar,
@@ -14,6 +15,32 @@ function settingsResponse(value: number): Response {
         retries: { type: "number", label: "Retries", default: 3 },
       },
       values: { retries: value },
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+}
+
+function linkedSettingsResponse(): Response {
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      schema: {
+        docs: {
+          type: "string",
+          label: "Docs",
+          description: "Read the guide",
+          experimental_link: {
+            url: "https://example.com/docs",
+            label: "Guide",
+          },
+        },
+        status: {
+          type: "string",
+          label: "Status",
+          experimental_link: { url: "https://example.com/status" },
+        },
+      },
+      values: { docs: "ready", status: "ok" },
     }),
     { status: 200, headers: { "Content-Type": "application/json" } },
   );
@@ -126,5 +153,18 @@ describe("bb plugin config", () => {
       'Error: Setting "retries" is a number — pass a finite number.',
     );
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("prints experimental_link beside the description", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(linkedSettingsResponse());
+
+    await runCommand(["plugin", "config", "demo"], register);
+
+    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
+      'docs = "ready"  (string)',
+      "  Docs — Read the guide — Guide (https://example.com/docs)",
+      'status = "ok"  (string)',
+      "  Status — https://example.com/status",
+    ]);
   });
 });

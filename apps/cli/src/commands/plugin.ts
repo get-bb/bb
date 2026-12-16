@@ -16,13 +16,14 @@ import {
   pluginInstallBadge,
   type PluginInstallBadge,
 } from "@bb/domain/plugin-install-badge";
-import type {
-  InstalledPlugin as PluginEntry,
-  PluginApplyUpdateResult,
-  PluginCatalogInstallPlan,
-  PluginCatalogResolvedSource,
-  PluginCatalogSearchResult,
-  PluginUpdateCheckEntry as PluginUpdateResult,
+import {
+  pluginSettingExperimentalLinkSchema,
+  type InstalledPlugin as PluginEntry,
+  type PluginApplyUpdateResult,
+  type PluginCatalogInstallPlan,
+  type PluginCatalogResolvedSource,
+  type PluginCatalogSearchResult,
+  type PluginUpdateCheckEntry as PluginUpdateResult,
 } from "@bb/server-contract";
 import { BbHttpError, pluginMutationResponseSchema } from "@bb/sdk";
 import { parseDataDirEnvValue, resolveProdDataDir } from "@bb/config/runtime";
@@ -146,6 +147,7 @@ const pluginSettingDescriptorSchema = z.object({
   type: z.enum(["string", "number", "boolean", "select", "project"]),
   label: z.string(),
   description: z.string().optional(),
+  experimental_link: pluginSettingExperimentalLinkSchema.optional(),
   secret: z.literal(true).optional(),
   default: z.union([z.string(), z.number().finite(), z.boolean()]).optional(),
   options: z.array(z.string()).optional(),
@@ -931,8 +933,13 @@ function printSettings(result: PluginSettingsResult): void {
       display = value === undefined ? "(unset)" : JSON.stringify(value);
     }
     console.log(`${key} = ${display}  (${meta})`);
+    const link = descriptor.experimental_link
+      ? descriptor.experimental_link.label
+        ? `${descriptor.experimental_link.label} (${descriptor.experimental_link.url})`
+        : descriptor.experimental_link.url
+      : "";
     console.log(
-      `  ${descriptor.label}${descriptor.description ? ` — ${descriptor.description}` : ""}`,
+      `  ${descriptor.label}${descriptor.description ? ` — ${descriptor.description}` : ""}${link ? ` — ${link}` : ""}`,
     );
   }
 }

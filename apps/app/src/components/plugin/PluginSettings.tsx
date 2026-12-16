@@ -1,6 +1,6 @@
 import { ExpandableText } from "@bb/shared-ui/expandable-text";
 import { usePluginEnabledMutation } from "@/components/plugin/usePluginEnabledMutation";
-import { useId, useState, type FocusEvent } from "react";
+import { useId, useState, type FocusEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PluginSettingsSections } from "@/components/plugin/PluginSettingsSections";
 import { Button } from "@bb/shared-ui/button";
@@ -39,6 +39,8 @@ import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { arePluginSettingsAvailable } from "@/lib/plugin-settings-availability";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
+import { useUrlAnchorClickHandler } from "@/lib/url-open-routing";
+import type { PluginSettingExperimentalLink } from "@bb/server-contract";
 import { PluginMachineServerAccessNotice } from "@/components/machines/MachineServerAccessNotice";
 import { invalidateMachineProviders } from "@/hooks/cache-owners/system-cache-effects";
 import {
@@ -67,6 +69,48 @@ function isMultilineSetting(descriptor: PluginSettingFieldDescriptor): boolean {
     descriptor.type === "string" &&
     descriptor.experimental_multiline === true &&
     descriptor.secret !== true
+  );
+}
+
+function PluginSettingLink({ link }: { link: PluginSettingExperimentalLink }) {
+  const handleClick = useUrlAnchorClickHandler(link.url);
+  return (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={handleClick}
+      className="break-words text-subtle-foreground underline underline-offset-2 [overflow-wrap:anywhere]"
+    >
+      {link.label ?? link.url}
+    </a>
+  );
+}
+
+function settingDescription(
+  descriptor: PluginSettingFieldDescriptor,
+): ReactNode {
+  if (
+    descriptor.description === undefined &&
+    descriptor.experimental_link === undefined
+  ) {
+    return undefined;
+  }
+  return (
+    <>
+      {descriptor.description !== undefined ? (
+        <span>{descriptor.description}</span>
+      ) : null}
+      {descriptor.experimental_link ? (
+        <span
+          className={
+            descriptor.description !== undefined ? "mt-0.5 block" : "block"
+          }
+        >
+          <PluginSettingLink link={descriptor.experimental_link} />
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -427,6 +471,7 @@ function AutosavingPluginSetting({
         fallbackMessage: "Could not save this setting",
       })
     : null;
+  const description = settingDescription(descriptor);
   return (
     <SettingsWithControl
       label={descriptor.label}
@@ -442,9 +487,7 @@ function AutosavingPluginSetting({
             ? "below"
             : "inline"
       }
-      {...(descriptor.description !== undefined
-        ? { description: descriptor.description }
-        : {})}
+      {...(description !== undefined ? { description } : {})}
     >
       <div className="space-y-1">
         <PluginSettingField
