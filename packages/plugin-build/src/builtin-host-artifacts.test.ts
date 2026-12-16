@@ -95,7 +95,7 @@ describe("builtin host artifacts", () => {
   it.each([
     {
       pluginDir: "provider-acp",
-      methods: ["probeAgent", "resolveNativeRoots"],
+      methods: ["svc.provider-acp.machine.probeAgent", "resolveNativeRoots"],
     },
     { pluginDir: "provider-claude-code", methods: ["resolveNativeRoots"] },
     { pluginDir: "provider-codex", methods: ["resolveNativeRoots"] },

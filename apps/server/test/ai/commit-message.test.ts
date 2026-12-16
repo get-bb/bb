@@ -127,7 +127,12 @@ async function commitThroughRoute(
         ? request.command.method
         : null,
     ),
-  ).toEqual(expect.arrayContaining(["status", "diff"]));
+  ).toEqual(
+    expect.arrayContaining([
+      "svc.bb--git.host.status",
+      "svc.bb--git.host.diff",
+    ]),
+  );
   responder.unregister();
   return message;
 }
