@@ -2,6 +2,13 @@ import { fileURLToPath } from "node:url";
 import { mkdtemp, mkdir, rm, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  buildPluginServer,
+  resolvePluginBuildToolchain,
+} from "@bb/plugin-build";
+import { describeServices } from "@get-bb/plugin";
+import { Background } from "@get-bb/plugin/background";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { CronExpressionParser } from "cron-parser";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +41,7 @@ function sweepSchedules(
 
 async function writePlugin(
   dir: string,
-  options: { name: string; serverSource: string },
+  options: { name: string; serverSource: string; jobs?: true },
 ): Promise<string> {
   const rootDir = join(dir, options.name);
   await mkdir(rootDir, { recursive: true });
@@ -47,11 +54,39 @@ async function writePlugin(
         name: "Background fixture",
         description: "Background plugin fixture.",
         branding: { icon: "Zap" },
-        server: "./server.ts",
+        server: options.jobs ? "./dist/server.js" : "./server.ts",
       },
     }),
   );
   await writeFile(join(rootDir, "server.ts"), options.serverSource);
+  if (options.jobs) {
+    const toolchain = await resolvePluginBuildToolchain(dir, {
+      onFetchStart() {
+        throw Error("Expected workspace toolchain");
+      },
+    });
+    await buildPluginServer(rootDir, "0.9.0", toolchain, {
+      validatedConfig: {
+        serverEntry: join(rootDir, "server.ts"),
+        packageName: options.name,
+        pluginVersion: "0.1.0",
+      },
+      serviceManifest: describeServices({ inject: [Background] }),
+      runtimeImports: Object.fromEntries(
+        ["server", "background"].map((name) => [
+          "@get-bb/plugin/" + name,
+          {
+            path: fileURLToPath(
+              new URL(
+                "../../../../../packages/plugin/src/" + name + ".ts",
+                import.meta.url,
+              ),
+            ),
+          },
+        ]),
+      ),
+    });
+  }
   return rootDir;
 }
 
@@ -107,6 +142,150 @@ describe("plugin background services", () => {
     await rm(workDir, { recursive: true, force: true });
   });
 
+  function jobs(body: string) {
+    return writePlugin(workDir, {
+      name: "bb-plugin-jobs",
+      jobs: true,
+      serverSource: `
+        import {definePlugin} from "@get-bb/plugin/server";
+        import {Background} from "@get-bb/plugin/background";
+        export default definePlugin({
+          inject:[Background],
+          apply(ctx){
+            const state=globalThis.__jobs;
+            const jobs=ctx.background;
+            ${body}
+          },
+        });
+      `,
+    });
+  }
+  it("supervises service graph jobs and a durable non-overlapping schedule without publishing drafts", async () => {
+    const state = { starts: 0, trace: [] as string[], late: () => {}, tick: 0 };
+    vi.stubGlobal("__jobs", state);
+    const declaration = `
+      state.late=()=>jobs.service("late",()=>{});
+      jobs.service("sync",async run=>{
+        const n=++state.starts;
+        state.trace.push("start "+n);
+        run.effect(()=>async()=>{
+          await new Promise(done=>setTimeout(done,5));
+          state.trace.push(run.signal.aborted?"stop "+n:"leak");
+        });
+        if(n===1)throw Error("test crash");
+        await run.sleep();
+      });
+      jobs.schedule("tick","*/5 * * * *",async run=>{
+        state.tick++;
+        run.effect(()=>()=>{state.trace.push("tick stop")});
+        await run.sleep(60000);
+      });
+   `;
+    try {
+      const row = await service.installPath(await jobs(declaration));
+      expect(row.status, row.statusDetail ?? "jobs").toBe("running");
+      await vi.waitFor(() =>
+        expect(state.trace).toEqual(["start 1", "stop 1", "start 2"]),
+      );
+      const active = () => service.list().find((item) => item.id === "jobs");
+      expect(active()).toMatchObject({
+        services: [{ name: "sync", state: "running" }],
+        schedules: [{ name: "tick", cron: "*/5 * * * *" }],
+      });
+      const next = active()?.schedules[0]?.nextRunAt;
+      const late = state.late;
+      expect(late).toThrow(/activation/);
+      for (const invalid of [
+        'jobs.service("sync",()=>{})',
+        'jobs.service("not valid",()=>{})',
+        'jobs.schedule("extra","not cron",()=>{})',
+        'jobs.schedule("bad","0 * * * *",null)',
+        'jobs.schedule("bad",null,()=>{})',
+        'jobs.schedule("tick","0 * * * *",()=>{})',
+        'jobs.service("other",()=>{},null)',
+        'jobs.service("other",null)',
+        'jobs.schedule("extra","0 * * * *",()=>{});throw Error("refused")',
+      ]) {
+        await jobs(declaration + invalid);
+        expect((await service.reload("jobs")).ok).toBe(false);
+        expect(state.trace).toHaveLength(3);
+        expect(active()?.schedules.map((item) => item.name)).toEqual(["tick"]);
+        expect(active()?.services).toEqual([
+          { name: "sync", state: "running" },
+        ]);
+      }
+      await jobs(declaration);
+      expect(await service.reload("jobs")).toMatchObject({ ok: true });
+      expect(state.trace).toEqual([
+        "start 1",
+        "stop 1",
+        "start 2",
+        "stop 2",
+        "start 3",
+      ]);
+      expect(late).toThrow();
+      expect(active()?.schedules[0]?.nextRunAt).toBe(next);
+      for (let i = 0; i < 2; i++) {
+        setNextRunAt(db, "jobs", "tick", Date.now() - 60000);
+        await sweepSchedules(db, service, Date.now());
+      }
+      expect(state.tick).toBe(1);
+      await service.setEnabled("jobs", false);
+      expect(state.trace.slice(5).sort()).toEqual(["stop 3", "tick stop"]);
+      expect(state.late).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("clears a prior setup failure only on a committed healthy worker reload", async () => {
+    const dir = await jobs(`
+      jobs.service("sync",()=>{throw Object.assign(new Error("missing setup"),{name:"NeedsConfigurationError"})});
+    `);
+    await service.installPath(dir);
+    const status = () => service.list().find((item) => item.id === "jobs");
+    await vi.waitFor(() =>
+      expect(status()).toMatchObject({
+        status: "needs-configuration",
+        statusDetail: "missing setup",
+        services: [{ name: "sync", state: "stopped" }],
+      }),
+    );
+    await jobs('jobs.service("sync",run=>run.sleep());');
+    expect((await service.reload("jobs")).ok).toBe(true);
+    expect(status()).toMatchObject({
+      status: "running",
+      services: [{ name: "sync", state: "running" }],
+    });
+  });
+
+  it("does not start a second service graph job when its predecessor refuses to stop", async () => {
+    const release = createDeferredPromise<void>();
+    const state = { runs: 0, stop: release.promise };
+    vi.stubGlobal("__jobs", state);
+    try {
+      const dir = await jobs(
+        'jobs.service("slow",async()=>{state.runs++;await state.stop});',
+      );
+      expect((await service.installPath(dir)).status).toBe("running");
+      expect(state.runs).toBe(1);
+      expect(await service.reload("jobs")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("service slow did not stop"),
+      });
+      expect(state.runs).toBe(1);
+      expect(service.list().find((item) => item.id === "jobs")?.status).toBe(
+        "degraded",
+      );
+      release.resolve();
+      await vi.waitFor(async () =>
+        expect((await service.reload("jobs")).ok).toBe(true),
+      );
+      expect(state.runs).toBe(2);
+    } finally {
+      release.resolve();
+      vi.unstubAllGlobals();
+    }
+  });
   it("supervises injected attempts through cleanup and cancels a live cron run on disable", async () => {
     const modules = join(workDir, "node_modules", "@get-bb");
     await mkdir(modules, { recursive: true });

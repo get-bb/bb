@@ -62,11 +62,10 @@ not cover V1's optional heading, description or mobile placement. The
 [installed app tests](../../apps/app/src/lib/installed-service-apps.test.tsx)
 check contributor identity, failure isolation and teardown.
 
-The [Concurrency Limit detector](../../packages/plugin-pilots/concurrency/server.ts)
-adds partial `bb.background.service` coverage (14 implemented, 16 partial,
-361 open). Its effect starts on commit and is cancelled on withdrawal.
-It lacks the named service's visibility and manual controls. The dispatch
-and recheck rows still cover only message dispatch.
+The first Concurrency Limit pilot added partial `bb.background.service`
+coverage (14 implemented, 16 partial, 361 open). Its effect started on
+commit and was cancelled on withdrawal but did not register a job with
+the supervisor. The dispatch and recheck rows cover only message dispatch.
 
 [Threads 1.1](../../packages/plugin/src/threads.ts) adds queue deletion
 and three partial paths (15 implemented, 19 partial, 357 open). Retry
@@ -81,6 +80,14 @@ Threads 1.2 adds two partial reads (15 implemented, 21 partial,
 355 open). `lifecycle(id)` returns execution status and archive and
 deletion timestamps. `latestRequest(id)` projects only request identity
 and retry ancestry. Neither replaces a full thread or a paged event log.
+
+[Background](../../packages/plugin/src/background.ts) now binds both
+named services and cron to the existing host supervisor (17 implemented,
+20 partial, 354 open). The [installed tests](../../apps/server/test/services/plugins/plugin-background.test.ts)
+exercise crash recovery, cancellation, setup failure, rejected drafts,
+durable schedules and slow or unresponsive predecessors. The two machine
+pilots retain the preview job names and running states. This is a local
+binding, not a replaceable scheduler or a service control plane.
 
 ## Dependencies and lifetime
 

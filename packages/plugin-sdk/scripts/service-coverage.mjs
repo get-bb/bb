@@ -129,10 +129,9 @@ const proofs = [
   ],
   [
     "binding",
-    "Context.effect",
-    ["bb.background.service"],
-    "packages/plugin-pilots/test/concurrency.test.ts",
-    "partial",
+    "Background",
+    ["bb.background.service", "bb.background.schedule"],
+    "apps/server/test/services/plugins/plugin-background.test.ts",
   ],
   ["binding", "Context.pluginId", ["bb.pluginId"], installed],
   ["binding", "Context.effect", ["bb.onDispose"], installed],

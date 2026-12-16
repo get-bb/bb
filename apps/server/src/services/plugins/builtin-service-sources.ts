@@ -1,6 +1,8 @@
 import { describeService } from "@get-bb/plugin";
 import { Cli, type CliRegistration } from "@get-bb/plugin/cli";
-import type { PluginCli } from "@get-bb/plugin-sdk";
+import { Background, type BackgroundWork } from "@get-bb/plugin/background";
+import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
+import type { PluginBackground, PluginCli } from "@get-bb/plugin-sdk";
 import { StorageKv } from "@get-bb/plugin/storage";
 import type { DbConnection } from "@bb/db";
 import { jsonValueSchema } from "@bb/domain";
@@ -11,6 +13,7 @@ import { reservedServerRoots } from "./server-service-artifact.js";
 import {
   readServiceEntry,
   type ServiceCaller,
+  type ServiceMethods,
   type ServiceSource,
 } from "@bb/plugin-runtime";
 
@@ -57,36 +60,79 @@ export function builtinStorage(db: DbConnection): ServiceSource {
   };
 }
 
-export function builtinCli() {
-  const drafts = new Map<string, PluginCli>();
-  const source: ServiceSource = {
+function registrationSource(
+  contract: PluginServiceContract,
+  methods: ServiceMethods,
+): ServiceSource {
+  return {
     ...readServiceEntry(
-      { format: 1, provides: [describeService(Cli)], inject: [], optional: [] },
+      { format: 1, provides: [contract], inject: [], optional: [] },
       {
         runtime: "server",
-        pluginId: "@bb/cli",
+        pluginId: "@bb/" + contract.id,
         coreNames: reservedServerRoots,
-        allowedCore: new Set([Cli.id]),
+        allowedCore: new Set([contract.id]),
       },
     ),
     apply(scope) {
-      scope.provide(Cli.id, {
-        register(caller, ...args) {
-          if ("userId" in caller || caller.committed)
-            throw Error("Register CLI commands during activation");
-          const cli = drafts.get(caller.pluginId);
-          if (!cli) throw Error("No active CLI registration");
-          if (args.length !== 1) throw Error("Expected one CLI registration");
-          cli.register(args[0] as CliRegistration);
-        },
-      });
+      scope.provide(contract.id, methods);
     },
   };
+}
+
+interface Registrars {
+  cli: PluginCli;
+  background: PluginBackground;
+}
+
+export function builtinRegistrations() {
+  const drafts = new Map<string, Registrars>();
+  function draft(caller: ServiceCaller) {
+    if ("userId" in caller || caller.committed)
+      throw Error("Register contributions during activation");
+    const api = drafts.get(caller.pluginId);
+    if (!api) throw Error("No active registration");
+    return api;
+  }
+  const cli = registrationSource(describeService(Cli), {
+    register(caller, ...args) {
+      const { cli } = draft(caller);
+      if (args.length !== 1) throw Error("Expected one CLI registration");
+      cli.register(args[0] as CliRegistration);
+    },
+  });
+  function jobs(caller: ServiceCaller) {
+    const { background } = draft(caller);
+    return bindBackground(background, caller.signal, () => !caller.committed);
+  }
+  const background = registrationSource(describeService(Background), {
+    service(caller, ...args) {
+      const [name, work] = args;
+      if (args.length !== 2 || typeof name !== "string")
+        throw Error("Expected service name and callback");
+      jobs(caller).service(name, work as BackgroundWork);
+    },
+    schedule(caller, ...args) {
+      const [name, cron, work] = args;
+      if (
+        args.length !== 3 ||
+        typeof name !== "string" ||
+        typeof cron !== "string"
+      )
+        throw Error("Expected schedule name, cron and callback");
+      jobs(caller).schedule(name, cron, work as BackgroundWork);
+    },
+  });
   return {
-    source,
-    async stage(id: string, cli: PluginCli, apply: () => Promise<void>) {
-      if (drafts.has(id)) throw Error("Already preparing CLI for " + id);
-      drafts.set(id, cli);
+    sources: [cli, background],
+    async stage(
+      id: string,
+      { cli, background }: Registrars,
+      apply: () => Promise<void>,
+    ) {
+      if (drafts.has(id))
+        throw Error("Already preparing registrations for " + id);
+      drafts.set(id, { cli, background });
       try {
         await apply();
       } finally {

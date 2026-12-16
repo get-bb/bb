@@ -45,6 +45,7 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { AiServices } from "@get-bb/plugin/ai-services";
 import { createNodeBbSdk } from "@bb/sdk";
@@ -609,6 +610,31 @@ describe("plugin bb.sdk bind gate", () => {
       );
       expect(state.loaded).toEqual(["good effect", "good effect"]);
     });
+    it("keeps the background registrar reserved and private to declared server entries", async () => {
+      const state = { loaded: [] as string[] };
+      vi.stubGlobal("__serviceGraph", state);
+      const spoof = await service.installPath(
+        await artifact(
+          "spoof",
+          describeServices({ provides: [Background] }),
+          "",
+        ),
+      );
+      expect(spoof.status).toBe("error");
+      expect(state.loaded).toEqual([]);
+      const undeclared = await service.installPath(
+        await artifact(
+          "cli-reader",
+          describeServices({ inject: [Cli] }),
+          'ctx.get("background").service("borrowed",()=>{})',
+        ),
+      );
+      expect(undeclared.statusDetail).toContain(
+        "Undeclared service: background",
+      );
+      expect(undeclared.services).toEqual([]);
+    });
+
     it("stages CLI contributions on the installed caller and keeps the old command through rejected reloads", async () => {
       const state = {
         loaded: [] as string[],
@@ -1214,6 +1240,8 @@ describe("plugin bb.sdk bind gate", () => {
           { input: false },
           { member: "before" },
           { member: "idle" },
+          { contractId: Background.id, member: "service" },
+          { contractId: Background.id, member: "schedule" },
           { contractId: "storage/kv", member: "get" },
         ])
           await expect(call({ ...request, ...patch })).rejects.toThrow();

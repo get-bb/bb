@@ -15,8 +15,9 @@ install the pilot alongside the stock limit: both answer dispatch.
   entries retain `configuration` and `host-capacities` under the same
   installed ID. The [service server](concurrency/server.ts) uses
   `Threads` for decisions and rechecks, `Hosts` for lifecycle and
-  `concurrency-limit/capacity` for each machine. The detector exits with
-  the server. It is not a named background service in the product UI.
+  `concurrency-limit/capacity` for each machine. Both servers register
+  `capacity-detector` with the same supervisor. The host-change listener
+  belongs to one attempt and is removed before a restart.
 - The [app](concurrency/app.tsx) uses the same form and validation.
   The [machine](concurrency/host.ts) reads Node's available parallelism;
   it does not retain a worker.
@@ -117,6 +118,10 @@ backoff. Stopping the plugin cancels the loop and disposes the workers.
 The [app](keep-awake/app.tsx) injects the host's `SettingsView` and the
 server's `Configuration`, not the power controller. The [controls](../../plugins/keep-awake/settings.tsx)
 and [serialized save queue](../../plugins/keep-awake/model.ts) are shared.
+The preview and service versions register `desired-state-reconciler`.
+The attempt owns its host listener. Machine exit notification belongs to
+the server generation and is separate from a reconciler restart.
+
 The preview fork uses its own prefix for both remote and local services.
 The original plugin still uses `keep-awake`.
 

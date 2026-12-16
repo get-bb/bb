@@ -46,6 +46,9 @@ async function setup(h: IntegrationHarness, kind: "preview" | "services") {
   await buildConcurrency(path, INTEGRATION_APP_VERSION, kind);
   const row = await plugins.install({ source: "path:" + path });
   expect(row.status, row.statusDetail ?? kind).toBe("running");
+  expect(row.services).toEqual([
+    { name: "capacity-detector", state: "running" },
+  ]);
   expect(row.app.bundle?.compatible).toBe(true);
   const project = await createProjectFixture(h, { name: "Capacity" });
   const { thread, environment } = await createReadyHostThread(h, {
@@ -177,6 +180,7 @@ it("holds and releases each turn exactly once under both installed policies and 
         expect(active.status, active.statusDetail ?? generation).toBe(
           "running",
         );
+        expect(active.services).toEqual(f.row.services);
         expect(active.app.bundle?.jsUrl).toContain("bb_services=1");
         expect(await f.read()).toEqual(saved);
         expect(await f.cli("status", "--json")).toEqual(status);
