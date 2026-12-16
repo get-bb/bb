@@ -563,6 +563,17 @@ The existing pilot roster and environment location contracts stay narrow.
 No enrollment, teardown or machine-management grant is needed for these
 reads. 152 implemented, 26 partial, 213 open.
 
+### Environment workspace operations
+
+[Search and metadata](../../apps/server/test/public/public-environment-repos.test.ts)
+preserve folder provenance, deduplicate Git roots and reject reads during
+provisioning. Only changed metadata emits a change notification. The separate
+[commit command](../../apps/server/test/ai/commit-message.test.ts) reads
+the installed Git plugin and uses a simulated machine and commit-message provider.
+An accepted commit followed by a lost response sends no second request.
+156 implemented, 26 partial, 209 open. These checks do not replace the
+environment engine or its lifecycle rules.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

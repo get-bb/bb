@@ -661,6 +661,23 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Environment files, settings and commits
+
+Import only the needed grants from `@get-bb/plugin/environments`:
+
+- `EnvironmentWorkspace`: `ctx.environmentsWorkspace.paths(environmentId, { includeFiles: true, includeDirectories: false })`
+  searches the main folder and extras. Select `folders: "main"` or
+  `"extra"` to narrow the search. `folderPath` is null on main-folder
+  hits. `repos(environmentId)` lists repositories by resolved Git root.
+  Neither call accepts a caller-supplied root. Both require a ready
+  environment and accept a final abort signal.
+- `EnvironmentEdits`: `ctx.environmentsEdits.update(environmentId, { name, mergeBaseBranch })`
+  updates one or both fields. Pass null to clear a field.
+- `EnvironmentCommits`: `ctx.environmentsCommits.commit(environmentId)`
+  requests a commit of the workspace's pending changes with a generated
+  subject. Check the returned `commitSha`. If the response is lost,
+  inspect the workspace before deciding whether to submit again.
+
 ### Machine and environment details
 
 `@get-bb/plugin/locations` exports three independent server read services:

@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { EnvironmentCommits } from "@get-bb/plugin/environments";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateHost } from "@bb/db";
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { generateCommitMessage } from "../../src/services/ai/commit-message.js";
@@ -11,9 +13,7 @@ import {
 import { makeWorkspaceStatus } from "bb-plugin-bb--git/testing";
 import { installGitPluginWithHost } from "../helpers/git-plugin.js";
 import { installMachineProvider } from "../helpers/machine-provider.js";
-import {
-  setPluginMachineProviderBridge,
-} from "../../src/services/plugins/plugin-machine-provider-registry.js";
+import { setPluginMachineProviderBridge } from "../../src/services/plugins/plugin-machine-provider-registry.js";
 import {
   startTestServer,
   withTestHarness,
@@ -47,7 +47,9 @@ afterEach(() => {
 
 async function commitThroughRoute(
   server: RunningTestServer,
-  options: { suspended: boolean } = { suspended: false },
+  options: { suspended: boolean; service?: "receipt" | "missing" } = {
+    suspended: false,
+  },
 ): Promise<string> {
   const { host, session } = seedHostSession(server.deps);
   const { project } = seedProjectWithSource(server.deps, {
@@ -109,6 +111,55 @@ async function commitThroughRoute(
     },
   });
 
+  if (options.service) {
+    const { client, refused } = await installServiceReader(
+      server,
+      "commit-only",
+      EnvironmentCommits,
+      (c) => c.commit(environment.id),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("update");
+    await expect(
+      Reflect.apply(client.commit, null, [
+        environment.id,
+        { message: "override" },
+      ]),
+    ).rejects.toThrow();
+    expect(commits).toHaveLength(0);
+    if (options.service === "missing") {
+      const sdk = server.pluginService.getApi("commit-only")!.sdk.environments;
+      const submit = sdk.commit.bind(sdk);
+      const send = vi
+        .spyOn(sdk, "commit")
+        .mockImplementationOnce(async (input) => {
+          await submit(input);
+          throw Error("Commit receipt lost");
+        });
+      try {
+        await expect(client.commit(environment.id)).rejects.toThrow(
+          "Commit receipt lost",
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(commits).toHaveLength(1);
+        return commits[0]!;
+      } finally {
+        send.mockRestore();
+        responder.unregister();
+      }
+    }
+    const result = await client.commit(environment.id);
+    expect(result).toMatchObject({
+      ok: true,
+      action: "commit",
+      commitSha: "abc123",
+      message: "Created commit abc123",
+    });
+    expect(commits).toEqual([result.commitSubject]);
+    responder.unregister();
+    return result.commitSubject;
+  }
+
   const response = await server.app.request(
     `/api/v1/environments/${environment.id}/actions`,
     {
@@ -126,7 +177,9 @@ async function commitThroughRoute(
   });
   expect(
     responder.requests.map((request) =>
-      request.command.type === "plugin.host.call" ? request.command.method : null,
+      request.command.type === "plugin.host.call"
+        ? request.command.method
+        : null,
     ),
   ).toEqual(expect.arrayContaining(["status", "diff"]));
   responder.unregister();
@@ -202,6 +255,25 @@ describe("commit message generation", () => {
     });
   });
 
+  it.each(["receipt", "missing"] as const)(
+    "submits one generated commit with no override or replay (%s)",
+    async (service) => {
+      try {
+        await withGitServer(async (server) => {
+          const model = registerCodex(
+            server,
+            async () => "fix: export the changed flag",
+          );
+          expect(
+            await commitThroughRoute(server, { suspended: false, service }),
+          ).toBe("fix: export the changed flag");
+          expect(model.completeCalls).toHaveLength(1);
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
   it("wakes a suspended machine before reading what to commit", async () => {
     await withGitServer(async (server) => {
       registerCodex(server, async () => "fix: export the changed flag");
