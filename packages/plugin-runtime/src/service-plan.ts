@@ -61,7 +61,8 @@ export function planServices(
         continue;
       }
       owners.set(contract.id, selection.providerId);
-      edges.link(selection.providerId, id);
+      if (selection.providerId !== id || contract.runtime !== "host")
+        edges.link(selection.providerId, id);
     }
   }
 

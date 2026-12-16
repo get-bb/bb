@@ -176,6 +176,43 @@ describe("callPluginHostRpc", () => {
     });
   });
 
+  it("never dispatches to a different session or after cancellation during input validation", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, session } = seedHostSession(harness.deps);
+      const responder = registerHostRpcResponder(harness, {
+        hostId: host.id,
+        sessionId: session.id,
+        handle: () => {
+          throw Error("Unexpected dispatch");
+        },
+      });
+      const args = {
+        pluginId: "meter",
+        contract,
+        method: "create",
+        input: { id: "test" },
+        hostId: host.id,
+        artifact: stubHostArtifact("meter"),
+      };
+      try {
+        await expect(
+          callPluginHostRpc(harness.deps, { ...args, sessionId: "retired" }),
+        ).rejects.toMatchObject({ body: { code: "host_unavailable" } });
+        const controller = new AbortController();
+        const result = callPluginHostRpc(harness.deps, {
+          ...args,
+          signal: controller.signal,
+          sessionId: session.id,
+        });
+        controller.abort();
+        await expect(result).rejects.toMatchObject({ name: "AbortError" });
+        expect(responder.requests).toEqual([]);
+      } finally {
+        responder.unregister();
+      }
+    });
+  });
+
   it("waits for host execution to stop after forwarding cancellation", async () => {
     await withTestHarness(async (harness) => {
       const { host, session } = seedHostSession(harness.deps);

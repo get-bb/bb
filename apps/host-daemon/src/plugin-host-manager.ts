@@ -39,6 +39,15 @@ type PluginHostDisposeCommand = Extract<
 >;
 type PluginHostCallResult = HostDaemonOnlineRpcResult<"plugin.host.call">;
 
+class WorkerFailure extends Error {
+  constructor(
+    readonly reason: "host_plugin_worker_exited" | "host_plugin_timeout",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 interface PendingCall {
   resolve: (result: PluginHostCallResult) => void;
   reject: (error: Error) => void;
@@ -270,7 +279,8 @@ export class PluginHostManager {
       if (callState.cancelled) throw this.cancelledCallError(command.callId);
       const remainingMs = deadlineMonotonicMs - performance.now();
       if (remainingMs <= 0) {
-        throw new Error(
+        throw new WorkerFailure(
+          "host_plugin_timeout",
           `host plugin call ${command.callId} reached its deadline before dispatch`,
         );
       }
@@ -288,7 +298,8 @@ export class PluginHostManager {
             this.cancelPendingCall(
               worker,
               command.callId,
-              new Error(
+              new WorkerFailure(
+                "host_plugin_timeout",
                 `host plugin call ${command.callId} exceeded its deadline`,
               ),
             ),
@@ -321,6 +332,13 @@ export class PluginHostManager {
           );
         }
       });
+    } catch (error) {
+      if (
+        error instanceof WorkerFailure &&
+        command.method.startsWith("service/")
+      )
+        throw Object.assign(new Error(error.message), { code: error.reason });
+      throw error;
     } finally {
       if (activeWorker !== undefined) {
         activeWorker.activeCallCount -= 1;
@@ -543,7 +561,9 @@ export class PluginHostManager {
           reason,
         });
       }
-      worker.rejectReady(new Error(reason));
+      worker.rejectReady(
+        new WorkerFailure("host_plugin_worker_exited", reason),
+      );
       this.rejectPendingCalls(worker, reason);
       void this.stopAllWorkerWatches(worker);
       if (this.workers.get(worker.pluginId) === worker) {
@@ -976,7 +996,10 @@ export class PluginHostManager {
     for (const pending of worker.pending.values()) {
       clearTimeout(pending.deadlineTimer);
       if (pending.forceTimer !== null) clearTimeout(pending.forceTimer);
-      pending.reject(pending.cancellationError ?? new Error(reason));
+      pending.reject(
+        pending.cancellationError ??
+          new WorkerFailure("host_plugin_worker_exited", reason),
+      );
     }
     worker.pending.clear();
   }
@@ -1143,7 +1166,8 @@ export class PluginHostManager {
     message: string,
   ): Promise<T> {
     const remainingMs = deadlineMonotonicMs - performance.now();
-    if (remainingMs <= 0) return Promise.reject(new Error(message));
+    if (remainingMs <= 0)
+      return Promise.reject(new WorkerFailure("host_plugin_timeout", message));
     return new Promise<T>((resolve, reject) => {
       let settled = false;
       const finish = (callback: () => void): void => {
@@ -1153,7 +1177,10 @@ export class PluginHostManager {
         callback();
       };
       const timer = setTimeout(
-        () => finish(() => reject(new Error(message))),
+        () =>
+          finish(() =>
+            reject(new WorkerFailure("host_plugin_timeout", message)),
+          ),
         Math.max(1, remainingMs),
       );
       timer.unref?.();

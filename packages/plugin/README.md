@@ -193,6 +193,37 @@ the worker releases outstanding leases on orderly shutdown. A process
 crash cannot guarantee cleanup. Never replay an interrupted command just
 because a replacement worker started.
 
+### Calling an installed worker
+
+Inject the machine contract in the server definition, including when
+the worker ships in the same package. A package with a prebuilt server
+definition and a worker can publish both in one graph transaction. The
+worker's offer, not an online session, satisfies a dependency.
+
+```ts
+await ctx.keepAwakeMachine.setEnabled(
+  hostId,
+  { enabled },
+  {
+    signal,
+    timeoutMs: 10_000,
+  },
+);
+```
+
+Pass the host ID first, then the member's ID and input if declared. The
+last options object is optional. Use a positive whole timeout in
+milliseconds up to 30 minutes. A call can start only from a committed
+scope. The selected worker gets the installed caller ID; the authenticated
+user cannot invoke a machine operation directly.
+
+A missing declaration leaves the server waiting. A disconnected machine
+does not suspend the server. Operational failures include `hostId` and a
+`code` of `offline`, `timeout`, `worker_exit` or `failed` (including older
+daemons without a specific failure code). Cancellation rejects with the
+abort reason. Neither a write nor a read is retried. On reconnect, make
+a fresh read before deciding what work is still needed.
+
 ## Dispatch and capacity
 
 `@get-bb/plugin/threads` exports the first, deliberately limited `Threads`

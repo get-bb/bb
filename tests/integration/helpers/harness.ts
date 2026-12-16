@@ -502,7 +502,7 @@ async function startDaemonConnectionProxy(
   };
 }
 
-async function startHarnessDaemon(
+export async function startHarnessDaemon(
   dataDir: string,
   server: RunningTestServer,
   serverUrl: string,

@@ -1,3 +1,4 @@
+import { HostConnectionLostApiError } from "../../errors.js";
 import { resolveHostEnvironment } from "../hosts/host-environment.js";
 import { randomUUID } from "node:crypto";
 import { listPublicHosts } from "@bb/db";
@@ -71,6 +72,7 @@ export async function callPluginHostRpc(
     hostId: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    sessionId?: string;
     artifact: PluginHostArtifactSnapshot;
   },
 ): Promise<unknown> {
@@ -120,6 +122,12 @@ export async function callPluginHostRpc(
       timeoutMs,
     },
   };
+  if (args.signal?.aborted) throw abortError();
+  if (
+    args.sessionId !== undefined &&
+    deps.hub.getDaemonSessionIdForHost(args.hostId) !== args.sessionId
+  )
+    throw new HostConnectionLostApiError();
   const rpc =
     method.experimental_retryable === true
       ? callHostRetryablePluginHostCall(deps, {

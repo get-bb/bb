@@ -18,6 +18,7 @@ export type {
   UserCaller,
   Caller,
   Implementation,
+  MachineCallOptions,
   ServiceClient,
   SlotProps,
   Listeners,

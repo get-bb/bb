@@ -4,9 +4,14 @@ import {
   type ServiceSource,
 } from "@bb/plugin-runtime";
 import {
+  hasServiceManifest,
   installedServiceEntry,
   serverServiceSource,
 } from "./server-service-artifact.js";
+import {
+  readMachineServices,
+  withMachineServices,
+} from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
 import { builtinThreads } from "./builtin-threads.js";
 import { builtinStorage } from "./builtin-service-sources.js";
@@ -1666,7 +1671,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   ): Promise<Omit<PluginHostArtifactSnapshot, "generation"> | null> {
     if (manifest.hostEntry === undefined) return null;
     const kind = row.sourceKind;
+    const metaPath = join(row.rootDir, "dist", "host.meta.json");
+    const prebuiltMachine =
+      kind === "path" &&
+      manifest.hostEntry === resolve(row.rootDir, "dist", "host.js") &&
+      (await readFile(metaPath, "utf8").then(hasServiceManifest, () => false));
     if (
+      !prebuiltMachine &&
       (kind === "path" || kind === "builtin") &&
       !isPackagedBuiltinEntry({
         kind,
@@ -1695,7 +1706,6 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       }
     }
     const jsPath = join(row.rootDir, "dist", "host.js");
-    const metaPath = join(row.rootDir, "dist", "host.meta.json");
     const artifactStats = await stat(jsPath).catch((error) => {
       throw new Error(
         `host artifact for plugin "${manifest.id}" is missing or unreadable: ${error instanceof Error ? error.message : String(error)}`,
@@ -1726,16 +1736,19 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       pluginVersion: manifest.version,
     });
     if (metadataProblem !== null) throw new Error(metadataProblem);
-    let declaredDigest: unknown;
-    try {
-      const parsed: unknown = JSON.parse(rawMeta);
-      declaredDigest =
-        typeof parsed === "object" && parsed !== null
-          ? Reflect.get(parsed, "artifactDigest")
-          : undefined;
-    } catch {
-      declaredDigest = undefined;
-    }
+    const parsed: unknown = JSON.parse(rawMeta);
+    const declaredDigest =
+      typeof parsed === "object" && parsed !== null
+        ? Reflect.get(parsed, "artifactDigest")
+        : undefined;
+    const machineServices = readMachineServices(parsed, row.id);
+    if (
+      machineServices &&
+      !isPrebuiltServerSdkCompatible(parsePluginAppBundleMeta(rawMeta))
+    )
+      throw Error(
+        "Incompatible machine service SDK version; rebuild the artifact",
+      );
     const digest = artifact.digest;
     if (declaredDigest !== digest) {
       throw new Error(
@@ -1746,6 +1759,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       path: jsPath,
       byteLength: artifact.byteLength,
       digest,
+      ...(machineServices ? { machineServices } : {}),
     };
   }
 
@@ -2492,7 +2506,12 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         if (!services.has(row.id) && (previous || contexts.has(row.id)))
           throw Error("Changing the service entry generation requires restart");
         const candidate: ServiceSource = {
-          ...service,
+          ...(await withMachineServices(
+            service,
+            hostArtifactCandidate?.machineServices,
+            hostArtifacts,
+            deps,
+          )),
           create() {
             const plugin = create();
             return {

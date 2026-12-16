@@ -1,3 +1,4 @@
+import { PLUGIN_HOST_CALL_MAX_TIMEOUT_MS } from "../../constants.js";
 import { createPluginKv } from "./plugin-kv.js";
 import { requestCaller } from "../../request-access.js";
 import {
@@ -528,8 +529,6 @@ function createStagedRegistrations<
     },
   };
 }
-
-const PLUGIN_HOST_CALL_MAX_TIMEOUT_MS = 30 * 60_000;
 
 export function experimentValue(db: DbConnection, key: string): boolean {
   const experiments: Record<string, boolean | undefined> = getExperiments(db);

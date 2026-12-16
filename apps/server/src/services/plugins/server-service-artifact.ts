@@ -33,24 +33,26 @@ export const reservedServerRoots: ReadonlySet<string> = new Set([
   "system-health",
 ]);
 
+export function hasServiceManifest(raw: string) {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return (
+      value !== null &&
+      typeof value === "object" &&
+      Object.hasOwn(value, "serviceManifest")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function installedServiceEntry(
   raw: string,
   pluginId: string,
   packageName: string,
   pluginVersion: string,
 ) {
-  let metadata: unknown;
-  try {
-    metadata = JSON.parse(raw);
-  } catch {
-    return;
-  }
-  if (
-    !metadata ||
-    typeof metadata !== "object" ||
-    !Object.hasOwn(metadata, "serviceManifest")
-  )
-    return;
+  if (!hasServiceManifest(raw)) return;
   return readServerServiceArtifact(raw, {
     pluginId,
     packageName,
