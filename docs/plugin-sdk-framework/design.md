@@ -229,6 +229,14 @@ watches. After reconnect, establish watches before refreshing observations;
 do not replay commands or historical events. These messages are host
 transport, not author-facing operations or another form of `ctx.on`.
 
+The browser graph keeps a separate edge per installed reader. Two apps
+using the same service do not share a binding, an observation cache or
+a batch of reads. Commands require a committed reader. A missing required
+binding keeps the entry cold, and optional subscriptions end with their
+child scope. Only active observations and event listeners need a stream.
+A stream opening after the first read triggers a catch-up read; an update
+for `list/p` then refreshes all active filters for `p` but not `pp`.
+
 ### State follows resources
 
 ```ts

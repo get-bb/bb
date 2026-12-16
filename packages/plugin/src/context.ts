@@ -23,24 +23,33 @@ export type Alias<Name extends string> =
     : Name extends `${infer First}-${infer Rest}`
       ? `${First}${Capitalize<Alias<Rest>>}`
       : Name;
-type Subscriptions<I extends List> = {
-  [S in I[number] as S["id"]]: Listeners<S>;
+type Subscriptions<I extends List, App extends boolean> = {
+  [S in I[number] as S["id"]]: Listeners<
+    S,
+    App extends true ? (S["runtime"] extends "app" ? true : false) : true
+  >;
 };
-type Paths<I extends List> = {
-  [K in keyof Subscriptions<I>]: keyof Subscriptions<I>[K];
-}[keyof Subscriptions<I>] &
+type Paths<I extends List, App extends boolean> = {
+  [K in keyof Subscriptions<I, App>]: keyof Subscriptions<I, App>[K];
+}[keyof Subscriptions<I, App>] &
   string;
-type Handler<I extends List, Name extends string> = {
-  [K in keyof Subscriptions<I>]: Name extends keyof Subscriptions<I>[K]
-    ? Subscriptions<I>[K][Name]
+type Handler<I extends List, Name extends string, App extends boolean> = {
+  [K in keyof Subscriptions<I, App>]: Name extends keyof Subscriptions<
+    I,
+    App
+  >[K]
+    ? Subscriptions<I, App>[K][Name]
     : never;
-}[keyof Subscriptions<I>];
+}[keyof Subscriptions<I, App>];
 type Level = "debug" | "info" | "warn" | "error";
 export type Cleanup = () => void | Promise<void>;
 type Effect = () => Cleanup | void;
-export type ReadBase<I extends List> = Caller & {
+export type ReadBase<I extends List, App extends boolean = false> = Caller & {
   readonly log: Readonly<Record<Level, (message: string) => void>>;
-  on<Name extends Paths<I>>(name: Name, handler: Handler<I, Name>): () => void;
+  on<Name extends Paths<I, App>>(
+    name: Name,
+    handler: Handler<I, Name, App>,
+  ): () => void;
 };
 export type Base<P extends List, D extends Settings = {}> = {
   readonly settings: Values<D> & {
@@ -54,7 +63,7 @@ export type Base<P extends List, D extends Settings = {}> = {
 };
 
 export interface Reader extends Caller {
-  get(id: string): object;
+  get(id: string, cancellation?: AbortSignal): object;
   log(level: Level, message: string): void;
   on(id: string, name: string, fn: (value: unknown) => unknown): () => void;
 }

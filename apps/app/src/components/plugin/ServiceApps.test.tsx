@@ -8,6 +8,9 @@ import {
   slot,
   state,
   local,
+  describeService,
+  method,
+  event,
   type Provider,
 } from "@get-bb/plugin";
 import {
@@ -17,6 +20,9 @@ import {
   useService,
   type Definition,
 } from "@get-bb/plugin/app";
+import { AppServiceClient } from "@/lib/app-service-client";
+import { projectAppServices } from "@/lib/app-service-projections";
+import type { AppRequest } from "@bb/domain/plugin-app-services";
 import { ServiceApps, ServiceRoot } from "./ServiceApps";
 import { usePluginId } from "./plugin-context";
 import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
@@ -267,4 +273,240 @@ it("checks untyped outlet access against the selected owner and discards unpubli
   expect(apps.root("tasks")).toBeDefined();
   await graph.stop();
   expect(attack).toThrow();
+});
+
+const Feed = defineService("project-feed", {
+  list: state({ id: z.string(), input: z.string(), output: z.string() }),
+  update: method({ input: z.string(), output: z.string() }),
+  changed: event(z.string()),
+  secret: local<() => string>(),
+});
+const remote = (binding: string) => ({
+  binding,
+  providerId: "feed",
+  contract: describeService(Feed),
+});
+function transport() {
+  const reads: Extract<AppRequest, { kind: "state" }>["reads"] = [];
+  const commands: Extract<AppRequest, { kind: "method" }>[] = [];
+  const streams: {
+    controller: ReadableStreamDefaultController<Uint8Array>;
+    signal: AbortSignal;
+    request: Extract<AppRequest, { kind: "watch" }>;
+  }[] = [];
+  let revision = 0;
+  const reconcile = vi.fn();
+  const client = new AppServiceClient(reconcile, async (request, signal) => {
+    switch (request.kind) {
+      case "describe":
+        return Response.json([]);
+      case "state":
+        reads.push(...request.reads);
+        return Response.json(
+          request.reads
+            .map(({ key, args }) => ({
+              key,
+              data: args.join("-") + ":" + revision,
+            }))
+            .reverse(),
+        );
+      case "method":
+        commands.push(request);
+        return Response.json({ result: request.args[0] });
+      case "watch":
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              streams.push({ controller, signal, request });
+              signal.addEventListener("abort", () => controller.close(), {
+                once: true,
+              });
+            },
+          }),
+        );
+    }
+  });
+  const send = (...messages: object[]) => {
+    const { controller } = streams.at(-1)!;
+    const data = new TextEncoder().encode(
+      messages.map((item) => JSON.stringify(item) + "\n").join(""),
+    );
+    for (let i = 0; i < data.length; i += 11)
+      controller.enqueue(data.slice(i, i + 11));
+  };
+  return {
+    client,
+    streams,
+    reads,
+    commands,
+    reconcile,
+    send,
+    advance: () => {
+      revision++;
+    },
+  };
+}
+function Listing() {
+  const { list } = useService(Feed);
+  const id = usePluginId();
+  const a = useObserve(list("p", "open")),
+    b = useObserve(list("p", "all")),
+    c = useObserve(list("pp", "all"));
+  return (
+    <>
+      {[a, b, c].map((item) =>
+        item.status === "ready" ? (
+          <span key={item.data}>
+            {id} {item.data}
+          </span>
+        ) : null,
+      )}
+    </>
+  );
+}
+it("streams updates to the right app generation and rereads only the matching filtered pages", async () => {
+  const { apps, graph, source, report } = mount();
+  const { client, streams, reads, commands, reconcile, send, advance } =
+    transport();
+  const events: string[] = [];
+  const updates = new Map<string, (input: string) => Promise<string>>();
+  const app = definePlugin({
+    inject: [Feed],
+    apply(ctx) {
+      expect("secret" in ctx.projectFeed).toBe(false);
+      ctx.on("project-feed/changed", (value) => {
+        events.push(ctx.pluginId + ":" + value);
+      });
+      ctx.effect(() => {
+        updates.set(ctx.pluginId, ctx.projectFeed.update);
+      });
+    },
+  });
+  const a = crypto.randomUUID(),
+    b = crypto.randomUUID();
+  const install = (id: string, binding: string) => {
+    const { source: entry, providers } = projectAppServices(
+      client,
+      source(id, app),
+      [remote(binding)],
+    );
+    return [entry, ...providers.map((p) => p.source)];
+  };
+  await graph.install(...install("left", a), ...install("right", b));
+  const tree = (pluginId: string) => (
+    <ServiceRoot apps={apps} pluginId={pluginId}>
+      <Listing />
+    </ServiceRoot>
+  );
+  render(
+    <>
+      {tree("left")}
+      {tree("right")}
+    </>,
+  );
+  await screen.findByText("left p-open:0");
+  await screen.findByText("right pp-all:0");
+  expect(reads.splice(0)).toHaveLength(6);
+  const targets = streams.at(-1)!.request.targets;
+  expect(targets).toHaveLength(4);
+  const ready = { kind: "ready" };
+  const update = {
+    kind: "update",
+    binding: a,
+    member: "changed",
+    value: "héllo",
+  };
+  advance();
+  await act(async () => send(ready, update));
+  await screen.findByText("right pp-all:1");
+  expect(events).toEqual(["left:héllo"]);
+  expect(reads.splice(0)).toHaveLength(6);
+  advance();
+  await act(async () => send({ ...update, member: "list", value: "p" }));
+  await screen.findByText("left p-open:2");
+  expect(screen.getByText("left p-all:2")).toBeDefined();
+  expect(screen.getByText("left pp-all:1")).toBeDefined();
+  expect(screen.getByText("right p-open:1")).toBeDefined();
+  expect(
+    reads
+      .splice(0)
+      .map((r) => [r.binding, ...r.args])
+      .sort(),
+  ).toEqual([
+    [a, "p", "all"],
+    [a, "p", "open"],
+  ]);
+  const old = updates.get("left")!;
+  const peer = updates.get("right")!;
+  await expect(Reflect.apply(old, null, [false])).rejects.toThrow(
+    "Invalid service input",
+  );
+  await expect(old("save")).resolves.toBe("save");
+  expect(commands).toEqual([
+    { kind: "method", binding: a, member: "update", args: ["save"] },
+  ]);
+  const replacement = crypto.randomUUID();
+  await act(() => graph.install(...install("left", replacement)));
+  expect(updates.get("right")).toBe(peer);
+  await expect(old("stale")).rejects.toThrow();
+  await updates.get("left")!("new");
+  expect(commands.map((c) => c.binding)).toEqual([a, replacement]);
+  await act(() => graph.stop());
+  expect(streams.every((s) => s.signal.aborted)).toBe(true);
+  expect(report).not.toHaveBeenCalled();
+  expect(reconcile).not.toHaveBeenCalled();
+});
+
+it("leaves missing readers cold, scopes optional watches and discards failed drafts before publishing", async () => {
+  const { graph, source, report } = mount();
+  const { client, streams, commands } = transport();
+  const imported = vi.fn(),
+    cleanup = vi.fn();
+  const app = definePlugin({ inject: [Feed], apply: imported });
+  const missing = projectAppServices(client, source("missing", app), []);
+  await graph.install(missing.source);
+  expect(imported).not.toHaveBeenCalled();
+  const binding = remote(crypto.randomUUID());
+  const extra = definePlugin({
+    optional: [Feed],
+    apply(ctx) {
+      ctx.inject([Feed], (child) => {
+        child.on("project-feed/changed", () => {});
+        return cleanup;
+      });
+    },
+  });
+  const optional = projectAppServices(client, source("extra", extra), [
+    binding,
+  ]);
+  await graph.install(optional.source);
+  expect(streams).toEqual([]);
+  const provider = optional.providers[0].source;
+  await graph.install(provider);
+  expect(streams).toHaveLength(1);
+  await graph.remove(provider.pluginId);
+  expect(streams[0].signal.aborted).toBe(true);
+  expect(cleanup).toHaveBeenCalledOnce();
+  const draft = definePlugin({
+    inject: [Feed],
+    apply(ctx) {
+      ctx.on("project-feed/changed", () => {});
+      return ctx.projectFeed.update("not committed").then(() => {});
+    },
+  });
+  const failed = projectAppServices(client, source("draft", draft), [binding]);
+  await expect(
+    graph.install(failed.source, failed.providers[0].source),
+  ).rejects.toThrow("active caller");
+  expect(streams).toHaveLength(1);
+  expect(commands).toEqual([]);
+  expect(imported).not.toHaveBeenCalled();
+  expect(report).not.toHaveBeenCalled();
+  expect(() =>
+    projectAppServices(client, source("missing", app), [binding, binding]),
+  ).toThrow("Duplicate");
+  expect(() =>
+    projectAppServices(client, source("tasks", view), [binding]),
+  ).toThrow("Undeclared");
+  await graph.stop();
 });

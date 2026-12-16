@@ -1,6 +1,13 @@
 import { expect, expectTypeOf, it } from "vitest";
 import * as v from "valibot";
-import { state, slot, defineService, local } from "../src/index.js";
+import {
+  state,
+  slot,
+  defineService,
+  local,
+  hook,
+  event,
+} from "../src/index.js";
 import { definePlugin, Outlet, type Observation } from "../src/app.js";
 
 const View = defineService(
@@ -13,6 +20,8 @@ const View = defineService(
 );
 const Tasks = defineService("tasks", {
   get: state({ id: v.string(), output: v.string() }),
+  changed: event(v.string()),
+  before: hook({ input: v.string(), output: v.boolean() }),
   database: local<() => void>(),
 });
 
@@ -23,6 +32,9 @@ it("infers injected slots without enabling remote locals or provider operations"
       expectTypeOf(ctx.tasks.get("task_1")).toEqualTypeOf<
         Observation<string>
       >();
+      expectTypeOf<
+        Parameters<typeof ctx.on>[0]
+      >().toEqualTypeOf<"tasks/changed">();
       ctx.tasksView.badge.add({
         id: "label",
         component: ({ taskId }) => taskId,
