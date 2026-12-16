@@ -1488,6 +1488,36 @@ describe("thread command dispatch", () => {
     ).resolves.toBeDefined();
   });
 
+  it("skips provider rename when only the environment is loaded", async () => {
+    const workspacePath = await makeTempDir("bb-title-sync-");
+    const runtimeManager = new RuntimeManager({
+      provisionWorkspace: async () =>
+        createFakeWorkspace(workspacePath).workspace,
+    });
+    const environmentId = "env-1";
+    const threadId = "unattached";
+    try {
+      const { runtime } = await runtimeManager.ensureEnvironment({
+        environmentId,
+        workspacePath,
+      });
+      expect(runtime.hasThread(threadId)).toBe(false);
+      await expect(
+        dispatchCommand(
+          {
+            type: "thread.rename",
+            environmentId,
+            threadId,
+            title: "New title",
+          },
+          makeDispatchOptions({ runtimeManager, dataDir: workspacePath }),
+        ),
+      ).resolves.toEqual({});
+    } finally {
+      await runtimeManager.shutdownAll();
+    }
+  });
+
   it("covers thread lifecycle commands", async () => {
     const harness = createHarness();
 
