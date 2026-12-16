@@ -972,6 +972,23 @@ live installation, enrollment or reconnection. Cross-provider resource
 lookup is still a review question. **240 implemented, 23 partial, 128
 open** including 90 review proposals. No routing credit.
 
+### Discovery by domain
+
+The [usage registry](../../packages/plugin-pilots/usage/server.ts)
+uses one selected provider, with inventory and measurement contributions
+from multiple installations. [Installed checks](../../tests/integration/fake/usage-registry.test.ts)
+exercise metadata-only enumeration, conflicting and incomplete declarations,
+source-local IDs, malformed and failed answers, withdrawal, rollback and
+provider selection. The [stock checks](../../plugins/provider-usage/server.test.ts)
+still cover the existing refresh schedule, filtering and cache behavior.
+
+Discovery stays **partial**. This proves a typed alternative for usage
+sources, not migration of the stock reader, its account integrations or
+unrelated discovery consumers. The retry and workflow pilots instead use
+specific optional contracts. No generic discovery service or new
+transport access. **240 implemented, 24 partial, 127 open** (90 review
+proposals), no additional routing credit.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

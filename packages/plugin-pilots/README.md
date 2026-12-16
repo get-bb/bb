@@ -4,6 +4,30 @@ These entries use the unpublished `@get-bb/plugin` workspace. Keep them out
 of the official catalog and distributable built-ins: a copy of the shipping
 plugin must still work with just its public SDK and registry dependencies.
 
+## Usage sources
+
+The [private registry](usage/server.ts) serves one [contract](usage/api.ts)
+at a time. Installations that inject `UsageSources` can read usage data
+and contribute a pair of hooks. Only request this grant if both are
+appropriate. Readiness checks the declarations, not account availability.
+The installation ID comes from the graph, not the hook output.
+
+- `ctx.on("usage/sources/inventory", ...)` returns a resource list.
+  IDs must be unique **within** the source.
+- `ctx.on("usage/sources/measurement", ...)` takes `{ resourceId, refresh }`
+  and returns one measurement, including the original observation time.
+- `await ctx.usageSources.list()` lists contributors in installation ID
+  order without executing either hook. Expect `ready`, `incomplete` or
+  `duplicate`. Pick a ready source, then call
+  `await ctx.usageSources.resources(pluginId)` and
+  `await ctx.usageSources.get(pluginId, { resourceId, refresh: false })`.
+
+Each request targets only that installation. The registry limits the wait
+to 45 seconds; it cannot forcibly stop a hook. A timed-out or failed refresh
+is not repeated. The [installed check](../../tests/integration/fake/usage-registry.test.ts)
+uses synthetic measurements. This does not switch the stock Provider Usage
+plugin, its cache or its account sources to the pilot.
+
 ## Concurrency Limit
 
 [buildConcurrency](concurrency/build.ts) builds either the preview or

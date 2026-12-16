@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./usage-api": "./usage/api.ts",
+    "./usage-registry": "./usage/server.ts",
     "./concurrency": "./concurrency/build.ts",
     "./keep-awake": "./keep-awake/build.ts",
     "./tasks": "./tasks/build.ts",
@@ -37,6 +39,7 @@
     "@types/react": "^19.3.3",
     "react": "^19.3.1",
     "bb-plugin-account-pool": "workspace:*",
+    "bb-plugin-bb--provider-usage": "workspace:*",
     "bb-plugin-concurrency-limit": "workspace:*",
     "bb-plugin-keep-awake": "workspace:*",
     "bb-plugin-provider-retry": "workspace:*",
