@@ -1,3 +1,5 @@
+import { Http } from "@get-bb/plugin/http";
+import { registerRoute, registerSocket } from "./builtin-http.js";
 import { ModelContributions } from "@get-bb/plugin/ai-services";
 import { registerModel } from "./builtin-ai.js";
 import { Mentions, type MentionProvider } from "@get-bb/plugin/interactions";
@@ -136,6 +138,7 @@ export function builtinSource(
 }
 
 interface Registrars {
+  http: BbPluginApi["http"];
   models: BbPluginApi["experimental_aiServices"];
   ui: BbPluginApi["ui"];
   agents: PluginAgents;
@@ -183,6 +186,14 @@ export function builtinRegistrations(db: DbConnection) {
       const { cli } = draft(caller);
       if (args.length !== 1) throw Error("Expected one CLI registration");
       cli.register(args[0] as CliRegistration);
+    },
+  });
+  const http = builtinSource(describeService(Http), {
+    route(caller, ...args) {
+      registerRoute(draft(caller).http, caller.signal, args);
+    },
+    websocket(caller, ...args) {
+      registerSocket(draft(caller).http, caller.signal, args);
     },
   });
   const models = builtinSource(describeService(ModelContributions), {
@@ -234,7 +245,15 @@ export function builtinRegistrations(db: DbConnection) {
     storage: builtinStorage(db, (caller, ...args) =>
       draft(caller).sqlite.open(caller, args),
     ),
-    sources: [cli, background, agents.source, mentions, models, installation],
+    sources: [
+      cli,
+      background,
+      agents.source,
+      mentions,
+      models,
+      http,
+      installation,
+    ],
     installHandlers,
     selectors: agents.selectors,
     async stage(

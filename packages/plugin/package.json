@@ -188,6 +188,11 @@
       "types": "./dist/hosts.d.ts",
       "default": "./dist/hosts.js"
     },
+    "./http": {
+      "source": "./src/http.ts",
+      "types": "./dist/http.d.ts",
+      "default": "./dist/http.js"
+    },
     "./lifecycle": {
       "source": "./src/lifecycle.ts",
       "types": "./dist/lifecycle.d.ts",

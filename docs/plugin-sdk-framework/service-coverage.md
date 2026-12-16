@@ -750,6 +750,23 @@ removal or registration. These 15 proposals remain open, not approved
 exclusions. 220 implemented, 27 partial, 144 open (including 90 review
 proposals). No additional routing claims.
 
+### Server HTTP and diagnostics
+
+[Installed wire checks](../../apps/server/test/services/plugins/plugin-wire.test.ts)
+compare a native Fetch handler with V1 for an owner request, scoped
+route and JSON command. Request identity comes from the dispatcher's
+context, not a caller argument chosen by the plugin. Disconnect before
+return cancels a late body. Withdrawal during streaming ends the reader
+and cancels the source once. A real loopback socket continues through
+a rejected draft, closes on a successful swap and cannot be used by the
+withdrawn generation. HTTP and upgrade handlers can share a path.
+
+[Log checks](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+compare the four severity levels, multiline message boundaries and
+separate owner tails. A retired writer cannot append to a new instance's
+log. 227 implemented, 23 partial and 141 open including 90 review
+proposals. No new product routing evidence.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

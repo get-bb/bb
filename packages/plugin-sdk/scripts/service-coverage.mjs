@@ -151,8 +151,7 @@ const proofs = [
     "binding",
     "Context.log",
     ["bb.log.debug", "bb.log.info", "bb.log.warn", "bb.log.error"],
-    author,
-    "partial",
+    installed,
   ],
   [
     "binding",
@@ -195,6 +194,18 @@ const proofs = [
     "ModelContributions.register",
     ["bb.experimental_aiServices.register"],
     "apps/server/test/services/plugins/plugin-ai-services.test.ts",
+  ],
+  [
+    "binding",
+    "Http.route",
+    ["bb.http.route", "bb.http.experimental_caller"],
+    "apps/server/test/services/plugins/plugin-wire.test.ts",
+  ],
+  [
+    "binding",
+    "Http.websocket",
+    ["bb.http.experimental_websocket"],
+    "apps/server/test/services/plugins/plugin-wire.test.ts",
   ],
   ["binding", "PluginLifecycle.install", ["bb.onInstall"], installed],
   [

@@ -1,3 +1,5 @@
+import { Http, type SocketPeer } from "@get-bb/plugin/http";
+import { installServiceReader } from "../../helpers/service-reader.js";
 import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -267,6 +269,128 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
   afterEach(async () => {
     await harness.pluginService.stop();
     await harness.cleanup();
+  });
+
+  it("serves scoped Fetch handlers alongside V1 with host caller identity and cancels a retired response", async () => {
+    const id = "web-fixture";
+    let lifetime: AbortSignal | undefined;
+    let cancelled = 0;
+    let late: AbortSignal | undefined;
+    let lateCancellations = 0;
+    let echoCalls = 0;
+    try {
+      const { client } = await installServiceReader(
+        harness,
+        id,
+        Http,
+        async (http) => {
+          http.route("GET", "/caller", ({ caller }) => Response.json(caller), {
+            auth: "none",
+          });
+          http.route("post", "/echo", async ({ request }) => {
+            echoCalls++;
+            return Response.json({ echoed: await request.json() });
+          });
+          http.route("GET", "/late-stream", async ({ signal }) => {
+            late = signal;
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+            return new Response(
+              new ReadableStream({
+                cancel() {
+                  lateCancellations++;
+                },
+              }),
+            );
+          });
+          http.route("GET", "/stream", ({ signal }) => {
+            lifetime = signal;
+            return new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  controller.enqueue(new Uint8Array([8, 9]));
+                },
+                cancel() {
+                  cancelled++;
+                },
+              }),
+              { status: 201, headers: { "x-fixture": "stream" } },
+            );
+          });
+          http.route("GET", "/scoped", () => Response.json({ scoped: true }), {
+            oauthScope: "bb",
+          });
+          expect(() =>
+            http.route("GET", "/caller", () => new Response()),
+          ).toThrow("already registered");
+          expect(() =>
+            http.route("GET", "/bad", () => new Response(), {
+              auth: "token",
+              oauthScope: "bb",
+            }),
+          ).toThrow("needs auth");
+          expect(() =>
+            http.route("GET", "/extra", () => new Response(), {
+              ...{ unknown: "yes" },
+              auth: "local",
+            }),
+          ).toThrow();
+        },
+        "register",
+      );
+      const path = (owner: string, part: string) =>
+        BASE + "/api/v1/plugins/" + owner + "/http/" + part;
+      expect(() => client.route("GET", "/late", () => new Response())).toThrow(
+        "during activation",
+      );
+      expect(client).not.toHaveProperty("caller");
+      const read = async (owner: string, part: string) =>
+        (await harness.app.request(path(owner, part))).json();
+      const caller = await read(id, "caller");
+      expect(caller).toEqual(await read("wire", "caller"));
+      expect(caller).toMatchObject({ kind: "owner" });
+      expect(await read(id, "scoped")).toEqual(await read("wire", "scoped"));
+      const post = (owner: string) =>
+        harness.app.request(path(owner, "echo"), {
+          method: "POST",
+          body: JSON.stringify({ value: 12 }),
+          headers: { "content-type": "application/json" },
+        });
+      expect(await (await post(id)).json()).toEqual(
+        await (await post("wire")).json(),
+      );
+      expect(echoCalls).toBe(1);
+      const controller = new AbortController();
+      const pending = harness.app.request(path(id, "late-stream"), {
+        signal: controller.signal,
+      });
+      await vi.waitFor(() => expect(late).toBeDefined());
+      controller.abort();
+      expect((await pending).status).toBe(503);
+      expect(late?.aborted).toBe(true);
+      expect(lateCancellations).toBe(1);
+      expect(
+        harness.pluginService.list().find((p) => p.id === id)?.handlerStats
+          .errorCount,
+      ).toBe(0);
+      const res = await harness.app.request(path(id, "stream"));
+      expect(res.status).toBe(201);
+      expect(res.headers.get("x-fixture")).toBe("stream");
+      const body = res.body!.getReader();
+      expect((await body.read()).value).toEqual(new Uint8Array([8, 9]));
+      const ended = expect(body.read()).rejects.toThrow();
+      await harness.pluginService.setEnabled(id, false);
+      await ended;
+      expect(lifetime?.aborted).toBe(true);
+      expect(cancelled).toBe(1);
+      expect(() => client.websocket("/late", () => ({}))).toThrow();
+      expect((await post(id)).ok).toBe(false);
+      expect(echoCalls).toBe(1);
+      expect(await read("wire", "caller")).toEqual(caller);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("serves a registered route for local requests (no origin, and app origins)", async () => {
@@ -1047,8 +1171,12 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
   });
 });
 
-function pluginWebSocketUrl(baseUrl: string, path: string): string {
-  const url = new URL(`/api/v1/plugins/wire/http${path}`, baseUrl);
+function pluginWebSocketUrl(
+  baseUrl: string,
+  path: string,
+  id = "wire",
+): string {
+  const url = new URL(`/api/v1/plugins/${id}/http${path}`, baseUrl);
   url.protocol = "ws:";
   return url.href;
 }
@@ -1137,6 +1265,87 @@ describe("plugin WebSocket routes", () => {
     sockets.clear();
     await server.pluginService.stop();
     await server.close();
+  });
+
+  it("holds a serving socket through draft failure and retires it only on handoff", async () => {
+    const id = "socket-fixture";
+    let version = "first";
+    const connected: SocketPeer[] = [];
+    const owners: AbortSignal[] = [];
+    const closed: number[] = [];
+    try {
+      await installServiceReader(
+        server,
+        id,
+        Http,
+        async (http) => {
+          const label = version;
+          http.websocket("/events", ({ url, signal }) => {
+            owners.push(signal);
+            return {
+              onOpen(socket) {
+                connected.push(socket);
+                socket.send(label + ":" + url.pathname);
+              },
+              onMessage(socket, data) {
+                socket.send(data);
+              },
+              onClose(_socket, event) {
+                closed.push(event.code);
+              },
+            };
+          });
+          http.route("GET", "/events", () => new Response(label));
+          if (label === "bad") throw Error("rejected draft");
+        },
+        "register",
+      );
+      const path = "/api/v1/plugins/" + id + "/http/events";
+      const connect = async (label: string) => {
+        const { socket, firstMessage } =
+          await openPluginWebSocketWithFirstMessage(
+            pluginWebSocketUrl(server.baseUrl, "/events", id),
+            { headers: { authorization: server.localAuthorization } },
+          );
+        sockets.add(socket);
+        expect(String((await firstMessage).data)).toBe(label + ":" + path);
+        const plain = await fetch(server.baseUrl + path, {
+          headers: { authorization: server.localAuthorization },
+        });
+        expect(await plain.text()).toBe(label);
+        return socket;
+      };
+      const first = await connect("first");
+      version = "bad";
+      expect(await server.pluginService.reload(id)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("rejected draft"),
+      });
+      expect(owners[0]?.aborted).toBe(false);
+      const text = nextWebSocketMessage(first);
+      first.send("after");
+      expect(String((await text).data)).toBe("after");
+      const ended = new Promise<number>((resolve) =>
+        first.once("close", resolve),
+      );
+      version = "second";
+      expect((await server.pluginService.reload(id)).ok).toBe(true);
+      expect(await ended).toBe(1012);
+      expect(owners[0]?.aborted).toBe(true);
+      expect(() => connected[0]!.send("retired")).toThrow();
+      expect(closed).toEqual([1012]);
+      const second = await connect("second");
+      const message = nextWebSocketMessage(second);
+      second.send(new Uint8Array([2, 5]));
+      const frame = await message;
+      expect(frame.isBinary).toBe(true);
+      expect(webSocketBytes(frame.data)).toEqual(new Uint8Array([2, 5]));
+      await server.pluginService.setEnabled(id, false);
+      expect(owners[1]?.aborted).toBe(true);
+      expect(closed).toEqual([1012, 1012]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("upgrades an exact path and preserves the ordinary HTTP route on it", async () => {

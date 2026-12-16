@@ -154,6 +154,40 @@ See [Keep Awake](../plugin-pilots/keep-awake/server.ts) for sharing a
 helper in its [server build](../plugin-pilots/keep-awake/build.ts); the
 CLI contract itself has no dependency on the old SDK.
 
+### Serving HTTP and WebSockets
+
+Use the server-only `Http` grant from `@get-bb/plugin/http` when a
+client needs a real HTTP endpoint, not to call another plugin. For calls
+between plugins, declare and inject a service. Register in `apply`:
+
+```ts
+ctx.pluginHttp.route("GET", "/progress", async ({ caller, signal }) => {
+  if (caller.kind !== "owner") return new Response(null, { status: 403 });
+  return Response.json(await progress(signal));
+});
+ctx.pluginHttp.websocket("/events", ({ signal }) => ({
+  onOpen(peer) {
+    if (!signal.aborted) peer.send("ready");
+  },
+}));
+```
+
+The host mounts each exact path under `/api/v1/plugins/<id>/http`.
+Use the default local access policy unless the endpoint requires a
+different policy. HTTP routes also support `oauthScope` with local
+access. A public (`none`) endpoint must verify requests itself.
+
+An HTTP handler receives a Fetch `request`, the host-resolved `caller`
+and a `signal` for disconnect or replacement. A machine caller may
+have no host ID. Return a `Response`; a stream is cancelled on withdrawal.
+Socket factories receive `request`, `headers`, `url` and the generation
+signal. Use `onClose` for connection-specific cleanup. Never retain a
+peer across reloads; the host closes retired connections with code 1012.
+
+For plugin diagnostics, use `ctx.log.debug`, `info`, `warn` or `error`
+with a string. The host assigns the plugin ID. Read the resulting tail
+with `bb plugin logs <id>`. Do not log request headers or sensitive data.
+
 ### Composer mentions and AI models
 
 Register these independent, server-local contributions during `apply`.
