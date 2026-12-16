@@ -705,6 +705,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-pilots/keep-awake/**",
+        "$TURBO_ROOT$/examples/service-plugins/task-dependencies/**",
+        "$TURBO_ROOT$/packages/tasks-api/test/consumer.ts",
         "$TURBO_ROOT$/packages/plugin-pilots/tasks/**",
         "$TURBO_ROOT$/plugins/keep-awake/*.ts",
         "$TURBO_ROOT$/plugins/tasks/**/*.ts",
@@ -1041,6 +1043,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-pilots/keep-awake/**",
+        "$TURBO_ROOT$/examples/service-plugins/task-dependencies/**",
+        "$TURBO_ROOT$/packages/tasks-api/test/consumer.ts",
         "$TURBO_ROOT$/packages/plugin-pilots/tasks/**",
         "$TURBO_ROOT$/apps/server/package.json",
         "$TURBO_ROOT$/apps/server/tsconfig.json",
