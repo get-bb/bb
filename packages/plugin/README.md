@@ -455,6 +455,34 @@ The last argument is optional. A cancelled request is not an empty catalog.
 Use these reads after commit, not in `apply`. See the [input adapter](../plugin-pilots/retry/inputs.ts)
 and [the shared resolver](../../plugins/workflows/src/source-resolution.ts).
 
+### Owning background threads
+
+Threads 1.4 adds `spawnChild(ownerThreadId, input)`. A child is hidden,
+reuses an environment, and has the specified thread as its lifecycle
+owner. Pass `projectId`, `environmentId`, `providerId`, `title`, `prompt`,
+`model`, `reasoningLevel`, `permissionMode` and `metadata`. When available,
+`defaults(threadId)` returns the model, reasoning level and permission mode.
+Metadata
+must be a plain JSON object no larger than 256 KiB. Only the host supplies
+the calling plugin ID. `listOwned({ limit, offset })` returns up to 100
+unarchived IDs created by this plugin, including hidden ones. Read your
+own metadata with `metadata(threadId)`.
+
+`send(threadId, { text, mode })` takes `auto` or `steer-if-active` and
+returns a `sent` or `queued` delivery. Optional `visibility: "agent-only"`
+and `sendAt` apply to that message. `stop(threadId)` and `archive(threadId)`
+are separate operations. Do not replay commands after a failed response.
+
+Listen to `threads/settled` for the thread ID and an `outcome`:
+`completed` carries `lastAssistantText`, `failed` carries `error` and
+`cancelled` carries the queued message's `originPluginId`. Each of those
+fields can be null. `archived` and `deleted` carry only the ID and outcome.
+This stream is not limited to your workers. Track the IDs and compare the
+origin with `ctx.pluginId` before acting on a cancellation. The host holds
+events for a newly spawned thread until the caller gets its ID. On restart
+read `lifecycle(threadId)` and `output(threadId)`; events do not replay.
+See the [installed fixture](../../tests/integration/fake/thread-children.test.ts).
+
 ## App outlets
 
 The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,

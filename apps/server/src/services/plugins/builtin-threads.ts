@@ -1,3 +1,8 @@
+import { validatePluginMetadata } from "@bb/domain";
+import type {
+  PluginThreadEventName,
+  PluginThreadEventPayloads,
+} from "@get-bb/plugin-sdk";
 import { BbHttpError } from "@bb/sdk";
 import { describeServices } from "@get-bb/plugin";
 import { Threads } from "@get-bb/plugin/threads";
@@ -16,6 +21,8 @@ import type { PluginServiceDeps } from "./plugin-service-internal.js";
 
 function lifecycle(event: string) {
   switch (event) {
+    case "experimental_thread.settled":
+      return "settled";
     case "turn.failed":
       return "turnFailed";
     case "thread.idle":
@@ -42,6 +49,12 @@ export function builtinThreads(
     const sdk = forPlugin(caller.pluginId);
     if (!sdk) throw Error("Missing installed thread caller");
     return sdk;
+  }
+  function threadIdOf(
+    member: { id: typeof members.origin.id },
+    args: unknown[],
+  ) {
+    return v.parse(v.strictTuple([member.id]), args)[0];
   }
   async function queuedRetries(caller: ServiceCaller, threadId?: string) {
     const rows = await operations(caller).queue.list({
@@ -74,18 +87,98 @@ export function builtinThreads(
     }),
     apply(scope) {
       scope.provide(id, {
+        async defaults(caller, ...args) {
+          const threadId = threadIdOf(members.defaults, args);
+          const defaults = await operations(caller).defaultExecutionOptions({
+            threadId,
+            signal: caller.signal,
+          });
+          return v.parse(members.defaults.output, defaults);
+        },
+        async listOwned(caller, ...args) {
+          const [input] = v.parse(
+            v.strictTuple([members.listOwned.input]),
+            args,
+          );
+          const rows = await operations(caller).list({
+            ...input,
+            originPluginId: caller.pluginId,
+            archived: false,
+            includeHidden: true,
+            signal: caller.signal,
+          });
+          return v.parse(members.listOwned.output, rows);
+        },
+        async metadata(caller, ...args) {
+          const threadId = threadIdOf(members.metadata, args);
+          const metadata = await operations(caller).getPluginMetadata({
+            threadId,
+            signal: caller.signal,
+          });
+          return validatePluginMetadata(metadata);
+        },
+        async spawnChild(caller, ...args) {
+          const { id, input, output } = members.spawnChild;
+          const [
+            lifecycleOwnerThreadId,
+            { metadata, environmentId, ...fields },
+          ] = v.parse(
+            v.strictTuple([
+              id,
+              v.strictObject({ ...input.entries, metadata: v.unknown() }),
+            ]),
+            args,
+          );
+          const child = await operations(caller).spawn({
+            ...fields,
+            environment: { type: "reuse", environmentId },
+            visibility: "hidden",
+            lifecycleOwnerThreadId,
+            pluginMetadata: validatePluginMetadata(metadata),
+          });
+          return v.parse(output, child);
+        },
+        async output(caller, ...args) {
+          const threadId = threadIdOf(members.output, args);
+          const response = await operations(caller).output({
+            threadId,
+            signal: caller.signal,
+          });
+          return v.parse(members.output.output, response);
+        },
+        async send(caller, ...args) {
+          const { id, input, output } = members.send;
+          const [threadId, { mode, text, visibility, sendAt }] = v.parse(
+            v.strictTuple([id, input]),
+            args,
+          );
+          const response = await operations(caller).send({
+            threadId,
+            mode,
+            sendAt,
+            input: [{ type: "text", text, mentions: [], visibility }],
+          });
+          return v.parse(output, response);
+        },
+        async stop(caller, ...args) {
+          const threadId = threadIdOf(members.stop, args);
+          await operations(caller).stop({ threadId });
+          return null;
+        },
+        async archive(caller, ...args) {
+          const threadId = threadIdOf(members.archive, args);
+          await operations(caller).archive({ threadId });
+          return null;
+        },
         async origin(caller, ...args) {
-          const [threadId] = v.parse(v.strictTuple([members.origin.id]), args);
+          const threadId = threadIdOf(members.origin, args);
           return v.parse(
             members.origin.output,
             await operations(caller).get({ threadId, signal: caller.signal }),
           );
         },
         async lifecycle(caller, ...args) {
-          const [threadId] = v.parse(
-            v.strictTuple([members.lifecycle.id]),
-            args,
-          );
+          const threadId = threadIdOf(members.lifecycle, args);
           try {
             const thread = await operations(caller).get({
               threadId,
@@ -99,10 +192,7 @@ export function builtinThreads(
           }
         },
         async latestRequest(caller, ...args) {
-          const [threadId] = v.parse(
-            v.strictTuple([members.latestRequest.id]),
-            args,
-          );
+          const threadId = threadIdOf(members.latestRequest, args);
           const [entry] = await operations(caller).events.list({
             threadId,
             signal: caller.signal,
@@ -128,10 +218,7 @@ export function builtinThreads(
           return queuedRetries(caller);
         },
         async queuedRetries(caller, ...args) {
-          const [threadId] = v.parse(
-            v.strictTuple([members.queuedRetries.id]),
-            args,
-          );
+          const threadId = threadIdOf(members.queuedRetries, args);
           return queuedRetries(caller, threadId);
         },
         async sendQueued(caller, ...args) {
@@ -194,10 +281,23 @@ export function builtinThreads(
     if (!key || !active || active.signal.aborted) return [];
     return active.listeners(id, key, "event");
   }
-  function notification(event: string, threadId: string, payload: unknown) {
-    return event === "turn.failed"
-      ? v.parse(members.turnFailed.input, payload)
-      : { threadId };
+  function notification(
+    event: PluginThreadEventName,
+    threadId: string,
+    payload: PluginThreadEventPayloads[PluginThreadEventName],
+  ) {
+    if (event === "turn.failed")
+      return v.parse(members.turnFailed.input, payload);
+    if (event === "experimental_thread.settled" && "outcome" in payload) {
+      return v.parse(members.settled.input, {
+        ...payload,
+        threadId,
+        ...(payload.outcome === "cancelled"
+          ? { originPluginId: payload.entry.originPluginId }
+          : {}),
+      });
+    }
+    return { threadId };
   }
   return { source, hooks, listeners, notification };
 }

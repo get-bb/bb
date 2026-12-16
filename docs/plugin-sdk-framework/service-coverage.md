@@ -106,6 +106,15 @@ selected models. It does not need every environment or catalog field,
 revision reads, or a general provider configuration API. These wrappers
 call the installed caller's SDK. No core caller routing credit is implied.
 
+[Installed child threads](../../tests/integration/fake/thread-children.test.ts)
+add output and seven partial paths (19 implemented, 32 partial, 340 open).
+Defaults omit source and tier. Listing and metadata are bound to the caller.
+Creation is limited to hidden, lifecycle-owned children reusing an environment.
+Sending covers a single text item; stop and archive omit the full receipts.
+The five settled outcomes use the existing event gate, not a second retry
+decision or a replay on restart. The fixture uses a scripted provider, two
+installed callers and invalid requests. It does not run a workflow.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |
