@@ -58,6 +58,24 @@ const setting = z.discriminatedUnion("type", [
     type: z.literal("string"),
     default: z.string().optional(),
   }),
+  z
+    .strictObject({
+      ...settingBase,
+      type: z.literal("select"),
+      options: z
+        .array(z.string().refine((value) => value.trim().length > 0))
+        .min(1)
+        .refine(
+          (values) => new Set(values).size === values.length,
+          "Select options must be unique",
+        ),
+      default: z.string().optional(),
+    })
+    .refine(
+      (field) =>
+        field.default === undefined || field.options.includes(field.default),
+      "Select default must be one of its options",
+    ),
   z.strictObject({
     ...settingBase,
     type: z.literal("boolean"),

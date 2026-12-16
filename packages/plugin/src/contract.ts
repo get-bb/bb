@@ -112,30 +112,41 @@ interface Requirement {
   range: string;
   contract: ServiceDescriptor;
 }
-type Primitive = { number: number; string: string; boolean: boolean };
-export type Settings = Record<
-  string,
-  {
-    [T in keyof Primitive]: {
-      readonly type: T;
-      readonly label: string;
-      readonly description?: string;
-      readonly default?: Primitive[T];
-      readonly required?: true;
-      readonly restart?: true;
-    };
-  }[keyof Primitive]
->;
+type Primitive = {
+  number: number;
+  string: string;
+  boolean: boolean;
+  select: string;
+};
+export type Settings<Options extends readonly string[] = readonly string[]> =
+  Record<
+    string,
+    {
+      [T in keyof Primitive]: {
+        readonly type: T;
+        readonly label: string;
+        readonly description?: string;
+        readonly default?: Primitive[T];
+        readonly required?: true;
+        readonly restart?: true;
+      } & (T extends "select" ? { readonly options: Options } : {});
+    }[keyof Primitive]
+  >;
 export type Values<D extends Settings> = {
   readonly [K in keyof D]:
-    | Primitive[D[K]["type"]]
+    | (D[K] extends {
+        type: "select";
+        options: infer Options extends readonly string[];
+      }
+        ? Options[number]
+        : Primitive[D[K]["type"]])
     | (D[K] extends { required: true } | { default: unknown }
         ? never
         : undefined);
 };
 
 export interface Manifest {
-  settings?: Settings;
+  settings?: Settings<string[]>;
   format: 1;
   inject: Requirement[];
   optional: Requirement[];
@@ -177,7 +188,9 @@ export function describeServices({
     range: service.range,
   });
   return {
-    ...(settings ? { settings: structuredClone(settings) } : {}),
+    ...(settings
+      ? { settings: structuredClone(settings) as Settings<string[]> }
+      : {}),
     format: 1 as const,
     inject: inject.map(need),
     optional: optional.map(need),

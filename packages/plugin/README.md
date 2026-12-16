@@ -142,6 +142,12 @@ configuration even when a required value is missing.
 settings: {
   region: { type: "string", label: "Region", required: true, restart: true },
   max: { type: "number", label: "Capacity", default: 4 },
+  maximumWait: {
+    type: "select",
+    label: "Maximum automatic wait",
+    options: ["6 hours", "24 hours", "No limit"],
+    default: "6 hours",
+  },
 },
 ```
 
@@ -153,7 +159,14 @@ its required dependents with the new values. Failure preserves both the
 running group and the previous saved settings. A reset restores the default;
 it cannot clear a required field without a usable default.
 
-These descriptors support non-secret string, number and boolean settings.
+A `select` field requires a nonempty list of distinct nonblank strings.
+Its default, if present, must be one of them. The list is checked during
+artifact validation; a bad update preserves the last valid selection.
+With the options above, `ctx.settings.maximumWait` is typed as
+`"6 hours" | "24 hours" | "No limit"`. Use the dropdown in Settings or
+pass the exact value to `bb plugin config demo set maximumWait "No limit"`.
+
+These descriptors support non-secret string, number, boolean and select settings.
 Never put a credential in a default or a plain string setting. The V1
 settings and setup path is unchanged.
 

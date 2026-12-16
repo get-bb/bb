@@ -1242,6 +1242,63 @@ describe("plugin bb.sdk bind gate", () => {
         await server.close();
       }
     });
+    it("preserves the retry wait selector across live changes, restart, rejection and reset", async () => {
+      const state = {
+        evaluated: [] as string[],
+        events: [] as string[],
+        read: () => "",
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const field = {
+        type: "select" as const,
+        label: "Maximum automatic wait",
+        options: ["6 hours", "24 hours", "No limit"],
+        default: "6 hours",
+      };
+      const row = await installDefinition(
+        "selector",
+        true,
+        `
+        const {settings}=ctx;
+        ctx.provide(Gate,{running:()=>0,recheck:()=>settings.maximumWait});
+        ctx.effect(()=>{state.read=()=>settings.maximumWait});
+        settings.onChange((next,previous)=>{
+          state.events.push(previous.maximumWait+" -> "+next.maximumWait);
+        });
+      `,
+        { maximumWait: field },
+      );
+      expect(row.status, row.statusDetail ?? "selector").toBe("running");
+      expect(await service.getSettings("selector")).toMatchObject({
+        schema: { maximumWait: field },
+        values: { maximumWait: field.default },
+      });
+      const update = (maximumWait: unknown) =>
+        service.updateSettings("selector", { maximumWait });
+      const read = state.read;
+      expect(read()).toBe("6 hours");
+      await expect(update("12 hours")).rejects.toThrow("must be one of");
+      expect(read()).toBe("6 hours");
+      expect(state.events).toEqual([]);
+      await update("24 hours");
+      await update("24 hours");
+      expect(read()).toBe("24 hours");
+      expect(state.events).toEqual(["6 hours -> 24 hours"]);
+      expect(state.evaluated).toEqual(["selector"]);
+      await service.stop();
+      expect(read).toThrow();
+      service = await restart();
+      expect(state.read()).toBe("24 hours");
+      await update("No limit");
+      expect(state.read()).toBe("No limit");
+      await update(null);
+      expect(state.read()).toBe(field.default);
+      expect(state.events.slice(-2)).toEqual([
+        "24 hours -> No limit",
+        "No limit -> 6 hours",
+      ]);
+    });
+
     it("waits for setup before import and stages activation-sensitive settings with consumers", async () => {
       const state = {
         loaded: [] as string[],

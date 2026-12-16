@@ -58,6 +58,45 @@ describe("bb plugin config", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("passes a complete selected option and rejects unknown waits before writing", async () => {
+    const response = (maximumWait: string) =>
+      Response.json({
+        ok: true,
+        schema: {
+          maximumWait: {
+            type: "select",
+            label: "Maximum automatic wait",
+            options: ["6 hours", "24 hours", "No limit"],
+            default: "6 hours",
+          },
+        },
+        values: { maximumWait },
+      });
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(response("6 hours"))
+      .mockResolvedValueOnce(response("No limit"))
+      .mockResolvedValueOnce(response("No limit"));
+    const set = (value: string) =>
+      runCommand(
+        ["plugin", "config", "demo", "set", "maximumWait", value],
+        register,
+      );
+    await set("No limit");
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "http://server/api/v1/plugins/demo/settings",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ values: { maximumWait: "No limit" } }),
+      }),
+    );
+    await expect(set("12 hours")).rejects.toThrow("process.exit:1");
+    expect(console.error).toHaveBeenCalledWith(
+      'Error: Setting "maximumWait" must be one of: 6 hours, 24 hours, No limit',
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
   it("rejects a negative value passed to unset", async () => {
     const stderr = vi
       .spyOn(process.stderr, "write")
