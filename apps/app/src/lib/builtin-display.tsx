@@ -63,7 +63,7 @@ export function displayOptions(name: string, options: unknown) {
         throw Error("Unexpected slot options: " + name);
   }
 }
-function position({
+export function position({
   threadId,
   projectId,
   environment,

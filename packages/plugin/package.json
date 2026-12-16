@@ -113,6 +113,16 @@
       "types": "./dist/sidebar-views.d.ts",
       "default": "./dist/sidebar-views.js"
     },
+    "./thread-context-view": {
+      "source": "./src/thread-context-view.ts",
+      "types": "./dist/thread-context-view.d.ts",
+      "default": "./dist/thread-context-view.js"
+    },
+    "./timeline-view": {
+      "source": "./src/timeline-view.ts",
+      "types": "./dist/timeline-view.d.ts",
+      "default": "./dist/timeline-view.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

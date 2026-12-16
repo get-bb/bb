@@ -1825,6 +1825,41 @@ Use `@get-bb/plugin/sidebar-views`. Each grant is independent.
   `activate(itemId, target)` with `current`, `tab` or `split`. Hidden,
   disabled, loading and withdrawn items are unavailable.
 
+### Thread context and timeline
+
+`ThreadContext` from `@get-bb/plugin/thread-context-view` offers two
+slots. Both require a title and group, with optional numeric order.
+Register a `segment` to render the summary of an expandable area,
+adding `action: true` and `details: true` for extra regions. Use
+`contextItem` instead to let bb choose between a banner and a card
+based on available space. For example:
+
+```ts
+ctx.threadsContextView.contextItem.add({
+  id: "build",
+  options: {
+    title: "Build",
+    group: "work",
+    banner: { details: true },
+    card: "row",
+  },
+  component: Build,
+});
+```
+
+Switch on `part` in `Build`. Attach `toggleRef` to the summary button
+and `collapseRef` to the collapse button. Use `onToggle` for both.
+A card gets only `part` and the thread, project and environment IDs.
+
+`TimelineViews` from `@get-bb/plugin/timeline-view` receives row data,
+including potentially sensitive payloads. In
+`ctx.threadsTimelineView.timeline.add` use `options: { kind: "extension" }`
+and a lowercase local ID to render an extension row under your plugin
+ID. Use `{ kind: "provider" }` for provider tool rows or
+`{ kind: "tools", names: ["lookup"] }` to match specific bb agent tools.
+Each plugin may register one of each tool renderer. Use `<Original />`
+to delegate to the built-in view.
+
 ### File, code and fence renderers
 
 Import only the app services you need from `@get-bb/plugin/app-renderers`.
