@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
-import { readServiceEntry } from "../../../src/services/plugins/service-contracts.js";
 import {
+  readServiceEntry,
   planServices,
   serviceTransition,
-} from "../../../src/services/plugins/service-plan.js";
+} from "@bb/plugin-runtime";
 
 const coreNames = new Set(["threads"]);
 function contract(id: string): PluginServiceContract {

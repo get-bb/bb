@@ -5,13 +5,14 @@ import {
   pluginServiceManifestSchema,
 } from "@bb/domain/plugin-service-contract";
 import { z } from "zod";
-import type { ServiceActivation, ServiceSource } from "./service-graph.js";
-import { validatePluginArtifactMeta } from "./app-bundle.js";
 import {
+  type ServiceActivation,
+  type ServiceSource,
   readServiceEntry,
   type ServiceEntry,
   type ServiceOrigin,
-} from "./service-contracts.js";
+} from "@bb/plugin-runtime";
+import { validatePluginArtifactMeta } from "./app-bundle.js";
 
 export const reservedServerRoots: ReadonlySet<string> = new Set([
   "threads",

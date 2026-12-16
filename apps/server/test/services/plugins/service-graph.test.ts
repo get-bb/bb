@@ -8,12 +8,12 @@ import {
 } from "@get-bb/plugin/internal/observations";
 import { Gate } from "../../fixtures/dispatch-contract.js";
 import { serverServiceSource } from "../../../src/services/plugins/server-service-artifact.js";
-import { readServiceEntry } from "../../../src/services/plugins/service-contracts.js";
 import {
+  readServiceEntry,
   ServiceGraph,
   type ServiceSource,
   type ServiceCaller,
-} from "../../../src/services/plugins/service-graph.js";
+} from "@bb/plugin-runtime";
 
 function contract(id: string) {
   return {

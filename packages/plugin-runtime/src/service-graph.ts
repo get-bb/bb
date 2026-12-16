@@ -1,5 +1,3 @@
-import type { ServiceSettings, Values } from "./service-settings.js";
-import { createKeyedLock } from "../lib/async-deduper.js";
 import {
   serviceIncompatibility,
   type ServiceEntry,
@@ -58,6 +56,17 @@ export interface ServiceActivation extends Reader {
   ): void;
 }
 
+type Values = Readonly<Record<string, string | number | boolean | undefined>>;
+interface ServiceSettings {
+  readonly values: Values;
+  readonly required?: string;
+  stage(patch: Record<string, unknown>): {
+    next: ServiceSettings;
+    changed: boolean;
+    restart: boolean;
+    commit(): void;
+  };
+}
 type ChangeListener = (next: Values, previous: Values) => void;
 interface ServiceInstance {
   run(apply: () => Promise<void>): Promise<void>;
@@ -184,7 +193,12 @@ export function serviceGroups(entries: readonly ServiceSource[]) {
 }
 
 export class ServiceGraph {
-  private readonly lock = createKeyedLock<string>();
+  private queued: Promise<unknown> = Promise.resolve();
+  private serialize<T>(start: () => Promise<T>) {
+    const next = this.queued.then(start, start);
+    this.queued = next;
+    return next;
+  }
   private sources = new Map<string, ServiceSource>();
   private live: View = { plan: planServices([]), mounts: new Map() };
   private chosen = new Map<string, string>();
@@ -247,7 +261,7 @@ export class ServiceGraph {
   }
 
   install(...entries: ServiceSource[]) {
-    return this.lock("graph", async () => {
+    return this.serialize(async () => {
       const sources = new Map(this.sources);
       const changed = new Set<string>();
       for (const entry of entries) {
@@ -282,7 +296,7 @@ export class ServiceGraph {
   }
 
   configure(id: string, patch: Record<string, unknown>) {
-    return this.lock("graph", async () => {
+    return this.serialize(async () => {
       const source = this.sources.get(id);
       const previous = source?.configuration;
       if (!source || !previous)
@@ -313,14 +327,14 @@ export class ServiceGraph {
   }
 
   select(id: string, pluginId: string) {
-    return this.lock("graph", async () => {
+    return this.serialize(async () => {
       const chosen = new Map(this.chosen).set(id, pluginId);
       await this.change(this.sources, chosen, { kind: "select", id });
     });
   }
 
   remove(...pluginIds: string[]) {
-    return this.lock("graph", async () => {
+    return this.serialize(async () => {
       const sources = new Map(this.sources);
       const removed = new Set(pluginIds);
       for (const pluginId of removed) sources.delete(pluginId);
@@ -333,7 +347,7 @@ export class ServiceGraph {
   }
 
   stop() {
-    return this.lock("graph", () =>
+    return this.serialize(() =>
       this.change(new Map(), new Map(), {
         kind: "withdraw",
       }),

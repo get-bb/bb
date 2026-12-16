@@ -81,7 +81,7 @@ A provider implementing only `tasks@1.4` cannot satisfy this consumer.
   needs a compatible store or an explicit migration and rollback plan.
 
 The internal [R2 declarations](../../packages/domain/src/plugin-service-contract.ts)
-are data, not a new SDK builder. The [server policy](../../apps/server/src/services/plugins/service-contracts.ts)
+are data, not a new SDK builder. The [server policy](../../packages/plugin-runtime/src/service-contracts.ts)
 checks an imported schema version against its consumer range. A candidate
 must satisfy that range **and** the imported major, runtime and referenced
 member signatures. A compatible minor may add members. Two copies of the
@@ -103,7 +103,7 @@ The [offline pack test](../../apps/server/test/services/plugins/server-service-a
 builds each server separately. The alternative provider and reader bundle
 the original package's `./api` export. The same reader runs with either
 v2 provider alone, including the alternative without the original installed.
-Installing both in either order gives the same choices. The [server graph](../../apps/server/src/services/plugins/service-graph.ts)
+Installing both in either order gives the same choices. The [server graph](../../packages/plugin-runtime/src/service-graph.ts)
 loads the selected entry, supplies the binding and checks the loaded
 declarations before application. This exercises a private host interface,
 not public authoring syntax.
@@ -352,8 +352,14 @@ interrupted command implicitly.
    registrations. `ctx.effect` owns work outside the framework, including
    cleanup. It does not make arbitrary external work transactional.
 
-The server [binding plan](../../apps/server/src/services/plugins/service-plan.ts)
-maps required contracts to installed owners. It shares [dependency traversal](../../apps/server/src/services/plugins/service-dependencies.ts)
+The private [runtime package](../../packages/plugin-runtime) shares the
+planner and transaction code across runtimes. The host supplies settings
+storage, instance lifecycle and core-name policy. The [browser bundle test](../../packages/plugin-runtime/test/browser.test.ts)
+runs the same graph without Node globals. Each mounted scope needs its own
+graph, not a shared process-global service table.
+
+The [binding plan](../../packages/plugin-runtime/src/service-plan.ts)
+maps required contracts to installed owners. It shares [dependency traversal](../../packages/plugin-runtime/src/service-dependencies.ts)
 with the native Context loader. Only required edges determine startup,
 waiting and cycle detection. A switch prepares the new graph in dependency
 order and retires the old graph in reverse dependency order. Optional

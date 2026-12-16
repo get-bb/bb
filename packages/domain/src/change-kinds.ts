@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { jsonValueSchema, type JsonValue } from "./json-value.js";
+import { jsonValueSchema, canonicalPluginReadInput } from "./json-value.js";
 import {
   threadEventTypeSchema,
   threadEventTypeValues,
@@ -94,18 +94,7 @@ export type ThreadTimelineSubscriptionTarget = z.infer<
   typeof threadTimelineSubscriptionTargetSchema
 >;
 
-export function canonicalPluginReadInput(value: JsonValue): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value))
-    return `[${value.map(canonicalPluginReadInput).join(",")}]`;
-  return `{${Object.keys(value)
-    .sort()
-    .map(
-      (key) =>
-        `${JSON.stringify(key)}:${canonicalPluginReadInput(value[key]!)}`,
-    )
-    .join(",")}}`;
-}
+export { canonicalPluginReadInput };
 
 export const pluginReadSubscriptionTargetSchema = z
   .object({
