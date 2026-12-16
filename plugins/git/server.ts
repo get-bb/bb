@@ -653,6 +653,7 @@ function registerGit(
         );
         return results;
       },
+      initialRefresh: false,
       watch(key, { signal }) {
         const environmentId = parseGitPatchKey(key)?.environmentId;
         if (environmentId !== undefined) {
@@ -671,6 +672,7 @@ function registerGit(
           ...(query === undefined ? {} : { query }),
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         }),
+      initialRefresh: false,
       watch({ environmentId }, { signal }) {
         watchEnvironment(environmentId, "branches", signal);
       },
@@ -680,6 +682,7 @@ function registerGit(
     viewed: {
       read: ({ environmentId, target, paths }) =>
         viewed.list(environmentId, target, paths),
+      initialRefresh: false,
       watch({ environmentId }, { signal }) {
         watchEnvironment(environmentId, "viewed", signal);
       },

@@ -4,8 +4,6 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-// Services on the new API are called as `svc.<service>.<member>`; the scenarios
-// compare them with the bare names that the versions before had.
 const memberName = (wire) => wire.slice(wire.lastIndexOf(".") + 1);
 
 function memberContract({ contract }) {
@@ -28,9 +26,9 @@ function memberWorker(entry, worker) {
 }
 
 const publicMethods = (harness) =>
-  harness.registrations.experimental_publishedRpcMethods.filter(
-    ({ method }) => !method.startsWith("svc."),
-  );
+  harness.registrations.experimental_publishedRpcMethods
+    .filter(({ method }) => !method.startsWith("svc."))
+    .sort((a, b) => (a.method < b.method ? -1 : 1));
 
 const publicTags = (tags) => tags?.filter((tag) => !tag.startsWith("svc."));
 

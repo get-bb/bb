@@ -178,8 +178,8 @@ export function createServerEnv(
       const watches = Object.entries(publication.watches);
       if (!watches.length) return;
       const watch = createWatch(api.rpc, signal);
-      for (const [method, { input, keyed, start }] of watches)
-        watch(method, { input, keyed }, (read) =>
+      for (const [method, { start, ...member }] of watches)
+        watch(method, member, (read) =>
           start("key" in read ? { keys: [read.key] } : read.input, read),
         );
     },

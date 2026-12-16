@@ -190,6 +190,42 @@ describe("a provider", () => {
     expect(watching).toEqual([]);
   });
 
+  it("reads a value again once its watch runs, unless the provider opts out", async () => {
+    const Pages = defineService("pages", {
+      page: state({ output: z.number() }),
+      patch: state({ output: z.number() }),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "pages" });
+    const watching: string[] = [];
+    const plugin = await startPlugin(
+      definePlugin({
+        provides: [Pages],
+        apply(ctx) {
+          ctx.provide(Pages, {
+            page: { read: () => 1, watch: () => void watching.push("page") },
+            patch: {
+              read: () => 1,
+              initialRefresh: false,
+              watch: () => void watching.push("patch"),
+            },
+          });
+        },
+      }),
+      { bb },
+    );
+    for (const name of ["patch", "page"])
+      harness.experimental_watchRpc(`svc.pages.${name}`, { input: null });
+    await vi.waitFor(() =>
+      expect(harness.experimental_rpcInvalidations).toHaveLength(1),
+    );
+    expect(watching.sort()).toEqual(["page", "patch"]);
+    expect(harness.experimental_rpcInvalidations[0]).toHaveLength(1);
+    expect(harness.experimental_rpcInvalidations[0]![0]).toContain(
+      "svc.pages.page",
+    );
+    await plugin.stop();
+  });
+
   it("sends an event on its V1 channel too", async () => {
     const Doors = defineService("doors", {
       closed: event(z.object({ id: z.string() }), { alias: "door-closed" }),

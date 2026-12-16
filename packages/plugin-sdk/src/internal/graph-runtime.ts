@@ -162,6 +162,7 @@ export interface GraphPublication {
         readonly input: Endpoint["input"];
         /** Followed one key at a time. */
         readonly keyed: boolean;
+        initialRefresh(): boolean;
         start(packed: unknown, scope: WatchScope): void | (() => void);
       }
     >
@@ -173,6 +174,7 @@ interface WatchScope {
 }
 interface WatchedState {
   read: Listener;
+  initialRefresh?: boolean;
   watch(...args: unknown[]): void | (() => void);
 }
 function watched(value: unknown): value is WatchedState {
@@ -671,6 +673,10 @@ export function createProvider(
           watches[method] = {
             input: answers.input,
             keyed: member.keyTags !== undefined,
+            initialRefresh: () => {
+              const own: unknown = Reflect.get(targetFor("bb"), name);
+              return !watched(own) || own.initialRefresh !== false;
+            },
             start: (packed, scope) =>
               startWatch(targetFor("bb"), name, member, packed, scope),
           };

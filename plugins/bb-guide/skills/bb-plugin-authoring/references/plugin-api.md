@@ -157,7 +157,9 @@ export default definePlugin({
   names with `keyTags: (key) => […]`. Then each key is followed, refreshed and
   watched by itself, and `watch` gets one key.
 - A state that has to poll only while somebody follows it takes
-  `{ read, watch }`. Call `refresh()` from `watch` and return a cleanup.
+  `{ read, watch }`. Call `refresh()` from `watch` and return a cleanup. bb
+  reads the value again once `watch` runs. Set `initialRefresh: false` if that
+  read is expensive.
 - Throw `Refusal` to say no. The caller gets the code and message, and bb does
   not count it as a crash.
 - An event sent while the plugin is still starting is held until it is live.

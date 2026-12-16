@@ -422,6 +422,11 @@ type Answers<M, On> = (
 export interface WatchedState<M> {
   read: Answers<M, "server">;
   /**
+   * bb reads a value again once its watch runs, so that a change just before it
+   * is not missed. Set `false` when that second read costs more than it is worth.
+   */
+  initialRefresh?: boolean;
+  /**
    * Starts with the first follower of a value. Clean up when the signal ends, or
    * return a cleanup. A state with `keyTags` starts it once for each key.
    */
