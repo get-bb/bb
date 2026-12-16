@@ -20,7 +20,8 @@ export async function retentionPanel({
   const { bb, harness } = createFakePluginHost({
     pluginId: "retention-copy",
     experimental_hostEntry: true,
-    experimental_callHostRpc: async ({ hostId, method }) => {
+    experimental_callHostRpc: async ({ hostId, method: wire }) => {
+      const method = wire.slice(wire.lastIndexOf(".") + 1);
       calls.push([hostId, method]);
       await blocked.promise;
       if (method === "homeDirectory") return "/fixture-home";

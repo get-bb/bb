@@ -156,6 +156,8 @@ async function snapshot(dir, ref) {
   return import(pathToFileURL(outfile).href);
 }
 
+const CHECKOUT = "svc.environment-project-checkout.checkout.";
+
 async function projectCheckout({
   checkoutPlugin,
   createFakePluginHost,
@@ -163,12 +165,13 @@ async function projectCheckout({
 }) {
   const trace = [];
   const progress = (operationId, text) =>
-    harness.experimental_emitHostSignal("machine", "progress", {
-      operationId,
-      text,
-      type: "step",
-      status: "started",
-    });
+    harness.experimental_emitHostSignal(
+      "machine",
+      checkoutPlugin.apiVersion === "plugin.1"
+        ? CHECKOUT + "progress"
+        : "progress",
+      { operationId, text, type: "step", status: "started" },
+    );
   const { bb, harness } = createFakePluginHost({
     pluginId: "environment-project-checkout",
     sdk: {
@@ -192,7 +195,7 @@ async function projectCheckout({
       },
     },
     experimental_callHostRpc: async ({ method, input, hostId }) => {
-      trace.push([method, input, hostId]);
+      trace.push([method.replace(CHECKOUT, ""), input, hostId]);
       await progress("another", "unrelated");
       await progress(input.operationId, "attaching");
       return {

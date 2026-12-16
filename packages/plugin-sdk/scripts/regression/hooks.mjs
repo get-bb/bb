@@ -228,6 +228,10 @@ export async function retention({
 export async function retentionWorker({ retentionHost, createWorker }) {
   const rootPath = await mkdtemp(join(tmpdir(), "bb-retention-replay-"));
   const worker = createWorker(retentionHost);
+  const prefix =
+    retentionHost.apiVersion === "plugin.1"
+      ? "svc.bb--storage-retention.machine."
+      : "";
   const trash = ".bb-trash-fixture";
   const discard = { rootPath, names: [trash], recreate: false };
   try {
@@ -236,11 +240,14 @@ export async function retentionWorker({ retentionHost, createWorker }) {
     await writeFile(marker, "keep until committed");
     await writeFile(join(rootPath, "neighbor"), "untouched");
     await assert.rejects(
-      worker.experimental_call("discard", { ...discard, names: [".."] }),
+      worker.experimental_call(prefix + "discard", {
+        ...discard,
+        names: [".."],
+      }),
       /Invalid storage entry/,
     );
     await assert.rejects(
-      worker.experimental_call("discard", discard, {
+      worker.experimental_call(prefix + "discard", discard, {
         signal: AbortSignal.abort(),
       }),
       { name: "AbortError" },
@@ -248,7 +255,7 @@ export async function retentionWorker({ retentionHost, createWorker }) {
     const kept = await readFile(marker, "utf8");
     assert.equal(kept, "keep until committed");
     assert.equal(worker.experimental_getRetainedWorkerLeaseCount(), 0);
-    const result = await worker.experimental_call("discard", discard);
+    const result = await worker.experimental_call(prefix + "discard", discard);
     assert.deepEqual(result, { removed: [trash] });
     const held = worker.experimental_getRetainedWorkerLeaseCount();
     assert.equal(held, 1);
@@ -266,11 +273,13 @@ export async function retentionWorker({ retentionHost, createWorker }) {
     assert.equal(neighbor, "untouched");
     await worker.experimental_dispose();
     await assert.rejects(
-      worker.experimental_call("homeDirectory", null),
+      worker.experimental_call(prefix + "homeDirectory", null),
       /disposed/,
     );
     return [
-      Object.keys(retentionHost.contract),
+      Object.keys(retentionHost.contract).map((name) =>
+        name.slice(prefix.length),
+      ),
       kept,
       result,
       held,
