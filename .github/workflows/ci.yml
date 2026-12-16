@@ -650,14 +650,17 @@ jobs:
           # +e so the exit code can be inspected: GitHub's default shell runs
           # with -e, which would abort the step before the exit-2 check.
           set +e
-          node packages/plugin-sdk/scripts/check-npm-version-guard.mjs
-          guard_exit=$?
-          set -e
-          if [[ "$guard_exit" -eq 2 ]]; then
-            echo "::warning::Skipping the plugin SDK npm version guard: the npm registry was unreachable."
-            exit 0
-          fi
-          exit "$guard_exit"
+          failed=0
+          for args in "" "--api"; do
+            node packages/plugin-sdk/scripts/check-npm-version-guard.mjs $args
+            guard_exit=$?
+            if [[ "$guard_exit" -eq 2 ]]; then
+              echo "::warning::Skipping an npm version guard: the npm registry was unreachable."
+            elif [[ "$guard_exit" -ne 0 ]]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Run archived plugin bundles against the current SDK
         if: ${{ fromJSON(needs.plan.outputs.selection).pluginRegression }}
