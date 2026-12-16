@@ -509,6 +509,22 @@ the delegated `startedOnBehalfOf` path. Keep **both** rows partial until
 those differences are reviewed. Worker child creation remains unchanged.
 137 implemented, 30 partial, 224 open.
 
+### Event history, waits and visible messages
+
+[Installed reads](../../apps/server/test/public/public-thread-status-wait.test.ts)
+compare filtered event pages and role-specific conversation previews with
+V1. Context usage, cursor exclusion, null on an expired event query and
+rejection on a timed out condition are independent assertions. Aborting
+the client previously left a live server waiter until a change or deadline.
+Both long polls now detach on disconnect, including plugin withdrawal.
+[Retry evidence](../../apps/server/test/threads/turn-failed-retry.test.ts)
+distinguishes a terminal error from a scheduled retry.
+[Message neighborhoods](../../apps/server/test/public/public-thread-messages.test.ts)
+follow visible sequence order across steering and exclude agent-only context.
+A message reader cannot issue raw event queries. The existing narrower
+request and model projections are unchanged. 143 implemented, 29 partial,
+219 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
