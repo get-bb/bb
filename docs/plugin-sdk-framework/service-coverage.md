@@ -1054,6 +1054,21 @@ remains authoritative.
 **260 implemented, 27 partial, 104 open** including 90 review proposals.
 No product routing credit.
 
+### Pages and panel placement
+
+[App tests](../../apps/app/src/components/plugin/ServiceApps.test.tsx)
+render four regions for one page, project route state, isolate new-thread
+parameters, and reject a conflicting path before publication. Three
+partial rows: no dynamic page title or badge hooks, general action
+context for a new-thread panel, or browser page handle. Keep V1 where
+these are required.
+
+The same suite projects the thread list and row identifiers, handles
+header sizing, renders original sidebar items, dispatches a single
+activation and refuses a stale destination. These three paths are partial
+for the remaining V1 list hooks, bulk row data and sidebar administration.
+**260 implemented, 33 partial, 98 open** including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

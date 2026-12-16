@@ -37,19 +37,6 @@ type Renderer = keyof typeof renderOwners;
 export function isRenderer(name: string): name is Renderer {
   return Object.hasOwn(renderOwners, name);
 }
-export function claims(
-  _id: string,
-  name: string,
-  key: string,
-  options: unknown,
-) {
-  if (name === "fence")
-    return readFence(options).languages.map(
-      (language) => "language:" + language,
-    );
-  if (name === "section" || name === "panel") return ["settings:" + key];
-  return [];
-}
 function useFileRenderer(
   {
     path,

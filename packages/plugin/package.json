@@ -103,6 +103,16 @@
       "types": "./dist/provider-inputs.d.ts",
       "default": "./dist/provider-inputs.js"
     },
+    "./app-panels": {
+      "source": "./src/app-panels.ts",
+      "types": "./dist/app-panels.d.ts",
+      "default": "./dist/app-panels.js"
+    },
+    "./sidebar-views": {
+      "source": "./src/sidebar-views.ts",
+      "types": "./dist/sidebar-views.d.ts",
+      "default": "./dist/sidebar-views.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",
