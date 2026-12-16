@@ -1,18 +1,32 @@
 import type { ServiceActivation, ServiceSource } from "@bb/plugin-runtime";
-import { Agents } from "@get-bb/plugin/agents";
+import {
+  Agents,
+  AgentInstructions,
+  AgentServers,
+  AgentSessions,
+} from "@get-bb/plugin/agents";
+import type { Service } from "@get-bb/plugin";
 import * as v from "valibot";
-
-type Selector = (context: unknown, signal: AbortSignal) => Promise<unknown>;
-const { input, output } = Agents.members.configure;
-export function sessionSelectors(source: ServiceSource) {
+type Selector<T> = (context: unknown, signal: AbortSignal) => Promise<T>;
+type Hook<T> = {
+  kind: "hook";
+  input: v.GenericSchema;
+  output: v.GenericSchema<unknown, T>;
+};
+function decisions<T, const K extends string>(
+  source: ServiceSource,
+  service: Service<string, Record<K, Hook<T>>>,
+  key: K,
+) {
   let owner: ServiceActivation | undefined;
-  function selectors() {
-    const result = new Map<string, Selector>();
+  const { input, output } = service.members[key];
+  function selectors(result = new Map<string, Selector<T>>()) {
     if (!owner || owner.signal.aborted) return result;
-    for (const listener of owner.listeners(Agents.id, "configure", "hook")) {
+    for (const listener of owner.listeners(service.id, key, "hook")) {
       const duplicate = result.has(listener.pluginId);
       result.set(listener.pluginId, async (context, signal) => {
-        if (duplicate) throw Error("Expected one agent configuration listener");
+        if (duplicate)
+          throw Error("Expected one agent contribution per decision");
         const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
         deadline.throwIfAborted();
         let abort: (() => void) | undefined;
@@ -48,5 +62,24 @@ export function sessionSelectors(source: ServiceSource) {
         });
       },
     },
+  };
+}
+export function sessionSelectors(
+  source: ServiceSource,
+  offer: (service: Service) => ServiceSource,
+) {
+  const base = decisions(source, Agents, "configure");
+  const full = decisions(offer(AgentSessions), AgentSessions, "configure");
+  const instructions = decisions(
+    offer(AgentInstructions),
+    AgentInstructions,
+    "section",
+  );
+  const servers = decisions(offer(AgentServers), AgentServers, "servers");
+  return {
+    sources: [base.source, full.source, instructions.source, servers.source],
+    selectors: () => full.selectors(base.selectors()),
+    instructions: () => instructions.selectors(),
+    servers: () => servers.selectors(),
   };
 }

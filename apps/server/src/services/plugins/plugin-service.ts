@@ -798,6 +798,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     getStatus,
     serviceInstallHandlers,
     serviceAgentSelectors,
+    serviceInstructions,
+    serviceMcpServers,
     serviceSettings,
     configureService,
     appServices,
@@ -1052,6 +1054,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const oldest = sourceRoutesByThread.keys().next().value;
       if (oldest !== undefined) sourceRoutesByThread.delete(oldest);
     }
+  }
+
+  function listedSource(name: string, threadId: string) {
+    const entry = sourceRoutesByThread.get(threadId)?.get(name);
+    if (!entry) return undefined;
+    const active = loaded.get(entry.pluginId)?.handle.toolSource;
+    return active && sourceRecords.get(entry.record) === active
+      ? entry
+      : undefined;
   }
 
   function sourceToolRecord(
@@ -2739,7 +2750,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           provider: plugin.handle.agentConfigurationProvider,
         }));
       const configuringPluginIds = plugins
-        .filter(({ provider }) => provider !== null)
+        .filter(
+          ({ provider, pluginId }) =>
+            provider !== null || selectors.has(pluginId),
+        )
         .map(({ pluginId }) => pluginId);
       const sourcePlugins = plugins
         .flatMap(({ pluginId, plugin }) => {
@@ -2756,6 +2770,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         ]),
       ]);
 
+      function session(pluginId: string) {
+        return {
+          ...context,
+          pluginMetadata: deepFreezePluginMetadata(
+            metadataByPluginId.get(pluginId) ?? {},
+          ),
+        };
+      }
       for (const { pluginId, plugin, provider } of plugins) {
         const select = selectors.get(pluginId);
         const pluginTools = allTools.filter(
@@ -2783,13 +2805,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
               knownToolIds,
               pluginId,
               value: select
-                ? await select(context, signal)
-                : provider!({
-                    ...context,
-                    pluginMetadata: deepFreezePluginMetadata(
-                      metadataByPluginId.get(pluginId) ?? {},
-                    ),
-                  }),
+                ? await select(session(pluginId), signal)
+                : provider!(session(pluginId)),
             }),
         );
         if (!outcome.ok) {
@@ -2831,14 +2848,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const sourceTools: PluginAgentToolContribution[] = [];
       for (const { pluginId, plugin, source } of sourcePlugins) {
         const outcome = await invokeWrapped(plugin, "agent tool source", () =>
-          normalizePluginSourceTools(
-            source.list({
-              ...context,
-              pluginMetadata: deepFreezePluginMetadata(
-                metadataByPluginId.get(pluginId) ?? {},
-              ),
-            }),
-          ),
+          normalizePluginSourceTools(source.list(session(pluginId))),
         );
         if (!outcome.ok) continue;
         const problems = [...outcome.value.problems];
@@ -2905,11 +2915,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async resolveAgentMcpServers({ context }) {
+      const selectors = serviceMcpServers();
       const contributors = [...loaded.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .flatMap(([pluginId, plugin]) => {
           const provider = plugin.handle.mcpServersProvider;
-          return provider === null ? [] : [{ pluginId, plugin, provider }];
+          const select = selectors.get(pluginId);
+          return provider === null && !select
+            ? []
+            : [{ pluginId, plugin, provider, select }];
         });
       if (contributors.length === 0) return [];
       const metadataByPluginId = readThreadPluginMetadata(
@@ -2918,20 +2932,27 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
       const servers: PluginResolvedMcpServer[] = [];
       const ownerByName = new Map<string, string>();
-      for (const { pluginId, plugin, provider } of contributors) {
-        const outcome = await invokeWrapped(plugin, "agent MCP servers", () =>
-          normalizePluginMcpServers({
-            pluginId,
-            routePaths: new Set(
-              plugin.handle.httpRoutes.map((route) => route.path),
-            ),
-            value: provider({
+      for (const { pluginId, plugin, provider, select } of contributors) {
+        const outcome = await invokeWrapped(
+          plugin,
+          "agent MCP servers",
+          async (signal) => {
+            const session = {
               ...context,
               pluginMetadata: deepFreezePluginMetadata(
                 metadataByPluginId.get(pluginId) ?? {},
               ),
-            }),
-          }),
+            };
+            return normalizePluginMcpServers({
+              pluginId,
+              routePaths: new Set(
+                plugin.handle.httpRoutes.map((route) => route.path),
+              ),
+              value: select
+                ? await select(session, signal)
+                : provider!(session),
+            });
+          },
         );
         if (!outcome.ok) continue;
         for (const server of outcome.value) {
@@ -3033,9 +3054,25 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     listInstructionContributions() {
       const out: PluginInstructionContribution[] = [];
+      const selectors = serviceInstructions();
       for (const [id, plugin] of [...loaded.entries()].sort(([a], [b]) =>
         a.localeCompare(b),
       )) {
+        const select = selectors.get(id);
+        if (select) {
+          out.push({
+            pluginId: id,
+            provider: async (ctx) => {
+              const result = await invokeWrapped(
+                plugin,
+                "agent instructions",
+                (signal) => select(ctx, signal),
+              );
+              return result.ok ? result.value : null;
+            },
+          });
+          continue;
+        }
         const provider = plugin.handle.instructionProvider;
         if (provider === null) continue;
         out.push({
@@ -3062,9 +3099,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     findAgentTool(name, threadId) {
       return (
         collectAgentTools().find((entry) => entry.record.name === name) ??
-        (threadId === undefined
-          ? undefined
-          : sourceRoutesByThread.get(threadId)?.get(name))
+        (threadId === undefined ? undefined : listedSource(name, threadId))
       );
     },
 
@@ -3074,7 +3109,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         owner !== undefined &&
         (owner.handle.agentTools.includes(record) ||
           (owner.handle.toolSource !== null &&
-            sourceRecords.get(record) === owner.handle.toolSource));
+            sourceRecords.get(record) === owner.handle.toolSource &&
+            sourceRoutesByThread.get(ctx.threadId)?.get(record.name)?.record ===
+              record));
       if (owner === undefined || !current) {
         return {
           success: false,

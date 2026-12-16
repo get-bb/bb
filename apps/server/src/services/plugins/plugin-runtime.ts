@@ -3251,6 +3251,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     getStatus,
     serviceInstallHandlers: registrations.installHandlers,
     serviceAgentSelectors: registrations.selectors,
+    serviceInstructions: registrations.instructions,
+    serviceMcpServers: registrations.servers,
     serviceSettings: (id: string) => {
       const settings = services.settings(id);
       return settings instanceof ServiceSettings ? settings : undefined;
