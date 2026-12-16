@@ -1,6 +1,8 @@
+import { Hosts } from "@get-bb/plugin/hosts";
+import { installServiceReader } from "../../helpers/service-reader.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTestAppHarness,
   type TestAppHarness,
@@ -65,6 +67,40 @@ describe("/plugins/safe-mode", () => {
     expect((await change({ contractId: "tasks" })).status).toBe(400);
     expect((await change(choice)).status).toBe(422);
     expect(harness.pluginService.getApi("extra")).toBeDefined();
+  });
+
+  it("does not turn a Hosts reader into a machine operator or preserve its grant through safe mode", async () => {
+    try {
+      const { client } = await installServiceReader(
+        harness,
+        "host-view",
+        Hosts,
+        (api) => api.list(),
+      );
+      expect(await client.list()).toBeInstanceOf(Array);
+      for (const key of [
+        "enrollmentCommand",
+        "experimental_getEnrollmentCommand",
+        "createJoinCode",
+        "experimental_deleteOldServerCopy",
+        "declareSharedPorts",
+        "ensureSharedPortTunnel",
+        "machineEnvironment",
+        "sdk",
+      ]) {
+        expect(Reflect.has(client, key), key).toBe(false);
+      }
+      expect((await put({ enabled: true })).status).toBe(200);
+      expect(() => client.list()).toThrow();
+      expect((await put({ enabled: false })).status).toBe(200);
+      expect(
+        harness.pluginService.list().find((row) => row.id === "host-view")
+          ?.status,
+      ).toBe("running");
+      expect(() => client.list()).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("toggles safe mode and reports the plugins it stopped", async () => {

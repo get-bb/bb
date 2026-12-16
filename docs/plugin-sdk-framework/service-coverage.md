@@ -46,6 +46,41 @@ the product or a release decision.
   plugin-only infrastructure with no core replacement claim. Never
   infer extraction from an injected client or an installed entry.
 
+### Proposed review boundaries
+
+Use `.summary.proposedReviews` to split unresolved policy questions,
+and `.paths[] | select(.review) | {key, preview, review}` to see the
+specific recommendation, reason and reference. These references are
+**context for review**, not evidence of a replacement. Each path remains
+`open`, with `test: null` and no routing credit. A proposal does not
+approve an exception, change the loader or remove an old grant.
+
+After the interaction form proof the 391 paths comprise 288 service
+destinations, 36 scoped bindings and **67 review questions**. The initial
+inventory used `hosts.getEnrollmentCommand` instead of the SDK's actual
+`hosts.experimental_getEnrollmentCommand`, so that operation had been
+assigned to the general Hosts service. The [old preview](../../packages/plugin-sdk/src/testing/__tests__/next-resources.test.ts)
+keeps `ctx.hosts.enrollmentCommand`. A [new installed Hosts reader](../../apps/server/test/services/plugins/plugin-safe-mode-route.test.ts)
+gets neither enrollment nor Connect or environment management; a safe
+mode cycle does not resurrect a retained client.
+
+| Proposal     | Paths | Question before R11                                                                                                                                              |
+| ------------ | ----: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kernel`     |    20 | Keep identity, sign-in, migration and recovery usable even if the graph cannot start. Does any consumer need a separate public view?                             |
+| `operator`   |    17 | Which controls, including enrollment and plugin installation, must remain explicit operator actions?                                                             |
+| `projection` |    11 | Would filtered catalog and job summaries suffice without disclosing installation details or management authority?                                                |
+| `scoped`     |    13 | Who owns cross-installation settings, machine environment management, experiment reloads and Connect shares? Can they be separated from unrelated product reads? |
+| `legacy`     |     3 | Preserve binary callers. Review migration to validated settings, owned refresh and scoped enrollment rather than restoring status, global flush or join codes.   |
+| `internal`   |     3 | Keep private telemetry and tunnel metadata out of the general author API. Which trusted adapters still need them?                                                |
+
+The [review ledger](../../packages/plugin-sdk/scripts/service-reviews.mjs)
+is checked by the existing coverage budget. New methods in a review
+family require exact classification, not an inherited decision. A
+missing reference, changed preview availability, duplicate or stale
+entry fails the check. When implementing a reviewed path, remove its
+proposal and add an explicit proof, or explain why the policy changed.
+The ledger is not an authorization mechanism.
+
 ### After the baseline
 
 The [CLI binding](../../packages/plugin/src/cli.ts) adds one implemented

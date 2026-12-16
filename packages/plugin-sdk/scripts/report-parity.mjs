@@ -19,7 +19,7 @@ const { values } = parseArgs({
 });
 if (values.help) {
   console.log(
-    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check] [--dispatch | --services]\nServices emits V1 paths, private service proofs and mixed-entry decisions as JSON.\nCheck validates parity without scanning plugin consumers. Dispatch emits the Cordis candidate inventory as JSON.",
+    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check] [--dispatch | --services]\nServices emits V1 paths, private service proofs, pending review proposals and mixed-entry decisions as JSON.\nCheck validates parity without scanning plugin consumers. Dispatch emits the Cordis candidate inventory as JSON.",
   );
   process.exit(0);
 }
@@ -74,6 +74,10 @@ if (values.services) {
         summary: {
           status: counts(paths, "status"),
           routing: counts(paths, "routing"),
+          proposedReviews: counts(
+            paths.flatMap((row) => (row.review ? [row.review] : [])),
+            "proposal",
+          ),
           kind: counts(paths, "kind"),
         },
         paths,

@@ -1,0 +1,244 @@
+const access = "bb.sdk.experimental_access";
+const move = "bb.sdk.experimental_server";
+const hosts = "bb.sdk.hosts";
+const plugins = "bb.sdk.plugins";
+const system = "bb.sdk.system";
+const preview = "packages/plugin-sdk/src/testing/__tests__/";
+const server = "apps/server/test/";
+const decisions = "docs/plugin-sdk-framework/decisions.md";
+const design = "docs/plugin-sdk-framework/design.md";
+const policies = [
+  [
+    "kernel",
+    "Keep sign-in and pairing available without plugins. No client identity or session management through a product contract.",
+    design,
+    access,
+    [
+      "createPairing",
+      "listCredentials",
+      "pairDevice",
+      "redeemPairing",
+      "revokeCredential",
+      "session",
+      "setRequireSignIn",
+      "signOut",
+    ],
+  ],
+  [
+    "kernel",
+    "Server migration and recovery must work even when installed code cannot start.",
+    server + "server-move/routes.test.ts",
+    move,
+    [
+      "cancelMove",
+      "checkMove",
+      "export",
+      "moveStatus",
+      "retrySweepFailures",
+      "startMove",
+      "sweepFailures",
+    ],
+  ],
+  [
+    "kernel",
+    "Leave old-copy cleanup with server migration, not the machine lifecycle API.",
+    server + "server-move/retire.test.ts",
+    hosts,
+    ["experimental_deleteOldServerCopy"],
+    "not-applicable",
+  ],
+  [
+    "legacy",
+    "The original SDK already deprecates join codes. Keep binary support without adding a new join-code service.",
+    "packages/sdk/src/areas/hosts.ts",
+    hosts,
+    ["createJoinCode"],
+    "not-applicable",
+  ],
+  [
+    "operator",
+    "Review enrollment separately from listing hosts. Preserve the old preview binding; do not add setup authority to every host consumer.",
+    preview + "next-resources.test.ts",
+    hosts,
+    ["experimental_getEnrollmentCommand"],
+    "available",
+  ],
+  [
+    "kernel",
+    "Recovery controls and cache repair must outlive a failed plugin graph.",
+    server + "services/plugins/plugin-safe-mode.test.ts",
+    plugins,
+    [
+      "experimental_getSafeMode",
+      "experimental_setSafeMode",
+      "experimental_pruneCache",
+    ],
+  ],
+  [
+    "operator",
+    "Keep install, update and activation under operator control. A plugin must not need manager authority to consume a dependency.",
+    design,
+    plugins,
+    [
+      "applyUpdate",
+      "checkUpdates",
+      "disable",
+      "enable",
+      "experimental_startUpdate",
+      "install",
+      "installJobs.cancel",
+      "reload",
+      "remove",
+      "startInstall",
+    ],
+  ],
+  [
+    "projection",
+    "Consider a filtered progress view. Review path, source and error disclosure before exposing other installations or jobs.",
+    server + "services/plugins/plugin-install-jobs.test.ts",
+    plugins,
+    [
+      "experimental_updateJobs.get",
+      "experimental_updateJobs.list",
+      "installJobs.get",
+      "installJobs.list",
+      "list",
+      "listUpdateResults",
+      "getSource",
+    ],
+  ],
+  [
+    "operator",
+    "Adding a marketplace or starting a catalog install changes the trusted source set or installed code.",
+    server + "services/plugin-catalog/third-party-marketplaces.test.ts",
+    plugins,
+    [
+      "catalog.install",
+      "catalog.startInstall",
+      "marketplaces.add",
+      "marketplaces.refresh",
+      "marketplaces.remove",
+      "marketplaces.setEnabled",
+    ],
+  ],
+  [
+    "projection",
+    "Decide whether authors need public catalog summaries. Separate search from source access and install planning.",
+    server + "services/plugin-catalog/plugin-catalog-routes.test.ts",
+    plugins,
+    [
+      "catalog.installPlan",
+      "catalog.search",
+      "catalog.status",
+      "marketplaces.list",
+    ],
+  ],
+  [
+    "scoped",
+    "Use the entry's own settings and live changes. Review cross-installation configuration separately.",
+    server + "services/plugins/plugin-settings-storage.test.ts",
+    plugins,
+    ["getSettings", "updateSettings"],
+  ],
+  [
+    "kernel",
+    "Keep identity issuance out of ordinary dependency injection. Use host-derived caller identity.",
+    design,
+    plugins,
+    ["token"],
+  ],
+  ...[system, "bb.sdk.projects"].map((prefix) => [
+    "scoped",
+    "Keep explicit environment management separate from product reads. Review project and machine authority without widening either preview grant.",
+    preview + "next-machine-environment.test.ts",
+    prefix,
+    [
+      "machineEnvironment",
+      "setMachineEnvironmentVariable",
+      "replaceMachineEnvironment",
+      "deleteMachineEnvironmentVariable",
+    ],
+    "available",
+  ]),
+  [
+    "internal",
+    "Do not turn private product telemetry into an author event channel.",
+    "packages/plugin-sdk/scripts/parity-decisions.json",
+    system,
+    ["experimental_recordTelemetryEvent"],
+    "not-applicable",
+  ],
+  [
+    "legacy",
+    "Use required settings and setup UI. Keep V1 reporting for flows that cannot be expressed that way.",
+    decisions,
+    "bb.status",
+    ["needsConfiguration"],
+  ],
+  [
+    "legacy",
+    "Refresh owned state keys. No global flush or broadcast invalidation API.",
+    decisions,
+    "bb.rpc",
+    ["experimental_invalidateAll"],
+    "not-applicable",
+  ],
+  [
+    "scoped",
+    "Review the built-in experiment allowlist and reload dependency before generalizing feature reads.",
+    server + "providers/bb-harness-experiment.test.ts",
+    "bb",
+    ["experimental_experiment"],
+  ],
+  [
+    "scoped",
+    "Preserve the Connect owner's declarations, withdrawals and per-machine lifetime. Review with remote access, not a blanket Hosts grant.",
+    "plugins/connect/src/shares.ts",
+    "bb.hosts",
+    ["declareSharedPorts", "ensureSharedPortTunnel"],
+  ],
+  [
+    "internal",
+    "Review Connect routing with the trusted host. Keep transport metadata separate from normal server addresses.",
+    "plugins/connect/src/plugin.ts",
+    "bb.server.experimental_tunnelMarker",
+    ["header", "value"],
+    "unmapped",
+    "property",
+  ],
+];
+
+export function attachReviews(paths, issues, exists) {
+  const pending = new Map();
+  for (const [
+    proposal,
+    reason,
+    reference,
+    prefix,
+    names,
+    preview = "unmapped",
+    kind = "method",
+  ] of policies) {
+    if (!exists(reference))
+      issues.push("Missing review reference: " + reference);
+    for (const suffix of names) {
+      const key = kind + " " + prefix + "." + suffix;
+      if (pending.has(key)) issues.push("Duplicate service review: " + key);
+      pending.set(key, { proposal, reason, reference, preview });
+    }
+  }
+  for (const path of paths) {
+    if (path.kind !== "review") continue;
+    const policy = pending.get(path.key);
+    if (!policy) {
+      issues.push("Unclassified service review: " + path.key);
+      continue;
+    }
+    pending.delete(path.key);
+    const { preview, ...review } = policy;
+    if (path.preview !== preview)
+      issues.push("Review compatibility changed: " + path.key);
+    path.review = review;
+  }
+  for (const key of pending.keys()) issues.push("Stale service review: " + key);
+}
