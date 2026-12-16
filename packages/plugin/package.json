@@ -88,6 +88,11 @@
       "types": "./dist/thread-panels.d.ts",
       "default": "./dist/thread-panels.js"
     },
+    "./thread-work": {
+      "source": "./src/thread-work.ts",
+      "types": "./dist/thread-work.d.ts",
+      "default": "./dist/thread-work.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",

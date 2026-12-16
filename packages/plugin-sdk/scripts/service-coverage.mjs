@@ -120,6 +120,8 @@ const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
 const cascade = "apps/server/test/public/public-thread-cascade.test.ts";
+const restoration =
+  "apps/server/test/threads/thread-environment-restore.test.ts";
 const panels = "apps/server/test/public/public-thread-tabs.test.ts";
 const directory = "apps/server/test/public/public-thread-directory.test.ts";
 const queue = "apps/server/test/threads/queued-message-update.test.ts";
@@ -486,6 +488,31 @@ const proofs = [
   ],
   ["service", "Threads.output", ["bb.sdk.threads.output"], children],
   ["service", "Threads.send", ["bb.sdk.threads.send"], children, "partial"],
+  [
+    "service",
+    "ThreadEnvironments",
+    [
+      "bb.sdk.threads.experimental_environments.list",
+      "bb.sdk.threads.experimental_environments.attach",
+      "bb.sdk.threads.experimental_environments.detach",
+    ],
+    restoration,
+  ],
+  [
+    "service",
+    "ThreadRestoration",
+    ["bb.sdk.threads.restoreEnvironment"],
+    restoration,
+  ],
+  [
+    "service",
+    "ThreadBackgroundTasks",
+    [
+      "bb.sdk.threads.experimental_backgroundTasks.list",
+      "bb.sdk.threads.experimental_backgroundTasks.stop",
+    ],
+    "apps/server/test/public/public-thread-background-tasks.test.ts",
+  ],
   [
     "service",
     "ThreadNavigation",
