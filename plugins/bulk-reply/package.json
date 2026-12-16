@@ -6,7 +6,7 @@
   "description": "Reply to several selected threads at once from the sidebar.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.227"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Bulk reply",
@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@get-bb/plugin": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
