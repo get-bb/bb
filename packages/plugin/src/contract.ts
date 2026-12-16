@@ -129,7 +129,13 @@ export type Settings<Options extends readonly string[] = readonly string[]> =
         readonly default?: Primitive[T];
         readonly required?: true;
         readonly restart?: true;
-      } & (T extends "select" ? { readonly options: Options } : {});
+      } & (T extends "select"
+        ? { readonly options: Options }
+        : T extends "number"
+          ? {
+              readonly integer?: { readonly min: number; readonly max: number };
+            }
+          : {});
     }[keyof Primitive]
   >;
 export type Values<D extends Settings> = {

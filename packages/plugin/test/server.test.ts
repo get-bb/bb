@@ -107,6 +107,29 @@ it("infers configured values, defaults and unset optional settings", () => {
   expect(entry.services.settings?.region.required).toBe(true);
 });
 
+it("keeps integer ranges in the artifact without narrowing the value to the default", () => {
+  const integer = { min: 1, max: 32 };
+  const entry = definePlugin({
+    settings: {
+      runs: { type: "number", label: "Active runs", default: 4, integer },
+      cap: { type: "number", label: "Upper limit", integer },
+    },
+    apply(ctx) {
+      expectTypeOf(ctx.settings.runs).toBeNumber();
+      expectTypeOf(ctx.settings.cap).toEqualTypeOf<number | undefined>();
+      ctx.settings.onChange((next, previous) => {
+        expectTypeOf(next.runs).toBeNumber();
+        expectTypeOf(previous.cap).toEqualTypeOf<number | undefined>();
+      });
+    },
+  });
+  integer.max = 100;
+  expect(entry.services.settings?.runs).toMatchObject({
+    integer: { min: 1, max: 32 },
+    default: 4,
+  });
+});
+
 it("infers literal select choices and snapshots their ordered values", () => {
   const options = ["6 hours", "24 hours", "No limit"] as const;
   const entry = definePlugin({

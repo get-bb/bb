@@ -381,3 +381,29 @@ it("checks select settings before importing a service entry", () => {
   expect(accepts(["one", false])).toBe(false);
   expect(accepts(["one"], "two")).toBe(false);
 });
+
+it("checks integer limits and defaults in service artifacts", () => {
+  const accepts = (min: number, max: number, value?: number) =>
+    pluginServiceManifestSchema.safeParse({
+      format: 1,
+      inject: [],
+      optional: [],
+      provides: [],
+      settings: {
+        runs: {
+          type: "number",
+          label: "Runs",
+          integer: { min, max },
+          default: value,
+        },
+      },
+    }).success;
+  expect(accepts(1, 32, 4)).toBe(true);
+  expect(accepts(-1, 1)).toBe(true);
+  expect(accepts(0, 0, 0)).toBe(true);
+  expect(accepts(32, 1)).toBe(false);
+  expect(accepts(1.1, 32)).toBe(false);
+  expect(accepts(1, 2 ** 53)).toBe(false);
+  expect(accepts(1, 32, 33)).toBe(false);
+  expect(accepts(1, 32, 1.1)).toBe(false);
+});

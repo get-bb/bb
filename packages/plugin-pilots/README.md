@@ -86,6 +86,11 @@ pnpm exec turbo run test --filter=@bb/integration-tests -- fake/workflow-handoff
 pnpm exec turbo run test --filter=bb-plugin-workflows --filter=@bb/plugin-pilots
 ```
 
+The [settings](retry/settings.ts) reuse all six Workflows defaults and
+integer ranges. The installed test also checks live edits, rejection of
+a whole patch when one value is invalid, and reset. This exercises the
+new descriptors, not V1 configuration status or recovery of old runs.
+
 The first test builds the handoff entry with a test observer. It
 installs Provider Retry separately and selects a refusing provider,
 then restores the original. There is no product command for the
