@@ -1399,6 +1399,19 @@ it("delivers projected failures and runs by-reference retries under the installe
         ]),
       { timeout: 5000 },
     );
+    expect(await client.lifecycle("not-installed")).toBeNull();
+    expect(await client.lifecycle(id)).toEqual({
+      status: "error",
+      archivedAt: null,
+      deletedAt: null,
+    });
+    expect(await client.latestRequest(id)).toEqual({ requestId });
+    await expect(
+      Reflect.apply(client.latestRequest, null, [
+        id,
+        { types: ["provider/error"] },
+      ]),
+    ).rejects.toThrow();
     const input = { turnRequestId: requestId, sendAt, reason: "Rate limited" };
     await expect(
       Reflect.apply(client.retry, null, [id, { ...input, threadId: "other" }]),
@@ -1444,6 +1457,10 @@ it("delivers projected failures and runs by-reference retries under the installe
       threadId: id,
       text: "Scheduled separately",
       sendAt,
+    });
+    expect(await client.latestRequest(id)).toEqual({
+      requestId: lastTurnRequest(server, id).requestId,
+      retryOfRequestId: requestId,
     });
     const inline = onlyQueuedRow(server, id);
     expect(inline.payload.kind).toBe("inline");

@@ -1,0 +1,148 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  buildPluginServer,
+  resolvePluginBuildToolchain,
+} from "@bb/plugin-build";
+import { RetryDecisions } from "@bb/plugin-pilots/retry-api";
+import { buildRetry } from "@bb/plugin-pilots/retry";
+import type { WorkflowHandoff } from "@bb/plugin-pilots/workflow-handoff";
+import { archiveThread } from "@bb/db";
+import { createNodeBbSdk } from "@bb/sdk";
+import { expect, it, vi } from "vitest";
+import worker from "../fixtures/workflow-handoff.js";
+import fault from "../fixtures/retry-fault.js";
+import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
+import { createIntegrationFetch } from "../helpers/fetch.js";
+import { withHarness } from "../helpers/harness.js";
+import { rateLimitFixture } from "../helpers/retry.js";
+import { scaleTimeoutMs } from "../helpers/time.js";
+
+async function build(root: string, id: "workflow-handoff" | "retry-fault") {
+  const dir = join(root, id);
+  const pkg = {
+    name: "bb-plugin-" + id,
+    version: "1.0.0",
+    type: "module",
+    bb: {
+      name: id,
+      branding: { icon: "Workflow" },
+      description: "Handoff fixture",
+      server: "./dist/server.js",
+    },
+  };
+  await mkdir(dir);
+  await writeFile(join(dir, "package.json"), JSON.stringify(pkg));
+  const toolchain = await resolvePluginBuildToolchain(dir, {
+    onFetchStart() {
+      throw Error("Expected a workspace toolchain");
+    },
+  });
+  await buildPluginServer(dir, INTEGRATION_APP_VERSION, toolchain, {
+    validatedConfig: {
+      serverEntry: join(import.meta.dirname, "../fixtures", id + ".ts"),
+      packageName: pkg.name,
+      pluginVersion: pkg.version,
+    },
+    serviceManifest: (id === "workflow-handoff" ? worker : fault).services,
+  });
+  return dir;
+}
+
+it("keeps the installed Workflows handoff active across retry refusal, withdrawal and replacement", () =>
+  withHarness(async (h) => {
+    const root = h.server.config.dataDir;
+    const { plugins, threads } = createNodeBbSdk({
+      baseUrl: h.serverUrl,
+      fetch: createIntegrationFetch(h.server.localAuthorization),
+    });
+    const fail = await rateLimitFixture(h);
+    const installed = async (path: string) => {
+      const row = await plugins.install({ source: "path:" + path });
+      expect(row.status, row.statusDetail ?? row.id).toBe("running");
+      return row.id;
+    };
+    const stops = vi.fn();
+    const starts = vi.fn((_handoff: WorkflowHandoff) => stops);
+    const refused = vi.fn();
+    vi.stubGlobal("__bbTestWorkflowRefusal", refused);
+    vi.stubGlobal("__bbTestWorkflowHandoff", starts);
+    try {
+      const workflow = await installed(await build(root, "workflow-handoff"));
+      const handoff = starts.mock.calls[0]?.[0];
+      if (!handoff) throw Error("Expected installed Workflows reader");
+      const check = (threadId: string, now = 1) =>
+        handoff.read({ threadId, now, failedAt: 0 });
+      const waiting = fail(8).threadId;
+      expect(await check(waiting)).toEqual({ kind: "re-run" });
+      expect(await check("no-such-thread")).toEqual({ kind: "re-run" });
+      const dir = join(root, "retry");
+      await buildRetry(dir, INTEGRATION_APP_VERSION);
+      const pluginId = await installed(dir);
+      expect(await check(waiting)).toEqual({ kind: "wait" });
+      expect(await check(waiting, 60000)).toEqual({ kind: "re-run" });
+      const abort = new AbortController();
+      const cancelled = expect(
+        handoff.wait(waiting, abort.signal),
+      ).rejects.toThrow("Workflow cancelled");
+      abort.abort();
+      await cancelled;
+      archiveThread(h.db, h.hub, waiting);
+      expect(await check(waiting)).toEqual({ kind: "re-run" });
+      const declined = fail(8).threadId;
+      const queued = fail(1).threadId;
+      const deadline = () => AbortSignal.timeout(scaleTimeoutMs(15000));
+      expect(await handoff.wait(declined, deadline())).toEqual({
+        kind: "give-up",
+        reason: "beyond-maximum-wait",
+      });
+      const keep = {
+        kind: "stand-down",
+        reason: "a retry (Rate limited) is queued in thread " + queued,
+      };
+      expect(await handoff.wait(queued, deadline())).toEqual(keep);
+      const rows = await threads.queue.list({ threadId: queued });
+      expect(rows).toHaveLength(1);
+      await plugins.disable({ pluginId });
+      expect(await check(declined)).toEqual({ kind: "re-run" });
+      expect(await check(queued)).toEqual(keep);
+      const choice = (pluginId: string) =>
+        plugins.experimental_useServiceProvider({
+          contractId: RetryDecisions.id,
+          pluginId,
+        });
+      const broken = await plugins.install({
+        source: "path:" + (await build(root, "retry-fault")),
+      });
+      expect(broken.status).toBe("degraded");
+      expect(broken.statusDetail).toContain("Missing selected provider");
+      expect(await check(declined)).toEqual({ kind: "re-run" });
+      await choice(broken.id);
+      await expect(check(declined)).rejects.toThrow(
+        "Decision reader unavailable",
+      );
+      expect(refused).toHaveBeenCalledOnce();
+      const resumed = handoff.wait(declined, deadline());
+      await vi.waitFor(
+        () => expect(refused.mock.calls.length).toBeGreaterThan(1),
+        { timeout: scaleTimeoutMs(5000) },
+      );
+      await plugins.disable({ pluginId: broken.id });
+      expect(await resumed).toEqual({ kind: "re-run" });
+      await plugins.enable({ pluginId });
+      await choice(pluginId);
+      expect(await check(declined)).toEqual({
+        kind: "give-up",
+        reason: "beyond-maximum-wait",
+      });
+      expect(await check(queued)).toEqual(keep);
+      expect(await threads.queue.list({ threadId: queued })).toEqual(rows);
+      expect(starts).toHaveBeenCalledOnce();
+      expect(stops).not.toHaveBeenCalled();
+      await plugins.disable({ pluginId: workflow });
+      expect(stops).toHaveBeenCalledOnce();
+      await expect(check(queued)).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }));

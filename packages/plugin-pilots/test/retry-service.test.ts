@@ -59,6 +59,8 @@ async function setup() {
         retry,
         listRunning: vi.fn(),
         recheckQueue: vi.fn(),
+        lifecycle: vi.fn(),
+        latestRequest: vi.fn(),
         listQueuedRetries: vi.fn(),
         queuedRetries: vi.fn(),
         sendQueued: vi.fn(),

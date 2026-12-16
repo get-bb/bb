@@ -70,6 +70,32 @@ export const Threads = defineService(
     failed: lifecycle,
     archived: lifecycle,
     deleted: lifecycle,
+    lifecycle: method({
+      id: identifier,
+      output: v.nullable(
+        v.object({
+          status: v.picklist([
+            "pending",
+            "idle",
+            "starting",
+            "active",
+            "stopping",
+            "error",
+          ]),
+          archivedAt: v.nullable(epoch),
+          deletedAt: v.nullable(epoch),
+        }),
+      ),
+    }),
+    latestRequest: method({
+      id: identifier,
+      output: v.nullable(
+        v.object({
+          requestId: identifier,
+          retryOfRequestId: v.optional(identifier),
+        }),
+      ),
+    }),
     turnFailed: event(turnFailure),
     retry: method({
       id: identifier,
@@ -96,5 +122,5 @@ export const Threads = defineService(
     }),
     cancelQueued: method({ ...queuedTarget, output: v.null() }),
   },
-  { version: "1.1.0" },
+  { version: "1.2.0" },
 );

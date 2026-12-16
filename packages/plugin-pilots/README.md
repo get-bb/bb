@@ -71,6 +71,28 @@ pnpm exec turbo run test --filter=bb-plugin-provider-retry --filter=@bb/plugin-p
 pnpm exec turbo run test --filter=@bb/integration-tests -- fake/retry-services.test.ts
 ```
 
+## Workflows retry handoff
+
+[workflowHandoff](retry/handoff.ts) injects Threads 1.2 and follows the
+optional decision provider. It runs the [stock policy and polling loop](../../plugins/workflows/src/handoff-policy.ts)
+with a different source of reads. Missing or archived workers do not
+need a decision. A queued retry keeps the existing worker, even when
+the decision provider disappears. A final decline for the matching
+request stops the attempt. An unmatched decision waits up to a minute;
+a failed read is not an absent provider.
+
+```sh
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/workflow-handoff.test.ts
+pnpm exec turbo run test --filter=bb-plugin-workflows --filter=@bb/plugin-pilots
+```
+
+The first test builds the handoff entry with a test observer. It
+installs Provider Retry separately and selects a refusing provider,
+then restores the original. There is no product command for the
+observer. The second exercises the full stock worker with simulated
+children. The installed check does not run that whole worker or grant
+the Workflows pilot its old ambient API.
+
 ## Keep Awake
 
 The [server](keep-awake/server.ts) injects `Hosts`, `StorageKv`, `Cli` and

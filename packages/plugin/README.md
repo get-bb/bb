@@ -365,6 +365,15 @@ Send uses auto mode and can still return `{ delivery: "queued" }`.
 These operations require a committed plugin with a live server entry;
 they do not run as owner commands.
 
+Threads 1.2 adds `lifecycle(threadId)` and `latestRequest(threadId)`
+for point-in-time decisions. The first returns status, `archivedAt` and
+`deletedAt`, or `null` when the thread is missing. The second returns
+`requestId` and an optional `retryOfRequestId` for the last requested
+turn, or `null` for no requests. No message text, metadata or execution
+options are returned. The [Workflows policy](../../plugins/workflows/src/handoff-policy.ts)
+checks lifecycle before the optional decision, then the queue before
+the most recent request. Do not infer pending work from a past event.
+
 ## App outlets
 
 The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,

@@ -73,9 +73,9 @@ import type {
   WorkflowReference,
 } from "./types.js";
 import { utf8Prefix } from "./utf8.js";
+import { awaitRetryHandoff, sleep } from "./handoff-policy.js";
 import {
   readRetryHandoff,
-  RETRY_DECISION_WAIT_MS,
   type RetryHandoff,
   type ReadDecision,
 } from "./retry-handoff.js";
@@ -104,7 +104,6 @@ const VALUE_LIMITS = { bytes: 1024 * 1024, nodes: 100_000, depth: 128 };
 const NOTIFICATION_RETRY_BASE_MS = 1_000;
 const NOTIFICATION_RETRY_MAX_MS = 60 * 60 * 1_000;
 const PROVIDER_RETRY_DELAYS_MS = [1_000, 4_000] as const;
-const RETRY_HANDOFF_POLL_MS = 1_000;
 const RETENTION_SWEEP_RUNS = 20;
 const MAINTENANCE_MIN_INTERVAL_MS = 1_000;
 const MAINTENANCE_SAFETY_INTERVAL_MS = 60_000;
@@ -324,19 +323,6 @@ function resolveStructuredValue(
       error: `${validation.error}. The value was a JSON-encoded string; pass the JSON value itself, not a string. After decoding it still fails validation: ${unwrappedValidation.error}`,
     },
   };
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const settle = () => {
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", settle);
-      resolve();
-    };
-    const timeout = setTimeout(settle, ms);
-    signal.addEventListener("abort", settle, { once: true });
-  });
 }
 
 interface StartWorkflowInput {
@@ -1028,7 +1014,12 @@ export function createWorkflowService(
           let reopened: WorkflowCallRow | null = null;
           let handoff: RetryHandoff;
           try {
-            handoff = await awaitRetryHandoff(failedWorker, signal);
+            handoff = await awaitRetryHandoff(
+              failedWorker,
+              signal,
+              (args) => readRetryHandoff(bb, readDecision, args),
+              (message) => bb.log.warn(message),
+            );
             throwIfCancelled(signal);
             if (handoff.kind === "stand-down") {
               reopened = reopenFailedCallOnWorker(db, call.id);
@@ -1075,34 +1066,6 @@ export function createWorkflowService(
         );
         await sleep(delay, signal);
       }
-    }
-  }
-
-  async function awaitRetryHandoff(
-    threadId: string,
-    signal: AbortSignal,
-  ): Promise<RetryHandoff> {
-    const failedAt = Date.now();
-    while (true) {
-      let handoff: RetryHandoff;
-      try {
-        handoff = await readRetryHandoff(bb, readDecision, {
-          threadId,
-          failedAt,
-          now: Date.now(),
-        });
-      } catch (error) {
-        bb.log.warn(
-          `Could not read the retry state of workflow worker ${threadId}: ${message(error)}`,
-        );
-        handoff =
-          Date.now() - failedAt < RETRY_DECISION_WAIT_MS
-            ? { kind: "wait" }
-            : { kind: "re-run" };
-      }
-      if (handoff.kind !== "wait") return handoff;
-      await sleep(RETRY_HANDOFF_POLL_MS, signal);
-      throwIfCancelled(signal);
     }
   }
 
