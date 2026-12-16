@@ -48,13 +48,16 @@ export class InstalledServiceApps {
   private readonly published = new Map<string, Published>();
   constructor(
     private readonly warn: (message: string) => void,
+    retainCss: (pluginId: string) => () => void,
     reconcile: () => void,
   ) {
     this.views = builtinViews(() => {
       if (!this.updating && !this.controller.signal.aborted) reconcile();
     });
-    this.apps = new ServiceApps(appCoreNames, (id, error) =>
-      warn("[plugin:" + id + "] " + errorMessage(error)),
+    this.apps = new ServiceApps(
+      appCoreNames,
+      (id, error) => warn("[plugin:" + id + "] " + errorMessage(error)),
+      retainCss,
     );
     this.client = new AppServiceClient(reconcile);
     const resume = () => {

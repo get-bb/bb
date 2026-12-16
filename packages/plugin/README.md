@@ -1704,6 +1704,23 @@ events for a newly spawned thread until the caller gets its ID. On restart
 read `lifecycle(threadId)` and `output(threadId)`; events do not replay.
 See the [installed fixture](../../tests/integration/fake/thread-children.test.ts).
 
+## Effects in the app
+
+Start window-local work with `ctx.effect`. It runs after commit and keeps
+the plugin stylesheet in use until cleanup finishes. Do not assume the
+stylesheet has loaded when the callback runs. Return a cleanup function
+synchronously; cleanup itself may be async. Check `ctx.signal` before
+acting on asynchronous results. Old cleanup can overlap new work.
+Failure in an effect does not undo an already committed graph change.
+
+For a badge in the thread list, inject `ThreadDecorations` from
+`@get-bb/plugin/thread-decorations` and use
+`ctx.threadsDecorations.set(threadId, { icon, label, tone: "running" })`
+after commit. Send `null` to clear it. The host removes remaining badges
+on withdrawal. A retired callback cannot paint over the next activation.
+No script ID, numeric generation or async mount deadline is implied.
+Keep the old entry for V1 content scripts that depend on those semantics.
+
 ## Palette and composer commands
 
 Import `AppCommands` or `ComposerCommands` from

@@ -18,6 +18,10 @@ import {
   type ServiceSource,
   type OutletStore,
 } from "@bb/plugin-runtime";
+import {
+  runWithPluginDomIsolation,
+  runWithPluginDomIsolationAsync,
+} from "@/lib/foreign-dom-mutation-guard";
 import { PluginSlotMount } from "./PluginSlotMount";
 
 type Root = ComponentType<{ children?: ReactNode }>;
@@ -74,6 +78,38 @@ function Children({
   );
 }
 
+function startEffect(
+  start: Parameters<ServiceActivation["effect"]>[0],
+  pluginId: string,
+  retain: ((id: string) => () => void) | undefined,
+  report: (id: string, error: unknown) => void,
+) {
+  const release = retain?.(pluginId);
+  try {
+    const cleanup = runWithPluginDomIsolation(start, pluginId);
+    if (cleanup !== undefined && typeof cleanup !== "function") {
+      const invalid: unknown = cleanup;
+      void Promise.resolve(invalid)
+        .then(async (late) => {
+          if (typeof late === "function")
+            await runWithPluginDomIsolationAsync(() => late(), pluginId);
+        })
+        .catch((error) => report(pluginId, error));
+      throw Error("App effects must start synchronously");
+    }
+    return async () => {
+      try {
+        if (cleanup) await runWithPluginDomIsolationAsync(cleanup, pluginId);
+      } finally {
+        release?.();
+      }
+    };
+  } catch (error) {
+    release?.();
+    throw error;
+  }
+}
+
 export class ServiceApps {
   readonly graph: ServiceGraph;
   private readonly roots = new Map<
@@ -85,7 +121,8 @@ export class ServiceApps {
   private readonly refresh = new Set<() => void>();
   constructor(
     private readonly coreNames: ReadonlySet<string>,
-    report: (pluginId: string, error: unknown) => void,
+    private readonly report: (pluginId: string, error: unknown) => void,
+    private readonly retainCss?: (pluginId: string) => () => void,
   ) {
     this.graph = new ServiceGraph(report);
   }
@@ -162,7 +199,18 @@ export class ServiceApps {
             };
           },
         };
-        await loaded.apply(scope, host);
+        const { retainCss, report } = this;
+        await loaded.apply(
+          {
+            ...scope,
+            effect(start) {
+              scope.effect(() =>
+                startEffect(start, pluginId, retainCss, report),
+              );
+            },
+          },
+          host,
+        );
       },
     };
   }

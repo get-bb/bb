@@ -768,6 +768,13 @@ const proofs = [
     "apps/app/src/lib/installed-service-apps.test.tsx",
   ],
   [
+    "binding",
+    "Context.effect / ThreadDecorations",
+    ["app.contentScripts.register"],
+    outlets,
+    "partial",
+  ],
+  [
     "service",
     "AppCommands.register",
     ["app.commands.register", "app.slots.commandPaletteAction"],

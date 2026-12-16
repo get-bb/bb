@@ -595,18 +595,22 @@ async function deactivateCommittedGeneration(
   pluginId: string,
   state: PluginFrontendReconcileState,
   deps: PluginFrontendReconcileDeps,
-  removePublishedUi = true,
+  mode: "unload" | "replace" | "enroll" = "unload",
 ): Promise<PluginFrontendFailure[]> {
+  const clear =
+    mode === "enroll"
+      ? clearPluginThreadRowStatusesByOwner
+      : clearPluginThreadRowStatuses;
   const active = state.activeGenerations.get(pluginId);
   if (active === undefined) {
-    clearPluginThreadRowStatuses(pluginId);
+    clear(pluginId);
     return [];
   }
   const failures = await disposeGeneration(pluginId, active, deps);
-  clearPluginThreadRowStatuses(pluginId);
+  clear(pluginId);
   state.activeGenerations.delete(pluginId);
   state.appliedHashes.delete(pluginId);
-  if (removePublishedUi) {
+  if (mode !== "replace") {
     deps.removeRegistrations(pluginId);
     void deps.applyCss(pluginId, null);
   }
@@ -866,6 +870,7 @@ async function reconcileServiceCandidates(
     if (state.discarded) return;
     state.services = new InstalledServiceApps(
       deps.warn,
+      deps.retainCss,
       schedulePluginFrontendReconcile,
     );
   }
@@ -941,7 +946,7 @@ async function reconcileServiceCandidates(
     if (live === old && state.records.get(pluginId)?.status === "loaded")
       continue;
     if (state.activeGenerations.has(pluginId))
-      await deactivateCommittedGeneration(pluginId, state, deps);
+      await deactivateCommittedGeneration(pluginId, state, deps, "enroll");
     await applyCssBeforePublish(pluginId, bundle.cssUrl, deps);
     if (state.discarded) return;
     deps.resetCrashedSlots(pluginId);
@@ -1226,7 +1231,7 @@ async function reconcileCandidate(
     pluginId,
     state,
     deps,
-    false,
+    "replace",
   );
   const statusOwner = Symbol(
     `${pluginId}:content-script-generation:${generation}`,

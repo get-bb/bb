@@ -41,6 +41,11 @@ import {
   ThreadDetails,
   MessageLabels,
 } from "@get-bb/plugin/app-views";
+import { ThreadDecorations } from "@get-bb/plugin/thread-decorations";
+import {
+  getPluginThreadRowStatus,
+  resetPluginThreadRowStatusesForTest,
+} from "./plugin-thread-row-status";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   definePlugin,
@@ -920,6 +925,166 @@ it("projects home, overlay, thread and message slots under the contributor with 
     expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(pluginId);
   } finally {
     discardPluginFrontends(state, host);
+  }
+});
+it("releases app styles and reports effect failures including untyped async starts", async () => {
+  const state = createPluginFrontendReconcileState();
+  const id = "bad-effects";
+  const item = marked(id, "one");
+  let candidates = [item];
+  const host = deps(() => candidates);
+  const release = vi.fn();
+  const late = vi.fn();
+  host.retainCss = vi.fn(() => release);
+  host.warn = vi.fn();
+  const app = definePlugin({
+    apply(ctx) {
+      ctx.effect(() => {
+        throw Error("startup failed");
+      });
+      ctx.effect((async () => {
+        throw Error("async error");
+      }) as never);
+      ctx.effect((async () => late) as never);
+      ctx.effect(() => async () => {
+        throw Error("cleanup failed");
+      });
+    },
+  });
+  host.importModule = async () => ({ default: app });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json([entry(id, item.bundle.hash, app)])),
+  );
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(late).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledTimes(3);
+    expect(host.warn).toHaveBeenCalledWith(
+      expect.stringContaining("App effects must start synchronously"),
+    );
+    expect(host.warn).toHaveBeenCalledWith(
+      expect.stringContaining("async error"),
+    );
+    expect(host.warn).toHaveBeenCalledWith(
+      expect.stringContaining("startup failed"),
+    );
+    candidates = [];
+    await run();
+    expect(host.warn).toHaveBeenCalledWith(
+      expect.stringContaining("cleanup failed"),
+    );
+    expect(release).toHaveBeenCalledTimes(4);
+    expect(late).toHaveBeenCalledOnce();
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+});
+
+it("retains styles for committed effects and hands the same row from V1 to a service generation and back", async () => {
+  const state = createPluginFrontendReconcileState();
+  const id = "activity";
+  const legacy = candidate(id, "legacy");
+  const item = marked(id, "first");
+  let candidates = [legacy];
+  const host = deps(() => candidates);
+  const leases = new Set<symbol>();
+  const release = vi.fn();
+  host.retainCss = vi.fn((pluginId) => {
+    expect(pluginId).toBe(id);
+    const key = Symbol(id);
+    leases.add(key);
+    return () => {
+      release(key);
+      leases.delete(key);
+    };
+  });
+  const badge = (label: string) => ({
+    icon: "Check",
+    label,
+    tone: "running" as const,
+  });
+  const row = () => getPluginThreadRowStatus("t");
+  const log: string[] = [];
+  const before = definePluginApp((app) => {
+    app.contentScripts.register({
+      id: "activity",
+      mount(context) {
+        context.experimental_setThreadRowStatus!("t", badge("legacy"));
+        log.push("legacy:on");
+        return () => {
+          log.push("legacy:off:" + context.signal.aborted);
+        };
+      },
+    });
+  });
+  let paint!: (label: string) => void;
+  const make = (version: string) =>
+    definePlugin({
+      inject: [ThreadDecorations],
+      apply(ctx) {
+        if (version === "draft")
+          ctx.threadsDecorations.set("t", badge("invalid"));
+        ctx.effect(() => {
+          log.push(version + ":on");
+          paint = (label) => ctx.threadsDecorations.set("t", badge(label));
+          paint(version);
+          return async () => {
+            await Promise.resolve();
+            log.push(version + ":off:" + ctx.signal.aborted);
+          };
+        });
+        if (version === "broken") throw Error("Reject this app");
+      },
+    });
+  let current = make("first");
+  host.importModule = async (url) =>
+    url === legacy.bundle.jsUrl ? { default: before } : { default: current };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json([entry(id, item.bundle.hash, current)])),
+  );
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(row()).toEqual(badge("legacy"));
+    candidates = [item];
+    await run();
+    expect(row()).toEqual(badge("first"));
+    expect(log).toEqual(["legacy:on", "first:on", "legacy:off:true"]);
+    const saved = paint;
+    expect(() => saved("")).toThrow();
+    expect(row()).toEqual(badge("first"));
+    await run();
+    for (const invalid of ["broken", "draft"]) {
+      current = make(invalid);
+      item.bundle.hash = invalid;
+      await run();
+      expect(state.diagnostics.get(id)?.lastFailure).toBeTruthy();
+      expect(leases.size).toBe(1);
+      expect(row()).toEqual(badge("first"));
+    }
+    item.bundle.hash = "second";
+    current = make("second");
+    await run();
+    expect(() => saved("stale")).toThrow();
+    expect(row()).toEqual(badge("second"));
+    expect(log.slice(3)).toEqual(["second:on", "first:off:true"]);
+    expect(leases.size).toBe(1);
+    candidates = [legacy];
+    await run();
+    expect(log.slice(-2)).toEqual(["second:off:true", "legacy:on"]);
+    expect(row()).toEqual(badge("legacy"));
+    candidates = [];
+    await run();
+    expect(log.at(-1)).toBe("legacy:off:true");
+    expect(row()).toBeNull();
+    expect(leases.size).toBe(0);
+    expect(release).toHaveBeenCalledTimes(4);
+  } finally {
+    discardPluginFrontends(state, host);
+    resetPluginThreadRowStatusesForTest();
   }
 });
 it("publishes committed settings sections through the host collector, without leaking failed or replaced entries", async () => {
