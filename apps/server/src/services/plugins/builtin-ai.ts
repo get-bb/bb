@@ -1,24 +1,20 @@
-import { aiTaskSchema, aiTextTaskSchema } from "@bb/domain";
+import { aiTaskSchema, aiTextTaskSchema, jsonObjectSchema } from "@bb/domain";
 import {
   readServiceEntry,
   type ServiceSource,
   type ServiceCaller,
 } from "@bb/plugin-runtime";
 import { describeServices } from "@get-bb/plugin";
-import { AiServices, type AiResult } from "@get-bb/plugin/ai-services";
+import { definePlugin } from "@get-bb/plugin/server";
+import { AiServices } from "@get-bb/plugin/ai-services";
 import * as v from "valibot";
 import { z } from "zod";
+import { AI_CORE_CONSUMER, catalogClient } from "../ai/ai-routing.js";
+import type { AiServiceRegistry } from "../ai/ai-service-registry.js";
 import {
-  buildAiServicesView,
-  updateAiServiceSelection,
-} from "../ai/ai-selection.js";
-import {
-  isAiTaskAvailable,
-  runTextAiTask,
-  type AiTaskOutcome,
-} from "../ai/ai-tasks.js";
-import { runVoiceAiTask } from "../ai/voice-transcription.js";
-import { reservedServerRoots } from "./server-service-artifact.js";
+  serverServiceSource,
+  reservedServerRoots,
+} from "./server-service-artifact.js";
 import type { PluginServiceDeps } from "./plugin-service-internal.js";
 
 const options = {
@@ -38,6 +34,9 @@ const audio = z.strictObject({
 
 const taskArgs = z.tuple([aiTaskSchema]);
 const textArgs = z.tuple([text]);
+const jobArgs = z.tuple([
+  text.extend({ label: z.string(), logContext: jsonObjectSchema.optional() }),
+]);
 const audioArgs = z.tuple([audio]);
 const selectionArgs = v.strictTuple([AiServices.members.select.input]);
 
@@ -46,15 +45,23 @@ function request(caller: ServiceCaller, signal?: AbortSignal) {
   return signal ? AbortSignal.any([caller.signal, signal]) : caller.signal;
 }
 
-function result(outcome: AiTaskOutcome<string>): AiResult {
-  if (!outcome.ok) return outcome;
-  const { pluginId, id, displayName } = outcome.service;
-  return {
-    ok: true,
-    service: { pluginId, id, displayName },
-    value: outcome.value,
-    durationMs: outcome.durationMs,
-  };
+export function aiCoreConsumer(registry: AiServiceRegistry): ServiceSource {
+  const reader = definePlugin({
+    inject: [AiServices],
+    apply(ctx) {
+      ctx.effect(() =>
+        registry.bind({ client: ctx.aiServices, signal: ctx.signal }),
+      );
+    },
+  });
+  return serverServiceSource(
+    readServiceEntry(reader.services, {
+      pluginId: AI_CORE_CONSUMER,
+      runtime: "server",
+      coreNames: reservedServerRoots,
+    }),
+    async () => reader,
+  );
 }
 
 export function builtinAiServices(
@@ -71,6 +78,7 @@ export function builtinAiServices(
     logger: runtime.logger,
     config: { isDevelopment: runtime.isDevelopment ?? false },
   };
+  const client = catalogClient(deps);
   const { id, members } = AiServices;
   return {
     ...readServiceEntry(describeServices({ provides: [AiServices] }), {
@@ -83,38 +91,33 @@ export function builtinAiServices(
       scope.provide(id, {
         async list(_caller, ...args) {
           if (args.length) throw Error("aiServices.list takes no arguments");
-          return v.parse(members.list.output, await buildAiServicesView(deps));
+          return v.parse(members.list.output, await client.list());
         },
         async select(caller, ...args) {
           request(caller);
           const [input] = v.parse(selectionArgs, args);
-          return v.parse(
-            members.select.output,
-            await updateAiServiceSelection(deps, input),
-          );
+          return v.parse(members.select.output, await client.select(input));
         },
         available(_caller, ...args) {
           const [task] = taskArgs.parse(args);
-          return isAiTaskAvailable(deps, task);
+          return client.available(task);
         },
         async complete(caller, ...args) {
-          const [input] = textArgs.parse(args);
-          return result(
-            await runTextAiTask(deps, {
-              ...input,
-              label: "Plugin AI completion",
-              signal: request(caller, input.signal),
-            }),
-          );
+          const input =
+            caller.pluginId === AI_CORE_CONSUMER
+              ? jobArgs.parse(args)[0]
+              : { ...textArgs.parse(args)[0], label: "Plugin AI completion" };
+          return client.complete({
+            ...input,
+            signal: request(caller, input.signal),
+          });
         },
         async transcribe(caller, ...args) {
           const [input] = audioArgs.parse(args);
-          return result(
-            await runVoiceAiTask(deps, {
-              ...input,
-              signal: request(caller, input.signal),
-            }),
-          );
+          return client.transcribe({
+            ...input,
+            signal: request(caller, input.signal),
+          });
         },
       });
       scope.effect(() =>

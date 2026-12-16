@@ -1,11 +1,12 @@
+import { createDeferredPromise } from "@bb/test-helpers";
 import { setAiServiceSelection } from "@bb/db";
 import { describe, expect, it } from "vitest";
 import { createAiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
 import {
   isAiTaskAvailable,
-  runAiTask,
   runTextAiTask,
-} from "../../src/services/ai/ai-tasks.js";
+} from "../../src/services/ai/ai-routing.js";
+import { runAiTask } from "../../src/services/ai/ai-tasks.js";
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { withTestHarness } from "../helpers/test-app.js";
 
@@ -87,6 +88,45 @@ describe("AI task routing", () => {
         }),
       ).resolves.toMatchObject({ ok: true, value: "Codex title" });
       expect(codex.completeCalls).toHaveLength(1);
+    });
+  });
+
+  it("never invokes a retired registration after an asynchronous status read or retries its pending command", async () => {
+    await withTestHarness({}, async ({ deps }) => {
+      const args = {
+        task: "thread-title",
+        prompt: PROMPT,
+        label: "test",
+      } as const;
+      const readiness = createDeferredPromise<{ ready: true }>();
+      const old = registerFakeAiService(deps.aiServices, {
+        status: () => readiness.promise,
+      });
+      const task = runTextAiTask(deps, args);
+      old.dispose();
+      const started = createDeferredPromise<void>();
+      const next = registerFakeAiService(deps.aiServices, {
+        complete: async () => {
+          started.resolve();
+          return new Promise<string>(() => {});
+        },
+      });
+      readiness.resolve({ ready: true });
+      expect(await task).toMatchObject({ ok: false, reason: "cancelled" });
+      expect(old.completeCalls).toHaveLength(0);
+      expect(next.completeCalls).toHaveLength(0);
+      const work = runTextAiTask(deps, args);
+      await started.promise;
+      next.dispose();
+      const replacement = registerFakeAiService(deps.aiServices);
+      expect(await work).toMatchObject({ ok: false, reason: "cancelled" });
+      expect(next.completeCalls[0]?.options.signal.aborted).toBe(true);
+      expect(replacement.completeCalls).toHaveLength(0);
+      expect(await runTextAiTask(deps, args)).toMatchObject({
+        ok: true,
+        value: "Fake reply",
+      });
+      expect(replacement.completeCalls).toHaveLength(1);
     });
   });
 

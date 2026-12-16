@@ -1,6 +1,6 @@
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
-import { isAiTaskAvailable, runAiTask, type AiTaskDeps } from "./ai-tasks.js";
+import { isAiTaskAvailable, runVoiceAiTask } from "./ai-routing.js";
 
 interface TranscribeVoiceInputArgs {
   file: File;
@@ -8,17 +8,10 @@ interface TranscribeVoiceInputArgs {
   signal: AbortSignal;
 }
 
-const VOICE_TRANSCRIPTION_MAX_BYTES = 25 * 1024 * 1024;
-
 export function resolveVoiceTranscriptionEnabled(
   deps: LoggedWorkSessionDeps,
 ): boolean {
   return isAiTaskAvailable(deps, "voice");
-}
-
-function trimPrompt(prompt: string | undefined): string | null {
-  const trimmed = prompt?.trim() ?? "";
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 export async function transcribeVoiceInput(
@@ -45,31 +38,4 @@ export async function transcribeVoiceInput(
     case "cancelled":
       throw new ApiError(400, "cancelled", "Voice transcription was cancelled");
   }
-}
-
-export async function runVoiceAiTask(
-  deps: AiTaskDeps,
-  args: TranscribeVoiceInputArgs & { timeoutMs?: number },
-) {
-  if (args.file.size === 0) {
-    throw new ApiError(400, "invalid_request", "Audio file must not be empty");
-  }
-  if (args.file.size > VOICE_TRANSCRIPTION_MAX_BYTES) {
-    throw new ApiError(400, "invalid_request", "Audio file exceeds 25MB limit");
-  }
-
-  const hint = trimPrompt(args.prompt);
-  return runAiTask(deps, {
-    task: "voice",
-    label: "Voice transcription",
-    signal: args.signal,
-    timeoutMs: args.timeoutMs,
-    call: (service, signal) => {
-      if (service.transcribe === null) {
-        throw new Error("This service does not transcribe audio");
-      }
-      return service.transcribe(args.file, { signal, hint });
-    },
-    accept: (raw) => (typeof raw === "string" ? raw.trim() : null),
-  });
 }

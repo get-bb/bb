@@ -1,7 +1,7 @@
 import { renderTemplate } from "@bb/templates";
 import { truncateToWidthAtWordBoundary } from "@bb/text-utils";
 import type { LoggedWorkSessionDeps } from "../../types.js";
-import { runTextAiTask } from "./ai-tasks.js";
+import { runTextAiTask } from "./ai-routing.js";
 
 const MAX_COMMIT_SUBJECT_WIDTH = 72;
 

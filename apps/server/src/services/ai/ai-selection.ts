@@ -17,27 +17,31 @@ type WriteDeps = ReadDeps & {
   hub: Pick<LoggedWorkSessionDeps["hub"], "notifySystem">;
 };
 
-export async function buildAiServicesView(
+export async function readAiCatalog(
   deps: ReadDeps,
 ): Promise<SystemAiServicesResponse> {
-  const services = orderedAiServices(deps);
-  const statuses = await Promise.all(
-    services.map((service) => deps.aiServices.status(aiServiceKey(service))),
+  const rows = await Promise.all(
+    orderedAiServices(deps).map(async (service) => ({
+      service,
+      status: await deps.aiServices.status(aiServiceKey(service)),
+    })),
   );
   return {
     selections: getAiServiceSelections(deps.db),
-    services: services.map((service, index) => ({
-      id: service.id,
-      displayName: service.displayName,
-      pluginId: service.pluginId,
-      tasks: aiServiceTasks(service),
-      automaticRank: index,
-      status: statuses[index] ?? { ready: false, message: "Unknown" },
-    })),
+    services: rows
+      .filter(({ service }) => deps.aiServices.lifetime(service))
+      .map(({ service, status }, automaticRank) => ({
+        id: service.id,
+        displayName: service.displayName,
+        pluginId: service.pluginId,
+        tasks: aiServiceTasks(service),
+        automaticRank,
+        status,
+      })),
   };
 }
 
-export async function updateAiServiceSelection(
+export async function selectCatalogModel(
   deps: WriteDeps,
   request: SetAiServiceSelectionRequest,
 ): Promise<SystemAiServicesResponse> {
@@ -61,5 +65,5 @@ export async function updateAiServiceSelection(
   }
   setAiServiceSelection(deps.db, task, selection);
   deps.hub.notifySystem(["config-changed"]);
-  return buildAiServicesView(deps);
+  return readAiCatalog(deps);
 }

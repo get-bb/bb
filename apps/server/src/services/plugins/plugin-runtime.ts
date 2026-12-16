@@ -13,7 +13,7 @@ import {
   withMachineServices,
 } from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
-import { builtinAiServices } from "./builtin-ai.js";
+import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
 import { builtinThreads } from "./builtin-threads.js";
 import { builtinStorage } from "./builtin-service-sources.js";
@@ -510,7 +510,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     : [];
   async function ensureBuiltins() {
     if (!services.has(storage.pluginId))
-      await services.install(storage, threads.source, ai, ...hosts);
+      await services.install(
+        storage,
+        threads.source,
+        ai,
+        aiCoreConsumer(deps.aiServices),
+        ...hosts,
+      );
   }
   function updateServiceWaiters() {
     for (const id of services.ids()) {

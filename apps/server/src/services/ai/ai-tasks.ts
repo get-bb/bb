@@ -1,3 +1,4 @@
+import { ApiError } from "../../errors.js";
 import { getAiServiceSelections } from "@bb/db";
 import type {
   AiServiceSelection,
@@ -116,7 +117,7 @@ export function aiTaskServices(
   return service === null ? [] : [service];
 }
 
-export function isAiTaskAvailable(
+export function catalogTaskAvailable(
   deps: Pick<AiTaskDeps, "aiServices" | "db">,
   task: AiTask,
 ): boolean {
@@ -212,19 +213,27 @@ export async function runAiTask<T>(
     message: "No AI service is ready",
   };
   for (const service of services) {
-    const skipped = skipMessage(
-      service,
-      await deps.aiServices.status(aiServiceKey(service)),
-    );
+    const lifetime = deps.aiServices.lifetime(service);
+    if (!lifetime) continue;
+    const signal = args.signal
+      ? AbortSignal.any([args.signal, lifetime])
+      : lifetime;
+    if (signal.aborted) return fail("cancelled", REQUEST_CANCELLED_MESSAGE);
+    const status = await abortable(
+      deps.aiServices.status(aiServiceKey(service)),
+      signal,
+    ).catch((error: unknown) => {
+      if (!signal.aborted) throw error;
+      return null;
+    });
+    if (!status || signal.aborted)
+      return fail("cancelled", REQUEST_CANCELLED_MESSAGE);
+    const skipped = skipMessage(service, status);
     if (skipped !== null) {
       last = { reason: "unavailable", message: skipped };
       continue;
     }
-    if (args.signal?.aborted) {
-      last = { reason: "cancelled", message: REQUEST_CANCELLED_MESSAGE };
-      break;
-    }
-    const link = linkedSignal(timeoutMs, args.signal);
+    const link = linkedSignal(timeoutMs, signal);
     const fields = {
       task: args.task,
       serviceId: service.id,
@@ -233,9 +242,13 @@ export async function runAiTask<T>(
     };
     try {
       const raw = await abortable(
-        Promise.resolve().then(() => args.call(service, link.signal)),
+        Promise.resolve().then(() => {
+          link.signal.throwIfAborted();
+          return args.call(service, link.signal);
+        }),
         link.signal,
       );
+      link.signal.throwIfAborted();
       const value = args.accept(raw);
       if (value !== null) {
         return {
@@ -251,7 +264,7 @@ export async function runAiTask<T>(
       };
       deps.logger.warn(fields, `${args.label} returned an empty reply`);
     } catch (error) {
-      if (args.signal?.aborted) {
+      if (signal.aborted) {
         last = { reason: "cancelled", message: REQUEST_CANCELLED_MESSAGE };
         deps.logger.info(fields, `${args.label} was cancelled`);
         break;
@@ -283,7 +296,7 @@ export async function runAiTask<T>(
   return fail(last.reason, last.message);
 }
 
-export function runTextAiTask(
+export function runCatalogTextTask(
   deps: AiTaskDeps,
   args: {
     task: AiTextTask;
@@ -307,5 +320,45 @@ export function runTextAiTask(
       return service.complete(args.prompt, { signal });
     },
     accept: (raw) => (typeof raw === "string" ? cleanGeneratedLine(raw) : null),
+  });
+}
+
+interface TranscribeVoiceInputArgs {
+  file: File;
+  prompt?: string;
+  signal: AbortSignal;
+}
+
+const VOICE_TRANSCRIPTION_MAX_BYTES = 25 * 1024 * 1024;
+
+function trimPrompt(prompt: string | undefined): string | null {
+  const trimmed = prompt?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export async function runCatalogVoiceTask(
+  deps: AiTaskDeps,
+  args: TranscribeVoiceInputArgs & { timeoutMs?: number },
+) {
+  if (args.file.size === 0) {
+    throw new ApiError(400, "invalid_request", "Audio file must not be empty");
+  }
+  if (args.file.size > VOICE_TRANSCRIPTION_MAX_BYTES) {
+    throw new ApiError(400, "invalid_request", "Audio file exceeds 25MB limit");
+  }
+
+  const hint = trimPrompt(args.prompt);
+  return runAiTask(deps, {
+    task: "voice",
+    label: "Voice transcription",
+    signal: args.signal,
+    timeoutMs: args.timeoutMs,
+    call: (service, signal) => {
+      if (service.transcribe === null) {
+        throw new Error("This service does not transcribe audio");
+      }
+      return service.transcribe(args.file, { signal, hint });
+    },
+    accept: (raw) => (typeof raw === "string" ? raw.trim() : null),
   });
 }

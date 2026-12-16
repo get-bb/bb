@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runTextAiTask } from "../../../src/services/ai/ai-routing.js";
 import { listSystemProviderInfos } from "../../../src/services/system/execution-options.js";
 import {
   type TestAppHarness,
@@ -135,6 +136,63 @@ describe("bb.experimental_aiServices.register (server)", () => {
       });
       await harness.pluginService.setEnabled("acme-ai", false);
       expect(harness.deps.aiServices.get(ACME_AI)).toBeNull();
+    });
+  });
+
+  it("keeps the old AI model through failed preparation, hands its key off once and recovers from safe mode", async () => {
+    await withPluginHarness(async ({ deps, pluginService }, workDir) => {
+      const dir = await writePlugin(workDir, {
+        name: "bb-plugin-acme-ai",
+        withHost: false,
+        serverSource: model("first"),
+      });
+      function model(reply: string, fail = false) {
+        return `export default bb=>{bb.experimental_aiServices.register({
+          id:"acme-ai",displayName:"Acme AI",complete:async()=>${JSON.stringify(reply)},
+        });${fail ? "throw Error('not ready');" : ""}}`;
+      }
+      const run = () =>
+        runTextAiTask(deps, {
+          task: "thread-title",
+          label: "test",
+          prompt: "hello",
+        });
+      expect((await pluginService.installPath(dir)).status).toBe("running");
+      await pluginService.setSafeMode(true);
+      expect(deps.aiServices.current()?.signal.aborted).toBe(false);
+      expect(await run()).toMatchObject({ ok: false, reason: "unavailable" });
+      expect((await pluginService.setSafeMode(false)).problems).toEqual([]);
+      const before = deps.aiServices.get(ACME_AI)!;
+      const lifetime = deps.aiServices.lifetime(before)!;
+      const ownerAtRelease: unknown[] = [];
+      lifetime.addEventListener(
+        "abort",
+        () => ownerAtRelease.push(deps.aiServices.get(ACME_AI)),
+        { once: true },
+      );
+      const reload = async (body: string) => {
+        await writeFile(join(dir, "server.ts"), body);
+        return pluginService.reload("acme-ai");
+      };
+      const failed = await reload(model("broken", true));
+      expect(failed).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("not ready"),
+      });
+      expect(lifetime.aborted).toBe(false);
+      expect(await run()).toMatchObject({ ok: true, value: "first" });
+      expect((await reload(model("second"))).ok).toBe(true);
+      expect(ownerAtRelease).toEqual([null]);
+      expect(deps.aiServices.get(ACME_AI)).not.toBe(before);
+      expect(await run()).toMatchObject({ ok: true, value: "second" });
+      const second = deps.aiServices.get(ACME_AI)!;
+      const secondLifetime = deps.aiServices.lifetime(second)!;
+      await pluginService.setSafeMode(true);
+      expect(secondLifetime.aborted).toBe(true);
+      expect(deps.aiServices.get(ACME_AI)).toBeNull();
+      expect(await run()).toMatchObject({ ok: false, reason: "unavailable" });
+      await pluginService.setSafeMode(false);
+      expect(await run()).toMatchObject({ ok: true, value: "second" });
     });
   });
 
