@@ -1,0 +1,308 @@
+// @vitest-environment jsdom
+
+import { afterEach, expect, it, vi } from "vitest";
+import { settleLazyModules } from "@/test/lazy-modules";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ComponentType, ReactNode } from "react";
+import { z } from "zod";
+import { defineService, describeService, method, slot } from "@get-bb/plugin";
+import { definePlugin, Outlet, type Definition } from "@get-bb/plugin/app";
+import type { AppCatalog, AppRequest } from "@bb/domain/plugin-app-services";
+import { usePluginId } from "@/components/plugin/plugin-context";
+import { definePluginApp } from "./plugin-app-definition";
+import {
+  createPluginFrontendReconcileState,
+  reconcilePluginFrontends,
+  discardPluginFrontends,
+  type PluginFrontendCandidate,
+  type PluginFrontendReconcileDeps,
+} from "./plugin-frontend";
+function candidate(pluginId: string, hash: string): PluginFrontendCandidate {
+  return {
+    pluginId,
+    bundle: {
+      jsUrl: `/api/v1/plugins/${pluginId}/assets/app.js?h=${hash}`,
+      cssUrl: null,
+      jsBytes: 1_000,
+      hash,
+      sdkMajor: 0,
+      sdkVersion: "0.1.0",
+      compatible: true,
+      runtimeSlots: [],
+      staticChunkUrls: [],
+      lazyChunkUrls: [],
+      lazyRuntimeSlots: [],
+    },
+  };
+}
+
+function deps(
+  candidates: () => PluginFrontendCandidate[],
+): PluginFrontendReconcileDeps {
+  return {
+    fetchCandidates: async () => ({
+      candidates: candidates(),
+      startingPluginIds: [],
+    }),
+    importModule: async () => ({ default: definePluginApp(() => {}) }),
+    importRetryDelaysMs: [],
+    applyCss: () => {},
+    prefetchCss: () => {},
+    prefetchModule: () => {},
+    retainCss: () => () => {},
+    resetCrashedSlots: () => {},
+    setRegistrations: () => {},
+    removeRegistrations: () => {},
+    setLoadingPlugins: () => {},
+    settlePluginLoad: () => {},
+    beginSlotBatch: () => () => {},
+    flushSlotBatch: () => {},
+    warn: () => {},
+    priorityPluginIds: () => [],
+    restoredLazyParts: () => [],
+    whenScreenPainted: () => Promise.resolve(),
+  };
+}
+
+const View = defineService(
+  "board/view",
+  { badge: slot<{ id: string }>() },
+  { on: "app" },
+);
+const Items = defineService("items", {
+  touch: method({ id: z.string(), output: z.string() }),
+});
+const page = definePlugin({
+  provides: [View],
+  apply(ctx) {
+    ctx.provide(View, {});
+  },
+});
+const marked = (pluginId: string, hash: string) => {
+  const entry = candidate(pluginId, hash);
+  entry.bundle.jsUrl =
+    "/api/v1/plugin-app-assets/" + hash + "/app.js?bb_services=1";
+  entry.bundle.cssUrl = hash + ".css";
+  return entry;
+};
+function entry(
+  pluginId: string,
+  hash: string,
+  app: Definition,
+  v1Owner?: true,
+): AppCatalog[number] {
+  return {
+    pluginId,
+    hash,
+    declaration: {
+      serviceManifest: app.services,
+      ...(v1Owner ? { v1Owner } : {}),
+    },
+    servers: [],
+  };
+}
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("enrolls only verified apps, keeps V1 slots, swaps a caller once, and withdraws the contributor independently", async () => {
+  const state = createPluginFrontendReconcileState();
+  const legacy = candidate("plain", "legacy");
+  const owner = marked("board", "page");
+  let extension = marked("extension", "reader");
+  let candidates = [legacy];
+  const host = deps(() => candidates);
+  const requests: AppRequest[] = [];
+  const grants: AppCatalog[number]["servers"] = [];
+  let saved!: (id: string) => Promise<string>;
+  const activations: string[] = [];
+  const cleanups: string[] = [];
+  const definition = (title: string) =>
+    definePlugin({
+      inject: [View, Items],
+      apply(ctx) {
+        ctx.boardView.badge.add({
+          id: "flag",
+          component: function Flag({ id }) {
+            return (
+              <span>
+                {title} {usePluginId()} {id}
+              </span>
+            );
+          },
+        });
+        ctx.effect(() => {
+          saved = ctx.items.touch;
+          activations.push(title);
+          return () => {
+            cleanups.push(title);
+          };
+        });
+        if (title === "broken") throw Error("refused reader");
+      },
+    });
+  let reader = definition("first");
+  const describe = () => [
+    entry("board", owner.bundle.hash, page, true),
+    { ...entry("extension", extension.bundle.hash, reader), servers: grants },
+  ];
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body)) as AppRequest;
+    requests.push(request);
+    if (request.kind === "describe") return Response.json(describe());
+    if (request.kind === "method")
+      return Response.json({ result: request.args[0] });
+    throw Error("Unexpected request");
+  });
+  vi.stubGlobal("fetch", fetch);
+  let Page!: ComponentType;
+  const fakeLegacy = vi.fn();
+  const v1App = vi.fn((Root: ComponentType<{ children?: ReactNode }>) =>
+    definePluginApp((app) => {
+      const Screen = () => (
+        <Root>
+          board page
+          <Outlet of={View} slot="badge" props={{ id: "t1" }} />
+        </Root>
+      );
+      app.slots.navPanel({
+        id: "board",
+        title: "Board",
+        icon: "ListTodo",
+        path: "board",
+        component: Screen,
+      });
+    }),
+  );
+  const register = vi.fn<PluginFrontendReconcileDeps["setRegistrations"]>(
+    (id, ui) => {
+      if (id === "board") Page = ui.navPanels[0].component as ComponentType;
+    },
+  );
+  host.setRegistrations = register;
+  host.removeRegistrations = vi.fn();
+  const imports = vi.fn(async (url: string) => {
+    if (url === legacy.bundle.jsUrl)
+      return { default: definePluginApp(() => {}) };
+    if (url === owner.bundle.jsUrl) return { default: page, v1App };
+    if (url === extension.bundle.jsUrl)
+      return { default: reader, v1App: fakeLegacy };
+    throw Error("Unexpected URL: " + url);
+  });
+  host.importModule = imports;
+  host.applyCss = vi.fn();
+  host.settlePluginLoad = vi.fn();
+  const run = async () =>
+    settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(imports).toHaveBeenCalledOnce();
+    candidates = [extension, legacy, owner];
+    await run();
+    expect(v1App).toHaveBeenCalledOnce();
+    expect(register.mock.calls.map(([id]) => id)).toEqual(["plain", "board"]);
+    expect(imports).not.toHaveBeenCalledWith(extension.bundle.jsUrl);
+    expect(host.settlePluginLoad).toHaveBeenCalledWith("extension");
+    render(<Page />);
+    expect(screen.getByText("board page")).toBeDefined();
+    const first = crypto.randomUUID();
+    grants.push({
+      binding: first,
+      contract: describeService(Items),
+      providerId: "store",
+    });
+    await run();
+    expect(screen.getByText("first extension t1")).toBeDefined();
+    const one = saved;
+    expect(await one("t1")).toBe("t1");
+    await run();
+    expect(saved).toBe(one);
+    expect(activations).toEqual(["first"]);
+    reader = definition("broken");
+    extension = marked("extension", "broken");
+    candidates[0] = extension;
+    await run();
+    expect(state.diagnostics.get("extension")).toMatchObject({
+      status: "failed",
+      active: { hash: "reader" },
+      lastFailure: { message: "refused reader" },
+    });
+    expect(screen.getByText("first extension t1")).toBeDefined();
+    expect(cleanups).toEqual([]);
+    expect(host.applyCss).not.toHaveBeenCalledWith("extension", "broken.css");
+    reader = definition("second");
+    extension = marked("extension", "second");
+    candidates[0] = extension;
+    const second = crypto.randomUUID();
+    grants[0] = { ...grants[0], binding: second };
+    await run();
+    expect(activations).toEqual(["first", "second"]);
+    expect(cleanups).toEqual(["first"]);
+    expect(screen.getByText("second extension t1")).toBeDefined();
+    expect(screen.queryByText("first extension t1")).toBeNull();
+    await expect(one("stale")).rejects.toThrow();
+    expect(await saved("t2")).toBe("t2");
+    expect(
+      requests.filter((r) => r.kind === "method").map((r) => r.binding),
+    ).toEqual([first, second]);
+    expect(fakeLegacy).not.toHaveBeenCalled();
+    expect(v1App).toHaveBeenCalledOnce();
+    candidates = [owner, legacy];
+    await run();
+    expect(screen.queryByText("second extension t1")).toBeNull();
+    expect(screen.getByText("board page")).toBeDefined();
+    expect(cleanups).toEqual(["first", "second"]);
+    expect(host.applyCss).toHaveBeenCalledWith("extension", null);
+    expect(host.removeRegistrations).not.toHaveBeenCalled();
+    candidates = [legacy];
+    await run();
+    expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith("board");
+    expect(screen.queryByText("board page")).toBeNull();
+    expect(state.diagnostics.get("plain")?.status).toBe("active");
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+});
+
+it("does not evaluate a stale catalog entry, run a waiting reader as V1 or take down an unrelated app", async () => {
+  const state = createPluginFrontendReconcileState();
+  const legacy = candidate("plain", "legacy");
+  const owner = marked("board", "page");
+  const extra = marked("extra", "extra");
+  const host = deps(() => [owner, extra, legacy]);
+  const deployed = entry("board", "outdated", page, true);
+  const waiting = definePlugin({ inject: [View], apply() {} });
+  const catalog: AppCatalog = [deployed, entry("extra", "extra", waiting)];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json(catalog)),
+  );
+  const register = vi.fn();
+  host.setRegistrations = register;
+  host.warn = vi.fn();
+  const imports = vi.fn(async (url: string) => {
+    if (url === legacy.bundle.jsUrl)
+      return { default: definePluginApp(() => {}) };
+    if (url === owner.bundle.jsUrl)
+      return { default: page, v1App: () => definePluginApp(() => {}) };
+    return { default: page };
+  });
+  host.importModule = imports;
+  try {
+    await settleLazyModules(reconcilePluginFrontends(state, host));
+    expect(imports).toHaveBeenCalledExactlyOnceWith(legacy.bundle.jsUrl);
+    expect(state.diagnostics.get("board")?.status).toBe("failed");
+    expect(state.diagnostics.get("extra")?.status).toBe("failed");
+    deployed.hash = "page";
+    await settleLazyModules(reconcilePluginFrontends(state, host));
+    expect(state.diagnostics.get("board")?.status).toBe("active");
+    expect(state.diagnostics.get("extra")?.lastFailure?.message).toContain(
+      "differ",
+    );
+    expect(register.mock.calls.map(([id]) => id)).toEqual(["plain", "board"]);
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+});

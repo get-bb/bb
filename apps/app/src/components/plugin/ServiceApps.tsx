@@ -109,7 +109,7 @@ export class ServiceApps {
   source(
     pluginId: string,
     manifest: unknown,
-    load: () => Promise<unknown>,
+    load: (scope: ServiceActivation) => Promise<unknown>,
   ): ServiceSource {
     const entry = readServiceEntry(manifest, {
       pluginId,
@@ -119,7 +119,7 @@ export class ServiceApps {
     return {
       ...entry,
       apply: async (scope) => {
-        const loaded = exported.parse(await load());
+        const loaded = exported.parse(await load(scope));
         if (!sameServiceData(entry.manifest, loaded.services))
           throw Error(
             "App service declarations differ from the built manifest for " +

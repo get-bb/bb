@@ -438,7 +438,12 @@ function appendPluginImportRetry(url: string, retryCount: number): string {
   return `${url}${url.includes("?") ? "&" : "?"}bb_retry=${retryCount}`;
 }
 
+function usesAppServices(candidate: PluginFrontendCandidate) {
+  return candidate.bundle.jsUrl.endsWith("?bb_services=1");
+}
+
 interface PluginFrontendReconcileState {
+  services?: import("./installed-service-apps").InstalledServiceApps;
   clients: ReturnType<typeof createClientRegistry>;
   records: Map<string, PluginFrontendRecord>;
   appliedHashes: Map<string, string>;
@@ -811,12 +816,147 @@ export async function reconcilePluginFrontends(
   }
   let closeSlotBatch = deps.beginSlotBatch();
   try {
-    await reconcileCandidates(candidates, state, deps, () => {
-      closeSlotBatch();
-      closeSlotBatch = deps.beginSlotBatch();
-    });
+    const enrolled = candidates.filter(usesAppServices);
+    if (enrolled.length || state.services) {
+      try {
+        await reconcileServiceCandidates(enrolled, state, deps);
+      } catch (error) {
+        if (state.discarded) return;
+        const message = errorMessage(error);
+        deps.warn("Service app enrollment failed: " + message);
+        for (const { pluginId } of enrolled) {
+          state.records.set(pluginId, {
+            pluginId,
+            status: "failed",
+            error: message,
+          });
+          publishDiagnostic(state, deps, {
+            pluginId,
+            status: "failed",
+            active: state.diagnostics.get(pluginId)?.active ?? null,
+            lastFailure: { phase: "load", message, scriptId: null },
+          });
+        }
+      } finally {
+        for (const { pluginId } of enrolled) deps.settlePluginLoad(pluginId);
+      }
+    }
+    if (state.discarded) return;
+    await reconcileCandidates(
+      candidates.filter((c) => !usesAppServices(c)),
+      state,
+      deps,
+      () => {
+        closeSlotBatch();
+        closeSlotBatch = deps.beginSlotBatch();
+      },
+    );
   } finally {
     closeSlotBatch();
+  }
+}
+
+async function reconcileServiceCandidates(
+  candidates: PluginFrontendCandidate[],
+  state: PluginFrontendReconcileState,
+  deps: PluginFrontendReconcileDeps,
+) {
+  if (!state.services) {
+    const { InstalledServiceApps } = await import("./installed-service-apps");
+    if (state.discarded) return;
+    state.services = new InstalledServiceApps(
+      deps.warn,
+      schedulePluginFrontendReconcile,
+    );
+  }
+  const { before, active, errors } = await state.services.reconcile(
+    candidates,
+    async (candidate) => {
+      const { bundle, pluginId } = candidate;
+      if (bundle.cssUrl) deps.prefetchCss(bundle.cssUrl);
+      const prior = state.failedImportAttempts.get(pluginId);
+      const retry = prior?.hash === bundle.hash ? prior.count + 1 : 0;
+      const record = await loadPluginFrontend(
+        retry
+          ? {
+              ...candidate,
+              bundle: {
+                ...bundle,
+                jsUrl: appendPluginImportRetry(bundle.jsUrl, retry),
+              },
+            }
+          : candidate,
+        deps,
+      );
+      if (record.status !== "loaded") {
+        state.failedImportAttempts.set(pluginId, {
+          hash: bundle.hash,
+          count: retry,
+        });
+        throw Error(
+          record.status === "failed"
+            ? record.error
+            : "Incompatible service app",
+        );
+      }
+      state.failedImportAttempts.delete(pluginId);
+      return record.module;
+    },
+  );
+  if (state.discarded) return;
+  for (const [pluginId, old] of before) {
+    if (active.has(pluginId)) continue;
+    if (old.registrations) deps.removeRegistrations(pluginId);
+    void deps.applyCss(pluginId, null);
+    state.appliedHashes.delete(pluginId);
+    state.records.delete(pluginId);
+    state.diagnostics.delete(pluginId);
+    deps.diagnosticsChanged?.();
+  }
+  for (const { pluginId } of candidates) {
+    const live = active.get(pluginId);
+    const old = before.get(pluginId);
+    const failure = errors.get(pluginId);
+    if (failure) {
+      deps.warn("[plugin:" + pluginId + "] service app: " + failure);
+      state.records.set(pluginId, {
+        pluginId,
+        status: "failed",
+        error: failure,
+      });
+      publishDiagnostic(state, deps, {
+        pluginId,
+        status: "failed",
+        active: state.diagnostics.get(pluginId)?.active ?? null,
+        lastFailure: { phase: "setup", message: failure, scriptId: null },
+      });
+      continue;
+    }
+    if (!live) continue;
+    const {
+      module,
+      candidate: { bundle },
+      registrations,
+    } = live;
+    if (live === old && state.records.get(pluginId)?.status === "loaded")
+      continue;
+    if (state.activeGenerations.has(pluginId))
+      await deactivateCommittedGeneration(pluginId, state, deps);
+    await applyCssBeforePublish(pluginId, bundle.cssUrl, deps);
+    if (state.discarded) return;
+    deps.resetCrashedSlots(pluginId);
+    if (registrations) deps.setRegistrations(pluginId, registrations);
+    else if (old?.registrations) deps.removeRegistrations(pluginId);
+    const generation = (state.generationByPluginId.get(pluginId) ?? 0) + 1;
+    state.generationByPluginId.set(pluginId, generation);
+    state.records.set(pluginId, { pluginId, status: "loaded", module });
+    state.appliedHashes.set(pluginId, bundle.hash);
+    publishDiagnostic(state, deps, {
+      pluginId,
+      status: "active",
+      active: { generation, hash: bundle.hash, contentScriptIds: [] },
+      lastFailure: null,
+    });
   }
 }
 
@@ -1159,6 +1299,7 @@ export function discardPluginFrontends(
   deps: PluginFrontendReconcileDeps,
 ): void {
   if (state.discarded) return;
+  void state.services?.stop();
   state.discarded = true;
   for (const controller of state.pendingControllers.values()) {
     controller.abort();
@@ -1292,7 +1433,10 @@ function installPluginFrontendPageLifecycle(): void {
   if (pageLifecycleListenersInstalled) return;
   pageLifecycleListenersInstalled = true;
   const lifecycle = createPluginFrontendPageLifecycle({
-    restore: () => schedulePluginFrontendReconcile(),
+    restore: () => {
+      state.services?.reconnect();
+      schedulePluginFrontendReconcile();
+    },
     discard: () => discardPluginFrontends(state, browserReconcileDeps),
   });
   window.addEventListener("pagehide", (event) => lifecycle.onPageHide(event));

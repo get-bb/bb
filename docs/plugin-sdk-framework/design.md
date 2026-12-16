@@ -237,6 +237,16 @@ child scope. Only active observations and event listeners need a stream.
 A stream opening after the first read triggers a catch-up read; an update
 for `list/p` then refreshes all active filters for `p` but not `pp`.
 
+[Installed service apps](../../apps/app/src/lib/installed-service-apps.tsx)
+load lazily. Only a marked asset URL requests the private catalog; the URL
+does not confer any grant. Check the installation and bundle hash before
+import, and the actual exported manifest before activation. Never try a
+marked bundle as a V1 entry on failure. A page explicitly built as a V1
+owner may export `v1App(Root)` alongside its slot-only service definition.
+Use `Root` to render the page's outlets under the installed owner. Existing
+V1 registrations stay local to that page; do not pass a V1 builder to a
+consumer. This adapter does not run content scripts.
+
 ### State follows resources
 
 ```ts
