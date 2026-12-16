@@ -19,6 +19,9 @@ export const ThreadEdits = defineService("threads/edits", {
       (threadId: string, changes: ThreadChanges) => Promise<ThreadDetail>
     >(),
 });
+export const ThreadTitles = defineService("threads/titles", {
+  regenerate: local<Action<ThreadDetail>>(),
+});
 export const ThreadArchive = defineService("threads/archive", {
   archive: local<Action<{ ok: true; archivedThreadIds: string[] }>>(),
   unarchive: local<Action>(),

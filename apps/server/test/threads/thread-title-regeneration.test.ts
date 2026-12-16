@@ -21,9 +21,12 @@ import {
   seedThread,
 } from "../helpers/seed.js";
 import {
+  startTestServer,
   withTestHarness as withBaseHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
+import { ThreadTitles } from "@get-bb/plugin/thread-actions";
+import { installServiceReader } from "../helpers/service-reader.js";
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { storeAttachment } from "../../src/services/projects/attachments.js";
 
@@ -135,6 +138,75 @@ async function regenerate(harness: TestAppHarness, threadId: string) {
     method: "POST",
   });
 }
+
+it("uses the selected title provider once and keeps an earlier title on failure or opt-out", async () => {
+  const server = await startTestServer();
+  try {
+    const { id } = seedTitledThread(server, "Original");
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "title-only",
+      ThreadTitles,
+      (c) => c.regenerate(id),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("update");
+    const sdk = server.pluginService.getApi("title-only")!.sdk.threads;
+    const generate = vi.spyOn(sdk, "experimental_regenerateTitle");
+    const completion = vi
+      .fn<(prompt: string) => Promise<string>>()
+      .mockResolvedValueOnce("Restore task links")
+      .mockRejectedValueOnce(Error("Title provider unavailable"));
+    const model = registerFakeAiService(server.deps.aiServices, {
+      id: "title-test",
+      builtin: true,
+      complete: completion,
+    });
+    await expect(
+      Reflect.apply(client.regenerate, null, [id, { title: "Override" }]),
+    ).rejects.toThrow();
+    expect(generate).not.toHaveBeenCalled();
+    await expect(client.regenerate(id)).rejects.toMatchObject({ status: 409 });
+    expect(completion).not.toHaveBeenCalled();
+    seedTurnRequest(server, {
+      threadId: id,
+      sequence: 1,
+      initiator: "user",
+      target: { kind: "thread-start" },
+      input: [
+        {
+          type: "text",
+          text: "Hidden runner detail",
+          mentions: [],
+          visibility: "agent-only",
+        },
+        ...textInput("Repair task links"),
+      ],
+    });
+    const result = await client.regenerate(id);
+    expect(result.title).toBe("Restore task links");
+    expect(result).toEqual(await sdk.get({ threadId: id }));
+    expect(completion).toHaveBeenCalledTimes(1);
+    expect(model.completeCalls[0]?.prompt).toContain("Repair task links");
+    expect(model.completeCalls[0]?.prompt).not.toContain(
+      "Hidden runner detail",
+    );
+    await expect(client.regenerate(id)).rejects.toMatchObject({ status: 502 });
+    expect(getThread(server.db, id)?.title).toBe(result.title);
+    setAiServiceSelection(server.db, "thread-title", { mode: "off" });
+    await expect(client.regenerate(id)).rejects.toMatchObject({ status: 501 });
+    expect(completion).toHaveBeenCalledTimes(2);
+    expect(getThread(server.db, id)?.title).toBe(result.title);
+    model.dispose();
+    await server.pluginService.setEnabled("title-only", false);
+    expect(() => client.regenerate(id)).toThrow();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("thread title regeneration", () => {
   beforeEach(() => {

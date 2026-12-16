@@ -9,6 +9,14 @@ const decisions = "docs/plugin-sdk-framework/decisions.md";
 const design = "docs/plugin-sdk-framework/design.md";
 const policies = [
   [
+    "operator",
+    "Whole-thread files can read and restore other plugins' metadata, history and attachments. Review operator-mediated backup and restore separately from reading a thread or editing the caller's own metadata.",
+    server + "threads/thread-files.test.ts",
+    "bb.sdk.threads",
+    ["experimental_export", "experimental_import"],
+    "available",
+  ],
+  [
     "kernel",
     "Keep sign-in and pairing available without plugins. No client identity or session management through a product contract.",
     design,

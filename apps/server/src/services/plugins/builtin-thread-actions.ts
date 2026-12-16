@@ -9,6 +9,7 @@ import {
 } from "@bb/server-contract";
 import { describeService } from "@get-bb/plugin";
 import {
+  ThreadTitles,
   ThreadEdits,
   ThreadArchive,
   ThreadDeletion,
@@ -27,6 +28,7 @@ type Threads = PluginBbSdk["threads"];
 export function builtinThreadActions(api: (caller: ServiceCaller) => Threads) {
   function action<
     K extends
+      | "experimental_regenerateTitle"
       | "archive"
       | "unarchive"
       | "stop"
@@ -41,6 +43,9 @@ export function builtinThreadActions(api: (caller: ServiceCaller) => Threads) {
     };
   }
   return [
+    builtinSource(describeService(ThreadTitles), {
+      regenerate: action("experimental_regenerateTitle", threadResponseSchema),
+    }),
     builtinSource(describeService(ThreadEdits), {
       async update(caller, ...args) {
         const [threadId, changes] = change.parse(args);

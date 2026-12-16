@@ -535,6 +535,24 @@ head reader sees usage updates after the timeline reader is disabled.
 No change to the product renderer or push protocol. 146 implemented,
 29 partial, 216 open.
 
+### Title generation and whole-thread files
+
+[Title tests](../../apps/server/test/threads/thread-title-regeneration.test.ts)
+exercise a separate command through the selected AI provider, not a general
+prompt or edit grant. Hidden input stays out of the prompt. Failure and
+explicit opt-out retain the previous title.
+
+[Backup recovery](../../apps/server/test/threads/thread-files.test.ts)
+preserves every event and another plugin's metadata through V1 export,
+purge and import. The new metadata client cannot read that namespace.
+Adding backup and restore to that client would break the boundary. Both
+operations remain open for review as possible operator actions, not
+approved exclusions. The earlier preview and V1 still have both methods.
+
+The updated split is 286 service destinations, 36 scoped bindings and
+69 review questions (19 operator, all other categories unchanged).
+147 implemented, 29 partial, 215 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

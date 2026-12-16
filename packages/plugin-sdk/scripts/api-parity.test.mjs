@@ -377,10 +377,25 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/public/public-thread-timeline-scrollback.test.ts",
     });
-  expect(byName.get("bb.sdk.threads.experimental_export")).toMatchObject({
-    status: "open",
-    test: null,
+  expect(
+    byName.get("bb.sdk.threads.experimental_regenerateTitle"),
+  ).toMatchObject({
+    status: "implemented",
+    target: "ThreadTitles.regenerate",
+    routing: "not-proven",
+    test: "apps/server/test/threads/thread-title-regeneration.test.ts",
   });
+  for (const method of ["experimental_export", "experimental_import"])
+    expect(byName.get("bb.sdk.threads." + method)).toMatchObject({
+      kind: "review",
+      preview: "available",
+      status: "open",
+      test: null,
+      review: {
+        proposal: "operator",
+        reference: "apps/server/test/threads/thread-files.test.ts",
+      },
+    });
   expect(byName.get("bb.storage.kv.list")).toMatchObject({
     status: "implemented",
     routing: "not-proven",
@@ -402,7 +417,7 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     status: "open",
     review: { proposal: "operator" },
   });
-  expect(review).toHaveLength(67);
+  expect(review).toHaveLength(69);
   for (const row of review) {
     expect(row).toMatchObject({
       status: "open",
