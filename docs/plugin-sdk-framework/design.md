@@ -108,6 +108,18 @@ loads the selected entry, supplies the binding and checks the loaded
 declarations before application. This exercises a private host interface,
 not public authoring syntax.
 
+For installed servers, the private loader path requires an explicit
+`bb.server` of `./dist/server.js`, ES modules and compatible server
+metadata with `serviceManifest`. It verifies the file digest again before
+activating a waiting entry. A change to a different entry generation requires
+a restart. Existing source, V1 and preview entries keep their own paths.
+
+At startup, plan competing offers together before importing any of them.
+If a group fails, it must not block an unrelated group or safe mode. Use
+the existing plugin status and Context diagnostics for waits. The
+[installed tests](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+exercise disable, recovery, restart and a failed dependent during reload.
+
 ### Selection and many-provider services
 
 Keep the current compatible selection when another implementation appears.

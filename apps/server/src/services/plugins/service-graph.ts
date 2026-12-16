@@ -34,7 +34,17 @@ export interface ServiceActivation extends Reader {
   ): void;
 }
 
+interface ServiceInstance {
+  run(apply: () => Promise<void>): Promise<void>;
+  withdraw(): void;
+  activate(): void;
+  publish(): void;
+  discard(): Promise<void>;
+  retire(): Promise<void>;
+}
+
 export interface ServiceSource extends ServiceEntry {
+  create?(): ServiceInstance;
   exclusive?: boolean;
   apply(scope: ServiceActivation): void | Promise<void>;
 }
@@ -50,6 +60,7 @@ interface Follower {
   child?: Child;
 }
 interface Generation {
+  instance?: ServiceInstance;
   source: ServiceSource;
   controller: AbortController;
   services: Map<string, ServiceMethods>;
@@ -98,6 +109,37 @@ function register(mount: Generation, id: string, methods: ServiceMethods) {
   mount.services.set(id, Object.freeze({ ...methods }));
 }
 
+export function serviceGroups(entries: readonly ServiceSource[]) {
+  const byContract = new Map<string, ServiceSource[]>();
+  function contracts({ manifest }: ServiceSource) {
+    return [
+      ...manifest.provides,
+      ...manifest.inject.map((request) => request.contract),
+    ];
+  }
+  for (const entry of entries)
+    for (const { id } of contracts(entry)) {
+      const group = byContract.get(id) ?? [];
+      group.push(entry);
+      byContract.set(id, group);
+    }
+  const remaining = new Set(entries);
+  const groups: ServiceSource[][] = [];
+  for (const entry of remaining) {
+    const group = [entry];
+    remaining.delete(entry);
+    for (const member of group) {
+      for (const { id } of contracts(member)) {
+        for (const neighbor of byContract.get(id) ?? [])
+          if (remaining.delete(neighbor)) group.push(neighbor);
+        byContract.delete(id);
+      }
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
 export class ServiceGraph {
   private readonly lock = createKeyedLock<string>();
   private sources = new Map<string, ServiceSource>();
@@ -110,6 +152,44 @@ export class ServiceGraph {
 
   get plan() {
     return this.live.plan;
+  }
+
+  has(id: string) {
+    return this.sources.has(id);
+  }
+
+  ids() {
+    return this.sources.keys();
+  }
+
+  describe(id: string) {
+    const source = this.sources.get(id);
+    if (!source) return;
+    const requires = source.manifest.inject
+      .map((item) => item.contract.id)
+      .sort();
+    const active = this.plan.active.has(id);
+    return {
+      state: active ? ("active" as const) : ("waiting" as const),
+      requires,
+      provides: source.manifest.provides
+        .map((contract) => contract.id)
+        .filter((key) => active && selected(this.plan, key) === id)
+        .sort(),
+      missing: requires.filter((key) => !ownerOf(this.live, key)),
+    };
+  }
+
+  pending(id: string) {
+    const source = this.sources.get(id);
+    if (!source || this.plan.active.has(id)) return;
+    const problem = this.plan.waiting.get(id);
+    if (problem) return problem;
+    for (const contract of source.manifest.provides) {
+      const choice = this.plan.selections.get(contract.id);
+      if (choice?.status === "waiting") return choice.reason;
+    }
+    return "Standby service provider";
   }
 
   install(...entries: ServiceSource[]) {
@@ -140,7 +220,11 @@ export class ServiceGraph {
     return this.lock("graph", async () => {
       const sources = new Map(this.sources);
       sources.delete(pluginId);
-      await this.change(sources, this.chosen, { kind: "withdraw" });
+      const chosen = new Map(this.chosen);
+      for (const [id, choice] of this.plan.selections)
+        if (choice.status === "selected" && choice.providerId === pluginId)
+          chosen.set(id, pluginId);
+      await this.change(sources, chosen, { kind: "withdraw" });
     });
   }
 
@@ -210,12 +294,16 @@ export class ServiceGraph {
         };
         staged.push(mount);
         draft.mounts.set(id, mount);
-        await this.apply(mount);
+        mount.instance = source.create?.();
+        if (mount.instance) await mount.instance.run(() => this.apply(mount));
+        else await this.apply(mount);
       }
     } catch (error) {
       for (const mount of staged.reverse()) {
         mount.draft = undefined;
         mount.controller.abort();
+        if (mount.instance)
+          await this.cleanup(mount, () => mount.instance!.discard());
       }
       throw error;
     }
@@ -236,7 +324,16 @@ export class ServiceGraph {
           child.controller.abort();
       }
     }
+    for (const mount of retired) mount.instance?.withdraw();
+    for (const mount of staged) mount.instance?.activate();
     for (const mount of retired) mount.controller.abort();
+    for (const mount of staged) {
+      try {
+        mount.instance?.publish();
+      } catch (error) {
+        this.report(mount.source.pluginId, error);
+      }
+    }
     for (const mount of staged) {
       for (const start of mount.effects.splice(0)) {
         try {
@@ -255,6 +352,8 @@ export class ServiceGraph {
         await this.withdraw(mount, follower);
       for (const cleanup of mount.cleanups.reverse())
         await this.cleanup(mount, cleanup);
+      if (mount.instance)
+        await this.cleanup(mount, () => mount.instance!.retire());
     }
   }
 
