@@ -75,6 +75,21 @@ function builtinStorage(
   };
 }
 
+export function takeReadSignal(
+  caller: ServiceCaller,
+  args: unknown[],
+  arity: number,
+) {
+  const request = args.length === arity + 1 ? args.pop() : undefined;
+  if (request !== undefined && !(request instanceof AbortSignal))
+    throw Error("Expected an optional abort signal");
+  const signal = request
+    ? AbortSignal.any([caller.signal, request])
+    : caller.signal;
+  signal.throwIfAborted();
+  return signal;
+}
+
 export function builtinSource(
   contract: PluginServiceContract,
   methods: ServiceMethods,

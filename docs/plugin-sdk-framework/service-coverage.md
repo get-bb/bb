@@ -267,6 +267,18 @@ They do not contact an upstream catalog or install an external package.
 Neither set of checks demonstrates that the host uses a replaceable
 skills backend.
 
+### Terminal sessions
+
+The [terminal binding](../../apps/server/src/services/plugins/builtin-terminals.ts)
+adds nine server paths (39 implemented, 37 partial, 315 open).
+The [installed reader](../../apps/server/test/public/public-terminals.test.ts)
+uses a disposable server and a fake daemon. It compares the three list
+scopes and reads with the existing SDK, counts input and resize messages,
+checks replay filtering, and verifies that a dirty session stays open
+until explicitly restarted or force-closed. The replacement must open
+before closing the old session. No shell is started. This is not an app
+projection, core routing or process replacement proof.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

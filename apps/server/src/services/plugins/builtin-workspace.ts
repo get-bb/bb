@@ -9,12 +9,13 @@ import { Providers, modelCatalog, modelQuery } from "@get-bb/plugin/providers";
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
+import { builtinTerminals } from "./builtin-terminals.js";
 import { builtinSkills } from "./builtin-skills.js";
-import { builtinSource } from "./builtin-service-sources.js";
+import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
 
 type Workspace = Pick<
   PluginBbSdk,
-  "environments" | "files" | "providers" | "skills"
+  "environments" | "files" | "providers" | "skills" | "terminals"
 >;
 const id = v.pipe(v.string(), v.nonEmpty());
 const fileTarget = v.strictTuple([id, fileInput]);
@@ -34,6 +35,7 @@ export function builtinWorkspace(
   const location = Environments.members.location;
   const list = Providers.members.list;
   return [
+    builtinTerminals((caller) => operations(caller).terminals),
     ...builtinSkills((caller) => operations(caller).skills),
     builtinSource(describeService(Environments), {
       async location(caller, ...args) {
@@ -66,17 +68,8 @@ export function builtinWorkspace(
         return v.parse(list.output, rows);
       },
       async models(caller, ...args) {
-        const [providerId, input] = v.parse(modelTarget, args.slice(0, 2));
-        const request = args[2];
-        if (
-          args.length > 3 ||
-          (request !== undefined && !(request instanceof AbortSignal))
-        )
-          throw Error("Expected an optional abort signal");
-        const signal = request
-          ? AbortSignal.any([caller.signal, request])
-          : caller.signal;
-        signal.throwIfAborted();
+        const signal = takeReadSignal(caller, args, 2);
+        const [providerId, input] = v.parse(modelTarget, args);
         const catalog = await operations(caller).providers.models({
           providerId,
           ...input,

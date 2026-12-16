@@ -487,6 +487,33 @@ recorded model only if that request is still the latest one. A missing,
 malformed or superseded request returns `null`. Never substitute the
 thread's current default model when interpreting a failed turn.
 
+### Server terminal sessions
+
+Inject `Terminals` from `@get-bb/plugin/terminals`. Address one scope
+at a time. All creation methods return a session snapshot, not a handle.
+
+| Scope       | List                                | Create                                         |
+| ----------- | ----------------------------------- | ---------------------------------------------- |
+| Thread      | `listForThread(threadId)`           | `createForThread(threadId, options)`           |
+| Environment | `listForEnvironment(environmentId)` | `createForEnvironment(environmentId, options)` |
+| Machine     | `listOnHost(hostId, { cwd })`       | `createOnHost(hostId, { ...options, cwd })`    |
+
+Pass `cols` and `rows` in `options`, plus an optional title, start mode
+or chosen terminal ID. Only thread creation can select one of that
+thread's environments with `environmentId`. Omit the second argument
+of `listOnHost` to list the whole host scope. When creating on a host,
+provide a folder or `cwd: null` for home.
+
+Use the returned ID with `get(id)`, `rename(id, title)`,
+`resize(id, { cols, rows })`, `input(id, { dataBase64 })`,
+`output(id, { sinceSeq, tailBytes, limitChunks })`, `restart(id)` and
+`close(id, { mode: "if-clean" })`. Reads accept a final optional abort
+signal. The output filters are optional. Check the returned status:
+`if-clean` leaves a session with user input running. A restart returns
+a **different ID** after the replacement opens. Do not retry commands
+on a transport error. These calls are local to installed server plugins;
+they do not expose a browser socket or grant shell access to the app.
+
 ### Reading and editing installed skills
 
 On the server inject `Skills` from `@get-bb/plugin/skills`. After

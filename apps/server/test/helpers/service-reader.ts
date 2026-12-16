@@ -1,0 +1,73 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  buildPluginServer,
+  resolvePluginBuildToolchain,
+} from "@bb/plugin-build";
+import {
+  describeServices,
+  type Service,
+  type ServiceClient,
+} from "@get-bb/plugin";
+import { vi, expect } from "vitest";
+import type { RunningTestServer } from "./test-app.js";
+
+export async function installServiceReader<S extends Service>(
+  server: RunningTestServer,
+  pluginId: string,
+  contract: S,
+  probe: (client: ServiceClient<S>) => Promise<unknown>,
+) {
+  const state: {
+    probe: typeof probe;
+    client?: ServiceClient<S>;
+    refused?: string;
+  } = { probe };
+  const key = "__bbReader_" + pluginId;
+  vi.stubGlobal(key, state);
+  const serviceManifest = describeServices({ inject: [contract] });
+  const root = join(server.config.dataDir, pluginId);
+  await mkdir(root);
+  const pkg = {
+    name: "bb-plugin-" + pluginId,
+    version: "1.0.0",
+    type: "module",
+    bb: {
+      name: pluginId,
+      description: "Installed reader",
+      branding: { icon: "Zap" },
+      server: "./dist/server.js",
+    },
+  };
+  await writeFile(join(root, "package.json"), JSON.stringify(pkg));
+  const serverEntry = join(root, "reader.mjs");
+  await writeFile(
+    serverEntry,
+    `
+   export const services=${JSON.stringify(serviceManifest)};
+   export async function apply(ctx){
+    const state=globalThis[${JSON.stringify(key)}];
+    const client=ctx.get(${JSON.stringify(contract.id)});
+    try{await state.probe(client)}catch(error){state.refused=error.message}
+    ctx.effect(()=>{state.client=client});
+   }
+ `,
+  );
+  const toolchain = await resolvePluginBuildToolchain(root, {
+    onFetchStart() {
+      throw Error("Expected workspace toolchain");
+    },
+  });
+  await buildPluginServer(root, "0.9.0", toolchain, {
+    validatedConfig: {
+      serverEntry,
+      packageName: pkg.name,
+      pluginVersion: pkg.version,
+    },
+    serviceManifest,
+  });
+  const row = await server.pluginService.installPath(root);
+  expect(row.status, row.statusDetail ?? pluginId).toBe("running");
+  if (!state.client) throw Error("Missing installed reader");
+  return { client: state.client, refused: state.refused };
+}
