@@ -21,6 +21,7 @@ export async function installServiceReader<S extends Service>(
   const state: {
     probe: typeof probe;
     client?: ServiceClient<S>;
+    scoped?: (signal: AbortSignal) => ServiceClient<S>;
     refused?: string;
   } = { probe };
   const key = "__bbReader_" + pluginId;
@@ -49,7 +50,10 @@ export async function installServiceReader<S extends Service>(
     const state=globalThis[${JSON.stringify(key)}];
     const client=ctx.get(${JSON.stringify(contract.id)});
     try{await state.probe(client)}catch(error){state.refused=error.message}
-    ctx.effect(()=>{state.client=client});
+    ctx.effect(()=>{
+      state.client=client;
+      state.scoped=signal=>ctx.get(${JSON.stringify(contract.id)},signal);
+    });
    }
  `,
   );
@@ -68,6 +72,6 @@ export async function installServiceReader<S extends Service>(
   });
   const row = await server.pluginService.installPath(root);
   expect(row.status, row.statusDetail ?? pluginId).toBe("running");
-  if (!state.client) throw Error("Missing installed reader");
-  return { client: state.client, refused: state.refused };
+  if (!state.client || !state.scoped) throw Error("Missing installed reader");
+  return { client: state.client, refused: state.refused, scoped: state.scoped };
 }

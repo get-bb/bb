@@ -28,6 +28,11 @@
       "types": "./dist/observations.d.ts",
       "default": "./dist/observations.js"
     },
+    "./interactions": {
+      "source": "./src/interactions.ts",
+      "types": "./dist/interactions.d.ts",
+      "default": "./dist/interactions.js"
+    },
     "./terminals": {
       "source": "./src/terminals.ts",
       "types": "./dist/terminals.d.ts",

@@ -6,35 +6,53 @@ import {
   fileContent,
 } from "@get-bb/plugin/workspace";
 import { Providers, modelCatalog, modelQuery } from "@get-bb/plugin/providers";
-import type { PluginBbSdk } from "@get-bb/plugin-sdk";
+import type { PluginBbSdk, BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
+import { builtinInteractions } from "./builtin-interactions.js";
 import { builtinTerminals } from "./builtin-terminals.js";
 import { builtinSkills } from "./builtin-skills.js";
 import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
 
 type Workspace = Pick<
   PluginBbSdk,
-  "environments" | "files" | "providers" | "skills" | "terminals"
+  "environments" | "files" | "providers" | "skills" | "terminals" | "threads"
 >;
 const id = v.pipe(v.string(), v.nonEmpty());
 const fileTarget = v.strictTuple([id, fileInput]);
 const modelTarget = v.strictTuple([id, modelQuery]);
 
 export function builtinWorkspace(
-  forPlugin: (id: string) => Workspace | undefined,
+  forPlugin: (
+    id: string,
+  ) =>
+    | { sdk: Workspace; ui: Pick<BbPluginApi["ui"], "requestInput"> }
+    | undefined,
 ) {
-  function operations(caller: ServiceCaller) {
+  function active(caller: ServiceCaller) {
     caller.signal.throwIfAborted();
     if (!caller.committed || "userId" in caller)
       throw Error("Workspace operations require an active plugin");
-    const sdk = forPlugin(caller.pluginId);
-    if (!sdk) throw Error("Missing installed workspace caller");
-    return sdk;
+    const api = forPlugin(caller.pluginId);
+    if (!api) throw Error("Missing installed workspace caller");
+    return api;
   }
+  const operations = (caller: ServiceCaller) => active(caller).sdk;
   const location = Environments.members.location;
   const list = Providers.members.list;
   return [
+    ...builtinInteractions(
+      (caller) => operations(caller).threads.interactions,
+      (caller) => {
+        const { ui } = active(caller);
+        return {
+          ui,
+          current: () =>
+            caller.pluginId !== undefined &&
+            forPlugin(caller.pluginId)?.ui === ui,
+        };
+      },
+    ),
     builtinTerminals((caller) => operations(caller).terminals),
     ...builtinSkills((caller) => operations(caller).skills),
     builtinSource(describeService(Environments), {

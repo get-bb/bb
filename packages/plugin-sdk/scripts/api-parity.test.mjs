@@ -92,6 +92,17 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/threads/turn-failed-retry.test.ts",
     });
   }
+  for (const [name, target] of [
+    ["bb.sdk.threads.interactions.resolve", "Interactions"],
+    ["bb.ui.requestInput", "InteractionForms.request"],
+  ]) {
+    expect(byName.get(name)).toMatchObject({
+      status: "implemented",
+      target,
+      routing: "not-proven",
+      test: "apps/server/test/public/public-thread-interactions.test.ts",
+    });
+  }
   expect(byName.get("bb.sdk.terminals.restart")).toMatchObject({
     status: "implemented",
     target: "Terminals",

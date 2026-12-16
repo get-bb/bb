@@ -534,7 +534,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   );
   const registrations = builtinRegistrations(deps.db);
   const { storage } = registrations;
-  const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api.sdk);
+  const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api);
   const threads = builtinThreads(
     deps,
     (id) => loaded.get(id)?.handle.api.sdk.threads,
