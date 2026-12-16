@@ -2,11 +2,12 @@ import { copyFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   buildPluginHost,
+  buildPluginApp,
   buildPluginServer,
   resolvePluginBuildToolchain,
 } from "@bb/plugin-build";
 import { describeServices } from "@get-bb/plugin";
-import { hostServices, serverServices } from "./api.js";
+import { hostServices, serverServices, appServices } from "./api.js";
 
 export async function buildKeepAwake(
   target: string,
@@ -32,6 +33,7 @@ export async function buildKeepAwake(
         branding: { icon: "Coffee" },
         server: "./server.ts",
         host: "./host.ts",
+        app: "./app.tsx",
       },
     };
     const server = options.server === "preview" ? preview : services;
@@ -40,6 +42,7 @@ export async function buildKeepAwake(
     const stage = (root: string, file: string) =>
       copyFile(join(root, file), join(dir, file));
     await stage(server, "server.ts");
+    await stage(server, "app.tsx");
     await stage(host, "host.ts");
     await copyFile(
       options.powerModule ?? join(host, "power.ts"),
@@ -51,6 +54,11 @@ export async function buildKeepAwake(
     else await stage(preview, "controller.ts");
     if (server === preview) {
       await stage(services, "configuration.ts");
+      await stage(preview, "model.ts");
+      await writeFile(
+        join(dir, "settings.tsx"),
+        'export {KeepAwakeSettings} from "../../../plugins/keep-awake/settings.tsx";',
+      );
       await stage(preview, "preferences.ts");
       await stage(preview, "cli.ts");
       await stage(preview, "reconcile.ts");
@@ -85,7 +93,16 @@ export async function buildKeepAwake(
         ? { serviceManifest: describeServices(hostServices) }
         : {},
     );
+    await buildPluginApp(dir, bbVersion, toolchain, {
+      ...(server === services
+        ? { serviceManifest: describeServices(appServices) }
+        : {}),
+      minify: true,
+      hostProvidedZod: false,
+      bundledContentRoots: [preview, join(services, "../../shared-ui/src")],
+    });
     await mkdir(target);
+    pkg.bb.app = "./dist/app.js";
     await cp(join(dir, "dist"), join(target, "dist"), { recursive: true });
     pkg.bb.server = "./dist/server.js";
     pkg.bb.host = "./dist/host.js";

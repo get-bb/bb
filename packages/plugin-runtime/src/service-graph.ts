@@ -120,6 +120,7 @@ interface ServiceInstance {
 
 export interface ServiceSource extends ServiceEntry {
   configuration?: ServiceSettings;
+  validateContribution?(id: string, name: string, key: string): void;
   create?(signal: AbortSignal): ServiceInstance;
   watch?(
     pluginId: string,
@@ -897,8 +898,9 @@ export class ServiceGraph {
     ) => {
       signal.throwIfAborted();
       if (!ids.includes(id)) throw Error("Undeclared service: " + id);
-      const outlet = ownerOf(current(), id)?.outlets.get(id + "/" + name);
-      if (!outlet || name.includes("/"))
+      const owner = ownerOf(current(), id);
+      const outlet = owner?.outlets.get(id + "/" + name);
+      if (!owner || !outlet || name.includes("/"))
         throw Error("Unknown outlet: " + id + "/" + name);
       if (
         typeof key !== "string" ||
@@ -906,6 +908,7 @@ export class ServiceGraph {
         typeof component !== "function"
       )
         throw Error("Invalid slot contribution");
+      owner.source.validateContribution?.(id, name, key);
       const token = id + "/" + name + "/" + key;
       if (contributions.has(token))
         throw Error("Duplicate contribution: " + key);

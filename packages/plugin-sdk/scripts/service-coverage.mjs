@@ -166,6 +166,13 @@ const proofs = [
   ["binding", "Context.on", ["bb.events.on"], author, "partial"],
   [
     "service",
+    "SettingsView.section",
+    ["app.slots.settingsSection"],
+    "apps/app/src/lib/installed-service-apps.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
     "StorageKv",
     [
       "bb.storage.kv.get",

@@ -20,6 +20,26 @@ paired server can set the hold. Disconnects do not remove a service.
 A reconnect requests a fresh pass; an unexpected exit schedules one with
 backoff. Stopping the plugin cancels the loop and disposes the workers.
 
+The [app](keep-awake/app.tsx) injects the host's `SettingsView` and the
+server's `Configuration`, not the power controller. The [controls](../../plugins/keep-awake/settings.tsx)
+and [serialized save queue](../../plugins/keep-awake/model.ts) are shared.
+The preview fork uses its own prefix for both remote and local services.
+The original plugin still uses `keep-awake`.
+
+In a disposable two-daemon browser trial, open
+`/settings/plugins/keep-awake-pilot` and leave it open:
+
+1. Install the preview pair with journal adapters. Select one machine
+   from the CLI and enable Keep Awake from the page. Check CLI status.
+2. Replace the pair with the service build below. The same selection
+   should remain checked. Select the other machine from the CLI, then
+   choose All hosts on the page. Restart one daemon.
+3. Take the browser offline, select just the first machine via the CLI,
+   and return online. The selection should update without another write.
+4. Restore the preview pair. Check that only one section is visible
+   and disable the hold. The trial recorded six holds, each with a
+   matching release, without a document reload or real OS request.
+
 ### Reproduce the pilot
 
 From a prepared checkout, run:
@@ -36,10 +56,10 @@ the same commands on the new server. The second tests the shipping preview UI, C
 policy, including fake macOS and Windows process adapters.
 
 [buildKeepAwake](keep-awake/build.ts) takes a **new directory** and the
-target bb version. By default it builds the real server and worker. Its
+target bb version. By default it builds the service app, server and worker. Its
 private package ID is `keep-awake-pilot`, not the reserved `keep-awake`.
 Never install a second power controller alongside the shipping plugin.
-For a disposable test, select each generation separately at build time.
+For a disposable test, select the server and worker generation at build time. The app follows the server.
 The preview uses the same configuration methods with the fork owner.
 Both generations keep the same `configuration` key under that owner.
 Disable before replacing the pair. A service server waits for a missing

@@ -53,6 +53,11 @@
       "types": "./dist/cli.d.ts",
       "default": "./dist/cli.js"
     },
+    "./settings-view": {
+      "source": "./src/settings-view.ts",
+      "types": "./dist/settings-view.d.ts",
+      "default": "./dist/settings-view.js"
+    },
     "./storage": {
       "source": "./src/storage.ts",
       "types": "./dist/storage.d.ts",

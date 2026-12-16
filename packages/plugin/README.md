@@ -333,5 +333,30 @@ owner renders the outlet. Inside `Badge`, `useService` resolves the
 contributor's injected services, not those of the component that rendered
 the row. Optional registrations leave with their child scope.
 
-This works in the app mount harness. It does not yet opt installed
-frontend bundles into a new loader or expose server calls to them.
+Build the installed app with a matching service manifest, as in
+[Keep Awake](../plugin-pilots/keep-awake/build.ts). The app gets only
+its declared bindings. A paired server or worker does not confer access
+to its own imports.
+
+### Plugin configuration page
+
+The app host provides `SettingsView` from `@get-bb/plugin/settings-view`.
+Declare it in the app entry to show a section on your own plugin page:
+
+```tsx
+export default definePlugin({
+  inject: [SettingsView],
+  apply(ctx) {
+    ctx.settingsView.section.add({
+      id: "configuration",
+      component: Preferences,
+    });
+  },
+});
+```
+
+Use letters, digits, underscores and hyphens for the section ID.
+Components receive no props. A section can use a server service the
+app explicitly injects. The [Keep Awake app](../plugin-pilots/keep-awake/app.tsx)
+shares its observable model and controls with the preview. Closing the
+page unsubscribes the UI without stopping the server or machine worker.

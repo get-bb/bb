@@ -12,8 +12,14 @@ import {
   slot,
   state as read,
 } from "@get-bb/plugin";
+import { SettingsView } from "@get-bb/plugin/settings-view";
 import { definePlugin, Outlet, type Definition } from "@get-bb/plugin/app";
 import type { AppCatalog, AppRequest } from "@bb/domain/plugin-app-services";
+import { PluginSettingsSections } from "@/components/plugin/PluginSettingsSections";
+import {
+  setPluginSlotRegistrations,
+  removePluginSlotRegistrations,
+} from "./plugin-slots";
 import { usePluginId } from "@/components/plugin/plugin-context";
 import { definePluginApp } from "./plugin-app-definition";
 import {
@@ -310,6 +316,168 @@ it("does not evaluate a stale catalog entry, run a waiting reader as V1 or take 
     expect(register.mock.calls.map(([id]) => id)).toEqual(["plain", "board"]);
   } finally {
     discardPluginFrontends(state, host);
+  }
+});
+
+it("publishes committed settings sections through the host collector, without leaking failed or replaced entries", async () => {
+  const state = createPluginFrontendReconcileState();
+  const pluginId = "pilot";
+  const item = marked(pluginId, "one");
+  let candidates = [item];
+  const host = deps(() => candidates);
+  const sections = new Map<string, ComponentType>();
+  host.setRegistrations = vi.fn<
+    PluginFrontendReconcileDeps["setRegistrations"]
+  >((id, set) => {
+    for (const section of set.settingsSections)
+      sections.set(id + "/" + section.id, section.component);
+  });
+  host.removeRegistrations = vi.fn();
+  const make = (name: string) =>
+    definePlugin({
+      inject: [SettingsView],
+      apply(ctx) {
+        ctx.settingsView.section.add({
+          id: "panel",
+          component: () => <div>{name}</div>,
+        });
+        if (name === "broken") throw Error("refused setup");
+      },
+    });
+  let current = make("one");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json([entry(pluginId, item.bundle.hash, current)]),
+    ),
+  );
+  host.importModule = async () => ({ default: current });
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(host.setRegistrations).toHaveBeenCalledOnce();
+    const First = sections.get("pilot/panel")!;
+    const view = render(<First />);
+    expect(screen.getByText("one")).toBeDefined();
+    await run();
+    expect(host.setRegistrations).toHaveBeenCalledOnce();
+    item.bundle.hash = "bad";
+    current = make("broken");
+    await run();
+    expect(state.diagnostics.get(pluginId)?.lastFailure?.message).toContain(
+      "refused setup",
+    );
+    expect(screen.getByText("one")).toBeDefined();
+    expect(host.setRegistrations).toHaveBeenCalledOnce();
+    item.bundle.hash = "two";
+    current = make("two");
+    await run();
+    const Second = sections.get("pilot/panel")!;
+    view.rerender(<Second />);
+    expect(screen.getByText("two")).toBeDefined();
+    expect(host.setRegistrations).toHaveBeenCalledTimes(2);
+    candidates = [];
+    await run();
+    expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(pluginId);
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+});
+
+it("isolates each installed settings owner from invalid, incompatible and reserved declarations", async () => {
+  const state = createPluginFrontendReconcileState();
+  const section = (id: string) => ({
+    id,
+    component: function Content() {
+      return <span>Section for {usePluginId()}</span>;
+    },
+  });
+  const good = definePlugin({
+    inject: [SettingsView],
+    apply(ctx) {
+      ctx.settingsView.section.add(section("panel"));
+    },
+  });
+  const optional = definePlugin({
+    optional: [SettingsView],
+    apply(ctx) {
+      ctx.inject([SettingsView], (child) =>
+        child.settingsView.section.add(section("panel")),
+      );
+    },
+  });
+  const bad = definePlugin({
+    inject: [SettingsView],
+    apply(ctx) {
+      ctx.settingsView.section.add(section("panel/escape"));
+    },
+  });
+  const duplicate = definePlugin({
+    inject: [SettingsView],
+    apply(ctx) {
+      ctx.settingsView.section.add(section("panel"));
+      ctx.settingsView.section.add(section("panel"));
+    },
+  });
+  const reserved = definePlugin({
+    provides: [SettingsView],
+    apply(ctx) {
+      ctx.provide(SettingsView, {});
+    },
+  });
+  const unsupported = defineService(
+    "settings/view",
+    { unknownSlot: slot<object>() },
+    { on: "app" },
+  );
+  const mismatch = definePlugin({ inject: [unsupported], apply() {} });
+  const modules = new Map(
+    Object.entries({ good, bad, duplicate, optional, reserved, mismatch }),
+  );
+  const candidates = [...modules.keys()].map((id) => marked(id, id));
+  const host = deps(() => candidates);
+  host.setRegistrations = setPluginSlotRegistrations;
+  host.removeRegistrations = removePluginSlotRegistrations;
+  const imported: string[] = [];
+  host.importModule = async (url) => {
+    const id = candidates.find(
+      (candidate) => candidate.bundle.jsUrl === url,
+    )!.pluginId;
+    imported.push(id);
+    return { default: modules.get(id) };
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        [...modules].map(([id, definition]) => entry(id, id, definition)),
+      ),
+    ),
+  );
+  try {
+    await settleLazyModules(reconcilePluginFrontends(state, host));
+    const failure = (id: string) =>
+      state.diagnostics.get(id)?.lastFailure?.message;
+    expect(failure("reserved")).toContain("Reserved core service");
+    expect(failure("bad")).toContain("Invalid settings section ID");
+    expect(failure("duplicate")).toContain("Duplicate contribution");
+    expect(failure("mismatch")).toContain("incompatible member");
+    expect(imported.sort()).toEqual(["bad", "duplicate", "good", "optional"]);
+    render(
+      <>
+        {[...modules.keys()].map((id) => (
+          <PluginSettingsSections key={id} pluginId={id} />
+        ))}
+      </>,
+    );
+    await settleLazyModules();
+    expect(screen.getByText("Section for good")).toBeDefined();
+    expect(screen.getByText("Section for optional")).toBeDefined();
+    expect(screen.getAllByText(/Section for/)).toHaveLength(2);
+  } finally {
+    cleanup();
+    discardPluginFrontends(state, host);
+    for (const id of modules.keys()) removePluginSlotRegistrations(id);
   }
 });
 

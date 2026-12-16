@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { defineService, state, method } from "@get-bb/plugin";
 import { workerExited, Hosts } from "@get-bb/plugin/hosts";
+import { SettingsView } from "@get-bb/plugin/settings-view";
 import { Cli } from "@get-bb/plugin/cli";
 import { StorageKv } from "@get-bb/plugin/storage";
 import {
@@ -37,3 +38,4 @@ export const serverServices = {
   provides: [Configuration],
 } as const;
 export const hostServices = { provides: [Awake] } as const;
+export const appServices = { inject: [SettingsView, Configuration] } as const;
