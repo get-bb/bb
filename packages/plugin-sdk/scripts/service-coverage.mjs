@@ -178,6 +178,8 @@ const proofs = [
     "apps/app/src/lib/installed-service-apps.test.tsx",
     "partial",
   ],
+  ["binding", "Storage.sqlite", ["bb.storage.database"], installed, "partial"],
+  ["binding", "Storage.sqlite", ["bb.storage.migrate"], installed],
   [
     "service",
     "StorageKv",

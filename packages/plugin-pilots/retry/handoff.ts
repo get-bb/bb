@@ -1,4 +1,6 @@
 import { definePlugin } from "@get-bb/plugin/server";
+import { Storage } from "@get-bb/plugin/storage";
+import { migrations, type Db } from "../../../plugins/workflows/src/data.js";
 import { Threads } from "@get-bb/plugin/threads";
 import { RetryDecisions } from "@bb/plugin-pilots/retry-api";
 import { createReader } from "./reader.js";
@@ -22,15 +24,17 @@ export function workflowHandoff(
   start: (
     handoff: WorkflowHandoff,
     settings: () => WorkflowSettings,
+    db: Db,
   ) => void | (() => void),
 ) {
   return definePlugin({
     settings,
-    inject: [Threads],
+    inject: [Threads, Storage],
     optional: [RetryDecisions],
     apply(ctx) {
       const { bind, readDecision } = createReader();
       bind(ctx);
+      const db = ctx.storage.sqlite(migrations);
       const read = (args: HandoffInput) =>
         checkRetryHandoff(ctx.threads, readDecision, args);
       ctx.effect(() =>
@@ -46,6 +50,7 @@ export function workflowHandoff(
               ),
           },
           () => validateWorkflowSettings(ctx.settings),
+          db,
         ),
       );
     },

@@ -89,6 +89,14 @@ durable schedules and slow or unresponsive predecessors. The two machine
 pilots retain the preview job names and running states. This is a local
 binding, not a replaceable scheduler or a service control plane.
 
+[Storage.sqlite](../../apps/server/src/services/plugins/service-sqlite.ts)
+covers the ordered migration behavior and part of the database surface
+(18 implemented, 21 partial, 352 open). The host keeps the connection;
+the local interface is limited to prepared reads, writes and synchronous
+transactions. It does not offer raw connection control, native extensions
+or storage directories. [Workflows](../../tests/integration/fake/workflow-handoff.test.ts)
+retains claims and cancellations across a preview and service round trip.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   buildPluginServer,
@@ -10,6 +10,7 @@ import type { WorkflowHandoff } from "@bb/plugin-pilots/workflow-handoff";
 import { archiveThread } from "@bb/db";
 import { createNodeBbSdk } from "@bb/sdk";
 import { expect, it, vi } from "vitest";
+import type { WorkflowStore } from "../fixtures/workflow-store.js";
 import worker from "../fixtures/workflow-handoff.js";
 import fault from "../fixtures/retry-fault.js";
 import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
@@ -18,8 +19,13 @@ import { withHarness } from "../helpers/harness.js";
 import { rateLimitFixture } from "../helpers/retry.js";
 import { scaleTimeoutMs } from "../helpers/time.js";
 
-async function build(root: string, id: "workflow-handoff" | "retry-fault") {
-  const dir = join(root, id);
+async function build(
+  root: string,
+  entry: "workflow-handoff" | "retry-fault" | "workflow-store-preview",
+) {
+  const preview = entry === "workflow-store-preview";
+  const id = preview ? "workflow-handoff" : entry;
+  const dir = join(root, entry);
   const pkg = {
     name: "bb-plugin-" + id,
     version: "1.0.0",
@@ -40,15 +46,79 @@ async function build(root: string, id: "workflow-handoff" | "retry-fault") {
   });
   await buildPluginServer(dir, INTEGRATION_APP_VERSION, toolchain, {
     validatedConfig: {
-      serverEntry: join(import.meta.dirname, "../fixtures", id + ".ts"),
+      serverEntry: join(import.meta.dirname, "../fixtures", entry + ".ts"),
       packageName: pkg.name,
       pluginVersion: pkg.version,
     },
-    serviceManifest: (id === "workflow-handoff" ? worker : fault).services,
+    ...(preview
+      ? {}
+      : {
+          serviceManifest: (id === "workflow-handoff" ? worker : fault)
+            .services,
+        }),
     hostProvidedZod: false,
   });
   return dir;
 }
+
+it("recovers and cancels the same workflow in the installed preview store and service store", () =>
+  withHarness(async (h) => {
+    const root = h.server.config.dataDir;
+    const { plugins } = createNodeBbSdk({
+      baseUrl: h.serverUrl,
+      fetch: createIntegrationFetch(h.server.localAuthorization),
+    });
+    const stores: WorkflowStore[] = [];
+    vi.stubGlobal("__bbTestWorkflowStore", (store: WorkflowStore) =>
+      stores.push(store),
+    );
+    vi.stubGlobal("__bbTestWorkflowHandoff", () => {});
+    try {
+      const dir = await build(root, "workflow-store-preview");
+      const next = await build(root, "workflow-handoff");
+      const previous = join(root, "previous");
+      const row = await plugins.install({ source: "path:" + dir });
+      expect(row.status, row.statusDetail ?? "preview").toBe("running");
+      const pluginId = row.id;
+      const replace = async (saved: string, source: string) => {
+        await plugins.disable({ pluginId });
+        await rename(dir, saved);
+        await rename(source, dir);
+        const result = await plugins.enable({ pluginId });
+        expect(result.status, result.statusDetail ?? source).toBe("running");
+      };
+      const original = stores[0]!;
+      const first = original.create();
+      expect(original.claim()?.id).toBe(first.id);
+      const second = original.create();
+      expect(original.claim()).toBeNull();
+      await replace(previous, next);
+      expect(() => original.read(first.id)).toThrow();
+      const current = stores[1]!;
+      expect(current.read(first.id).status).toBe("running");
+      expect(current.claim()).toBeNull();
+      expect(current.recover()).toEqual([]);
+      expect(current.read(first.id).status).toBe("queued");
+      expect(current.cancel(first.id)).toBe(true);
+      expect(current.cancel(first.id)).toBe(false);
+      expect(current.claim()?.id).toBe(second.id);
+      await replace(next, previous);
+      expect(() => current.read(first.id)).toThrow();
+      expect(() => current.cancel(second.id)).toThrow();
+      const restored = stores[2]!;
+      expect(restored.read(first.id).status).toBe("cancelled");
+      expect(restored.read(second.id)).toMatchObject({
+        status: "running",
+        settingsJson: second.settingsJson,
+      });
+      expect(restored.recover()).toEqual([]);
+      expect(restored.claim()?.id).toBe(second.id);
+      expect(restored.cancel(second.id)).toBe(true);
+      expect(stores).toHaveLength(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }));
 
 it("keeps the installed Workflows handoff active across retry refusal, withdrawal and replacement", () =>
   withHarness(async (h) => {

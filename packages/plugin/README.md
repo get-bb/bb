@@ -317,6 +317,35 @@ provides the existing plugin-specific KV store as `ctx.storageKv`. Reads
 return untrusted data; validate before using it. Mutations require a
 committed plugin. Injecting storage grants no database handle.
 
+### Keeping a local SQLite store
+
+`Storage` and `StorageKv` from `@get-bb/plugin/storage` are separate
+grants. Inject `Storage` on a server and call `sqlite` once in `apply`:
+
+```ts
+const db = ctx.storage.sqlite([
+  "CREATE TABLE notes (id TEXT PRIMARY KEY, title TEXT NOT NULL)",
+]);
+ctx.effect(() => {
+  const add = db.prepare("INSERT INTO notes VALUES (?, ?)");
+  const save = db.transaction(() => add.run("intro", "Introduction"));
+  return subscribe(save);
+});
+```
+
+Here `subscribe` is an application function that returns its unsubscribe
+callback. A prepared statement has `run`, `get` and `all`. A transaction
+returns a synchronous function; calling it with an async body fails.
+Statements and transactions can run only in the committed generation.
+They cannot be used in draft code or after withdrawal, including from
+an old cleanup callback. Keep recovery in the new worker's startup path.
+
+The host uses the installed plugin's existing `data.db` and the same
+migration history as V1. Append migration strings without changing any
+earlier text. Keep each change compatible with rollback: the graph does
+not provide a single transaction across multiple plugin files. This
+interface is not a native connection and does not expose the core store.
+
 ## AI services
 
 A server can inject `AiServices` from `@get-bb/plugin/ai-services`.
