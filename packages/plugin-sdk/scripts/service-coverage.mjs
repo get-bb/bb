@@ -126,6 +126,13 @@ const proofs = [
     ["bb.cli.register"],
     "tests/integration/fake/keep-awake-services.test.ts",
   ],
+  [
+    "binding",
+    "Context.effect",
+    ["bb.background.service"],
+    "packages/plugin-pilots/test/concurrency.test.ts",
+    "partial",
+  ],
   ["binding", "Context.pluginId", ["bb.pluginId"], installed],
   ["binding", "Context.effect", ["bb.onDispose"], installed],
   ["binding", "Context.settings", ["bb.settings.define"], installed, "partial"],

@@ -62,12 +62,18 @@ not cover V1's optional heading, description or mobile placement. The
 [installed app tests](../../apps/app/src/lib/installed-service-apps.test.tsx)
 check contributor identity, failure isolation and teardown.
 
+The [Concurrency Limit detector](../../packages/plugin-pilots/concurrency/server.ts)
+adds partial `bb.background.service` coverage (14 implemented, 16 partial,
+361 open). Its effect starts on commit and is cancelled on withdrawal.
+It lacks the named service's visibility and manual controls. The dispatch
+and recheck rows still cover only message dispatch.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |
 | --------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | bb AI controls, jobs and plugin readers | One AiServices selection; many model contributions                                       | [Route and rollback audit](ai-callers.md); the contribution registry is not the selected provider                                                      |
-| Concurrency Limit                       | Threads dispatch, running set and queue recheck; Hosts and per-machine capacity; storage | [Real dispatch](../../apps/server/test/threads/dispatch-hooks.test.ts) exercises the new hook alongside the stock entry, not a complete port           |
+| Concurrency Limit                       | Threads dispatch, running set and queue recheck; Hosts and per-machine capacity; storage | [Installed pilot](../../tests/integration/fake/concurrency-services.test.ts) compares queued turns, CLI, worker capacity and rollback; no stock switch |
 | Keep Awake                              | Hosts, StorageKv and a selected machine worker                                           | [Worker exercise](../../tests/integration/fake/keep-awake-services.test.ts); keep UI observation separate from the worker lease                        |
 | Task Dependencies                       | Tasks reads and changes, private edge storage, two TasksView outlets                     | [Independent build](../../examples/service-plugins/task-dependencies/README.md); the pilot wraps the existing store and page. No stock adoption credit |
 | Provider Retry                          | Turn failure, availability contributors, retry command, scoped diagnostics               | A successful retry must be queued before recording a decision. No fallback command                                                                     |

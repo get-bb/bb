@@ -19,6 +19,13 @@ export function builtinHosts(
     }),
     apply(scope) {
       scope.provide(Hosts.id, {
+        async lifecycle(_caller, ...args) {
+          if (args.length) throw Error("hosts.lifecycle takes no arguments");
+          return v.parse(
+            Hosts.members.lifecycle.output,
+            listPublicHostsWithStatus(deps),
+          );
+        },
         async list(_caller, ...args) {
           if (args.length) throw Error("hosts.list takes no arguments");
           return v.parse(
@@ -42,10 +49,12 @@ export function builtinHosts(
             void listener(event).catch((error) => {
               if (!listener.detached()) report(listener.pluginId, error);
             });
-          for (const listener of scope.listeners(Hosts.id, "list", "state"))
-            void listener(undefined).catch((error) => {
-              if (!listener.detached()) report(listener.pluginId, error);
-            });
+          for (const member of ["list", "lifecycle"]) {
+            for (const listener of scope.listeners(Hosts.id, member, "state"))
+              void listener(undefined).catch((error) => {
+                if (!listener.detached()) report(listener.pluginId, error);
+              });
+          }
         }),
       );
     },
