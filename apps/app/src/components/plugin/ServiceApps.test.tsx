@@ -8,6 +8,28 @@ import {
   type MachineInputProps,
 } from "@get-bb/plugin/provider-inputs";
 import { useMachineProviderInputs } from "@/components/pickers/machine-provider-inputs";
+import {
+  Pages,
+  NewThreadPanels,
+  BrowserToolbar,
+  type PageProps,
+  type NewThreadProps,
+  type ToolbarProps,
+} from "@get-bb/plugin/app-panels";
+import {
+  ThreadLists,
+  ThreadRows,
+  SidebarNavigation,
+  type NavigationProps,
+  type RowMetadataProps,
+  type ThreadListProps,
+} from "@get-bb/plugin/sidebar-views";
+import type {
+  ExperimentalSidebarNavigationState,
+  PluginSidebarThread,
+} from "@get-bb/plugin-sdk";
+import { settleLazyModules } from "@/test/lazy-modules";
+import * as sidebarNavigation from "@/lib/plugin-sidebar-navigation";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   FileOpeners,
@@ -961,6 +983,284 @@ it("keeps machine and environment controls on the selected owner and revokes old
   } finally {
     cleanup();
     removePluginSlotRegistrations(id);
+    await graph.stop();
+  }
+});
+
+it("binds page regions to one URL segment, projects new-thread params and omits the browser page", async () => {
+  const { graph, views, install, report } = display();
+  const pluginId = "pages";
+  const parts = new Map<string, PageProps>();
+  let target!: NewThreadProps;
+  let toolbar!: ToolbarProps;
+  const options = {
+    title: "Notes",
+    icon: "File",
+    path: "notes",
+    sidebar: true,
+    header: true,
+    headerTitle: true,
+    hideFromNavigation: true,
+  };
+  const make = (mode: string) =>
+    definePlugin({
+      inject: [Pages, NewThreadPanels, BrowserToolbar],
+      apply(ctx) {
+        const page = {
+          id: "notes",
+          options: mode === "path" ? { ...options, path: "bad/path" } : options,
+          component: function Page(props: PageProps) {
+            useService(Pages);
+            parts.set(props.part, props);
+            return <span>{props.part}</span>;
+          },
+        };
+        ctx.pluginPages.page.add(page);
+        if (mode === "duplicate")
+          ctx.pluginPages.page.add({ ...page, id: "other" });
+        ctx.threadsNewPanels.newPanel.add({
+          id: "new",
+          options: { title: "New", layout: "flush" },
+          component: (props) => {
+            target = props;
+            return null;
+          },
+        });
+        ctx.pluginBrowserToolbar.toolbarItem.add({
+          id: "action",
+          options: { title: mode === "invalid" ? "" : "Inspect" },
+          component: (props) => {
+            toolbar = props;
+            return null;
+          },
+        });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(pluginId, make("ready"));
+    const first = views.collect(pluginId)!;
+    const set = first.registrations!;
+    const page = set.navPanels[0]!;
+    expect(page).toMatchObject({
+      title: "Notes",
+      icon: "File",
+      path: "notes",
+      experimental_hideFromNavigation: true,
+    });
+    const regions = [
+      page.component,
+      page.experimental_sidebar!,
+      page.headerContent!,
+      page.experimental_headerTitle!,
+    ];
+    const New = set.newThreadPanelActions[0]!.component;
+    const Tool = set.browserToolbarActions[0]!.component;
+    const params = { message: "seed" };
+    const location = {
+      threadId: "thread",
+      tabId: "tab",
+      url: "https://example.invalid/",
+      isCompactViewport: false,
+    };
+    const view = render(
+      <>
+        {regions.map((Part, index) => (
+          <Part key={index} subPath="item" experimental_search="?mode=edit" />
+        ))}
+        <New projectId={null} params={params} />
+        <Tool {...location} experimental_page={null} />
+      </>,
+    );
+    expect([...parts.keys()]).toEqual([
+      "page",
+      "sidebar",
+      "header",
+      "headerTitle",
+    ]);
+    for (const [part, value] of parts)
+      expect(value).toEqual({ part, subPath: "item", search: "?mode=edit" });
+    expect(target).toEqual({ projectId: null, params });
+    expect(target.params).not.toBe(params);
+    expect(toolbar).toEqual(location);
+    expect(toolbar).not.toHaveProperty("experimental_page");
+    view.rerender(<New projectId="project" params={null} />);
+    expect(target).toEqual({ projectId: "project", params: null });
+    for (const bad of ["duplicate", "invalid", "path"]) {
+      await expect(install(pluginId, make(bad))).rejects.toThrow();
+      expect(views.collect(pluginId, first.contributions)).toBeUndefined();
+    }
+    await graph.remove(pluginId);
+    expect(
+      views.collect(pluginId, first.contributions)?.registrations,
+    ).toBeUndefined();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    await graph.stop();
+  }
+});
+
+it("projects sidebar regions and revokes drawer and item actions when the destination leaves", async () => {
+  const { graph, views, install, report } = display();
+  const id = "nav";
+  let list!: ThreadListProps;
+  let header!: NavigationProps;
+  let nav!: Extract<NavigationProps, { part: "items" }>;
+  let metadata!: RowMetadataProps;
+  const navigate = vi.fn(),
+    activate = vi.fn();
+  const item = {
+    id: "projects",
+    label: "Projects",
+    pluginId: "pilot",
+    isDisabled: false,
+    isVisible: true,
+    isLoading: false,
+    shortcut: null,
+  };
+  const state = {
+    items: [{ ...item, extra: "private" }],
+    activeItemId: "projects",
+    isHomeActive: false,
+    isShortcutModifierHeld: true,
+    actions: { activate },
+  } as unknown as ExperimentalSidebarNavigationState;
+  const read = vi
+    .spyOn(sidebarNavigation, "useSidebarNavigation")
+    .mockReturnValue(state);
+  const definition = definePlugin({
+    inject: [ThreadLists, SidebarNavigation, ThreadRows],
+    apply(ctx) {
+      ctx.threadsLists.threadList.add({
+        id: "tasks",
+        options: { title: "Tasks" },
+        component: (props) => {
+          list = props;
+          return null;
+        },
+      });
+      ctx.pluginNavigation.navigation.add({
+        id: "rail",
+        options: { title: "Projects", header: true, placement: "rail" },
+        component: (props) => {
+          if (props.part === "header") {
+            header = props;
+            return null;
+          }
+          nav = props;
+          return <props.Original />;
+        },
+      });
+      ctx.threadsRows.rowMetadata.add({
+        id: "origin",
+        options: { order: 7 },
+        component: (props) => {
+          metadata = props;
+          return null;
+        },
+      });
+    },
+  });
+  try {
+    await graph.install(views.source);
+    await install(id, definition);
+    const ui = views.collect(id)!.registrations!;
+    const List = ui.threadLists[0]!.component;
+    const Meta = ui.threadRowMetadata[0]!.component;
+    const entry = ui.experimentalSidebarNavigations[0]!;
+    expect(entry.placement).toBe("rail");
+    const Nav = entry.component,
+      Header = entry.headerComponent!;
+    const scroll = document.createElement("div");
+    const thread = {
+      id: "t",
+      projectId: "p",
+      providerId: "fake",
+      displayTitle: "Thread",
+      sectionId: null,
+      parentThreadId: null,
+      other: "private",
+    } as unknown as PluginSidebarThread;
+    const Original = () => <span>Host items</span>;
+    const show = (compact: boolean) => (
+      <>
+        <Header width={104} controlSize={20} isCompactViewport={compact} />
+        <List
+          activeThreadId="t"
+          activeProjectId="p"
+          isCompactViewport={compact}
+          onNavigate={navigate}
+          experimental_scrollElement={scroll}
+          searchQuery=""
+        />
+        <Nav
+          placement="rail"
+          isCompactViewport={compact}
+          experimental_Original={Original}
+        />
+        <Meta thread={thread} data={undefined} />
+      </>
+    );
+    const view = render(show(true));
+    await settleLazyModules();
+    expect(await screen.findByText("Host items")).toBeDefined();
+    expect(header).toEqual({
+      part: "header",
+      width: 104,
+      controlSize: 20,
+      isCompactViewport: true,
+    });
+    expect(metadata).toEqual({
+      threadId: "t",
+      projectId: "p",
+      providerId: "fake",
+      displayTitle: "Thread",
+      sectionId: null,
+      parentThreadId: null,
+    });
+    expect(list.scrollElement).toBe(scroll);
+    expect(list.activeThreadId).toBe("t");
+    expect(list).not.toHaveProperty("searchQuery");
+    expect(nav.items).toEqual([item]);
+    expect(nav).not.toHaveProperty("actions");
+    list.onNavigate();
+    expect(navigate).toHaveBeenCalledOnce();
+    const saved = nav.activate;
+    saved("projects", "tab");
+    expect(activate).toHaveBeenCalledExactlyOnceWith("projects", {
+      target: "tab",
+    });
+    expect(() => saved("missing", "current")).toThrow();
+    expect(() => saved("projects", "window" as never)).toThrow();
+    for (const update of [
+      { isVisible: false },
+      { isDisabled: true },
+      { isLoading: true },
+    ]) {
+      read.mockReturnValue({
+        ...state,
+        items: [{ ...state.items[0]!, ...update }],
+      });
+      view.rerender(show(true));
+      expect(() => saved("projects", "current")).toThrow();
+    }
+    read.mockReturnValue({ ...state, items: [] });
+    view.rerender(show(false));
+    expect(list.isCompactViewport).toBe(false);
+    expect(() => saved("projects", "tab")).toThrow();
+    expect(activate).toHaveBeenCalledOnce();
+    const close = list.onNavigate;
+    read.mockReturnValue(state);
+    view.rerender(show(false));
+    await graph.remove(id);
+    expect(() => saved("projects", "current")).toThrow();
+    expect(close).toThrow();
+    view.unmount();
+    expect(close).toThrow();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    read.mockRestore();
     await graph.stop();
   }
 });

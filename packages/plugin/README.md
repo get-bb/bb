@@ -1791,6 +1791,40 @@ or an existing host ID). Do not reuse callbacks after leaving a
 selection. The server still validates the final inputs. Machine
 inputs persist and are visible to other plugins. Never include secrets.
 
+### Pages, new-thread panels and browser toolbar
+
+Each service in `@get-bb/plugin/app-panels` is an independent app grant.
+
+- `Pages`: `ctx.pluginPages.page.add({ id, component, options })`. Set
+  `title`, `icon` and a single `path` segment. Reserve the path once per
+  installation. Optional `sidebar`, `header` and `headerTitle` flags add
+  mounts of the same component. Switch on `part` to choose the layout.
+  Props include `subPath` and optional `search`. Set
+  `hideFromNavigation` to omit a page from the standard navigation.
+- `NewThreadPanels`: `ctx.threadsNewPanels.newPanel` takes a title and
+  optional icon and layout. The component receives a nullable project ID
+  and a copy of the JSON params. The host opens the panel.
+- `BrowserToolbar`: `ctx.pluginBrowserToolbar.toolbarItem` takes a title.
+  The component can see the current URL, thread ID, tab ID and compact
+  viewport flag. Keep URLs private. No browser page handle is passed.
+
+### Sidebar views
+
+Use `@get-bb/plugin/sidebar-views`. Each grant is independent.
+
+- `ThreadLists`: `ctx.threadsLists.threadList` accepts `{ title, description? }`
+  and receives active thread/project IDs, compact mode, the scroll element
+  and `onNavigate()` to close the mobile drawer after a navigation.
+- `ThreadRows`: `ctx.threadsRows.rowMetadata` takes `{ order? }`. A row
+  receives IDs for its thread, parent, project, provider and section,
+  plus the display title. Request other data via declared services.
+- `SidebarNavigation`: `ctx.pluginNavigation.navigation` takes a title,
+  optional description, placement (`list` or `rail`) and optional
+  `header: true`. Render `part: "header"` with the supplied width and
+  control size. The `items` region can delegate to `Original` or call
+  `activate(itemId, target)` with `current`, `tab` or `split`. Hidden,
+  disabled, loading and withdrawn items are unavailable.
+
 ### File, code and fence renderers
 
 Import only the app services you need from `@get-bb/plugin/app-renderers`.

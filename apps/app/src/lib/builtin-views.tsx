@@ -9,7 +9,6 @@ import {
   registerDisplay,
 } from "./builtin-display";
 import {
-  claims,
   isRenderer,
   renderContracts,
   renderOwners,
@@ -23,6 +22,25 @@ import {
   MachineInputView,
   EnvironmentInputView,
 } from "@get-bb/plugin/provider-inputs";
+import {
+  isPanel,
+  panelContracts,
+  panelOwners,
+  panelOptions,
+  registerPanel,
+} from "./builtin-panels";
+import { readPage } from "@get-bb/plugin/app-panels";
+import { readFence } from "@get-bb/plugin/app-renderers";
+import {
+  ThreadLists,
+  ThreadRows,
+  SidebarNavigation,
+  readNavigation,
+  readThreadList,
+  type NavigationProps,
+  type RowMetadataProps,
+} from "@get-bb/plugin/sidebar-views";
+import { readOrder } from "@get-bb/plugin/app-views";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -39,6 +57,12 @@ import {
   definePluginApp,
 } from "./plugin-app-definition";
 
+const NavigationOutlet = lazy(() =>
+  import("./sidebar-outlets").then((m) => ({ default: m.NavigationOutlet })),
+);
+const ListOutlet = lazy(() =>
+  import("./sidebar-outlets").then((m) => ({ default: m.ListOutlet })),
+);
 const ThreadOutlet = lazy(() => import("./thread-view-outlet"));
 export const appCoreNames: ReadonlySet<string> = new Set([
   "files",
@@ -55,6 +79,10 @@ const views = [
   ThreadView,
   MachineInputView,
   EnvironmentInputView,
+  ...panelContracts,
+  ThreadLists,
+  SidebarNavigation,
+  ThreadRows,
   ...displayContracts,
   ...renderContracts,
 ];
@@ -64,6 +92,10 @@ const slotOwners = {
   panel: SettingsView.id,
   machineInputs: MachineInputView.id,
   environmentInputs: EnvironmentInputView.id,
+  ...panelOwners,
+  threadList: ThreadLists.id,
+  navigation: SidebarNavigation.id,
+  rowMetadata: ThreadRows.id,
   ...displayOwners,
   form: InteractionView.id,
   section: SettingsView.id,
@@ -74,6 +106,15 @@ const slotOwners = {
 type Slot = keyof typeof slotOwners;
 const slots = Object.keys(slotOwners) as Slot[];
 
+function claims(_id: string, name: string, key: string, options: unknown) {
+  if (name === "page") return ["page:" + readPage(options).path];
+  if (name === "fence")
+    return readFence(options).languages.map(
+      (language) => "language:" + language,
+    );
+  if (name === "section" || name === "panel") return ["settings:" + key];
+  return [];
+}
 function validateContribution(
   _id: string,
   name: string,
@@ -94,6 +135,10 @@ function validateContribution(
         key,
     );
   }
+  if (isPanel(name)) return panelOptions(name, options);
+  if (name === "threadList") return readThreadList(options);
+  if (name === "navigation") return readNavigation(options);
+  if (name === "rowMetadata") return readOrder(options);
   if (isRenderer(name)) return renderOptions(name, key, options);
   if (name === "panel") return readPanel(options);
   if (name === "actionTab") return readThreadTabOptions(options);
@@ -137,6 +182,69 @@ function register(
         environmentProviderId: id,
         component: (props) => (
           <InputOutlet {...props} item={item} active={active} />
+        ),
+      });
+      return;
+    case "rowMetadata": {
+      const Meta = component as ComponentType<RowMetadataProps>;
+      app.slots.experimental_threadRowMetadata({
+        id,
+        ...readOrder(item.options),
+        component: ({ thread }) => {
+          const {
+            id: threadId,
+            projectId,
+            providerId,
+            displayTitle,
+            sectionId,
+            parentThreadId,
+          } = thread;
+          return (
+            <Meta
+              threadId={threadId}
+              projectId={projectId}
+              providerId={providerId}
+              displayTitle={displayTitle}
+              sectionId={sectionId}
+              parentThreadId={parentThreadId}
+            />
+          );
+        },
+      });
+      return;
+    }
+    case "navigation": {
+      const Nav = component as ComponentType<NavigationProps>;
+      const { header, ...options } = readNavigation(item.options);
+      app.slots.experimental_sidebarNavigation({
+        id,
+        ...options,
+        component: (props) => (
+          <Suspense fallback={null}>
+            <NavigationOutlet {...props} item={item} active={active} />
+          </Suspense>
+        ),
+        headerComponent: header
+          ? ({ width, controlSize, isCompactViewport }) => (
+              <Nav
+                part="header"
+                width={width}
+                controlSize={controlSize}
+                isCompactViewport={isCompactViewport}
+              />
+            )
+          : undefined,
+      });
+      return;
+    }
+    case "threadList":
+      app.slots.experimental_threadList({
+        id,
+        ...readThreadList(item.options),
+        component: (props) => (
+          <Suspense fallback={null}>
+            <ListOutlet {...props} item={item} active={active} />
+          </Suspense>
         ),
       });
       return;
@@ -212,6 +320,7 @@ function register(
       break;
     default:
       if (isRenderer(name)) return registerRenderer(app, name, item);
+      if (isPanel(name)) return registerPanel(app, name, item);
       registerDisplay(app, name, item);
   }
 }
