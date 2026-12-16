@@ -2517,7 +2517,10 @@ export type PluginBbSdk = Omit<
   BbSdk,
   "threads" | "environments" | "plugins"
 > & {
-  plugins: Omit<BbSdk["plugins"], "experimental_useServiceProvider">;
+  plugins: Omit<
+    BbSdk["plugins"],
+    "experimental_useServiceProvider" | "experimental_callService"
+  >;
   environments: Omit<BbSdk["environments"], "experimental_create"> & {
     experimental_create(
       args:

@@ -81,6 +81,41 @@ Declare `optional: [Tasks]` instead of `inject` to use
 disappears. The child loses access on replacement or withdrawal. Return
 a cleanup from the callback for work outside the framework.
 
+## Exposing an operation to the owner
+
+A server method or state is not automatically callable by an end user.
+To expose one, declare `user: true` alongside its schemas. For example:
+
+```ts
+list: state({ user: true, id: ProjectId, input: Filters, output: TaskPage });
+```
+
+The provider receives either `this.pluginId` from injection or
+`this.userId` from a signed-in owner call, never both. Check the caller's
+project access in the handler before touching data. The caller cannot
+supply that identity in place of the host. A local helper, slot, event
+or hook is never an owner operation.
+
+The selected provider's operations appear in Installed Plugins and
+`bb plugin graph`. The product SDK and CLI take separate IDs and inputs:
+
+```ts
+await bb.plugins.experimental_callService({
+  contractId: "tasks",
+  member: "list",
+  id: "proj_1",
+  input: { page: 1 },
+});
+```
+
+```sh
+bb plugin call tasks list --id proj_1 --input '{"page":1}'
+```
+
+Add `providerId` or `--provider` to fail if the selection has changed.
+The host never retries a failed method against another implementation.
+A late failure does not mean a write was rolled back.
+
 ## Server settings
 
 Include settings on the definition, next to `inject` and `apply`. The

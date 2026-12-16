@@ -431,7 +431,11 @@ function wrapSdkForPlugin(
   pluginId: string,
   threads: PluginBbSdk["threads"],
 ): PluginBbSdk {
-  const { experimental_useServiceProvider: _select, ...plugins } = sdk.plugins;
+  const {
+    experimental_useServiceProvider: _select,
+    experimental_callService: _call,
+    ...plugins
+  } = sdk.plugins;
   return {
     ...sdk,
     plugins,

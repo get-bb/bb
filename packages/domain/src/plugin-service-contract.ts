@@ -7,6 +7,7 @@ import {
 
 const member = z.strictObject({
   kind: z.enum(["method", "state", "event", "hook", "slot", "local"]),
+  user: z.literal(true).optional(),
   schema: jsonObjectSchema,
 });
 

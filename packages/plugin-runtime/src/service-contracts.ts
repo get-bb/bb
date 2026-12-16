@@ -51,6 +51,15 @@ export function readServiceEntry(
       Object.values(contract.members).some((member) => member.kind === "slot")
     )
       throw Error("Slots require an app service: " + id);
+    for (const member of Object.values(contract.members))
+      if (
+        member.user &&
+        (contract.runtime !== "server" ||
+          !["state", "method"].includes(member.kind))
+      )
+        throw Error(
+          "Only server methods and state can be exposed to users: " + id,
+        );
     const name = alias(id);
     if (contextNames.has(name) || Object.hasOwn(Object.prototype, name))
       throw Error(`Reserved Context name: ${name}`);

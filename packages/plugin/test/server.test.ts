@@ -106,3 +106,34 @@ it("infers configured values, defaults and unset optional settings", () => {
   });
   expect(entry.services.settings?.region.required).toBe(true);
 });
+
+it("distinguishes owner and installed plugin callers only on public operations", () => {
+  const Board = defineService("board", {
+    list: state({ user: true, output: v.string() }),
+    next: method({ output: v.number() }),
+  });
+  const def = definePlugin({
+    provides: [Board],
+    apply(ctx) {
+      ctx.provide(Board, {
+        list() {
+          if ("userId" in this) {
+            expectTypeOf(this.userId).toBeString();
+            return this.userId;
+          }
+          return this.pluginId;
+        },
+        next() {
+          // @ts-expect-error A private operation has no end-user principal.
+          return this.userId.length;
+        },
+      });
+    },
+  });
+  const { members } = def.services.provides[0];
+  expect(members.list.user).toBe(true);
+  expect(members.next.user).toBeUndefined();
+  expect(() => defineService("machine", Board.members, { on: "host" })).toThrow(
+    "server",
+  );
+});

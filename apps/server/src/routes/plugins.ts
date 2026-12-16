@@ -55,6 +55,7 @@ import {
   pluginCachePruneRequestSchema,
   pluginRpcDiscoveryQuerySchema,
   pluginInstallRequestSchema,
+  pluginServiceCallSchema,
   pluginServiceChoiceSchema,
   pluginSafeModeRequestSchema,
   pluginSettingsUpdateRequestSchema,
@@ -880,6 +881,39 @@ export function registerPluginRoutes(
     const outcome = await plugins.reload(id);
     if (!outcome.ok) return context.json(outcome, 422);
     return context.json(outcome);
+  });
+
+  app.post("/plugins/services/call", async (context) => {
+    context.header("Cache-Control", "no-store");
+    const problem = localAuthProblem(context, deps);
+    if (problem) return context.json({ error: problem.error }, problem.status);
+    if (
+      getRequestAccess(context).kind !== "owner" ||
+      context.req.header(PLUGIN_RPC_CALLER_HEADER) !== undefined
+    )
+      return context.json(
+        { error: "This operation requires an owner client" },
+        403,
+      );
+    const call = pluginServiceCallSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!call.success)
+      return context.json({ error: "Expected a service call" }, 400);
+    const userId = getRequestUser(context);
+    try {
+      const result = await plugins.callService(
+        call.data,
+        userId,
+        context.req.raw.signal,
+      );
+      return context.json({ result });
+    } catch (error) {
+      return context.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        422,
+      );
+    }
   });
 
   app.put("/plugins/services/provider", async (context) => {

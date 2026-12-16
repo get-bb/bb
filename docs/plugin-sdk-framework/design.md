@@ -176,6 +176,11 @@ Injection does not make every operation public to every caller. Expose
 end-user methods and reads through the SDK and CLI, with the same identity,
 validation and policy as the UI. For example, `bb plugin call tasks create`
 must not bypass project access checks. Private local helpers stay private.
+The [private package](../../packages/plugin/README.md) opts server methods
+and reads into owner access with `user: true`. This is not a member grant
+list for injected plugins. The host derives the user from the request.
+The owner UI, `bb plugin call` and `plugins.experimental_callService` share
+one path. No plugin API can ask to run as a user.
 
 ### State follows resources
 

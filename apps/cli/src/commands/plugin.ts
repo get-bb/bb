@@ -1161,6 +1161,53 @@ export function registerPluginCommands(
     );
 
   plugin
+    .command("call <contractId> <member>")
+    .description("Invoke a server operation exposed to the signed-in owner")
+    .option("--id <id>", "Direct resource ID")
+    .option(
+      "--provider <pluginId>",
+      "Refuse if this provider is no longer selected",
+    )
+    .addOption(
+      new Option("--input <json>", "JSON input").conflicts("inputFile"),
+    )
+    .option("--input-file <path>", "Read JSON input from a file")
+    .option("--json", "Output JSON")
+    .action(
+      action(
+        async (
+          contractId: string,
+          member: string,
+          opts: JsonOutputOptions & {
+            id?: string;
+            provider?: string;
+            input?: string;
+            inputFile?: string;
+          },
+        ) => {
+          const raw =
+            opts.inputFile === undefined
+              ? opts.input
+              : await readFile(opts.inputFile, "utf8");
+          const result = await createCliBbSdk(
+            getUrl(),
+          ).plugins.experimental_callService({
+            contractId,
+            member,
+            ...(opts.id === undefined ? {} : { id: opts.id }),
+            ...(opts.provider === undefined
+              ? {}
+              : { providerId: opts.provider }),
+            ...(raw === undefined
+              ? {}
+              : { input: jsonValueSchema.parse(JSON.parse(raw)) }),
+          });
+          printJsonResult(result);
+        },
+      ),
+    );
+
+  plugin
     .command("use <contractId> <pluginId>")
     .description(
       "Choose the installed provider of a server service. Does not migrate plugin data.",
@@ -1211,10 +1258,22 @@ export function registerPluginCommands(
           );
         for (const node of nodes) {
           console.log(node.id + " (" + node.state + ")");
-          for (const offer of node.offers ?? [])
+          for (const offer of node.offers ?? []) {
             console.log(
               `  offers: ${offer.id}@${offer.version}${offer.selected ? " (selected)" : ""}`,
             );
+            for (const call of offer.calls ?? [])
+              console.log(
+                "    " +
+                  call.kind +
+                  ": bb plugin call " +
+                  offer.id +
+                  " " +
+                  call.name +
+                  (call.id ? " --id <id>" : "") +
+                  (call.input ? " --input <json>" : ""),
+              );
+          }
           for (const field of ["provides", "requires", "missing"] as const) {
             if (node[field].length)
               console.log("  " + field + ": " + node[field].join(", "));

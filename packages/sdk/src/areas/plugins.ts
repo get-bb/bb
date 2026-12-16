@@ -32,6 +32,8 @@ import {
   pluginCachePruneResponseSchema,
   pluginInstallRequestSchema,
   pluginRemoveResponseSchema,
+  pluginServiceCallSchema,
+  type PluginServiceCall,
   pluginServiceChoiceSchema,
   type PluginServiceChoice,
   pluginSafeModeRequestSchema,
@@ -312,6 +314,9 @@ export interface PluginsArea {
   experimental_getSafeMode(
     args?: PluginGetSafeModeArgs,
   ): Promise<PluginSafeModeResult>;
+  experimental_callService(
+    input: PluginServiceCall & { signal?: AbortSignal },
+  ): Promise<JsonValue>;
   experimental_useServiceProvider(
     input: PluginServiceChoice,
   ): Promise<PluginServiceChoice>;
@@ -677,6 +682,15 @@ export function createPluginsArea(args: CreateSdkAreaArgs): PluginsArea {
         pluginSafeModeResponseSchema,
         { signal: input.signal },
       );
+    },
+    async experimental_callService({ signal, ...input }) {
+      const call = pluginServiceCallSchema.parse(input);
+      const result = await requestParsed(
+        "/api/v1/plugins/services/call",
+        z.object({ result: jsonValueSchema }),
+        { ...jsonInit("POST", call), signal },
+      );
+      return result.result;
     },
     async experimental_useServiceProvider(input) {
       const choice = pluginServiceChoiceSchema.parse(input);

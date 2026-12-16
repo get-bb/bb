@@ -40,6 +40,7 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { createNodeBbSdk } from "@bb/sdk";
 import { Gate } from "../../fixtures/dispatch-contract.js";
 import { storageKv } from "../../../src/services/plugins/builtin-service-sources.js";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
@@ -661,6 +662,7 @@ describe("plugin bb.sdk bind gate", () => {
       owner: boolean,
       body: string,
       settings?: ReturnType<typeof describeServices>["settings"],
+      target = service,
     ) {
       const toolchain = await resolvePluginBuildToolchain(workDir, {
         onFetchStart() {
@@ -708,9 +710,93 @@ describe("plugin bb.sdk bind gate", () => {
           },
         },
       });
-      return service.installPath(dir);
+      return target.installPath(dir);
     }
 
+    it("validates installed service calls once with the authenticated owner, never a supplied caller", async () => {
+      const server = await startTestServer({ seedFirstPartyProviders: false });
+      const state = { calls: [] as unknown[] };
+      vi.stubGlobal("__serviceGraph", state);
+      const sdk = createNodeBbSdk({ baseUrl: server.baseUrl });
+      try {
+        const entry = await installDefinition(
+          "user-gate",
+          true,
+          `
+          ctx.provide(Gate,{
+            running:id=>id.length,
+            recheck(input){
+              state.calls.push({input,user:this.userId,plugin:this.pluginId});
+              if(input==="fail")throw Error("project denied");
+              if(input==="invalid")return 123;
+              return input;
+            },
+          });
+        `,
+          undefined,
+          server.pluginService,
+        );
+        expect(entry.status).toBe("running");
+        expect(entry.context?.offers?.[0].calls).toEqual(
+          expect.arrayContaining([
+            { name: "recheck", kind: "method", input: true, id: false },
+            { name: "running", kind: "state", id: true, input: false },
+          ]),
+        );
+        const request = {
+          contractId: "dispatch/gate",
+          member: "recheck",
+          input: "ok",
+        };
+        const call = sdk.plugins.experimental_callService;
+        await expect(call({ ...request, providerId: entry.id })).resolves.toBe(
+          "ok",
+        );
+        expect(state.calls).toEqual([
+          { input: "ok", user: getOwnerUserId(server.db), plugin: undefined },
+        ]);
+        await expect(
+          call({
+            contractId: request.contractId,
+            member: "running",
+            id: "project_1",
+          }),
+        ).resolves.toBe(9);
+        for (const patch of [
+          { providerId: "changed" },
+          { id: "unexpected" },
+          { input: false },
+          { member: "before" },
+          { member: "idle" },
+          { contractId: "storage/kv", member: "get" },
+        ])
+          await expect(call({ ...request, ...patch })).rejects.toThrow();
+        const post = (body: object, headers: Record<string, string> = {}) =>
+          fetch(server.baseUrl + "/api/v1/plugins/services/call", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...headers },
+            body: JSON.stringify(body),
+          });
+        expect((await post({ ...request, userId: "forged" })).status).toBe(400);
+        expect(
+          (await post(request, { "x-bb-plugin-caller": "attributed" })).status,
+        ).toBe(403);
+        expect(state.calls).toHaveLength(1);
+        await expect(call({ ...request, input: "fail" })).rejects.toThrow(
+          "project denied",
+        );
+        await expect(call({ ...request, input: "invalid" })).rejects.toThrow(
+          "output",
+        );
+        expect(state.calls).toHaveLength(3);
+        await server.pluginService.setSafeMode(true);
+        await expect(call(request)).rejects.toThrow("safe mode");
+        expect(state.calls).toHaveLength(3);
+      } finally {
+        await server.pluginService.stop();
+        await server.close();
+      }
+    });
     it("waits for setup before import and stages activation-sensitive settings with consumers", async () => {
       const state = {
         loaded: [] as string[],
@@ -3303,6 +3389,9 @@ describe("plugin bb.sdk against a running server", () => {
       const push = await plugins.installOfficialPlugin("push-notifications");
       expect(requireApi(plugins, "caller").sdk.plugins).not.toHaveProperty(
         "experimental_useServiceProvider",
+      );
+      expect(requireApi(plugins, "caller").sdk.plugins).not.toHaveProperty(
+        "experimental_callService",
       );
       const rpc = requireApi(plugins, "caller").sdk.plugins;
       const call = (pluginId: string, method: string, input: JsonValue) =>

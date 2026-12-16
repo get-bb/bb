@@ -70,6 +70,7 @@ describe("native service transactions", () => {
         ctx.signal.addEventListener("abort", () => discarded.push(id));
         ctx.provide("tasks", {
           read: ({ pluginId }) => {
+            if (!pluginId) throw Error("Expected a plugin");
             commands.push(pluginId);
             return caller;
           },
@@ -495,6 +496,47 @@ describe("native service transactions", () => {
     await graph.stop();
     expect(first.getSnapshot().status).toBe("loading");
   });
+  it("keeps unexposed methods private and drops late results without replaying a write", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const calls = vi.fn();
+    const wait = createDeferredPromise<void>();
+    function provider(pluginId: string) {
+      const item = entry(pluginId, ["tasks"], [], (ctx) =>
+        ctx.provide("tasks", {
+          read: async (caller) => {
+            calls(caller);
+            await wait.promise;
+            return pluginId;
+          },
+        }),
+      );
+      if (pluginId !== "private")
+        item.manifest.provides[0].members.read.user = true;
+      return item;
+    }
+    const request = { contractId: "tasks", member: "read" };
+    const controller = new AbortController();
+    const call = () => graph.callUser(request, "owner", controller.signal);
+    await graph.install(provider("private"));
+    await expect(call()).rejects.toThrow("No user operation");
+    await graph.stop();
+    await graph.install(provider("first"));
+    await graph.install(provider("second"));
+    const reply = call();
+    expect(calls).toHaveBeenCalledTimes(1);
+    const caller = calls.mock.calls[0][0];
+    expect(caller.userId).toBe("owner");
+    expect(caller.pluginId).toBeUndefined();
+    await graph.select("tasks", "second");
+    expect(caller.signal.aborted).toBe(true);
+    wait.resolve();
+    await expect(reply).rejects.toThrow();
+    controller.abort();
+    await expect(call()).rejects.toThrow();
+    expect(calls).toHaveBeenCalledTimes(1);
+    await graph.stop();
+  });
+
   it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);

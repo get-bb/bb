@@ -402,13 +402,22 @@ Authoring a plugin
   bb plugin new <name> --next    Opt the todo server and app into SDK Next
   bb plugin doctor [path] [--json]  Check local entries, SDK dependency
                                  placement and detected Next minimum
+  bb plugin call <contractId> <member> [--id <id>]
+      [--input <json> | --input-file <path>] [--provider <pluginId>] [--json]
+                                Run an owner-facing operation listed by
+                                `bb plugin graph`. Pass a resource ID
+                                separately from any JSON input. --provider
+                                refuses a different selection; it does not
+                                switch providers. A failed method can have
+                                side effects. Check state before retrying.
   bb plugin use <contractId> <pluginId> [--json]
                                 Choose a server service provider. Use the
                                 installed ID from `bb plugin graph`, not a
                                 package version. A failed switch keeps the
                                 previous choice. No data is copied.
   bb plugin graph [--json]       Show active and waiting server Contexts,
-                                 services they provide, require and lack
+                                 services they provide, require and lack,
+                                 and the selected providers' user operations
   bb plugin graph --legacy       Filter to explicit @bb/legacy dependencies
   bb plugin install .            Register the directory in place
   bb plugin dev [path]           Watch sources, rebuild, and reload the
