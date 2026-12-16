@@ -1014,6 +1014,21 @@ Message labels get no body. **253 implemented, 27 partial, 111 open**
 including 90 review proposals. These are installed grants, not evidence
 that stock renderers use them.
 
+### Renderers and settings metadata
+
+[App graph tests](../../apps/app/src/components/plugin/ServiceApps.test.tsx)
+exercise the stock collector and original renderers, repeated targeted
+opens, both file contents in a diff and the streaming fence input.
+Duplicate languages across renderers, invalid metadata and collisions
+between old and titled settings slots fail during preparation, not
+after publication. An optional registration can withdraw and return
+without leaving a stale reservation. A section-only consumer still
+binds to the new settings version. Mobile headings and descriptions
+render in the product component.
+
+**258 implemented, 26 partial, 107 open** including 90 review proposals.
+No new product routing credit.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

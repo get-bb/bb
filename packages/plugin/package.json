@@ -88,6 +88,11 @@
       "types": "./dist/app-views.d.ts",
       "default": "./dist/app-views.js"
     },
+    "./app-renderers": {
+      "source": "./src/app-renderers.ts",
+      "types": "./dist/app-renderers.d.ts",
+      "default": "./dist/app-renderers.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

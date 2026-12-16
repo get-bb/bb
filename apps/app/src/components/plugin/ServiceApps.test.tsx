@@ -1,5 +1,20 @@
 // @vitest-environment jsdom
 
+import type { ComponentType } from "react";
+import { SettingsView } from "@get-bb/plugin/settings-view";
+import {
+  FileOpeners,
+  CodeRenderers,
+  DiffRenderers,
+  FenceRenderers,
+  type FileProps,
+} from "@get-bb/plugin/app-renderers";
+import { builtinViews, appCoreNames } from "@/lib/builtin-views";
+import {
+  setPluginSlotRegistrations,
+  removePluginSlotRegistrations,
+} from "@/lib/plugin-slots";
+import { PluginMobileSettingsSections } from "./PluginSettingsSections";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -509,4 +524,312 @@ it("leaves missing readers cold, scopes optional watches and discards failed dra
     projectAppServices(client, source("tasks", view), [binding]),
   ).toThrow("Undeclared");
   await graph.stop();
+});
+
+function display() {
+  const report = vi.fn();
+  const apps = new ServiceApps(appCoreNames, report);
+  const views = builtinViews(vi.fn());
+  const graph = apps.graph;
+  const install = (id: string, definition: Definition) =>
+    graph.install(apps.source(id, definition.services, async () => definition));
+  return { report, graph, install, views };
+}
+
+it("checks renderer choices and language reservations before switching, preserving originals and repeated line targets", async () => {
+  const { report, graph, install, views } = display();
+  const id = "editors";
+  const seen = new Map<string, object>();
+  const capture = (key: string) =>
+    function Render(props: { Original: ComponentType }) {
+      useService(FileOpeners);
+      seen.set(key, props);
+      return <props.Original />;
+    };
+  const labels = { title: "Example", description: "Outline" };
+  const source = {
+    kind: "workspace" as const,
+    threadId: null,
+    projectId: "p",
+    environmentId: "e",
+    experimental_hostId: "host",
+  };
+  const request = { startLineNumber: 2, endLineNumber: 3 };
+  const row = { id: "m", threadId: "t", projectId: "p", turnId: null };
+  const path = "index.ts";
+  const files = {
+    old: { path, content: "old" },
+    new: { path, content: "new" },
+  };
+  const make = (mode: string) =>
+    definePlugin({
+      inject: [FileOpeners, CodeRenderers, DiffRenderers, FenceRenderers],
+      apply(ctx) {
+        const files = {
+          title: "Editor",
+          extensions: ["ts"],
+          filenames: [mode === "filename" ? "../file" : "BUILD.*"],
+        };
+        ctx.filesOpeners.file.add({
+          id: "edit",
+          options: files,
+          component: capture("file"),
+        });
+        files.extensions[0] = "mutated";
+        ctx.filesCode.code.add({
+          id: "code",
+          options: mode === "title" ? { title: "" } : labels,
+          component: capture("code"),
+        });
+        ctx.filesDiff.diff.add({
+          id: "diff",
+          options: labels,
+          component: capture("diff"),
+        });
+        ctx.threadsFences.fence.add({
+          id: "chart",
+          options: { languages: ["dot", "c++"] },
+          component: capture("fence"),
+        });
+        const language =
+          mode === "duplicate"
+            ? "dot"
+            : mode === "language"
+              ? "BAD"
+              : "mermaid";
+        ctx.threadsFences.fence.add({
+          id: "other",
+          options: { languages: [language] },
+          component: capture("other"),
+        });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(id, make("ok"));
+    const first = views.collect(id)!;
+    const set = first.registrations!;
+    expect(set.fileOpeners[0]).toMatchObject({
+      title: "Editor",
+      extensions: ["ts"],
+      filenames: ["build.*"],
+    });
+    expect(set.sourceCodeRenderers[0]).toMatchObject(labels);
+    expect(set.diffRenderers[0]).toMatchObject(labels);
+    expect(set.codeFenceRenderers.map((item) => item.languages)).toEqual([
+      ["dot", "c++"],
+      ["mermaid"],
+    ]);
+    const File = set.fileOpeners[0]!.component;
+    const Code = set.sourceCodeRenderers[0]!.component;
+    const Diff = set.diffRenderers[0]!.component;
+    const Fence = set.codeFenceRenderers[0]!.component;
+    const Original = () => <span>Original</span>;
+    const show = (range: typeof request | null) => (
+      <>
+        <File
+          source={source}
+          path={path}
+          experimental_lineRange={range}
+          Original={Original}
+        />
+        <Code
+          path={path}
+          overflow="wrap"
+          highlightedLines={{ start: 2, end: 4 }}
+          content="source"
+          Original={Original}
+        />
+        <Diff
+          path={path}
+          overflow="scroll"
+          patch="@@"
+          showLineNumbers={true}
+          view="split"
+          experimental_fullFileContents={files}
+          Original={Original}
+        />
+        <Fence
+          language="dot"
+          status="streaming"
+          code="graph"
+          index={3}
+          message={row}
+          Original={Original}
+        />
+      </>
+    );
+    const view = render(show(request));
+    expect(screen.getAllByText("Original")).toHaveLength(4);
+    expect(seen.get("file")).toEqual({
+      Original,
+      path,
+      source: {
+        kind: "workspace",
+        projectId: "p",
+        environmentId: "e",
+        threadId: null,
+        hostId: "host",
+      },
+      lineRange: request,
+    });
+    expect(seen.get("code")).toEqual({
+      Original,
+      path,
+      content: "source",
+      highlightedLines: { start: 2, end: 4 },
+      overflow: "wrap",
+    });
+    expect(seen.get("diff")).toEqual({
+      Original,
+      path,
+      overflow: "scroll",
+      patch: "@@",
+      showLineNumbers: true,
+      view: "split",
+      fullFileContents: files,
+    });
+    expect(seen.get("fence")).toEqual({
+      Original,
+      language: "dot",
+      status: "streaming",
+      code: "graph",
+      index: 3,
+      message: row,
+    });
+    const range = () => (seen.get("file") as FileProps).lineRange;
+    const initial = range();
+    view.rerender(show(request));
+    expect(range()).toBe(initial);
+    view.rerender(show({ ...request }));
+    expect(range()).not.toBe(initial);
+    view.rerender(show(null));
+    expect(range()).toBeNull();
+    for (const bad of ["filename", "language", "duplicate", "title"]) {
+      await expect(install(id, make(bad))).rejects.toThrow();
+      expect(views.collect(id, first.contributions)).toBeUndefined();
+    }
+    await install("other", make("ok"));
+    expect(
+      views.collect("other")?.registrations?.codeFenceRenderers,
+    ).toHaveLength(2);
+    await install(id, make("ok"));
+    expect(
+      views.collect(id, first.contributions)?.registrations?.fileOpeners,
+    ).toHaveLength(1);
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    await graph.stop();
+  }
+});
+
+it("keeps section-only consumers working, renders mobile headings and rejects a panel with an existing section ID", async () => {
+  const { report, graph, install, views } = display();
+  const old = defineService(
+    "settings/view",
+    { section: slot<Record<string, never>>() },
+    { on: "app" },
+  );
+  const id = "display";
+  const make = (mode: string) =>
+    definePlugin({
+      inject: [SettingsView],
+      apply(ctx) {
+        ctx.settingsView.section.add({
+          id: "base",
+          component: () => <span>Standard</span>,
+        });
+        ctx.settingsView.panel.add({
+          id: mode === "duplicate" ? "base" : "compact",
+          options: {
+            title: "Compact",
+            description: "Phone",
+            page: mode === "page" ? ("wrong" as never) : "mobile",
+          },
+          component: () => <span>Mobile</span>,
+        });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(
+      "previous",
+      definePlugin({
+        inject: [old],
+        apply(ctx) {
+          ctx.settingsView.section.add({ id: "base", component: () => null });
+        },
+      }),
+    );
+    expect(
+      views.collect("previous")?.registrations?.settingsSections,
+    ).toHaveLength(1);
+    await install(id, make("ok"));
+    const first = views.collect(id)!;
+    setPluginSlotRegistrations(id, first.registrations!);
+    const view = render(<PluginMobileSettingsSections pluginId={id} />);
+    expect(await screen.findByText("Mobile")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Compact" })).toBeDefined();
+    expect(screen.getByText("Phone")).toBeDefined();
+    expect(screen.queryByText("Standard")).toBeNull();
+    view.unmount();
+    await expect(install(id, make("duplicate"))).rejects.toThrow(
+      "Duplicate contribution",
+    );
+    await expect(install(id, make("page"))).rejects.toThrow();
+    expect(views.collect(id, first.contributions)).toBeUndefined();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    removePluginSlotRegistrations(id);
+    await graph.stop();
+  }
+});
+
+it("releases language reservations with the optional child instead of poisoning later attempts", async () => {
+  const { report, graph, install, views } = display();
+  const id = "conditional";
+  const feature = defineService(
+    "feature",
+    { status: local<() => string>() },
+    { on: "app" },
+  );
+  const provider = definePlugin({
+    provides: [feature],
+    apply(ctx) {
+      ctx.provide(feature, { status: () => "ready" });
+    },
+  });
+  try {
+    await graph.install(views.source);
+    await install(
+      id,
+      definePlugin({
+        optional: [feature, FenceRenderers],
+        apply(ctx) {
+          ctx.inject([feature, FenceRenderers], (child) => {
+            child.threadsFences.fence.add({
+              id: "flow",
+              options: { languages: ["dot"] },
+              component: () => null,
+            });
+          });
+        },
+      }),
+    );
+    await install("provider", provider);
+    const before = views.collect(id)!;
+    expect(before.registrations?.codeFenceRenderers).toHaveLength(1);
+    await graph.remove("provider");
+    expect(views.collect(id, before.contributions)).toEqual({
+      contributions: [],
+      registrations: undefined,
+    });
+    await install("provider", provider);
+    expect(views.collect(id)?.registrations?.codeFenceRenderers).toHaveLength(
+      1,
+    );
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    await graph.stop();
+  }
 });
