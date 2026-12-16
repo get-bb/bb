@@ -1,0 +1,1656 @@
+{
+  "@get-bb/plugin/agents#AgentInstructions": {
+    "id": "agents/instructions",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "section": "hook:STUB6j5vkMNgYEv7wljsQgajXQ-B7bV8aVV8KH9Df64"
+    }
+  },
+  "@get-bb/plugin/agents#AgentServers": {
+    "id": "agents/mcp",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "servers": "hook:HfYgR544Ql6xhwYdX8olx78nV3hAlBYyvm9MVM3XlVk"
+    }
+  },
+  "@get-bb/plugin/agents#AgentSessions": {
+    "id": "agents/sessions",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "configure": "hook:WF0fEXlz-TszY_siHoUXIc6F0tPRoK9tEGIz4i_Jt_s"
+    }
+  },
+  "@get-bb/plugin/agents#AgentSources": {
+    "id": "agents/sources",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/agents#Agents": {
+    "id": "agents",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "configure": "hook:WoZ-G0fM6G5KF_nhPZ3vWMBzRIk9e5FgofR95uZdgFg",
+      "tool": "local"
+    }
+  },
+  "@get-bb/plugin/ai-services#AiServices": {
+    "id": "ai-services",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "available": "local",
+      "complete": "local",
+      "list": "state:4CktbK0hmkI7Pt6KQDWE_oXOVuzwmiDsjsjTxTcQnoo",
+      "select": "method:_R2ViwpcCcp5wRqLEqKDlnVeB2Ctn8ikF-x_WbqbgyM",
+      "transcribe": "local"
+    }
+  },
+  "@get-bb/plugin/ai-services#ModelContributions": {
+    "id": "ai-services/models",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/app-commands#AppCommands": {
+    "id": "plugin/commands",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/app-commands#ComposerCommands": {
+    "id": "plugin/composer-commands",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/app-footer#SidebarFooter": {
+    "id": "plugin/footer",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "control": "local",
+      "disclosure": "slot:PpMJ3PkhdHWzhOhU6ttE6JYUYGzWabTqvxEIRnel2UU",
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/app-menus#MessageMenus": {
+    "id": "threads/message-menus",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/app-menus#ThreadMenus": {
+    "id": "threads/menus",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/app-panels#BrowserToolbar": {
+    "id": "plugin/browser-toolbar",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "toolbarItem": "slot:dgaWwDlWUAKm7jokFuzI1b2U2vDUDIw5CM0MmP9hIq0"
+    }
+  },
+  "@get-bb/plugin/app-panels#NewThreadPanels": {
+    "id": "threads/new-panels",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "newPanel": "slot:_XIujYL9cViQaRjuX8ASuIQFN_HLjL_2RTdOQZOAgdQ"
+    }
+  },
+  "@get-bb/plugin/app-panels#Pages": {
+    "id": "plugin/pages",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "page": "slot:98U1klUpQ1Rhr2J6jjTRGTLaXK7xLkldJHJB6DIHzcQ"
+    }
+  },
+  "@get-bb/plugin/app-renderers#CodeRenderers": {
+    "id": "files/code",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "code": "slot:XylDhB_2QT7dv2fIaJonn8Mi3ayeImia2lfEe2O8W4Y"
+    }
+  },
+  "@get-bb/plugin/app-renderers#DiffRenderers": {
+    "id": "files/diff",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "diff": "slot:XylDhB_2QT7dv2fIaJonn8Mi3ayeImia2lfEe2O8W4Y"
+    }
+  },
+  "@get-bb/plugin/app-renderers#FenceRenderers": {
+    "id": "threads/fences",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "fence": "slot:jLn3zG3e-0hwD1gP9ilWWeS25jaf8NB99O8CDn_ygzc"
+    }
+  },
+  "@get-bb/plugin/app-renderers#FileOpeners": {
+    "id": "files/openers",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "file": "slot:FL42dfUCscaWmY7GgzkFqMdKaa_FI5kqposRvQ1flTQ"
+    }
+  },
+  "@get-bb/plugin/app-views#AppIcons": {
+    "id": "plugin/icons",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "glyph": "slot"
+    }
+  },
+  "@get-bb/plugin/app-views#AppOverlays": {
+    "id": "plugin/overlays",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "overlay": "slot"
+    }
+  },
+  "@get-bb/plugin/app-views#HomeView": {
+    "id": "plugin/home",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "homeSection": "slot:dgaWwDlWUAKm7jokFuzI1b2U2vDUDIw5CM0MmP9hIq0"
+    }
+  },
+  "@get-bb/plugin/app-views#MessageLabels": {
+    "id": "threads/message-labels",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "messageLabel": "slot:9DurtSOOGyYEpNAug1KiYgwFTFmkhR305NnsAV-hQSc"
+    }
+  },
+  "@get-bb/plugin/app-views#ProviderIcons": {
+    "id": "plugin/provider-icons",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "agentIcon": "slot",
+      "environmentIcon": "slot",
+      "machineIcon": "slot"
+    }
+  },
+  "@get-bb/plugin/app-views#ThreadDetails": {
+    "id": "threads/details",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cardRow": "slot:3IA7eBiFG0s8q3-BnoQDciUH1c9ehUxbEbDZIodPMiY",
+      "cardSection": "slot:3IA7eBiFG0s8q3-BnoQDciUH1c9ehUxbEbDZIodPMiY",
+      "headerRow": "slot:h1P8H4oI77_LRg4wV2aAPbQ_inTl_1a6_M58Awk3LdM",
+      "headerTitle": "slot",
+      "infoRow": "slot:3IA7eBiFG0s8q3-BnoQDciUH1c9ehUxbEbDZIodPMiY",
+      "infoSection": "slot:3IA7eBiFG0s8q3-BnoQDciUH1c9ehUxbEbDZIodPMiY",
+      "rail": "slot:h1P8H4oI77_LRg4wV2aAPbQ_inTl_1a6_M58Awk3LdM",
+      "railOutline": "slot"
+    }
+  },
+  "@get-bb/plugin/background#Background": {
+    "id": "background",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "schedule": "local",
+      "service": "local"
+    }
+  },
+  "@get-bb/plugin/changes#EnvironmentChanges": {
+    "id": "environments/changes",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:lImwTu2kugUvBZLWu_O-3V9ZtK46gILbMYZLi6eJhjQ"
+    }
+  },
+  "@get-bb/plugin/changes#HostChanges": {
+    "id": "hosts/changes",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:TbUPcKOO1IDeN-BI7X75Z6L1tJ1JbCukdPrOBQJi5lQ"
+    }
+  },
+  "@get-bb/plugin/changes#ProjectChanges": {
+    "id": "projects/changes",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:WdCGdYPq0tOE61HIU-OCBBiks_ot4t07Ojher2NowpE"
+    }
+  },
+  "@get-bb/plugin/changes#ServerConnection": {
+    "id": "system/connection",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:BeotbxDIRpAAQdmW3-TDyk5nhc2QVcp3Y2yDQvRvn8E"
+    }
+  },
+  "@get-bb/plugin/changes#SystemChanges": {
+    "id": "system/changes",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:Pf4u3ev-sPPH5FcoTZDI-lpA0Cc5SYPibq1RJr7qaig",
+      "configChanged": "event:Pf4u3ev-sPPH5FcoTZDI-lpA0Cc5SYPibq1RJr7qaig"
+    }
+  },
+  "@get-bb/plugin/changes#ThreadChanges": {
+    "id": "threads/changes",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:IdlrCSCKOl6LhDzh8mzvKPrkk0KHXgQBNColgKNP3rk"
+    }
+  },
+  "@get-bb/plugin/cli#Cli": {
+    "id": "cli",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/cli-maintenance#CliChecks": {
+    "id": "system/cli-checks",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "command": "local",
+      "skills": "local"
+    }
+  },
+  "@get-bb/plugin/cli-maintenance#CliCommand": {
+    "id": "system/cli-command",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "install": "local",
+      "remove": "local"
+    }
+  },
+  "@get-bb/plugin/cli-maintenance#CliSkills": {
+    "id": "system/cli-skills",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "install": "local"
+    }
+  },
+  "@get-bb/plugin/composer-view#ComposerFrames": {
+    "id": "plugin/composer",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "frame": "slot:XylDhB_2QT7dv2fIaJonn8Mi3ayeImia2lfEe2O8W4Y"
+    }
+  },
+  "@get-bb/plugin/customization#Guide": {
+    "id": "system/guide",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "render": "local"
+    }
+  },
+  "@get-bb/plugin/customization#Keyboard": {
+    "id": "system/keyboard",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "layout": "local"
+    }
+  },
+  "@get-bb/plugin/customization#KeyboardEdits": {
+    "id": "system/keyboard-edits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "replace": "local"
+    }
+  },
+  "@get-bb/plugin/customization#ThemeSelection": {
+    "id": "system/appearance",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "set": "local"
+    }
+  },
+  "@get-bb/plugin/customization#Themes": {
+    "id": "system/themes",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "catalog": "local",
+      "get": "local",
+      "resolve": "local"
+    }
+  },
+  "@get-bb/plugin/dispatch#MessagePolicy": {
+    "id": "threads/dispatch",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "beforeDispatch": "hook:gOXpoRFgNgSbV2I8i8Hgf6wwmp1xT6M0l2T_kbnZjr8",
+      "recheckQueue": "method:ZPYN-a27dIrefaKaWRAwbGGMMUClUFTtqt54_m-Yass"
+    }
+  },
+  "@get-bb/plugin/environment-providers#EnvironmentProviders": {
+    "id": "environments/providers",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "compose": "local",
+      "recheck": "local",
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentArchive": {
+    "id": "environments/archive",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "archiveThreads": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentCommits": {
+    "id": "environments/commits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "commit": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentEdits": {
+    "id": "environments/edits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "update": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentOptions": {
+    "id": "environments/options",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "providers": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentProvisioning": {
+    "id": "environments/provisioning",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "create": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentRemoval": {
+    "id": "environments/removal",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cleanup": "local",
+      "delete": "local"
+    }
+  },
+  "@get-bb/plugin/environments#EnvironmentWorkspace": {
+    "id": "environments/workspace",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "paths": "local",
+      "repos": "local"
+    }
+  },
+  "@get-bb/plugin/history#PromptHistory": {
+    "id": "threads/prompt-history",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/history#RecentPrompts": {
+    "id": "threads/prompts",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "forProject": "local",
+      "forThread": "local"
+    }
+  },
+  "@get-bb/plugin/history#ThreadSections": {
+    "id": "threads/sections",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "create": "local",
+      "delete": "local",
+      "list": "local",
+      "rename": "local"
+    }
+  },
+  "@get-bb/plugin/host#WorkerPaths": {
+    "id": "storage/paths",
+    "runtime": "host",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "data": "local",
+      "temp": "local"
+    }
+  },
+  "@get-bb/plugin/host-tools#ProviderTools": {
+    "id": "hosts/tools",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "status": "local"
+    }
+  },
+  "@get-bb/plugin/host-tools#ToolInstaller": {
+    "id": "hosts/installer",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "install": "local",
+      "start": "local"
+    }
+  },
+  "@get-bb/plugin/host-tools#ToolJobs": {
+    "id": "hosts/jobs",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local",
+      "list": "local",
+      "wait": "local"
+    }
+  },
+  "@get-bb/plugin/hosts#HostLabels": {
+    "id": "hosts/labels",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "update": "local"
+    }
+  },
+  "@get-bb/plugin/hosts#HostPicker": {
+    "id": "hosts/picker",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "pickFolder": "local"
+    }
+  },
+  "@get-bb/plugin/hosts#HostWorkspace": {
+    "id": "hosts/workspace",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cloneDefaultPath": "local",
+      "directory": "local",
+      "discoverRepos": "local",
+      "pathsExist": "local"
+    }
+  },
+  "@get-bb/plugin/hosts#Hosts": {
+    "id": "hosts",
+    "runtime": "server",
+    "version": "1.1.0",
+    "range": "^1.1.0",
+    "members": {
+      "changed": "event:iKl0iU0vZmQ_9yPqU9oP3QsUmImzcuwS04GdMCo28v0",
+      "lifecycle": "state:DonZFj33N8_vGo2RKvOiBOdHOKdNSOLIS6VP3YZ0rIc",
+      "list": "state:yA2D2pSG9zeSRceaYWwUNas_xlTckQ99DoEYsjtbCi4"
+    }
+  },
+  "@get-bb/plugin/http#Http": {
+    "id": "plugin/http",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "route": "local",
+      "websocket": "local"
+    }
+  },
+  "@get-bb/plugin/interaction-view#InteractionView": {
+    "id": "interactions/view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "form": "slot"
+    }
+  },
+  "@get-bb/plugin/interactions#InteractionForms": {
+    "id": "interactions/forms",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "request": "local"
+    }
+  },
+  "@get-bb/plugin/interactions#Interactions": {
+    "id": "interactions",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cancel": "local",
+      "get": "local",
+      "list": "local",
+      "resolve": "local",
+      "respond": "local"
+    }
+  },
+  "@get-bb/plugin/interactions#Mentions": {
+    "id": "interactions/mentions",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/lifecycle#EnvironmentLifecycle": {
+    "id": "environments/lifecycle",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "removed": "event:fh9apdjtM6k5ERmANL6bhNRKRUozZUe-2nDPWHXbUOk"
+    }
+  },
+  "@get-bb/plugin/lifecycle#HostLifecycle": {
+    "id": "hosts/lifecycle",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "deleted": "event:PQYpc2AkVjqbg4XA-KXjos6_ce2e336emFDTeTGGWa8"
+    }
+  },
+  "@get-bb/plugin/lifecycle#InteractionLifecycle": {
+    "id": "interactions/lifecycle",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "pending": "event:wggSJm376YlE1MrtBYZ54cZOLSLA3zD8CQ4SswMYSNQ"
+    }
+  },
+  "@get-bb/plugin/lifecycle#MessageLifecycle": {
+    "id": "threads/queue/lifecycle",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cancelled": "event:J07SGO3v-E0YPnKOCzeEfbOOTdkJ24JBX-8VDAa0H5k",
+      "dispatched": "event:J07SGO3v-E0YPnKOCzeEfbOOTdkJ24JBX-8VDAa0H5k",
+      "queued": "event:J07SGO3v-E0YPnKOCzeEfbOOTdkJ24JBX-8VDAa0H5k"
+    }
+  },
+  "@get-bb/plugin/lifecycle#PluginLifecycle": {
+    "id": "plugin",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "install": "event:CCjS_izcBeJTknoa9BKPrsN2-NQ53Ha9pyu7vPyT0UI"
+    }
+  },
+  "@get-bb/plugin/lifecycle#TerminalLifecycle": {
+    "id": "terminals/lifecycle",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "input": "event:9wka1WEbfjs4S6hAVkBpT9eA8kjCqM2HvcBlPwP8vYQ"
+    }
+  },
+  "@get-bb/plugin/lifecycle#ThreadLifecycle": {
+    "id": "threads/lifecycle",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "active": "event:czxvI-N4IclzKFiCBdUwGOuVwL4W6SnH_85ApwagIi0",
+      "archived": "event:czxvI-N4IclzKFiCBdUwGOuVwL4W6SnH_85ApwagIi0",
+      "created": "event:czxvI-N4IclzKFiCBdUwGOuVwL4W6SnH_85ApwagIi0",
+      "deleted": "event:czxvI-N4IclzKFiCBdUwGOuVwL4W6SnH_85ApwagIi0",
+      "events": "event:fmPeTcLSzbvmdBWkc9hIg2HgzmuzIlO2F7OgUL8Ckg0",
+      "failed": "event:qB-nHCahsqL6rchEGcTsub0al8PdbgeqbF8RniJ1qpY",
+      "idle": "event:b4a-wDPPyGHmV8LisSxtxCrlHSuWHsjqkwwIbQzAaLM",
+      "parentChanged": "event:kJBIzcmy7N7B0Vc8zFeMBWfzuRMCCZWhjPELV0I5-uI",
+      "read": "event:czxvI-N4IclzKFiCBdUwGOuVwL4W6SnH_85ApwagIi0",
+      "unarchived": "event:czxvI-N4IclzKFiCBdUwGOuVwL4W6SnH_85ApwagIi0"
+    }
+  },
+  "@get-bb/plugin/lifecycle#ThreadRetention": {
+    "id": "threads/retention",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "beforePurge": "hook:ak5tX2bCbtIwuzBmgavP35CSd6s7olGUTx8dcFxbYco"
+    }
+  },
+  "@get-bb/plugin/lifecycle#TurnLifecycle": {
+    "id": "threads/turns",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "failed": "event:57oRSPTuIsUNdgPFPYtgP7jYiyn4nQaDxj4iAQWOq5I",
+      "settled": "event:6V1Kqu_eVP6sri8zJoqbFC3xsbH1NE-r-yge1ku-0kM"
+    }
+  },
+  "@get-bb/plugin/locations#EnvironmentDirectory": {
+    "id": "environments/directory",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local",
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/locations#HostDirectory": {
+    "id": "hosts/directory",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local",
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/locations#ThreadLocation": {
+    "id": "threads/location",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local"
+    }
+  },
+  "@get-bb/plugin/machine-providers#MachineBootstrap": {
+    "id": "machines/bootstrap",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "connect": "local"
+    }
+  },
+  "@get-bb/plugin/machine-providers#MachineProviders": {
+    "id": "machines/providers",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/machines#MachineForceRemoval": {
+    "id": "hosts/force",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "forceRemove": "local"
+    }
+  },
+  "@get-bb/plugin/machines#MachineOptions": {
+    "id": "hosts/options",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "providers": "local"
+    }
+  },
+  "@get-bb/plugin/machines#MachinePower": {
+    "id": "hosts/power",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "reconcile": "local",
+      "resume": "local",
+      "suspend": "local"
+    }
+  },
+  "@get-bb/plugin/machines#MachineProvisioning": {
+    "id": "hosts/provisioning",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "create": "local"
+    }
+  },
+  "@get-bb/plugin/machines#MachineRemoval": {
+    "id": "hosts/removal",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "delete": "local",
+      "retryCleanup": "local"
+    }
+  },
+  "@get-bb/plugin/machines#MachineUpdates": {
+    "id": "hosts/updates",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "retry": "local"
+    }
+  },
+  "@get-bb/plugin/preferences#PreferenceEdits": {
+    "id": "system/preferences/edits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "reset": "local",
+      "set": "local"
+    }
+  },
+  "@get-bb/plugin/preferences#Preferences": {
+    "id": "system/preferences",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/projects#ProjectAttachments": {
+    "id": "projects/attachments",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "copy": "local",
+      "read": "local",
+      "upload": "local"
+    }
+  },
+  "@get-bb/plugin/projects#ProjectEdits": {
+    "id": "projects/edits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "create": "local",
+      "delete": "local",
+      "rename": "local",
+      "reorder": "local"
+    }
+  },
+  "@get-bb/plugin/projects#ProjectExecution": {
+    "id": "projects/execution",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "defaults": "local",
+      "forNewThread": "local"
+    }
+  },
+  "@get-bb/plugin/projects#ProjectSources": {
+    "id": "projects/sources",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "add": "local",
+      "addFolder": "local",
+      "folders": "local",
+      "remove": "local",
+      "removeFolder": "local",
+      "update": "local",
+      "updateFolder": "local"
+    }
+  },
+  "@get-bb/plugin/projects#ProjectWorkspace": {
+    "id": "projects/workspace",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "branches": "local",
+      "commands": "local",
+      "files": "local",
+      "paths": "local",
+      "read": "local"
+    }
+  },
+  "@get-bb/plugin/projects#Projects": {
+    "id": "projects",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local",
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/provider-inputs#EnvironmentInputView": {
+    "id": "environments/input-view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "environmentInputs": "slot"
+    }
+  },
+  "@get-bb/plugin/provider-inputs#MachineInputView": {
+    "id": "machines/input-view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "machineInputs": "slot"
+    }
+  },
+  "@get-bb/plugin/providers#HostProviders": {
+    "id": "providers/host",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/providers#ProviderDirectory": {
+    "id": "providers/directory",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "catalog": "local",
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/providers#ProviderEnvironment": {
+    "id": "providers/environment",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "entries": "hook:0rp6KuriRnnyrewZRZH_n9q4nvDh7yeNz9qn5UGcQxw"
+    }
+  },
+  "@get-bb/plugin/providers#ProviderEnvironmentHealth": {
+    "id": "providers/environment-health",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "check": "hook:Poxd3W2ABw_7FbzHJyXS0D84-Xwoa0SO43zhdq_8Gxk"
+    }
+  },
+  "@get-bb/plugin/providers#ProviderPicker": {
+    "id": "providers/picker",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "models": "local"
+    }
+  },
+  "@get-bb/plugin/providers#ProviderReadiness": {
+    "id": "providers/readiness",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "states": "local"
+    }
+  },
+  "@get-bb/plugin/providers#ProviderUsage": {
+    "id": "providers/usage",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "limits": "local"
+    }
+  },
+  "@get-bb/plugin/providers#Providers": {
+    "id": "providers",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "method:rxx84KksxYpBJ_JatnO-uM3ZyV-0beiDMCezrV8jJl8",
+      "models": "local"
+    }
+  },
+  "@get-bb/plugin/queue#QueuedMessages": {
+    "id": "threads/queued-messages",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "create": "local",
+      "delete": "local",
+      "holdForEdit": "local",
+      "list": "local",
+      "releaseEditHold": "local",
+      "reorder": "local",
+      "send": "local",
+      "setGroupBoundary": "local",
+      "update": "local"
+    }
+  },
+  "@get-bb/plugin/queue#WorkspaceQueue": {
+    "id": "threads/queue",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/releases#AppUpdates": {
+    "id": "system/updates",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "check": "local"
+    }
+  },
+  "@get-bb/plugin/releases#AppUpgrade": {
+    "id": "system/upgrade",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "apply": "local"
+    }
+  },
+  "@get-bb/plugin/releases#Releases": {
+    "id": "system/releases",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "mobileDownloads": "local",
+      "mobileReleases": "local",
+      "version": "local"
+    }
+  },
+  "@get-bb/plugin/releases#UpdateResults": {
+    "id": "system/update-results",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "acknowledge": "local"
+    }
+  },
+  "@get-bb/plugin/releases#UpdateSchedule": {
+    "id": "system/update-schedule",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cancel": "local",
+      "schedule": "local",
+      "setAuto": "local"
+    }
+  },
+  "@get-bb/plugin/server#ServerUrls": {
+    "id": "system/urls",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "app": "local",
+      "loopback": "local"
+    }
+  },
+  "@get-bb/plugin/server-providers#ServerProviders": {
+    "id": "providers/server",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "register": "local"
+    }
+  },
+  "@get-bb/plugin/settings-view#SettingsView": {
+    "id": "settings/view",
+    "runtime": "app",
+    "version": "1.1.0",
+    "range": "^1.1.0",
+    "members": {
+      "panel": "slot:wLycz51EoRNaF6_f0rL5WuwOR14KmGFwAsqZKPDQfhI",
+      "section": "slot"
+    }
+  },
+  "@get-bb/plugin/sidebar-views#SidebarNavigation": {
+    "id": "plugin/navigation",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "navigation": "slot:ai2qKEVwX0BVIaIbb3OwbrObbcTnOo1v1ZdlTPr5mBU"
+    }
+  },
+  "@get-bb/plugin/sidebar-views#ThreadLists": {
+    "id": "threads/lists",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "threadList": "slot:XylDhB_2QT7dv2fIaJonn8Mi3ayeImia2lfEe2O8W4Y"
+    }
+  },
+  "@get-bb/plugin/sidebar-views#ThreadRows": {
+    "id": "threads/rows",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "rowMetadata": "slot:h1P8H4oI77_LRg4wV2aAPbQ_inTl_1a6_M58Awk3LdM"
+    }
+  },
+  "@get-bb/plugin/skills#SkillRegistry": {
+    "id": "skills/registry",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "detail": "local",
+      "entries": "local",
+      "get": "local",
+      "install": "local",
+      "repositoryStars": "local",
+      "search": "local"
+    }
+  },
+  "@get-bb/plugin/skills#Skills": {
+    "id": "skills",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "files": "local",
+      "list": "local",
+      "read": "local",
+      "remove": "local",
+      "update": "local"
+    }
+  },
+  "@get-bb/plugin/storage#Storage": {
+    "id": "storage",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "sqlite": "local"
+    }
+  },
+  "@get-bb/plugin/storage#StorageFiles": {
+    "id": "storage/files",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "directory": "local"
+    }
+  },
+  "@get-bb/plugin/storage#StorageKv": {
+    "id": "storage/kv",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "delete": "local",
+      "get": "local",
+      "list": "local",
+      "set": "local"
+    }
+  },
+  "@get-bb/plugin/terminals#Terminals": {
+    "id": "terminals",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "close": "local",
+      "createForEnvironment": "local",
+      "createForThread": "local",
+      "createOnHost": "local",
+      "get": "local",
+      "input": "local",
+      "listForEnvironment": "local",
+      "listForThread": "local",
+      "listOnHost": "local",
+      "output": "local",
+      "rename": "local",
+      "resize": "local",
+      "restart": "local"
+    }
+  },
+  "@get-bb/plugin/thread-actions#ThreadArchive": {
+    "id": "threads/archive",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "archive": "local",
+      "unarchive": "local"
+    }
+  },
+  "@get-bb/plugin/thread-actions#ThreadControls": {
+    "id": "threads/controls",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "cancelPlan": "local",
+      "clearContext": "local",
+      "clearGoal": "local",
+      "compact": "local",
+      "stop": "local"
+    }
+  },
+  "@get-bb/plugin/thread-actions#ThreadDeletion": {
+    "id": "threads/deletion",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "delete": "local"
+    }
+  },
+  "@get-bb/plugin/thread-actions#ThreadEdits": {
+    "id": "threads/edits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "update": "local"
+    }
+  },
+  "@get-bb/plugin/thread-actions#ThreadTitles": {
+    "id": "threads/titles",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "regenerate": "local"
+    }
+  },
+  "@get-bb/plugin/thread-context-view#ThreadContext": {
+    "id": "threads/context-view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "contextItem": "slot:Z6Qz1HeaWtGII8qLO9gvBHIbUKiHIPGbH7pVBYUfNmE",
+      "segment": "slot:SQdg10gKf48DDvOfzuYRi5YWQM47FwgZPCilZMXUn2g"
+    }
+  },
+  "@get-bb/plugin/thread-creation#ThreadCreation": {
+    "id": "threads/creation",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "fork": "local",
+      "spawn": "local"
+    }
+  },
+  "@get-bb/plugin/thread-decorations#ThreadDecorations": {
+    "id": "threads/decorations",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "set": "local"
+    }
+  },
+  "@get-bb/plugin/thread-delivery#ThreadDelivery": {
+    "id": "threads/delivery",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "defaults": "local",
+      "retry": "local",
+      "send": "local"
+    }
+  },
+  "@get-bb/plugin/thread-delivery#ThreadRewrites": {
+    "id": "threads/rewrites",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "edit": "local"
+    }
+  },
+  "@get-bb/plugin/thread-directory#ThreadDirectory": {
+    "id": "threads/directory",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "count": "local",
+      "get": "local",
+      "list": "local",
+      "mentions": "local",
+      "page": "local",
+      "projects": "local",
+      "running": "local",
+      "sidebar": "local"
+    }
+  },
+  "@get-bb/plugin/thread-directory#ThreadMarkers": {
+    "id": "threads/markers",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "markRead": "local",
+      "markUnread": "local",
+      "pin": "local",
+      "reorderPinned": "local",
+      "unpin": "local"
+    }
+  },
+  "@get-bb/plugin/thread-directory#ThreadOverview": {
+    "id": "threads/overview",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local"
+    }
+  },
+  "@get-bb/plugin/thread-directory#ThreadSearch": {
+    "id": "threads/search",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "search": "local"
+    }
+  },
+  "@get-bb/plugin/thread-directory#WorkspaceActivity": {
+    "id": "system/activity",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "attention": "local",
+      "quitPrompt": "local"
+    }
+  },
+  "@get-bb/plugin/thread-events#ThreadEvents": {
+    "id": "threads/events",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "local",
+      "next": "local",
+      "wait": "local"
+    }
+  },
+  "@get-bb/plugin/thread-events#ThreadMessages": {
+    "id": "threads/messages",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "message": "local"
+    }
+  },
+  "@get-bb/plugin/thread-events#ThreadSummary": {
+    "id": "threads/summary",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "context": "local",
+      "outline": "local"
+    }
+  },
+  "@get-bb/plugin/thread-panels#ThreadNavigation": {
+    "id": "threads/navigation",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "open": "local",
+      "pane": "local"
+    }
+  },
+  "@get-bb/plugin/thread-panels#ThreadStorage": {
+    "id": "threads/storage",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "files": "local",
+      "location": "local",
+      "paths": "local"
+    }
+  },
+  "@get-bb/plugin/thread-panels#ThreadTabs": {
+    "id": "threads/tabs",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local",
+      "update": "local"
+    }
+  },
+  "@get-bb/plugin/thread-timeline#ThreadHead": {
+    "id": "threads/head",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "current": "local"
+    }
+  },
+  "@get-bb/plugin/thread-timeline#ThreadTimeline": {
+    "id": "threads/timeline",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changes": "local",
+      "details": "local",
+      "page": "local"
+    }
+  },
+  "@get-bb/plugin/thread-tree#ThreadMetadata": {
+    "id": "threads/metadata",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "get": "local",
+      "list": "local",
+      "patch": "local"
+    }
+  },
+  "@get-bb/plugin/thread-tree#ThreadTree": {
+    "id": "threads/tree",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "ancestors": "local",
+      "cascade": "local",
+      "childSummary": "local",
+      "descendants": "local"
+    }
+  },
+  "@get-bb/plugin/thread-view#ThreadView": {
+    "id": "threads/view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "actionTab": "slot:btlfDFM2Fbh5T_k3ckNVzeP8cy4fzgzZz4LjPCt5vxE",
+      "banner": "slot",
+      "directive": "slot"
+    }
+  },
+  "@get-bb/plugin/thread-work#ThreadBackgroundTasks": {
+    "id": "threads/background-tasks",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "local",
+      "stop": "local"
+    }
+  },
+  "@get-bb/plugin/thread-work#ThreadEnvironments": {
+    "id": "threads/environments",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "attach": "local",
+      "detach": "local",
+      "list": "local"
+    }
+  },
+  "@get-bb/plugin/thread-work#ThreadRestoration": {
+    "id": "threads/restoration",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "restoreEnvironment": "local"
+    }
+  },
+  "@get-bb/plugin/threads#Threads": {
+    "id": "threads",
+    "runtime": "server",
+    "version": "1.5.0",
+    "range": "^1.5.0",
+    "members": {
+      "archive": "method:ttKHAUjrqgiLKK6dt7QtqGhcsavdJWCxx9IBU4c8kYw",
+      "archived": "event:xeVwj2oMlMUNMEhcvqdBi0PX2znX_Ythf9OWlMlPHVo",
+      "beforeDispatch": "hook:ELvKDzQRJxONFT0ZWH68ByJDIxvk_OyQMGhzdukuFgA",
+      "cancelQueued": "method:5gWIm6PbonQDWafg03Ue1pcQDOVCvWnOsWKMGYjXtkg",
+      "defaults": "method:EjKtAB0oAgAgoljW7aY_QVBuOTdk4IHDsBnHe9agzF8",
+      "deleted": "event:xeVwj2oMlMUNMEhcvqdBi0PX2znX_Ythf9OWlMlPHVo",
+      "failed": "event:xeVwj2oMlMUNMEhcvqdBi0PX2znX_Ythf9OWlMlPHVo",
+      "idle": "event:xeVwj2oMlMUNMEhcvqdBi0PX2znX_Ythf9OWlMlPHVo",
+      "latestRequest": "method:XsVyZkx1Aq6y1GRdZR0u02O2AaAaoAr4mdY6Hu38pqE",
+      "latestRequestModel": "method:NZPySryeZl_3a6X-LEsXoby8BCArxLdxUtHxxk2qi8k",
+      "lifecycle": "method:jwB8GEzMmrxXkbygr49LbHzYEKjcHvEHw4hnRAMPCCc",
+      "listOwned": "method:RlMgQatqH4P0TtwCk8Tgm-nd1dTMBnjPRVBQel0Rrs4",
+      "listQueuedRetries": "method:4w-TQnU8ARr0TqT9rEWJTPjcJBBU-tRdNu35vDk6Gu0",
+      "listRunning": "method:crqXRtdJVd2GmUXFQFA3Ph8o884ch5gou3wZOm2h0Lg",
+      "metadata": "method:6x8C1xuLREu4U4CMhs6iXcyiNWFCQFLipQ9k0NciBIc",
+      "origin": "method:YMTdLIAxS-vgB0iq-6gwGNjByVnPveizhBV__5TuihE",
+      "output": "method:dqUz5iLmsRvvUTc5DwuPSKZ8t4llNPIRwcIARntWoZE",
+      "queuedRetries": "method:TPV6dvngY5b1QBEaiY3LLzdvm2x1r7vGRWstFpEqA0c",
+      "recheckQueue": "method:ZPYN-a27dIrefaKaWRAwbGGMMUClUFTtqt54_m-Yass",
+      "retry": "method:V-C1y8FBX2ZMw_p-CjFc7RBROwMreZTpreg96vkz4eE",
+      "send": "method:Yu71BpjLXSrqHkN7NBa2G6Nr0l2mBJZX19V4hWZ1MR0",
+      "sendQueued": "method:R11mUmI1lDCGkIe-Wm6dQIS5Q_26_3c-rQk1DzPGJm4",
+      "settled": "event:UAjVA1zZPcNoFsnhiawUNG8bP6j5jwv_nHE0kzTL19g",
+      "spawnChild": "method:6OSoy5zYq7GWxwY389Xi4gF6E0fk5zPipmRs4EG8nMs",
+      "stop": "method:ttKHAUjrqgiLKK6dt7QtqGhcsavdJWCxx9IBU4c8kYw",
+      "turnFailed": "event:zbqDJ6-FXOJcFeOSDAq6yC1KN-X6D8PRrJgF3HcVE5A"
+    }
+  },
+  "@get-bb/plugin/timeline-view#TimelineViews": {
+    "id": "threads/timeline-view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "timeline": "slot:ey6WvBLkRdoXVSvE8wV6STvDAf0sMY85RWO3OgL3pdQ"
+    }
+  },
+  "@get-bb/plugin/workspace#Environments": {
+    "id": "environments",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "location": "method:6UJt_AkANUepk_mJJ-qh3ScBolXuPon27NhUO_mzdjw"
+    }
+  },
+  "@get-bb/plugin/workspace#FileBrowser": {
+    "id": "files/browse",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "list": "local",
+      "listPaths": "local",
+      "read": "local"
+    }
+  },
+  "@get-bb/plugin/workspace#FileEdits": {
+    "id": "files/edits",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "mkdir": "local",
+      "move": "local",
+      "remove": "local",
+      "write": "local"
+    }
+  },
+  "@get-bb/plugin/workspace#FilePreviews": {
+    "id": "files/previews",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "create": "local"
+    }
+  },
+  "@get-bb/plugin/workspace#Files": {
+    "id": "files",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "read": "local"
+    }
+  },
+  "@get-bb/tasks-api#Tasks": {
+    "id": "tasks",
+    "runtime": "server",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "changed": "event:kj3LeVfy08IVpavby_aJswQOrNCjPlwiAyDO4ooDyR4",
+      "get": "state:user:8IXnZFPtCg-GxdC7j8g9jaux4vT0M_kvUtQzdIidobI",
+      "getByKey": "method:user:4eZvKQqro9HEEUIT-IvBR0RngrW_SWFf_sQJzskivW4",
+      "list": "state:user:tvGp6fgvmAt1yw8UT3j5eBt2FWw9LF9R_3Xl83Xxf_I",
+      "openCount": "state:user:fQOJHt1C6hriIynUpEE_7WphktTQSQa_Wl3L5qIgqzM",
+      "projects": "state:user:JYphwBplfGmFZjf_2Cm5yuqu2Jw7g43Hy4ey8ZwivAM"
+    }
+  },
+  "@get-bb/tasks-api#TasksView": {
+    "id": "tasks/view",
+    "runtime": "app",
+    "version": "1.0.0",
+    "range": "^1.0.0",
+    "members": {
+      "detailSection": "slot",
+      "rowBadge": "slot"
+    }
+  }
+}
