@@ -4527,7 +4527,7 @@ export function readPluginRpcRefusal(error: unknown): PluginRpcError | null {
   return parsed.success ? parsed.data : null;
 }
 
-export { validateRpcValue } from "./rpc-validation.js";
+export { describeRpcError, validateRpcValue } from "./rpc-validation.js";
 
 export function normalizeRpcJsonResult(
   value: unknown,

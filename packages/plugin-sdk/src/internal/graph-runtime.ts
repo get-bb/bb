@@ -24,7 +24,7 @@ import {
 } from "./graph-contract.js";
 import { publishedSchema } from "./published-schema.js";
 import { readTags, streamKeys } from "./read-tags.js";
-import { validateRpcValue } from "./rpc-validation.js";
+import { describeRpcError, validateRpcValue } from "./rpc-validation.js";
 
 export interface GraphEntry {
   readonly apiVersion: "plugin.1";
@@ -212,7 +212,7 @@ async function validate(
   return validateRpcValue(schema, value, phase, (error) => {
     throw new RpcError({
       ...error,
-      message: `${service.id}.${member}: ${error.message}`,
+      message: `${service.id}.${member}: ${describeRpcError(error)}`,
     });
   });
 }

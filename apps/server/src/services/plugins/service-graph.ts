@@ -5,6 +5,7 @@ import {
   createContextRuntime,
   createWatch,
   isServerCapability,
+  describeRpcError,
   validateRpcValue,
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
@@ -1069,8 +1070,8 @@ function previewClient(
           ? AbortSignal.any([signal, options.signal])
           : signal;
         lifetime.throwIfAborted();
-        const fail = (error: { message: string }) => {
-          throw new Error(`${method}: ${error.message}`);
+        const fail = (error: Parameters<typeof describeRpcError>[0]) => {
+          throw new Error(`${method}: ${describeRpcError(error)}`);
         };
         const { input: accepts, output } = contract[method]!;
         const value = await validateRpcValue(accepts, input, "input", fail);

@@ -835,9 +835,7 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
       ok: false,
       error: {
         code: "invalid_input",
-        message: expect.stringMatching(
-          /^rpc input validation failed: value: /u,
-        ),
+        message: "rpc input validation failed",
         issues: [{ path: ["value"] }],
       },
     });
@@ -851,7 +849,7 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
       ok: false,
       error: {
         code: "invalid_output",
-        message: expect.stringMatching(/^rpc output validation failed: /u),
+        message: "rpc output validation failed",
         issues: expect.any(Array),
       },
     });

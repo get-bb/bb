@@ -10,7 +10,7 @@ import {
   type StreamSnapshot,
 } from "../client.js";
 import type { PluginRpcError } from "../rpc-contract.js";
-import { validateRpcValue } from "./rpc-validation.js";
+import { describeRpcError, validateRpcValue } from "./rpc-validation.js";
 import {
   QueryObserver,
   type QueryObserverResult,
@@ -270,7 +270,10 @@ export async function watchRpcStream(
 ) {
   const { pluginId, method, schema, input } = read;
   const fail = (error: PluginRpcError): never => {
-    throw new experimental_PluginRpcCallError(error);
+    throw new experimental_PluginRpcCallError({
+      ...error,
+      message: describeRpcError(error),
+    });
   };
   const parsed = await validateRpcValue(schema.input, input, "input", fail);
   if (signal.aborted) return;
