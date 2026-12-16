@@ -804,6 +804,13 @@ const proofs = [
   ],
   [
     "service",
+    "HostProviders.register",
+    ["bb.providers.register"],
+    "apps/server/test/services/plugins/plugin-provider-registration.test.ts",
+    "partial",
+  ],
+  [
+    "service",
     "ProviderEnvironment.entries",
     ["bb.providers.experimental_contributeEnv"],
     sessions,

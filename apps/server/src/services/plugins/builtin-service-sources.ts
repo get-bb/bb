@@ -1,3 +1,8 @@
+import {
+  HostProviders,
+  type ProviderOptionsContext,
+} from "@get-bb/plugin/providers";
+import { hostProviderClaims } from "./builtin-host-providers.js";
 import { Http } from "@get-bb/plugin/http";
 import { registerRoute, registerSocket } from "./builtin-http.js";
 import { ModelContributions } from "@get-bb/plugin/ai-services";
@@ -145,6 +150,7 @@ export function builtinSource(
 }
 
 interface Registrars {
+  providers: BbPluginApi["providers"];
   http: BbPluginApi["http"];
   models: BbPluginApi["experimental_aiServices"];
   ui: BbPluginApi["ui"];
@@ -154,7 +160,16 @@ interface Registrars {
   sqlite: ReturnType<typeof stageSqlite>;
 }
 
-export function builtinRegistrations(db: DbConnection) {
+export function builtinRegistrations(
+  db: DbConnection,
+  settings: (id: string) => ProviderOptionsContext["settings"],
+) {
+  const claims = hostProviderClaims(settings);
+  const hostProviders = builtinSource(describeService(HostProviders), {
+    register(caller, ...args) {
+      return claims.register(draft(caller).providers, caller, args);
+    },
+  });
   const drafts = new Map<string, Registrars>();
   function draft(caller: ServiceCaller) {
     if ("userId" in caller || caller.committed)
@@ -280,6 +295,7 @@ export function builtinRegistrations(db: DbConnection) {
       cli,
       background,
       ...agents.sources,
+      hostProviders,
       toolSources,
       mentions,
       models,

@@ -905,6 +905,21 @@ is being resolved cannot supply that answer. 239 implemented, 19 partial,
 133 open including 90 review proposals. These are synthetic settings and
 responses, not a switch of the shipped Account Pool plugin.
 
+### Machine-backed agent registration
+
+[Provider registration checks](../../apps/server/test/services/plugins/plugin-provider-registration.test.ts)
+use an inert host artifact, the real registry, picker listing and command
+construction. A draft cannot reserve another plugin's provider ID or
+replace the live entry on failure. Two dependent drafts claiming a new
+ID together both roll back. Tested current settings, invalid derived
+options, same-ID replacement, stale leases and disable. No bridge
+process or real model was run.
+
+`bb.providers.register` moves to partial. This covers host declarations
+during activation; not server placement, late re-declaration, internal
+setup UI or the V1 unavailable-listing path for a broken host artifact.
+239 implemented, 20 partial, 132 open including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
