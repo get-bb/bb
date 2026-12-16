@@ -268,6 +268,14 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     "partial",
   );
   for (const [target, file, names] of [
+    [
+      "ThreadBackgroundTasks",
+      "background-tasks",
+      [
+        "experimental_backgroundTasks.list",
+        "experimental_backgroundTasks.stop",
+      ],
+    ],
     ["ThreadNavigation", "tabs", ["open", "paneAction"]],
     ["ThreadTabs", "tabs", ["tabs.get", "tabs.update"]],
     [
@@ -293,6 +301,21 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
         test: "apps/server/test/public/public-thread-" + file + ".test.ts",
       });
     }
+  for (const name of [
+    "experimental_environments.list",
+    "experimental_environments.attach",
+    "experimental_environments.detach",
+    "restoreEnvironment",
+  ])
+    expect(byName.get("bb.sdk.threads." + name)).toMatchObject({
+      status: "implemented",
+      target:
+        name === "restoreEnvironment"
+          ? "ThreadRestoration"
+          : "ThreadEnvironments",
+      routing: "not-proven",
+      test: "apps/server/test/threads/thread-environment-restore.test.ts",
+    });
   expect(byName.get("bb.sdk.threads.queue.list")).toMatchObject({
     target: "WorkspaceQueue.list",
     status: "implemented",

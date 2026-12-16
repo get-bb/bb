@@ -473,6 +473,19 @@ compare the server-selected root, file and directory matches and truncation
 during provisioning. The daemon is scripted; no app render or host file
 access is inferred. 127 implemented, 32 partial, 232 open.
 
+### Work links, restoration and background tasks
+
+[Installed environment callers](../../apps/server/test/threads/thread-environment-restore.test.ts)
+compare held, missing and run-environment refusals, made versus attached
+origin, shared links, repeat changes and withdrawal. Restoration is a
+separate grant. The starting snapshot names the old workspace; one provider
+restore replaces it and reaches idle without creating a turn.
+[Background items](../../apps/server/test/public/public-thread-background-tasks.test.ts)
+use a scripted daemon. Only the stoppable running item sends a command.
+These services use current server behavior; they do not extract environment
+ownership or replace the thread usage check. 133 implemented, 32 partial,
+226 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -736,6 +736,26 @@ different effects.
 
 Reads accept an optional final abort signal.
 
+### Work environments and background tasks
+
+Use `@get-bb/plugin/thread-work` on the server after activation.
+
+- `ThreadEnvironments`: `ctx.threadsEnvironments.list(threadId)` returns
+  work links, not the environment in which the thread runs. Use
+  `attach(threadId, environmentId)` and `detach(threadId, environmentId)`
+  for one link. Reattaching preserves its original `made` or `attached`
+  origin. A plugin-held environment cannot be attached.
+- `ThreadRestoration`: `ctx.threadsRestoration.restoreEnvironment(threadId)`
+  asks the original provider to replace a destroyed workspace. A
+  `starting` response still names the **old** environment. Read the thread
+  again after provisioning settles. Restoration does not submit a turn.
+- `ThreadBackgroundTasks`: `ctx.threadsBackgroundTasks.list(threadId)`
+  returns running items for that thread, not supervised plugin jobs.
+  Check `stoppable`. `stop(threadId, itemId)` addresses just that item.
+  `progress: "in-progress"` does not mean the item has finished.
+
+Both lists accept a final abort signal.
+
 ### Working with queued messages
 
 `@get-bb/plugin/queue` exports two local server grants. Neither changes

@@ -1,6 +1,6 @@
 import { threadScope, turnScope } from "@bb/domain";
 import type { ThreadEventBackgroundTaskItem } from "@bb/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerHostRpcResponder } from "../helpers/host-rpc.js";
 import { readJson } from "../helpers/json.js";
 import {
@@ -10,7 +10,13 @@ import {
   seedProjectWithSource,
   seedThread,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ThreadBackgroundTasks } from "@get-bb/plugin/thread-work";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 
 interface BackgroundTaskFixture {
   environmentId: string;
@@ -123,6 +129,68 @@ function stopRequest(
     ),
   );
 }
+
+it("stops only the selected running background item through a scoped installed grant", async () => {
+  const server = await startTestServer();
+  try {
+    const { hostId, sessionId, threadId, environmentId } =
+      seedBackgroundTaskFixture(server);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "background-items",
+      ThreadBackgroundTasks,
+      (c) => c.stop(threadId, "bg-dev-server"),
+    );
+    expect(refused).toContain("active plugin");
+    const legacy =
+      server.pluginService.getApi("background-items")!.sdk.threads
+        .experimental_backgroundTasks;
+    const responder = registerHostRpcResponder(server, {
+      hostId,
+      sessionId,
+      handle: () => ({ ok: true, result: { stopped: true } }),
+    });
+    expect(await client.list(threadId)).toEqual(
+      await legacy.list({ threadId }),
+    );
+    expect((await client.list(threadId)).backgroundTasks).toMatchObject([
+      { itemId: "bg-dev-server", stoppable: true },
+      { itemId: "bg-watcher", stoppable: false },
+    ]);
+    await expect(client.list(threadId, AbortSignal.abort())).rejects.toThrow();
+    await expect(client.stop(threadId, "bg-finished")).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(client.stop(threadId, "bg-watcher")).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      legacy.stop({ threadId, itemId: "bg-watcher" }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      Reflect.apply(client.stop, null, [threadId, "bg-dev-server", "extra"]),
+    ).rejects.toThrow();
+    expect(responder.requests).toHaveLength(0);
+    expect(await client.stop(threadId, "bg-dev-server")).toEqual({
+      ok: true,
+      progress: "in-progress",
+    });
+    expect(responder.requests.map((r) => r.command)).toEqual([
+      {
+        type: "thread.background_task.stop",
+        threadId,
+        environmentId,
+        itemId: "bg-dev-server",
+      },
+    ]);
+    await server.pluginService.setEnabled("background-items", false);
+    expect(() => client.stop(threadId, "bg-dev-server")).toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public thread background tasks", () => {
   it("lists only running tasks and says which can be stopped", async () => {

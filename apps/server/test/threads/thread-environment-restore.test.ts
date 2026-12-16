@@ -1,8 +1,14 @@
-import { getEnvironment, getThread, environments, updateHost } from "@bb/db";
+import {
+  linkThreadEnvironment,
+  getEnvironment,
+  getThread,
+  environments,
+  updateHost,
+} from "@bb/db";
 import { apiErrorSchema, threadResponseSchema } from "@bb/server-contract";
 import { validatePluginEnvironmentProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sweepProviderEnvironment } from "../../src/services/environments/environment-engine.js";
 import { advanceThreadProvisioning } from "../../src/services/threads/thread-provisioning.js";
 import { clearAllThreadProvisionSchedules } from "../../src/services/threads/thread-startup-store.js";
@@ -13,9 +19,19 @@ import {
   seedHostSession,
   seedProjectWithSource,
   seedThread,
+  seedThreadFixture,
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  ThreadEnvironments,
+  ThreadRestoration,
+} from "@get-bb/plugin/thread-work";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 const PROVIDER_ID = "test-worktree";
@@ -145,6 +161,181 @@ async function unarchive(
 
 afterEach(() => {
   setPluginEnvironmentProviderBridge(undefined);
+});
+
+it("keeps work links distinct from the run environment and preserves their original owner", async () => {
+  const server = await startTestServer();
+  try {
+    const {
+      thread,
+      host,
+      environment: run,
+      project,
+    } = seedThreadFixture(server);
+    const threadId = thread.id;
+    const another = seedThread(server.deps, { projectId: project.id });
+    const extra = seedEnvironment(server.deps, {
+      projectId: project.id,
+      hostId: host.id,
+      path: "/tmp/extra",
+    });
+    const environmentId = extra.id;
+    const made = seedEnvironment(server.deps, {
+      projectId: project.id,
+      hostId: host.id,
+      path: "/tmp/made",
+    });
+    linkThreadEnvironment(server.db, {
+      threadId,
+      environmentId: made.id,
+      origin: "made",
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "work-links",
+      ThreadEnvironments,
+      (c) => c.attach(threadId, environmentId),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("restoreEnvironment");
+    const legacy =
+      server.pluginService.getApi("work-links")!.sdk.threads
+        .experimental_environments;
+    await expect(client.list(threadId, AbortSignal.abort())).rejects.toThrow();
+    await expect(client.attach(threadId, run.id)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(client.attach(threadId, "missing")).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(await client.attach(threadId, made.id)).toMatchObject({
+      environments: [{ environmentId: made.id, origin: "made" }],
+    });
+    const held = seedEnvironment(server.deps, {
+      projectId: project.id,
+      hostId: host.id,
+      path: "/tmp/held",
+    });
+    server.db
+      .update(environments)
+      .set({ heldBy: "plugin:holder" })
+      .where(eq(environments.id, held.id))
+      .run();
+    await expect(client.attach(threadId, held.id)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      legacy.attach({ threadId, environmentId: held.id }),
+    ).rejects.toMatchObject({ status: 409 });
+    const notify = vi.spyOn(server.hub, "notifyThread");
+    const current = await client.attach(threadId, environmentId);
+    expect(current.environments).toHaveLength(2);
+    expect(current.environments).toContainEqual({
+      environmentId,
+      origin: "attached",
+      linkedAt: expect.any(Number),
+    });
+    expect(await legacy.attach({ threadId, environmentId })).toEqual(current);
+    expect(await client.list(threadId)).toEqual(
+      await legacy.list({ threadId }),
+    );
+    expect(
+      (await legacy.attach({ threadId: another.id, environmentId }))
+        .environments,
+    ).toHaveLength(1);
+    expect(
+      (await client.detach(threadId, environmentId)).environments,
+    ).toMatchObject([{ origin: "made" }]);
+    expect(await legacy.detach({ threadId, environmentId })).toEqual(
+      await client.list(threadId),
+    );
+    expect(
+      notify.mock.calls.filter(
+        ([id, changes]) =>
+          id === threadId && changes.includes("environment-changed"),
+      ),
+    ).toHaveLength(2);
+    expect(await client.list(another.id)).toMatchObject({
+      environments: [{ environmentId }],
+    });
+    expect(getThread(server.db, threadId)?.environmentId).toBe(run.id);
+    await server.pluginService.setEnabled("work-links", false);
+    expect(() => client.detach(another.id, environmentId)).toThrow();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
+
+it("restores a destroyed workspace once without submitting a turn through an installed grant", async () => {
+  const server = await startTestServer();
+  try {
+    const { thread, environment } = seedDestroyableThread(server);
+    const threadId = thread.id;
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "restore-work",
+      ThreadRestoration,
+      (c) => c.restoreEnvironment(threadId),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("attach");
+    const { createCalls, restoreCalls } = registerProvider();
+    const legacy = server.pluginService.getApi("restore-work")!.sdk.threads;
+    await expect(client.restoreEnvironment(threadId)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(legacy.restoreEnvironment({ threadId })).rejects.toMatchObject(
+      { status: 409 },
+    );
+    await archiveAndDestroy(server, {
+      environmentId: environment.id,
+      threadId,
+    });
+    await expect(client.restoreEnvironment(threadId)).rejects.toMatchObject({
+      status: 409,
+      code: "thread_not_writable",
+    });
+    expect(restoreCalls).toHaveLength(0);
+    await legacy.unarchive({ threadId });
+    const requests = () =>
+      listEvents(server.db, { threadId })
+        .filter((e) => e.type === "client/turn/requested")
+        .map((e) => e.data);
+    const before = requests();
+    const started = await client.restoreEnvironment(threadId);
+    expect(started.status).toBe("starting");
+    expect(started.environmentId).toBe(environment.id);
+    await expect.poll(() => restoreCalls).toEqual([BRANCH_NAME]);
+    const replacement = (await legacy.get({ threadId })).environmentId;
+    if (!replacement || replacement === environment.id)
+      throw Error("Expected a replacement environment");
+    await expect
+      .poll(() => getEnvironment(server.db, replacement)?.additionalPaths)
+      .toEqual([{ path: "/tmp/restored-sibling", replaces: null }]);
+    clearAllThreadProvisionSchedules();
+    server.db
+      .update(environments)
+      .set({ status: "ready" })
+      .where(eq(environments.id, replacement))
+      .run();
+    await advanceThreadProvisioning(server.deps, { threadId });
+    expect(await legacy.get({ threadId })).toMatchObject({
+      status: "idle",
+      environmentId: replacement,
+      canRestoreEnvironment: false,
+    });
+    expect(restoreCalls).toEqual([BRANCH_NAME]);
+    expect(createCalls).toEqual([]);
+    expect(requests()).toEqual(before);
+  } finally {
+    clearAllThreadProvisionSchedules();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 describe("POST /threads/:id/restore-environment (#1710)", () => {
