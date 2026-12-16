@@ -65,6 +65,14 @@ const policies = [
   ],
   [
     "operator",
+    "Reconnection prepares new enrollment commands. Keep it separate from provider power state or daemon updates; review with the account owner.",
+    server + "public/public-host-management.test.ts",
+    hosts,
+    ["experimental_reconnect"],
+    "available",
+  ],
+  [
+    "operator",
     "Review enrollment separately from listing hosts. Preserve the old preview binding; do not add setup authority to every host consumer.",
     preview + "next-resources.test.ts",
     hosts,

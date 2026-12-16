@@ -608,6 +608,20 @@ be mistaken for a network fault and even disappear on a terminal result.
 There is no real software install in this proof. 173 implemented, 26
 partial, 192 open.
 
+### Machine lifecycle
+
+[One simulated launch](../../apps/server/test/services/machines/provider-orchestration.test.ts)
+serves V1 and service requests with the same key. Withdrawing a wait does
+not remove the machine. A held resume reports the durable intermediate
+phase. The server machine cannot be suspended or removed. Normal removal
+cannot select [forced recovery](../../apps/server/test/services/machines/force-removal.test.ts)
+by passing an extra flag. Only the independent grant can finish the
+stranded teardown. A [protocol retry](../../apps/server/test/public/public-host-management.test.ts)
+queues only for an older daemon. Reconnection prepares new enrollment
+commands, so it remains open for operator review alongside enrollment,
+not an approved exclusion. 181 implemented, 26 partial, 184 open; 285
+service paths, 36 bindings and 70 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

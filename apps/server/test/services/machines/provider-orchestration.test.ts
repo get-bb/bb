@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import type { JsonValue } from "@bb/domain";
 import type { PluginMachineProviderDeclaration } from "@get-bb/plugin-sdk";
 import {
+  waitForMachineMaintenance,
   askMachineLaunch,
   requestAutomaticMachineRemoval,
   requestMachineRemoval,
@@ -37,16 +38,181 @@ import {
 import { readJson } from "../../helpers/json.js";
 import { installMachineProvider } from "../../helpers/machine-provider.js";
 import {
+  seedPrimaryHost,
   seedHostSession,
   seedProjectWithSource,
   seedThread,
 } from "../../helpers/seed.js";
-import { withTestHarness } from "../../helpers/test-app.js";
+import {
+  MachineProvisioning,
+  MachineOptions,
+  MachinePower,
+  MachineRemoval,
+} from "@get-bb/plugin/machines";
+import { installServiceReader } from "../../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../../helpers/test-app.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   setPluginMachineProviderBridge(undefined);
+});
+
+it("launches one keyed machine, keeps provider choices read-only and preserves lifecycle phases", async () => {
+  const server = await startTestServer();
+  const launch = createDeferredPromise<void>();
+  const awaken = createDeferredPromise<void>();
+  try {
+    const { host } = seedHostSession(server.deps, { id: "test-primary" });
+    seedPrimaryHost(server.deps, host.id);
+    const { project } = seedProjectWithSource(server.deps, { hostId: host.id });
+    const owner = seedThread(server.deps, { projectId: project.id });
+    const provider = "test-machine";
+    const input = {
+      inputs: null,
+      key: "same-launch",
+      wait: false,
+      ownerThreadId: owner.id,
+    };
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: choices } = await installServiceReader(
+      server,
+      "machine-options",
+      MachineOptions,
+      (c) => c.providers(),
+    );
+    const { client: power } = await installServiceReader(
+      server,
+      "machine-power",
+      MachinePower,
+      (c) => c.suspend(host.id),
+    );
+    const { client, refused, scoped } = await installServiceReader(
+      server,
+      "machine-creation",
+      MachineProvisioning,
+      (c) => c.create(provider, input),
+    );
+    const { client: removal } = await installServiceReader(
+      server,
+      "machine-removal",
+      MachineRemoval,
+      (c) => c.delete(host.id),
+    );
+    expect(refused).toContain("active plugin");
+    expect(choices).not.toHaveProperty("create");
+    expect(client).not.toHaveProperty("suspend");
+    expect(power).not.toHaveProperty("delete");
+    expect(removal).not.toHaveProperty("forceRemove");
+    expect(removal).not.toHaveProperty("reconnect");
+    const starts: string[] = [];
+    const suspend = vi.fn(async () => ({ resource: { id: "machine" } }));
+    const resume = vi.fn(async () => {
+      await awaken.promise;
+      return { resource: { id: "machine" } };
+    });
+    const remove = vi.fn(async () => ({ status: "removed" as const }));
+    installMachineProvider({
+      async create({ key }) {
+        starts.push(key);
+        await launch.promise;
+        return { status: "created", name: "Virtual", resource: { key } };
+      },
+      suspend,
+      resume,
+      remove,
+    });
+    const native = server.pluginService.getApi("machine-creation")!.sdk.hosts;
+    const providers = await choices.providers();
+    expect(providers).toEqual(await native.experimental_listProviders());
+    expect(providers).toContainEqual(
+      expect.objectContaining({ id: provider, supportsSuspend: true }),
+    );
+    await expect(
+      client.create(provider, { ...input, ownerThreadId: "missing" }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      client.create(provider, input, AbortSignal.abort()),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.create, null, [
+        provider,
+        { ...input, machineProviderId: "alternate" },
+      ]),
+    ).rejects.toThrow();
+    expect(starts).toHaveLength(0);
+    const first = await client.create(provider, input);
+    expect(first).toMatchObject({
+      ownerThreadId: owner.id,
+      lifecycle: { phase: "creating" },
+    });
+    const connection = new AbortController();
+    const ask = vi.spyOn(native, "experimental_create");
+    const cancelled = scoped(connection.signal).create(provider, {
+      ...input,
+      wait: true,
+    });
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    connection.abort();
+    await expect(cancelled).rejects.toThrow();
+    expect(getHost(server.db, first.id)?.phase).toBe("creating");
+    ask.mockRestore();
+    const second = await native.experimental_create({
+      machineProviderId: provider,
+      ...input,
+    });
+    expect(second.id).toBe(first.id);
+    await vi.waitFor(() => expect(starts).toHaveLength(1));
+    launch.resolve();
+    const id = first.id;
+    const active = await client.create(provider, { ...input, wait: true });
+    expect(active).toMatchObject({ id, lifecycle: { phase: "active" } });
+    expect(starts).toHaveLength(1);
+    await expect(power.suspend(host.id)).rejects.toMatchObject({
+      status: 400,
+      code: "server_host_lifecycle_refused",
+    });
+    await expect(removal.delete(host.id)).rejects.toMatchObject({
+      status: 400,
+      code: "primary_host_removal_refused",
+    });
+    await expect(removal.retryCleanup(id)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(
+      Reflect.apply(removal.delete, null, [id, { force: true }]),
+    ).rejects.toThrow();
+    expect(remove).not.toHaveBeenCalled();
+    await power.suspend(id);
+    await waitForMachineMaintenance(server.deps, id);
+    expect(getHost(server.db, id)?.phase).toBe("suspended");
+    expect(suspend).toHaveBeenCalledTimes(1);
+    await power.reconcile(id);
+    await waitForMachineMaintenance(server.deps, id);
+    expect(suspend).toHaveBeenCalledTimes(2);
+    expect((await power.resume(id)).lifecycle.phase).toBe("resuming");
+    awaken.resolve();
+    await vi.waitFor(() =>
+      expect(getHost(server.db, id)?.phase).toBe("active"),
+    );
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(await removal.delete(id)).toEqual({
+      ok: true,
+      progress: "complete",
+      warnings: [],
+    });
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(
+      await native.get({ hostId: id, includeRemoved: true }),
+    ).toMatchObject({ lifecycle: { phase: "destroyed" } });
+    await server.pluginService.setEnabled("machine-power", false);
+    expect(() => power.suspend(id)).toThrow();
+  } finally {
+    launch.resolve();
+    awaken.resolve();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 describe("machine creation hosts", () => {

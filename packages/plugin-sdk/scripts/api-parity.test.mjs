@@ -266,6 +266,57 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/public/public-provider-installations.test.ts",
     });
+  for (const [method, target, file] of [
+    [
+      "experimental_create",
+      "MachineProvisioning.create",
+      "services/machines/provider-orchestration",
+    ],
+    [
+      "experimental_listProviders",
+      "MachineOptions.providers",
+      "services/machines/provider-orchestration",
+    ],
+    [
+      "experimental_reconcile",
+      "MachinePower",
+      "services/machines/provider-orchestration",
+    ],
+    [
+      "experimental_suspend",
+      "MachinePower",
+      "services/machines/provider-orchestration",
+    ],
+    [
+      "experimental_resume",
+      "MachinePower",
+      "services/machines/provider-orchestration",
+    ],
+    [
+      "delete",
+      "MachineRemoval and MachineForceRemoval",
+      "services/machines/force-removal",
+    ],
+    [
+      "experimental_retryCleanup",
+      "MachineRemoval.retryCleanup",
+      "services/machines/force-removal",
+    ],
+    ["retryUpdate", "MachineUpdates.retry", "public/public-host-management"],
+  ])
+    expect(byName.get("bb.sdk.hosts." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/" + file + ".test.ts",
+    });
+  expect(byName.get("bb.sdk.hosts.experimental_reconnect")).toMatchObject({
+    kind: "review",
+    status: "open",
+    preview: "available",
+    test: null,
+    review: { proposal: "operator" },
+  });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
@@ -483,7 +534,7 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     status: "open",
     review: { proposal: "operator" },
   });
-  expect(review).toHaveLength(69);
+  expect(review).toHaveLength(70);
   for (const row of review) {
     expect(row).toMatchObject({
       status: "open",

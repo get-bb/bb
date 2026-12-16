@@ -699,6 +699,25 @@ Import only the needed grants from `@get-bb/plugin/environments`:
   subject. Check the returned `commitSha`. If the response is lost,
   inspect the workspace before deciding whether to submit again.
 
+### Machine lifecycle
+
+Server contracts from `@get-bb/plugin/machines`:
+
+- `MachineOptions` lists providers via `ctx.hostsOptions.providers()`.
+- `MachineProvisioning`: `ctx.hostsProvisioning.create(providerId, { inputs, key, ownerThreadId })`
+  waits for activation unless you set `wait: false`. Reuse the same key for
+  the same live launch. The owner is optional. Aborting the wait does not
+  remove an accepted machine.
+- `MachinePower`: `ctx.hostsPower.suspend(hostId)`, `resume(hostId)` and
+  `reconcile(hostId)` return the current phase, not a promise that the
+  transition is finished. Reconciliation rechecks a suspended machine.
+- `MachineUpdates`: `ctx.hostsUpdates.retry(hostId)` requests an update
+  retry for an older daemon. No enrollment or reconnect commands.
+- `MachineRemoval`: `ctx.hostsRemoval.delete(hostId)` requests deletion;
+  `retryCleanup(hostId)` retries failed teardown. Check progress and
+  warnings. Forced removal after failed cleanup is destructive and needs
+  a separate `MachineForceRemoval` grant: `ctx.hostsForce.forceRemove(hostId)`.
+
 ### Provider tools on a machine
 
 Import server grants from `@get-bb/plugin/host-tools`. The status reader
