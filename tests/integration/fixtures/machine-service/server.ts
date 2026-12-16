@@ -1,18 +1,32 @@
 import { definePlugin } from "@get-bb/plugin/server";
+import { Hosts } from "@get-bb/plugin/hosts";
 import { Machine, Meter } from "./api.js";
 
 export default definePlugin({
-  inject: [Machine],
+  inject: [Machine, Hosts],
   provides: [Meter],
   apply(ctx) {
     const instance = crypto.randomUUID();
     const running = new Map<string, AbortController>();
+    const exits: string[] = [];
+    const reconnected: string[] = [];
+    ctx.on("meter/machine/exited", ({ hostId }) => {
+      exits.push(hostId);
+    });
+    ctx.on("hosts/changed", (event) => {
+      if (event.type === "connected") reconnected.push(event.hostId);
+    });
     ctx.provide(Meter, {
       async inspect(hostId) {
         return {
           snapshot: await ctx.meterMachine.snapshot(hostId, {
             signal: this.signal,
           }),
+          exits,
+          reconnected,
+          connected: (await ctx.hosts.list())
+            .filter((host) => host.status === "connected")
+            .map((host) => host.id),
           instance,
         };
       },

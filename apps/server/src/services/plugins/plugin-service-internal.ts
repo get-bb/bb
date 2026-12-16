@@ -117,7 +117,8 @@ export interface PluginServiceDeps {
     | "notifySystem"
     | "notifyPluginChanged"
     | "onWatchedTargets"
-  >;
+  > &
+    Partial<Pick<NotificationHub, "onChangedMessage">>;
   logger: ServerLogger;
   walCheckpointer?: Pick<WalCheckpointer, "attach" | "detach">;
   telemetry: TelemetryService;

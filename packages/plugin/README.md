@@ -180,8 +180,8 @@ export default definePlugin({
 });
 ```
 
-This worker adapter accepts methods and state reads, not settings,
-imports, local operations or user calls. Setup is synchronous. The first
+This worker adapter accepts methods, state reads and the optional scoped
+exit notification below, not settings, imports, local operations or user calls. Setup is synchronous. The first
 validated call checks the worker's declarations against the built manifest
 before setup. Supply the same data-only `serviceManifest` when calling
 `buildPluginHost`. Each worker generation has its own `ctx.pluginId`
@@ -223,6 +223,28 @@ does not suspend the server. Operational failures include `hostId` and a
 daemons without a specific failure code). Cancellation rejects with the
 abort reason. Neither a write nor a read is retried. On reconnect, make
 a fresh read before deciding what work is still needed.
+
+### Host roster and unexpected exit
+
+Import `Hosts` and `workerExited` from `@get-bb/plugin/hosts`. The former
+is a server service: inject `Hosts` to read `await ctx.hosts.list()` for
+public host IDs, names and connection status. `ctx.on("hosts/changed", fn)`
+receives `{ hostId, type }`. Types are `connected`, `disconnected` and
+`updated`; treat them as reasons to refresh the roster, not as a durable
+connection log.
+
+To notice an unexpected worker exit, put `exited: workerExited` alongside
+the methods in the machine contract. The server subscribes to
+`ctx.on("keep-awake/machine/exited", ({ hostId }) => …)` after injecting
+that service. Do not implement `exited` in the worker. The runtime checks
+the worker generation and selected provider before dispatch. Graceful
+replacement or a different worker stopping is not an exit signal for
+this binding.
+
+Keep desired state on the server. `StorageKv` from `@get-bb/plugin/storage`
+provides the existing plugin-specific KV store as `ctx.storageKv`. Reads
+return untrusted data; validate before using it. Mutations require a
+committed plugin. Injecting storage grants no database handle.
 
 ## Dispatch and capacity
 

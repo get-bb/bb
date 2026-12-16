@@ -1,3 +1,4 @@
+import type { workerExited } from "./hosts.js";
 import type { InferOutput } from "valibot";
 import {
   describeServices,
@@ -18,7 +19,11 @@ export interface HostCaller extends Caller {
   retainWorker(): WorkerLease;
 }
 type Operation = Extract<Member, { kind: "method" | "state" }>;
-type Machine = Service<string, Readonly<Record<string, Operation>>, "host">;
+type Machine = Service<
+  string,
+  Readonly<Record<string, Operation | typeof workerExited>>,
+  "host"
+>;
 export type Context<P extends readonly Machine[]> = Pick<
   ReadBase<[]>,
   "signal" | "pluginId" | "log"
@@ -128,6 +133,7 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
               const key = machineMethod(item.id, name);
               if (
                 !Object.hasOwn(item.members, name) ||
+                item.members[name].kind === "event" ||
                 typeof fn !== "function" ||
                 methods.has(key)
               )
@@ -164,6 +170,7 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
   for (const service of provides) {
     if (service.runtime !== "host") throw Error("Expected a machine service");
     for (const [name, member] of Object.entries(service.members)) {
+      if (name === "exited" && member.kind === "event") continue;
       if (member.kind !== "method" && member.kind !== "state")
         throw Error("Expected a machine operation");
       const key = machineMethod(service.id, name);

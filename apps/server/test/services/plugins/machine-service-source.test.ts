@@ -53,6 +53,18 @@ it("does not infer offers from historical workers and validates explicit machine
       "owner",
     );
   expect(() => read("threads/machine")).toThrow("Reserved");
+  const invalid = structuredClone(manifest);
+  invalid.provides[0]!.members.exited = {
+    kind: "event",
+    schema: { input: { type: "string" } },
+  };
+  expect(() =>
+    readMachineServices({ ...metadata, serviceManifest: invalid }, "owner"),
+  ).toThrow("exit declaration");
+  invalid.provides[0]!.members.changed = invalid.provides[0]!.members.exited;
+  expect(() =>
+    readMachineServices({ ...metadata, serviceManifest: invalid }, "owner"),
+  ).toThrow("machine methods");
   expect(() => read("signal")).toThrow("Reserved");
   expect(() =>
     readMachineServices({ ...metadata, artifactFormatVersion: 2 }, "owner"),

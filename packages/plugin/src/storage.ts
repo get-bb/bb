@@ -1,0 +1,16 @@
+import { defineService, local } from "./contract.js";
+
+type Value =
+  | string
+  | boolean
+  | number
+  | null
+  | Value[]
+  | { [key: string]: Value };
+
+export const StorageKv = defineService("storage/kv", {
+  get: local<(key: string) => Promise<unknown>>(),
+  set: local<(key: string, value: Value) => Promise<void>>(),
+  delete: local<(key: string) => Promise<void>>(),
+  list: local<(prefix?: string) => Promise<string[]>>(),
+});

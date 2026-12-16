@@ -42,6 +42,16 @@
       "source": "./src/machine.ts",
       "types": "./dist/machine.d.ts",
       "default": "./dist/machine.js"
+    },
+    "./hosts": {
+      "source": "./src/hosts.ts",
+      "types": "./dist/hosts.d.ts",
+      "default": "./dist/hosts.js"
+    },
+    "./storage": {
+      "source": "./src/storage.ts",
+      "types": "./dist/storage.d.ts",
+      "default": "./dist/storage.js"
     }
   },
   "scripts": {
