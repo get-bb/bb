@@ -1,3 +1,4 @@
+import { serviceGeneration } from "./service-generation.js";
 import {
   machineServiceManifestSchema,
   sameServiceData,
@@ -39,12 +40,7 @@ const optionsSchema = z
 const exitMember = machineExitMember();
 
 export function readMachineServices(metadata: unknown, pluginId: string) {
-  if (
-    !metadata ||
-    typeof metadata !== "object" ||
-    !Object.hasOwn(metadata, "serviceManifest")
-  )
-    return;
+  if (!serviceGeneration(metadata, "host")) return;
   const { serviceManifest } = z
     .object({
       artifactFormatVersion: z.literal(1),

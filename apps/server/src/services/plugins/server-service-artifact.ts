@@ -1,3 +1,4 @@
+import { declaresServices, serviceGeneration } from "./service-generation.js";
 import { isDeepStrictEqual } from "node:util";
 import { derivePluginId } from "@bb/domain";
 import {
@@ -34,27 +35,13 @@ export const reservedServerRoots: ReadonlySet<string> = new Set([
   "system-health",
 ]);
 
-export function hasServiceManifest(raw: string) {
-  try {
-    const value: unknown = JSON.parse(raw);
-    return (
-      value !== null &&
-      typeof value === "object" &&
-      (Object.hasOwn(value, "serviceManifest") ||
-        Object.hasOwn(value, "v1Owner"))
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function installedServiceEntry(
   raw: string,
   pluginId: string,
   packageName: string,
   pluginVersion: string,
 ) {
-  if (!hasServiceManifest(raw)) return;
+  if (!declaresServices(raw, "server")) return;
   return readServerServiceArtifact(raw, {
     pluginId,
     packageName,
@@ -81,7 +68,9 @@ export function readServerServiceArtifact(
     pluginVersion: install.pluginVersion,
   });
   if (problem !== null) throw new Error(problem);
-  const metadata = serverMetadata.parse(JSON.parse(raw));
+  const parsed: unknown = JSON.parse(raw);
+  serviceGeneration(parsed, "server");
+  const metadata = serverMetadata.parse(parsed);
   const entry = readServiceEntry(metadata.serviceManifest, {
     ...install,
     runtime: "server",

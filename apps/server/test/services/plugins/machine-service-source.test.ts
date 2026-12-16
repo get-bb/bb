@@ -41,6 +41,24 @@ it("does not infer offers from historical workers and validates explicit machine
   expect(
     readMachineServices({ artifactFormatVersion: 1 }, "old"),
   ).toBeUndefined();
+  expect(() =>
+    readMachineServices(
+      { ...metadata, serviceApiVersion: "services.2" },
+      "owner",
+    ),
+  ).toThrow("Unsupported host service API");
+  expect(() =>
+    readMachineServices({ ...metadata, v1Owner: true }, "owner"),
+  ).toThrow("v1Owner");
+  expect(() =>
+    readMachineServices({ serviceApiVersion: "services.1" }, "owner"),
+  ).toThrow("serviceManifest");
+  expect(
+    readMachineServices(
+      { ...metadata, serviceApiVersion: "services.1" },
+      "owner",
+    ),
+  ).toEqual(manifest);
   const read = (id: string) =>
     readMachineServices(
       {

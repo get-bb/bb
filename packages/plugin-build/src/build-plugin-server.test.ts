@@ -65,9 +65,9 @@ describe("plugin server build", () => {
       "0.0.0-test",
       await testToolchain(),
     );
-    expect(JSON.parse(await readFile(metaPath, "utf8"))).not.toHaveProperty(
-      "serviceManifest",
-    );
+    const meta = JSON.parse(await readFile(metaPath, "utf8"));
+    expect(meta).not.toHaveProperty("serviceManifest");
+    expect(meta).not.toHaveProperty("serviceApiVersion");
 
     const bundle = await readFile(jsPath, "utf8");
     expect(bundle).toMatch(/from\s*"@bb\/plugin-sdk"/);
@@ -116,6 +116,7 @@ describe("plugin server build", () => {
     );
     const { metaPath } = await build({ serviceManifest });
     expect(JSON.parse(await readFile(metaPath, "utf8"))).toMatchObject({
+      serviceApiVersion: "services.1",
       serviceManifest,
       v1Owner: true,
     });

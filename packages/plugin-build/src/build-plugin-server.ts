@@ -158,7 +158,7 @@ export async function buildPluginServer(
 ): Promise<PluginServerBuildResult> {
   const declaration =
     options.serviceManifest === undefined && options.v1Owner === undefined
-      ? {}
+      ? undefined
       : serverServiceDeclarationSchema.parse({
           serviceManifest: options.serviceManifest,
           v1Owner: options.v1Owner,
@@ -381,12 +381,14 @@ export async function buildPluginServer(
       stagedMetaPath,
       JSON.stringify(
         {
-          ...createPluginArtifactMeta({
-            packageName,
-            pluginVersion,
-            bbVersion,
-          }),
-          ...declaration,
+          ...createPluginArtifactMeta(
+            {
+              packageName,
+              pluginVersion,
+              bbVersion,
+            },
+            declaration,
+          ),
         },
         null,
         2,

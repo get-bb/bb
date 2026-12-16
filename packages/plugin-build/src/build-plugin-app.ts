@@ -811,7 +811,7 @@ export async function buildPluginApp(
 ): Promise<PluginAppBuildResult> {
   const declaration =
     options.serviceManifest === undefined && options.v1Owner === undefined
-      ? {}
+      ? undefined
       : appServiceDeclarationSchema.parse(options);
   const { appEntry, packageName, pluginVersion } =
     await readPluginAppConfig(rootDir);
@@ -928,12 +928,14 @@ export async function buildPluginApp(
       stagedMetaPath,
       JSON.stringify(
         {
-          ...createPluginArtifactMeta({
-            packageName,
-            pluginVersion,
-            bbVersion,
-          }),
-          ...declaration,
+          ...createPluginArtifactMeta(
+            {
+              packageName,
+              pluginVersion,
+              bbVersion,
+            },
+            declaration,
+          ),
           runtimeSlots: graph.runtimeSlots,
           ...(graph.chunks.length > 0
             ? {

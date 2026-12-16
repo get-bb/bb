@@ -202,6 +202,9 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     const active = () =>
       service.list().find((p) => p.id === "panels")?.app.bundle;
     for (const invalid of [
+      { serviceApiVersion: "services.2" },
+      { serviceApiVersion: null },
+      { serviceApiVersion: "services.1", serviceManifest: undefined },
       { pluginId: "replacement" },
       { pluginVersion: "9.0.0" },
       {
@@ -247,11 +250,55 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       ).toMatchObject({ ok: false });
       expect(active()).toEqual(old);
     }
-    await write({ v1Owner: true });
+    await write({ v1Owner: true, serviceApiVersion: "services.1" });
     expect((await service.reload("panels")).ok).toBe(true);
     expect(active()?.hash).not.toBe(old.hash);
     expect(await readFile(join(root, "dist", "app.js"), "utf8")).toBe(code);
   });
+
+  it.each(["app", "server"] as const)(
+    "does not send a marked npm %s through the old loader when the entry points at source",
+    async (runtime) => {
+      const { root } = await serviceFixture("source");
+      const pkg = join(root, "package.json");
+      const manifest = JSON.parse(await readFile(pkg, "utf8"));
+      if (runtime === "app") manifest.bb.app = "./app.tsx";
+      else {
+        const dist = join(root, "dist");
+        await writeFile(
+          join(dist, "server.js"),
+          'throw Error("must not import")',
+        );
+        await writeFile(
+          join(dist, "server.meta.json"),
+          JSON.stringify({
+            sdkMajor: PLUGIN_SDK_MAJOR,
+            sdkVersion: PLUGIN_SDK_VERSION,
+            serviceApiVersion: "services.1",
+            serviceManifest: {
+              format: 1,
+              provides: [],
+              inject: [],
+              optional: [],
+            },
+          }),
+        );
+      }
+      await writeFile(pkg, JSON.stringify(manifest));
+      upsertInstalledPlugin(harness.db, {
+        ...npmPersistence("bb-plugin-source", "0.1.0"),
+        id: "source",
+        source: "npm:bb-plugin-source@0.1.0",
+        rootDir: root,
+        version: "0.1.0",
+        enabled: true,
+      });
+      expect(await harness.pluginService.reload("source")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("./dist/" + runtime + ".js"),
+      });
+    },
+  );
 
   it("refuses an incompatible service app before path installation instead of rebuilding its output as V1", async () => {
     const { root, write, code } = await serviceFixture("wrong");
