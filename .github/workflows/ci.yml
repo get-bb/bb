@@ -679,6 +679,15 @@ jobs:
           pnpm exec turbo run build:types --filter=@get-bb/plugin-sdk --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --concurrency=4
           node packages/plugin-sdk/scripts/regression/budgets.mjs --base "$BASE_SHA"
 
+      - name: Check exported service contracts and provider conformance
+        if: ${{ fromJSON(needs.plan.outputs.selection).pluginRegression }}
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.base }}
+        run: |
+          pnpm exec turbo run build --filter=@get-bb/plugin --filter=@get-bb/tasks-api --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --concurrency=4
+          node --import tsx packages/plugin-runtime/scripts/check-contracts.mjs --base "$BASE_SHA"
+          pnpm exec turbo run test --filter=@bb/plugin-runtime --filter=@bb/server --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --concurrency=4 -- test/contract-catalog.test.ts test/ai/ai-routing.test.ts test/services/plugins/service-contracts.test.ts
+
       - name: Build
         if: ${{ fromJSON(needs.plan.outputs.selection).buildNeeded }}
         run: pnpm exec turbo run build ${{ fromJSON(needs.plan.outputs.selection).buildFilters }} --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4

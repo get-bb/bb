@@ -119,3 +119,45 @@ state refresh or a scoped event. Check required and restart-only settings,
 cancellation, app and worker cleanup. Run old and new providers against
 the same users' scenarios, including failed calls and disconnects. Preserve
 a working old build and verify rollback, not just compilation.
+
+## Check a changed contract
+
+There are **no published services releases to compare yet**. CI checks
+the actual built exports of both private packages against a review
+[catalog](../../packages/plugin-runtime/service-contracts.json). It then
+reads the prior catalog from the PR base, not from the proposed change.
+Refreshing the file cannot excuse an incompatible edit. When bootstrapping
+against a commit without a catalog, the check verifies only the current
+inventory and reports that limitation. Before publication, record the
+approved catalog at the release tag and run the same check with that tag
+as the base.
+
+```sh
+pnpm exec turbo run build --filter=@get-bb/plugin --filter=@get-bb/tasks-api
+node --import tsx packages/plugin-runtime/scripts/check-contracts.mjs --base origin/plugin-next
+```
+
+For a deliberate edit, run the last command with `--write` **instead**
+of `--base ...`. Review the diff and rerun the comparison with your
+actual base. Never publish or retire a binding as a side effect of a
+catalog update.
+
+- Each binding records the package subpath and exported name, independent
+  contract ID, runtime, version, required range and named members.
+  A member records its kind, user exposure and, when present, SHA-256 of
+  the canonical schema JSON. Sorting object keys is not a schema change.
+  ID, input, output and slot option changes are compared conservatively.
+- A changed or removed member or a different runtime requires a **contract**
+  major. A package major does not suffice. An added member requires at
+  least a contract minor. Keep existing exports and IDs; retirement is a
+  separate decision. Do not infer that an authorized caller can switch
+  majors without testing both versions.
+- Erased local signatures and slot props, refresh semantics, cancellation,
+  ordering, identity and side effects are **not** certified by this file.
+  Run type fixtures, installed comparisons and a caller-level behavior
+  suite for each proposed replacement. The [CI tests](../../.github/workflows/ci.yml)
+  require the [negative fixtures](../../packages/plugin-runtime/test/contract-catalog.test.ts),
+  [loader selection tests](../../apps/server/test/services/plugins/service-contracts.test.ts)
+  and [AI provider comparison](../../apps/server/test/ai/ai-routing.test.ts),
+  including failed replacement, cancellation, call counts and rollback.
+  AI is the only core replacement claimed in the [pilot matrix](pilot-matrix.md).
