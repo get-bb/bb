@@ -17,6 +17,7 @@ export type Local<F extends Fn = Fn> = {
 export type Slot<Props = unknown> = {
   readonly kind: "slot";
   readonly props?: Props;
+  readonly options?: Schema;
 };
 export type Member =
   | Local
@@ -168,6 +169,8 @@ export function describeService(service: Service): ServiceDescriptor {
       if ("input" in member && member.input)
         schema.input = describe(member.input, "input");
       if ("output" in member) schema.output = describe(member.output, "output");
+      if (member.kind === "slot" && member.options)
+        schema.options = describe(member.options, "input");
       const exposure =
         "user" in member && member.user ? { user: true as const } : {};
       return [name, { kind: member.kind, ...exposure, schema }] as const;

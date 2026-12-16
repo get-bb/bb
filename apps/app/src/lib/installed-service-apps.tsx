@@ -13,7 +13,7 @@ import {
   isPluginAppDefinition,
   collectPluginAppRegistrations,
 } from "./plugin-app-definition";
-import { appCoreNames, settingsView } from "./settings-view";
+import { appCoreNames, builtinViews } from "./builtin-views";
 import { wsManager } from "./ws";
 import { AppServiceClient } from "./app-service-client";
 import { projectAppServices } from "./app-service-projections";
@@ -28,7 +28,7 @@ interface Published {
   candidate: PluginFrontendCandidate;
   module: Record<string, unknown>;
   registrations?: PluginRegistrationSet;
-  sections?: readonly Contribution[];
+  contributions?: readonly Contribution[];
   signal: AbortSignal;
 }
 function errorMessage(error: unknown) {
@@ -39,7 +39,7 @@ export class InstalledServiceApps {
   private readonly apps: ServiceApps;
   private readonly client: AppServiceClient;
   private enrolled = false;
-  private readonly settings: ReturnType<typeof settingsView>;
+  private readonly views: ReturnType<typeof builtinViews>;
   private updating = false;
   private initialized = false;
   private readonly disconnect: () => void;
@@ -50,7 +50,7 @@ export class InstalledServiceApps {
     private readonly warn: (message: string) => void,
     reconcile: () => void,
   ) {
-    this.settings = settingsView(() => {
+    this.views = builtinViews(() => {
       if (!this.updating && !this.controller.signal.aborted) reconcile();
     });
     this.apps = new ServiceApps(appCoreNames, (id, error) =>
@@ -141,7 +141,7 @@ export class InstalledServiceApps {
       },
     );
     for (const request of app.manifest.inject) {
-      const offered = this.settings.source.manifest.provides.find(
+      const offered = this.views.source.manifest.provides.find(
         (item) => item.id === request.contract.id,
       );
       if (!offered) continue;
@@ -190,11 +190,11 @@ export class InstalledServiceApps {
       }
     }
     if (!this.initialized) {
-      await graph.install(this.settings.source);
+      await graph.install(this.views.source);
       this.initialized = true;
     }
     const inputs = [
-      this.settings.source,
+      this.views.source,
       ...[...desired.values()].flat().map((item) => item.source),
     ];
     const order = new Map<string, readonly string[]>();
@@ -252,7 +252,7 @@ export class InstalledServiceApps {
         );
     }
     for (const [id, live] of this.published) {
-      const update = this.settings.sections(id, live.sections);
+      const update = this.views.collect(id, live.contributions);
       if (update) this.published.set(id, { ...live, ...update });
     }
     return { before, active: this.published, errors };

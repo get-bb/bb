@@ -558,6 +558,37 @@ Build the installed app with a matching service manifest, as in
 its declared bindings. A paired server or worker does not confer access
 to its own imports.
 
+### Thread banners, message directives and action tabs
+
+Import `ThreadView` from `@get-bb/plugin/thread-view` in the app.
+Banner IDs and tab IDs use letters, digits, underscores and hyphens.
+Use a lowercase hyphenated ID starting with a letter for a directive.
+
+```tsx
+export default definePlugin({
+  inject: [ThreadView],
+  apply(ctx) {
+    ctx.threadsView.banner.add({ id: "progress", component: Progress });
+    ctx.threadsView.directive.add({ id: "run-preview", component: Card });
+    ctx.threadsView.actionTab.add({
+      id: "details",
+      options: { title: "Details", icon: "Workflow", layout: "flush" },
+      component: Details,
+    });
+  },
+});
+```
+
+Each receives `threadId` from **its own surface**, not a global focused
+thread. The banner only mounts for an existing thread. A card receives
+the directive's `attributes` and `source`; the tab receives JSON `params`
+or null. Validate these untrusted values before displaying or using them.
+Use `openTab("details", { title, params: { runId } })` to open your own
+thread action tab, or `toThread(childId)` to follow a child. The host
+binds both to the contributor. A retained action cannot navigate after
+withdrawal. Only the host action tab accepts registration options; the
+title, icon and optional layout are validated before activation.
+
 ### Plugin configuration page
 
 The app host provides `SettingsView` from `@get-bb/plugin/settings-view`.

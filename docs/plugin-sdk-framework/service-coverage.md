@@ -55,12 +55,22 @@ Keep Awake upgrade. The CLI writes to the same configuration read by
 the service and vice versa. This is not a new CLI command or a claim
 that bb's command dispatcher is replaceable.
 
-[SettingsView.section](../../apps/app/src/lib/settings-view.ts) adds one
+[SettingsView.section](../../apps/app/src/lib/builtin-views.tsx) adds one
 partial path (14 implemented, 15 partial, 362 open). Installed apps can
 contribute components to their own plugin configuration page. This does
 not cover V1's optional heading, description or mobile placement. The
 [installed app tests](../../apps/app/src/lib/installed-service-apps.test.tsx)
 check contributor identity, failure isolation and teardown.
+
+[ThreadView](../../packages/plugin/src/thread-view.ts) adds three partial
+paths after the agent bindings (19 implemented, 37 partial, 335 open).
+A thread composer banner does not grant draft editing or menu commands.
+A directive gets thread ID, source and attributes but no workspace file
+opener. A thread action tab is not a fixed tab or a navigation panel.
+The [installed app tests](../../apps/app/src/lib/installed-service-apps.test.tsx)
+mount all three with the contributor's services, check scoped navigation
+against host doubles, and verify that a failed upgrade cannot remove the
+previous slots or publish a partial set.
 
 The first Concurrency Limit pilot added partial `bb.background.service`
 coverage (14 implemented, 16 partial, 361 open). Its effect started on

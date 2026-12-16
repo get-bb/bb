@@ -12,15 +12,26 @@ import {
   slot,
   state as read,
 } from "@get-bb/plugin";
+import {
+  ThreadView,
+  type ThreadViewProps,
+  type ThreadActionTabProps,
+} from "@get-bb/plugin/thread-view";
+import type { PluginRegistrationSet } from "./plugin-slots";
 import { SettingsView } from "@get-bb/plugin/settings-view";
-import { definePlugin, Outlet, type Definition } from "@get-bb/plugin/app";
+import {
+  definePlugin,
+  Outlet,
+  useService,
+  type Definition,
+} from "@get-bb/plugin/app";
 import type { AppCatalog, AppRequest } from "@bb/domain/plugin-app-services";
 import { PluginSettingsSections } from "@/components/plugin/PluginSettingsSections";
 import {
   setPluginSlotRegistrations,
   removePluginSlotRegistrations,
 } from "./plugin-slots";
-import { usePluginId } from "@/components/plugin/plugin-context";
+import { PluginContext, usePluginId } from "@/components/plugin/plugin-context";
 import { definePluginApp } from "./plugin-app-definition";
 import {
   createPluginFrontendReconcileState,
@@ -29,6 +40,25 @@ import {
   type PluginFrontendCandidate,
   type PluginFrontendReconcileDeps,
 } from "./plugin-frontend";
+const navigation = vi.hoisted(() => ({
+  openTab: vi.fn(() => true),
+  toThread: vi.fn(),
+  threadId: "composer-thread",
+}));
+vi.mock("./plugin-sdk-hooks", async (original) => ({
+  ...(await original<typeof import("./plugin-sdk-hooks")>()),
+  experimental_useAppPanel: () => ({ openTab: navigation.openTab }),
+  useComposerView: () => ({
+    scope: navigation.threadId
+      ? { kind: "thread", threadId: navigation.threadId }
+      : { kind: "new-thread" },
+  }),
+}));
+vi.mock("./plugin-navigation-hooks", async (original) => ({
+  ...(await original<typeof import("./plugin-navigation-hooks")>()),
+  useBbNavigate: () => ({ toThread: navigation.toThread }),
+}));
+
 function candidate(pluginId: string, hash: string): PluginFrontendCandidate {
   return {
     pluginId,
@@ -380,6 +410,207 @@ it("publishes committed settings sections through the host collector, without le
     await run();
     expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(pluginId);
   } finally {
+    discardPluginFrontends(state, host);
+  }
+});
+
+it("publishes thread banners, directives and tabs with settings, refusing invalid replacements as a unit", async () => {
+  const state = createPluginFrontendReconcileState();
+  const id = "flows";
+  let candidates = [marked(id, "start")];
+  const host = deps(() => candidates);
+  const published: PluginRegistrationSet[] = [];
+  host.setRegistrations = (owner, slots) => {
+    expect(owner).toBe(id);
+    published.push(slots);
+  };
+  host.removeRegistrations = vi.fn();
+  const seen = new Map<string, ThreadViewProps>();
+  function Report(props: {
+    kind: string;
+    input: ThreadViewProps;
+    value: string;
+  }) {
+    const client = useService(ThreadView);
+    const pluginId = usePluginId();
+    seen.set(props.kind, props.input);
+    return (
+      <span>
+        {[
+          pluginId,
+          props.kind,
+          props.input.threadId,
+          props.value,
+          typeof client.actionTab.add,
+        ].join(":")}
+      </span>
+    );
+  }
+  const make = (mode: string) =>
+    definePlugin({
+      inject: [SettingsView, ThreadView],
+      apply(ctx) {
+        ctx.settingsView.section.add({
+          id: "preferences",
+          component: () => null,
+        });
+        ctx.threadsView.banner.add({
+          id: "runs",
+          component: (props) => (
+            <Report kind="banner" input={props} value={mode} />
+          ),
+        });
+        ctx.threadsView.directive.add({
+          id: mode === "invalid" ? "bad_name" : "run-preview",
+          component: (props) => (
+            <Report
+              kind="directive"
+              input={props}
+              value={props.source + props.attributes.run}
+            />
+          ),
+        });
+        const options = {
+          title: "Run",
+          icon: "Workflow",
+          layout: "flush" as const,
+        };
+        if (mode === "bad-tab") options.icon = "";
+        const item = {
+          id: "details",
+          options,
+          component: (props: ThreadActionTabProps) => (
+            <Report
+              kind="tab"
+              input={props}
+              value={JSON.stringify(props.params)}
+            />
+          ),
+        };
+        ctx.threadsView.actionTab.add(item);
+        options.title = "changed after registration";
+        if (mode === "duplicate") ctx.threadsView.actionTab.add(item);
+      },
+    });
+  let app = make("start");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json([entry(id, candidates[0].bundle.hash, app)]),
+    ),
+  );
+  host.importModule = async () => ({ default: app });
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(
+      published,
+      state.diagnostics.get(id)?.lastFailure?.message,
+    ).toHaveLength(1);
+    expect(published[0]).toMatchObject({
+      settingsSections: [{ id: "preferences" }],
+      composerCustomizations: [
+        {
+          id: "runs",
+          scopes: ["thread"],
+          banners: [{ id: "runs", chrome: "bare" }],
+        },
+      ],
+      messageDirectives: [{ id: "run-preview" }],
+      tabs: [
+        {
+          id: "details",
+          title: "Run",
+          icon: "Workflow",
+          layout: "flush",
+          availability: "action",
+          context: { kind: "thread" },
+        },
+      ],
+    });
+    await run();
+    expect(published).toHaveLength(1);
+    const Banner =
+      published[0].composerCustomizations![0].banners![0].component;
+    const Card = published[0].messageDirectives[0].component;
+    const Tab = published[0].tabs![0].component as ComponentType<{
+      threadId: string;
+      params: { run: string };
+      environment: null;
+    }>;
+    const surfaces = (owner = id) => (
+      <PluginContext.Provider value={owner}>
+        <Banner />
+        <Card
+          message={{
+            id: "message",
+            threadId: "card-thread",
+            turnId: null,
+            projectId: null,
+          }}
+          attributes={{ run: "42" }}
+          source="card"
+          openWorkspaceFile={null}
+        />
+        <Tab threadId="tab-thread" params={{ run: "42" }} environment={null} />
+      </PluginContext.Provider>
+    );
+    const rendered = render(surfaces());
+    await settleLazyModules();
+    expect(
+      screen.getByText("flows:banner:composer-thread:start:function"),
+    ).toBeDefined();
+    expect(
+      screen.getByText("flows:directive:card-thread:card42:function"),
+    ).toBeDefined();
+    expect(
+      screen.getByText('flows:tab:tab-thread:{"run":"42"}:function'),
+    ).toBeDefined();
+    rendered.rerender(surfaces("wrong-owner"));
+    expect(screen.queryByText(/flows:directive/)).toBeNull();
+    expect(screen.queryByText(/wrong-owner/)).toBeNull();
+    expect(seen.get("directive")).not.toHaveProperty("message");
+    expect(seen.get("tab")).not.toHaveProperty("environment");
+    const retained = seen.get("directive")!;
+    navigation.threadId = "";
+    rendered.rerender(surfaces());
+    expect(screen.queryByText(/flows:banner/)).toBeNull();
+    const options = { title: "Details", params: { run: "42" } };
+    expect(retained.openTab("details", options)).toBe(true);
+    expect(navigation.openTab).toHaveBeenCalledExactlyOnceWith({
+      tab: {
+        context: { kind: "thread" },
+        availability: "action",
+        id: "details",
+      },
+      ...options,
+    });
+    seen.get("tab")!.toThread("worker-thread");
+    expect(navigation.toThread).toHaveBeenCalledExactlyOnceWith(
+      "worker-thread",
+    );
+    for (const invalid of ["invalid", "bad-tab", "duplicate"]) {
+      candidates = [marked(id, invalid)];
+      app = make(invalid);
+      await run();
+      expect(state.diagnostics.get(id)?.lastFailure?.message).toBeTruthy();
+      expect(published).toHaveLength(1);
+      expect(host.removeRegistrations).not.toHaveBeenCalled();
+    }
+    expect(retained.openTab("details", options)).toBe(true);
+    candidates = [marked(id, "fresh")];
+    app = make("fresh");
+    await run();
+    expect(published).toHaveLength(2);
+    expect(retained.openTab("details", options)).toBe(false);
+    retained.toThread("not-called");
+    expect(navigation.openTab).toHaveBeenCalledTimes(2);
+    expect(navigation.toThread).toHaveBeenCalledTimes(1);
+    candidates = [];
+    await run();
+    expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(id);
+  } finally {
+    navigation.threadId = "composer-thread";
     discardPluginFrontends(state, host);
   }
 });
