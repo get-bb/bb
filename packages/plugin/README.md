@@ -684,6 +684,34 @@ the server after activation.
   `updateFolder(projectId, sourceId, folderId, path)` and
   `removeFolder(projectId, sourceId, folderId)`. Paths must be absolute.
 
+### Project workspace, execution and attachments
+
+Three more local grants from `@get-bb/plugin/projects`:
+
+- `ProjectWorkspace`: `ctx.projectsWorkspace.files(projectId, { query, limit })`
+  lists names and paths. `paths` takes the same filters plus required
+  `includeFiles` and `includeDirectories` booleans. Set `folders` to `"main"`
+  or `"extra"` to restrict results. `read(projectId, { path })` takes a
+  relative path with forward slashes. `commands(projectId, { provider })`
+  lists the available commands. These four operations default to the
+  primary host. To select a different checkout, pass either `hostId` or
+  `environmentId` in the input, never both. The environment must belong
+  to the project. `branches(hostId, projectId, { selectedBranch })`
+  inspects a specific machine. Its optional filters are `query`, `limit`
+  and `selectedBranch`.
+- `ProjectExecution`: `ctx.projectsExecution.defaults(projectId)` returns
+  saved defaults or null. `forNewThread(projectId, {})` resolves the
+  provider and model without creating a thread. The input may include
+  `parentThreadId`, `providerId`, `model` and the workspace selector above.
+- `ProjectAttachments`: `ctx.projectsAttachments.upload(projectId, { filename, bytes, mimeType })`
+  stores a `Uint8Array`, optionally with a MIME type. Convert a `File` or
+  `Blob` with `new Uint8Array(await file.arrayBuffer())` first. Use the
+  returned path with `read(projectId, path)` or
+  `copy(targetProjectId, { sourceProjectId, paths })`. Copying is explicit.
+
+All reads take an optional final abort signal. Use `{}` when a filter is
+required but you want all results.
+
 ### Browsing, editing and previewing host files
 
 Choose grants from `@get-bb/plugin/workspace`. Each call requires an

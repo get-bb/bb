@@ -126,6 +126,20 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "tests/integration/fake/files.test.ts",
     });
   }
+  for (const [method, target] of [
+    ["fileContent", "ProjectWorkspace"],
+    ["commands", "ProjectWorkspace"],
+    ["branches", "ProjectWorkspace"],
+    ["attachments.copy", "ProjectAttachments"],
+    ["newThreadExecution", "ProjectExecution"],
+  ]) {
+    expect(byName.get("bb.sdk.projects." + method)).toMatchObject({
+      status: "implemented",
+      target,
+      routing: "not-proven",
+      test: "tests/integration/fake/project-workspace.test.ts",
+    });
+  }
   expect(byName.get("bb.sdk.projects.list")).toMatchObject({
     target: "Projects.list",
     status: "partial",

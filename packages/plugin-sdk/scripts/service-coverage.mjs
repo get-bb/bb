@@ -111,6 +111,7 @@ const author = "packages/plugin/test/server.test.ts";
 const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
+const workspace = "tests/integration/fake/project-workspace.test.ts";
 const projects = "tests/integration/fake/projects.test.ts";
 const files = "tests/integration/fake/files.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
@@ -303,6 +304,37 @@ const proofs = [
     files,
   ],
   ["service", "FilePreviews.create", ["bb.sdk.files.createPreview"], files],
+  [
+    "service",
+    "ProjectWorkspace",
+    [
+      "bb.sdk.projects.files",
+      "bb.sdk.projects.paths",
+      "bb.sdk.projects.fileContent",
+      "bb.sdk.projects.commands",
+      "bb.sdk.projects.branches",
+    ],
+    workspace,
+  ],
+  [
+    "service",
+    "ProjectExecution",
+    [
+      "bb.sdk.projects.defaultExecutionOptions",
+      "bb.sdk.projects.newThreadExecution",
+    ],
+    workspace,
+  ],
+  [
+    "service",
+    "ProjectAttachments",
+    [
+      "bb.sdk.projects.attachments.upload",
+      "bb.sdk.projects.attachments.read",
+      "bb.sdk.projects.attachments.copy",
+    ],
+    workspace,
+  ],
   ["service", "Projects.get", ["bb.sdk.projects.get"], projects],
   ["service", "Projects.list", ["bb.sdk.projects.list"], projects, "partial"],
   [
