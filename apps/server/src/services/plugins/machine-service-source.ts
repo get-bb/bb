@@ -85,6 +85,11 @@ export async function withMachineServices(
     id: string,
     handler: (hostId: string) => Promise<void>,
   ) => () => void,
+  onSignal?: (
+    id: string,
+    signal: string,
+    notify: (event: { hostId: string; payload: unknown }) => Promise<void>,
+  ) => () => void,
 ): Promise<ServiceSource> {
   if (!worker) return server;
   const { pluginId, manifest } = server;
@@ -167,24 +172,35 @@ export async function withMachineServices(
               ? []
               : [[name, operation(service.id, name)] as const],
         );
-        if (service.members.exited?.kind === "event") {
-          if (!onExit) throw Error("Worker exit notifications unavailable");
-          scope.effect(() =>
-            onExit(service.id, async (hostId) => {
-              const listeners = scope.listeners(service.id, "exited", "event");
-              const results = await Promise.allSettled(
-                listeners.map((fn) => fn({ hostId })),
-              );
-              const failed = results.filter(
-                (result) => result.status === "rejected",
-              );
-              if (failed.length)
-                throw new AggregateError(
-                  failed.map((item) => item.reason),
-                  "Machine exit listener failed",
-                );
-            }),
-          );
+        for (const [name, member] of Object.entries(service.members)) {
+          if (member.kind !== "event") continue;
+          const deliver = async (event: {
+            hostId: string;
+            payload?: unknown;
+          }) => {
+            const listeners = scope.listeners(service.id, name, "event");
+            const results = await Promise.allSettled(
+              listeners.map((listener) => listener(event)),
+            );
+            const errors = results.flatMap((result, index) =>
+              result.status === "rejected" && !listeners[index].detached()
+                ? [result.reason]
+                : [],
+            );
+            if (errors.length)
+              throw new AggregateError(errors, "Machine event listener failed");
+          };
+          if (name === "exited") {
+            if (!onExit) throw Error("Worker exit notifications unavailable");
+            scope.effect(() =>
+              onExit(service.id, (hostId) => deliver({ hostId })),
+            );
+          } else {
+            if (!onSignal) throw Error("Machine notifications unavailable");
+            scope.effect(() =>
+              onSignal(service.id, machineMethod(service.id, name), deliver),
+            );
+          }
         }
         scope.provide(service.id, Object.fromEntries(methods));
       }

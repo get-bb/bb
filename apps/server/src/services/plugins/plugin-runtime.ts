@@ -23,6 +23,7 @@ import { stageSqlite } from "./service-sqlite.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
+  jsonValueSchema,
   realtimeSubscriptionTargetKey,
   type PluginReadSubscriptionTarget,
   calculateExponentialBackoffDelay,
@@ -2614,6 +2615,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           throw Error("Changing the service entry generation requires restart");
         if (service.owners && hostArtifactCandidate?.machineServices)
           throw Error("A V1 service owner cannot offer machine services");
+        const selected = (id: string, owner: LoadedPlugin) => {
+          const choice = services.plan.selections.get(id);
+          return (
+            loaded.get(row.id) === owner &&
+            choice?.status === "selected" &&
+            choice.providerId === row.id
+          );
+        };
         const candidate: ServiceSource = {
           ...(await withMachineServices(
             service.source,
@@ -2625,13 +2634,24 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
               if (!owner) throw Error("Machine owner is not active");
               const handlers = owner.handle.hostWorkerExitHandlers;
               const listener = ({ hostId }: { hostId: string }) => {
-                const choice = services.plan.selections.get(id);
-                if (
-                  loaded.get(row.id) === owner &&
-                  choice?.status === "selected" &&
-                  choice.providerId === row.id
-                )
-                  return notify(hostId);
+                if (selected(id, owner)) return notify(hostId);
+              };
+              handlers.push(listener);
+              return () => {
+                const at = handlers.indexOf(listener);
+                if (at >= 0) handlers.splice(at, 1);
+              };
+            },
+            (id, signal, notify) => {
+              const owner = loaded.get(row.id);
+              if (!owner) throw Error("Machine owner is not active");
+              const handlers = owner.handle.hostSignalHandlers;
+              const listener: (typeof handlers)[number] = {
+                signal,
+                payloadSchema: jsonValueSchema,
+                handler(event) {
+                  if (selected(id, owner)) return notify(event);
+                },
               };
               handlers.push(listener);
               return () => {

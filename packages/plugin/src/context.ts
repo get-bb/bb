@@ -124,9 +124,38 @@ function reader(scope: Reader, services: List, projection?: Projection) {
       const index = path.lastIndexOf("/");
       const service = contract(services, path.slice(0, index));
       const key = path.slice(index + 1);
-      const { kind } = member(service, key);
+      const descriptor = member(service, key);
+      const { kind } = descriptor;
       if (index <= 0 || (kind !== "event" && kind !== "hook"))
         throw Error("Not a listener: " + path);
+      if (service.runtime === "host" && kind === "event" && key !== "exited") {
+        if (typeof handler !== "function")
+          throw Error("Expected an event listener");
+        const ended = new AbortController();
+        const signal = AbortSignal.any([scope.signal, ended.signal]);
+        const remove = scope.on(service.id, key, async (envelope) => {
+          if (
+            !envelope ||
+            typeof envelope !== "object" ||
+            !("hostId" in envelope) ||
+            typeof envelope.hostId !== "string" ||
+            !envelope.hostId ||
+            !("payload" in envelope)
+          )
+            throw Error("Invalid machine event");
+          const hostId = envelope.hostId;
+          await execute(
+            descriptor,
+            [envelope.payload],
+            (payload) => handler({ hostId, payload }),
+            signal,
+          );
+        });
+        return () => {
+          ended.abort();
+          remove();
+        };
+      }
       return scope.on(service.id, key, handler);
     },
   });

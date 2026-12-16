@@ -1,9 +1,11 @@
 import {
+  event,
   defineService,
   describeServices,
   method,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { WorkerPaths } from "@get-bb/plugin/host";
 import { definePlugin } from "@get-bb/plugin/server";
 import { readServiceEntry, ServiceGraph } from "@bb/plugin-runtime";
 import { expect, it, vi } from "vitest";
@@ -79,7 +81,8 @@ it("does not infer offers from historical workers and validates explicit machine
   expect(() =>
     readMachineServices({ ...metadata, serviceManifest: invalid }, "owner"),
   ).toThrow("exit declaration");
-  invalid.provides[0]!.members.changed = invalid.provides[0]!.members.exited;
+  delete invalid.provides[0]!.members.exited;
+  invalid.provides[0]!.members.changed = { kind: "event", schema: {} };
   expect(() =>
     readMachineServices({ ...metadata, serviceManifest: invalid }, "owner"),
   ).toThrow("machine methods");
@@ -87,6 +90,116 @@ it("does not infer offers from historical workers and validates explicit machine
   expect(() =>
     readMachineServices({ ...metadata, artifactFormatVersion: 2 }, "owner"),
   ).toThrow();
+});
+
+it("allows the exact worker-local path import but no arbitrary grant or wider version", () => {
+  const accepted = describeServices({
+    provides: [Machine],
+    inject: [WorkerPaths],
+  });
+  const read = (serviceManifest: unknown) =>
+    readMachineServices({ ...metadata, serviceManifest }, "owner");
+  expect(read(accepted)).toEqual(accepted);
+  const [paths] = accepted.inject;
+  for (const inject of [
+    [...accepted.inject, ...accepted.inject],
+    [{ ...paths, range: "*" }],
+    [{ ...paths, contract: { ...paths.contract, runtime: "server" } }],
+    [
+      {
+        ...paths,
+        contract: {
+          ...paths.contract,
+          members: {
+            ...paths.contract.members,
+            root: { kind: "local", schema: {} },
+          },
+        },
+      },
+    ],
+  ]) {
+    expect(() => read({ ...accepted, inject })).toThrow("worker-local");
+  }
+  expect(() => read({ ...manifest, optional: accepted.inject })).toThrow(
+    "worker-local",
+  );
+});
+
+it("validates machine event payloads with the consuming declaration and detaches on withdrawal", async () => {
+  const source = defineService(
+    "progress/machine",
+    { ...Machine.members, step: event(v.strictObject({ number: v.number() })) },
+    { on: "host" },
+  );
+  const graph = new ServiceGraph((_id, error) => {
+    throw error;
+  });
+  let detach: (() => void) | undefined;
+  const messages: { hostId: string; payload: { number: number } }[] = [];
+  const reader = definePlugin({
+    inject: [source],
+    apply(ctx) {
+      detach = ctx.on("progress/machine/step", (message) => {
+        messages.push(message);
+      });
+    },
+  });
+  await graph.install(
+    serverServiceSource(
+      readServiceEntry(reader.services, {
+        runtime: "server",
+        pluginId: "reader",
+        coreNames: new Set(),
+      }),
+      async () => reader,
+    ),
+  );
+  const remove = vi.fn();
+  let publish:
+    | ((event: { hostId: string; payload: unknown }) => Promise<void>)
+    | undefined;
+  const worker = readMachineServices(
+    { ...metadata, serviceManifest: describeServices({ provides: [source] }) },
+    "owner",
+  )!;
+  await graph.install(
+    await withMachineServices(
+      { pluginId: "owner", manifest: describeServices({}), apply() {} },
+      worker,
+      new PluginHostArtifactRegistry(),
+      { hub },
+      undefined,
+      (id, key, send) => {
+        expect(id).toBe("progress/machine");
+        expect(key).toBe("service/progress/machine/step");
+        publish = send;
+        return remove;
+      },
+    ),
+  );
+  const send = publish!;
+  const hostId = "one";
+  for (const payload of [
+    { number: 1, hostId: "other" },
+    { number: "bad" },
+    null,
+  ])
+    await expect(send({ hostId, payload })).rejects.toThrow("listener failed");
+  expect(messages).toEqual([]);
+  await send({ hostId, payload: { number: 3 } });
+  expect(messages).toEqual([{ hostId, payload: { number: 3 } }]);
+  const pending = send({ hostId, payload: { number: 6 } });
+  detach!();
+  await pending;
+  expect(messages).toHaveLength(1);
+  await graph.remove("reader");
+  await send({ hostId, payload: { number: 4 } });
+  expect(messages).toHaveLength(1);
+  await graph.remove("owner");
+  expect(remove).toHaveBeenCalledTimes(1);
+  await expect(send({ hostId, payload: { number: 5 } })).rejects.toThrow();
+  expect(messages).toHaveLength(1);
+  await graph.stop();
 });
 
 it("waits for a missing contract, refuses a draft command, checks both boundaries and retires captured methods", async () => {

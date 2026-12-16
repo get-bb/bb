@@ -8,6 +8,10 @@ export default definePlugin({
   apply(ctx) {
     const instance = crypto.randomUUID();
     const running = new Map<string, AbortController>();
+    const progress: { hostId: string; job: string }[] = [];
+    ctx.on("meter/machine/progress", ({ hostId, payload }) => {
+      progress.push({ hostId, job: payload.job });
+    });
     const exits: string[] = [];
     const reconnected: string[] = [];
     ctx.on("meter/machine/exited", ({ hostId }) => {
@@ -22,6 +26,7 @@ export default definePlugin({
           snapshot: await ctx.meterMachine.snapshot(hostId, {
             signal: this.signal,
           }),
+          progress,
           exits,
           reconnected,
           connected: (await ctx.hosts.list())

@@ -704,6 +704,26 @@ affect active plugins, routing or user consent. See the exact
 214 implemented, 27 partial, 150 open including 75 proposals. No routing
 change.
 
+### Worker-local bindings and typed progress
+
+[Worker tests](../../packages/plugin/test/host.test.ts) exercise
+explicit path grants, cancellation during watch registration,
+post-call delivery, teardown, invalid signals and stale emitters.
+[Server tests](../../apps/server/test/services/plugins/machine-service-source.test.ts)
+reject malformed imports and event payloads and detach retired
+subscriptions. The machine manifest and invocation signature include
+the worker-local import. It adds no edge to the server graph.
+
+[Two daemons](../../tests/integration/fake/machine-services.test.ts)
+retain different persistent markers. Restart and reconnect preserve the
+owner's marker and allocate fresh scratch space. Switching the provider
+does not transfer that marker. A scripted watcher on one daemon drives
+a real worker notification after its call completes; the receiving
+server sees the machine ID separately from the validated payload.
+Switching providers closes the watch once and does not replay progress.
+ABI 1 and the daemon protocol are unchanged. 218 implemented, 27
+partial, 146 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
