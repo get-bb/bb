@@ -38,13 +38,13 @@ type Subject =
   | { kind: "thread-batch"; count: number; outcomes?: ChildOutcome[] }
   | { kind: "tool-call"; toolName: string; suppress: boolean }
   | { kind: "directory"; path: string };
-interface Execution {
+export interface TurnExecution {
   model: string;
   reasoningLevel: string;
   permissionMode: "accept-edits" | "auto" | "full";
   serviceTier: string;
 }
-export interface QueuedMessage extends Execution {
+export interface QueuedMessage extends TurnExecution {
   id: string;
   threadId: string;
   content: PromptInput[];
@@ -95,14 +95,14 @@ type Parts = (
   | (Omit<Extract<PromptInput, { type: "text" }>, "mentions"> &
       Partial<Pick<Extract<PromptInput, { type: "text" }>, "mentions">>)
 )[];
-type Create = Partial<Execution> & {
+export type TurnInput = Partial<TurnExecution> & {
   input: Parts;
   senderThreadId?: string;
   executionInputSources?: Partial<
-    Record<keyof Execution, "explicit" | "client-preference">
+    Record<keyof TurnExecution, "explicit" | "client-preference">
   >;
 };
-type Update = Partial<Execution> & {
+type Update = Partial<TurnExecution> & {
   expectedUpdatedAt: number;
   input?: Parts;
   sendAt?: number | null;
@@ -135,7 +135,8 @@ export const QueuedMessages = defineService("threads/queued-messages", {
   list: local<
     (threadId: string, signal?: AbortSignal) => Promise<QueuedMessage[]>
   >(),
-  create: local<(threadId: string, input: Create) => Promise<QueuedMessage>>(),
+  create:
+    local<(threadId: string, input: TurnInput) => Promise<QueuedMessage>>(),
   update:
     local<
       (

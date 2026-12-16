@@ -3,7 +3,9 @@ import {
   IDEMPOTENCY_KEY_HEADER,
   sendMessageResponseSchema,
 } from "@bb/server-contract";
-import { describe, expect, it } from "vitest";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { ThreadDelivery } from "@get-bb/plugin/thread-delivery";
+import { describe, expect, it, vi } from "vitest";
 import { listQueuedThreadCommands } from "../helpers/commands.js";
 import { readJson } from "../helpers/json.js";
 import { textInput } from "../helpers/prompt-input.js";
@@ -14,7 +16,11 @@ import {
   seedThread,
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 
 function seedIdleThread(harness: TestAppHarness, value: string) {
   const { host } = seedHostSession(harness.deps, {
@@ -66,6 +72,57 @@ async function readSendResponse(response: Response) {
   expect(response.status).toBe(200);
   return sendMessageResponseSchema.parse(await readJson(response));
 }
+
+it("does not submit a second message when the installed sender loses an accepted reply", async () => {
+  const server = await startTestServer();
+  try {
+    const known = seedIdleThread(server, "known");
+    const lost = seedIdleThread(server, "lost");
+    const pluginId = "single-delivery";
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const input = {
+      input: textInput("Run the tests"),
+      mode: "queue-if-active" as const,
+      model: "gpt-5",
+      permissionMode: "full" as const,
+      reasoningLevel: "medium",
+      serviceTier: "default",
+    };
+    const { client } = await installServiceReader(
+      server,
+      pluginId,
+      ThreadDelivery,
+      (c) => c.send(known.id, input),
+    );
+    const threads = server.pluginService.getApi(pluginId)!.sdk.threads;
+    const delivered = await client.send(known.id, input);
+    expect(delivered).toMatchObject({
+      ok: true,
+      delivery: "sent",
+      messageSequence: expect.any(Number),
+    });
+    expect(
+      listQueuedThreadCommands(server, "turn.submit", known.id),
+    ).toHaveLength(1);
+    const original = threads.send.bind(threads);
+    const spy = vi
+      .spyOn(threads, "send")
+      .mockImplementationOnce(async (args) => {
+        expect(await original(args)).toMatchObject({ delivery: "sent" });
+        throw Error("Response lost");
+      });
+    await expect(client.send(lost.id, input)).rejects.toThrow("Response lost");
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(
+      listQueuedThreadCommands(server, "turn.submit", lost.id),
+    ).toHaveLength(1);
+    expect(listQueuedThreadMessages(server.db, lost.id)).toEqual([]);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 // #8730: the browser re-sent a Send whose response it lost. The thread was
 // already running the first copy, so the re-send queued a second one that
