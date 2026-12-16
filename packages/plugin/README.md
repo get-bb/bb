@@ -156,6 +156,43 @@ read key. Reconnection rereads mounted state, not missed events; withdrawal
 drops the snapshot and ignores late replies. The projection and React hook
 are tested independently of the browser loader and its transport.
 
+## Machine providers
+
+A worker uses `@get-bb/plugin/host`. Define a public service in a shared
+module with `{ on: "host" }` and provide it in `host.ts`:
+
+```ts
+import { definePlugin } from "@get-bb/plugin/host";
+import { Awake } from "./api.js";
+import { manageSleep } from "./sleep.js";
+
+export default definePlugin({
+  provides: [Awake],
+  apply(ctx) {
+    const sleep = manageSleep();
+    ctx.effect(() => () => sleep.stop());
+    ctx.provide(Awake, {
+      setEnabled({ enabled }) {
+        return sleep.setEnabled(enabled, this.signal);
+      },
+    });
+  },
+});
+```
+
+This worker adapter accepts methods and state reads, not settings,
+imports, local operations or user calls. Setup is synchronous. The first
+validated call checks the worker's declarations against the built manifest
+before setup. Supply the same data-only `serviceManifest` when calling
+`buildPluginHost`. Each worker generation has its own `ctx.pluginId`
+(the installed owner), `ctx.signal` and effect cleanups. A method sees
+its own caller as `this.pluginId` and its own cancellation as `this.signal`.
+Use `this.retainWorker()` inside the invocation for resources that must
+survive idle eviction. Dispose the returned lease when the resource stops;
+the worker releases outstanding leases on orderly shutdown. A process
+crash cannot guarantee cleanup. Never replay an interrupted command just
+because a replacement worker started.
+
 ## Dispatch and capacity
 
 `@get-bb/plugin/threads` exports the first, deliberately limited `Threads`

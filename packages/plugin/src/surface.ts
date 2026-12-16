@@ -39,18 +39,24 @@ export interface UserCaller {
   readonly pluginId?: never;
   readonly signal: AbortSignal;
 }
-type Principal<T> = T extends { user: true } ? Caller | UserCaller : Caller;
+type Principal<T, Receiver> = T extends { user: true }
+  ? Receiver | UserCaller
+  : Receiver;
 
-export type Implementation<S extends Service> = {
+export type Implementation<S extends Service> = ServiceImplementation<
+  S,
+  Caller
+>;
+export type ServiceImplementation<S extends Service, Receiver> = {
   [K in Keys<S, "method" | "state" | "local">]: Members<S>[K] extends Local<
     infer F
   >
     ? F
     : (
-        this: Principal<Members<S>[K]>,
+        this: Principal<Members<S>[K], Receiver>,
         ...args: Args<Members<S>[K], true>
       ) => Result<Members<S>[K], true>;
-} & ThisType<Caller>;
+} & ThisType<Receiver>;
 
 type Target<S extends Service, Here extends Runtime> = Here extends "server"
   ? S["runtime"] extends "host"

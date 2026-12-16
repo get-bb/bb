@@ -5,13 +5,10 @@ type Operation = Extract<
   Member,
   { kind: "state" | "method" | "event" | "hook" }
 >;
-export async function execute(
+export async function validateArguments(
   member: Operation,
   args: readonly unknown[],
-  call: (...args: unknown[]) => unknown,
-  signal: AbortSignal,
 ) {
-  signal.throwIfAborted();
   const id = "id" in member ? member.id : undefined;
   if (args.length !== Number(Boolean(id)) + Number(Boolean(member.input)))
     throw Error("Unexpected number of service arguments");
@@ -26,6 +23,17 @@ export async function execute(
     input.push(
       await validate(member.input, args[input.length], "Invalid service input"),
     );
+  return input;
+}
+
+export async function execute(
+  member: Operation,
+  args: readonly unknown[],
+  call: (...args: unknown[]) => unknown,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const input = await validateArguments(member, args);
   signal.throwIfAborted();
   const value = await call(...input);
   signal.throwIfAborted();

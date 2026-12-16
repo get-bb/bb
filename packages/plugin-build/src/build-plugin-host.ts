@@ -1,3 +1,7 @@
+import {
+  machineServiceManifestSchema,
+  type PluginServiceManifest,
+} from "@bb/domain/plugin-service-contract";
 import { createHash } from "node:crypto";
 import {
   mkdir,
@@ -176,7 +180,12 @@ export async function buildPluginHost(
   rootDir: string,
   bbVersion: string,
   toolchain: PluginBuildToolchain,
+  options: { serviceManifest?: PluginServiceManifest } = {},
 ): Promise<PluginHostBuildResult> {
+  const serviceManifest =
+    options.serviceManifest === undefined
+      ? undefined
+      : machineServiceManifestSchema.parse(options.serviceManifest);
   const { hostEntry, packageName, pluginVersion } =
     await readPluginHostConfig(rootDir);
   const workingDir = await realpath(rootDir);
@@ -429,6 +438,7 @@ export async function buildPluginHost(
             bbVersion,
           }),
           artifactDigest,
+          ...(serviceManifest === undefined ? {} : { serviceManifest }),
         },
         null,
         2,
