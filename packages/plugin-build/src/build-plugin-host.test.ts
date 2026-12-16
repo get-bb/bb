@@ -79,6 +79,7 @@ describe("plugin host build", () => {
     const read = async () =>
       JSON.parse(await readFile(result.metaPath, "utf8"));
     expect(await read()).toMatchObject({
+      serviceApiVersion: "services.1",
       serviceManifest: original,
       pluginVersion: "3.0.0",
       artifactDigest: result.artifactDigest,
@@ -158,6 +159,7 @@ describe("plugin host build", () => {
       builtWith: { bbVersion: "0.9.0-test" },
       artifactDigest: result.artifactDigest,
     });
+    expect(metadata).not.toHaveProperty("serviceApiVersion");
     expect(metadata).not.toHaveProperty("serviceManifest");
     expect(result.artifactDigest).toBe(
       createHash("sha256").update(bytes).digest("hex"),

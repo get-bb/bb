@@ -1,3 +1,4 @@
+import { declaresServices } from "./service-generation.js";
 import type { AppServiceArtifact } from "./app-service-artifact.js";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -483,6 +484,10 @@ export async function loadPluginAppBundle(
   } catch {
     return { state: { hasApp: true, bundle: null }, assets: null };
   }
+  if (!service && declaresServices(metaRaw, "app"))
+    throw Error(
+      "An app service artifact requires bb.app to name ./dist/app.js",
+    );
   const meta = parsePluginAppBundleMeta(metaRaw);
   let js: Buffer;
   try {

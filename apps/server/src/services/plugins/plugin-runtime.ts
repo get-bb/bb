@@ -3,8 +3,8 @@ import {
   serviceGroups,
   type ServiceSource,
 } from "@bb/plugin-runtime";
+import { declaresServices } from "./service-generation.js";
 import {
-  hasServiceManifest,
   installedServiceEntry,
   serverServiceSource,
   reservedServerRoots,
@@ -1656,12 +1656,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     } catch {
       return buildSource();
     }
-    let meta: { sdkMajor: number; sdkVersion: string } | null = null;
-    try {
-      meta = parsePluginAppBundleMeta(
-        await readFile(join(row.rootDir, "dist", "server.meta.json"), "utf8"),
+    const raw = await readFile(
+      join(row.rootDir, "dist", "server.meta.json"),
+      "utf8",
+    ).catch(() => null);
+    if (raw !== null && declaresServices(raw, "server"))
+      throw Error(
+        "A server service artifact requires bb.server to name ./dist/server.js",
       );
-    } catch {}
+    const meta = raw === null ? null : parsePluginAppBundleMeta(raw);
     if (!isPrebuiltServerSdkCompatible(meta)) {
       pluginLog.warn(
         row.id,
@@ -1755,7 +1758,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     const prebuiltMachine =
       kind === "path" &&
       manifest.hostEntry === resolve(row.rootDir, "dist", "host.js") &&
-      (await readFile(metaPath, "utf8").then(hasServiceManifest, () => false));
+      (await readFile(metaPath, "utf8").then(
+        (raw) => declaresServices(raw, "host"),
+        () => false,
+      ));
     if (
       !prebuiltMachine &&
       (kind === "path" || kind === "builtin") &&

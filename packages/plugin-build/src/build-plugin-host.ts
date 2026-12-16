@@ -432,13 +432,15 @@ export async function buildPluginHost(
       stagedMetaPath,
       JSON.stringify(
         {
-          ...createPluginArtifactMeta({
-            packageName,
-            pluginVersion,
-            bbVersion,
-          }),
+          ...createPluginArtifactMeta(
+            {
+              packageName,
+              pluginVersion,
+              bbVersion,
+            },
+            serviceManifest ? { serviceManifest } : undefined,
+          ),
           artifactDigest,
-          ...(serviceManifest === undefined ? {} : { serviceManifest }),
         },
         null,
         2,

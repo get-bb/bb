@@ -40,6 +40,30 @@ information at .325, provisioning at .326, the expanded slot set at
 .327, installed service ownership and snapshot aliases at .328 and input-scoped legacy groups at .329. These are feature floors, not a claim that all earlier previews
 used the same API. The machine ABI and daemon protocol are not SDK versions.
 
+## Private service entries on the integration branch
+
+Read each entry separately. A package can keep a V1 app while changing its
+server, or keep its compiled preview worker. The [generation reader](../../apps/server/src/services/plugins/service-generation.ts)
+checks the **entry's own metadata**, not another entry's marker.
+
+| Metadata                                                                  | Loader                                                                                                                   |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| No service fields                                                         | Existing factory or compiled preview loader. Inspect the export, not the package version. Workers use host ABI 1.        |
+| `serviceManifest` and `serviceApiVersion: "services.1"`                   | Validate the declared runtime, contracts and bindings before activation.                                                 |
+| The same plus `v1Owner: true`                                             | The explicit server or app bridge. Check the narrower offer restrictions; never give this grant to a consumer or worker. |
+| Private prototype with `serviceManifest` but no generation field          | Read as `services.1`, with the same checks. This is not a public support window.                                         |
+| Unknown generation, generation without a manifest or invalid declarations | Refuse that entry. Do not pass it to a V1 factory or retry its calls elsewhere.                                          |
+
+The generation is **not** the contract's semver, the manifest's `format`,
+the SDK build version, the worker ABI or `artifactFormatVersion`. Changing
+one doesn't satisfy the others. The private builder stamps only service
+entries. Point those entries at `./dist/server.js`, `./dist/app.js` or
+`./dist/host.js` as appropriate. A service app may use chunk format 2.
+On SDK major zero the private service artifacts require the exact host
+SDK build version; the legacy npm source fallback below isn't a migration
+strategy. Disable before changing the server's loader family, then enable
+it again. Restore the previous files the same way on rollback.
+
 ## Installed files
 
 The [metadata reader](../../apps/server/src/services/plugins/app-bundle.ts)

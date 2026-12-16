@@ -1,3 +1,4 @@
+import { declaresServices } from "./service-generation.js";
 import { resolve } from "node:path";
 import {
   derivePluginId,
@@ -15,10 +16,7 @@ import {
   parsePluginAppBundleMeta,
 } from "./app-bundle.js";
 import type { PluginManifest } from "./manifest.js";
-import {
-  hasServiceManifest,
-  reservedServerRoots,
-} from "./server-service-artifact.js";
+import { reservedServerRoots } from "./server-service-artifact.js";
 
 export interface AppServiceArtifact {
   raw: string;
@@ -39,7 +37,7 @@ export async function readAppServiceArtifact(
       return;
     throw error;
   }
-  if (!hasServiceManifest(raw)) return;
+  if (!declaresServices(raw, "app")) return;
   const problem = validatePluginArtifactMeta({
     artifact: "app",
     raw,

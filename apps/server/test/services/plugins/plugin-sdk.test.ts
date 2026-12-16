@@ -1446,6 +1446,41 @@ describe("plugin bb.sdk bind gate", () => {
       expect(() => ai.available(task)).toThrow();
     });
 
+    it("rejects an unknown service API before import instead of falling back to a factory", async () => {
+      const state = { loaded: [] };
+      vi.stubGlobal("__serviceGraph", state);
+      const root = await provider("new");
+      const path = join(root, "dist", "server.meta.json");
+      const meta = JSON.parse(await readFile(path, "utf8"));
+      await writeFile(
+        path,
+        JSON.stringify({ ...meta, serviceApiVersion: "services.2" }),
+      );
+      expect(await service.installPath(root)).toMatchObject({
+        status: "error",
+        statusDetail: expect.stringContaining("Unsupported server service API"),
+      });
+      expect(state.loaded).toEqual([]);
+      await writeFile(
+        path,
+        JSON.stringify({ ...meta, serviceApiVersion: "services.1" }),
+      );
+      expect(await service.reload("acme")).toMatchObject({ ok: true });
+      expect(state.loaded).toEqual(["acme"]);
+      await writeFile(
+        path,
+        JSON.stringify({
+          ...meta,
+          serviceApiVersion: "services.1",
+          serviceManifest: undefined,
+        }),
+      );
+      expect(await service.reload("acme")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("serviceManifest"),
+      });
+      expect(state.loaded).toEqual(["acme"]);
+    });
     it("does not evaluate a package claiming a reserved core contract", async () => {
       const state = { loaded: [] };
       vi.stubGlobal("__serviceGraph", state);

@@ -5,6 +5,8 @@ import {
   type JsonValue,
 } from "./json-value.js";
 
+export const SERVICE_API_VERSION = "services.1";
+
 const member = z.strictObject({
   kind: z.enum(["method", "state", "event", "hook", "slot", "local"]),
   user: z.literal(true).optional(),

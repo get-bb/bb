@@ -768,12 +768,14 @@ describe("plugin app runtime shim", () => {
       v1Owner: true,
     });
     expect(JSON.parse(await readFile(result.metaPath, "utf8"))).toMatchObject({
+      serviceApiVersion: "services.1",
       serviceManifest,
       v1Owner: true,
       artifactFormatVersion: 2,
     });
     const plain = await buildPluginApp(dir, "0.9.0-test", toolchain, options);
     const meta = JSON.parse(await readFile(plain.metaPath, "utf8"));
+    expect(meta).not.toHaveProperty("serviceApiVersion");
     expect(meta).not.toHaveProperty("serviceManifest");
     expect(meta).not.toHaveProperty("v1Owner");
   });
