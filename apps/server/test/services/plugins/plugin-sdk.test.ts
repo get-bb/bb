@@ -1427,6 +1427,61 @@ describe("plugin bb.sdk bind gate", () => {
       expect(state.late).toThrow("during activation");
     });
 
+    it("keeps owner-tagged logs through a reload but revokes the captured writer", async () => {
+      const state = {
+        loaded: [] as string[],
+        write: (_level: string, _message: unknown) => {},
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const id = "service-log";
+      const root = await artifact(
+        id,
+        describeServices({}),
+        "ctx.effect(()=>{state.write=ctx.log})",
+      );
+      expect((await service.installPath(root)).status).toBe("running");
+      const legacyId = "original-log";
+      const row = await service.installPath(
+        await writePlugin(workDir, {
+          name: "bb-plugin-" + legacyId,
+          serverSource: "export default function(){}",
+        }),
+      );
+      expect(row.status).toBe("running");
+      const logs = requireApi(service, legacyId).log;
+      const expected: { level: string; message: string }[] = [];
+      for (const level of ["info", "debug", "warn", "error"] as const) {
+        const message = "fixture: " + level + "\nsecond line";
+        logs[level](message);
+        state.write(level, message);
+        expected.push({ level, message });
+      }
+      const entries = async (pluginId: string) =>
+        ((await service.readLogTail(pluginId, 50)) ?? [])
+          .map((line) => JSON.parse(line) as { level: string; message: string })
+          .filter((line) => line.message.startsWith("fixture:"))
+          .map(({ level, message }) => ({ level, message }));
+      expect(await entries(legacyId)).toEqual(expected);
+      expect(await entries(id)).toEqual(expected);
+      expect(() => state.write("trace", "fixture: extra")).toThrow(
+        "Invalid plugin log",
+      );
+      expect(() => state.write("info", { pluginId: legacyId })).toThrow(
+        "Invalid plugin log",
+      );
+      const old = state.write;
+      expect((await service.reload(id)).ok).toBe(true);
+      expect(() => old("warn", "fixture: old")).toThrow();
+      state.write("info", "fixture: new");
+      expect(await entries(id)).toEqual([
+        ...expected,
+        { level: "info", message: "fixture: new" },
+      ]);
+      expect(await entries(legacyId)).toEqual(expected);
+      await service.setEnabled(id, false);
+      expect(() => state.write("warn", "fixture: disabled")).toThrow();
+    });
+
     it("keeps management and contributions out of a machine directory grant", async () => {
       const state = {
         loaded: [] as string[],

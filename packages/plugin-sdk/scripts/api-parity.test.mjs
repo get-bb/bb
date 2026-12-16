@@ -489,6 +489,27 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     test: "apps/server/test/services/plugins/plugin-ai-services.test.ts",
     routing: "not-proven",
   });
+  for (const method of [
+    "route",
+    "experimental_caller",
+    "experimental_websocket",
+  ])
+    expect(byName.get("bb.http." + method)).toMatchObject({
+      kind: "binding",
+      target:
+        method === "experimental_websocket" ? "Http.websocket" : "Http.route",
+      status: "implemented",
+      test: "apps/server/test/services/plugins/plugin-wire.test.ts",
+      routing: "not-proven",
+    });
+  for (const level of ["debug", "info", "warn", "error"])
+    expect(byName.get("bb.log." + level)).toMatchObject({
+      kind: "binding",
+      target: "Context.log",
+      status: "implemented",
+      test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
+      routing: "not-proven",
+    });
   expect(byName.get("bb.ui.registerMentionProvider")).toMatchObject({
     kind: "service",
     target: "Mentions.register",

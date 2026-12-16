@@ -2689,6 +2689,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                     sqlite,
                     agents,
                     ui,
+                    http: plugin.handle.api.http,
                     models: plugin.handle.api.experimental_aiServices,
                   },
                   () => runEntry(plugin, apply),
