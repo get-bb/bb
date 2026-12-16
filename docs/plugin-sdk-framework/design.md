@@ -139,6 +139,17 @@ active. Disable or safe mode retires both. V1 setup may still perform
 external work, so keep migrations additive. Do not use this adapter to
 count a V1 entry as converted or to expose its private database.
 
+The app build also accepts a `serviceManifest` snapshot. For a prebuilt
+`bb.app: "./dist/app.js"` the host validates the declaration against package
+identity, the running SDK and reserved names before preparing the server.
+It hashes the exact metadata it checked together with the entry and its
+chunks. It must not rebuild a precompiled service app as V1. A V1 app
+opting into `v1Owner: true` may **only** offer slots, not request services
+or offer methods. This permits a page to host contributors without changing
+its existing grants. App settings and direct machine requirements are not
+supported by this adapter. A declaration alone neither activates an app nor
+gives it a server caller identity.
+
 ### Selection and many-provider services
 
 Keep the current compatible selection when another implementation appears.

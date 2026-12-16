@@ -138,6 +138,129 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
     },
   );
 
+  async function serviceFixture(id: string) {
+    const name = "bb-plugin-" + id;
+    const root = join(harness.config.dataDir, "fixtures", name);
+    await writeAppPluginFixture(root, { name });
+    const file = join(root, "package.json");
+    const pkg = JSON.parse(await readFile(file, "utf8"));
+    pkg.bb.app = "./dist/app.js";
+    await writeFile(file, JSON.stringify(pkg));
+    const dist = join(root, "dist");
+    await mkdir(dist);
+    const code =
+      'throw Error("must not run during installation"); export default {};';
+    await writeFile(join(dist, "app.js"), code);
+    const view = {
+      id: "tasks/view",
+      version: "1.0.0",
+      runtime: "app",
+      members: { detailSection: { kind: "slot", schema: {} } },
+    };
+    const serviceManifest = {
+      format: 1,
+      provides: [view],
+      inject: [],
+      optional: [],
+    };
+    const metadata = {
+      artifactFormatVersion: 1,
+      pluginVersion: pkg.version,
+      pluginId: id,
+      sdkMajor: PLUGIN_SDK_MAJOR,
+      sdkVersion: PLUGIN_SDK_VERSION,
+      builtWith: { bbVersion: "0.9.0", pluginSdkVersion: PLUGIN_SDK_VERSION },
+      runtimeSlots: [],
+      serviceManifest,
+    };
+    const write = async (fields: object = {}) =>
+      writeFile(
+        join(dist, "app.meta.json"),
+        JSON.stringify({ ...metadata, ...fields }),
+      );
+    await write();
+    return { root, code, write, view, serviceManifest };
+  }
+
+  it("preserves prebuilt service declarations and atomically rejects bad updates", async () => {
+    const { root, code, write, serviceManifest, view } =
+      await serviceFixture("panels");
+    const service = harness.pluginService;
+    const installed = await service.installPath(root);
+    expect(installed.status, installed.statusDetail ?? "install").toBe(
+      "running",
+    );
+    const old = installed.app.bundle!;
+    expect(old.runtimeSlots).toEqual([]);
+    const asset = await harness.app.request(BASE + old.jsUrl);
+    expect(await asset.text()).toBe(code);
+    const active = () =>
+      service.list().find((p) => p.id === "panels")?.app.bundle;
+    for (const invalid of [
+      { pluginId: "replacement" },
+      { pluginVersion: "9.0.0" },
+      {
+        serviceManifest: {
+          ...serviceManifest,
+          provides: [{ ...view, id: "threads/view" }],
+        },
+      },
+      {
+        serviceManifest: {
+          ...serviceManifest,
+          inject: [{ contract: { ...view, id: "extra" }, range: "^2" }],
+        },
+      },
+      {
+        v1Owner: true,
+        serviceManifest: {
+          ...serviceManifest,
+          optional: [{ contract: { ...view, id: "extra" }, range: "^1" }],
+        },
+      },
+      { v1Owner: true, serviceManifest: undefined },
+      {
+        v1Owner: true,
+        serviceManifest: {
+          ...serviceManifest,
+          provides: [
+            { ...view, members: { edit: { kind: "method", schema: {} } } },
+          ],
+        },
+      },
+      {
+        artifactFormatVersion: 2,
+        chunks: ["chunks/missing.js"],
+        entryChunks: [],
+        chunkRuntimeSlots: [],
+      },
+    ]) {
+      await write(invalid);
+      expect(
+        await service.reload("panels"),
+        JSON.stringify(invalid),
+      ).toMatchObject({ ok: false });
+      expect(active()).toEqual(old);
+    }
+    await write({ v1Owner: true });
+    expect((await service.reload("panels")).ok).toBe(true);
+    expect(active()?.hash).not.toBe(old.hash);
+    expect(await readFile(join(root, "dist", "app.js"), "utf8")).toBe(code);
+  });
+
+  it("refuses an incompatible service app before path installation instead of rebuilding its output as V1", async () => {
+    const { root, write, code } = await serviceFixture("wrong");
+    await write({
+      sdkVersion: "0.0.1",
+      builtWith: { bbVersion: "0.9.0", pluginSdkVersion: "0.0.1" },
+    });
+    await expect(harness.pluginService.installPath(root)).rejects.toThrow(
+      "Incompatible app service",
+    );
+    expect(harness.pluginService.list()).toHaveLength(0);
+    expect(await readFile(join(root, "dist", "app.js"), "utf8")).toBe(code);
+  });
+
   it("builds path installs at install time and serves hash-cached assets", async () => {
     const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-appy");
     await writeAppPluginFixture(rootDir, {

@@ -100,6 +100,36 @@ export const serverServiceDeclarationSchema = z
     "A V1 owner can only provide server methods, state and events",
   );
 
+export const appServiceDeclarationSchema = z
+  .object({
+    serviceManifest: pluginServiceManifestSchema,
+    v1Owner: z.literal(true).optional(),
+  })
+  .refine(
+    ({ serviceManifest: manifest }) =>
+      !manifest.settings &&
+      manifest.provides.every((contract) => contract.runtime === "app") &&
+      [...manifest.inject, ...manifest.optional].every(
+        ({ contract }) => contract.runtime !== "host",
+      ),
+    "App entries can offer app services and consume app or server services without settings",
+  )
+  .refine(
+    ({ serviceManifest: manifest, v1Owner }) =>
+      !v1Owner ||
+      (!manifest.inject.length &&
+        !manifest.optional.length &&
+        manifest.provides.length > 0 &&
+        manifest.provides.every((contract) =>
+          Object.values(contract.members).every(
+            (member) => member.kind === "slot",
+          ),
+        )),
+    "A V1 app owner can only provide slots",
+  );
+
+export type AppServiceDeclaration = z.infer<typeof appServiceDeclarationSchema>;
+
 export const machineServiceManifestSchema = pluginServiceManifestSchema.refine(
   (manifest) =>
     !manifest.inject.length &&

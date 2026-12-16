@@ -11,6 +11,10 @@ import {
 } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import {
+  appServiceDeclarationSchema,
+  type PluginServiceManifest,
+} from "@bb/domain/plugin-service-contract";
 import { derivePluginId } from "@bb/domain";
 import type { Metafile, Plugin } from "esbuild";
 import {
@@ -792,6 +796,8 @@ interface PluginAppBuildResult {
 }
 
 interface PluginAppBuildOptions {
+  serviceManifest?: PluginServiceManifest;
+  v1Owner?: true;
   minify: boolean;
   hostProvidedZod: boolean;
 }
@@ -802,6 +808,10 @@ export async function buildPluginApp(
   toolchain: PluginBuildToolchain,
   options: PluginAppBuildOptions = { minify: true, hostProvidedZod: false },
 ): Promise<PluginAppBuildResult> {
+  const declaration =
+    options.serviceManifest === undefined && options.v1Owner === undefined
+      ? {}
+      : appServiceDeclarationSchema.parse(options);
   const { appEntry, packageName, pluginVersion } =
     await readPluginAppConfig(rootDir);
   const pluginId = derivePluginId(packageName);
@@ -919,6 +929,7 @@ export async function buildPluginApp(
             pluginVersion,
             bbVersion,
           }),
+          ...declaration,
           runtimeSlots: graph.runtimeSlots,
           ...(graph.chunks.length > 0
             ? {
