@@ -1885,6 +1885,17 @@ The mounted component receives `dismiss()`. After commit, call
 `ctx.pluginFooter.control(id, "open")`, `"close"` or `"toggle"` to control
 one of your own panels. Buttons and panels share one ID space.
 
+### A composer layout
+
+`ComposerFrames` from `@get-bb/plugin/composer-view` adds a choice to
+the existing composer selector when the bundled editor is enabled.
+Register `ctx.pluginComposer.frame.add({ id, options: { title }, component })`.
+The host mounts this component twice: `part` is `above` or `below` the
+editor. Read `surface`, `locked` and the current `enter` action to explain
+the send, queue or steer behavior. The host still mounts exactly one
+editor and owns the draft and submission. This grant does not expose
+text or editing callbacks. Use V1 for a full replacement editor.
+
 ### File, code and fence renderers
 
 Import only the app services you need from `@get-bb/plugin/app-renderers`.

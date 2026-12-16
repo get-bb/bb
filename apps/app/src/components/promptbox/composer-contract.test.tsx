@@ -42,6 +42,15 @@ import {
   type AttachmentsConfig,
   type PromptBoxHandle,
 } from "@/components/promptbox/ComposerBox";
+import { definePlugin, useService } from "@get-bb/plugin/app";
+import { ComposerFrames, type FrameProps } from "@get-bb/plugin/composer-view";
+import { ServiceApps } from "@/components/plugin/ServiceApps";
+import { appCoreNames, builtinViews } from "@/lib/builtin-views";
+import {
+  removePluginSlotRegistrations,
+  getPluginSlotSnapshot,
+} from "@/lib/plugin-slots";
+import { availableComposers } from "@/lib/composer-frame";
 import { focusPaneComposer } from "@/lib/pane-composer-focus";
 import { useComposers } from "@/lib/plugin-sdk-hooks";
 import {
@@ -1010,5 +1019,99 @@ describe("a composer box that reports wrong run and upload state", () => {
     );
     await expect(outcome).resolves.toBe("Failed to attach big.bin");
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(SURFACES)("a selected service layout in the $name", (surface) => {
+  it("keeps a single host editor across a failed update and gives it back with the same draft", async () => {
+    const id = "composer-frame";
+    const report = vi.fn();
+    const apps = new ServiceApps(appCoreNames, report);
+    const { graph } = apps;
+    const views = builtinViews(vi.fn());
+    const seen = new Map<string, FrameProps>();
+    const install = async (title: string) => {
+      const def = definePlugin({
+        inject: [ComposerFrames],
+        apply(ctx) {
+          ctx.pluginComposer.frame.add({
+            id: "frame",
+            options: { title },
+            component: function Layout(props) {
+              useService(ComposerFrames);
+              seen.set(props.part, props);
+              return <p>Region {props.part}</p>;
+            },
+          });
+        },
+      });
+      return graph.install(apps.source(id, def.services, async () => def));
+    };
+    try {
+      await graph.install(views.source);
+      await install("Review");
+      const first = views.collect(id)!;
+      setPluginSlotRegistrations(id, first.registrations!);
+      expect(
+        availableComposers(getPluginSlotSnapshot().composers, new Set()),
+      ).toHaveLength(0);
+      await registerComposerPlugin();
+      const { store, onSubmit, onModifierSubmit } = renderSurface(surface);
+      const box = await composerBox();
+      expect(within(box).getByText("Region above")).toBeTruthy();
+      expect(within(box).getByText("Region below")).toBeTruthy();
+      expect([...seen.keys()]).toEqual(["above", "below"]);
+      for (const [part, props] of seen) {
+        expect(Object.keys(props).sort()).toEqual([
+          "enter",
+          "locked",
+          "part",
+          "surface",
+        ]);
+        expect(props).toEqual({
+          part,
+          surface:
+            surface.scope.kind === "new-thread" ? "new-thread" : "thread",
+          enter: surface.enter === "modifier" ? "steer" : "send",
+          locked: false,
+        });
+      }
+      const editor = box.querySelector<HTMLElement>(".ProseMirror")!;
+      expect(box.querySelectorAll(".ProseMirror")).toHaveLength(1);
+      await waitFor(() => expect(editor.textContent).toContain(INITIAL_TEXT));
+      act(() => store.setText("Review this", []));
+      await waitFor(() => expect(editor.textContent).toBe("Review this"));
+      await expect(install("")).rejects.toThrow();
+      expect(views.collect(id, first.contributions)).toBeUndefined();
+      expect(box.querySelector(".ProseMirror")).toBe(editor);
+      act(() => {
+        expect(focusPaneComposer(screen.getByTestId("pane"))).toBe(true);
+      });
+      fireEvent.keyDown(editor, { key: "Enter" });
+      const [ran, skipped] =
+        surface.enter === "submit"
+          ? [onSubmit, onModifierSubmit]
+          : [onModifierSubmit, onSubmit];
+      await waitFor(() => expect(ran).toHaveBeenCalledTimes(1));
+      expect(skipped).not.toHaveBeenCalled();
+      act(() => store.setText("After submit", []));
+      await act(async () => {
+        await graph.remove(id);
+        removePluginSlotRegistrations(id);
+      });
+      await waitFor(() =>
+        expect(screen.queryByText("Region above")).toBeNull(),
+      );
+      await waitFor(() =>
+        expect(box.querySelector(".ProseMirror")?.textContent).toBe(
+          "After submit",
+        ),
+      );
+      expect(ran).toHaveBeenCalledOnce();
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      await graph.stop();
+    }
   });
 });

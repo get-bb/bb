@@ -6,7 +6,10 @@ import {
 } from "@/components/code/codeRendererProvider";
 import { threadHeaderTitleProviderAtom } from "@/components/plugin/PluginThreadHeaderTitle";
 import { threadRailOutlineProviderAtom } from "@/components/plugin/thread-rail-outline-pick";
-import { composerRendererProviderAtom } from "@/components/promptbox/composer-provider";
+import {
+  composerRendererProviderAtom,
+  useComposerChoices,
+} from "@/components/promptbox/composer-provider";
 import { sidebarNavigationProviderAtom } from "@/components/sidebar/sidebarNavigationProvider";
 import { threadListProviderAtom } from "@/components/sidebar/threadListProvider";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
@@ -98,7 +101,7 @@ export interface PluginChoices {
 export function usePluginChoices(): PluginChoices {
   const navigations = usePluginSlotKind("experimentalSidebarNavigations");
   const threadLists = usePluginSlotKind("threadLists");
-  const composers = usePluginSlotKind("composers");
+  const composers = useComposerChoices();
   const diffRenderers = usePluginSlotKind("diffRenderers");
   const sourceCodeRenderers = usePluginSlotKind("sourceCodeRenderers");
   const threadHeaderTitles = usePluginSlotKind("threadHeaderTitles");

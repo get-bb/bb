@@ -52,6 +52,8 @@ import { registerTimeline } from "./builtin-timeline-view";
 import { ThreadMenus, MessageMenus } from "@get-bb/plugin/app-menus";
 import { SidebarFooter } from "@get-bb/plugin/app-footer";
 import { builtinFooter } from "./builtin-footer";
+import { ComposerFrames, readFrame } from "@get-bb/plugin/composer-view";
+import { composerFrame } from "./composer-frame";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -97,6 +99,7 @@ const views = [
   ThreadRows,
   ThreadContext,
   TimelineViews,
+  ComposerFrames,
   ...displayContracts,
   ...renderContracts,
 ];
@@ -122,6 +125,7 @@ const slotOwners = {
   contextItem: ThreadContext.id,
   segment: ThreadContext.id,
   timeline: TimelineViews.id,
+  frame: ComposerFrames.id,
   ...displayOwners,
   form: InteractionView.id,
   section: SettingsView.id,
@@ -178,6 +182,7 @@ function validateContribution(
   if (name === "timeline") return readTimeline(key, options);
   if (name === "segment") return readSegment(options);
   if (name === "contextItem") return readItem(options);
+  if (name === "frame") return readFrame(options);
   if (isRenderer(name)) return renderOptions(name, key, options);
   if (name === "panel") return readPanel(options);
   if (name === "actionTab") return readThreadTabOptions(options);
@@ -292,6 +297,13 @@ function register(
     case "segment":
     case "contextItem":
       return registerContext(app, name, item, active);
+    case "frame":
+      app.slots.experimental_composer({
+        id,
+        ...readFrame(item.options),
+        component: composerFrame(item, active),
+      });
+      return;
     case "panel": {
       const { page, title, description } = readPanel(item.options);
       app.slots.settingsSection({

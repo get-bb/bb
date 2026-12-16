@@ -133,6 +133,11 @@
       "types": "./dist/app-footer.d.ts",
       "default": "./dist/app-footer.js"
     },
+    "./composer-view": {
+      "source": "./src/composer-view.ts",
+      "types": "./dist/composer-view.d.ts",
+      "default": "./dist/composer-view.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

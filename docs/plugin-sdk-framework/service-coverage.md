@@ -1096,6 +1096,16 @@ both rows remain partial for the broader V1 action context and ordering
 of interleaved buttons and panels. **260 implemented, 40 partial, 91
 open** including 90 review proposals.
 
+### Composer layout
+
+[Real composer checks](../../apps/app/src/components/promptbox/composer-contract.test.tsx)
+select a service frame around the bundled editor and verify one
+editor, draft continuity, pane focus, Enter routing and removal. No
+frame competes for selection without a host editor. Partial: full
+replacement editors and their upload, history, voice and text editing
+APIs remain V1. **260 implemented, 41 partial, 90 open**. The remaining
+open rows are policy proposals, not approvals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
