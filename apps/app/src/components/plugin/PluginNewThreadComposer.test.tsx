@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   defaultAppSettings,
   type Environment,
+  type Host,
   PERSONAL_PROJECT_ID,
   type ThreadListEntry,
   type ThreadSessionOption,
@@ -315,7 +316,7 @@ vi.mock("@/hooks/queries/host-queries", () => ({
   useHosts: () => ({
     data: [
       { id: "host_1", name: "Machine" },
-      { id: "host_2", name: "Other machine" },
+      { id: "host_2", name: "Other machine", status: "connected" },
     ],
   }),
   selectHosts: <T,>(hosts: T[] | undefined) => hosts ?? [],
@@ -829,7 +830,10 @@ describe("PluginNewThreadComposer seeding", () => {
     vi.restoreAllMocks();
   });
 
-  function newThreadElement(projectId: string) {
+  function newThreadElement(
+    projectId: string,
+    onRequestMachineSetup?: (host: Host) => void,
+  ) {
     return (
       <Provider>
         <MemoryRouter>
@@ -841,7 +845,10 @@ describe("PluginNewThreadComposer seeding", () => {
             onSubmit={() => undefined}
           >
             {(composer) =>
-              composer.renderPromptBox({ mentionMenuPlacement: "bottom" })
+              composer.renderPromptBox({
+                mentionMenuPlacement: "bottom",
+                onRequestMachineSetup,
+              })
             }
           </NewThreadComposer>
         </MemoryRouter>
@@ -982,7 +989,8 @@ describe("PluginNewThreadComposer seeding", () => {
   });
 
   it("selects an unconfigured host immediately and blocks submission", async () => {
-    render(newThreadElement("proj_2"));
+    const onRequestMachineSetup = vi.fn();
+    render(newThreadElement("proj_2", onRequestMachineSetup));
     await act(async () => {
       latestPromptBoxProps().modeConfig.environment.onSelectHost("host_2");
     });
@@ -993,6 +1001,17 @@ describe("PluginNewThreadComposer seeding", () => {
       latestPromptBoxProps().modeConfig.environment.selectedProviderHostId,
     ).toBe("host_2");
     expect(latestPromptBoxProps().disabled).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: /No checkout.*Set up/u }),
+    );
+    expect(onRequestMachineSetup).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "host_2" }),
+    );
+
+    await act(async () => {
+      latestPromptBoxProps().modeConfig.environment.onSelectHost("host_1");
+    });
+    expect(screen.queryByRole("button", { name: /No checkout/u })).toBeNull();
   });
 
   it.each(["host_deleted", "host_2"])(
