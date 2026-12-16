@@ -376,6 +376,19 @@ keep the existing rooted `Files.read` narrow and check a failed write
 is attempted only once. 55 implemented, 36 partial, 300 open. These are
 wrappers, not routed bb callers.
 
+### Projects and checkouts
+
+The [two-machine test](../../tests/integration/fake/projects.test.ts)
+compares installed project and source calls against V1. Checkouts have
+one default across machines, but their additional folders are independent.
+A [scripted clone](../../apps/server/test/public/public-project-clone-sources.test.ts)
+checks one queued command per explicit attempt, refusal without an extra
+source and success on a new request. No remote repository is contacted.
+Project readers get metadata, not thread snapshots: V1 `include: "threads"`
+still needs a projection. Project list stays partial. No machine environment
+service or core caller routing is implied. 67 implemented, 37 partial,
+287 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

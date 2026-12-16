@@ -22,7 +22,9 @@ import {
   seedPrimaryHost,
   seedProjectWithSource,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { withTestHarness, startTestServer } from "../helpers/test-app.js";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { Projects, ProjectSources } from "@get-bb/plugin/projects";
 
 function cloneSourceRequest(args: {
   hostId: string;
@@ -111,6 +113,91 @@ describe("project clone sources", () => {
       });
     } finally {
       resolve.mockRestore();
+    }
+  });
+
+  it("sends one source command for an explicit host, without expanding a project reader", async () => {
+    const server = await startTestServer();
+    try {
+      const { host } = seedHostSession(server.deps, { id: "project-primary" });
+      const other = seedHostSession(server.deps, { id: "project-checkout" })
+        .host.id;
+      seedPrimaryHost(server.deps, host.id);
+      const {
+        project: { id },
+      } = seedProjectWithSource(server.deps, { hostId: host.id });
+      server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+      const { client: reader, refused } = await installServiceReader(
+        server,
+        "project-reader",
+        Projects,
+        (client) => client.get(id),
+      );
+      expect(refused).toContain("active plugin");
+      expect(Object.keys(reader).sort()).toEqual(["get", "list"]);
+      await expect(
+        Reflect.apply(reader.list, null, [{ include: "threads" }]),
+      ).rejects.toThrow();
+      const { client: sources, refused: draft } = await installServiceReader(
+        server,
+        "checkout-editor",
+        ProjectSources,
+        (client) => client.add(other, id, { type: "clone" }),
+      );
+      expect(draft).toContain("active plugin");
+      expect(sources).not.toHaveProperty("delete");
+      const request = {
+        type: "clone" as const,
+        remoteUrl: "ssh://git.example.test/team/docs.git",
+      };
+      for (const extra of [
+        { projectId: id },
+        { hostId: host.id },
+        { targetPath: "relative/path" },
+      ]) {
+        await expect(
+          sources.add(other, id, { ...request, ...extra }),
+        ).rejects.toThrow();
+      }
+      const pending = () => listQueuedCommands(server, "project.clone");
+      expect(pending()).toEqual([]);
+      const next = () =>
+        waitForQueuedCommand(
+          server,
+          ({ command }) => command.type === "project.clone",
+          5000,
+        );
+      const rejected = expect(
+        sources.add(other, id, request),
+      ).rejects.toMatchObject({ status: 502, code: "target_not_empty" });
+      const attempt = await next();
+      expect(pending()).toHaveLength(1);
+      expect(attempt.command).toMatchObject({ remoteUrl: request.remoteUrl });
+      await reportQueuedCommandError(server, attempt, {
+        errorCode: "target_not_empty",
+        errorMessage: "Not empty",
+      });
+      await rejected;
+      expect(pending()).toEqual([]);
+      expect((await reader.get(id)).sources).toHaveLength(1);
+      const accepted = sources.add(other, id, request);
+      const second = await next();
+      expect(pending()).toHaveLength(1);
+      await reportQueuedCommandSuccess(server, second, {
+        path: "/project/docs",
+        gitRemoteUrl: request.remoteUrl,
+      });
+      const checkout = await accepted;
+      expect(checkout).toMatchObject({
+        projectId: id,
+        hostId: other,
+        path: "/project/docs",
+      });
+      expect((await reader.get(id)).sources).toContainEqual(checkout);
+      expect(pending()).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
     }
   });
 

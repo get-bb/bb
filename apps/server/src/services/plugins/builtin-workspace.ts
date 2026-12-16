@@ -9,6 +9,7 @@ import { Providers, modelCatalog, modelQuery } from "@get-bb/plugin/providers";
 import type { PluginBbSdk, BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
+import { builtinProjects } from "./builtin-projects.js";
 import { builtinFiles } from "./builtin-files.js";
 import { builtinInteractions } from "./builtin-interactions.js";
 import { builtinTerminals } from "./builtin-terminals.js";
@@ -17,7 +18,13 @@ import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
 
 type Workspace = Pick<
   PluginBbSdk,
-  "environments" | "files" | "providers" | "skills" | "terminals" | "threads"
+  | "projects"
+  | "environments"
+  | "files"
+  | "providers"
+  | "skills"
+  | "terminals"
+  | "threads"
 >;
 const id = v.pipe(v.string(), v.nonEmpty());
 const fileTarget = v.strictTuple([id, fileInput]);
@@ -54,6 +61,7 @@ export function builtinWorkspace(
         };
       },
     ),
+    ...builtinProjects((caller) => operations(caller).projects),
     ...builtinFiles((caller) => operations(caller).files),
     builtinTerminals((caller) => operations(caller).terminals),
     ...builtinSkills((caller) => operations(caller).skills),

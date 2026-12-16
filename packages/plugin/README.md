@@ -661,6 +661,29 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Projects and checkouts
+
+Import the grants you need from `@get-bb/plugin/projects`. Call them on
+the server after activation.
+
+- `Projects`: `ctx.projects.get(projectId)` and `list({ includePersonal: true })`
+  return project metadata and sources, not threads or environment variables.
+  Omit the list filter for standard projects. Both reads accept a final
+  abort signal.
+- `ProjectEdits`: `ctx.projectsEdits.create(hostId, { name, path })` opens
+  an existing project at that path or creates one. Use `rename(projectId, name)`,
+  `reorder(projectId, { previousProjectId, nextProjectId })` (null at an
+  edge) and `delete(projectId)`. Deletion starts asynchronously; a successful
+  response with `progress: "in-progress"` is not completion.
+- `ProjectSources`: `ctx.projectsSources.add(hostId, projectId, input)`
+  accepts `{ type: "local_path", path }` or `{ type: "clone", remoteUrl?, targetPath? }`.
+  Use `update(projectId, sourceId, { path, isDefault: true })` to change a
+  path, the default, or both. `remove(projectId, sourceId)` cannot remove
+  the last checkout. To manage additional folders on a checkout, use
+  `folders(projectId, sourceId, signal?)`, `addFolder(projectId, sourceId, path)`,
+  `updateFolder(projectId, sourceId, folderId, path)` and
+  `removeFolder(projectId, sourceId, folderId)`. Paths must be absolute.
+
 ### Browsing, editing and previewing host files
 
 Choose grants from `@get-bb/plugin/workspace`. Each call requires an
