@@ -661,6 +661,27 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Environment lifecycle
+
+Use separate server grants from `@get-bb/plugin/environments`:
+
+- `EnvironmentOptions`: `ctx.environmentsOptions.providers({ projectId, hostId })`
+  returns choices. A machine's availability can be null while the host
+  checks it. Read again for the result.
+- `EnvironmentProvisioning`: `ctx.environmentsProvisioning.create(projectId, { hold: "plugin", provider: { id } })`
+  prepares a workspace without a thread. The installed caller owns the
+  hold. Disabling that plugin releases it; `hold: "user"` survives.
+  Add `wait: true` to wait for setup. Aborting the wait does not undo
+  accepted work. Look up the environment before trying again.
+- `EnvironmentArchive`: `ctx.environmentsArchive.archiveThreads(environmentId)`
+  archives threads and their dependents, even children in other workspaces.
+  It returns the IDs actually archived.
+- `EnvironmentRemoval`: `ctx.environmentsRemoval.delete(environmentId)`
+  and `cleanup(environmentId)` refuse workspaces with live threads.
+  Cleanup is for provider-managed paths. Check the returned `progress`,
+  not just `ok`. Only request `{ recover: true }` after reviewing failed
+  cleanup. The host must still confirm that the workspace is clear.
+
 ### Environment files, settings and commits
 
 Import only the needed grants from `@get-bb/plugin/environments`:

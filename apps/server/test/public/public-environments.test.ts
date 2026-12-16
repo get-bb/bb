@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createProjectSourceFolder,
+  getThread,
   getEnvironment,
   setEnvironmentColumns,
   threads,
@@ -19,7 +20,12 @@ import {
   seedProjectWithSource,
   seedThread,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import {
+  EnvironmentArchive,
+  EnvironmentRemoval,
+} from "@get-bb/plugin/environments";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 describe("public environments", () => {
   it("lists workspace paths via host.list_paths for a personal-workspace environment", async () => {
@@ -293,6 +299,75 @@ describe("public environments", () => {
       expect(response.status).toBe(409);
     });
   });
+});
+
+it("requires a separate archive before removing an environment in use and leaves unrelated threads alone", async () => {
+  const server = await startTestServer();
+  try {
+    const { host } = seedHostSession(server.deps, { id: "host-env-archive" });
+    const { project } = seedProjectWithSource(server.deps, { hostId: host.id });
+    const ids = { hostId: host.id, projectId: project.id };
+    const { id } = seedEnvironment(server.deps, ids);
+    const other = seedEnvironment(server.deps, { ...ids, path: "/tmp/other" });
+    const parent = seedThread(server.deps, {
+      projectId: project.id,
+      environmentId: id,
+    });
+    const hidden = seedThread(server.deps, {
+      projectId: project.id,
+      environmentId: other.id,
+      parentThreadId: parent.id,
+      visibility: "hidden",
+    });
+    const unrelated = seedThread(server.deps, {
+      projectId: project.id,
+      environmentId: other.id,
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: archive } = await installServiceReader(
+      server,
+      "archive-environment",
+      EnvironmentArchive,
+      (c) => c.archiveThreads(id),
+    );
+    const { client: remove } = await installServiceReader(
+      server,
+      "remove-environment",
+      EnvironmentRemoval,
+      (c) => c.delete(id),
+    );
+    expect(archive).not.toHaveProperty("delete");
+    expect(remove).not.toHaveProperty("archiveThreads");
+    await expect(remove.delete(id)).rejects.toMatchObject({ status: 409 });
+    await expect(remove.cleanup(id)).rejects.toMatchObject({ status: 409 });
+    const result = await archive.archiveThreads(id);
+    expect(result.archivedThreadIds.sort()).toEqual(
+      [parent.id, hidden.id].sort(),
+    );
+    expect(getThread(server.db, unrelated.id)?.archivedAt).toBeNull();
+    const legacy = server.pluginService.getApi("archive-environment")!.sdk
+      .environments;
+    expect(await legacy.archiveThreads({ environmentId: id })).toEqual({
+      ok: true,
+      archivedThreadIds: [],
+    });
+    await expect(remove.cleanup(id)).rejects.toMatchObject({ status: 409 });
+    expect(await remove.delete(id)).toEqual({
+      ok: true,
+      progress: "in-progress",
+    });
+    expect(await legacy.get({ environmentId: id })).toMatchObject({
+      status: "destroyed",
+      path: null,
+    });
+    expect(getEnvironment(server.db, other.id)?.status).toBe("ready");
+    await expect(remove.delete("missing")).rejects.toMatchObject({
+      status: 404,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 describe("environment list and delete", () => {

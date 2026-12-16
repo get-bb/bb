@@ -469,6 +469,36 @@ const proofs = [
     ["bb.sdk.environments.commit"],
     "apps/server/test/ai/commit-message.test.ts",
   ],
+  [
+    "service",
+    "EnvironmentOptions.providers",
+    ["bb.sdk.environments.listProviders"],
+    "apps/server/test/environments/environment-holds.test.ts",
+  ],
+  [
+    "service",
+    "EnvironmentProvisioning.create",
+    ["bb.sdk.environments.experimental_create"],
+    "apps/server/test/environments/environment-holds.test.ts",
+  ],
+  [
+    "service",
+    "EnvironmentRemoval.cleanup",
+    ["bb.sdk.environments.experimental_cleanup"],
+    "apps/server/test/environments/environment-holds.test.ts",
+  ],
+  [
+    "service",
+    "EnvironmentArchive.archiveThreads",
+    ["bb.sdk.environments.archiveThreads"],
+    "apps/server/test/public/public-environments.test.ts",
+  ],
+  [
+    "service",
+    "EnvironmentRemoval.delete",
+    ["bb.sdk.environments.delete"],
+    "apps/server/test/public/public-environments.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",

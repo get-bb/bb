@@ -39,6 +39,16 @@ import {
   reportQueuedCommandSuccess,
   waitForQueuedCommand,
 } from "../helpers/commands.js";
+import {
+  EnvironmentProvisioning,
+  EnvironmentOptions,
+  EnvironmentRemoval,
+} from "@get-bb/plugin/environments";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  type HostRpcHandlerResult,
+  registerHostRpcResponder,
+} from "../helpers/host-rpc.js";
 import { holdEnvironmentHooks } from "../helpers/held-environment-hooks.js";
 import { textInput } from "../helpers/prompt-input.js";
 import {
@@ -48,6 +58,7 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import {
+  startTestServer,
   installTestBuiltinPlugin,
   withTestHarness,
   type TestAppHarness,
@@ -293,6 +304,194 @@ async function readyHeldEnvironment(
   expect(created.heldBy).toBe(heldBy);
   return finishSetup(harness, created.id);
 }
+
+it("creates a workspace for the installed owner before a thread and releases only that hold on disable", async () => {
+  const server = await startTestServer();
+  try {
+    const { project, host } = seed(server);
+    const projectId = project.id;
+    const scope = { projectId, hostId: host.id };
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const input = {
+      provider: { id: POOL_PROVIDER },
+      hold: "plugin" as const,
+      name: "Review workspace",
+    };
+    const { client: options } = await installServiceReader(
+      server,
+      "provision-options",
+      EnvironmentOptions,
+      (c) => c.providers(scope),
+    );
+    const { client: remove } = await installServiceReader(
+      server,
+      "retirement",
+      EnvironmentRemoval,
+      (c) => c.delete("draft"),
+    );
+    const pluginId = "review-creator";
+    const { client, refused } = await installServiceReader(
+      server,
+      pluginId,
+      EnvironmentProvisioning,
+      (c) => c.create(projectId, input),
+    );
+    expect(refused).toContain("active plugin");
+    expect(options).not.toHaveProperty("create");
+    expect(client).not.toHaveProperty("delete");
+    const legacy = server.pluginService.getApi(pluginId)!.sdk.environments;
+    const { calls, removed } = installProviders();
+    const cold = await options.providers(scope);
+    expect(cold.find((c) => c.id === POOL_PROVIDER)).toMatchObject({
+      availability: null,
+      machineAvailability: { [host.id]: null },
+    });
+    await vi.waitFor(async () =>
+      expect(
+        (await options.providers(scope)).find((c) => c.id === POOL_PROVIDER)
+          ?.availability?.status,
+      ).toBe("available"),
+    );
+    const choices = await options.providers(scope);
+    expect(choices).toEqual(await legacy.listProviders(scope));
+    expect(choices.map((row) => row.id)).toContain(POOL_PROVIDER);
+    const create = vi.spyOn(legacy, "experimental_create");
+    for (const extra of [
+      { pluginId: "other" },
+      { projectId: "other" },
+      { hold: "thread", threadId: "other" },
+      { heldBy: "user" },
+    ])
+      await expect(
+        Reflect.apply(client.create, null, [projectId, { ...input, ...extra }]),
+      ).rejects.toThrow();
+    await expect(
+      client.create(projectId, input, AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(create).not.toHaveBeenCalled();
+    await expect(
+      client.create(projectId, { ...input, provider: { id: "legacy" } }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(calls).toEqual([]);
+    const own = await client.create(projectId, input);
+    expect(own.heldBy).toBe("plugin:" + pluginId);
+    await finishSetup(server, own.id);
+    expect(await legacy.get({ environmentId: own.id })).toMatchObject({
+      heldBy: own.heldBy,
+      status: "ready",
+      name: input.name,
+    });
+    const waiting = client.create(projectId, {
+      hold: "user",
+      provider: input.provider,
+      machine: { type: "existing", hostId: host.id },
+      wait: true,
+    });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    const ready = await finishSetup(server, calls[1]!.environment!.id);
+    const user = await waiting;
+    expect(user).toMatchObject({
+      status: "ready",
+      heldBy: "user",
+      id: ready.id,
+    });
+    expect(calls.map((c) => c.thread)).toEqual([null, null]);
+    expect(server.db.select().from(threads).all()).toEqual([]);
+    await expect(
+      remove.cleanup(own.id, { recover: true }),
+    ).rejects.toMatchObject({ status: 409 });
+    await server.pluginService.setEnabled(pluginId, false);
+    expect(() => client.create(projectId, input)).toThrow();
+    expect(getEnvironment(server.db, own.id)).toMatchObject({
+      heldBy: null,
+      retireAt: expect.any(Number),
+    });
+    expect(getEnvironment(server.db, user.id)).toMatchObject({
+      heldBy: "user",
+      retireAt: null,
+    });
+    expect(await remove.cleanup(own.id)).toMatchObject({ ok: true });
+    await vi.waitFor(
+      () => expect(getEnvironment(server.db, own.id)?.status).toBe("destroyed"),
+      { timeout: 5000 },
+    );
+    expect(removed).toHaveLength(1);
+    expect(getEnvironment(server.db, user.id)?.status).toBe("ready");
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
+
+it("requires explicit recovery and a clear machine inspection before retrying exhausted cleanup", async () => {
+  const server = await startTestServer();
+  try {
+    const { host, session, project } = seed(server);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client } = await installServiceReader(
+      server,
+      "recover",
+      EnvironmentRemoval,
+      (c) => c.cleanup("draft"),
+    );
+    const { removed } = installProviders();
+    const { id, path } = await readyHeldEnvironment(server, project.id, "user");
+    server.db
+      .update(environments)
+      .set({
+        heldBy: null,
+        teardownStatus: "failed",
+        teardownAttempt: 5,
+        retireAt: null,
+      })
+      .where(eq(environments.id, id))
+      .run();
+    let active = true;
+    const responder = registerHostRpcResponder(server, {
+      hostId: host.id,
+      sessionId: session.id,
+      handle({ command }): HostRpcHandlerResult {
+        if (command.type === "environment.inspect_cleanup") {
+          expect(command).toMatchObject({ environmentId: id, path });
+          return {
+            ok: true,
+            result: { supported: true, active, pids: [], unreadablePids: [] },
+          };
+        }
+        if (command.type === "environment.hook.run")
+          return { ok: true, result: {} };
+        throw Error("Unexpected command: " + command.type);
+      },
+    });
+    await expect(client.cleanup(id)).rejects.toMatchObject({
+      status: 409,
+      code: "environment_needs_recovery",
+    });
+    expect(responder.requests).toEqual([]);
+    await expect(client.cleanup(id, { recover: true })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(getEnvironment(server.db, id)?.teardownStatus).toBe("failed");
+    expect(removed).toHaveLength(0);
+    active = false;
+    expect(await client.cleanup(id, { recover: true })).toEqual({
+      ok: true,
+      progress: "complete",
+    });
+    expect(getEnvironment(server.db, id)?.teardownStatus).toBe("removed");
+    expect(
+      responder.requests.filter(
+        (r) => r.command.type === "environment.inspect_cleanup",
+      ),
+    ).toHaveLength(2);
+    expect(removed).toHaveLength(1);
+    responder.unregister();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("environments created before threads", () => {
   it("runs the provider and setup from the environment's own intent, without a thread", async () => {
