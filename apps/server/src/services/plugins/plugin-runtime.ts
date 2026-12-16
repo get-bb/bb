@@ -2671,9 +2671,12 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                     "A V1 service owner cannot hold exclusive host registrations",
                   );
               },
+              quiesce(): undefined {
+                if (!service.owners) cancelServices(plugin);
+              },
               withdraw() {
                 if (loaded.get(row.id) === plugin) loaded.delete(row.id);
-                cancelServices(plugin);
+                if (service.owners) cancelServices(plugin);
               },
               activate() {
                 loaded.set(row.id, plugin);

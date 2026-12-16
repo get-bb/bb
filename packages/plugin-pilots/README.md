@@ -120,6 +120,29 @@ observer. The second exercises the full stock worker with simulated
 children. The installed check does not run that whole worker or grant
 the Workflows pilot its old ambient API.
 
+## Installed Workflows worker
+
+[worker.ts](retry/worker.ts) installs the same QuickJS worker and CLI as
+the preview. It obtains thread, workspace and provider operations from
+the graph, registers a named background service and uses scoped SQLite.
+The preview keeps its [SDK adapter](../../plugins/workflows/src/preview-worker.ts).
+Only its own entry needs the old API. Neither the installer nor validation
+runs arbitrary user scripts in these checks.
+
+```sh
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/workflow-worker.test.ts
+```
+
+This [test](../../tests/integration/fake/workflow-worker.test.ts) executes
+fixed scripts against a disposable scripted provider. It calls the same
+installed CLI before and after upgrade, resumes a completed result, checks
+a fresh child, switches a refusing optional provider back to Provider Retry
+and interrupts a held child. The background attempt checkpoints the
+interrupted run and requests the child stop before withdrawal. Restart
+claims the run again; cancelling it twice changes it only once. Rollback
+can still inspect all five runs. The service entry does not register the
+agent tools, skill or app UI yet.
+
 ## Keep Awake
 
 The [server](keep-awake/server.ts) injects `Hosts`, `StorageKv`, `Cli` and

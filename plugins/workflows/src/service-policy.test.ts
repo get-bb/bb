@@ -16,8 +16,8 @@ import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";
 import { definePlugin, testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 const plugin = testFactory(entry);
+import { createWorkflowService } from "./preview-worker.js";
 import {
-  createWorkflowService,
   formatWorkflowNotification,
   isRetryableProviderFailure,
 } from "./service.js";

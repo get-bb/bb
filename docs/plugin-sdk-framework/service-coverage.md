@@ -185,10 +185,23 @@ a disposable server. A provider withdrawal must not restart the reader or
 erase queued work. A different offer stays inactive until chosen. A
 refused read fails that check; the worker can reassess after withdrawal.
 Re-selecting the original brings its saved decline back without another
-command. This is the retry part of Workflows, **not** its full runtime,
-UI, tools or background service. Stock Account Pool still publishes its
-historical availability method, not the typed routing hook. No stock
-switch, public contract release or conversion credit is implied.
+command.
+
+[The installed worker](../../tests/integration/fake/workflow-worker.test.ts)
+also executes the shared QuickJS engine and command handlers on both
+generations. A failed scripted child waits through a refusal and reads the
+real Provider Retry decision after selection changes. Its ID stays the
+same; the queue stays empty. The comparison checks nested file lookup,
+cached and live calls, live limits, notifications, interrupted-run recovery,
+one successful stop and history after rollback. [The attempt lifetime
+test](../../apps/server/test/services/plugins/plugin-background.test.ts)
+checks synchronous checkpoint and stop before withdrawal, no cancellation
+on refusal and no access after withdrawal.
+
+The service pilot still lacks agent tools, agent configuration and UI.
+Stock Account Pool still publishes its historical availability method,
+not the typed routing hook. No stock switch, public contract release or
+conversion credit is implied.
 
 ## Five mixed servers (BB-104 / BB-105)
 

@@ -7,6 +7,8 @@ import {
   resolvePluginBuildToolchain,
 } from "@bb/plugin-build";
 import { describeServices } from "@get-bb/plugin";
+import { Threads } from "@get-bb/plugin/threads";
+import { Storage } from "@get-bb/plugin/storage";
 import { Background } from "@get-bb/plugin/background";
 import { createDeferredPromise } from "@bb/test-helpers";
 import { CronExpressionParser } from "cron-parser";
@@ -41,7 +43,12 @@ function sweepSchedules(
 
 async function writePlugin(
   dir: string,
-  options: { name: string; serverSource: string; jobs?: true },
+  options: {
+    name: string;
+    serverSource: string;
+    jobs?: true;
+    checkpoint?: boolean;
+  },
 ): Promise<string> {
   const rootDir = join(dir, options.name);
   await mkdir(rootDir, { recursive: true });
@@ -71,9 +78,13 @@ async function writePlugin(
         packageName: options.name,
         pluginVersion: "0.1.0",
       },
-      serviceManifest: describeServices({ inject: [Background] }),
+      serviceManifest: describeServices({
+        inject: options.checkpoint
+          ? [Background, Storage, Threads]
+          : [Background],
+      }),
       runtimeImports: Object.fromEntries(
-        ["server", "background"].map((name) => [
+        ["server", "background", "storage", "threads"].map((name) => [
           "@get-bb/plugin/" + name,
           {
             path: fileURLToPath(
@@ -233,6 +244,74 @@ describe("plugin background services", () => {
       await service.setEnabled("jobs", false);
       expect(state.trace.slice(5).sort()).toEqual(["stop 3", "tick stop"]);
       expect(state.late).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("lets the last live attempt checkpoint synchronously but rejects writes after withdrawal", async () => {
+    const state = { trace: [] as string[], write: () => {} };
+    vi.stubGlobal("__checkpoint", state);
+    const build = (refuse = false) =>
+      writePlugin(workDir, {
+        name: "bb-plugin-checkpoint",
+        jobs: true,
+        checkpoint: true,
+        serverSource: `
+        import {definePlugin} from "@get-bb/plugin/server";
+        import {Threads} from "@get-bb/plugin/threads";
+        import {Storage} from "@get-bb/plugin/storage";
+        import {Background} from "@get-bb/plugin/background";
+        export default definePlugin({
+          inject:[Background,Storage,Threads],
+          apply(ctx){
+            const state=globalThis.__checkpoint;
+            const db=ctx.storage.sqlite(["CREATE TABLE saved(value INTEGER)"]);
+            ctx.background.service("work",async run=>{
+              state.trace.push("start "+db.prepare("SELECT count(*) AS n FROM saved").get().n);
+              const write=()=>db.prepare("INSERT INTO saved VALUES(1)").run();
+              state.write=write;
+              run.signal.addEventListener("abort",()=>{
+                try{void ctx.threads.stop("child").catch(()=>{});}catch{}
+                try{write();state.trace.push("checkpoint")}catch{state.trace.push("lost")}
+              },{once:true});
+              await run.sleep();
+              try{await ctx.threads.stop("late");}catch{}
+              try{write();state.trace.push("leak")}catch{state.trace.push("closed")}
+            });
+            ${refuse ? 'throw Error("refused")' : ""}
+          }
+        });
+      `,
+      });
+    try {
+      const row = await service.installPath(await build());
+      expect(row.status, row.statusDetail ?? "checkpoint").toBe("running");
+      await vi.waitFor(() => expect(state.trace).toEqual(["start 0"]));
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      const stop = () =>
+        vi
+          .spyOn(service.getApi("checkpoint")!.sdk.threads, "stop")
+          .mockRejectedValue(Error("Fixture stop"));
+      const previous = stop();
+      const saved = state.write;
+      await build(true);
+      expect((await service.reload("checkpoint")).ok).toBe(false);
+      expect(state.trace).toEqual(["start 0"]);
+      await build();
+      expect((await service.reload("checkpoint")).ok).toBe(true);
+      expect(state.trace).toEqual([
+        "start 0",
+        "checkpoint",
+        "closed",
+        "start 1",
+      ]);
+      expect(previous.mock.calls).toEqual([[{ threadId: "child" }]]);
+      const current = stop();
+      expect(saved).toThrow();
+      await service.setEnabled("checkpoint", false);
+      expect(current.mock.calls).toEqual([[{ threadId: "child" }]]);
+      expect(state.trace.slice(4)).toEqual(["checkpoint", "closed"]);
+      expect(state.write).toThrow();
     } finally {
       vi.unstubAllGlobals();
     }

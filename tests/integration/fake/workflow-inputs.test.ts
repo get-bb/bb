@@ -1,14 +1,10 @@
 import { mkdir, writeFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  buildPluginServer,
-  resolvePluginBuildToolchain,
-} from "@bb/plugin-build";
+import { buildWorkflowFixture } from "../helpers/workflow-fixture.js";
 import type { WorkflowInputs } from "@bb/plugin-pilots/workflow-inputs";
 import { createNodeBbSdk } from "@bb/sdk";
 import { expect, it, vi } from "vitest";
 import reader from "../fixtures/workflow-inputs.js";
-import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
 import { createIntegrationFetch } from "../helpers/fetch.js";
 import {
   createProjectFixture,
@@ -19,42 +15,6 @@ import { withHarness } from "../helpers/harness.js";
 const pluginId = "workflow-inputs";
 const source = `export const meta = { name: "review", description: "Check source" };
 return agent("review", {provider: "fake", model: "fake-model", reasoningLevel: "medium"});`;
-async function build(dir: string, preview: boolean) {
-  const pkg = {
-    name: "bb-plugin-" + pluginId,
-    version: "1.0.0",
-    type: "module",
-    bb: {
-      name: "Workflow inputs",
-      description: "Compare workflow input resolution",
-      branding: { icon: "Workflow" },
-      server: "./dist/server.js",
-    },
-  };
-  await mkdir(dir);
-  await writeFile(join(dir, "package.json"), JSON.stringify(pkg));
-  const toolchain = await resolvePluginBuildToolchain(dir, {
-    onFetchStart() {
-      throw Error("Expected workspace toolchain");
-    },
-  });
-  const fixtures = join(import.meta.dirname, "../fixtures");
-  await buildPluginServer(dir, INTEGRATION_APP_VERSION, toolchain, {
-    validatedConfig: {
-      serverEntry: join(
-        fixtures,
-        preview ? "workflow-inputs-preview.ts" : "workflow-inputs.ts",
-      ),
-      packageName: pkg.name,
-      pluginVersion: pkg.version,
-    },
-    ...(preview ? {} : { serviceManifest: reader.services }),
-    runtimeImports: {
-      "@get-bb/plugin-sdk": { path: join(fixtures, "workflow-paths.ts") },
-    },
-    hostProvidedZod: false,
-  });
-}
 
 it("reads workflow files from the origin and validates literal model choices on both installed generations", () =>
   withHarness(async (h) => {
@@ -73,8 +33,13 @@ it("reads workflow files from the origin and validates literal model choices on 
     await writeFile(join(folder, "review.js"), source);
     const dir = join(h.server.config.dataDir, "input-reader");
     const next = join(h.server.config.dataDir, "service-reader");
-    await build(dir, true);
-    await build(next, false);
+    await buildWorkflowFixture(dir, pluginId, "workflow-inputs-preview");
+    await buildWorkflowFixture(
+      next,
+      pluginId,
+      "workflow-inputs",
+      reader.services,
+    );
     const starts = vi.fn(
       (_prepare: WorkflowInputs["prepare"], _inputs?: WorkflowInputs) => {},
     );

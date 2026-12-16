@@ -80,7 +80,7 @@ function workAroundDetachedQuickJsHeapViews(runtime: QuickJSRuntime): void {
 }
 
 const quickJsModule = newQuickJSWASMModuleFromVariant(
-  SINGLEFILE_RELEASE_SYNC,
+  Promise.resolve(SINGLEFILE_RELEASE_SYNC),
 ).then((module) => {
   const runtime = module.newRuntime();
   try {

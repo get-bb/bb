@@ -16,6 +16,10 @@ interface PreparedWorkflowSource extends ResolvedWorkflowSource {
   validation: WorkflowValidationSummary;
 }
 
+export type PrepareWorkflow = (
+  context: WorkflowSourceContext,
+  input: WorkflowSourceInput,
+) => Promise<PreparedWorkflowSource>;
 export interface ProviderReads {
   list(input: { environmentId: string }): Promise<
     Array<{
