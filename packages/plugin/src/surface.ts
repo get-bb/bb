@@ -126,7 +126,17 @@ export type Listeners<S extends Service, Decisions extends boolean = true> = {
       : MachineListener<Members<S>[K]>
     : Listener<Members<S>[K]>;
 };
-export type Provider<S extends Service> = {
+type Demand<S extends Service> = S["runtime"] extends "server"
+  ? {
+      whileObserved<K extends Keys<S, "state">>(
+        name: K,
+        start: (
+          ...args: [...Args<Members<S>[K], true>, signal: AbortSignal]
+        ) => void | Promise<void>,
+      ): void;
+    }
+  : {};
+export type Provider<S extends Service> = Demand<S> & {
   refresh(path: RefreshPath<S>): void;
   emit<K extends Keys<S, "event">>(
     key: K,

@@ -1,10 +1,17 @@
 import { z } from "zod";
-import { jsonValueSchema } from "./json-value.js";
+import { jsonValueSchema, canonicalPluginReadInput } from "./json-value.js";
 import {
   appServiceDeclarationSchema,
   pluginServiceManifestSchema,
 } from "./plugin-service-contract.js";
 
+const observation = z.array(jsonValueSchema).max(2);
+export function observationKey(args: readonly unknown[]) {
+  const input = canonicalPluginReadInput(observation.parse(args));
+  if (new TextEncoder().encode(input).byteLength > 16384)
+    throw Error("Producer input exceeds 16 KiB");
+  return input;
+}
 const binding = z.uuid();
 const member = z.string().min(1).max(256);
 const target = { binding, member };
@@ -22,7 +29,15 @@ export const appRequestSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("watch"),
-    targets: z.array(z.strictObject(target)).min(1).max(256),
+    targets: z
+      .array(
+        z.strictObject({
+          ...target,
+          query: z.strictObject({ key, args: observation }).optional(),
+        }),
+      )
+      .min(1)
+      .max(256),
   }),
 ]);
 export type AppRequest = z.infer<typeof appRequestSchema>;
@@ -35,6 +50,7 @@ export const appCatalogSchema = z.array(
       z.strictObject({
         binding,
         providerId: z.string(),
+        producers: z.array(member).optional(),
         contract: pluginServiceManifestSchema.shape.provides.element,
       }),
     ),
@@ -46,6 +62,7 @@ export const appUpdateSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("update"),
     ...target,
+    key: key.optional(),
     value: jsonValueSchema.optional(),
   }),
 ]);

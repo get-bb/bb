@@ -1,3 +1,4 @@
+import { ServiceDemand, type Producer } from "./service-demand.js";
 import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
 import {
   serviceIncompatibility,
@@ -38,7 +39,12 @@ export interface AppBinding {
     args: readonly unknown[],
     signal: AbortSignal,
   ): Promise<unknown>;
-  watch(name: string, receive: (value: unknown) => void): () => void;
+  readonly producers: string[];
+  watch(
+    name: string,
+    receive: (value: unknown) => void,
+    args?: readonly unknown[],
+  ): () => void;
 }
 
 interface UserCall {
@@ -68,7 +74,12 @@ interface Subscription {
 }
 type LogLevel = "debug" | "info" | "warn" | "error";
 interface Reader extends Identity {
-  on(id: string, name: string, fn: Listener): () => void;
+  on(
+    id: string,
+    name: string,
+    fn: Listener,
+    args?: readonly unknown[],
+  ): () => void;
   log(level: LogLevel, message: string): void;
   contribute(
     id: string,
@@ -94,6 +105,7 @@ export interface ServiceActivation extends Reader {
   setting(key: string): unknown;
   onSettingsChange(fn: ChangeListener): () => void;
   provide(id: string, methods: ServiceMethods): void;
+  produce(id: string, name: string, handler: Producer): void;
   effect(start: Start): void;
   follow(
     ids: readonly string[],
@@ -141,6 +153,7 @@ export interface ServiceSource extends ServiceEntry {
     name: string,
     kind: "event" | "state",
     receive: (value: unknown) => void,
+    args?: readonly unknown[],
   ): () => void;
   exclusive?: boolean;
   apply(scope: ServiceActivation): void | Promise<void>;
@@ -157,6 +170,7 @@ interface Follower {
   child?: Child;
 }
 interface Generation {
+  demand: ServiceDemand;
   instance?: ServiceInstance;
   source: ServiceSource;
   controller: AbortController;
@@ -174,10 +188,15 @@ interface View {
   mounts: Map<string, Generation>;
 }
 
-function subscribe(owner: Generation, subscription: Subscription) {
+function subscribe(
+  owner: Generation,
+  subscription: Subscription,
+  release?: () => void,
+) {
   const { signal } = subscription;
   const remove = () => {
-    owner.subscriptions.delete(subscription);
+    if (!owner.subscriptions.delete(subscription)) return;
+    release?.();
     signal.removeEventListener("abort", remove);
   };
   owner.subscriptions.add(subscription);
@@ -326,6 +345,9 @@ export class ServiceGraph {
     return {
       providerId: owner.source.pluginId,
       contract: structuredClone(offered),
+      producers: Object.keys(members).filter((name) =>
+        owner.demand.has(id, name),
+      ),
       signal,
       async call(name, kind, args, cancellation) {
         if (kind !== "method" && kind !== "state")
@@ -347,19 +369,23 @@ export class ServiceGraph {
           check(name, kind);
         }
       },
-      watch(name, receive) {
+      watch(name, receive, args) {
         const kind = members[name]?.kind;
         if (kind !== "state" && kind !== "event")
           throw Error("Expected state or event");
         check(name, kind);
-        return subscribe(owner, {
-          id,
-          name,
-          pluginId,
-          signal,
-          active,
-          fn: receive,
-        });
+        return subscribe(
+          owner,
+          {
+            id,
+            name,
+            pluginId,
+            signal,
+            active,
+            fn: receive,
+          },
+          args === undefined ? undefined : owner.demand.acquire(id, name, args),
+        );
       },
     };
   }
@@ -615,6 +641,10 @@ export class ServiceGraph {
           source,
           controller: new AbortController(),
           outlets: new Map(),
+          demand: new ServiceDemand(
+            (work) => invoke(mount, work),
+            (error) => this.report(id, error),
+          ),
           services: new Map(),
           changes: new Set(),
           subscriptions: new Set(),
@@ -859,7 +889,12 @@ export class ServiceGraph {
         ),
       );
     };
-    const on = (id: string, name: string, fn: Listener) => {
+    const on = (
+      id: string,
+      name: string,
+      fn: Listener,
+      args?: readonly unknown[],
+    ) => {
       if (!ids.includes(id)) throw Error("Undeclared service: " + id);
       signal.throwIfAborted();
       const owner = ownerOf(current(), id);
@@ -895,9 +930,16 @@ export class ServiceGraph {
         };
         const start = () => {
           if (live())
-            release = watch(pluginId, id, name, kind, (value) => {
-              void receive(value);
-            });
+            release = watch(
+              pluginId,
+              id,
+              name,
+              kind,
+              (value) => {
+                void receive(value);
+              },
+              args,
+            );
         };
         const remove = () => {
           if (disposed) return;
@@ -1011,6 +1053,18 @@ export class ServiceGraph {
             throw Error("Expected a settings listener");
           mount.changes.add(fn);
           return () => mount.changes.delete(fn);
+        },
+        produce(id, name, handler) {
+          check();
+          const contract = provides.find((item) => item.id === id);
+          if (
+            !mount.services.has(id) ||
+            contract?.runtime !== "server" ||
+            !Object.hasOwn(contract.members, name) ||
+            contract.members[name].kind !== "state"
+          )
+            throw Error("Expected a provided server state: " + id + "/" + name);
+          mount.demand.add(id, name, handler);
         },
         provide(id, methods) {
           check();

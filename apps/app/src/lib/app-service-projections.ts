@@ -30,10 +30,16 @@ function project(
   return {
     pluginId: id,
     manifest: { ...manifest, provides: [{ ...contract, id }] },
-    watch(caller, service, name, kind, receive) {
+    watch(caller, service, name, kind, receive, args) {
       check(caller);
       if (service !== id) throw Error("Wrong projected service");
-      return client.watch(binding, name, kind, receive);
+      return client.watch(
+        binding,
+        name,
+        kind,
+        receive,
+        remote.producers?.includes(name) ? args : undefined,
+      );
     },
     apply(scope) {
       const methods = Object.entries(contract.members).flatMap(
@@ -93,7 +99,7 @@ export function projectAppServices(
   const resolve = (id: string) => ids.get(id) ?? id;
   const reader = (scope: Reader): Reader => ({
     get: (id, signal) => scope.get(resolve(id), signal),
-    on: (id, name, fn) => scope.on(resolve(id), name, fn),
+    on: (id, name, fn, args) => scope.on(resolve(id), name, fn, args),
   });
   const source: ServiceSource = {
     ...app,

@@ -24,7 +24,8 @@ export type Reply =
   | { key: string; error: string };
 export interface StateBinding {
   readonly signal: AbortSignal;
-  watch(name: string, refresh: (id?: string) => void): Release;
+  readonly queryWatches?: boolean;
+  watch(name: string, refresh: (id?: string) => void, query?: Query): Release;
   reconnect(refresh: () => void): Release;
   read(
     queries: readonly Query[],
@@ -170,9 +171,13 @@ export function projectState<S extends Service>(
     entry.release?.();
     entry.release = undefined;
     const name = entry.query.name;
-    if (![...active.values()].some((item) => item.query.name === name)) {
-      watches.get(name)?.();
-      watches.delete(name);
+    if (
+      binding.queryWatches ||
+      ![...active.values()].some((item) => item.query.name === name)
+    ) {
+      const watchKey = binding.queryWatches ? entry.query.key : name;
+      watches.get(watchKey)?.();
+      watches.delete(watchKey);
     }
     if (!active.size) {
       disconnect?.();
@@ -214,11 +219,27 @@ export function projectState<S extends Service>(
           active.set(key, entry);
           try {
             disconnect ??= binding.reconnect(() => refresh());
-            if (!watches.has(name))
+            if (binding.queryWatches) {
+              watches.set(
+                key,
+                binding.watch(
+                  name,
+                  (target) => {
+                    if (
+                      active.get(key) === entry &&
+                      (target === undefined || target === id)
+                    )
+                      invalidate(entry);
+                  },
+                  query,
+                ),
+              );
+            } else if (!watches.has(name)) {
               watches.set(
                 name,
                 binding.watch(name, (target) => refresh(name, target)),
               );
+            }
             invalidate(entry);
           } catch (error) {
             stop(entry);

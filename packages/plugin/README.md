@@ -372,6 +372,30 @@ read key. Reconnection rereads mounted state, not missed events; withdrawal
 drops the snapshot and ignores late replies. The projection and React hook
 are tested independently of the browser loader and its transport.
 
+### Working only while a state read has observers
+
+A server provider can register one producer per state member during
+`apply`. For example, if `list` takes a project ID and filters:
+
+```ts
+const tasks = ctx.provide(Tasks, implementation);
+tasks.whileObserved("list", (projectId, filters, signal) => {
+  const stop = followChanges(projectId, filters, () => {
+    if (!signal.aborted) tasks.refresh(`list/${encodeURIComponent(projectId)}`);
+  });
+  signal.addEventListener("abort", stop, { once: true });
+});
+```
+
+Arguments are the validated state arguments followed by an abort signal.
+Work is shared across observing apps for the exact JSON arguments (16 KiB
+limit) in that generation. Different pages are different reads. Do not
+keep caller-specific data here. The signal ends when the last observation
+leaves or the provider retires. Stop underlying work even if the callback
+has already returned. Snapshot calls alone do not start work. Acquisition
+does not invoke `refresh`. Reconnect can acquire a new producer and reread
+state; never use a producer to submit a command.
+
 ## Machine providers
 
 A worker uses `@get-bb/plugin/host`. Define a public service in a shared

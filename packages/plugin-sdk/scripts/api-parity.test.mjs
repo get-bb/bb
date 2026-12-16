@@ -510,6 +510,13 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
       routing: "not-proven",
     });
+  expect(byName.get("bb.rpc.experimental_whileWatched")).toMatchObject({
+    kind: "binding",
+    target: "State.whileObserved",
+    status: "implemented",
+    test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
+    routing: "not-proven",
+  });
   expect(byName.get("bb.ui.registerMentionProvider")).toMatchObject({
     kind: "service",
     target: "Mentions.register",

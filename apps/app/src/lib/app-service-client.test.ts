@@ -165,3 +165,88 @@ it("refreshes after a disconnect but never replays events and rejects unrequeste
   await vi.advanceTimersByTimeAsync(20000);
   expect(streams).toHaveLength(2);
 });
+
+it("keeps distinct state reads sharing one connection and hands off continuous demand before closing it", async () => {
+  vi.useFakeTimers();
+  const reconcile = vi.fn();
+  const streams: {
+    signal: AbortSignal;
+    targets: Extract<AppRequest, { kind: "watch" }>["targets"];
+    push: (message: object) => void;
+  }[] = [];
+  const client = new AppServiceClient(reconcile, async (request, signal) => {
+    if (request.kind !== "watch") throw Error("only watches");
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          signal.addEventListener("abort", () => controller.close(), {
+            once: true,
+          });
+          streams.push({
+            signal,
+            targets: request.targets,
+            push: (message) =>
+              controller.enqueue(
+                new TextEncoder().encode(JSON.stringify(message) + "\n"),
+              ),
+          });
+        },
+      }),
+    );
+  });
+  const a = vi.fn(),
+    b = vi.fn(),
+    c = vi.fn();
+  const input = { open: true, page: 1 };
+  const one = client.watch(binding, member, "state", a, ["p", input]);
+  const two = client.watch(binding, member, "state", b, [
+    "p",
+    { page: 1, open: true },
+  ]);
+  input.page = 2;
+  const tick = () => vi.advanceTimersByTimeAsync(0);
+  await tick();
+  const ready = { kind: "ready" };
+  const first = streams[0]!;
+  expect(first.targets).toHaveLength(1);
+  expect(first.targets[0].query?.args).toEqual(["p", { page: 1, open: true }]);
+  first.push(ready);
+  const update = {
+    kind: "update",
+    binding,
+    member,
+    key: first.targets[0].query?.key,
+    value: "p",
+  };
+  first.push(update);
+  await tick();
+  expect(a).toHaveBeenCalledExactlyOnceWith("p");
+  expect(b).toHaveBeenCalledExactlyOnceWith("p");
+  one();
+  await tick();
+  expect(streams).toHaveLength(1);
+  const three = client.watch(binding, member, "state", c, ["p", input]);
+  await tick();
+  const next = streams[1]!;
+  expect(next.targets).toHaveLength(2);
+  expect(first.signal.aborted).toBe(false);
+  first.push(update);
+  await tick();
+  expect(b).toHaveBeenCalledOnce();
+  next.push(ready);
+  next.push({ ...update, key: next.targets[1].query?.key });
+  await tick();
+  expect(first.signal.aborted).toBe(true);
+  expect(b.mock.calls).toEqual([["p"], [undefined]]);
+  expect(c).toHaveBeenCalledExactlyOnceWith("p");
+  two();
+  await tick();
+  expect(streams[2].targets).toHaveLength(1);
+  expect(next.signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(next.signal.aborted).toBe(true);
+  three();
+  await tick();
+  expect(streams[2].signal.aborted).toBe(true);
+  expect(reconcile).not.toHaveBeenCalled();
+});

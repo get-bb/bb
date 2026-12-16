@@ -767,6 +767,26 @@ separate owner tails. A retired writer cannot append to a new instance's
 log. 227 implemented, 23 partial and 141 open including 90 review
 proposals. No new product routing evidence.
 
+### State producers
+
+[Installed V1 and service readers](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+exercise silent registration and abort on unwatch and disposal.
+[Graph checks](../../apps/server/test/services/plugins/service-graph.test.ts)
+share producer work by service, member and canonical input, not by ID
+alone. Two panels with reordered fields start one job. A different page
+starts a separate job. Withdrawal during a failed draft is not allowed;
+replacement aborts the old producer. Invalid arguments never reach the
+callback. The owner uses ordinary state refresh paths, not wire tags.
+
+Only states with producers need arguments on the private watch stream.
+[App tests](../../apps/app/src/lib/app-service-client.test.ts) check bounded
+handoff before closing a prior stream, stale frame rejection and release.
+[Installed apps](../../apps/app/src/lib/installed-service-apps.test.tsx)
+recover reads with and without producers without retrying the command.
+This preserves the producer lifetime, not all grouped invalidation
+semantics. Git remains mixed. 228 implemented, 23 partial and 140 open
+including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

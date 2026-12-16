@@ -14,7 +14,7 @@ import type {
   Provider,
 } from "./surface.js";
 import { parseRefresh } from "./refresh.js";
-import { execute } from "./execute.js";
+import { execute, validateArguments } from "./execute.js";
 
 export type List = readonly Service[];
 export type Alias<Name extends string> =
@@ -65,7 +65,12 @@ export type Base<P extends List, D extends Settings = {}> = {
 export interface Reader extends Caller {
   get(id: string, cancellation?: AbortSignal): object;
   log(level: Level, message: string): void;
-  on(id: string, name: string, fn: (value: unknown) => unknown): () => void;
+  on(
+    id: string,
+    name: string,
+    fn: (value: unknown) => unknown,
+    args?: readonly unknown[],
+  ): () => void;
 }
 export interface Activation extends Reader {
   setting(key: string): unknown;
@@ -76,6 +81,11 @@ export interface Activation extends Reader {
       string,
       (caller: Caller | UserCaller, ...args: unknown[]) => unknown
     >,
+  ): void;
+  produce?(
+    id: string,
+    name: string,
+    handler: (args: readonly unknown[], signal: AbortSignal) => Promise<void>,
   ): void;
   listeners(
     id: string,
@@ -196,6 +206,23 @@ function publish(
   const { id } = service;
   scope.provide(id, methods);
   return Object.freeze({
+    whileObserved(key: string, start: (...args: unknown[]) => unknown) {
+      const state = member(service, key);
+      if (
+        service.runtime !== "server" ||
+        state.kind !== "state" ||
+        typeof start !== "function"
+      )
+        throw Error("Expected a server state producer");
+      if (!scope.produce)
+        throw Error("The host does not support state producers");
+      scope.produce(id, key, async (args, signal) => {
+        signal.throwIfAborted();
+        const input = await validateArguments(state, args);
+        signal.throwIfAborted();
+        await start(...input, signal);
+      });
+    },
     listeners(key: string) {
       const hook = member(service, key);
       if (hook.kind !== "hook") throw Error("Not a hook: " + key);
