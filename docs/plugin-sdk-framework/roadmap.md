@@ -9,6 +9,15 @@ This file tracks order and acceptance criteria. Tasks track status, blockers,
 pull requests and verification results. A check in the extraction matrix
 requires a link to the relevant merged evidence.
 
+## Integration branch
+
+Target `plugin-next` for redesign work, not `main`. Keep milestone PRs
+small and base dependent PRs on the layer immediately below them. Bring
+`main` into the integration branch regularly and rerun compatibility checks.
+A milestone is integrated only after verifying its merged tree. Keep an
+isolated instance runnable for end-to-end checks. Review integration with
+`main` after R8; that is not permission to switch defaults, publish or deploy.
+
 ## Starting point
 
 At [d316e53c50](https://github.com/get-bb/bb/tree/d316e53c50a1179f437d80c488fb3ee73b1e4112)

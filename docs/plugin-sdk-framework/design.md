@@ -335,6 +335,13 @@ interrupted command implicitly.
    registrations. `ctx.effect` owns work outside the framework, including
    cleanup. It does not make arbitrary external work transactional.
 
+The server [binding plan](../../apps/server/src/services/plugins/service-plan.ts)
+maps required contracts to installed owners. It shares [dependency traversal](../../apps/server/src/services/plugins/service-dependencies.ts)
+with the native Context loader. Only required edges determine startup,
+waiting and cycle detection. A switch prepares the new graph in dependency
+order and retires the old graph in reverse dependency order. Optional
+listeners follow committed changes; they do not force a parent restart.
+
 **Atomic routing is not universal rollback.** A database migration, a sent
 message or a claimed port cannot be undone by restoring a pointer. Keep
 schema changes additive through rollback. The [current loader](../../apps/server/src/services/plugins/plugin-runtime.ts)
