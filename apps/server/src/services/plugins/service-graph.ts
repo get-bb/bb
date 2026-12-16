@@ -152,9 +152,7 @@ export class ServiceGraph {
       read(): ReadonlyMap<string, string>;
       write(id: string, pluginId: string): void;
     },
-  ) {
-    this.chosen = new Map(persistence?.read());
-  }
+  ) {}
 
   get plan() {
     return this.live.plan;
@@ -214,7 +212,11 @@ export class ServiceGraph {
         sources.set(entry.pluginId, entry);
         changed.add(entry.pluginId);
       }
-      await this.change(sources, this.chosen, {
+      const chosen =
+        this.sources.size === 0
+          ? new Map(this.persistence?.read())
+          : this.chosen;
+      await this.change(sources, chosen, {
         kind: "install",
         reload: changed,
       });
@@ -242,7 +244,7 @@ export class ServiceGraph {
 
   stop() {
     return this.lock("graph", () =>
-      this.change(new Map(), new Map(this.persistence?.read()), {
+      this.change(new Map(), new Map(), {
         kind: "withdraw",
       }),
     );
