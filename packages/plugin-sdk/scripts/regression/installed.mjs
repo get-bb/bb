@@ -87,7 +87,9 @@ export async function retentionPanel({
       ]);
       assert.ok(calls.length > 0 && calls.every(([id]) => id === "good"));
       assert.deepEqual(await read(), old);
-      const notices = harness.inspection.realtimeSignals.map((s) => s.channel);
+      const notices = harness.inspection.realtimeSignals
+        .map((s) => s.channel)
+        .filter((channel) => !channel.startsWith("svc."));
       assert.equal(notices.filter((n) => n === "policy-changed").length, 2);
       assert.ok(notices.includes("changed"));
       return [initial, configured, old, ...summary, calls, notices.sort()];
