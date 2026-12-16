@@ -1,24 +1,70 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+const provider = `import type { Implementation, ServiceClient } from "@get-bb/plugin";
+import type { StorageKv } from "@get-bb/plugin/storage";
+import type { Message } from "./services.js";
+
+export function messageProvider(
+  storage: Pick<ServiceClient<typeof StorageKv>, "get" | "set">,
+  refresh: () => void,
+): Implementation<typeof Message> {
+  return {
+    async current() {
+      const saved = await storage.get("message");
+      return typeof saved === "string" ? saved : "Hello from bb!";
+    },
+    async save(text) {
+      await storage.set("message", text);
+      refresh();
+      return text;
+    },
+  };
+}
+`;
+
 const server = `import { definePlugin } from "@get-bb/plugin/server";
 import { Message, serverServices } from "./services.js";
+import { messageProvider } from "./provider.js";
 
 export default definePlugin({
   ...serverServices,
   apply(ctx) {
-    const owner = ctx.provide(Message, {
-      async current() {
-        const saved = await ctx.storageKv.get("message");
-        return typeof saved === "string" ? saved : "Hello from bb!";
-      },
-      async save(text) {
-        await ctx.storageKv.set("message", text);
-        owner.refresh("current");
-        return text;
-      },
-    });
+    const owner = ctx.provide(Message, messageProvider(ctx.storageKv, () => {
+      owner.refresh("current");
+    }));
   },
+});
+`;
+
+const providerTest = `import { test } from "node:test";
+import assert from "node:assert/strict";
+import { testProvider } from "@get-bb/plugin/testing";
+import { Message } from "./build/services.js";
+import { messageProvider } from "./build/provider.js";
+
+test("writes once before refresh and rejects invalid messages", async () => {
+  const calls = [];
+  const data = new Map();
+  const storage = {
+    async get(key) { return data.get(key); },
+    async set(key, value) {
+      assert.equal(key, "message");
+      data.set(key, value);
+      calls.push("write");
+    },
+  };
+  const implementation = messageProvider(storage, () => calls.push("refresh"));
+  const client = testProvider(Message, implementation, {
+    userId: "test-owner",
+    signal: new AbortController().signal,
+  });
+  assert.equal(await client.current(), "Hello from bb!");
+  await assert.rejects(client.save(""), /Invalid service input/);
+  assert.deepEqual(calls, []);
+  assert.equal(await client.save("New message"), "New message");
+  assert.deepEqual(calls, ["write", "refresh"]);
+  assert.equal(await client.current(), "New message");
 });
 `;
 
@@ -120,6 +166,7 @@ export async function writeServiceStarter(
     },
     scripts: {
       declarations: "tsc -p . && node declarations.mjs",
+      test: "tsc -p . && node --test provider.test.mjs",
       build: "npm run declarations && bb plugin build --services",
     },
     dependencies: { "@get-bb/plugin": "0.0.0-next.0", valibot: "^1.6.0" },
@@ -170,11 +217,16 @@ Private services preview. Use a matching bb build and the trusted local
 Only run the scripts after reviewing the source.
 
     npm install --include=dev /path/to/get-bb-plugin-0.0.0-next.0.tgz
+    npm test
     npm run build
     bb plugin install ./.bb-preview/package
     bb plugin graph
     bb plugin call ${contractId} current
     bb plugin call ${contractId} save --input '"A new message"'
+
+The offline test calls the same provider with an in-memory store. It
+checks that invalid input does not write, that a save writes once before
+refresh, and that the next read sees the edit. It is not an install test.
 
 Open this plugin's settings and compare the value. Save another message
 there and read it back with the CLI. The server stores it in plugin KV;
@@ -194,6 +246,8 @@ bb plugin types manages this private generation.
     "tsconfig.json": JSON.stringify(config, null, 2) + "\n",
     "services.ts": services,
     "server.ts": server,
+    "provider.ts": provider,
+    "provider.test.mjs": providerTest,
     "app.tsx": app,
     "declarations.mjs": declarations,
     "README.md": readme,

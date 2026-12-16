@@ -21,6 +21,7 @@ From a directory **outside** the checkout, using Node 22 or 24:
 bb plugin new hello --services
 cd bb-plugin-hello
 npm install --include=dev /path/to/get-bb-plugin-0.0.0-next.0.tgz
+npm test
 npm run build
 bb plugin install ./.bb-preview/package
 bb plugin graph
@@ -53,6 +54,10 @@ state keys, cancellation and user calls.
 
 ## What runs
 
+- `npm test` compiles the starter and uses the [test helper](../../packages/plugin/README.md#test-a-server-implementation)
+  to exercise `provider.ts` with in-memory KV, a simulated owner and a
+  refresh log. It does not contact bb. Keep the installed checks above:
+  a unit test does not verify grants or delivery.
 - `services.ts` declares the message, server grant to plugin KV and app
   grants to the message and settings section. The server writes before
   refreshing `current`. The app uses `useObserve` rather than replaying

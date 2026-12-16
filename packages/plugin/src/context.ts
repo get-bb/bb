@@ -265,12 +265,11 @@ function reader(scope: Reader, services: List, projection?: Projection) {
   });
 }
 
-function publish(
-  scope: Activation,
+export function bindImplementation(
   service: Service,
   implementation: Record<string, unknown>,
 ) {
-  const methods = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(implementation).map(([key, fn]) => {
       const operation = member(service, key);
       if (
@@ -297,8 +296,15 @@ function publish(
       ] as const;
     }),
   );
+}
+
+function publish(
+  scope: Activation,
+  service: Service,
+  implementation: Record<string, unknown>,
+) {
   const { id } = service;
-  scope.provide(id, methods);
+  scope.provide(id, bindImplementation(service, implementation));
   return Object.freeze({
     whileObserved(key: string, start: (...args: unknown[]) => unknown) {
       const state = member(service, key);

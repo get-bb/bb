@@ -124,7 +124,10 @@ describe("bb plugin new dependency install", () => {
     expect(pkg).toMatchObject({
       name: "@acme/bb-plugin-hello",
       private: true,
-      scripts: { build: "npm run declarations && bb plugin build --services" },
+      scripts: {
+        build: "npm run declarations && bb plugin build --services",
+        test: "tsc -p . && node --test provider.test.mjs",
+      },
       dependencies: { "@get-bb/plugin": "0.0.0-next.0" },
     });
     expect(pkg.dependencies["@get-bb/plugin-sdk"]).toBeUndefined();

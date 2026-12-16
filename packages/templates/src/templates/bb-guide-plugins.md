@@ -403,6 +403,7 @@ Authoring a plugin
   bb plugin new <name> --services  Private service server and settings UI;
                                  no install. Requires a local @get-bb/plugin
                                  tarball and matching bb. Not --next.
+                                 Run npm test for an offline provider check.
   bb plugin doctor [path] [--json]  Check local entries, SDK dependency
                                  placement and detected Next minimum
   bb plugin call <contractId> <member> [--id <id>]

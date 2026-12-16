@@ -52,6 +52,7 @@ it("builds the private starter from offline tarballs, installs the compiled pair
   const modules = join(author, "node_modules/@get-bb");
   expect(await readdir(modules)).toEqual(["plugin"]);
   expect(await readdir(join(modules, "plugin"))).not.toContain("src");
+  await npm("run", "test");
   await npm("run", "declarations");
   const build = () => cli(author, "build", "--services");
   await build();
