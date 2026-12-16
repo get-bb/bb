@@ -1,0 +1,59 @@
+import { definePlugin } from "@get-bb/plugin/server";
+import { Configuration, serverServices } from "./api.js";
+import {
+  readConfiguration,
+  normalizeConfiguration,
+  CONFIGURATION_KEY,
+} from "../../../plugins/keep-awake/preferences.js";
+import { createReconciler } from "../../../plugins/keep-awake/reconcile.js";
+
+export default definePlugin({
+  ...serverServices,
+  async apply(ctx) {
+    let configuration = readConfiguration(
+      await ctx.storageKv.get(CONFIGURATION_KEY),
+    );
+    const reconcile = createReconciler({
+      configuration: () => configuration,
+      hosts: () => ctx.hosts.list(),
+      warn: ctx.log.warn,
+      async apply(hostId, enabled, signal) {
+        const expected = configuration;
+        const actual = await ctx.keepAwakeMachine.inspect(hostId, { signal });
+        if (
+          expected !== configuration ||
+          !actual.supported ||
+          actual.requested === enabled
+        )
+          return actual;
+        return ctx.keepAwakeMachine.setEnabled(hostId, { enabled }, { signal });
+      },
+    });
+    const read = async () => ({
+      hosts: await ctx.hosts.list(),
+      ...configuration,
+    });
+    const publication = ctx.provide(Configuration, {
+      getConfiguration: read,
+      async setConfiguration(input) {
+        const next = normalizeConfiguration(input);
+        await ctx.storageKv.set(CONFIGURATION_KEY, next);
+        configuration = next;
+        reconcile.requestReconcile();
+        publication.refresh("getConfiguration");
+        return read();
+      },
+    });
+    ctx.on("hosts/changed", ({ type }) => {
+      publication.refresh("getConfiguration");
+      if (type === "connected") reconcile.requestReconcile();
+    });
+    ctx.on("keep-awake/machine/exited", ({ hostId }) =>
+      reconcile.workerExited(hostId),
+    );
+    ctx.effect(() => {
+      const done = reconcile.run(ctx.signal);
+      return () => done;
+    });
+  },
+});

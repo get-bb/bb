@@ -340,6 +340,11 @@ machine is unavailable. Preserve timeouts, cancellation and worker exit
 scope. Reconcile current desired state on reconnect; never replay an
 interrupted command implicitly.
 
+The [opt-in Keep Awake pilot](../../packages/plugin-pilots/README.md)
+shares its controller and reconciliation policy with the shipped plugin.
+It checks the current hold before changing it and listens to exits only
+from the selected worker generation.
+
 ## Lifecycle and replacement
 
 1. Check required contracts, versions, settings and cycles. The Plugins

@@ -1,0 +1,238 @@
+import { join } from "node:path";
+import { readFile, writeFile, rename } from "node:fs/promises";
+import { getPluginKvValue } from "@bb/db";
+import { buildKeepAwake } from "@bb/plugin-pilots/keep-awake";
+import { createNodeBbSdk } from "@bb/sdk";
+import { it, expect, vi } from "vitest";
+import { z } from "zod";
+import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
+import {
+  withHarness,
+  startHarnessDaemon,
+  type IntegrationHarness,
+} from "../helpers/harness.js";
+import { createIntegrationFetch } from "../helpers/fetch.js";
+
+const pluginId = "keep-awake-pilot";
+const contractId = "keep-awake/configuration";
+const outputSchema = z.object({
+  enabled: z.boolean(),
+  selection: z.discriminatedUnion("mode", [
+    z.object({ mode: z.literal("all") }),
+    z.object({ mode: z.literal("selected"), hostIds: z.array(z.string()) }),
+  ]),
+  hosts: z.array(z.object({ id: z.string(), status: z.string() })),
+});
+const selected = (...hostIds: string[]) => ({
+  enabled: true,
+  selection: { mode: "selected", hostIds },
+});
+const all = { enabled: true, selection: { mode: "all" } };
+
+async function fixture(harness: IntegrationHarness) {
+  const { plugins } = createNodeBbSdk({
+    baseUrl: harness.serverUrl,
+    fetch: createIntegrationFetch(harness.server.localAuthorization),
+  });
+  const root = harness.server.config.dataDir;
+  const dir = join(root, "keep-awake");
+  const journal = join(root, "holds.log");
+  const crash = join(root, "crash-next");
+  const powerModule = join(root, "fake-power.ts");
+  await writeFile(journal, "");
+  await writeFile(
+    powerModule,
+    String.raw`
+    import {appendFileSync,existsSync,unlinkSync} from "node:fs";
+    const boot=crypto.randomUUID();
+    const record=kind=>appendFileSync(${JSON.stringify(journal)},kind+" "+boot+"\n");
+    const crash=${JSON.stringify(crash)};
+    export const power={
+      pid:process.pid,
+      platform:"darwin",
+      spawn(command){
+       if(command!=="/usr/bin/caffeinate")throw Error("Wrong assertion");
+       record("hold");
+       if(existsSync(crash)){
+         unlinkSync(crash);
+         setTimeout(()=>{record("lost");process.exit(19)},250);
+       }
+       return {once(){return this},kill(){record("release");return true}};
+      }
+    };
+  `,
+  );
+  const events = async () =>
+    (await readFile(journal, "utf8")).trim().split("\n").filter(Boolean);
+  const wait = async (count: number) => {
+    await vi.waitFor(async () => expect(await events()).toHaveLength(count), {
+      timeout: 10000,
+    });
+    return events();
+  };
+  const invoke = plugins.experimental_callService;
+  return {
+    root,
+    dir,
+    wait,
+    events,
+    plugins,
+    build: (
+      target: string,
+      server: "services" | "preview" = "services",
+      host: "services" | "preview" = "services",
+    ) =>
+      buildKeepAwake(target, INTEGRATION_APP_VERSION, {
+        server,
+        host,
+        powerModule,
+      }),
+    install: () => plugins.install({ source: "path:" + dir }),
+    loseNext: () => writeFile(crash, ""),
+    read: async () =>
+      outputSchema.parse(
+        await invoke({ contractId, member: "getConfiguration" }),
+      ),
+    save: async (input: typeof all) =>
+      outputSchema.parse(
+        await invoke({ contractId, member: "setConfiguration", input }),
+      ),
+    stored: () =>
+      JSON.parse(
+        getPluginKvValue(harness.db, pluginId, "configuration") ?? "null",
+      ) as unknown,
+    preview: (input?: typeof all) =>
+      plugins.callRpc({
+        pluginId,
+        method: input ? "setConfiguration" : "getConfiguration",
+        input,
+        outputSchema,
+      }),
+  };
+}
+
+it("reconciles the current selection after a worker exit or reconnect and retires each assertion once", async () => {
+  await withHarness(async (harness) => {
+    const f = await fixture(harness);
+    const peer = await startHarnessDaemon(
+      join(f.root, "peer"),
+      harness.server,
+      harness.serverUrl,
+    );
+    try {
+      const a = harness.hostId,
+        b = peer.hostId;
+      await f.build(f.dir);
+      const installed = await f.install();
+      expect(installed.status, installed.statusDetail ?? "pilot").toBe(
+        "running",
+      );
+      expect((await f.read()).enabled).toBe(false);
+      await expect(f.save(selected())).rejects.toThrow();
+      expect(f.stored()).toBeNull();
+      await f.loseNext();
+      expect((await f.save(selected(a, a))).selection).toEqual(
+        selected(a).selection,
+      );
+      const [initial, lost, recovered] = await f.wait(3);
+      expect(lost).toBe(initial.replace("hold ", "lost "));
+      expect(recovered).toMatch(/^hold /);
+      expect(initial).not.toBe(recovered);
+      await f.save(all);
+      const other = (await f.wait(4))[3];
+      expect(other).toMatch(/^hold /);
+      expect(other).not.toBe(recovered);
+      await harness.shutdownDaemon();
+      await vi.waitFor(
+        async () =>
+          expect((await f.read()).hosts).toEqual(
+            expect.arrayContaining([
+              { id: a, status: "disconnected" },
+              { id: b, status: "connected" },
+            ]),
+          ),
+        { timeout: 5000 },
+      );
+      expect((await f.wait(5))[4]).toBe(recovered.replace("hold ", "release "));
+      await f.save(selected(b));
+      await harness.startDaemon();
+      await vi.waitFor(
+        async () =>
+          expect((await f.read()).hosts).toContainEqual({
+            id: a,
+            status: "connected",
+          }),
+        { timeout: 5000 },
+      );
+      await f.save(selected(a));
+      const swap = await f.wait(7);
+      expect(swap.slice(5)).toContain(other.replace("hold ", "release "));
+      const fresh = swap.slice(5).find((item) => item.startsWith("hold "))!;
+      expect(fresh).toBeDefined();
+      await harness.restartDaemon();
+      const restart = await f.wait(9);
+      expect(restart[7]).toBe(fresh.replace("hold ", "release "));
+      expect(restart[8]).toMatch(/^hold /);
+      expect(restart[8]).not.toBe(fresh);
+      await f.plugins.disable({ pluginId });
+      expect((await f.wait(10))[9]).toBe(
+        restart[8].replace("hold ", "release "),
+      );
+      expect(f.stored()).toEqual(selected(a));
+    } finally {
+      await peer.daemon.shutdown("test-done", 0);
+    }
+  });
+});
+
+it("uses the same KV selection after upgrade and rollback and refuses mixed worker entries", async () => {
+  await withHarness(async (harness) => {
+    const f = await fixture(harness);
+    await f.build(f.dir, "preview", "preview");
+    const installed = await f.install();
+    expect(installed.status, installed.statusDetail ?? "preview").toBe(
+      "running",
+    );
+    const selection = selected(harness.hostId);
+    expect(await f.preview(selection)).toMatchObject(selection);
+    await f.wait(1);
+    await f.plugins.disable({ pluginId });
+    await f.wait(2);
+    const original = join(f.root, "original");
+    await rename(f.dir, original);
+    await f.build(f.dir, "services", "preview");
+    const waiting = await f.plugins.enable({ pluginId });
+    expect(waiting.context?.state, waiting.statusDetail ?? "unpaired").toBe(
+      "waiting",
+    );
+    expect(waiting.statusDetail).toContain("keep-awake/machine");
+    await expect(f.read()).rejects.toThrow();
+    await f.plugins.disable({ pluginId });
+    await rename(f.dir, join(f.root, "old-host"));
+    await f.build(f.dir, "preview", "services");
+    await expect(f.plugins.enable({ pluginId })).rejects.toThrow(
+      "paired service server",
+    );
+    await f.plugins.disable({ pluginId });
+    expect(await f.events()).toHaveLength(2);
+    await rename(f.dir, join(f.root, "old-server"));
+    await f.build(f.dir);
+    const running = await f.plugins.enable({ pluginId });
+    expect(running.status, running.statusDetail ?? "upgrade").toBe("running");
+    expect(await f.read()).toMatchObject(selection);
+    await f.wait(3);
+    const disabled = { ...all, enabled: false };
+    await f.save(disabled);
+    await f.wait(4);
+    await f.plugins.disable({ pluginId });
+    await rename(f.dir, join(f.root, "upgrade"));
+    await rename(original, f.dir);
+    const restored = await f.plugins.enable({ pluginId });
+    expect(restored.status, restored.statusDetail ?? "rollback").toBe(
+      "running",
+    );
+    expect(await f.preview()).toMatchObject(disabled);
+    expect(f.stored()).toEqual(disabled);
+    expect(await f.events()).toHaveLength(4);
+  });
+});

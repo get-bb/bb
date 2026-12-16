@@ -2583,6 +2583,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           });
         return null;
       }
+      if (hostArtifactCandidate?.machineServices)
+        throw Error(
+          "A machine service worker requires a paired service server entry",
+        );
       if (services.has(row.id))
         throw Error("Changing the service entry generation requires restart");
       const serverEntry = await attempt.prepare(() =>
