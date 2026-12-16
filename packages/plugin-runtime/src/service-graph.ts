@@ -1,3 +1,4 @@
+import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
 import {
   serviceIncompatibility,
   type ServiceEntry,
@@ -27,6 +28,19 @@ export type ServiceCaller = (
   readonly committed: boolean;
 };
 
+export interface AppBinding {
+  readonly contract: PluginServiceContract;
+  readonly providerId: string;
+  readonly signal: AbortSignal;
+  call(
+    name: string,
+    kind: "method" | "state",
+    args: readonly unknown[],
+    signal: AbortSignal,
+  ): Promise<unknown>;
+  watch(name: string, receive: (value: unknown) => void): () => void;
+}
+
 interface UserCall {
   contractId: string;
   member: string;
@@ -47,7 +61,8 @@ type Listener = (value: unknown) => unknown;
 interface Subscription {
   id: string;
   name: string;
-  subscriber: Generation;
+  pluginId: string;
+  active(): boolean;
   signal: AbortSignal;
   fn: Listener;
 }
@@ -136,6 +151,17 @@ interface Generation {
 interface View {
   plan: ServicePlan;
   mounts: Map<string, Generation>;
+}
+
+function subscribe(owner: Generation, subscription: Subscription) {
+  const { signal } = subscription;
+  const remove = () => {
+    owner.subscriptions.delete(subscription);
+    signal.removeEventListener("abort", remove);
+  };
+  owner.subscriptions.add(subscription);
+  signal.addEventListener("abort", remove, { once: true });
+  return remove;
 }
 
 function invoke<T>(mount: Generation, run: () => T): T {
@@ -247,6 +273,74 @@ export class ServiceGraph {
 
   ids() {
     return this.sources.keys();
+  }
+
+  bindApp(
+    entry: ServiceEntry,
+    id: string,
+    lifetime: AbortSignal,
+  ): AppBinding | undefined {
+    lifetime.throwIfAborted();
+    const request = [...entry.manifest.inject, ...entry.manifest.optional].find(
+      (item) => item.contract.id === id,
+    );
+    if (request?.contract.runtime !== "server")
+      throw Error("Undeclared server requirement: " + id);
+    const owner = ownerOf(this.live, id);
+    if (!owner) return;
+    const offered = owner.source.manifest.provides.find(
+      (service) => service.id === id,
+    );
+    if (!offered || serviceIncompatibility(request, offered)) return;
+    const { pluginId } = entry;
+    const members = structuredClone(request.contract.members);
+    const signal = AbortSignal.any([lifetime, owner.controller.signal]);
+    const active = () => !signal.aborted && ownerOf(this.live, id) === owner;
+    function check(name: string, kind: "method" | "state" | "event") {
+      signal.throwIfAborted();
+      if (!active()) throw Error("Stale app binding: " + id);
+      if (!Object.hasOwn(members, name) || members[name].kind !== kind)
+        throw Error("Invalid app " + kind + ": " + id + "/" + name);
+    }
+    return {
+      providerId: owner.source.pluginId,
+      contract: structuredClone(offered),
+      signal,
+      async call(name, kind, args, cancellation) {
+        if (kind !== "method" && kind !== "state")
+          throw Error("Expected a method or state");
+        check(name, kind);
+        const callSignal = AbortSignal.any([signal, cancellation]);
+        callSignal.throwIfAborted();
+        const fn = owner.services.get(id)?.[name];
+        if (!fn) throw Error("No implementation for " + id + "/" + name);
+        const caller = Object.freeze({
+          pluginId,
+          signal: callSignal,
+          committed: true,
+        });
+        try {
+          return await invoke(owner, () => fn(caller, ...args));
+        } finally {
+          callSignal.throwIfAborted();
+          check(name, kind);
+        }
+      },
+      watch(name, receive) {
+        const kind = members[name]?.kind;
+        if (kind !== "state" && kind !== "event")
+          throw Error("Expected state or event");
+        check(name, kind);
+        return subscribe(owner, {
+          id,
+          name,
+          pluginId,
+          signal,
+          active,
+          fn: receive,
+        });
+      },
+    };
   }
 
   async callUser(
@@ -651,9 +745,7 @@ export class ServiceGraph {
     )
       throw Error("Invalid service channel: " + id + "/" + name);
     const active = (item: Subscription) =>
-      !item.signal.aborted &&
-      owner.subscriptions.has(item) &&
-      this.live.mounts.get(item.subscriber.source.pluginId) === item.subscriber;
+      !item.signal.aborted && owner.subscriptions.has(item) && item.active();
     return [...owner.subscriptions]
       .filter((item) => item.id === id && item.name === name && active(item))
       .map((item) => {
@@ -666,13 +758,13 @@ export class ServiceGraph {
         const listen = async (value: unknown) => {
           assertActive();
           try {
-            return await invoke(item.subscriber, () => fn(value));
+            return await fn(value);
           } finally {
             assertActive();
           }
         };
         return Object.assign(listen, {
-          pluginId: item.subscriber.source.pluginId,
+          pluginId: item.pluginId,
           detached: () => !active(item),
         });
       });
@@ -738,14 +830,14 @@ export class ServiceGraph {
         typeof fn !== "function"
       )
         throw Error("Invalid service channel: " + id + "/" + name);
-      const subscription = { subscriber: mount, id, name, signal, fn };
-      const remove = () => {
-        owner.subscriptions.delete(subscription);
-        signal.removeEventListener("abort", remove);
-      };
-      owner.subscriptions.add(subscription);
-      signal.addEventListener("abort", remove, { once: true });
-      return remove;
+      return subscribe(owner, {
+        id,
+        name,
+        pluginId,
+        signal,
+        active: () => this.live.mounts.get(pluginId) === mount,
+        fn: (value) => invoke(mount, () => fn(value)),
+      });
     };
     const contributions = new Set<string>();
     const contribute = (

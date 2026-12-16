@@ -2,6 +2,7 @@ import {
   capturePluginUse,
   forgetPluginRecommendation,
 } from "./plugin-use-telemetry.js";
+import type { AppServiceHandler } from "./app-service-bindings.js";
 import { rpcResponseTags } from "@get-bb/plugin-sdk/internal/rpc-tags";
 import type {
   PluginRpcDiscoveryQuery,
@@ -367,6 +368,7 @@ export interface PluginService {
    */
   experimentsChanged(): Promise<void>;
   getSafeMode(): boolean;
+  appServices: AppServiceHandler;
   callService(
     input: PluginServiceCall,
     userId: string,
@@ -786,6 +788,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     getStatus,
     serviceSettings,
     configureService,
+    appServices,
     callUserService,
     selectServiceProvider,
     describeContext,
@@ -2127,6 +2130,11 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return getPluginSafeMode(deps.db);
     },
 
+    async appServices(input, userId, signal) {
+      if (getPluginSafeMode(deps.db))
+        throw Error("App service calls are unavailable in safe mode");
+      return appServices(input, userId, signal);
+    },
     async callService(input, userId, signal) {
       if (getPluginSafeMode(deps.db))
         throw Error("Service calls are unavailable in safe mode");

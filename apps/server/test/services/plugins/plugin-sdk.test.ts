@@ -30,6 +30,10 @@ import {
   PLUGIN_SDK_VERSION,
   type JsonValue,
 } from "@bb/domain";
+import {
+  appCatalogSchema,
+  appUpdateSchema,
+} from "@bb/domain/plugin-app-services";
 import type { Logger } from "@bb/logger";
 import {
   buildPluginServer,
@@ -853,6 +857,234 @@ describe("plugin bb.sdk bind gate", () => {
       return target.installPath(dir);
     }
 
+    it("binds app requests to the installed consumer, checks keyed reads and retires scoped streams", async () => {
+      const server = await startTestServer({ seedFirstPartyProviders: false });
+      const target = server.pluginService;
+      const state = {
+        loaded: [] as string[],
+        calls: [] as unknown[],
+        refresh: () => {},
+        event: async () => {},
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const post = (body: object, headers: Record<string, string> = {}) =>
+        fetch(server.baseUrl + "/api/v1/plugins/services/apps", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify(body),
+        });
+      async function catalog() {
+        const response = await post({ kind: "describe" });
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toContain("no-store");
+        return appCatalogSchema.parse(await response.json());
+      }
+      const install = async (id: string) => {
+        const dir = await artifact(id, describeServices({}), "");
+        const file = join(dir, "package.json");
+        const pkg = JSON.parse(await readFile(file, "utf8"));
+        pkg.bb.app = "./dist/app.js";
+        await writeFile(file, JSON.stringify(pkg));
+        const dist = join(dir, "dist");
+        const meta = JSON.parse(
+          await readFile(join(dist, "server.meta.json"), "utf8"),
+        );
+        await writeFile(
+          join(dist, "app.js"),
+          'throw Error("not browser startup")',
+        );
+        await writeFile(
+          join(dist, "app.meta.json"),
+          JSON.stringify({
+            ...meta,
+            serviceManifest: describeServices({ inject: [Gate] }),
+          }),
+        );
+        const row = await target.installPath(dir);
+        expect(row.status, row.statusDetail ?? id).toBe("running");
+        expect(row.app.bundle).not.toHaveProperty("serviceApp");
+        return row.app.bundle!.hash;
+      };
+      try {
+        const hash = await install("dashboard");
+        expect(await catalog()).toMatchObject([
+          { hash, pluginId: "dashboard", servers: [] },
+        ]);
+        const provider = await installDefinition(
+          "remote",
+          true,
+          `
+           const owner=ctx.provide(Gate,{
+             running:id=>id.length,
+             recheck(input){
+               state.calls.push({caller:this.pluginId,user:this.userId,input});
+               if(input==="bad-output")return 7;
+               return input;
+             }
+           });
+           ctx.effect(()=>{
+             state.refresh=()=>owner.refresh("running/project_1");
+             state.event=()=>owner.emit("idle","live");
+           });
+        `,
+          undefined,
+          target,
+        );
+        expect(provider.status, provider.statusDetail ?? "provider").toBe(
+          "running",
+        );
+        const [app] = await catalog();
+        expect(app).toMatchObject({
+          pluginId: "dashboard",
+          hash,
+          servers: [{ providerId: "remote", contract: { id: Gate.id } }],
+        });
+        const { binding } = app.servers[0];
+        const method = {
+          kind: "method" as const,
+          binding,
+          member: "recheck",
+          args: ["once"],
+        };
+        expect((await post({ ...method, pluginId: "forged" })).status).toBe(
+          400,
+        );
+        expect(
+          (await post(method, { "x-bb-plugin-caller": "forged" })).status,
+        ).toBe(403);
+        expect(
+          (await post({ ...method, binding: crypto.randomUUID() })).status,
+        ).toBe(422);
+        expect((await post({ ...method, member: "running" })).status).toBe(422);
+        await expect(
+          target.appServices(
+            method,
+            "different-user",
+            new AbortController().signal,
+          ),
+        ).rejects.toThrow("Stale");
+        const read = {
+          binding,
+          member: "running",
+          key: "one",
+          args: ["project_1"],
+        };
+        const batch = await post({
+          kind: "state",
+          reads: [
+            read,
+            { ...read, key: "bad", args: ["wrong"] },
+            { ...read, key: "two", args: ["project_10"] },
+            { ...read, key: "not-read", member: "recheck" },
+          ],
+        });
+        expect(await batch.json()).toEqual([
+          { key: "one", data: 9 },
+          { key: "bad", error: expect.any(String) },
+          { key: "two", data: 10 },
+          { key: "not-read", error: expect.any(String) },
+        ]);
+        expect(
+          (await post({ kind: "state", reads: [read, read] })).status,
+        ).toBe(422);
+        expect(state.calls).toEqual([]);
+        expect(await (await post(method)).json()).toEqual({ result: "once" });
+        expect(state.calls).toEqual([
+          { caller: "dashboard", user: undefined, input: "once" },
+        ]);
+        expect((await post({ ...method, args: ["bad-output"] })).status).toBe(
+          422,
+        );
+        const watch = {
+          kind: "watch",
+          targets: [
+            { binding, member: "running" },
+            { binding, member: "idle" },
+          ],
+        };
+        expect(
+          (
+            await post({
+              ...watch,
+              targets: [...watch.targets, { binding, member: "before" }],
+            })
+          ).status,
+        ).toBe(422);
+        const cancelled = await target.appServices(
+          { kind: "watch", targets: watch.targets },
+          getOwnerUserId(server.db),
+          new AbortController().signal,
+        );
+        if (!(cancelled instanceof ReadableStream))
+          throw Error("Expected a stream");
+        await cancelled.cancel();
+        const stream = await post(watch);
+        expect(stream.status).toBe(200);
+        expect(stream.headers.get("content-type")).toContain("ndjson");
+        const reader = stream
+          .body!.pipeThrough(new TextDecoderStream())
+          .getReader();
+        let buffer = "";
+        const next = async () => {
+          while (!buffer.includes("\n")) {
+            const result = await reader.read();
+            if (result.done) throw Error("Unexpected end of app stream");
+            buffer += result.value;
+          }
+          const index = buffer.indexOf("\n");
+          const line = buffer.slice(0, index);
+          buffer = buffer.slice(index + 1);
+          return appUpdateSchema.parse(JSON.parse(line));
+        };
+        try {
+          expect(await next()).toEqual({ kind: "ready" });
+          state.refresh();
+          expect(await next()).toEqual({
+            kind: "update",
+            ...watch.targets[0],
+            value: "project_1",
+          });
+          await state.event();
+          expect(await next()).toEqual({
+            kind: "update",
+            ...watch.targets[1],
+            value: "live",
+          });
+          expect((await target.reload("dashboard")).ok).toBe(true);
+          expect((await reader.read()).done).toBe(true);
+        } finally {
+          await reader.cancel();
+        }
+        expect((await post(method)).status).toBe(422);
+        expect((await post(watch)).status).toBe(422);
+        const again = (await catalog())[0].servers[0];
+        expect(again.binding).not.toBe(binding);
+        expect((await catalog())[0].servers[0].binding).toBe(again.binding);
+        const second = await install("second-panel");
+        expect(second).not.toBe(hash);
+        const peer = (await catalog()).find(
+          (item) => item.pluginId === "second-panel",
+        )!.servers[0];
+        expect(peer.binding).not.toBe(again.binding);
+        expect((await post({ ...method, binding: peer.binding })).status).toBe(
+          200,
+        );
+        expect(state.calls.at(-1)).toMatchObject({ caller: "second-panel" });
+        await target.setEnabled("remote", false);
+        expect((await post({ ...method, binding: peer.binding })).status).toBe(
+          422,
+        );
+        expect(
+          (await catalog()).every((item) => item.servers.length === 0),
+        ).toBe(true);
+        await target.setSafeMode(true);
+        expect((await post({ kind: "describe" })).status).toBe(422);
+        expect(state.calls).toHaveLength(3);
+      } finally {
+        await target.stop();
+        await server.close();
+      }
+    });
     it("validates installed service calls once with the authenticated owner, never a supplied caller", async () => {
       const server = await startTestServer({ seedFirstPartyProviders: false });
       const state = { calls: [] as unknown[] };

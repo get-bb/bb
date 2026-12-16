@@ -104,6 +104,11 @@
       "types": "./src/completed-turn-display.ts",
       "default": "./src/completed-turn-display.ts"
     },
+    "./plugin-app-services": {
+      "source": "./src/plugin-app-services.ts",
+      "types": "./src/plugin-app-services.ts",
+      "default": "./src/plugin-app-services.ts"
+    },
     "./plugin-service-contract": {
       "source": "./src/plugin-service-contract.ts",
       "types": "./src/plugin-service-contract.ts",

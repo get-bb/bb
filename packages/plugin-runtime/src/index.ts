@@ -1,6 +1,7 @@
 export {
   ServiceGraph,
   serviceGroups,
+  type AppBinding,
   type ServiceActivation,
   type ServiceCaller,
   type ServiceMethods,

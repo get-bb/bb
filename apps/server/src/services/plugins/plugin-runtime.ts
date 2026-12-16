@@ -86,6 +86,7 @@ import {
   type PluginAppBundleSnapshot,
   type PluginBrandingAssetSet,
 } from "./app-bundle.js";
+import { appServiceBindings } from "./app-service-bindings.js";
 import { readAppServiceArtifact } from "./app-service-artifact.js";
 import { parsePluginSource } from "./install-sources.js";
 import { readPluginManifest, type PluginManifest } from "./manifest.js";
@@ -3161,6 +3162,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         updateServiceWaiters();
         return changed;
       }),
+    appServices: appServiceBindings(services, loaded, appBundles),
     callUserService: services.callUser.bind(services),
     selectServiceProvider: (id: string, pluginId: string) =>
       contexts.transition(async () => {

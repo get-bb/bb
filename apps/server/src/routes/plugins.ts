@@ -1,3 +1,4 @@
+import { appRequestSchema } from "@bb/domain/plugin-app-services";
 import { HOST_TAILWIND_VERSION } from "@bb/plugin-build/host-tailwind-version";
 import type { PluginUpdateJobs } from "../services/plugins/plugin-update-jobs.js";
 import { timingSafeEqual } from "node:crypto";
@@ -881,6 +882,42 @@ export function registerPluginRoutes(
     const outcome = await plugins.reload(id);
     if (!outcome.ok) return context.json(outcome, 422);
     return context.json(outcome);
+  });
+
+  app.post("/plugins/services/apps", async (context) => {
+    context.header("Cache-Control", "no-store");
+    const problem = localAuthProblem(context, deps);
+    if (problem) return context.json({ error: problem.error }, problem.status);
+    if (
+      getRequestAccess(context).kind !== "owner" ||
+      context.req.header(PLUGIN_RPC_CALLER_HEADER) !== undefined
+    )
+      return context.json({ error: "Expected an owner app" }, 403);
+    const request = appRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!request.success)
+      return context.json({ error: "Invalid app request" }, 400);
+    try {
+      const response = await plugins.appServices(
+        request.data,
+        getRequestUser(context),
+        context.req.raw.signal,
+      );
+      if (response instanceof ReadableStream)
+        return new Response(response, {
+          headers: {
+            "Content-Type": "application/x-ndjson",
+            "Cache-Control": "no-store",
+          },
+        });
+      return context.json(response);
+    } catch (error) {
+      return context.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        422,
+      );
+    }
   });
 
   app.post("/plugins/services/call", async (context) => {
