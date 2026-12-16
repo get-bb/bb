@@ -28,12 +28,20 @@ type Result<T, Provider extends boolean> = T extends {
     : Promise<Output<Out>>
   : never;
 
+export interface Caller {
+  readonly pluginId: string;
+  readonly signal: AbortSignal;
+}
+
 export type Implementation<S extends Service> = {
   [K in Keys<S, "method" | "state" | "local">]: Members<S>[K] extends Local<
     infer F
   >
     ? F
-    : (...args: Args<Members<S>[K], true>) => Result<Members<S>[K], true>;
+    : (
+        this: Caller,
+        ...args: Args<Members<S>[K], true>
+      ) => Result<Members<S>[K], true>;
 };
 
 type Target<S extends Service, Here extends Runtime> = Here extends "server"

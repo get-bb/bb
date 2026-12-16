@@ -1473,6 +1473,9 @@ importers:
       '@bb/tunnel-contract':
         specifier: workspace:*
         version: link:../../packages/tunnel-contract
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0

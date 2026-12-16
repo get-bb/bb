@@ -1,0 +1,80 @@
+import { expect, it, expectTypeOf } from "vitest";
+import * as v from "valibot";
+import {
+  defineService,
+  event,
+  state,
+  method,
+  hook,
+  describeServices,
+} from "../src/index.js";
+import { definePlugin } from "../src/server.js";
+
+it("derives server aliases, listeners, handles and child grants without running an entry", () => {
+  const Tasks = defineService("tasks", {
+    list: state({ id: v.picklist(["project"]), output: v.array(v.string()) }),
+    changed: event(v.object({ id: v.string() })),
+  });
+  const Gate = defineService("queue/dispatch-gate", {
+    before: hook({ input: v.string(), output: v.picklist(["wait", "reject"]) }),
+    recheck: method({ output: v.number() }),
+  });
+  const declaration = definePlugin({
+    inject: [Gate],
+    optional: [Tasks],
+    apply(ctx) {
+      expectTypeOf<keyof typeof ctx>().toEqualTypeOf<
+        | "settings"
+        | "signal"
+        | "log"
+        | "on"
+        | "inject"
+        | "provide"
+        | "effect"
+        | "pluginId"
+        | "queueDispatchGate"
+      >();
+      ctx.on("queue/dispatch-gate/before", (id) =>
+        id.length ? "wait" : "reject",
+      );
+      ctx.inject([Tasks], (child) => {
+        child.on("tasks/changed", ({ id }) => ctx.log.info(id));
+        expectTypeOf(child.tasks.list("project")).toEqualTypeOf<
+          Promise<string[]>
+        >();
+      });
+      // @ts-expect-error Optional services belong to the child only.
+      ctx.tasks.list("project");
+      // @ts-expect-error Methods are not listeners.
+      ctx.on("queue/dispatch-gate/recheck", () => {});
+      // @ts-expect-error A listener must provide a valid decision.
+      ctx.on("queue/dispatch-gate/before", () => "skip");
+      // @ts-expect-error A reader cannot dispatch hooks.
+      ctx.queueDispatchGate.listeners("before");
+      // @ts-expect-error An import does not grant provision.
+      ctx.provide(Tasks, { list: () => [] });
+    },
+  });
+  expect(declaration.services).toEqual(
+    describeServices({ inject: [Gate], optional: [Tasks] }),
+  );
+  definePlugin({
+    provides: [Tasks],
+    apply(ctx) {
+      const tasks = ctx.provide(Tasks, {
+        list(id) {
+          expectTypeOf(id).toEqualTypeOf<"project">();
+          expectTypeOf(this.pluginId).toBeString();
+          return [];
+        },
+      });
+      tasks.refresh("list/project");
+      // @ts-expect-error Events are not state.
+      tasks.refresh("changed");
+      // @ts-expect-error No unchecked IDs.
+      tasks.refresh("list/other");
+      // @ts-expect-error Invalid event payload.
+      void tasks.emit("changed", { id: 1 });
+    },
+  });
+});

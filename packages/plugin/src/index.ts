@@ -15,6 +15,7 @@ export {
 } from "./contract.js";
 export type { RefreshPath } from "./refresh.js";
 export type {
+  Caller,
   Implementation,
   ServiceClient,
   SlotProps,

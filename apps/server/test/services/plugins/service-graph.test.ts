@@ -339,6 +339,71 @@ describe("native service transactions", () => {
     await graph.stop();
     expect(read).toHaveBeenCalledTimes(2);
   });
+  it("publishes listeners only on commit and refuses saved dispatch after either side retires", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const gate = createDeferredPromise<void>();
+    const pending = createDeferredPromise<void>();
+    const started = createDeferredPromise<void>();
+    const signals = {
+      ...contract("signals"),
+      members: {
+        check: { kind: "hook", schema: {} },
+        changed: { kind: "event", schema: {} },
+      },
+    };
+    function source(id: string, apply: ServiceSource["apply"]) {
+      return {
+        ...readServiceEntry(
+          {
+            format: 1,
+            provides: id === "owner" ? [signals] : [],
+            inject: id === "owner" ? [] : [{ contract: signals, range: "^2" }],
+            optional: [],
+          },
+          { pluginId: id, runtime: "server", coreNames: new Set() },
+        ),
+        apply,
+      };
+    }
+    let ask!: () => ReadonlyArray<(value: unknown) => Promise<unknown>>;
+    const owner = source("owner", (ctx) => {
+      ctx.provide("signals", {});
+      ask = () => ctx.listeners("signals", "check", "hook");
+      expect(ask).toThrow("not active");
+    });
+    const live = source("reader", (ctx) => {
+      ctx.on("signals", "check", (value) =>
+        value === "slow" ? pending.promise : "live",
+      );
+      expect(() => ctx.listeners("signals", "check", "hook")).toThrow(
+        "not active",
+      );
+      expect(() => ctx.on("signals", "other", vi.fn())).toThrow("channel");
+    });
+    await graph.install(owner, live);
+    const saved = ask()[0];
+    const failed = graph.install(
+      source("reader", async (ctx) => {
+        ctx.on("signals", "check", () => "staged");
+        started.resolve();
+        await gate.promise;
+        throw Error("refused");
+      }),
+    );
+    await started.promise;
+    expect(ask()).toHaveLength(1);
+    expect(await saved(null)).toBe("live");
+    gate.resolve();
+    await expect(failed).rejects.toThrow("refused");
+    expect(ask()).toHaveLength(1);
+    const slow = saved("slow");
+    await graph.remove("reader");
+    pending.resolve();
+    await expect(slow).rejects.toThrow("listener");
+    expect(ask()).toHaveLength(0);
+    await graph.stop();
+    expect(ask).toThrow("not active");
+  });
   it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);
