@@ -15,6 +15,7 @@ import { builtinThreadActions } from "./builtin-thread-actions.js";
 import { builtinThreadPanels } from "./builtin-thread-panels.js";
 import { builtinThreadWork } from "./builtin-thread-work.js";
 import { builtinThreadDelivery } from "./builtin-thread-delivery.js";
+import { builtinThreadCreation } from "./builtin-thread-creation.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
 import { builtinThreadTree } from "./builtin-thread-tree.js";
 import { builtinHistory } from "./builtin-history.js";
@@ -77,6 +78,7 @@ export function builtinWorkspace(
     ...builtinThreadPanels((caller) => operations(caller).threads),
     ...builtinThreadWork((caller) => operations(caller).threads),
     ...builtinThreadDelivery((caller) => operations(caller).threads),
+    builtinThreadCreation((caller) => operations(caller).threads),
     ...builtinThreadDirectory(operations),
     ...builtinThreadTree((caller) => operations(caller).threads),
     ...builtinHistory(operations),

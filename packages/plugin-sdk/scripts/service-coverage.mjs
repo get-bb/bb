@@ -480,9 +480,9 @@ const proofs = [
   ],
   [
     "service",
-    "Threads.spawnChild",
-    ["bb.sdk.threads.spawn"],
-    children,
+    "ThreadCreation",
+    ["bb.sdk.threads.spawn", "bb.sdk.threads.fork"],
+    "apps/server/test/public/public-thread-fork.test.ts",
     "partial",
   ],
   ["service", "Threads.output", ["bb.sdk.threads.output"], children],

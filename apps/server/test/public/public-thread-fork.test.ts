@@ -70,6 +70,8 @@ import {
   withTestHarness,
   type TestAppHarness,
 } from "../helpers/test-app.js";
+import { ThreadCreation } from "@get-bb/plugin/thread-creation";
+import { installServiceReader } from "../helpers/service-reader.js";
 import { listEvents } from "@bb/db/testing";
 
 function seedForkSource(
@@ -212,6 +214,166 @@ async function createIdleSeededFork(
   }
   return { environment, fork, sourceThread, start, thread };
 }
+
+it("pins caller attribution on new project threads and forks without changing the requested workspace", async () => {
+  const server = await startTestServer();
+  try {
+    const { host, sourceThread, project, environment } = seedForkSource(server);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const pluginId = "thread-creation";
+    const { client, refused } = await installServiceReader(
+      server,
+      pluginId,
+      ThreadCreation,
+      (c) => c.fork(sourceThread.id),
+    );
+    expect(refused).toContain("active plugin");
+    const legacy = server.pluginService.getApi(pluginId)!.sdk.threads;
+    const spawn = vi.spyOn(legacy, "spawn");
+    const fork = vi.spyOn(legacy, "fork");
+    const metadata = { layer: "test", labels: ["sample"] };
+    const plan = {
+      input: [{ type: "text" as const, text: "Scheduled project work" }],
+      environment: { type: "reuse" as const, environmentId: environment.id },
+      providerId: sourceThread.providerId,
+      title: "Preparation",
+      pluginMetadata: metadata,
+      sendAt: Date.now() + 3_600_000,
+    };
+    await expect(
+      Reflect.apply(client.spawn, null, [
+        project.id,
+        { ...plan, origin: "app" },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.spawn, null, [
+        project.id,
+        { ...plan, projectId: "other" },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      client.spawn(project.id, { ...plan, input: [] }),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.fork, null, [
+        sourceThread.id,
+        { pluginMetadata: { bad: new Date() } },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.fork, null, [
+        sourceThread.id,
+        { originPluginId: "other" },
+      ]),
+    ).rejects.toThrow();
+    expect(spawn).not.toHaveBeenCalled();
+    expect(fork).not.toHaveBeenCalled();
+    await expect(
+      Reflect.apply(client.spawn, null, [
+        project.id,
+        {
+          ...plan,
+          startedOnBehalfOf: {
+            initiator: "system",
+            senderThreadId: sourceThread.id,
+          },
+        },
+      ]),
+    ).rejects.toThrow();
+    const created = await client.spawn(project.id, plan);
+    expect(created).toMatchObject({
+      originPluginId: pluginId,
+      projectId: project.id,
+      status: "pending",
+      title: "Preparation",
+      parentThreadId: null,
+    });
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(await legacy.getPluginMetadata({ threadId: created.id })).toEqual(
+      metadata,
+    );
+    expect(
+      await legacy.queuedMessages.list({ threadId: created.id }),
+    ).toMatchObject([{ sendAt: plan.sendAt, originPluginId: pluginId }]);
+    const { host: other } = seedHostSession(server.deps, { id: "host-other" });
+    createProjectSource(server.db, server.hub, {
+      hostId: other.id,
+      path: "/tmp/thread-creation-other",
+      projectId: project.id,
+      type: "local_path",
+    });
+    const rejected = {
+      environment: {
+        type: "host" as const,
+        hostId: other.id,
+        workspace: {
+          type: "managed-worktree" as const,
+          baseBranch: { kind: "default" as const },
+        },
+      },
+    };
+    await expect(client.fork(sourceThread.id, rejected)).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(fork).toHaveBeenCalledTimes(1);
+    expect(listQueuedCommands(server, "environment.attach")).toEqual([]);
+    const target = seedEnvironment(server.deps, {
+      hostId: host.id,
+      path: "/tmp/other-checkout",
+      projectId: project.id,
+    });
+    const copy = await client.fork(sourceThread.id, {
+      environment: { type: "reuse", environmentId: target.id },
+      title: "Follow-up",
+      visibility: "hidden",
+      pluginMetadata: metadata,
+    });
+    expect(fork).toHaveBeenCalledTimes(2);
+    expect(copy).toMatchObject({
+      originPluginId: pluginId,
+      originKind: "fork",
+      sourceThreadId: sourceThread.id,
+      parentThreadId: null,
+      environmentId: target.id,
+      visibility: "hidden",
+      title: "Follow-up",
+    });
+    expect(await legacy.getPluginMetadata({ threadId: copy.id })).toEqual(
+      metadata,
+    );
+    expect(getThread(server.db, sourceThread.id)?.environmentId).toBe(
+      environment.id,
+    );
+    const legacyCreated = await legacy.spawn({
+      projectId: project.id,
+      environment: plan.environment,
+      providerId: plan.providerId,
+      origin: "sdk",
+      sendAt: plan.sendAt,
+      prompt: "Legacy caller",
+    });
+    expect(legacyCreated.originPluginId).toBeNull();
+    const legacyFork = await legacy.fork({
+      sourceThreadId: sourceThread.id,
+      visibility: "hidden",
+      origin: "sdk",
+      environment: { type: "reuse", environmentId: target.id },
+    });
+    expect(legacyFork).toMatchObject({
+      originPluginId: null,
+      sourceThreadId: sourceThread.id,
+      originKind: "fork",
+    });
+    await server.pluginService.setEnabled(pluginId, false);
+    expect(() => client.spawn(project.id, plan)).toThrow();
+    expect(() => client.fork(sourceThread.id)).toThrow();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public thread fork route", () => {
   it.each(["delete", "archive"])(

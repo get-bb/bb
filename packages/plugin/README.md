@@ -756,6 +756,22 @@ Use `@get-bb/plugin/thread-work` on the server after activation.
 
 Both lists accept a final abort signal.
 
+### Creating or forking a thread
+
+Inject `ThreadCreation` from `@get-bb/plugin/thread-creation` on the server.
+Use `ctx.threadsCreation.spawn(projectId, { environment, input })` with
+structured prompt parts. Pass `{ type: "project-default" }` for the
+project's placement or `{ type: "reuse", environmentId }` for an existing
+workspace. The result is the new thread, which can still be pending if
+the first message is scheduled.
+
+`ctx.threadsCreation.fork(sourceThreadId, { sourceSeqEnd, title })`
+branches from a conversation, not a hierarchy parent. Omit the options
+to fork at the current point. A requested environment must be on the
+source host. Both operations attribute the request and optional
+`pluginMetadata` to the installed plugin. Do not supply an origin or
+delegate caller identity.
+
 ### Sending, retrying and editing a turn
 
 `@get-bb/plugin/thread-delivery` exports two local server services.

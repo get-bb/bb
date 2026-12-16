@@ -498,6 +498,17 @@ a separate grant: V1 reads the committed operation result without another
 rewrite; changing the replacement conflicts. The narrower worker methods
 remain available. 137 implemented, 29 partial, 225 open.
 
+### Creating and forking
+
+[Installed creation tests](../../apps/server/test/public/public-thread-fork.test.ts)
+verify scheduled work, hidden forks, owner metadata, a second checkout and
+cross-machine refusal before provisioning. Legacy callers can still specify
+a non-plugin origin. ThreadCreation cannot: it always uses the current
+plugin ID. It also separates ordinary spawn from fork instead of exposing
+the delegated `startedOnBehalfOf` path. Keep **both** rows partial until
+those differences are reviewed. Worker child creation remains unchanged.
+137 implemented, 30 partial, 224 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -353,10 +353,17 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       },
     );
   }
-  expect(byName.get("bb.sdk.threads.fork")).toMatchObject({
-    target: "Threads",
+  for (const name of ["spawn", "fork"])
+    expect(byName.get("bb.sdk.threads." + name)).toMatchObject({
+      target: "ThreadCreation",
+      status: "partial",
+      preview: "available",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-thread-fork.test.ts",
+    });
+  expect(byName.get("bb.sdk.threads.timeline")).toMatchObject({
     status: "open",
-    preview: "available",
+    test: null,
   });
   expect(byName.get("bb.storage.kv.list")).toMatchObject({
     status: "implemented",
