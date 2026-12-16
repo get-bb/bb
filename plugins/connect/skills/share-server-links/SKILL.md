@@ -30,8 +30,8 @@ Use `bb connect unexpose-all [--host <id>] [--json]` to revoke all shared ports
 on one machine, including an unavailable machine. It defaults to the host thread's
 machine; a hostless thread must pass `--host`, or the server machine outside a thread, and keeps machine pairing intact.
 Each collapsible machine group in settings offers **Revoke all** for that machine.
-The typed plugin RPC is `unexposeAll` with `{ hostId: string }` input and a
-`{ removed: number }` result. Bulk revocation attempts every share on that
+Another plugin calls `unexposeAll({ hostId })` on the `Connect` service and gets
+`{ removed: number }` back. Bulk revocation attempts every share on that
 machine; any failures report partial progress and can be retried.
 
 `bb connect --help` and `bb connect <command> --help` print the commands and

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost,
+  startPlugin,
   type FakePluginHost,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { isAllowedBaseUrl, resolveDefaultBaseUrl } from "./base-url.js";
 import {
   ADOPT_CONNECT_CREDENTIAL_METHOD,
@@ -54,7 +55,7 @@ async function loadAccount(
   const host = createFakePluginHost({ pluginId: "bb-account" });
   hosts.push(host);
   await seed?.(host);
-  await createBbAccountPlugin(TEST_OPTIONS)(host.bb);
+  await startPlugin(createBbAccountPlugin(TEST_OPTIONS), { bb: host.bb });
   return host;
 }
 
@@ -587,9 +588,9 @@ describe("bb-account.v1.waitForStatusChange", () => {
   it("keeps revisions increasing across reloads", async () => {
     const host = await loadAccount();
     const first = await status(host);
-    const reloaded = await host.harness.reload(
-      createBbAccountPlugin(TEST_OPTIONS),
-    );
+    const reloaded = await host.harness.reload(async (bb) => {
+      await startPlugin(createBbAccountPlugin(TEST_OPTIONS), { bb });
+    });
     hosts.push(reloaded);
     const second = (await reloaded.harness.callRpc(
       STATUS_METHOD,
@@ -1116,7 +1117,7 @@ describe("base URL overrides", () => {
   it("refuses to sign in to another origin before any request", async () => {
     const host = createFakePluginHost({ pluginId: "bb-account" });
     hosts.push(host);
-    await createBbAccountPlugin()(host.bb);
+    await startPlugin(createBbAccountPlugin(), { bb: host.bb });
 
     const cli = await host.harness.runCli([
       "login",

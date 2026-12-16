@@ -1,6 +1,7 @@
-import { defineRpcContract, type JsonValue } from "@get-bb/plugin-sdk";
+import { defineService, event, method } from "@get-bb/plugin";
 import { z } from "zod";
 import {
+  ACCOUNT_REALTIME_CHANNEL,
   accountStatusSchema,
   loginPollOutputSchema,
   loginViewSchema,
@@ -33,6 +34,14 @@ export const FETCH_TIMEOUT_MIN_MS = 1_000;
 export const FETCH_TIMEOUT_DEFAULT_MS = 15_000;
 export const FETCH_TIMEOUT_MAX_MS = 65_000;
 
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
 export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
     z.string(),
@@ -44,7 +53,7 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   ]),
 );
 
-const emptyInputSchema = z.object({}).strict().nullable();
+const emptyInputSchema = z.object({}).strict().nullish();
 
 export const fetchInputSchema = z
   .object({
@@ -116,57 +125,70 @@ export const connectCredentialOutputSchema = z
   })
   .strict();
 
-export const accountRpcContract = defineRpcContract({
-  [STATUS_METHOD]: {
-    experimental_description:
+const discoverable = (name: string) =>
+  ({ method: name, discoverable: true }) as const;
+
+export const Account = defineService("bb-account", {
+  status: method({
+    description:
       "This bb's getbb.app account. revision increases on every change.",
     input: emptyInputSchema,
     output: accountStatusSchema,
-  },
-  [WAIT_FOR_STATUS_CHANGE_METHOD]: {
-    experimental_description:
+    alias: discoverable(STATUS_METHOD),
+  }),
+  waitForStatusChange: method({
+    description:
       "Long-poll: resolves once revision exceeds afterRevision, or after 25 seconds with the current status.",
     input: z.object({ afterRevision: z.number().int() }).strict(),
     output: accountStatusSchema,
-  },
-  [FETCH_METHOD]: {
-    experimental_description:
+    alias: discoverable(WAIT_FOR_STATUS_CHANGE_METHOD),
+  }),
+  fetch: method({
+    description:
       'Authenticated JSON request to getbb.app as this server, for paths under "/api/ai/". The credential is attached but never returned. A 401 signs the account out once getbb.app confirms it no longer accepts the credential.',
     input: fetchInputSchema,
     output: fetchOutputSchema,
-  },
+    alias: discoverable(FETCH_METHOD),
+  }),
 });
 
 const baseUrlOverrideSchema = z.string().url().nullable().default(null);
 
-export const accountPrivateRpcContract = defineRpcContract({
-  [ADOPT_CONNECT_CREDENTIAL_METHOD]: {
+export const AccountSetup = defineService("bb-account/setup", {
+  changed: event(loginPollOutputSchema, { alias: ACCOUNT_REALTIME_CHANNEL }),
+  adoptConnectCredential: method({
     input: adoptInputSchema,
     output: adoptOutputSchema,
-  },
-  [CONNECT_CREDENTIAL_METHOD]: {
+    alias: ADOPT_CONNECT_CREDENTIAL_METHOD,
+  }),
+  connectCredential: method({
     input: emptyInputSchema,
     output: connectCredentialOutputSchema,
-  },
-  [CONFIRM_REFUSED_CREDENTIAL_METHOD]: {
+    alias: CONNECT_CREDENTIAL_METHOD,
+  }),
+  confirmRefusedCredential: method({
     input: z.object({ credential: z.string().min(1) }).strict(),
     output: accountStatusSchema,
-  },
-  "login.start": {
+    alias: CONFIRM_REFUSED_CREDENTIAL_METHOD,
+  }),
+  startLogin: method({
     input: z.object({ baseUrl: baseUrlOverrideSchema }).strict(),
     output: loginViewSchema,
-  },
-  "login.poll": {
+    alias: "login.start",
+  }),
+  pollLogin: method({
     input: z
       .object({ loginId: z.string().min(1).nullable().default(null) })
       .strict(),
     output: loginPollOutputSchema,
-  },
-  "login.cancel": {
+    alias: "login.poll",
+  }),
+  cancelLogin: method({
     input: z.object({ loginId: z.string().min(1) }).strict(),
     output: z.object({ login: loginViewSchema.nullable() }).strict(),
-  },
-  redeemCode: {
+    alias: "login.cancel",
+  }),
+  redeemCode: method({
     input: z
       .object({
         code: z.string().trim().min(1).max(64),
@@ -174,11 +196,13 @@ export const accountPrivateRpcContract = defineRpcContract({
       })
       .strict(),
     output: accountStatusSchema,
-  },
-  signOut: {
+    alias: "redeemCode",
+  }),
+  signOut: method({
     input: emptyInputSchema,
     output: signOutResultSchema,
-  },
+    alias: "signOut",
+  }),
 });
 
 export type RedeemErrorCode =
