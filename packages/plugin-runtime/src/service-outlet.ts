@@ -2,6 +2,7 @@ export interface Contribution {
   readonly pluginId: string;
   readonly id: string;
   readonly component: unknown;
+  readonly options?: unknown;
   readonly generation: number;
 }
 export interface OutletStore {
@@ -39,6 +40,7 @@ export function createOutlet(
     signal: AbortSignal,
     id: string,
     component: unknown,
+    options?: unknown,
   ) {
     signal.throwIfAborted();
     if (current.some((item) => item.pluginId === pluginId && item.id === id))
@@ -47,6 +49,7 @@ export function createOutlet(
       pluginId,
       id,
       component,
+      ...(options === undefined ? {} : { options }),
       generation: ++generation,
     });
     signal.addEventListener(

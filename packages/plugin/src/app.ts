@@ -24,6 +24,7 @@ import {
   type List,
   type Definition,
 } from "./context.js";
+import type { Input, Schema } from "./schema.js";
 import { execute } from "./execute.js";
 import type { ServiceClient } from "./surface.js";
 import {
@@ -34,12 +35,20 @@ import {
 export type { Observation, Snapshot } from "./observations.js";
 export type { Definition } from "./context.js";
 
+type SlotOptions<Member> = Member extends { options: infer O extends Schema }
+  ? { options: Input<O> }
+  : { options?: never };
+
 type Slots<S extends Service> = {
   readonly [
     K in keyof S["members"] as S["members"][K] extends Slot ? K : never
   ]: S["members"][K] extends Slot<infer Props>
     ? {
-        add(item: { id: string; component: ComponentType<Props> }): void;
+        add(
+          item: { id: string; component: ComponentType<Props> } & SlotOptions<
+            S["members"][K]
+          >,
+        ): void;
       }
     : never;
 };
@@ -108,6 +117,7 @@ interface AppReader extends Reader {
     name: string,
     key: string,
     component: ComponentType<object>,
+    options?: unknown,
   ): void;
 }
 
@@ -158,19 +168,27 @@ function project(scope: AppReader, service: Service, bound: Bound) {
         add({
           id: key,
           component,
+          options,
         }: {
           id: string;
           component: ComponentType<object>;
+          options?: unknown;
         }) {
           if (typeof component !== "function")
             throw Error("Expected a slot component");
-          scope.contribute(id, name, key, function Contribution(props) {
-            return createElement(
-              BoundContext.Provider,
-              { value: bound },
-              createElement(component, props),
-            );
-          });
+          scope.contribute(
+            id,
+            name,
+            key,
+            function Contribution(props) {
+              return createElement(
+                BoundContext.Provider,
+                { value: bound },
+                createElement(component, props),
+              );
+            },
+            options,
+          );
         },
       });
     }

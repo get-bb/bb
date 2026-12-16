@@ -20,7 +20,13 @@ function isValibot(schema: Schema): schema is GenericSchema {
   );
 }
 
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | Json[]
+  | { [key: string]: Json };
 export type Descriptor = Record<string, Json>;
 
 function check(value: unknown): asserts value is Json {

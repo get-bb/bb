@@ -112,6 +112,7 @@ const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
+const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
@@ -180,7 +181,28 @@ const proofs = [
     "service",
     "SettingsView.section",
     ["app.slots.settingsSection"],
-    "apps/app/src/lib/installed-service-apps.test.tsx",
+    outlets,
+    "partial",
+  ],
+  [
+    "service",
+    "ThreadView.banner",
+    ["app.composer.customize"],
+    outlets,
+    "partial",
+  ],
+  [
+    "service",
+    "ThreadView.directive",
+    ["app.slots.messageDirective"],
+    outlets,
+    "partial",
+  ],
+  [
+    "service",
+    "ThreadView.actionTab",
+    ["app.slots.experimental_tab"],
+    outlets,
     "partial",
   ],
   ["binding", "Storage.sqlite", ["bb.storage.database"], installed, "partial"],

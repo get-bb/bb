@@ -70,7 +70,13 @@ type LogLevel = "debug" | "info" | "warn" | "error";
 interface Reader extends Identity {
   on(id: string, name: string, fn: Listener): () => void;
   log(level: LogLevel, message: string): void;
-  contribute(id: string, name: string, key: string, component: unknown): void;
+  contribute(
+    id: string,
+    name: string,
+    key: string,
+    component: unknown,
+    options?: unknown,
+  ): void;
   get(id: string, cancellation?: AbortSignal): Client;
 }
 export interface ServiceActivation extends Reader {
@@ -122,7 +128,12 @@ interface ServiceInstance {
 
 export interface ServiceSource extends ServiceEntry {
   configuration?: ServiceSettings;
-  validateContribution?(id: string, name: string, key: string): void;
+  validateContribution?(
+    id: string,
+    name: string,
+    key: string,
+    options: unknown,
+  ): unknown;
   create?(signal: AbortSignal): ServiceInstance;
   watch?(
     pluginId: string,
@@ -914,6 +925,7 @@ export class ServiceGraph {
       name: string,
       key: string,
       component: unknown,
+      options?: unknown,
     ) => {
       signal.throwIfAborted();
       if (!ids.includes(id)) throw Error("Undeclared service: " + id);
@@ -927,12 +939,19 @@ export class ServiceGraph {
         typeof component !== "function"
       )
         throw Error("Invalid slot contribution");
-      owner.source.validateContribution?.(id, name, key);
+      if (options !== undefined && !owner.source.validateContribution)
+        throw Error("Unexpected slot options: " + name);
+      const accepted = owner.source.validateContribution?.(
+        id,
+        name,
+        key,
+        options,
+      );
       const token = id + "/" + name + "/" + key;
       if (contributions.has(token))
         throw Error("Duplicate contribution: " + key);
       contributions.add(token);
-      const add = () => outlet.add(pluginId, signal, key, component);
+      const add = () => outlet.add(pluginId, signal, key, component, accepted);
       if (mount.draft) mount.effects.push(add);
       else add();
     };
