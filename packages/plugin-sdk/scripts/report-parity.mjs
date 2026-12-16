@@ -1,10 +1,16 @@
 import { parseArgs } from "node:util";
 import { inventory } from "./api-parity.mjs";
+import {
+  mixedCoverage,
+  serviceCoverage,
+  serviceEntries,
+} from "./service-coverage.mjs";
 import { dispatchInventory } from "./dispatch-inventory.mjs";
 
 const { values } = parseArgs({
   options: {
     json: { type: "boolean" },
+    services: { type: "boolean" },
     dispatch: { type: "boolean" },
     check: { type: "boolean" },
     prefix: { type: "string" },
@@ -13,12 +19,12 @@ const { values } = parseArgs({
 });
 if (values.help) {
   console.log(
-    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check] [--dispatch]\nCheck validates parity without scanning plugin consumers. Dispatch emits the Cordis candidate inventory as JSON.",
+    "pnpm plugin-sdk:parity [--prefix bb.sdk.threads] [--json] [--check] [--dispatch | --services]\nServices emits V1 paths, private service proofs and mixed-entry decisions as JSON.\nCheck validates parity without scanning plugin consumers. Dispatch emits the Cordis candidate inventory as JSON.",
   );
   process.exit(0);
 }
 const { rows, issues, preview } = inventory({
-  adoption: !values.check,
+  adoption: !values.check && !values.services,
   dispatch: values.dispatch,
 });
 const match = ({ name }) => !values.prefix || name.startsWith(values.prefix);
@@ -56,7 +62,29 @@ if (
   !((values.json || values.dispatch) && preview.some(match))
 )
   issues.push("No matching API: " + values.prefix);
-if (values.dispatch) {
+if (values.services) {
+  if (values.dispatch) throw Error("Choose --services or --dispatch");
+  const result = serviceCoverage(rows);
+  const entries = mixedCoverage(serviceEntries());
+  issues.push(...result.issues, ...entries.issues);
+  const paths = result.paths.filter(match);
+  console.log(
+    JSON.stringify(
+      {
+        summary: {
+          status: counts(paths, "status"),
+          routing: counts(paths, "routing"),
+          kind: counts(paths, "kind"),
+        },
+        paths,
+        mixed: entries.mixed,
+        issues,
+      },
+      null,
+      2,
+    ),
+  );
+} else if (values.dispatch) {
   const apis = dispatchInventory({ rows, preview }).filter(match);
   console.log(
     JSON.stringify(

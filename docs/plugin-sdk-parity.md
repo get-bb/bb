@@ -25,6 +25,10 @@ analysis (`adoptionScanned: false`); it does not mean zero references.
 For entry style and explicit legacy injection, use
 `pnpm plugin-sdk:migration-report --legacy` instead.
 
+For the private redesign, run `pnpm --silent plugin-sdk:parity --services`.
+The [services.1 report](plugin-sdk-framework/service-coverage.md) uses the
+same V1 paths but does **not** count preview targets as replacements.
+
 ## Read the results
 
 The runtime summary counts distinct callable and leaf property paths rooted

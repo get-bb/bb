@@ -1,0 +1,293 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = resolve(import.meta.dirname, "../../..");
+export const migrationReport = "scripts/plugin-sdk-migration-report.mjs";
+export function serviceEntries(cwd = root) {
+  return JSON.parse(
+    execFileSync(process.execPath, [migrationReport, "--json"], {
+      cwd,
+      encoding: "utf8",
+    }),
+  ).entries;
+}
+
+const families = {
+  service: {
+    Threads: ["bb.sdk.threads"],
+    StorageKv: ["bb.storage.kv"],
+    Interactions: ["bb.sdk.threads.interactions", "bb.ui.requestInput"],
+    Mentions: ["bb.ui.registerMentionProvider"],
+    Projects: ["bb.sdk.projects"],
+    Environments: ["bb.sdk.environments"],
+    Hosts: ["bb.sdk.hosts"],
+    Files: ["bb.sdk.files"],
+    Providers: ["bb.sdk.providers"],
+    Skills: ["bb.sdk.skills"],
+    Terminals: ["bb.sdk.terminals"],
+    System: ["bb.sdk.system"],
+    Workspace: [
+      "bb.sdk.theme",
+      "bb.sdk.threadSections",
+      "bb.sdk.experimental_promptHistory",
+    ],
+    Health: ["bb.sdk.status"],
+    Guide: ["bb.sdk.guide"],
+    DesktopBrowsers: ["bb.sdk.experimental_desktopBrowsers"],
+    AgentContributions: ["bb.agents"],
+    ProviderContributions: ["bb.providers"],
+    ModelContributions: ["bb.experimental_aiServices"],
+    MachineProviders: ["bb.experimental_machines"],
+    EnvironmentProviders: ["bb.experimental_environments"],
+    AccessProviders: ["bb.experimental_serverAccess"],
+    AppSlots: [
+      "app.slots",
+      "app.commands",
+      "app.composer",
+      "app.experimental_icons",
+      "app.experimental_sidebarFooter",
+    ],
+    Registry: ["bb.sdk.plugins.experimental_discoverRpc"],
+  },
+  binding: {
+    Background: ["bb.background"],
+    Cli: ["bb.cli"],
+    Install: ["bb.onInstall"],
+    Storage: ["bb.storage"],
+    Http: ["bb.http"],
+    Server: ["bb.server"],
+    ResourceChanges: ["bb.sdk.subscribe"],
+    ProducerLifetime: ["bb.rpc.experimental_whileWatched"],
+    WorkerPaths: ["host.experimental_paths"],
+    WorkerChanges: ["host.experimental_watch", "host.experimental_emitSignal"],
+    DeclaredEvents: ["bb.realtime.publish"],
+    AppLifetime: ["app.contentScripts"],
+  },
+  review: {
+    "V1 setup and plugin-owned settings UI": ["bb.status"],
+    "No global flush; refresh owned state": [
+      "bb.rpc.experimental_invalidateAll",
+    ],
+    "Keep sign-in and recovery in kernel": [
+      "bb.sdk.experimental_access",
+      "bb.sdk.experimental_server",
+      "bb.sdk.hosts.createJoinCode",
+      "bb.sdk.hosts.experimental_deleteOldServerCopy",
+    ],
+    "Separate owner controls from plugin reads": [
+      "bb.sdk.plugins",
+      "bb.sdk.hosts.getEnrollmentCommand",
+      "bb.sdk.projects.machineEnvironment",
+      "bb.sdk.projects.setMachineEnvironmentVariable",
+      "bb.sdk.projects.deleteMachineEnvironmentVariable",
+      "bb.sdk.projects.replaceMachineEnvironment",
+      "bb.sdk.system.machineEnvironment",
+      "bb.sdk.system.setMachineEnvironmentVariable",
+      "bb.sdk.system.deleteMachineEnvironmentVariable",
+      "bb.sdk.system.replaceMachineEnvironment",
+    ],
+    "Do not expose private telemetry": [
+      "bb.sdk.system.experimental_recordTelemetryEvent",
+    ],
+    "Check experimental feature ownership": ["bb.experimental_experiment"],
+    "Review tunnel ownership": [
+      "bb.hosts",
+      "bb.server.experimental_tunnelMarker",
+    ],
+  },
+};
+
+const proposed = Object.entries(families)
+  .flatMap(([kind, groups]) =>
+    Object.entries(groups).flatMap(([target, prefixes]) =>
+      prefixes.map((prefix) => ({ prefix, target, kind })),
+    ),
+  )
+  .sort((a, b) => b.prefix.length - a.prefix.length);
+
+const author = "packages/plugin/test/server.test.ts";
+const worker = "packages/plugin/test/host.test.ts";
+const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
+const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
+const tasks = "tests/integration/fake/task-dependencies.test.ts";
+
+const proofs = [
+  [
+    "binding",
+    "Context.log",
+    ["bb.log.debug", "bb.log.info", "bb.log.warn", "bb.log.error"],
+    author,
+    "partial",
+  ],
+  ["binding", "Context.pluginId", ["bb.pluginId"], installed],
+  ["binding", "Context.effect", ["bb.onDispose"], installed],
+  ["binding", "Context.settings", ["bb.settings.define"], installed, "partial"],
+  [
+    "binding",
+    "HostCaller.retainWorker",
+    ["host.experimental_retainWorker"],
+    worker,
+  ],
+  [
+    "binding",
+    "Worker and call lifetimes",
+    ["host.lifecycle.signal", "host.signal"],
+    worker,
+  ],
+  [
+    "binding",
+    "Host-first invocation",
+    ["bb.hosts.experimental_client"],
+    "tests/integration/fake/machine-services.test.ts",
+    "partial",
+  ],
+  ["binding", "Context.provide", ["bb.rpc.register"], tasks, "partial"],
+  [
+    "binding",
+    "Contract injection",
+    ["bb.sdk.plugins.callRpc"],
+    tasks,
+    "partial",
+  ],
+  [
+    "binding",
+    "State refresh",
+    ["bb.rpc.experimental_invalidate"],
+    tasks,
+    "partial",
+  ],
+  ["binding", "Context.on", ["bb.events.on"], author, "partial"],
+  [
+    "service",
+    "StorageKv",
+    [
+      "bb.storage.kv.get",
+      "bb.storage.kv.set",
+      "bb.storage.kv.list",
+      "bb.storage.kv.delete",
+    ],
+    installed,
+  ],
+  [
+    "service",
+    "Hosts.list",
+    ["bb.sdk.hosts.list"],
+    "tests/integration/fake/keep-awake-services.test.ts",
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.listRunning",
+    ["bb.sdk.threads.listRunning"],
+    dispatch,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.beforeDispatch",
+    ["bb.experimental_hooks.on", "bb.experimental_hooks.recheck"],
+    dispatch,
+    "partial",
+    "dispatch",
+  ],
+  [
+    "service",
+    "AiServices",
+    [
+      "bb.sdk.system.aiServices",
+      "bb.sdk.system.setAiServiceSelection",
+      "bb.sdk.system.testAiService",
+      "bb.sdk.system.transcribeVoice",
+    ],
+    "apps/server/test/ai/ai-routing.test.ts",
+    "implemented",
+    "tested",
+  ],
+];
+
+const mixedOwners = new Map([
+  [
+    "plugins/account-pool/src/server.ts",
+    "Account state and operations; setup, model environment, CLI and database",
+  ],
+  [
+    "plugins/docs/server.ts",
+    "Note commands, invalidation, mentions, database and thread storage",
+  ],
+  [
+    "plugins/git/server.ts",
+    "Git reads and commands; preserve grouped invalidation and first/last watch",
+  ],
+  [
+    "plugins/mcp-gateway/src/server.ts",
+    "Gateway catalog and operations, tools, host client and mentions",
+  ],
+  [
+    "plugins/workflows/src/server.ts",
+    "Run orchestration, retry decisions, setup, CLI and tools",
+  ],
+]);
+
+export function serviceCoverage(
+  rows,
+  exists = (path) => existsSync(resolve(root, path)),
+) {
+  const issues = [];
+  const exact = new Map();
+  for (const [
+    kind,
+    target,
+    names,
+    test,
+    status = "implemented",
+    routing = "not-proven",
+  ] of proofs) {
+    if (!exists(test)) issues.push("Missing service evidence: " + test);
+    for (const name of names) {
+      if (exact.has(name)) issues.push("Duplicate service proof: " + name);
+      exact.set(name, { kind, target, status, routing, test });
+    }
+  }
+  const paths = [];
+  for (const { key, name, kind, availability } of rows) {
+    if (kind !== "method" && kind !== "property") continue;
+    const proof = exact.get(name);
+    const owner = proposed.find(
+      ({ prefix }) => name === prefix || name.startsWith(prefix + "."),
+    );
+    if (!owner && !proof) issues.push("No service destination: " + key);
+    exact.delete(name);
+    paths.push({
+      key,
+      name,
+      preview: availability,
+      ...(proof ?? {
+        kind: owner?.kind,
+        target: owner?.target,
+        status: "open",
+        routing: "not-proven",
+        test: null,
+      }),
+    });
+  }
+  for (const name of exact.keys()) issues.push("Stale service proof: " + name);
+  return { paths, issues };
+}
+
+export function mixedCoverage(entries) {
+  const issues = [];
+  const pending = new Map(mixedOwners);
+  const mixed = [];
+  for (const entry of entries) {
+    if (entry.kind === "legacy" || entry.usesLegacy === false) continue;
+    const target = pending.get(entry.path);
+    if (!target || entry.usesLegacy !== true)
+      issues.push("Unreviewed mixed entry: " + entry.path);
+    pending.delete(entry.path);
+    mixed.push({ ...entry, target });
+  }
+  for (const path of pending.keys())
+    issues.push("Stale mixed decision: " + path);
+  return { mixed, issues };
+}

@@ -5,6 +5,12 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import { inventory } from "../api-parity.mjs";
+import {
+  mixedCoverage,
+  serviceCoverage,
+  serviceEntries,
+  migrationReport,
+} from "../service-coverage.mjs";
 import { compareCoverage, compareEntries, compareSurface } from "./limits.mjs";
 
 const sdk = resolve(import.meta.dirname, "../..");
@@ -58,16 +64,9 @@ console.log(
     count((row) => row.tests.length > 0) +
     " test-linked",
 );
-const report = "scripts/plugin-sdk-migration-report.mjs";
+const current = serviceEntries(root);
+issues.push(...serviceCoverage(rows).issues, ...mixedCoverage(current).issues);
 const decisions = "packages/plugin-sdk/scripts/parity-decisions.json";
-function entries(cwd) {
-  return JSON.parse(
-    execFileSync(process.execPath, [report, "--json"], {
-      cwd,
-      encoding: "utf8",
-    }),
-  ).entries;
-}
 if (base) {
   const sha = execFileSync(
     "git",
@@ -79,11 +78,19 @@ if (base) {
     const tar = join(temp, "base.tar");
     execFileSync(
       "git",
-      ["archive", "-o", tar, sha, "plugins", "package.json", report, decisions],
+      [
+        "archive",
+        "-o",
+        tar,
+        sha,
+        "plugins",
+        "package.json",
+        migrationReport,
+        decisions,
+      ],
       { cwd: root },
     );
     execFileSync("tar", ["-xf", tar, "-C", temp]);
-    const current = entries(root);
     const adopted = current.filter(
       (entry) => entry.kind === "context-preview.1",
     );
@@ -100,7 +107,7 @@ if (base) {
     );
     issues.push(
       ...compareCoverage(read(join(temp, decisions)), rows),
-      ...compareEntries(entries(temp), current),
+      ...compareEntries(serviceEntries(temp), current),
     );
   } finally {
     rmSync(temp, { force: true, recursive: true });

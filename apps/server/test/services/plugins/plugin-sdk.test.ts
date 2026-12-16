@@ -612,6 +612,7 @@ describe("plugin bb.sdk bind gate", () => {
         get(key: string): Promise<unknown>;
         set(key: string, value: unknown): Promise<void>;
         list(prefix?: string): Promise<string[]>;
+        delete(key: string): Promise<void>;
       };
       const state = { loaded: [] as string[], stores: new Map<string, Kv>() };
       vi.stubGlobal("__serviceGraph", state);
@@ -648,6 +649,9 @@ describe("plugin bb.sdk bind gate", () => {
       expect(await requireApi(service, "second").storage.kv.get("cursor")).toBe(
         "b",
       );
+      await second.delete("cursor");
+      expect(await second.get("cursor")).toBeUndefined();
+      expect(await first.get("cursor")).toBe("a");
       expect(() => first.set("cursor", () => {})).toThrow();
       await expect(first.set("cursor", "x".repeat(256 * 1024))).rejects.toThrow(
         "256KB",
@@ -673,13 +677,15 @@ describe("plugin bb.sdk bind gate", () => {
       state.stores.clear();
       service = await restart();
       expect(await state.stores.get("first")!.get("cursor")).toBe("a");
-      expect(await state.stores.get("second")!.list()).toEqual(["cursor"]);
+      expect(await state.stores.get("second")!.list()).toEqual([]);
+      expect(await state.stores.get("first")!.list()).toEqual(["cursor"]);
       expect(service.list().find((row) => row.id === "bad")?.status).toBe(
         "error",
       );
       const active = state.stores.get("first")!;
       await service.setSafeMode(true);
       expect(() => active.get("cursor")).toThrow();
+      expect(() => active.delete("cursor")).toThrow();
       await service.setSafeMode(false);
       expect(await state.stores.get("first")!.get("cursor")).toBe("a");
     });
