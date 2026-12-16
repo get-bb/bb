@@ -80,7 +80,7 @@ Link dependent PRs as a stack; a green stack is not authorization to merge.
 
 ### R6: does bb actually use the chosen provider?
 
-1. Wrap AI selection and execution. Distinguish the single selected registry
+1. Wrap AI selection and execution. [Audit the callers](ai-callers.md). Distinguish the single selected registry
    from the many model implementations it can contain. Inventory server
    callers, including [availability and execution](../../apps/server/src/services/ai/ai-tasks.ts),
    [settings](../../apps/server/src/services/ai/ai-services-view.ts), jobs,

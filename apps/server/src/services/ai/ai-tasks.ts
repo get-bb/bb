@@ -42,10 +42,12 @@ export type AiTaskOutcome<T> =
       durationMs: number;
     };
 
-type AiTaskDeps = Pick<
+export type AiTaskDeps = Pick<
   LoggedWorkSessionDeps,
-  "aiServices" | "config" | "db" | "logger"
->;
+  "aiServices" | "db" | "logger"
+> & {
+  config: Pick<LoggedWorkSessionDeps["config"], "isDevelopment">;
+};
 
 interface RunAiTaskArgs<T> {
   task: AiTask;

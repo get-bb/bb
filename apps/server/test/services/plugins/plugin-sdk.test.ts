@@ -40,6 +40,7 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { AiServices } from "@get-bb/plugin/ai-services";
 import { createNodeBbSdk } from "@bb/sdk";
 import { Gate } from "../../fixtures/dispatch-contract.js";
 import { storageKv } from "../../../src/services/plugins/builtin-service-sources.js";
@@ -993,6 +994,85 @@ describe("plugin bb.sdk bind gate", () => {
         "replacement",
       );
       expect(state.calls.splice(0)).toEqual(["one:new"]);
+    });
+
+    it("injects the committed model catalog without giving a reader its callbacks or registration handle", async () => {
+      const state: {
+        loaded: string[];
+        client?: ServiceClient<typeof AiServices>;
+        calls: string[];
+      } = { loaded: [], calls: [] };
+      vi.stubGlobal("__serviceGraph", state);
+      for (const name of ["second", "first"]) {
+        const dir = await writePlugin(workDir, {
+          name: "bb-plugin-" + name,
+          serverSource: `export default function plugin(bb){
+             bb.experimental_aiServices.register({
+               id:"helper",displayName:"${name} model",
+               complete:async prompt=>{
+                 globalThis.__serviceGraph.calls.push("${name}:"+prompt);
+                 return 'Title: "${name}"';
+               },
+             });
+          }`,
+        });
+        expect((await service.installPath(dir)).status).toBe("running");
+      }
+      const dir = await artifact(
+        "ai-reader",
+        describeServices({ inject: [AiServices] }),
+        'state.client=ctx.get("ai-services");',
+      );
+      const row = await service.installPath(dir);
+      expect(row.status, row.statusDetail ?? "reader").toBe("running");
+      const ai = state.client!;
+      expect(Object.keys(ai).sort()).toEqual([
+        "available",
+        "complete",
+        "list",
+        "select",
+        "transcribe",
+      ]);
+      expect((await ai.list()).services.map((model) => model.pluginId)).toEqual(
+        ["first", "second"],
+      );
+      const task = "thread-title";
+      const input = { task, prompt: "sample" } as const;
+      expect(ai.available(task)).toBe(true);
+      const reply = await ai.complete(input);
+      expect(reply).toMatchObject({ ok: true, value: "first" });
+      if (!reply.ok) throw Error(reply.message);
+      expect(reply.service).toEqual({
+        id: "helper",
+        pluginId: "first",
+        displayName: "first model",
+      });
+      const selection = {
+        mode: "service",
+        pluginId: "second",
+        serviceId: "helper",
+      } as const;
+      expect((await ai.select({ task, selection })).selections[task]).toEqual(
+        selection,
+      );
+      expect(await ai.complete(input)).toMatchObject({
+        ok: true,
+        value: "second",
+      });
+      await service.setEnabled("second", false);
+      expect(await ai.complete(input)).toMatchObject({
+        ok: false,
+        reason: "unavailable",
+      });
+      await ai.select({ task, selection: { mode: "off" } });
+      expect(ai.available(task)).toBe(false);
+      expect(await ai.complete(input)).toMatchObject({
+        ok: false,
+        reason: "off",
+      });
+      expect(state.calls).toEqual(["first:sample", "second:sample"]);
+      await service.setEnabled("ai-reader", false);
+      expect(() => ai.available(task)).toThrow();
     });
 
     it("does not evaluate a package claiming a reserved core contract", async () => {

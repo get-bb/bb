@@ -92,6 +92,7 @@ export interface PluginServiceDeps {
     registered(providerId: string): void;
   };
   pluginHostArtifacts?: PluginHostArtifactRegistry;
+  isDevelopment?: boolean;
   aiServices: AiServiceRegistry;
   onSettingsChanged?: (pluginId: string) => void;
   onPluginsChanged?: () => void;

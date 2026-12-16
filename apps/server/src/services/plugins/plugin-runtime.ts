@@ -13,6 +13,7 @@ import {
   withMachineServices,
 } from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
+import { builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
 import { builtinThreads } from "./builtin-threads.js";
 import { builtinStorage } from "./builtin-service-sources.js";
@@ -495,6 +496,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       write: (id, pluginId) => setServiceProvider(deps.db, id, pluginId),
     },
   );
+  const ai = builtinAiServices(deps, (id, error) =>
+    pluginLog.warn(id, "AI service refresh failed", error),
+  );
   const storage = builtinStorage(deps.db);
   const threads = builtinThreads(deps);
   const hosts = deps.hub.onChangedMessage
@@ -506,7 +510,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     : [];
   async function ensureBuiltins() {
     if (!services.has(storage.pluginId))
-      await services.install(storage, threads.source, ...hosts);
+      await services.install(storage, threads.source, ai, ...hosts);
   }
   function updateServiceWaiters() {
     for (const id of services.ids()) {
