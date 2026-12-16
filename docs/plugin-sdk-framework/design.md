@@ -212,6 +212,23 @@ list for injected plugins. The host derives the user from the request.
 The owner UI, `bb plugin call` and `plugins.experimental_callService` share
 one path. No plugin API can ask to run as a user.
 
+For **installed app entries**, the browser host uses a private binding
+catalog rather than the owner call API. The server derives the plugin ID
+and its requirements from the installed app snapshot. A binding names one
+consumer generation, one compatible selected provider and the signed-in
+owner. The caller inside a method is the **plugin**, not that user. Never
+take a caller ID from an app request or use a V1 plugin attribution header
+to create a binding.
+
+The [host adapter](../../apps/server/src/services/plugins/app-service-bindings.ts)
+accepts single commands, batches keyed state reads and streams only requested
+state invalidations and events. Neither local handles nor server decisions
+cross that boundary. An invalid read cannot turn a batch into a command.
+Cancellation, reload or replacement invalidates outstanding work and ends
+watches. After reconnect, establish watches before refreshing observations;
+do not replay commands or historical events. These messages are host
+transport, not author-facing operations or another form of `ctx.on`.
+
 ### State follows resources
 
 ```ts

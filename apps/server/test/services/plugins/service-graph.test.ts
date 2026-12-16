@@ -537,6 +537,143 @@ describe("native service transactions", () => {
     await graph.stop();
   });
 
+  it("pins app calls and watches to the declared contract, caller and live provider generation", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const origin = (pluginId: string) => ({
+      pluginId,
+      runtime: "server" as const,
+      coreNames: new Set<string>(),
+    });
+    const remote = {
+      ...contract("board"),
+      members: {
+        read: { kind: "state", schema: {} },
+        save: { kind: "method", schema: {} },
+        changed: { kind: "event", schema: {} },
+        before: { kind: "hook", schema: {} },
+        memory: { kind: "local", schema: {} },
+      },
+    };
+    const next = {
+      ...remote,
+      version: "2.1.0",
+      members: { ...remote.members, added: { kind: "method", schema: {} } },
+    };
+    const request = { contract: remote, range: "^2" };
+    const app = (needs = [request]) =>
+      readServiceEntry(
+        { format: 1, inject: needs, optional: [], provides: [] },
+        { ...origin("dashboard"), runtime: "app" },
+      );
+    const peers: ServiceCaller[] = [];
+    const saved = createDeferredPromise<string>();
+    const started = createDeferredPromise<void>();
+    let emit!: (name: string, kind: "state" | "event") => Promise<void>;
+    const source = (pluginId: string): ServiceSource => ({
+      ...readServiceEntry(
+        { format: 1, provides: [next], inject: [], optional: [] },
+        origin(pluginId),
+      ),
+      apply(scope) {
+        scope.provide("board", {
+          read: (caller) => {
+            peers.push(caller);
+            return pluginId;
+          },
+          save: (caller) => {
+            peers.push(caller);
+            started.resolve();
+            return saved.promise;
+          },
+          memory: () => 1,
+          added: () => 2,
+        });
+        scope.effect(() => {
+          emit = async (name, kind) => {
+            for (const fn of scope.listeners("board", name, kind))
+              await fn("project_1");
+          };
+        });
+      },
+    });
+    const life = new AbortController();
+    const requestSignal = new AbortController().signal;
+    const bind = (entry = app()) => graph.bindApp(entry, "board", life.signal);
+    expect(bind()).toBeUndefined();
+    await graph.install(source("first"));
+    await graph.install(source("second"));
+    expect(() => bind(app([]))).toThrow("Undeclared");
+    expect(bind(app([{ ...request, range: "2.0.0" }]))).toBeUndefined();
+    const binding = bind()!;
+    expect(binding.providerId).toBe("first");
+    await expect(
+      binding.call("read", "state", [], requestSignal),
+    ).resolves.toBe("first");
+    expect(peers[0]).toMatchObject({ pluginId: "dashboard", committed: true });
+    expect(peers[0]).not.toHaveProperty("userId");
+    for (const name of [
+      "save",
+      "memory",
+      "added",
+      "changed",
+      "before",
+      "toString",
+    ])
+      await expect(
+        binding.call(name, "state", [], requestSignal),
+      ).rejects.toThrow();
+    await expect(
+      binding.call("added", "method", [], requestSignal),
+    ).rejects.toThrow();
+    await expect(
+      binding.call("memory", "method", [], requestSignal),
+    ).rejects.toThrow();
+    await expect(
+      binding.call("read", "state", [], AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(peers).toHaveLength(1);
+    const refreshed = vi.fn();
+    const changed = vi.fn();
+    expect(() => binding.watch("before", changed)).toThrow();
+    const release = binding.watch("read", refreshed);
+    binding.watch("changed", changed);
+    await emit("read", "state");
+    await emit("changed", "event");
+    expect(refreshed).toHaveBeenCalledExactlyOnceWith("project_1");
+    expect(changed).toHaveBeenCalledExactlyOnceWith("project_1");
+    release();
+    await emit("read", "state");
+    expect(refreshed).toHaveBeenCalledOnce();
+    const write = binding.call("save", "method", [], requestSignal);
+    await started.promise;
+    await graph.select("board", "second");
+    expect(binding.signal.aborted).toBe(true);
+    expect(peers[1].signal.aborted).toBe(true);
+    saved.resolve("too late");
+    await expect(write).rejects.toThrow();
+    await expect(
+      binding.call("save", "method", [], requestSignal),
+    ).rejects.toThrow();
+    expect(peers).toHaveLength(2);
+    await emit("changed", "event");
+    expect(changed).toHaveBeenCalledOnce();
+    const other = bind()!;
+    other.watch("changed", changed);
+    await emit("changed", "event");
+    expect(changed).toHaveBeenCalledTimes(2);
+    life.abort();
+    await emit("changed", "event");
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(other.signal.aborted).toBe(true);
+    expect(() => other.watch("changed", changed)).toThrow();
+    await expect(
+      other.call("read", "state", [], requestSignal),
+    ).rejects.toThrow();
+    await graph.stop();
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);
