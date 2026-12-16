@@ -501,15 +501,20 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     deps.serviceRestartBaseMs ?? DEFAULT_SERVICE_RESTART_BASE_MS;
 
   const pendingProviders = new Set<LoadedPlugin>();
-  function checkEnvironmentClaims(plugin: LoadedPlugin) {
+  function checkResourceClaims(plugin: LoadedPlugin) {
     const { handle, pluginId } = plugin;
     const ids = [
       ...handle.environmentProviders.keys(),
       ...handle.environmentCompositions.keys(),
     ];
-    if (!ids.length) return;
+    const machineIds = [...handle.machineProviders.keys()];
+    if (!ids.length && !machineIds.length) return;
     for (const other of [...loaded.values(), ...pendingProviders]) {
       if (other.pluginId === pluginId) continue;
+      for (const id of machineIds) {
+        if (other.handle.machineProviders.has(id))
+          throw Error("Machine provider already claimed: " + id);
+      }
       for (const id of ids) {
         if (
           other.handle.environmentProviders.has(id) ||
@@ -2736,7 +2741,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                   if (current && current.pluginId !== row.id)
                     throw Error("Provider already registered: " + id);
                 }
-                checkEnvironmentClaims(plugin);
+                checkResourceClaims(plugin);
                 sqlite.beforeCommit();
               },
               log: (level, message) => pluginLog[level](row.id, message),
@@ -2762,6 +2767,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                     agents,
                     ui,
                     http: plugin.handle.api.http,
+                    machines: plugin.handle.api.experimental_machines,
                     environments: plugin.handle.api.experimental_environments,
                     providers: plugin.handle.api.providers,
                     models: plugin.handle.api.experimental_aiServices,

@@ -9,7 +9,7 @@ const manifest = JSON.parse(
 );
 const source = fileURLToPath(new URL(manifest.exports["."].types, sdk));
 
-for (const name of ["server-bridge", "environment-types"]) {
+for (const name of ["server-bridge", "environment-types", "machine-types"]) {
   const entry = fileURLToPath(
     new URL("../dist/" + name + ".d.ts", import.meta.url),
   );

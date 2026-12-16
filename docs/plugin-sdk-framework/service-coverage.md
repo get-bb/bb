@@ -955,6 +955,23 @@ No machine bootstrap or change to usage checks. This is not extraction:
 the Threads/Environments cycle is still open. **240 implemented, 21 partial,
 130 open** including 90 review proposals.
 
+### Machine registration and connection handoff
+
+[Machine orchestration checks](../../apps/server/test/services/machines/provider-orchestration.test.ts)
+compare a control and an installed provider through the same keyed launch,
+suspend, reconcile, resume and removal. Tested Valibot defaults and
+refusal, rollback across linked offers, checkpoints, cancellation and
+uncheckpointed cleanup. A separate grant accepts only a live creation
+from the caller. An inert connection port saw the original key once,
+not a replacement key, another plugin's request or a duplicate. The
+executor did not run. A result after cancellation was discarded.
+
+Both rows stay partial. Registration is activation-only. Connection is
+narrower than an arbitrary bootstrap request and this test does not show
+live installation, enrollment or reconnection. Cross-provider resource
+lookup is still a review question. **240 implemented, 23 partial, 128
+open** including 90 review proposals. No routing credit.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

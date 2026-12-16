@@ -278,6 +278,17 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/public/public-provider-installations.test.ts",
     });
+  for (const [name, target] of [
+    ["register", "MachineProviders.register"],
+    ["bootstrap", "MachineBootstrap.connect"],
+  ]) {
+    expect(byName.get("bb.experimental_machines." + name)).toMatchObject({
+      status: "partial",
+      target,
+      routing: "not-proven",
+      test: "apps/server/test/services/machines/provider-orchestration.test.ts",
+    });
+  }
   for (const [method, target, file] of [
     [
       "experimental_create",
@@ -840,7 +851,8 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   });
   expect(byName.get("bb.experimental_machines.register")).toMatchObject({
     kind: "service",
-    status: "open",
+    preview: "available",
+    status: "partial",
   });
 
   for (const row of review) {
@@ -894,11 +906,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   const broken = serviceCoverage(
     [
       ...rows.filter((row) => row.name !== "bb.storage.kv.get"),
+      extra("bb.experimental_machines.extra"),
       extra("bb.storage.kv.extra"),
       extra("bb.storageOther.get"),
     ],
     (path) => !path.endsWith("ai-routing.test.ts"),
   );
+  expect(broken.paths.at(-3)).toMatchObject({
+    kind: "service",
+    status: "open",
+    routing: "not-proven",
+    test: null,
+  });
   expect(broken.paths.at(-2)).toMatchObject({
     status: "open",
     routing: "not-proven",

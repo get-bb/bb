@@ -1237,6 +1237,24 @@ by Workflows still returns its narrow projection. For full records:
   explicitly. An environment replaces both selectors. Omit the provider ID
   for the server's default lookup. Pass a signal last to cancel a read.
 
+### Offering a machine
+
+Import `MachineProviders` from `@get-bb/plugin/machine-providers` and
+call `ctx.machinesProviders.register` during activation. Inputs use
+Standard Schema with JSON Schema export. Supply `create`, `remove` and
+`reconcileCleanup`. For power control implement `suspend` and `resume`
+together. Support retries by the same durable key and check `signal`
+when work may be canceled. Checkpoint only non-secret resource data.
+Progress and checkpoint callbacks expire with the operation.
+
+For a machine that needs to connect to bb, inject `MachineBootstrap`
+separately. Inside `create(operation)`, await
+`ctx.machinesBootstrap.connect(operation, executor)`. Pass the **original**
+operation, not a copy or key. This call can run once per create invocation.
+The runtime supplies the key, progress reporter and cancellation lifetime.
+Do not reuse a completed or uncertain handoff. Neither contract grants
+access to other providers' resources or a machine-management client.
+
 ### Machine lifecycle
 
 Server contracts from `@get-bb/plugin/machines`:

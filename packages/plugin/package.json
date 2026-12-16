@@ -168,6 +168,11 @@
       "types": "./dist/host-tools.d.ts",
       "default": "./dist/host-tools.js"
     },
+    "./machine-providers": {
+      "source": "./src/machine-providers.ts",
+      "types": "./dist/machine-providers.d.ts",
+      "default": "./dist/machine-providers.js"
+    },
     "./machines": {
       "source": "./src/machines.ts",
       "types": "./dist/machines.d.ts",

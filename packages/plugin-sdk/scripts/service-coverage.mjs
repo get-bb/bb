@@ -668,6 +668,20 @@ const proofs = [
   ],
   [
     "service",
+    "MachineProviders.register",
+    ["bb.experimental_machines.register"],
+    "apps/server/test/services/machines/provider-orchestration.test.ts",
+    "partial",
+  ],
+  [
+    "service",
+    "MachineBootstrap.connect",
+    ["bb.experimental_machines.bootstrap"],
+    "apps/server/test/services/machines/provider-orchestration.test.ts",
+    "partial",
+  ],
+  [
+    "service",
     "MachineOptions.providers",
     ["bb.sdk.hosts.experimental_listProviders"],
     "apps/server/test/services/machines/provider-orchestration.test.ts",
