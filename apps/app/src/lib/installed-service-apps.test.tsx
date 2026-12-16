@@ -5,7 +5,13 @@ import { settleLazyModules } from "@/test/lazy-modules";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ComponentType, ReactNode } from "react";
 import { z } from "zod";
-import { defineService, describeService, method, slot } from "@get-bb/plugin";
+import {
+  defineService,
+  describeService,
+  method,
+  slot,
+  state as read,
+} from "@get-bb/plugin";
 import { definePlugin, Outlet, type Definition } from "@get-bb/plugin/app";
 import type { AppCatalog, AppRequest } from "@bb/domain/plugin-app-services";
 import { usePluginId } from "@/components/plugin/plugin-context";
@@ -305,4 +311,94 @@ it("does not evaluate a stale catalog entry, run a waiting reader as V1 or take 
   } finally {
     discardPluginFrontends(state, host);
   }
+});
+
+it("recovers a failed read when the browser comes back online even if the live channels stayed open", async () => {
+  const state = createPluginFrontendReconcileState();
+  const Feed = defineService("feed", {
+    item: read({ id: z.string(), output: z.string() }),
+    save: method({ output: z.boolean() }),
+  });
+  let latest = "initial";
+  let offline = false;
+  let commits = 0;
+  let value = "";
+  let command!: () => Promise<boolean>;
+  let watches = 0;
+  const app = definePlugin({
+    inject: [Feed],
+    apply(ctx) {
+      ctx.effect(() => {
+        commits++;
+        command = ctx.feed.save;
+        const observation = ctx.feed.item("a");
+        return observation.subscribe(() => {
+          const result = observation.getSnapshot();
+          value = result.status === "ready" ? result.data : result.status;
+        });
+      });
+    },
+  });
+  const item = entry("reader", "v1", app);
+  const binding = crypto.randomUUID();
+  item.servers.push({
+    contract: describeService(Feed),
+    providerId: "owner",
+    binding,
+  });
+  const host = deps(() => [marked("reader", "v1")]);
+  host.importModule = async () => ({ default: app });
+  let attempts = 0;
+  let invalidate!: () => void;
+  const send = vi.fn(async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body)) as AppRequest;
+    if (request.kind === "describe") return Response.json([item]);
+    if (request.kind === "watch") {
+      watches++;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            const push = (message: object) =>
+              controller.enqueue(
+                new TextEncoder().encode(JSON.stringify(message) + "\n"),
+              );
+            invalidate = () =>
+              push({ kind: "update", binding, member: "item", value: "a" });
+            init.signal!.addEventListener("abort", () => controller.close(), {
+              once: true,
+            });
+            push({ kind: "ready" });
+          },
+        }),
+      );
+    }
+    if (request.kind === "method") attempts++;
+    if (offline) throw TypeError("offline");
+    if (request.kind === "method") return Response.json({ result: true });
+    return Response.json(
+      request.reads.map(({ key }) => ({ key, data: latest })),
+    );
+  });
+  vi.stubGlobal("fetch", send);
+  try {
+    await settleLazyModules(reconcilePluginFrontends(state, host));
+    await vi.waitFor(() => expect(value).toBe("initial"));
+    offline = true;
+    latest = "renamed";
+    invalidate();
+    await expect(command()).rejects.toThrow("offline");
+    await vi.waitFor(() => expect(value).toBe("error"));
+    offline = false;
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(value).toBe("renamed"));
+    expect(commits).toBe(1);
+    expect(watches).toBe(2);
+    expect(attempts).toBe(1);
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+  const count = send.mock.calls.length;
+  window.dispatchEvent(new Event("online"));
+  await Promise.resolve();
+  expect(send).toHaveBeenCalledTimes(count);
 });
