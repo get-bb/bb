@@ -712,6 +712,30 @@ Each uses the thread ID first.
   `clearContext(threadId)` are separate requests. A rejected plan
   cancellation does not authorize stopping the thread.
 
+### Opening panes, saving tabs and listing storage
+
+These three server services from `@get-bb/plugin/thread-panels` have
+different effects.
+
+- `ThreadNavigation` sends a signal to **currently connected clients**.
+  `ctx.threadsNavigation.open(threadId, { file: null, split: "right" })`
+  opens a thread. For a file, pass `{ source, path, lineNumber }` in
+  `file` with a positive line or null. Use relative paths for `workspace`
+  and `thread-storage`, absolute paths for `host`.
+  `pane(threadId, "maximize")` addresses the same clients. `delivered`
+  counts recipients, not successful renders. Neither operation saves tabs.
+- `ThreadTabs` persists the tab list. Read `ctx.threadsTabs.get(threadId)`
+  before `update(threadId, { expectedRevision, tabs })`. A stale write
+  fails with 409. Read the current revision and reconcile, rather than
+  replaying the replacement.
+- `ThreadStorage` returns the host and root with
+  `ctx.threadsStorage.location(threadId)`. `files(threadId, { query, limit })`
+  lists file names. `paths(threadId, { includeFiles, includeDirectories })`
+  also supports `query` and `limit`. Check `truncated`. The server chooses
+  the root; this grant does not read file contents.
+
+Reads accept an optional final abort signal.
+
 ### Working with queued messages
 
 `@get-bb/plugin/queue` exports two local server grants. Neither changes

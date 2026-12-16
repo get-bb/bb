@@ -462,6 +462,17 @@ starts one scripted turn and reports progress, not completion. The worker's
 narrow stop and archive helpers remain unchanged. 120 implemented, 32 partial,
 239 open. No product caller has moved onto these grants.
 
+### Pane signals, saved tabs and thread storage
+
+[Installed navigation and tabs](../../apps/server/test/public/public-thread-tabs.test.ts)
+match V1 on connected-client delivery and all twelve stored tab kinds. A
+broadcast to no clients succeeds with zero deliveries. Opening a pane does
+not change tab state. A stale tab replacement returns 409 without another
+change notification. [Installed storage reads](../../apps/server/test/public/public-thread-data.test.ts)
+compare the server-selected root, file and directory matches and truncation
+during provisioning. The daemon is scripted; no app render or host file
+access is inferred. 127 implemented, 32 partial, 232 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -268,6 +268,13 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     "partial",
   );
   for (const [target, file, names] of [
+    ["ThreadNavigation", "tabs", ["open", "paneAction"]],
+    ["ThreadTabs", "tabs", ["tabs.get", "tabs.update"]],
+    [
+      "ThreadStorage",
+      "data",
+      ["storageFiles", "storageLocation", "storagePaths"],
+    ],
     ["ThreadArchive", "cascade", ["archive", "archiveAll", "unarchive"]],
     ["ThreadEdits", "cascade", ["update"]],
     ["ThreadDeletion", "cascade", ["delete"]],

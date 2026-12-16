@@ -77,7 +77,9 @@ import {
   seedTurnStarted,
 } from "../helpers/seed.js";
 import { installFakeEnvironmentProvider } from "../helpers/environment-provider.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { ThreadStorage } from "@get-bb/plugin/thread-panels";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { withTestHarness, startTestServer } from "../helpers/test-app.js";
 
 const queuedMessageIdResponseSchema = z.object({
   id: z.string(),
@@ -99,6 +101,102 @@ const clientTurnRequestedDataSchema = z.object({
 });
 
 type TimelineTurnRow = Extract<TimelineRow, { kind: "turn" }>;
+
+it("lists only the selected thread storage root while its workspace is provisioning", async () => {
+  const server = await startTestServer();
+  try {
+    const { host, session, thread } = seedThreadFixture(server, {
+      environment: { status: "provisioning" },
+      thread: { status: "starting" },
+    });
+    const threadId = thread.id;
+    const storageRootPath =
+      "/tmp/bb-host-data/" + host.id + "/thread-storage/" + threadId;
+    const file = { path: "notes/plan.md", name: "plan.md" };
+    const directory = {
+      kind: "directory" as const,
+      path: "notes",
+      name: "notes",
+      positions: [0, 1],
+      score: 17,
+    };
+    const responder = registerHostRpcResponder(server, {
+      hostId: host.id,
+      sessionId: session.id,
+      handle: ({ command }) => {
+        if (command.type === "host.list_files")
+          return { ok: true, result: { files: [file], truncated: true } };
+        if (command.type !== "host.list_paths")
+          throw Error("Unexpected storage command: " + command.type);
+        return {
+          ok: true,
+          result: {
+            paths: [{ ...directory, rootPath: storageRootPath }],
+            truncated: false,
+          },
+        };
+      },
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "storage-list",
+      ThreadStorage,
+      (c) => c.files(threadId, {}),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("read");
+    const sdk = server.pluginService.getApi("storage-list")!.sdk.threads;
+    const location = await client.location(threadId);
+    expect(location).toEqual({ hostId: host.id, storageRootPath });
+    expect(location).toEqual(await sdk.storageLocation({ threadId }));
+    const input = { query: "notes", limit: 1 };
+    await expect(
+      Reflect.apply(client.files, null, [
+        threadId,
+        { ...input, rootPath: "/elsewhere" },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      client.files(threadId, input, AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(responder.requests).toHaveLength(0);
+    const listing = await client.files(threadId, input);
+    expect(listing).toEqual({
+      storageRootPath,
+      files: [file],
+      truncated: true,
+    });
+    expect(listing).toEqual(await sdk.storageFiles({ threadId, ...input }));
+    const flags = { ...input, includeDirectories: true, includeFiles: false };
+    const result = await client.paths(threadId, flags);
+    expect(result).toEqual({
+      storageRootPath,
+      paths: [directory],
+      truncated: false,
+    });
+    expect(result).toEqual(await sdk.storagePaths({ threadId, ...flags }));
+    const files = { type: "host.list_files", ...input, path: storageRootPath };
+    const paths = {
+      type: "host.list_paths",
+      ...flags,
+      rootPaths: [storageRootPath],
+      followRootSymlink: false,
+      includeHidden: false,
+    };
+    expect(responder.requests.map((r) => r.command)).toMatchObject([
+      files,
+      files,
+      paths,
+      paths,
+    ]);
+    await server.pluginService.setEnabled("storage-list", false);
+    expect(() => client.location(threadId)).toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public thread data routes", () => {
   it("manages sections through the canonical public route lifecycle", async () => {

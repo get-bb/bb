@@ -120,6 +120,7 @@ const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
 const cascade = "apps/server/test/public/public-thread-cascade.test.ts";
+const panels = "apps/server/test/public/public-thread-tabs.test.ts";
 const directory = "apps/server/test/public/public-thread-directory.test.ts";
 const queue = "apps/server/test/threads/queued-message-update.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
@@ -485,6 +486,28 @@ const proofs = [
   ],
   ["service", "Threads.output", ["bb.sdk.threads.output"], children],
   ["service", "Threads.send", ["bb.sdk.threads.send"], children, "partial"],
+  [
+    "service",
+    "ThreadNavigation",
+    ["bb.sdk.threads.open", "bb.sdk.threads.paneAction"],
+    panels,
+  ],
+  [
+    "service",
+    "ThreadTabs",
+    ["bb.sdk.threads.tabs.get", "bb.sdk.threads.tabs.update"],
+    panels,
+  ],
+  [
+    "service",
+    "ThreadStorage",
+    [
+      "bb.sdk.threads.storageLocation",
+      "bb.sdk.threads.storageFiles",
+      "bb.sdk.threads.storagePaths",
+    ],
+    "apps/server/test/public/public-thread-data.test.ts",
+  ],
   [
     "service",
     "ThreadArchive",
