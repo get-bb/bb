@@ -400,6 +400,9 @@ Authoring a plugin
                                  page, `bb <name>` command, skill) and install
                                  its npm dependencies; no server required
   bb plugin new <name> --next    Opt the todo server and app into SDK Next
+  bb plugin new <name> --services  Private service server and settings UI;
+                                 no install. Requires a local @get-bb/plugin
+                                 tarball and matching bb. Not --next.
   bb plugin doctor [path] [--json]  Check local entries, SDK dependency
                                  placement and detected Next minimum
   bb plugin call <contractId> <member> [--id <id>]
@@ -424,6 +427,9 @@ Authoring a plugin
                                  installed plugin on every save
   bb plugin build [path]         Compile the plugin into dist/; no server
                                  required
+  bb plugin build [path] --services
+                                 Read services.json and stage the compiled
+                                 plugin in .bb-preview/package
   bb plugin types [path] [--check]  Sync the plugin's SDK and shimmed-package
                                  type pins to this bb; keep the SDK in
                                  dependencies when an entry needs its own
@@ -439,6 +445,24 @@ Authoring a plugin
                                  tags, or publishes; exits 1 on errors.
                                  --offline skips the live catalog, GitHub,
                                  and npm lookups
+
+Private services preview (not published)
+
+  bb plugin new hello --services
+  cd bb-plugin-hello
+  npm install --include=dev /path/to/get-bb-plugin-0.0.0-next.0.tgz
+  npm run build
+  bb plugin install ./.bb-preview/package
+  bb plugin graph
+  bb plugin call example/hello current
+
+Use only a trusted tarball and review the starter scripts before running.
+The build compiles the contracts and writes services.json before calling
+bb plugin build --services. It replaces the generated package, not the
+source. Edit the message in the plugin's settings and read it again with
+the CLI. Keep a copy of the last good package; rebuild and reload hello,
+or restore the copy to the same path and reload. Don't use plugin dev or
+plugin types for this preview.
 
 SDK Next is opt-in per entry. The --next starter uses Valibot for RPC
 schemas; the default starter still uses Zod. Both implement Standard Schema.

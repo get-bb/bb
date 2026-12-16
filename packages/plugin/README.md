@@ -5,6 +5,10 @@ and the shipped Context preview. See the [redesign](../../docs/plugin-sdk-framew
 for the target and the [roadmap](../../docs/plugin-sdk-framework/roadmap.md)
 for the remaining runtime proofs.
 
+Try the [private service starter](../../docs/plugin-sdk-framework/service-preview.md)
+with a local tarball. It covers a shared contract, a KV-backed server,
+a settings section, owner calls, packaging and rollback.
+
 A contract export should import neither its server nor its UI:
 
 ```ts

@@ -19,8 +19,10 @@ import {
   PLUGIN_STARTER_DEPENDENCIES,
   PLUGIN_STARTER_FILES,
 } from "./generated/plugin-starter-files.generated.js";
+import { messageContractId, writeServiceStarter } from "./service-starter.js";
 
 interface ScaffoldPluginArgs {
+  services?: boolean;
   next?: boolean;
   targetDir: string;
   packageName: string;
@@ -1625,7 +1627,17 @@ repo and read the source: <https://github.com/get-bb/bb>.
 }
 
 export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
-  const { targetDir, packageName, bbVersion, next = false } = args;
+  const {
+    targetDir,
+    packageName,
+    bbVersion,
+    next = false,
+    services = false,
+  } = args;
+  if (services && next) throw Error("Choose --services or --next, not both.");
+  const contract = services
+    ? messageContractId(derivePluginId(packageName))
+    : undefined;
   const sdk = { "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION };
   try {
     await mkdir(targetDir, { recursive: false });
@@ -1635,6 +1647,14 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
     }
     throw error;
   }
+  if (contract)
+    return writeServiceStarter(
+      targetDir,
+      packageName,
+      pluginNameOf(packageName),
+      enginesRange(bbVersion),
+      contract,
+    );
   await writeFile(
     join(targetDir, "package.json"),
     JSON.stringify(
