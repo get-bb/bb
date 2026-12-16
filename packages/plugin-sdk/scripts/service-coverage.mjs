@@ -161,6 +161,24 @@ const proofs = [
     ["bb.server.experimental_appUrl", "bb.server.loopbackBaseUrl"],
     installed,
   ],
+  [
+    "binding",
+    "WorkerPaths",
+    ["host.experimental_paths.dataDir", "host.experimental_paths.tempDir"],
+    "tests/integration/fake/machine-services.test.ts",
+  ],
+  [
+    "binding",
+    "HostCaller.watch",
+    ["host.experimental_watch"],
+    "tests/integration/fake/machine-services.test.ts",
+  ],
+  [
+    "binding",
+    "Machine events",
+    ["host.experimental_emitSignal"],
+    "tests/integration/fake/machine-services.test.ts",
+  ],
   ["binding", "PluginLifecycle.install", ["bb.onInstall"], installed],
   [
     "binding",

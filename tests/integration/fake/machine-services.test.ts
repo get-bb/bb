@@ -8,6 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { WorkerPaths } from "@get-bb/plugin/host";
 import { Hosts } from "@get-bb/plugin/hosts";
 import { describeServices } from "@get-bb/plugin";
 import {
@@ -82,7 +83,10 @@ async function bundleMeter(
     ),
   });
   await buildPluginHost(dir, "0.9.0", toolchain, {
-    serviceManifest: describeServices({ provides: [Machine] }),
+    serviceManifest: describeServices({
+      inject: [WorkerPaths],
+      provides: [Machine],
+    }),
   });
   config.bb.server = "./dist/server.js";
   config.bb.host = "./dist/host.js";
@@ -90,11 +94,13 @@ async function bundleMeter(
 }
 
 const status = z.object({
+  progress: z.array(z.object({ hostId: z.string(), job: z.string() })),
   exits: z.array(z.string()),
   connected: z.array(z.string()),
   reconnected: z.array(z.string()),
   instance: z.string(),
   snapshot: z.object({
+    marker: z.string(),
     bootId: z.string(),
     owner: z.string(),
     caller: z.string(),
@@ -106,10 +112,29 @@ const status = z.object({
 it("uses only the selected worker on the addressed machine and recovers without replay", async () => {
   await withHarness(async (harness) => {
     const root = harness.server.config.dataDir;
+    const stop = vi.fn();
+    let sendChange: (() => void) | undefined;
     const peer = await startHarnessDaemon(
       join(root, "peer"),
       harness.server,
       harness.serverUrl,
+      {
+        watchWorkspace() {
+          return () => {};
+        },
+        watchThreadStorage() {
+          return () => {};
+        },
+        watchPathRoot(args) {
+          expect(args.ignoredPaths).toEqual(["out"]);
+          sendChange = () =>
+            args.onChange([
+              { path: join(args.rootPath, "notes"), type: "create" },
+            ]);
+          queueMicrotask(args.onReady);
+          return stop;
+        },
+      },
     );
     try {
       const { plugins } = createNodeBbSdk({
@@ -138,8 +163,11 @@ it("uses only the selected worker on the addressed machine and recovers without 
         caller: "policy",
         writes: [],
       });
+      expect(before.snapshot.marker).toBe(before.snapshot.bootId);
+      expect(other.snapshot.marker).toBe(other.snapshot.bootId);
       expect(before.instance).toBe(other.instance);
       expect(before.snapshot.bootId).not.toBe(other.snapshot.bootId);
+      expect(before.progress).toEqual([]);
       await expect(
         call({ contractId: "meter/machine", member: "snapshot", id: a }),
       ).rejects.toThrow();
@@ -155,6 +183,13 @@ it("uses only the selected worker on the addressed machine and recovers without 
         await call({ contractId: "meter", member: "cancel", id: "first" }),
       ).toBeNull();
       expect(await pending).toBe("cancelled");
+      await vi.waitFor(
+        async () =>
+          expect((await inspect(b)).progress).toEqual([
+            { hostId: a, job: "first" },
+          ]),
+        { timeout: 5000 },
+      );
       expect(await run(a, "second", "timeout")).toBe("timeout:" + a);
       expect((await inspect(a)).snapshot).toMatchObject({
         bootId: before.snapshot.bootId,
@@ -165,6 +200,7 @@ it("uses only the selected worker on the addressed machine and recovers without 
       expect(other.exits).toEqual([]);
       expect(recovered.instance).toBe(before.instance);
       expect(recovered.snapshot.bootId).not.toBe(before.snapshot.bootId);
+      expect(recovered.snapshot.marker).toBe(before.snapshot.marker);
       expect(recovered.snapshot.writes).toEqual([]);
       await vi.waitFor(
         async () => expect((await inspect(b)).exits).toEqual([a]),
@@ -193,7 +229,18 @@ it("uses only the selected worker on the addressed machine and recovers without 
       expect(fresh.exits).toEqual([a]);
       expect(fresh.instance).toBe(before.instance);
       expect(fresh.snapshot.bootId).not.toBe(recovered.snapshot.bootId);
+      expect(fresh.snapshot.marker).toBe(before.snapshot.marker);
       expect(fresh.snapshot.writes).toEqual([]);
+      expect(await run(b, "notes", "watch")).toBe("watching");
+      sendChange!();
+      await vi.waitFor(
+        async () =>
+          expect(
+            (await inspect(a)).progress.filter((item) => item.hostId === b),
+          ).toEqual([{ hostId: b, job: "notes:changed" }]),
+        { timeout: 5000 },
+      );
+      expect(stop).not.toHaveBeenCalled();
       const spare = await plugins.install({
         source: await buildMeter(root, "spare", true),
       });
@@ -214,11 +261,24 @@ it("uses only the selected worker on the addressed machine and recovers without 
         owner: "spare",
         caller: "policy",
       });
+      expect(changed.snapshot.marker).toBe(changed.snapshot.bootId);
+      expect(changed.snapshot.marker).not.toBe(before.snapshot.marker);
+      await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce(), {
+        timeout: 5000,
+      });
+      expect(changed.progress).toEqual([]);
       expect(changed.exits).toEqual([]);
       expect(changed.instance).not.toBe(before.instance);
       expect(await run(b, "fourth", "finish")).toBe("fourth");
       expect((await inspect(b)).snapshot.writes).toEqual(["fourth"]);
       expect((await inspect(a)).snapshot.writes).toEqual([]);
+      await vi.waitFor(
+        async () =>
+          expect((await inspect(a)).progress).toEqual([
+            { hostId: b, job: "fourth" },
+          ]),
+        { timeout: 5000 },
+      );
       expect(await run(b, "replacement", "exit")).toBe("worker_exit:" + b);
       await vi.waitFor(
         async () => expect((await inspect(a)).exits).toEqual([b]),

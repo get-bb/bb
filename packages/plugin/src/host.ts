@@ -1,39 +1,96 @@
-import type { workerExited } from "./hosts.js";
 import type { InferOutput } from "valibot";
 import {
+  defineService,
+  local,
   describeServices,
   type Member,
   type Service,
   type Manifest,
 } from "./contract.js";
 import type { Cleanup, ReadBase } from "./context.js";
-import type { Caller, ServiceImplementation } from "./surface.js";
+import { canonical } from "./canonical.js";
+import type {
+  Caller,
+  ServiceImplementation,
+  ServiceClient,
+} from "./surface.js";
 import { validateArguments } from "./execute.js";
 import { machineMethod, machineRequest, machineSignature } from "./machine.js";
-import type { Schema } from "./schema.js";
+import type { Schema, Input } from "./schema.js";
 
 export interface WorkerLease {
   dispose(): Promise<void>;
 }
+export interface WatchOptions {
+  readonly rootPath: string;
+  readonly ignoredPaths?: readonly string[];
+  readonly debounceMs?: number;
+  readonly maxWaitMs?: number;
+}
+export type WatchEvent =
+  | {
+      readonly kind: "changed";
+      readonly changes: readonly {
+        readonly path: string;
+        readonly type: "create" | "update" | "delete";
+      }[];
+    }
+  | { readonly kind: "rescan-required" }
+  | { readonly kind: "watch-error"; readonly message: string };
+export type WatchListener = (event: WatchEvent) => void | Promise<void>;
 export interface HostCaller extends Caller {
+  watch(options: WatchOptions, listener: WatchListener): Promise<WorkerLease>;
   retainWorker(): WorkerLease;
 }
 type Operation = Extract<Member, { kind: "method" | "state" }>;
+type EventName<S extends Service> = Exclude<
+  {
+    [K in keyof S["members"]]: S["members"][K] extends { kind: "event" }
+      ? K
+      : never;
+  }[keyof S["members"]] &
+    string,
+  "exited"
+>;
+type Emitter<S extends Service> =
+  EventName<S> extends never
+    ? void
+    : {
+        emit<K extends EventName<S>>(
+          name: K,
+          value: S["members"][K] extends { input: infer D extends Schema }
+            ? Input<D>
+            : never,
+        ): Promise<void>;
+      };
 type Machine = Service<
   string,
-  Readonly<Record<string, Operation | typeof workerExited>>,
+  Readonly<Record<string, Operation | Extract<Member, { kind: "event" }>>>,
   "host"
 >;
-export type Context<P extends readonly Machine[]> = Pick<
-  ReadBase<[]>,
-  "signal" | "pluginId" | "log"
-> & {
-  provide<S extends P[number]>(
-    service: S,
-    implementation: ServiceImplementation<NoInfer<S>, HostCaller>,
-  ): void;
-  effect(start: () => Cleanup | void): void;
-};
+export const WorkerPaths = defineService(
+  "storage/paths",
+  {
+    data: local<() => string>(),
+    temp: local<() => string>(),
+  },
+  { on: "host" },
+);
+type Imports = readonly [] | readonly [typeof WorkerPaths];
+type Bindings<I extends Imports> = I extends readonly []
+  ? {}
+  : { readonly storagePaths: ServiceClient<typeof WorkerPaths> };
+export type Context<
+  P extends readonly Machine[],
+  I extends Imports = readonly [],
+> = Pick<ReadBase<[]>, "signal" | "pluginId" | "log"> &
+  Bindings<I> & {
+    provide<S extends P[number]>(
+      service: S,
+      implementation: ServiceImplementation<NoInfer<S>, HostCaller>,
+    ): Emitter<S>;
+    effect(start: () => Cleanup | void): void;
+  };
 export interface Definition {
   readonly services: Manifest;
 }
@@ -41,6 +98,12 @@ export interface Definition {
 interface Invocation {
   readonly signal: AbortSignal;
   readonly lifecycle: { readonly signal: AbortSignal };
+  readonly experimental_paths: {
+    readonly dataDir: string;
+    readonly tempDir: string;
+  };
+  experimental_watch: HostCaller["watch"];
+  experimental_emitSignal(name: string, payload: unknown): Promise<void>;
   experimental_retainWorker(): WorkerLease;
 }
 type Handler = (
@@ -62,9 +125,13 @@ function wireOutput(schema: Schema): Schema {
   };
 }
 
-export function definePlugin<const P extends readonly Machine[]>(definition: {
+export function definePlugin<
+  const P extends readonly Machine[],
+  const I extends Imports = readonly [],
+>(definition: {
   readonly provides: P;
-  apply(ctx: Context<P>): void;
+  readonly inject?: I;
+  apply(ctx: Context<P, I>): void;
 }): Definition {
   const { apply } = definition;
   const provides = [...definition.provides];
@@ -73,7 +140,14 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
     new Set(provides.map((service) => service.id)).size !== provides.length
   )
     throw Error("Expected distinct machine services");
-  const services = describeServices({ provides });
+  const services = describeServices({ provides, inject: definition.inject });
+  const pathsRequested = services.inject.length > 0;
+  if (
+    pathsRequested &&
+    canonical(services.inject) !==
+      canonical(describeServices({ inject: [WorkerPaths] }).inject)
+  )
+    throw Error("Expected only worker-local imports");
   const signature = machineSignature(services);
   const controller = new AbortController();
   const cleanups: Cleanup[] = [];
@@ -102,7 +176,13 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
     }));
   }
 
-  function mount(pluginId: string, signal: AbortSignal) {
+  function mount(
+    pluginId: string,
+    signal: AbortSignal,
+    invocation: Invocation,
+  ) {
+    const paths = invocation.experimental_paths;
+    const publish = invocation.experimental_emitSignal;
     const starts: Array<() => Cleanup | void> = [];
     let preparing = true;
     const check = () => {
@@ -110,41 +190,79 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
       if (!preparing) throw Error("Worker setup is closed");
     };
     try {
-      const result: unknown = apply(
-        Object.freeze({
-          pluginId,
-          signal,
-          log: Object.freeze({
-            debug: (message: string) => console.debug(message),
-            info: (message: string) => console.info(message),
-            warn: (message: string) => console.warn(message),
-            error: (message: string) => console.error(message),
-          }),
-          effect(start: () => Cleanup | void) {
-            check();
-            starts.push(start);
-          },
-          provide(service: Machine, implementation: object) {
-            check();
-            const item = provides.find((entry) => entry.id === service.id);
-            if (!item) throw Error("Undeclared machine service: " + service.id);
-            for (const name of Object.keys(implementation)) {
-              const fn: unknown = Reflect.get(implementation, name);
-              const key = machineMethod(item.id, name);
-              if (
-                !Object.hasOwn(item.members, name) ||
-                item.members[name].kind === "event" ||
-                typeof fn !== "function" ||
-                methods.has(key)
-              )
-                throw Error("Invalid machine implementation: " + key);
-              methods.set(key, function (...args) {
-                return Reflect.apply(fn, this, args);
-              });
-            }
-          },
+      const get = (path: string, args: unknown[]) => {
+        signal.throwIfAborted();
+        if (args.length) throw Error("Unexpected worker path arguments");
+        return path;
+      };
+      const bindings = pathsRequested
+        ? {
+            storagePaths: Object.freeze({
+              data: (...args: unknown[]) => get(paths.dataDir, args),
+              temp: (...args: unknown[]) => get(paths.tempDir, args),
+            }),
+          }
+        : {};
+      const core: Context<P> = {
+        pluginId,
+        signal,
+        log: Object.freeze({
+          debug: (message: string) => console.debug(message),
+          info: (message: string) => console.info(message),
+          warn: (message: string) => console.warn(message),
+          error: (message: string) => console.error(message),
         }),
-      );
+        effect(start: () => Cleanup | void) {
+          check();
+          starts.push(start);
+        },
+        provide<S extends Machine>(
+          service: S,
+          implementation: object,
+        ): Emitter<S> {
+          check();
+          const item = provides.find((entry) => entry.id === service.id);
+          if (!item) throw Error("Undeclared machine service: " + service.id);
+          for (const name of Object.keys(implementation)) {
+            const fn: unknown = Reflect.get(implementation, name);
+            const key = machineMethod(item.id, name);
+            if (
+              !Object.hasOwn(item.members, name) ||
+              item.members[name].kind === "event" ||
+              typeof fn !== "function" ||
+              methods.has(key)
+            )
+              throw Error("Invalid machine implementation: " + key);
+            methods.set(key, function (...args) {
+              return Reflect.apply(fn, this, args);
+            });
+          }
+          if (
+            !Object.entries(item.members).some(
+              ([name, m]) => name !== "exited" && m.kind === "event",
+            )
+          )
+            return undefined as Emitter<S>;
+          return Object.freeze({
+            async emit(name: string, value: unknown) {
+              signal.throwIfAborted();
+              if (preparing || closing)
+                throw Error("Machine event emitter is not active");
+              if (
+                typeof name !== "string" ||
+                name === "exited" ||
+                !Object.hasOwn(item.members, name) ||
+                item.members[name].kind !== "event"
+              )
+                throw Error("Undeclared machine event");
+              await publish(machineMethod(item.id, name), value);
+            },
+          }) as Emitter<S>;
+        },
+      };
+      const context = Object.assign(core, bindings as Bindings<I>);
+      Object.freeze(context);
+      const result: unknown = apply(context);
       if (result !== undefined) {
         if (result instanceof Promise) void result.catch(() => {});
         throw Error("Worker setup must be synchronous and return nothing");
@@ -166,11 +284,18 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
     string,
     { input: typeof machineRequest; output: Schema }
   > = Object.create(null);
+  const signals: Record<string, { payload: Schema }> = Object.create(null);
   const handlers: Record<string, Handler> = Object.create(null);
   for (const service of provides) {
     if (service.runtime !== "host") throw Error("Expected a machine service");
     for (const [name, member] of Object.entries(service.members)) {
-      if (name === "exited" && member.kind === "event") continue;
+      if (member.kind === "event") {
+        if (name !== "exited")
+          signals[machineMethod(service.id, name)] = {
+            payload: wireOutput(member.input),
+          };
+        continue;
+      }
       if (member.kind !== "method" && member.kind !== "state")
         throw Error("Expected a machine operation");
       const key = machineMethod(service.id, name);
@@ -194,7 +319,7 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
         if (closing) throw Error("Worker is closing");
         if (!owner) {
           try {
-            mount(request.ownerId, lifetime);
+            mount(request.ownerId, lifetime, call);
           } catch (error) {
             await dispose();
             throw error;
@@ -206,6 +331,34 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
         const caller = Object.freeze({
           pluginId: request.pluginId,
           signal,
+          async watch(options: WatchOptions, listener: WatchListener) {
+            signal.throwIfAborted();
+            if (!active || closing) throw Error("Worker call is closed");
+            if (typeof listener !== "function")
+              throw Error("Expected a watch listener");
+            let ready = false;
+            const subscription = await call.experimental_watch(
+              options,
+              (event) => {
+                if (ready && !lifetime.aborted && !closing)
+                  return listener(event);
+              },
+            );
+            if (signal.aborted || !active || closing) {
+              await subscription.dispose();
+              signal.throwIfAborted();
+              throw Error("Worker call is closed");
+            }
+            const lease = Object.freeze({
+              async dispose() {
+                ready = false;
+                if (leases.delete(lease)) await subscription.dispose();
+              },
+            });
+            leases.add(lease);
+            ready = true;
+            return lease;
+          },
           retainWorker() {
             signal.throwIfAborted();
             if (!active || closing) throw Error("Worker call is closed");
@@ -233,6 +386,7 @@ export function definePlugin<const P extends readonly Machine[]>(definition: {
   return Object.freeze({
     services,
     experimental_apiVersion: 1,
+    experimental_signals: signals,
     contract,
     handlers,
     dispose,

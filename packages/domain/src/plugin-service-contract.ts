@@ -173,9 +173,24 @@ export const appServiceDeclarationSchema = z
 
 export type AppServiceDeclaration = z.infer<typeof appServiceDeclarationSchema>;
 
+const workerPaths = {
+  contract: {
+    id: "storage/paths",
+    runtime: "host",
+    version: "1.0.0",
+    members: {
+      data: { kind: "local", schema: {} },
+      temp: { kind: "local", schema: {} },
+    },
+  },
+  range: "^1.0.0",
+};
+
 export const machineServiceManifestSchema = pluginServiceManifestSchema.refine(
   (manifest) =>
-    !manifest.inject.length &&
+    (manifest.inject.length === 0 ||
+      (manifest.inject.length === 1 &&
+        sameServiceData(workerPaths, manifest.inject[0]))) &&
     !manifest.optional.length &&
     !manifest.settings &&
     manifest.provides.length > 0 &&
@@ -185,14 +200,16 @@ export const machineServiceManifestSchema = pluginServiceManifestSchema.refine(
         Object.values(service.members).some(
           (member) => member.kind === "method" || member.kind === "state",
         ) &&
-        Object.entries(service.members).every(
-          ([name, member]) =>
+        Object.values(service.members).every(
+          (member) =>
             !member.user &&
             (["method", "state"].includes(member.kind) ||
-              (name === "exited" && member.kind === "event")),
+              (member.kind === "event" &&
+                Object.keys(member.schema).length === 1 &&
+                jsonObjectSchema.safeParse(member.schema.input).success)),
         ),
     ),
-  "Expected machine methods or state with an optional exited event",
+  "Expected machine methods or state with declared events and only worker-local imports",
 );
 
 export type PluginServiceManifest = z.infer<typeof pluginServiceManifestSchema>;

@@ -310,8 +310,9 @@ export default definePlugin({
 });
 ```
 
-This worker adapter accepts methods, state reads and the optional scoped
-exit notification below, not settings, imports, local operations or user calls. Setup is synchronous. The first
+A worker can offer methods, state reads and declared events. It cannot
+offer local operations, accept user calls, or import arbitrary services
+and settings. Setup is synchronous. The first
 validated call checks the worker's declarations against the built manifest
 before setup. Supply the same data-only `serviceManifest` when calling
 `buildPluginHost`. Each worker generation has its own `ctx.pluginId`
@@ -353,6 +354,53 @@ does not suspend the server. Operational failures include `hostId` and a
 daemons without a specific failure code). Cancellation rejects with the
 abort reason. Neither a write nor a read is retried. On reconnect, make
 a fresh read before deciding what work is still needed.
+
+### Worker paths, watches and progress
+
+Paths require an explicit, worker-only `inject: [WorkerPaths]` from
+`@get-bb/plugin/host`. Include that same import in the worker build
+manifest. It is **not** a server dependency or an offer to other plugins.
+`ctx.storagePaths.data()` survives restart for the same installed
+owner on that machine. `ctx.storagePaths.temp()` is process-local.
+Neither path belongs to the calling server plugin. Don't return paths
+to callers when only a result or ID is needed.
+
+A worker may declare `progress: event(v.strictObject({ job: v.string() }))`
+alongside its methods. Use the returned provider handle to emit; the
+host wraps the payload with the authenticated machine ID. For example,
+with a `Reports.start` method returning a boolean:
+
+```ts
+const activeWatches = new Set<WorkerLease>();
+const reports = ctx.provide(Reports, {
+  async start() {
+    const watch = await this.watch(
+      { rootPath: ctx.storagePaths.data(), ignoredPaths: ["out"] },
+      async (change) => {
+        await reports.emit("progress", { job: change.kind });
+      },
+    );
+    activeWatches.add(watch);
+    return true;
+  },
+});
+```
+
+Import the type `WorkerLease` from `@get-bb/plugin/host`. Call `await watch.dispose()` when
+finished and remove the handle from the set. A watch keeps the worker
+alive. Start it during a live invocation: cancellation while starting
+releases the pending watch. After registration the watch can outlive
+the call, but not the worker. Handle `changed`, `rescan-required` and
+`watch-error` explicitly; an event is not a durable copy of file state.
+
+The injecting server listens with
+`ctx.on("reports/machine/progress", ({ hostId, payload }) => …)`.
+Only the selected worker can produce that service's events. The service
+contract checks payloads at emission and receipt. The reserved `exited`
+notification is always runtime-owned. There is no signal replay on
+reconnect. See the [worker](../../tests/integration/fixtures/machine-service/host.ts)
+and [server](../../tests/integration/fixtures/machine-service/server.ts)
+for a runnable example.
 
 ### Host roster and unexpected exit
 

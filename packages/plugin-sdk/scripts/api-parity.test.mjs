@@ -460,6 +460,28 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     status: "open",
     review: { proposal: "scoped" },
   });
+  for (const key of ["dataDir", "tempDir"])
+    expect(byName.get("host.experimental_paths." + key)).toMatchObject({
+      kind: "binding",
+      status: "implemented",
+      target: "WorkerPaths",
+      test: "tests/integration/fake/machine-services.test.ts",
+      routing: "not-proven",
+    });
+  expect(byName.get("host.experimental_watch")).toMatchObject({
+    kind: "binding",
+    target: "HostCaller.watch",
+    status: "implemented",
+    test: "tests/integration/fake/machine-services.test.ts",
+    routing: "not-proven",
+  });
+  expect(byName.get("host.experimental_emitSignal")).toMatchObject({
+    kind: "binding",
+    target: "Machine events",
+    status: "implemented",
+    test: "tests/integration/fake/machine-services.test.ts",
+    routing: "not-proven",
+  });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],

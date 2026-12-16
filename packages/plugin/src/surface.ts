@@ -108,13 +108,23 @@ export type SlotProps<S extends Service, K extends Keys<S, "slot">> =
 type Listener<T> = T extends { kind: "event" }
   ? (...args: Args<T, true>) => MaybePromise<void>
   : (...args: Args<T, true>) => Result<T, true>;
+type MachineListener<T> = T extends {
+  kind: "event";
+  input: infer Payload extends Schema;
+}
+  ? (event: { hostId: string; payload: Output<Payload> }) => MaybePromise<void>
+  : never;
 export type Listeners<S extends Service, Decisions extends boolean = true> = {
   [
     K in Keys<
       S,
       "event" | (Decisions extends true ? "hook" : never)
     > as `${S["id"]}/${K}`
-  ]: Listener<Members<S>[K]>;
+  ]: S["runtime"] extends "host"
+    ? K extends "exited"
+      ? Listener<Members<S>[K]>
+      : MachineListener<Members<S>[K]>
+    : Listener<Members<S>[K]>;
 };
 export type Provider<S extends Service> = {
   refresh(path: RefreshPath<S>): void;

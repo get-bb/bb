@@ -522,6 +522,7 @@ export async function startHarnessDaemon(
   dataDir: string,
   server: RunningTestServer,
   serverUrl: string,
+  hostWatcher?: Parameters<typeof createHostDaemonApp>[0]["hostWatcher"],
 ): Promise<HarnessDaemonResources> {
   const releaseLock = await acquireDaemonLock(dataDir);
 
@@ -533,6 +534,7 @@ export async function startHarnessDaemon(
     await persistHostId({ dataDir, hostId: identity.hostId });
     const daemonApp = await createHostDaemonApp({
       dataDir,
+      hostWatcher,
       hostKey,
       hostId: identity.hostId,
       hostName: identity.hostName,
