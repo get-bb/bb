@@ -38,7 +38,7 @@ export function terminalShellKind(shell: string): TerminalShellKind {
 }
 
 const POWERSHELL_EXIT_CODE_SUFFIX =
-  "\nif (-not $?) { if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }";
+  "if (-not $?) { if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; exit 1 }";
 
 function quotePosixArgument(value: string): string {
   if (value.length === 0) return "''";
@@ -89,12 +89,17 @@ export function terminalShellArgs(args: {
   }
   const commandText = terminalStartCommandText(kind, args.start);
   switch (kind) {
-    case "powershell":
+    case "powershell": {
+      const mayHaveCommentOrStopParsingToken =
+        args.start.mode === "command" &&
+        (commandText.includes("#") || commandText.includes("--%"));
+      const separator = mayHaveCommentOrStopParsingToken ? "\n" : "; ";
       return [
         "-NoLogo",
         "-Command",
-        `${commandText}${POWERSHELL_EXIT_CODE_SUFFIX}`,
+        `${commandText}${separator}${POWERSHELL_EXIT_CODE_SUFFIX}`,
       ];
+    }
     case "cmd":
       return ["/d", "/s", "/c", commandText];
     case "posix":
