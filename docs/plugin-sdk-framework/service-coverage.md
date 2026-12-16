@@ -389,6 +389,19 @@ still needs a projection. Project list stays partial. No machine environment
 service or core caller routing is implied. 67 implemented, 37 partial,
 287 open.
 
+### Project workspace
+
+Ten more paths have [installed comparisons](../../tests/integration/fake/project-workspace.test.ts).
+The project file service checks environment ownership before reading:
+the V1 file content client uses an environment-only URL when given an
+environment ID. The new contract rejects conflicting project and
+environment IDs rather than ignoring one of them. The test also covers
+default and explicit hosts, extra folders, Git branches, a shared skill,
+provider refusal, inherited defaults and binary attachments copied in
+both directions. Uploads take bytes, not a browser `File`. 77 implemented,
+37 partial and 277 open. The workspace grant does not expose project
+edits, attachment commands or a product caller route.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

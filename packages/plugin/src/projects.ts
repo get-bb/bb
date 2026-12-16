@@ -1,5 +1,15 @@
 import { defineService, local } from "./contract.js";
 
+export {
+  ProjectWorkspace,
+  ProjectExecution,
+  ProjectAttachments,
+  type ProjectPath,
+  type ProjectCommand,
+  type ProjectAttachment,
+  type ProjectCheckout,
+} from "./project-workspace.js";
+
 export interface ProjectSource {
   id: string;
   projectId: string;
