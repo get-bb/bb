@@ -30,6 +30,7 @@ export async function buildUpgrade(
   release: Release,
   machine: string,
   journal: string,
+  version: string = release,
 ) {
   const stable = await upgradeBundle("0.6.304"),
     preview = await upgradeBundle("0.6.324");
@@ -43,7 +44,7 @@ export async function buildUpgrade(
     });
     const pkg = {
       name: upgradeName,
-      version: release,
+      version,
       private: true,
       type: "module",
       bb: {
@@ -61,7 +62,7 @@ export async function buildUpgrade(
       stable,
       journal,
       machine,
-      release,
+      release: version,
       workerVersion,
       workerBundle: workerVersion === "0.6.304" ? stable : preview,
       previewPanel,

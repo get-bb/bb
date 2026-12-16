@@ -124,6 +124,38 @@ same name before, during and after the change, including through .324's
 eight started, eight stopped, at most one was active. Five workers started
 and stopped, with one write per step and no extra install hook on rollback.
 
+### Managed npm upgrade and failed activation
+
+The [npm test](../../tests/integration/fake/managed-entry-upgrade.test.ts)
+uses the normal installer and updater against a [loopback registry](../../tests/integration/helpers/upgrade-registry.ts).
+It also loads the compiled .324 server export under a current wrapper,
+calls its historical `lookup` name across reload, then removes it before
+the mixed upgrade. No remote registry, production data or real provider
+is needed.
+
+- Install 1.0.x, save settings and a message, then change the range to
+  1.3.x. Both the V1 and typed reads see the same data.
+- Try 1.4.x. Its npm integrity describes the tarball, but the worker file
+  differs from its build digest. The updater reports `rolled-back`,
+  restores 1.3.0, and records the failed version and reason. Running an
+  older version by overriding the updater's downgrade policy is **not**
+  what this tests.
+- On the real browser the restored app hash, URL, current value and
+  directory alias survived. The same panel showed the next write without
+  a reload. Three writes, three worker starts and stops, four watch starts
+  and stops, peak one watch. The rejected release did not run a worker.
+
+Run both scenarios from the checkout with dependencies installed:
+
+```sh
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/entry-upgrade.test.ts fake/managed-entry-upgrade.test.ts
+```
+
+These are separate from the [six-archive gate](regression.md#archived-consumers).
+The [grant tests](../../packages/plugin-sdk/src/testing/__tests__/next-hooks.test.ts)
+still require a decision-only listener to have no thread commands, other
+decision points or publisher.
+
 ## Proposed support and deprecation windows
 
 These are **not current commitments**. Start a window only after a
