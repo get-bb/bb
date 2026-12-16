@@ -175,7 +175,7 @@ async function apply(ctx: ServerContext<typeof inject, typeof provides>) {
     const normalized = normalizeConfiguration(next);
     await ctx.storage.kv.set(CONFIGURATION_KEY, normalized);
     configuration = normalized;
-    limits.refresh("configuration");
+    await configurationChanged();
     await ctx.threads.recheckQueue();
   }
 
@@ -196,6 +196,11 @@ async function apply(ctx: ServerContext<typeof inject, typeof provides>) {
       return readConfiguration();
     },
   });
+
+  function configurationChanged() {
+    limits.refresh("configuration");
+    return limits.emit("changed", {});
+  }
 
   function unknownHost(hostId: string): CliError {
     return new CliError(`Unknown host: ${hostId}`, {
@@ -359,7 +364,7 @@ async function apply(ctx: ServerContext<typeof inject, typeof provides>) {
       );
       if (changed) {
         await persistCapacities();
-        limits.refresh("configuration");
+        await configurationChanged();
         await ctx.threads.recheckQueue();
       }
       return retry ? "retry" : "settled";
@@ -417,7 +422,7 @@ async function apply(ctx: ServerContext<typeof inject, typeof provides>) {
           )
         )
           return;
-        limits.refresh("configuration");
+        void configurationChanged();
         requestRefresh(event.id);
       },
       { signal },

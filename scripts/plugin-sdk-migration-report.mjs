@@ -16,6 +16,7 @@ function inspectEntry(path, runtime) {
   );
   const imports = new Map();
   const constants = new Map();
+  let pluginApi;
   const namespaces = new Set();
   for (const item of source.statements) {
     if (
@@ -26,6 +27,16 @@ function inspectEntry(path, runtime) {
         if (ts.isIdentifier(decl.name))
           constants.set(decl.name.text, decl.initializer);
       }
+    }
+    if (
+      ts.isImportDeclaration(item) &&
+      item.moduleSpecifier.text === "@get-bb/plugin/" + runtime
+    ) {
+      const names = item.importClause?.namedBindings;
+      if (names && ts.isNamedImports(names))
+        pluginApi ??= names.elements.find(
+          (spec) => (spec.propertyName ?? spec.name).text === helper,
+        )?.name.text;
     }
     if (
       !ts.isImportDeclaration(item) ||
@@ -77,6 +88,14 @@ function inspectEntry(path, runtime) {
       (stmt) => ts.isExportAssignment(stmt) && !stmt.isExportEquals,
     )?.expression,
   );
+  if (
+    pluginApi &&
+    entry &&
+    ts.isCallExpression(entry) &&
+    ts.isIdentifier(entry.expression) &&
+    entry.expression.text === pluginApi
+  )
+    return { kind: "plugin.1" };
   if (
     entry &&
     ts.isCallExpression(entry) &&
@@ -269,7 +288,9 @@ if (process.argv.includes("--legacy")) {
         rows.filter((e) => e.kind === "context-preview.1").length +
         " / " +
         rows.length +
-        " recognized Context entries",
+        " recognized Context entries, " +
+        rows.filter((e) => e.kind === "plugin.1").length +
+        " on @get-bb/plugin",
     );
     for (const entry of rows.filter((e) => e.kind !== "legacy"))
       console.log(

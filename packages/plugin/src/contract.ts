@@ -129,8 +129,14 @@ export function state<
 }
 
 /** Something happened. Only the provider can emit it. */
-export function event<S extends Schema>(payload: S): Event<S> {
-  return Object.freeze({ kind: "event", payload });
+export function event<S extends Schema>(
+  payload: S,
+  options?: {
+    /** The V1 realtime channel that this event is also sent on, for old clients. */
+    readonly alias?: string;
+  },
+): Event<S> {
+  return Object.freeze({ ...options, kind: "event", payload });
 }
 
 /** Ask listeners before acting. The provider decides how their answers count. */

@@ -58,11 +58,16 @@ const workflowRunViewSchema = z
 const threadId = z.string().trim().min(1);
 const runId = z.string().trim().min(1);
 
+/** Everything about the runs of one thread. V1 clients follow this name. */
+export const threadRunsTag = (threadId: string) => `runs:${threadId}`;
+const tags = ({ id }: { id: string }) => [threadRunsTag(id)];
+
 export const Workflows = defineService("workflows", {
   active: state({
     description: "The runs a thread started that have not finished.",
     id: threadId,
     output: z.object({ runs: z.array(workflowRunViewSchema) }).strict(),
+    tags,
     alias: { method: "workflowActiveRuns", id: "threadId" },
   }),
   view: state({
@@ -71,6 +76,7 @@ export const Workflows = defineService("workflows", {
     id: threadId,
     input: z.object({ runId: runId.nullable() }).strict(),
     output: z.object({ run: workflowRunViewSchema.nullable() }).strict(),
+    tags,
     alias: { method: "workflowRunView", id: "threadId" },
   }),
   stop: method({

@@ -302,7 +302,10 @@ export async function workflowRuns({
     assert.deepEqual(empty, { runs: [] });
     const repeated = await stop();
     assert.deepEqual(repeated, { stopped: false, run: first.run });
-    const tags = harness.experimental_rpcInvalidations;
+    // The new API also refreshes its own readers, under names of its own.
+    const tags = harness.experimental_rpcInvalidations.map((batch) =>
+      batch.filter((tag) => !/^(?:\w+:)?svc\./.test(tag)),
+    );
     assert.deepEqual(tags, [["runs:thread-test"]]);
     current = (await harness.reload(mount)).harness;
     const saved = await view(runId);

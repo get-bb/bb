@@ -45,10 +45,13 @@ async function snapshot(dir, ref) {
     .toString()
     .trim();
   const tree = mkdtempSync(join(dir, sha.slice(0, 10) + "-"));
+  const pluginApi =
+    git("ls-tree", "--name-only", sha, "packages/plugin/src").length > 0;
   const archive = git(
     "archive",
     sha,
     "packages/plugin-sdk/src",
+    ...(pluginApi ? ["packages/plugin/src"] : []),
     "plugins/push-notifications",
     "plugins/thread-list",
     "plugins/provider-usage",
@@ -91,7 +94,20 @@ async function snapshot(dir, ref) {
      export { default as retentionPlugin } from "./plugins/storage-retention/src/server.ts";
      export { makeHostResponse,makePluginAgentConfigurationContext, makeQueueEntry, makeMessageDispatchHookContext, makeThreadResponse } from "./packages/plugin-sdk/src/testing/fixtures.ts";
      export { createFakePluginHost } from "./packages/plugin-sdk/src/testing/fake-plugin-host.ts";
-     export { definePlugin,testFactory } from "./packages/plugin-sdk/src/next.ts";
+     export { definePlugin } from "./packages/plugin-sdk/src/next.ts";
+     import { testFactory as previewFactory } from "./packages/plugin-sdk/src/next.ts";
+     ${
+       pluginApi
+         ? `import { startPlugin } from "./packages/plugin/src/testing/index.ts";
+     export const testFactory = (plugin) =>
+       plugin.apiVersion === "plugin.1"
+         ? async (bb) => {
+             const { stop } = await startPlugin(plugin, { bb });
+             bb.onDispose(stop);
+           }
+         : previewFactory(plugin);`
+         : "export const testFactory = previewFactory;"
+     }
    `,
       resolveDir: tree,
     },
@@ -104,6 +120,16 @@ async function snapshot(dir, ref) {
         tree,
         "packages/environment-provider-host/src/remove-tree.ts",
       ),
+      ...(pluginApi
+        ? Object.fromEntries(
+            ["server", "host", "experimental", "index"].map((entry) => [
+              entry === "index" ? "@get-bb/plugin" : "@get-bb/plugin/" + entry,
+              join(tree, "packages/plugin/src", entry + ".ts"),
+            ]),
+          )
+        : {}),
+      "@get-bb/plugin-sdk/internal": join(src, "internal"),
+      "@get-bb/plugin-sdk/testing": join(src, "testing/index.ts"),
       "@get-bb/plugin-sdk/host": join(src, "host.ts"),
       "@get-bb/plugin-sdk/process": join(src, "process.ts"),
       "@get-bb/plugin-sdk/next": join(src, "next.ts"),

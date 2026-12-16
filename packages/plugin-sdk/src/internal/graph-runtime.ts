@@ -540,7 +540,10 @@ export function createProvider(
         value = await validate(service, name, member.payload, raw, "input");
       }
       const deliver = async () => {
-        if (raw !== undefined) env.publish(wireMethod(service.id, name), raw);
+        if (raw !== undefined) {
+          env.publish(wireMethod(service.id, name), raw);
+          if (typeof member.alias === "string") env.publish(member.alias, raw);
+        }
         await Promise.allSettled(
           active(name).map(({ consumer, listener }) =>
             consumer.invoke(`${service.id}/${name}`, () =>

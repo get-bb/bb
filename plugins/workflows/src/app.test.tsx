@@ -10,7 +10,7 @@ import {
 } from "@get-bb/plugin-sdk/testing/app";
 import { definePlugin } from "@get-bb/plugin/server";
 import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
-import { Workflows, type WorkflowRunView } from "../contract.js";
+import { threadRunsTag, Workflows, type WorkflowRunView } from "../contract.js";
 
 async function refreshTags(threadId: string): Promise<string[]> {
   const { bb, harness } = createFakePluginHost({ pluginId: "workflows" });
@@ -27,8 +27,7 @@ async function refreshTags(threadId: string): Promise<string[]> {
           stop: unused,
         });
         ctx.effect(() => {
-          provided.refresh("active", threadId);
-          provided.refresh("view", threadId);
+          provided.refreshTags([threadRunsTag(threadId)]);
         });
       },
     }),

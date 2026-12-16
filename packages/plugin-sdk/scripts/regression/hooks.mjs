@@ -84,8 +84,12 @@ export async function capacity({
     });
     const saved = await harness.callRpc("getConfiguration");
     assert.equal(saved.globalLimit, 1);
-    assert.equal(harness.realtimeSignals.length, 1);
-    trace.push(saved, harness.realtimeSignals[0]);
+    // The new API also sends events under its own channel names.
+    const signals = harness.realtimeSignals.filter(
+      ({ channel }) => !channel.startsWith("svc."),
+    );
+    assert.equal(signals.length, 1);
+    trace.push(saved, signals[0]);
     trace.push(await bb.storage.kv.get("configuration"), harness.recheckCount);
     assert.equal(harness.recheckCount, 1);
     const decide = async (input, action) => {

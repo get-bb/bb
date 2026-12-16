@@ -152,6 +152,30 @@ export default definePlugin({
 - Pass a function to `ctx.provide` to give each caller its own implementation:
   `ctx.provide(Notes, (caller) => …)` with `caller.plugin`.
 
+### Keep V1 callers working
+
+When you convert a V1 plugin, give each member the name that callers already
+use. Leave these out of a new plugin.
+
+```ts
+import { defineService, event, method, state } from "@get-bb/plugin";
+import { z } from "zod";
+
+const note = z.object({ id: z.string(), text: z.string() });
+export const Notes = defineService("notes", {
+  // bb.rpc method "getNote", which took { noteId }
+  get: state({
+    id: z.string(),
+    output: note,
+    alias: { method: "getNote", id: "noteId" },
+  }),
+  // bb.rpc method "addNote"
+  add: method({ input: note, output: note, alias: "addNote" }),
+  // bb.realtime channel "notes-changed"
+  changed: event(z.object({}), { alias: "notes-changed" }),
+});
+```
+
 ## Use another plugin's service
 
 Import its contract and inject it. For a plugin in your `package.json`

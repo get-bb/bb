@@ -1,4 +1,4 @@
-import { defineService, method, state } from "@get-bb/plugin";
+import { defineService, event, method, state } from "@get-bb/plugin";
 import { z } from "zod";
 import { MAX_LIMIT_VALUE } from "./limits.js";
 
@@ -63,4 +63,5 @@ export const ConcurrencyLimit = defineService("concurrency-limit", {
     output: hostConfigurationSchema,
     alias: "setConfiguration",
   }),
+  changed: event(z.object({}).strict(), { alias: "configuration-changed" }),
 });

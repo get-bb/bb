@@ -185,6 +185,35 @@ describe("a provider", () => {
     expect(watching).toEqual([]);
   });
 
+  it("sends an event on its V1 channel too", async () => {
+    const Doors = defineService("doors", {
+      closed: event(z.object({ id: z.string() }), { alias: "door-closed" }),
+      opened: event(z.object({ id: z.string() })),
+    });
+    const { bb, harness } = createFakePluginHost({ pluginId: "doors" });
+    const plugin = await startPlugin(
+      definePlugin({
+        provides: [Doors],
+        apply(ctx) {
+          const doors = ctx.provide(Doors, {});
+          ctx.effect(() => {
+            void doors.emit("closed", { id: "1" });
+            void doors.emit("opened", { id: "2" });
+          });
+        },
+      }),
+      { bb },
+    );
+    await vi.waitFor(() =>
+      expect(harness.realtimeSignals).toEqual([
+        { channel: "svc.doors.closed", payload: { id: "1" } },
+        { channel: "door-closed", payload: { id: "1" } },
+        { channel: "svc.doors.opened", payload: { id: "2" } },
+      ]),
+    );
+    await plugin.stop();
+  });
+
   it("watches a value for remote followers of the new and the V1 name", async () => {
     const Counts = defineService("tasks", {
       count: state({

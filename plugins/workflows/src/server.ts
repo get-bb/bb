@@ -19,7 +19,7 @@ import { createWorkflowService } from "./service.js";
 import { WORKFLOW_SETTING_DESCRIPTORS } from "./settings.js";
 import type { JsonValue } from "./types.js";
 import { prepareWorkflowSource } from "./workflow-input.js";
-import { Workflows } from "../contract.js";
+import { threadRunsTag, Workflows } from "../contract.js";
 import { buildWorkflowRunView } from "./ui-view.js";
 
 const sourceInputFields = {
@@ -112,8 +112,7 @@ export default definePlugin({
         pluginId,
         readDecision: followRetryDecisions(ctx),
         refresh(threadId) {
-          published.refresh("active", threadId);
-          published.refresh("view", threadId);
+          published.refreshTags([threadRunsTag(threadId)]);
         },
       },
       db,
