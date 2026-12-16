@@ -73,6 +73,54 @@ describe("plugin server build", () => {
     expect(bundle).toMatch(/from\s*"@bb\/plugin-sdk"/);
   });
 
+  it("records explicit V1 service owners and rejects missing or widened offers before bundling", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-owner-build-"));
+    tempDirs.push(dir);
+    const toolchain = await testToolchain();
+    const validatedConfig = {
+      serverEntry: join(dir, "server.ts"),
+      packageName: "bb-plugin-owner",
+      pluginVersion: "1.0.0",
+    };
+    const serviceManifest = {
+      format: 1,
+      inject: [],
+      optional: [],
+      provides: [
+        {
+          id: "items",
+          version: "1.0.0",
+          runtime: "server",
+          members: { read: { kind: "state", schema: {} } },
+        },
+      ],
+    } as const;
+    const build = (owner: object) =>
+      buildPluginServer(dir, "0.0.0-test", toolchain, {
+        validatedConfig,
+        v1Owner: true,
+        ...owner,
+      });
+    await expect(build({})).rejects.toThrow("serviceManifest");
+    await expect(
+      build({
+        serviceManifest: {
+          ...serviceManifest,
+          optional: [{ contract: serviceManifest.provides[0], range: "^1" }],
+        },
+      }),
+    ).rejects.toThrow("V1 owner");
+    await writeFile(
+      validatedConfig.serverEntry,
+      "export default bb=>({services:{},apply(){}})",
+    );
+    const { metaPath } = await build({ serviceManifest });
+    expect(JSON.parse(await readFile(metaPath, "utf8"))).toMatchObject({
+      serviceManifest,
+      v1Owner: true,
+    });
+  });
+
   describe("host-provided zod", () => {
     const manifest = {
       name: "bb-plugin-zod-host",

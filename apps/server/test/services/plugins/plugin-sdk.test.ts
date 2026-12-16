@@ -346,6 +346,145 @@ describe("plugin bb.sdk bind gate", () => {
     afterEach(() => {
       vi.unstubAllGlobals();
     });
+    it("publishes a V1 owner and its read service as one generation without handing consumers V1", async () => {
+      const state = {
+        loaded: [] as string[],
+        stops: [] as string[],
+        read: () => "",
+        fail: false,
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const owner = async (version: string, extra = "") => {
+        const dir = await artifact("owner", provides, "");
+        const dist = join(dir, "dist");
+        const file = join(dist, "server.meta.json");
+        await writeFile(
+          file,
+          JSON.stringify({
+            ...JSON.parse(await readFile(file, "utf8")),
+            v1Owner: true,
+          }),
+        );
+        await writeFile(
+          join(dist, "server.js"),
+          `
+          const state=globalThis.__serviceGraph;
+          import {defineRpcContract} from "@get-bb/plugin-sdk";
+          export default async function owner(bb){
+            const version=${JSON.stringify(version)};
+            state.loaded.push(version);
+            bb.onDispose(()=>{state.stops.push(version)});
+            const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+            bb.rpc.register(defineRpcContract({snapshot:{input:schema,output:schema}}),{snapshot:()=>version});
+            ${extra}
+            return {services:${JSON.stringify(provides)},apply(scope){
+              if ("legacy" in scope || "rpc" in scope) throw Error("unexpected grants");
+              scope.provide("tasks",{read:({pluginId})=>pluginId+":"+version});
+            }};
+          }`,
+        );
+        return dir;
+      };
+      async function snapshot() {
+        const handler = service.getRpcHandler("owner", "snapshot");
+        if (handler.outcome !== "found") throw Error("missing V1 handler");
+        return service.invokeRpcHandler(
+          handler.owner,
+          "snapshot",
+          handler.value,
+          null,
+          { kind: "plugin", pluginId: "existing" },
+          { id: getOwnerUserId(db) },
+          null,
+        );
+      }
+      await service.installPath(await consumer());
+      expect((await service.installPath(await owner("first"))).status).toBe(
+        "running",
+      );
+      const first = state.read;
+      expect(first()).toBe("reader:first");
+      expect(await snapshot()).toEqual({ ok: true, result: "first" });
+      await owner("failed");
+      state.fail = true;
+      expect(await service.reload("owner")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("reader refused update"),
+      });
+      expect(state.stops).toEqual(["failed"]);
+      expect(first()).toBe("reader:first");
+      expect(await snapshot()).toEqual({ ok: true, result: "first" });
+      state.fail = false;
+      await owner(
+        "exclusive",
+        'bb.background.service("job",{async start(){state.loaded.push("started")}});',
+      );
+      expect(await service.reload("owner")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("exclusive host registrations"),
+      });
+      expect(state.loaded).not.toContain("started");
+      expect(first()).toBe("reader:first");
+      expect(await snapshot()).toEqual({ ok: true, result: "first" });
+      await owner("second");
+      expect((await service.reload("owner")).ok).toBe(true);
+      expect(first).toThrow();
+      expect(state.read()).toBe("reader:second");
+      expect(await snapshot()).toEqual({ ok: true, result: "second" });
+      const next = state.read;
+      await service.setSafeMode(true);
+      expect(next).toThrow();
+      expect(service.getRpcHandler("owner", "snapshot").outcome).not.toBe(
+        "found",
+      );
+      await service.setSafeMode(false);
+      expect(state.read()).toBe("reader:second");
+      expect(await snapshot()).toEqual({ ok: true, result: "second" });
+    });
+    it("refuses undeclared V1 factories and rejects widened owner grants before loading", async () => {
+      const state = { loaded: [] as string[] };
+      vi.stubGlobal("__serviceGraph", state);
+      const plain = await artifact("plain", provides, "");
+      await writeFile(
+        join(plain, "dist", "server.js"),
+        'export default bb=>{globalThis.__serviceGraph.loaded.push("legacy")}',
+      );
+      expect((await service.installPath(plain)).status).toBe("error");
+      for (const [id, manifest] of [
+        ["reader-owner", consumes],
+        [
+          "config-owner",
+          {
+            ...provides,
+            settings: { mode: { type: "string", label: "Mode" } },
+          },
+        ],
+        [
+          "local-owner",
+          {
+            ...provides,
+            provides: [
+              { ...tasks, members: { get: { kind: "local", schema: {} } } },
+            ],
+          },
+        ],
+      ] as const) {
+        const dir = await artifact(id, manifest, "");
+        const file = join(dir, "dist", "server.meta.json");
+        await writeFile(
+          file,
+          JSON.stringify({
+            ...JSON.parse(await readFile(file, "utf8")),
+            v1Owner: true,
+          }),
+        );
+        expect(await service.installPath(dir)).toMatchObject({
+          status: "error",
+          statusDetail: expect.stringContaining("V1 owner"),
+        });
+      }
+      expect(state.loaded).toEqual([]);
+    });
     it("publishes a renamed contract owner only after the reader accepts and withdraws both on disable", async () => {
       const state = {
         loaded: [] as string[],

@@ -3,6 +3,7 @@ import { derivePluginId } from "@bb/domain";
 import {
   type PluginServiceManifest,
   pluginServiceManifestSchema,
+  serverServiceDeclarationSchema,
 } from "@bb/domain/plugin-service-contract";
 import { z } from "zod";
 import {
@@ -39,7 +40,8 @@ export function hasServiceManifest(raw: string) {
     return (
       value !== null &&
       typeof value === "object" &&
-      Object.hasOwn(value, "serviceManifest")
+      (Object.hasOwn(value, "serviceManifest") ||
+        Object.hasOwn(value, "v1Owner"))
     );
   } catch {
     return false;
@@ -61,10 +63,9 @@ export function installedServiceEntry(
   });
 }
 
-const serverMetadata = z.object({
-  artifactFormatVersion: z.literal(1),
-  serviceManifest: z.unknown(),
-});
+const serverMetadata = z
+  .object({ artifactFormatVersion: z.literal(1) })
+  .and(serverServiceDeclarationSchema);
 
 export function readServerServiceArtifact(
   raw: string,
@@ -72,7 +73,7 @@ export function readServerServiceArtifact(
     packageName: string;
     pluginVersion: string;
   },
-): ServiceEntry {
+): ServiceEntry & { v1Owner?: true } {
   const problem = validatePluginArtifactMeta({
     artifact: "server",
     raw,
@@ -81,10 +82,11 @@ export function readServerServiceArtifact(
   });
   if (problem !== null) throw new Error(problem);
   const metadata = serverMetadata.parse(JSON.parse(raw));
-  return readServiceEntry(metadata.serviceManifest, {
+  const entry = readServiceEntry(metadata.serviceManifest, {
     ...install,
     runtime: "server",
   });
+  return metadata.v1Owner ? { ...entry, v1Owner: true } : entry;
 }
 
 export function verifyServiceExport(
@@ -107,12 +109,13 @@ const definition = z.object({
 
 export function serverServiceSource(
   entry: ServiceEntry,
-  load: () => Promise<unknown>,
+  load: (signal: AbortSignal) => Promise<unknown>,
 ): ServiceSource {
   return {
     ...entry,
     async apply(scope) {
-      const module = await load();
+      const module = await load(scope.signal);
+      scope.signal.throwIfAborted();
       const loaded = definition.parse(
         module && typeof module === "object" && "default" in module
           ? module.default

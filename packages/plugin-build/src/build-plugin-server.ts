@@ -19,7 +19,7 @@ import {
   PLUGIN_SDK_ROOT_FILTER,
 } from "./plugin-sdk-runtime.js";
 import {
-  pluginServiceManifestSchema,
+  serverServiceDeclarationSchema,
   type PluginServiceManifest,
 } from "@bb/domain/plugin-service-contract";
 import { createPluginArtifactMeta } from "./plugin-artifact-meta.js";
@@ -99,6 +99,7 @@ interface PluginServerBuildResult {
 
 export interface PluginServerBuildOptions {
   serviceManifest?: PluginServiceManifest;
+  v1Owner?: true;
   hostProvidedZod?: boolean;
   outDir?: string;
   format?: "esm" | "cjs";
@@ -155,10 +156,13 @@ export async function buildPluginServer(
   toolchain: PluginBuildToolchain,
   options: PluginServerBuildOptions = {},
 ): Promise<PluginServerBuildResult> {
-  const serviceManifest =
-    options.serviceManifest === undefined
-      ? undefined
-      : pluginServiceManifestSchema.parse(options.serviceManifest);
+  const declaration =
+    options.serviceManifest === undefined && options.v1Owner === undefined
+      ? {}
+      : serverServiceDeclarationSchema.parse({
+          serviceManifest: options.serviceManifest,
+          v1Owner: options.v1Owner,
+        });
   const { serverEntry, packageName, pluginVersion } =
     options.validatedConfig ?? (await readPluginServerConfig(rootDir));
   const format = options.format ?? "esm";
@@ -382,7 +386,7 @@ export async function buildPluginServer(
             pluginVersion,
             bbVersion,
           }),
-          ...(serviceManifest === undefined ? {} : { serviceManifest }),
+          ...declaration,
         },
         null,
         2,
