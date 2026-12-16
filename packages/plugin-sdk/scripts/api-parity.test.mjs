@@ -107,6 +107,20 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/public/public-thread-interactions.test.ts",
     });
   }
+  for (const [name, target] of [
+    ["app.slots.fileOpener", "FileOpeners.file"],
+    ["app.slots.experimental_codeFenceRenderer", "FenceRenderers.fence"],
+    ["app.slots.experimental_sourceCodeRenderer", "CodeRenderers.code"],
+    ["app.slots.experimental_diffRenderer", "DiffRenderers.diff"],
+    ["app.slots.settingsSection", "SettingsView.section / panel"],
+  ])
+    expect(byName.get(name)).toMatchObject({
+      kind: "service",
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/app/src/components/plugin/ServiceApps.test.tsx",
+    });
   expect(byName.get("app.slots.pendingInteraction")).toMatchObject({
     status: "implemented",
     target: "InteractionView.form",

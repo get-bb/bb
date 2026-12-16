@@ -347,10 +347,33 @@ const proofs = [
   ],
   [
     "service",
-    "SettingsView.section",
+    "FileOpeners.file",
+    ["app.slots.fileOpener"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+  ],
+  [
+    "service",
+    "FenceRenderers.fence",
+    ["app.slots.experimental_codeFenceRenderer"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+  ],
+  [
+    "service",
+    "CodeRenderers.code",
+    ["app.slots.experimental_sourceCodeRenderer"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+  ],
+  [
+    "service",
+    "DiffRenderers.diff",
+    ["app.slots.experimental_diffRenderer"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+  ],
+  [
+    "service",
+    "SettingsView.section / panel",
     ["app.slots.settingsSection"],
-    outlets,
-    "partial",
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
   ],
   [
     "service",

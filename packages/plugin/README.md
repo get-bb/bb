@@ -1757,6 +1757,33 @@ Build the installed app with a matching service manifest, as in
 its declared bindings. A paired server or worker does not confer access
 to its own imports.
 
+### File, code and fence renderers
+
+Import only the app services you need from `@get-bb/plugin/app-renderers`.
+Register a component with `.add({ id, options, component })`. Render
+`<Original />` to delegate to the bound host renderer without resolving
+another replacement.
+
+- `FileOpeners`: `ctx.filesOpeners.file` takes `{ title, extensions, filenames? }`.
+  Use lowercase extensions without the dot. A source identifies a workspace,
+  thread storage or host and can include an explicit `hostId`.
+  Observe `lineRange` identity: a second targeted open produces a new
+  range even for the same lines. It is null for untargeted opens.
+- `CodeRenderers`: `ctx.filesCode.code` takes `{ title, description? }`
+  and renders source content, path, overflow and highlighted lines.
+  `DiffRenderers`: `ctx.filesDiff.diff` uses the same options but receives
+  patch, path, view, overflow, line number preference and nullable
+  `fullFileContents`. Neither grants filesystem operations.
+- `FenceRenderers`: `ctx.threadsFences.fence` takes `{ languages }`.
+  Reserve each lowercase language only once per installation. Check the
+  streaming status before acting on incomplete content. Treat source
+  and message data as untrusted.
+
+`SettingsView` 1.1 also offers `ctx.settingsView.panel` with
+`options: { title?, description?, page? }`. Set `page: "mobile"` for
+a mobile panel. The existing `section` slot remains optionless. Both
+slots share the installation's settings IDs.
+
 ### Home, overlays and thread details
 
 Import these app services independently from `@get-bb/plugin/app-views`.

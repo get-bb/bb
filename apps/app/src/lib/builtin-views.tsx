@@ -8,10 +8,18 @@ import {
   displayOptions,
   registerDisplay,
 } from "./builtin-display";
+import {
+  claims,
+  isRenderer,
+  renderContracts,
+  renderOwners,
+  renderOptions,
+  registerRenderer,
+} from "./builtin-renderers";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
-import { SettingsView } from "@get-bb/plugin/settings-view";
+import { SettingsView, readPanel } from "@get-bb/plugin/settings-view";
 import { ThreadView, readThreadTabOptions } from "@get-bb/plugin/thread-view";
 import {
   readServiceEntry,
@@ -26,14 +34,23 @@ import {
 
 const ThreadOutlet = lazy(() => import("./thread-view-outlet"));
 export const appCoreNames: ReadonlySet<string> = new Set([
+  "files",
   "plugin",
   "interactions",
   "settings",
   "threads",
 ]);
-const views = [InteractionView, SettingsView, ThreadView, ...displayContracts];
+const views = [
+  InteractionView,
+  SettingsView,
+  ThreadView,
+  ...displayContracts,
+  ...renderContracts,
+];
 const contracts = [...views, AppCommands, ComposerCommands];
 const slotOwners = {
+  ...renderOwners,
+  panel: SettingsView.id,
   ...displayOwners,
   form: InteractionView.id,
   section: SettingsView.id,
@@ -64,6 +81,8 @@ function validateContribution(
         key,
     );
   }
+  if (isRenderer(name)) return renderOptions(name, key, options);
+  if (name === "panel") return readPanel(options);
   if (name === "actionTab") return readThreadTabOptions(options);
   return displayOptions(name, options);
 }
@@ -92,6 +111,17 @@ function register(
         ),
       });
       break;
+    case "panel": {
+      const { page, title, description } = readPanel(item.options);
+      app.slots.settingsSection({
+        id,
+        title,
+        description,
+        experimental_page: page,
+        component: component as ComponentType<object>,
+      });
+      return;
+    }
     case "section":
       app.slots.settingsSection({
         id,
@@ -152,6 +182,7 @@ function register(
       });
       break;
     default:
+      if (isRenderer(name)) return registerRenderer(app, name, item);
       registerDisplay(app, name, item);
   }
 }
@@ -173,6 +204,7 @@ export function builtinViews(changed: () => void) {
         allowedCore: new Set(contracts.map((view) => view.id)),
       },
     ),
+    contributionKeys: claims,
     validateContribution,
     apply(scope) {
       for (const view of views) scope.provide(view.id, {});

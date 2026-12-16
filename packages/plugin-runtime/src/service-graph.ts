@@ -143,6 +143,12 @@ interface ServiceInstance {
 export interface ServiceSource extends ServiceEntry {
   configuration?: ServiceSettings;
   hookKey?(id: string, name: string, args?: readonly unknown[]): string;
+  contributionKeys?(
+    id: string,
+    name: string,
+    key: string,
+    options: unknown,
+  ): readonly string[];
   validateContribution?(
     id: string,
     name: string,
@@ -177,6 +183,7 @@ interface Generation {
   instance?: ServiceInstance;
   source: ServiceSource;
   controller: AbortController;
+  contributions: Set<string>;
   outlets: Map<string, ReturnType<typeof createOutlet>>;
   services: Map<string, ServiceMethods>;
   changes: Set<ChangeListener>;
@@ -667,6 +674,7 @@ export class ServiceGraph {
         const mount: Generation = {
           source,
           controller: new AbortController(),
+          contributions: new Set(),
           outlets: new Map(),
           demand: new ServiceDemand(
             (work) => invoke(mount, work),
@@ -1016,7 +1024,6 @@ export class ServiceGraph {
         fn: (value) => invoke(mount, () => fn(value)),
       });
     };
-    const contributions = new Set<string>();
     const contribute = (
       id: string,
       name: string,
@@ -1044,10 +1051,30 @@ export class ServiceGraph {
         key,
         options,
       );
-      const token = id + "/" + name + "/" + key;
-      if (contributions.has(token))
+      const claims =
+        owner.source.contributionKeys?.(id, name, key, accepted) ?? [];
+      const keys = [
+        JSON.stringify([id, name, key]),
+        ...claims.map((claim) =>
+          JSON.stringify([owner.source.pluginId, claim]),
+        ),
+      ];
+      const { contributions } = mount;
+      signal.throwIfAborted();
+      if (
+        new Set(keys).size !== keys.length ||
+        keys.some((token) => contributions.has(token))
+      )
         throw Error("Duplicate contribution: " + key);
-      contributions.add(token);
+      for (const token of keys) contributions.add(token);
+      if (signal !== mount.controller.signal)
+        signal.addEventListener(
+          "abort",
+          () => {
+            for (const token of keys) contributions.delete(token);
+          },
+          { once: true },
+        );
       const add = () => outlet.add(pluginId, signal, key, component, accepted);
       if (mount.draft) mount.effects.push(add);
       else add();
