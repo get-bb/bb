@@ -92,6 +92,65 @@ function setTty(value: boolean): void {
 }
 
 describe("bb plugin migrate", () => {
+  it("reports service changes without executing the entry or applying a vendored migration", async () => {
+    await writeVendoredPlugin();
+    const source =
+      'import {defineRpcContract} from "@bb/plugin-sdk";\nconst rpc = defineRpcContract({ fetch_items: {} });\nthrow Error("must not run");';
+    await writeFile(join(rootDir, "server.ts"), source);
+    const original = await readManifest();
+    const args = ["plugin", "migrate", rootDir, "--services", "--dry-run"];
+    await runCommand([...args, "--json"], register);
+    const logged = collectLogPayloads(vi.mocked(console.log));
+    expect(logged).toHaveLength(1);
+    expect(JSON.parse(logged[0])).toMatchObject({
+      dryRun: true,
+      changed: false,
+      entries: [
+        {
+          runtime: "server",
+          target: "@get-bb/plugin/server",
+          suggestions: expect.arrayContaining([
+            expect.objectContaining({
+              kind: "wire",
+              from: "fetch_items",
+              file: "server.ts",
+              line: 2,
+            }),
+          ]),
+        },
+      ],
+    });
+    await runCommand(args, register);
+    expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).toContain(
+      "No files changed",
+    );
+    expect(await readManifest()).toEqual(original);
+    expect(await readFile(join(rootDir, "server.ts"), "utf8")).toBe(source);
+    expect(
+      await readFile(join(rootDir, "types/bb-plugin-sdk.d.ts"), "utf8"),
+    ).toBe("// old\n");
+  });
+
+  it.each(
+    [
+      ["--services"],
+      ["--dry-run"],
+      ["--json"],
+      ["--services", "--dry-run", "--yes"],
+      ["--dry-run", "--yes"],
+    ].map((flags) => ({ flags })),
+  )("refuses an ambiguous plan $flags before any writes", async ({ flags }) => {
+    await writeVendoredPlugin();
+    const original = await readManifest();
+    await expect(
+      runCommand(["plugin", "migrate", rootDir, ...flags], register),
+    ).rejects.toThrow("process.exit:1");
+    expect(await readManifest()).toEqual(original);
+    expect(
+      await readFile(join(rootDir, "types/bb-plugin-sdk.d.ts"), "utf8"),
+    ).toBe("// old\n");
+  });
+
   it("prints the plan and changes nothing without --yes on a non-TTY", async () => {
     await writeVendoredPlugin();
     setTty(false);

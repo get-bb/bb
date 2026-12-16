@@ -313,6 +313,8 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
   `.bb-preview/package`, not the source. See `bb guide plugins`.
 - `bb plugin types`
 - `bb plugin migrate`
+  `bb plugin migrate [path] --services --dry-run [--json]` is the separate,
+  read-only service migration planner. Do not combine it with `--yes`.
 - `bb plugin build`
 - `bb plugin publish`
 - `bb plugin dev`

@@ -686,6 +686,12 @@ importers:
 
   apps/cli:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.13
+        version: 7.29.13
+      '@babel/types':
+        specifier: ^7.29.11
+        version: 7.29.11
       '@bb/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core

@@ -33,6 +33,13 @@ build script. It runs `bb plugin build --services` with services.json.
 Install .bb-preview/package. Verify settings against
 `bb plugin call example/hello current`. This is not the --next workflow.
 
+Assess V1 and Context preview source with
+`bb plugin migrate [path] --services --dry-run --json`. This reports
+candidate imports, wire aliases and review gaps per entry. Do not apply
+as a patch. Review contracts and grants, preserve old aliases, decide
+state versus events and verify rollback with old and new callers.
+The command without preview flags changes the SDK layout instead.
+
 New public Plugin SDK surfaces use the experimental\_ prefix except on
 `@get-bb/plugin-sdk/next`, where the path marks the preview and names are
 unprefixed. Add an entry in docs/api_to_audit.md, a Plugin Guide card and
