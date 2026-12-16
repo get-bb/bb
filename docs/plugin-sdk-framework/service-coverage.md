@@ -1069,6 +1069,16 @@ activation and refuses a stale destination. These three paths are partial
 for the remaining V1 list hooks, bulk row data and sidebar administration.
 **260 implemented, 33 partial, 98 open** including 90 review proposals.
 
+### Thread context and timeline
+
+[App checks](../../apps/app/src/components/plugin/ServiceApps.test.tsx)
+exercise banner and card parts, duplicate IDs in both registration
+orders, focus cleanup, expansion and thread switches. Context slots
+remain partial for dynamic visibility. Timeline rendering covers local
+extension kinds, provider defaults, exact agent tool names, isolated
+payloads and delegation. The arbitrary V1 tool predicate stays on V1.
+**260 implemented, 36 partial, 95 open** including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

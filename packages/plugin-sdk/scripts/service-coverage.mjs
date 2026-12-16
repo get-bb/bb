@@ -401,6 +401,27 @@ const proofs = [
   ],
   [
     "service",
+    "ThreadContext.contextItem",
+    ["app.slots.experimental_threadContextItem"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
+    "ThreadContext.segment",
+    ["app.slots.experimental_threadContextSegment"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
+    "TimelineViews.timeline",
+    ["app.slots.experimental_timelineRenderer"],
+    "apps/app/src/components/plugin/ServiceApps.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
     "FileOpeners.file",
     ["app.slots.fileOpener"],
     "apps/app/src/components/plugin/ServiceApps.test.tsx",

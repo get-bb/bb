@@ -30,6 +30,17 @@ import type {
 } from "@get-bb/plugin-sdk";
 import { settleLazyModules } from "@/test/lazy-modules";
 import * as sidebarNavigation from "@/lib/plugin-sidebar-navigation";
+import {
+  ThreadContext,
+  type ItemProps,
+  type SegmentProps,
+} from "@get-bb/plugin/thread-context-view";
+import { ThreadDetails } from "@get-bb/plugin/app-views";
+import {
+  TimelineViews,
+  type TimelineProps,
+} from "@get-bb/plugin/timeline-view";
+import { resolveTimelineRenderer } from "@/lib/plugin-slot-resolvers";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   FileOpeners,
@@ -40,6 +51,7 @@ import {
 } from "@get-bb/plugin/app-renderers";
 import { builtinViews, appCoreNames } from "@/lib/builtin-views";
 import {
+  getPluginSlotSnapshot,
   setPluginSlotRegistrations,
   removePluginSlotRegistrations,
 } from "@/lib/plugin-slots";
@@ -1261,6 +1273,234 @@ it("projects sidebar regions and revokes drawer and item actions when the destin
     expect(report).not.toHaveBeenCalled();
   } finally {
     read.mockRestore();
+    await graph.stop();
+  }
+});
+
+it("places grouped banners and cards, guards focus refs and checks item IDs across all surfaces", async () => {
+  const { graph, views, install, report } = display();
+  const id = "context";
+  const parts = new Map<string, ItemProps>();
+  const renderPart = (props: ItemProps) => {
+    parts.set(props.part, props);
+    if (props.part === "summary")
+      return (
+        <button ref={props.toggleRef} onClick={props.onToggle}>
+          More
+        </button>
+      );
+    if (props.part === "details")
+      return <button ref={props.collapseRef}>Less</button>;
+    return <span>{props.part}</span>;
+  };
+  const group = { group: "work", order: 2, title: "Build" };
+  const make = (bad = "") =>
+    definePlugin({
+      inject: [ThreadContext, ThreadDetails],
+      apply(ctx) {
+        const row = {
+          id: "build",
+          options: { group: "work" },
+          component: () => null,
+        };
+        if (bad === "row") ctx.threadsDetails.cardRow.add(row);
+        ctx.threadsContextView.contextItem.add({
+          id: "build",
+          options:
+            bad === "empty"
+              ? group
+              : {
+                  ...group,
+                  banner: { details: true, action: true },
+                  card: "row",
+                },
+          component: renderPart,
+        });
+        if (bad === "section") ctx.threadsDetails.cardSection.add(row);
+        ctx.threadsContextView.segment.add({
+          id: bad === "segment" ? "build" : "bare",
+          options: group,
+          component: renderPart,
+        });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(id, make());
+    const first = views.collect(id)!;
+    const ui = first.registrations!;
+    const item = ui.threadContextItems[0]!;
+    expect(item).toMatchObject({
+      group: "work",
+      order: 2,
+      banner: { title: "Build" },
+      card: { kind: "row" },
+    });
+    expect(ui.threadContextSegments[0]!.details).toBeUndefined();
+    const Summary = item.banner!.summary,
+      Details = item.banner!.details!,
+      Action = item.banner!.action!,
+      Row = item.card!.component;
+    const input = { threadId: "one", projectId: "p", environment: { id: "e" } };
+    const toggle = vi.fn();
+    const release = vi.fn();
+    const toggleRef = vi.fn(() => release),
+      collapseRef = vi.fn(() => release);
+    const props = {
+      ...input,
+      onToggle: toggle,
+      isExpanded: true,
+      segments: [{ key: "context/build", pluginId: id }],
+      toggleRef,
+      collapseRef,
+    };
+    const view = render(
+      <>
+        <Summary {...props} />
+        <Action {...props} />
+        <Details {...props} />
+        <Row {...input} />
+      </>,
+    );
+    expect(toggleRef).toHaveBeenCalledWith(screen.getByText("More"));
+    expect(collapseRef).toHaveBeenCalledWith(screen.getByText("Less"));
+    expect([...parts.keys()]).toEqual(["summary", "action", "details", "row"]);
+    expect(parts.get("row")).toEqual({
+      threadId: "one",
+      projectId: "p",
+      environmentId: "e",
+      part: "row",
+    });
+    const current = parts.get("summary") as SegmentProps;
+    expect(current.segments).toEqual(props.segments);
+    expect(current.segments[0]).not.toBe(props.segments[0]);
+    screen.getByText("More").click();
+    expect(toggle).toHaveBeenCalledOnce();
+    for (const bad of ["row", "section", "segment", "empty"]) {
+      await expect(install(id, make(bad))).rejects.toThrow();
+      expect(views.collect(id, first.contributions)).toBeUndefined();
+    }
+    const assign = vi.fn((_node: HTMLElement | null) => {});
+    view.rerender(<Summary {...props} threadId="two" toggleRef={assign} />);
+    expect(assign).toHaveBeenCalledWith(screen.getByText("More"));
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(() => current.onToggle()).toThrow();
+    expect(() => current.toggleRef(null)).toThrow();
+    const saved = parts.get("summary") as SegmentProps;
+    await graph.remove(id);
+    expect(() => saved.onToggle()).toThrow();
+    view.unmount();
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(assign).toHaveBeenLastCalledWith(null);
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    await graph.stop();
+  }
+});
+
+it("selects namespaced timeline renderers without sharing payloads or retaining tool claims", async () => {
+  const { graph, views, install, report } = display();
+  const id = "timeline";
+  const seen: TimelineProps[] = [];
+  const View = (props: TimelineProps) => {
+    seen.push(props);
+    return <props.Original />;
+  };
+  const make = (mode = "") =>
+    definePlugin({
+      inject: [TimelineViews],
+      apply(ctx) {
+        const rows = ctx.threadsTimelineView.timeline;
+        rows.add({
+          id: mode === "foreign" ? "other/receipt" : "receipt",
+          options: { kind: "extension" },
+          component: View,
+        });
+        rows.add({
+          id: "provider",
+          options: { kind: "provider" },
+          component: View,
+        });
+        const names = mode === "repeat" ? ["lookup", "lookup"] : ["lookup"];
+        rows.add({
+          id: "search",
+          options: { kind: "tools", names },
+          component: View,
+        });
+        names.push("unknown");
+        if (mode === "duplicate")
+          rows.add({
+            id: "also",
+            options: { kind: "tools", names },
+            component: View,
+          });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(id, make());
+    const first = views.collect(id)!;
+    const ui = first.registrations!;
+    setPluginSlotRegistrations(id, ui);
+    const slots = getPluginSlotSnapshot().timelineRenderers;
+    const ext = resolveTimelineRenderer(slots, {
+      kind: "extension",
+      extensionKind: "timeline/receipt",
+    });
+    const find = (providerPluginId: string | null, toolName: string) =>
+      resolveTimelineRenderer(slots, {
+        kind: "tool",
+        providerPluginId,
+        toolName,
+      });
+    expect(ext?.pluginId).toBe(id);
+    expect(find(null, "unknown")).toBeNull();
+    expect(find(id, "unknown")?.ownsTool).toBeUndefined();
+    expect(find(id, "unknown")?.pluginId).toBe(id);
+    expect(find("other", "bb:lookup")?.pluginId).toBe(id);
+    expect(find("other", "external:lookup")).toBeNull();
+    const Render = ext!.component;
+    const props = {
+      thread: { id: "one", providerId: null },
+      row: {
+        id: "r",
+        threadId: "one",
+        turnId: "t",
+        kind: "timeline/receipt",
+        toolName: null,
+        callId: null,
+        status: "pending" as const,
+        startedAt: 12,
+        completedAt: null,
+      },
+      presentation: {
+        label: { pending: "Processing", completed: "Ready" },
+        icon: { glyph: "File" },
+      },
+      payload: { items: ["first"] },
+      Original: () => <span>Original</span>,
+    };
+    const view = render(<Render {...props} />);
+    expect(screen.getByText("Original")).toBeDefined();
+    const firstRead = seen[0]!;
+    expect(firstRead).toEqual(props);
+    expect(firstRead.presentation?.label).not.toBe(props.presentation.label);
+    expect(firstRead.row).not.toBe(props.row);
+    props.payload.items.push("second");
+    expect(firstRead.payload).toEqual({ items: ["first"] });
+    for (const bad of ["duplicate", "repeat", "foreign"]) {
+      await expect(install(id, make(bad))).rejects.toThrow();
+      expect(views.collect(id, first.contributions)).toBeUndefined();
+    }
+    await graph.remove(id);
+    expect(find("other", "bb:lookup")).toBeNull();
+    view.rerender(<Render {...props} presentation={null} />);
+    expect(seen).toHaveLength(1);
+    expect(screen.getByText("Original")).toBeDefined();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    removePluginSlotRegistrations(id);
     await graph.stop();
   }
 });

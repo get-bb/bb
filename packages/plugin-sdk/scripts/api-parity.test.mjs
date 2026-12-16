@@ -175,6 +175,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/app/src/components/plugin/ServiceApps.test.tsx",
     });
+  for (const [name, target] of [
+    ["app.slots.experimental_threadContextItem", "ThreadContext.contextItem"],
+    ["app.slots.experimental_threadContextSegment", "ThreadContext.segment"],
+    ["app.slots.experimental_timelineRenderer", "TimelineViews.timeline"],
+  ])
+    expect(byName.get(name)).toMatchObject({
+      kind: "service",
+      target,
+      status: "partial",
+      routing: "not-proven",
+      test: "apps/app/src/components/plugin/ServiceApps.test.tsx",
+    });
   expect(byName.get("app.slots.pendingInteraction")).toMatchObject({
     status: "implemented",
     target: "InteractionView.form",

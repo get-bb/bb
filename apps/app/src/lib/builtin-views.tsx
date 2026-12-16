@@ -41,6 +41,14 @@ import {
   type RowMetadataProps,
 } from "@get-bb/plugin/sidebar-views";
 import { readOrder } from "@get-bb/plugin/app-views";
+import {
+  ThreadContext,
+  readItem,
+  readSegment,
+} from "@get-bb/plugin/thread-context-view";
+import { TimelineViews, readTimeline } from "@get-bb/plugin/timeline-view";
+import { registerContext } from "./builtin-thread-context-view";
+import { registerTimeline } from "./builtin-timeline-view";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -83,6 +91,8 @@ const views = [
   ThreadLists,
   SidebarNavigation,
   ThreadRows,
+  ThreadContext,
+  TimelineViews,
   ...displayContracts,
   ...renderContracts,
 ];
@@ -96,6 +106,9 @@ const slotOwners = {
   threadList: ThreadLists.id,
   navigation: SidebarNavigation.id,
   rowMetadata: ThreadRows.id,
+  contextItem: ThreadContext.id,
+  segment: ThreadContext.id,
+  timeline: TimelineViews.id,
   ...displayOwners,
   form: InteractionView.id,
   section: SettingsView.id,
@@ -107,6 +120,14 @@ type Slot = keyof typeof slotOwners;
 const slots = Object.keys(slotOwners) as Slot[];
 
 function claims(_id: string, name: string, key: string, options: unknown) {
+  if (name === "contextItem")
+    return ["segment:" + key, "cardRow:" + key, "cardSection:" + key];
+  if (name === "segment" || name === "cardRow" || name === "cardSection")
+    return [name + ":" + key];
+  if (name === "timeline") {
+    const target = readTimeline(key, options);
+    return target.kind === "extension" ? [] : ["timeline:" + target.kind];
+  }
   if (name === "page") return ["page:" + readPage(options).path];
   if (name === "fence")
     return readFence(options).languages.map(
@@ -139,6 +160,9 @@ function validateContribution(
   if (name === "threadList") return readThreadList(options);
   if (name === "navigation") return readNavigation(options);
   if (name === "rowMetadata") return readOrder(options);
+  if (name === "timeline") return readTimeline(key, options);
+  if (name === "segment") return readSegment(options);
+  if (name === "contextItem") return readItem(options);
   if (isRenderer(name)) return renderOptions(name, key, options);
   if (name === "panel") return readPanel(options);
   if (name === "actionTab") return readThreadTabOptions(options);
@@ -248,6 +272,11 @@ function register(
         ),
       });
       return;
+    case "timeline":
+      return registerTimeline(app, item, active);
+    case "segment":
+    case "contextItem":
+      return registerContext(app, name, item, active);
     case "panel": {
       const { page, title, description } = readPanel(item.options);
       app.slots.settingsSection({
