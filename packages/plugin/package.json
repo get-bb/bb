@@ -123,6 +123,16 @@
       "types": "./dist/timeline-view.d.ts",
       "default": "./dist/timeline-view.js"
     },
+    "./app-menus": {
+      "source": "./src/app-menus.ts",
+      "types": "./dist/app-menus.d.ts",
+      "default": "./dist/app-menus.js"
+    },
+    "./app-footer": {
+      "source": "./src/app-footer.ts",
+      "types": "./dist/app-footer.d.ts",
+      "default": "./dist/app-footer.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

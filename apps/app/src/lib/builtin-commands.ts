@@ -7,16 +7,21 @@ import type {
   CommandTarget,
   ComposerTarget,
 } from "@get-bb/plugin/app-commands";
-import type { PluginRegistrationSet } from "./plugin-slots";
+import { installThreadMenu, installMessageMenu } from "./builtin-menus";
+import type { ThreadMenu, MessageMenu } from "@get-bb/plugin/app-menus";
 import {
   collectPluginAppRegistrations,
   definePluginApp,
 } from "./plugin-app-definition";
 
-type Collected = NonNullable<
-  PluginRegistrationSet["commandPaletteActions"]
->[number];
-type Entry = { caller: ServiceCaller; command: Collected };
+type Registered = ReturnType<typeof collectPluginAppRegistrations>;
+type Entry = {
+  caller: ServiceCaller;
+  group: string;
+  id: string;
+  append: (to: Registered) => void;
+};
+type Kind = "app" | "composer" | "thread" | "message";
 function focus({ threadId, projectId }: CommandTarget) {
   return Object.freeze({ threadId, projectId });
 }
@@ -141,22 +146,45 @@ function validate(run: unknown, available: unknown) {
 }
 export function builtinCommands() {
   const registrations = new Map<string, Set<Entry>>();
-  const service = (kind: "app" | "composer"): ServiceMethods => ({
+  const service = (kind: Kind): ServiceMethods => ({
     register(caller, ...args) {
       if ("userId" in caller || caller.committed || args.length !== 1)
         throw Error("Register one command during activation");
       const { pluginId, signal } = caller;
       const result = collectPluginAppRegistrations(
-        definePluginApp((app) => install(app, caller, kind, args[0])),
+        definePluginApp((app) => {
+          if (kind === "thread")
+            installThreadMenu(app, caller, args[0] as ThreadMenu);
+          else if (kind === "message")
+            installMessageMenu(app, caller, args[0] as MessageMenu);
+          else install(app, caller, kind, args[0]);
+        }),
       );
-      const command = result.commandPaletteActions[0]!;
+      const command = result.commandPaletteActions[0];
+      const thread = result.threadActions[0];
+      const message = result.messageActions[0];
+      const id = (command ?? thread ?? message)!.id;
+      const target = command ? "command" : kind;
       signal.throwIfAborted();
       const group = registrations.get(pluginId) ?? new Set<Entry>();
       for (const other of group) {
-        if (!other.caller.committed && other.command.id === command.id)
-          throw Error("Duplicate command: " + command.id);
+        if (
+          !other.caller.committed &&
+          other.group === target &&
+          other.id === id
+        )
+          throw Error("Duplicate " + target + ": " + id);
       }
-      const item = { caller, command };
+      const item: Entry = {
+        caller,
+        group: target,
+        id,
+        append(to) {
+          if (thread) to.threadActions.push(thread);
+          if (message) to.messageActions.push(message);
+          if (command) to.commandPaletteActions.push(command);
+        },
+      };
       group.add(item);
       registrations.set(pluginId, group);
       signal.addEventListener(
@@ -172,10 +200,12 @@ export function builtinCommands() {
   return {
     app: service("app"),
     composer: service("composer"),
+    thread: service("thread"),
+    message: service("message"),
     collect(pluginId: string) {
       return [...(registrations.get(pluginId) ?? [])]
         .filter((item) => item.caller.committed)
-        .map((item) => item.command);
+        .map((item) => item.append);
     },
   };
 }

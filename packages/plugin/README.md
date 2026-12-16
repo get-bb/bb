@@ -1860,6 +1860,31 @@ ID. Use `{ kind: "provider" }` for provider tool rows or
 Each plugin may register one of each tool renderer. Use `<Original />`
 to delegate to the built-in view.
 
+### Thread and message actions
+
+Use `@get-bb/plugin/app-menus` during app activation. A `ThreadMenus`
+registration needs a title, group, icon and `item(target)`. Return null
+to hide it or return a label, icon and `run`. Optional `bulkItem(targets)`
+receives the selected threads. Menu choices use distinct IDs. Only selected
+threads can be passed to `requestRename(threadId)`.
+
+`MessageMenus` grants access to visible text. Supply `item(message)`,
+`selectionItem(messageWithSelection)` or both. A selection has plain text
+and Markdown. `messageSeq` is the link target; `sourceSeqEnd` may differ.
+The host passes `invokedFrom`, `confirm()` and an optional `requestEdit()`
+to `run`. Use these callbacks only during that invocation. Neither menu
+supplies a browser SDK, composer or raw host action context.
+
+### Sidebar footer
+
+Inject `SidebarFooter` from `@get-bb/plugin/app-footer`. Register a button
+with `ctx.pluginFooter.register({ id, label, icon, run })`. Its only host
+callback is `openPluginDetails()`, valid during `run`. For a panel use
+`ctx.pluginFooter.disclosure.add({ id, options: { label, icon }, component })`.
+The mounted component receives `dismiss()`. After commit, call
+`ctx.pluginFooter.control(id, "open")`, `"close"` or `"toggle"` to control
+one of your own panels. Buttons and panels share one ID space.
+
 ### File, code and fence renderers
 
 Import only the app services you need from `@get-bb/plugin/app-renderers`.

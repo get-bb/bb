@@ -41,6 +41,13 @@ import {
   type TimelineProps,
 } from "@get-bb/plugin/timeline-view";
 import { resolveTimelineRenderer } from "@/lib/plugin-slot-resolvers";
+import {
+  ThreadMenus,
+  MessageMenus,
+  type ThreadTarget,
+  type MessageSelection,
+} from "@get-bb/plugin/app-menus";
+import { SidebarFooter } from "@get-bb/plugin/app-footer";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   FileOpeners,
@@ -1498,6 +1505,292 @@ it("selects namespaced timeline renderers without sharing payloads or retaining 
     view.rerender(<Render {...props} presentation={null} />);
     expect(seen).toHaveLength(1);
     expect(screen.getByText("Original")).toBeDefined();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    removePluginSlotRegistrations(id);
+    await graph.stop();
+  }
+});
+
+it("preflights menus, restricts rename to the selected threads and expires edit and confirmation callbacks", async () => {
+  const { graph, views, install, report } = display();
+  const id = "menus";
+  const rename = vi.fn(),
+    edit = vi.fn(),
+    confirm = vi.fn();
+  let target!: ThreadTarget;
+  let selected!: MessageSelection;
+  let savedRename!: (threadId: string) => void;
+  let savedConfirm!: () => void;
+  let savedEdit!: () => void;
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const make = (bad = "") =>
+    definePlugin({
+      inject: [ThreadMenus, MessageMenus],
+      apply(ctx) {
+        const meta = {
+          id: "rename",
+          title: "Rename",
+          group: "edit",
+          icon: "File",
+        };
+        ctx.threadsMenus.register({
+          ...meta,
+          placement: "header",
+          item(current) {
+            target = current;
+            return {
+              label: "Rename",
+              icon: "File",
+              run({ requestRename }) {
+                savedRename = requestRename;
+                expect(() => requestRename("other")).toThrow();
+                requestRename(current.threadId);
+              },
+            };
+          },
+          bulkItem(threads) {
+            return {
+              label: "Choose",
+              icon: "File",
+              choices: {
+                items: threads.map(({ threadId }, i) => ({
+                  id: threadId,
+                  label: threadId,
+                  disabled: i === 0,
+                })),
+              },
+              run({ requestRename, value }) {
+                requestRename(value!);
+              },
+            };
+          },
+        });
+        if (bad === "duplicate")
+          ctx.threadsMenus.register({ ...meta, item: () => null });
+        ctx.threadsMessageMenus.register({
+          ...meta,
+          placement: "menu",
+          surfaces: ["thread-view", "embedded-chat"],
+          order: bad === "invalid" ? Infinity : 3,
+          item(message) {
+            if (!message.canEdit) return null;
+            return {
+              label: "Edit",
+              run({ requestEdit, confirm }) {
+                savedEdit = requestEdit!;
+                savedConfirm = confirm;
+                requestEdit!();
+                confirm();
+              },
+            };
+          },
+          selectionItem(input) {
+            selected = input;
+            return {
+              label: "Save selection",
+              run({ confirm }) {
+                savedConfirm = confirm;
+                return pending;
+              },
+            };
+          },
+        });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(id, make());
+    const first = views.collect(id)!;
+    const ui = first.registrations!;
+    const menu = ui.threadActions[0]!;
+    const messages = ui.messageActions[0]!;
+    expect(menu.placement).toBe("header");
+    expect(messages.experimental_placement).toBe("menu");
+    const thread = {
+      id: "one",
+      projectId: "p",
+      environment: { id: "e", path: "private" },
+      parentThreadId: null,
+      sectionId: null,
+      pinnedAt: null,
+      archivedAt: null,
+      isHidden: false,
+      isUnread: true,
+    };
+    const action = menu.item({ thread } as never)!;
+    expect(target).toMatchObject({
+      threadId: "one",
+      projectId: "p",
+      environmentId: "e",
+    });
+    expect(target).not.toHaveProperty("environment");
+    const invoked = action.run({ requestRename: rename });
+    expect(() => savedRename("one")).toThrow();
+    await invoked;
+    const bulk = menu.experimental_bulkItem!({
+      threads: [thread, { ...thread, id: "two" }],
+    } as never)!;
+    await expect(
+      bulk.run({ value: "one", requestRename: rename }),
+    ).rejects.toThrow();
+    await expect(
+      bulk.run({ value: "other", requestRename: rename }),
+    ).rejects.toThrow();
+    await bulk.run({ value: "two", requestRename: rename });
+    expect(rename.mock.calls).toEqual([["one"], ["two"]]);
+    const message = {
+      id: "m",
+      threadId: "one",
+      role: "user",
+      text: "source",
+      sourceSeqEnd: 8,
+      experimental_messageSeq: 6,
+      experimental_settled: true,
+      experimental_attachments: ["private"],
+    };
+    expect(
+      messages.experimental_item!({ message, requestEdit: null } as never),
+    ).toBeNull();
+    const item = messages.experimental_item!({
+      message,
+      requestEdit: edit,
+    } as never)!;
+    const running = item.run({ invokedFrom: "menu", confirm });
+    expect(savedEdit).toThrow();
+    expect(savedConfirm).toThrow();
+    await running;
+    for (const bad of ["invalid", "duplicate"]) {
+      await expect(install(id, make(bad))).rejects.toThrow();
+      expect(views.collect(id, first.contributions)).toBeUndefined();
+    }
+    const selection = { text: "source", markdown: "**source**" };
+    const selectedAction = messages.experimental_selectionItem!({
+      message,
+      requestEdit: null,
+      selection,
+    } as never)!;
+    expect(selected).toMatchObject({
+      threadId: "one",
+      messageId: "m",
+      messageSeq: 6,
+      sourceSeqEnd: 8,
+      selection,
+      canEdit: false,
+    });
+    expect(selected.selection).not.toBe(selection);
+    expect(selected).not.toHaveProperty("experimental_attachments");
+    const promise = selectedAction.run({ invokedFrom: "selection", confirm });
+    await install(id, make());
+    expect(savedConfirm).toThrow();
+    finish();
+    await expect(promise).rejects.toThrow();
+    expect(menu.item({ thread } as never)).toBeNull();
+    await expect(
+      item.run({ invokedFrom: "button", confirm }),
+    ).rejects.toThrow();
+    expect(edit).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    finish();
+    await graph.stop();
+  }
+});
+
+it("shares one footer ID space and retires controls, openers and mounted dismissals", async () => {
+  const { graph, views, install, report } = display();
+  const id = "footer";
+  const details = vi.fn(),
+    dismiss = vi.fn();
+  let savedDetails!: () => void;
+  let savedDismiss!: () => void;
+  let control!: (id: string, command: "open" | "toggle" | "close") => void;
+  const make = (bad = "") =>
+    definePlugin({
+      inject: [SidebarFooter],
+      apply({ pluginFooter: footer, effect }) {
+        const options = { label: "Status", icon: "File" };
+        const action = () =>
+          footer.register({
+            ...options,
+            id: bad ? "status" : "details",
+            run({ openPluginDetails }) {
+              savedDetails = openPluginDetails;
+              openPluginDetails();
+            },
+          });
+        if (bad !== "after") action();
+        footer.disclosure.add({
+          id: "status",
+          options,
+          component: function Status({ dismiss }) {
+            useService(SidebarFooter);
+            savedDismiss = dismiss;
+            return <button onClick={dismiss}>Done</button>;
+          },
+        });
+        if (bad === "after") action();
+        effect(() => {
+          control = footer.control;
+          footer.control("status", "open");
+        });
+      },
+    });
+  try {
+    await graph.install(views.source);
+    await install(id, make());
+    const first = views.collect(id)!;
+    setPluginSlotRegistrations(id, first.registrations!);
+    const entries = getPluginSlotSnapshot().sidebarFooterItems.filter(
+      (row) => row.pluginId === id,
+    );
+    const button = entries.find((row) => row.kind === "action")!;
+    const panel = entries.find((row) => row.kind === "disclosure")!;
+    const command = () => panel.runtime.getSnapshot().command;
+    expect(command()?.kind).toBe("open");
+    let foreign!: (id: string, command: "open" | "close" | "toggle") => void;
+    await install(
+      "second",
+      definePlugin({
+        inject: [SidebarFooter],
+        apply(ctx) {
+          foreign = ctx.pluginFooter.control;
+        },
+      }),
+    );
+    expect(() => foreign("status", "close")).toThrow();
+    const sequence = command()!.sequence;
+    control("status", "toggle");
+    panel.runtime.acknowledgeCommand(sequence);
+    expect(command()?.kind).toBe("toggle");
+    expect(() => control("details", "open")).toThrow();
+    expect(() => control("status", "other" as never)).toThrow();
+    const pending = button.onActivate({ openPluginDetails: details } as never);
+    expect(savedDetails).toThrow();
+    await pending;
+    const Panel = panel.component;
+    const view = render(<Panel dismiss={dismiss} />);
+    screen.getByText("Done").click();
+    view.unmount();
+    expect(savedDismiss).toThrow();
+    for (const bad of ["before", "after"]) {
+      await expect(install(id, make(bad))).rejects.toThrow();
+      expect(views.collect(id, first.contributions)).toBeUndefined();
+    }
+    control("status", "close");
+    expect(command()?.kind).toBe("close");
+    const previous = control;
+    await install(id, make());
+    expect(() => previous("status", "open")).toThrow();
+    await expect(
+      button.onActivate({ openPluginDetails: details } as never),
+    ).rejects.toThrow();
+    expect(details).toHaveBeenCalledOnce();
+    expect(dismiss).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
   } finally {
     removePluginSlotRegistrations(id);
