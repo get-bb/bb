@@ -1161,6 +1161,28 @@ export function registerPluginCommands(
     );
 
   plugin
+    .command("use <contractId> <pluginId>")
+    .description(
+      "Choose the installed provider of a server service. Does not migrate plugin data.",
+    )
+    .option("--json", "Output JSON")
+    .action(
+      action(
+        async (
+          contractId: string,
+          pluginId: string,
+          opts: JsonOutputOptions,
+        ) => {
+          const choice = await createCliBbSdk(
+            getUrl(),
+          ).plugins.experimental_useServiceProvider({ contractId, pluginId });
+          if (!outputJson(opts, choice))
+            console.log(`Using ${choice.pluginId} for ${choice.contractId}.`);
+        },
+      ),
+    );
+
+  plugin
     .command("graph")
     .description(
       "Show active and waiting server Context entries and required services",
@@ -1189,6 +1211,10 @@ export function registerPluginCommands(
           );
         for (const node of nodes) {
           console.log(node.id + " (" + node.state + ")");
+          for (const offer of node.offers ?? [])
+            console.log(
+              `  offers: ${offer.id}@${offer.version}${offer.selected ? " (selected)" : ""}`,
+            );
           for (const field of ["provides", "requires", "missing"] as const) {
             if (node[field].length)
               console.log("  " + field + ": " + node[field].join(", "));

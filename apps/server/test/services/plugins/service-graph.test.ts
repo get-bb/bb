@@ -286,6 +286,30 @@ describe("native service transactions", () => {
     expect(graph.plan.active.size).toBe(0);
   });
 
+  it("does not publish when the durable choice cannot be saved", async () => {
+    const publish = vi.fn();
+    const graph = new ServiceGraph(vi.fn(), {
+      read: () => new Map([["tasks", "a"]]),
+      write() {
+        throw Error("store unavailable");
+      },
+    });
+    const source = (id: string) =>
+      entry(id, ["tasks"], [], (ctx) => {
+        ctx.provide("tasks", { read: () => id });
+        ctx.effect(() => {
+          publish(id);
+        });
+      });
+    await graph.install(source("a"), source("b"));
+    await expect(graph.select("tasks", "b")).rejects.toThrow(
+      "store unavailable",
+    );
+    expect(graph.plan.active.has("a")).toBe(true);
+    expect(publish.mock.calls).toEqual([["a"]]);
+    await graph.stop();
+  });
+
   it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);

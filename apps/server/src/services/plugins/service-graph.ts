@@ -148,7 +148,13 @@ export class ServiceGraph {
 
   constructor(
     private readonly report: (pluginId: string, error: unknown) => void,
-  ) {}
+    private readonly persistence?: {
+      read(): ReadonlyMap<string, string>;
+      write(id: string, pluginId: string): void;
+    },
+  ) {
+    this.chosen = new Map(persistence?.read());
+  }
 
   get plan() {
     return this.live.plan;
@@ -169,12 +175,18 @@ export class ServiceGraph {
       .map((item) => item.contract.id)
       .sort();
     const active = this.plan.active.has(id);
+    const offers = source.manifest.provides.map(({ id: key, version }) => ({
+      id: key,
+      version,
+      selected: active && selected(this.plan, key) === id,
+    }));
     return {
+      ...(offers.length ? { offers } : {}),
       state: active ? ("active" as const) : ("waiting" as const),
       requires,
-      provides: source.manifest.provides
-        .map((contract) => contract.id)
-        .filter((key) => active && selected(this.plan, key) === id)
+      provides: offers
+        .filter((offer) => offer.selected)
+        .map((offer) => offer.id)
         .sort(),
       missing: requires.filter((key) => !ownerOf(this.live, key)),
     };
@@ -230,7 +242,9 @@ export class ServiceGraph {
 
   stop() {
     return this.lock("graph", () =>
-      this.change(new Map(), new Map(), { kind: "withdraw" }),
+      this.change(new Map(), new Map(this.persistence?.read()), {
+        kind: "withdraw",
+      }),
     );
   }
 
@@ -298,6 +312,8 @@ export class ServiceGraph {
         if (mount.instance) await mount.instance.run(() => this.apply(mount));
         else await this.apply(mount);
       }
+      if (action.kind === "select")
+        this.persistence?.write(action.id, chosen.get(action.id)!);
     } catch (error) {
       for (const mount of staged.reverse()) {
         mount.draft = undefined;

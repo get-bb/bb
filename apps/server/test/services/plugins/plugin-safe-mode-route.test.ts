@@ -51,6 +51,22 @@ describe("/plugins/safe-mode", () => {
     });
   }
 
+  it("rejects plugin-attributed and malformed provider choices before changing bindings", async () => {
+    const change = (body: unknown, headers: Record<string, string> = {}) =>
+      harness.app.request(BASE + "/api/v1/plugins/services/provider", {
+        method: "PUT",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      });
+    const choice = { contractId: "tasks", pluginId: "extra" };
+    expect(
+      (await change(choice, { "x-bb-plugin-caller": "plugin" })).status,
+    ).toBe(403);
+    expect((await change({ contractId: "tasks" })).status).toBe(400);
+    expect((await change(choice)).status).toBe(422);
+    expect(harness.pluginService.getApi("extra")).toBeDefined();
+  });
+
   it("toggles safe mode and reports the plugins it stopped", async () => {
     await expect((await request()).json()).resolves.toEqual({
       enabled: false,

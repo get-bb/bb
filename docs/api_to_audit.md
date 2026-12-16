@@ -1169,6 +1169,19 @@ cross-plugin copied-schema compatibility. Verify `bb plugin rpc list|inspect`
 is sufficient to implement a consumer without a shared contract package.
 Method names carry optional versions; there is no negotiation.
 
+## Server service provider selection
+
+The product SDK's `plugins.experimental_useServiceProvider({ contractId, pluginId })`
+backs Installed Plugins and `bb plugin use`. It returns the persisted choice.
+The ID is the installed ID reported alongside `context.offers` in `plugins.list()`.
+The plugin-facing SDK and the bb harness catalog omit the operation. The
+server rejects plugin-attributed requests, invalid switches and changes in
+safe mode. This is a capability boundary, not a sandbox for installed code.
+
+Before stabilization, review the policy for unavailable or removed providers,
+reviewed core replacements, resets, and data handoffs. Choosing a provider
+does not migrate data.
+
 ## Plugin safe mode
 
 `bb.sdk.plugins.experimental_getSafeMode()` returns `{ enabled }`.

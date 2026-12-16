@@ -55,6 +55,20 @@ const enableResponse = (
 
 describe("bb plugin graph", () => {
   setupCommandOutputTestEnvironment();
+  it("chooses an installed owner by contract through the product SDK", async () => {
+    const choice = { contractId: "tasks", pluginId: "acme" };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(choice));
+    await runCommand(["plugin", "use", "tasks", "acme", "--json"], (program) =>
+      registerPluginCommands(program, () => "http://server"),
+    );
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      "http://server/api/v1/plugins/services/provider",
+      expect.objectContaining({ method: "PUT", body: JSON.stringify(choice) }),
+    );
+    expect(
+      JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
+    ).toEqual(choice);
+  });
   it("filters explicit legacy dependencies by exact service key, not plugin id or entry style", async () => {
     const { plugin } = (await enableResponse("running", null).json()) as {
       plugin: Record<string, unknown>;

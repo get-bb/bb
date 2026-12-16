@@ -400,6 +400,11 @@ Authoring a plugin
   bb plugin new <name> --next    Opt the todo server and app into SDK Next
   bb plugin doctor [path] [--json]  Check local entries, SDK dependency
                                  placement and detected Next minimum
+  bb plugin use <contractId> <pluginId> [--json]
+                                Choose a server service provider. Use the
+                                installed ID from `bb plugin graph`, not a
+                                package version. A failed switch keeps the
+                                previous choice. No data is copied.
   bb plugin graph [--json]       Show active and waiting server Contexts,
                                  services they provide, require and lack
   bb plugin graph --legacy       Filter to explicit @bb/legacy dependencies

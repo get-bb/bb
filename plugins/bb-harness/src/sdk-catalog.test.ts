@@ -52,6 +52,7 @@ describe("the generated catalog of the bb SDK", () => {
 
   it("names every method once, with the everyday ones callable and every refused one saying why", () => {
     const names = SDK_CATALOG.methods.map((entry) => entry.name);
+    expect(names).not.toContain("plugins.experimental_useServiceProvider");
     expect(new Set(names).size).toBe(names.length);
     expect(names.length).toBeGreaterThan(200);
     expect(names.join(" ")).not.toMatch(/internal_DO_NOT_USE_/u);

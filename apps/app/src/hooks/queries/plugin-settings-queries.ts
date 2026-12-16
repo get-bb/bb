@@ -51,6 +51,7 @@ export interface PluginListItem {
   logoDarkUrl: string | null;
   hasSettings: boolean;
   handlerStats: InstalledPlugin["handlerStats"];
+  context?: InstalledPlugin["context"];
   services: InstalledPlugin["services"];
   schedules: InstalledPlugin["schedules"];
   cliCommand: InstalledPlugin["cliCommand"];
@@ -115,6 +116,7 @@ export function toPluginListItem(plugin: InstalledPlugin): PluginListItem {
     logoDarkUrl: plugin.logoDarkUrl,
     hasSettings: plugin.hasSettings,
     handlerStats: plugin.handlerStats,
+    ...(plugin.context ? { context: plugin.context } : {}),
     services: plugin.services,
     schedules: plugin.schedules,
     cliCommand: plugin.cliCommand,
@@ -162,6 +164,17 @@ export async function setPluginEnabled(
   const plugins = createPluginsClient(fetchImpl);
   if (enabled) await plugins.enable({ pluginId });
   else await plugins.disable({ pluginId });
+}
+
+export function chooseServiceProvider(
+  fetchImpl: FetchLike,
+  contractId: string,
+  pluginId: string,
+) {
+  return createPluginsClient(fetchImpl).experimental_useServiceProvider({
+    contractId,
+    pluginId,
+  });
 }
 
 export async function setPluginSafeMode(

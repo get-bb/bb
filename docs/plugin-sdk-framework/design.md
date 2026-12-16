@@ -125,9 +125,12 @@ exercise disable, recovery, restart and a failed dependent during reload.
 Keep the current compatible selection when another implementation appears.
 Use a declared default or a sole eligible provider on first resolution;
 otherwise report the choices and wait. Never break ties by install order.
-A proposed `bb plugin use tasks acme-tasks` and its UI equivalent would use
-the same SDK operation. Validate all affected consumers before persisting
-the choice. A failed switch leaves the previous selection in effect.
+`bb plugin use tasks acme-tasks` and the Installed Plugins selector call
+the same product SDK operation, `plugins.experimental_useServiceProvider`.
+The plugin-facing V1 SDK does not gain this control. `bb plugin graph`
+lists server offers and their installed IDs. Validate all affected consumers
+before persisting the choice. A failed switch leaves the previous selection
+in effect.
 Key observations by binding generation and caller scope as well as input:
 after a switch, discard the old provider's cached results and resubscribe.
 Do not show the previous user's or provider's data while the new read loads.

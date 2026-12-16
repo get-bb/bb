@@ -71,6 +71,7 @@ import {
   type PluginShellSource,
   type PluginShellSummaryResponse,
   type PluginCachePruneResponse,
+  type PluginServiceChoice,
   type PluginSafeModeUpdateResponse,
   type PluginSourceDetail,
   type PluginSourceSelection,
@@ -364,6 +365,7 @@ export interface PluginService {
    */
   experimentsChanged(): Promise<void>;
   getSafeMode(): boolean;
+  useServiceProvider(choice: PluginServiceChoice): Promise<void>;
   setSafeMode(enabled: boolean): Promise<PluginSafeModeUpdateResponse>;
   getApi(id: string): BbPluginApi | undefined;
   /**
@@ -775,6 +777,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    selectServiceProvider,
     describeContext,
     handlerStats,
     handleUncaughtException,
@@ -2110,6 +2113,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     getSafeMode() {
       return getPluginSafeMode(deps.db);
+    },
+
+    async useServiceProvider({ contractId, pluginId }) {
+      await withPluginOperationLock(REGISTRATION_MUTATION_KEY, async () => {
+        if (getPluginSafeMode(deps.db))
+          throw Error("Provider selection is unavailable in safe mode");
+        await selectServiceProvider(contractId, pluginId);
+        notifyPluginsChanged();
+      });
     },
 
     async setSafeMode(enabled) {
