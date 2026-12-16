@@ -9,6 +9,8 @@ import {
   type ServicePlan,
 } from "./service-plan.js";
 
+import { createOutlet, type OutletStore } from "./service-outlet.js";
+
 interface Identity {
   readonly pluginId: string;
   readonly signal: AbortSignal;
@@ -38,9 +40,11 @@ type LogLevel = "debug" | "info" | "warn" | "error";
 interface Reader extends Identity {
   on(id: string, name: string, fn: Listener): () => void;
   log(level: LogLevel, message: string): void;
+  contribute(id: string, name: string, key: string, component: unknown): void;
   get(id: string): Client;
 }
 export interface ServiceActivation extends Reader {
+  outlet(id: string, name: string): OutletStore;
   listeners(
     id: string,
     name: string,
@@ -100,6 +104,7 @@ interface Generation {
   instance?: ServiceInstance;
   source: ServiceSource;
   controller: AbortController;
+  outlets: Map<string, ReturnType<typeof createOutlet>>;
   services: Map<string, ServiceMethods>;
   changes: Set<ChangeListener>;
   subscriptions: Set<Subscription>;
@@ -406,6 +411,7 @@ export class ServiceGraph {
         const mount: Generation = {
           source,
           controller: new AbortController(),
+          outlets: new Map(),
           services: new Map(),
           changes: new Set(),
           subscriptions: new Set(),
@@ -649,6 +655,32 @@ export class ServiceGraph {
       signal.addEventListener("abort", remove, { once: true });
       return remove;
     };
+    const contributions = new Set<string>();
+    const contribute = (
+      id: string,
+      name: string,
+      key: string,
+      component: unknown,
+    ) => {
+      signal.throwIfAborted();
+      if (!ids.includes(id)) throw Error("Undeclared service: " + id);
+      const outlet = ownerOf(current(), id)?.outlets.get(id + "/" + name);
+      if (!outlet || name.includes("/"))
+        throw Error("Unknown outlet: " + id + "/" + name);
+      if (
+        typeof key !== "string" ||
+        !key.trim() ||
+        typeof component !== "function"
+      )
+        throw Error("Invalid slot contribution");
+      const token = id + "/" + name + "/" + key;
+      if (contributions.has(token))
+        throw Error("Duplicate contribution: " + key);
+      contributions.add(token);
+      const add = () => outlet.add(pluginId, signal, key, component);
+      if (mount.draft) mount.effects.push(add);
+      else add();
+    };
     function log(level: LogLevel, message: string) {
       signal.throwIfAborted();
       if (
@@ -658,7 +690,7 @@ export class ServiceGraph {
         throw Error("Invalid plugin log");
       mount.instance?.log(level, message);
     }
-    return { pluginId, signal, get, on, log };
+    return { pluginId, signal, get, on, log, contribute };
   }
 
   private async apply(mount: Generation) {
@@ -675,9 +707,23 @@ export class ServiceGraph {
         throw Error("Service registration closed");
     };
     try {
+      for (const contract of provides)
+        for (const [name, member] of Object.entries(contract.members))
+          if (member.kind === "slot")
+            mount.outlets.set(
+              contract.id + "/" + name,
+              createOutlet(this.report),
+            );
       await source.apply({
         ...reader,
         listeners: (id, name, kind) => this.listeners(mount, id, name, kind),
+        outlet: (id, name) => {
+          mount.controller.signal.throwIfAborted();
+          const outlet = mount.outlets.get(id + "/" + name);
+          if (!outlet || name.includes("/") || ownerOf(this.live, id) !== mount)
+            throw Error("Not the active outlet owner: " + id + "/" + name);
+          return outlet.store;
+        },
         setting(key) {
           mount.controller.signal.throwIfAborted();
           const values = mount.source.configuration?.values;

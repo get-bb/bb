@@ -46,6 +46,11 @@ export function readServiceEntry(
   const names = new Map<string, string>();
   function declare(contract: PluginServiceContract) {
     const { id, version } = contract;
+    if (
+      contract.runtime !== "app" &&
+      Object.values(contract.members).some((member) => member.kind === "slot")
+    )
+      throw Error("Slots require an app service: " + id);
     const name = alias(id);
     if (contextNames.has(name) || Object.hasOwn(Object.prototype, name))
       throw Error(`Reserved Context name: ${name}`);

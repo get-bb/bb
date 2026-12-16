@@ -120,3 +120,31 @@ all filters and cursors. Overlapping refreshes in one turn are batched by
 read key. Reconnection rereads mounted state, not missed events; withdrawal
 drops the snapshot and ignores late replies. The projection and React hook
 are tested independently of the browser loader and its transport.
+
+## App outlets
+
+The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,
+`useService` and `useObserve`. For example, an owner can declare:
+
+```tsx
+const TasksView = defineService(
+  "tasks/view",
+  { rowBadge: slot<{ taskId: string }>() },
+  { on: "app" },
+);
+
+function Badges({ taskId }: { taskId: string }) {
+  return <Outlet of={TasksView} slot="rowBadge" props={{ taskId }} />;
+}
+```
+
+Provide `TasksView` with `ctx.provide(TasksView, {})` when all its members
+are slots. An extension injects the same public contract and calls
+`ctx.tasksView.rowBadge.add({ id: "blocked", component: Badge })`. IDs
+are unique within a contributing plugin and outlet. Only the selected
+owner renders the outlet. Inside `Badge`, `useService` resolves the
+contributor's injected services, not those of the component that rendered
+the row. Optional registrations leave with their child scope.
+
+This works in the app mount harness. It does not yet opt installed
+frontend bundles into a new loader or expose server calls to them.

@@ -43,7 +43,7 @@ export function hook<const T extends Decision>(
 ): T & { readonly kind: "hook" } {
   return Object.freeze({ ...definition, kind: "hook" as const });
 }
-export function slot<Props>(): Slot<Props> {
+export function slot<Props extends object>(): Slot<Props> {
   return Object.freeze({ kind: "slot" });
 }
 export function local<F extends Fn>(): Local<F> {

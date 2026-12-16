@@ -334,6 +334,9 @@ importers:
       '@bb/mobile-bridge':
         specifier: workspace:*
         version: link:../../packages/mobile-bridge
+      '@bb/plugin-runtime':
+        specifier: workspace:*
+        version: link:../../packages/plugin-runtime
       '@bb/query-tags':
         specifier: workspace:*
         version: link:../../packages/query-tags
@@ -560,6 +563,9 @@ importers:
       '@bb/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@ladle/react':
         specifier: ^5.1.1
         version: 5.1.1(@types/node@22.20.5)(@types/react@19.3.3)(@typescript/typescript6@6.0.2)(jiti@2.7.0)(lightningcss@1.33.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)
