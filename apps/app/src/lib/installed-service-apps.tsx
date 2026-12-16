@@ -46,11 +46,19 @@ export class InstalledServiceApps {
       warn("[plugin:" + id + "] " + errorMessage(error)),
     );
     this.client = new AppServiceClient(reconcile);
-    this.disconnect = wsManager.onConnected(({ reconnected }) => {
-      if (!reconnected || !this.enrolled) return;
+    const resume = () => {
+      if (!this.enrolled) return;
       this.reconnect();
       reconcile();
+    };
+    const unsubscribe = wsManager.onConnected(({ reconnected }) => {
+      if (reconnected) resume();
     });
+    window.addEventListener("online", resume);
+    this.disconnect = () => {
+      unsubscribe();
+      window.removeEventListener("online", resume);
+    };
   }
   reconnect() {
     this.client.reconnect();
