@@ -5,7 +5,8 @@
     "module": "NodeNext",
     "outDir": "build",
     "noEmitOnError": true,
-    "types": []
+    "types": [],
+    "jsx": "react-jsx"
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "*.tsx"]
 }

@@ -1,8 +1,12 @@
-import { cp, mkdir, readdir } from "node:fs/promises";
-import { join, basename } from "node:path";
+import { createRequire } from "node:module";
+import { cp, mkdir, readdir, realpath } from "node:fs/promises";
+import { join, basename, dirname } from "node:path";
 import { hostToolchain, execHostFile } from "@bb/process-utils";
 
-export async function installTasksContracts(cwd: string) {
+export async function installTasksContracts(
+  cwd: string,
+  options: { react?: true } = {},
+) {
   const root = join(import.meta.dirname, "..");
   const plugin = join(root, "../plugin");
   const node = (...args: string[]) =>
@@ -27,9 +31,20 @@ export async function installTasksContracts(cwd: string) {
     "valibot",
     "@valibot/to-json-schema",
     "@standard-schema/spec",
+    ...(options.react ? ["react", "@types/react", "csstype"] : []),
   ]) {
     const out = join(cwd, "deps", name);
-    await cp(join(plugin, "node_modules", name), out, {
+    const source =
+      name === "csstype"
+        ? dirname(
+            createRequire(
+              await realpath(
+                join(plugin, "node_modules/@types/react/package.json"),
+              ),
+            ).resolve("csstype/package.json"),
+          )
+        : join(plugin, "node_modules", name);
+    await cp(source, out, {
       dereference: true,
       recursive: true,
       filter: (path) => basename(path) !== "node_modules",

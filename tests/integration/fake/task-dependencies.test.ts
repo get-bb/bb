@@ -5,6 +5,7 @@ import {
   resolvePluginBuildToolchain,
 } from "@bb/plugin-build";
 import { describeServices } from "@get-bb/plugin";
+import { appCatalogSchema } from "@bb/domain/plugin-app-services";
 import { getPluginKvValue } from "@bb/db";
 import { createNodeBbSdk } from "@bb/sdk";
 import { taskSummary, Tasks } from "@get-bb/tasks-api";
@@ -62,7 +63,7 @@ it("runs Task Dependencies from a clean project, persists links and reconciles m
       fetch: createIntegrationFetch(harness.server.localAuthorization),
     });
     const dir = join(harness.server.config.dataDir, "independent");
-    const { tasks, links, serviceManifest } = await buildTasksPair(
+    const { tasks, links, serviceManifest, appManifest } = await buildTasksPair(
       dir,
       INTEGRATION_APP_VERSION,
     );
@@ -75,6 +76,18 @@ it("runs Task Dependencies from a clean project, persists links and reconciles m
     expect(serviceManifest.provides.map((c) => c.id)).toEqual([
       "task-dependencies",
     ]);
+    expect(appManifest.inject.map(({ contract }) => contract.id)).toEqual([
+      "tasks/view",
+      "task-dependencies",
+    ]);
+    expect(appManifest.provides).toEqual([]);
+    const request = createIntegrationFetch(harness.server.localAuthorization);
+    const post = (body: object) =>
+      request(harness.serverUrl + "/api/v1/plugins/services/apps", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
     const install = () => plugins.install({ source: "path:" + links });
     const extension = await install();
     expect(
@@ -107,6 +120,17 @@ it("runs Task Dependencies from a clean project, persists links and reconciles m
     expect(stored()).toBeNull();
     const owner = await plugins.install({ source: "path:" + tasks });
     expect(owner.status, owner.statusDetail ?? "install Tasks").toBe("running");
+    const catalog = appCatalogSchema.parse(
+      await (await post({ kind: "describe" })).json(),
+    );
+    const app = catalog.find((item) => item.pluginId === pluginId)!;
+    expect(app.declaration).toEqual({ serviceManifest: appManifest });
+    expect(app.servers).toHaveLength(1);
+    expect(app.servers[0]).toMatchObject({
+      providerId: pluginId,
+      contract: serviceManifest.provides[0],
+    });
+    const { binding } = app.servers[0];
     const edit = (method: string, input: Record<string, string>) =>
       plugins.callRpc({
         pluginId: owner.id,
@@ -150,7 +174,16 @@ it("runs Task Dependencies from a clean project, persists links and reconciles m
     expect(
       await Promise.all([
         link(ship.id, test.id),
-        call("link", ship.id, { blockerKey: review.key }),
+        post({
+          kind: "method",
+          binding,
+          member: "link",
+          args: [ship.id, { blockerKey: review.key }],
+        }).then(async (response) => {
+          expect(response.status).toBe(200);
+          return z.object({ result: z.boolean() }).parse(await response.json())
+            .result;
+        }),
       ]),
     ).toEqual([true, true]);
     expect(await link(ship.id, test.id)).toBe(false);
@@ -175,6 +208,16 @@ it("runs Task Dependencies from a clean project, persists links and reconciles m
       { ...test, status: "done", key: "API-2", projectId: api.id },
     ]);
     await plugins.disable({ pluginId });
+    expect(
+      (
+        await post({
+          kind: "method",
+          binding,
+          member: "unlink",
+          args: [ship.id, { blockerId: test.id }],
+        })
+      ).status,
+    ).toBe(422);
     await edit("deleteTask", { taskId: review.id });
     expect(stored()).toHaveLength(2);
     await plugins.enable({ pluginId });
