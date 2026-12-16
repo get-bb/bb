@@ -178,6 +178,11 @@
       "types": "./dist/releases.d.ts",
       "default": "./dist/releases.js"
     },
+    "./cli-maintenance": {
+      "source": "./src/cli-maintenance.ts",
+      "types": "./dist/cli-maintenance.d.ts",
+      "default": "./dist/cli-maintenance.js"
+    },
     "./hosts": {
       "source": "./src/hosts.ts",
       "types": "./dist/hosts.d.ts",

@@ -377,6 +377,35 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/app/mobile-app-releases.test.ts",
     });
+  for (const [method, target] of [
+    ["appUpdate", "AppUpdates.check"],
+    ["applyAppUpdate", "AppUpgrade.apply"],
+    ["acknowledgeAppUpdate", "UpdateResults.acknowledge"],
+    ["experimental_scheduleAppUpdate", "UpdateSchedule"],
+    ["experimental_cancelScheduledAppUpdate", "UpdateSchedule"],
+    ["experimental_setAppUpdateAuto", "UpdateSchedule"],
+  ])
+    expect(byName.get("bb.sdk.system." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-system-app-update.test.ts",
+    });
+  for (const [method, target] of [
+    ["experimental_cliCommand", "CliChecks.command"],
+    ["experimental_installCliCommand", "CliCommand"],
+    ["experimental_removeCliCommand", "CliCommand"],
+    ["cliSkillsStatus", "CliChecks.skills"],
+    ["installCliSkills", "CliSkills.install"],
+  ])
+    expect(byName.get("bb.sdk.system." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: method.includes("Skills")
+        ? "apps/server/test/system/install-cli-skills.test.ts"
+        : "apps/server/test/public/public-system-cli-command.test.ts",
+    });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
