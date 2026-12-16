@@ -191,6 +191,11 @@ describe("plugin app bundles (build policy, inventory, asset routes)", () => {
       "running",
     );
     const old = installed.app.bundle!;
+    expect(old.jsUrl).toMatch(/\?bb_services=1$/u);
+    expect(
+      service.shellSummary().plugins.find((row) => row.id === "panels")?.app
+        .bundle?.jsUrl,
+    ).toBe(old.jsUrl);
     expect(old.runtimeSlots).toEqual([]);
     const asset = await harness.app.request(BASE + old.jsUrl);
     expect(await asset.text()).toBe(code);

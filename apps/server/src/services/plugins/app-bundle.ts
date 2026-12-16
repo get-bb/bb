@@ -550,7 +550,7 @@ export async function loadPluginAppBundle(
     state: {
       hasApp: true,
       bundle: {
-        jsUrl: assetUrl("app.js"),
+        jsUrl: assetUrl("app.js") + (service ? "?bb_services=1" : ""),
         cssUrl: css !== null ? assetUrl("app.css") : null,
         jsBytes:
           js.byteLength +
