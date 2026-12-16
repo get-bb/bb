@@ -1,4 +1,8 @@
-# Plugin SDK Next decisions
+# Plugin SDK decisions
+
+`@get-bb/plugin` is the plugin API. It replaces the `/next` preview, which
+stays only so that plugins built with it keep running. Decisions 1 to 6 were
+made for the preview. They still hold, except where 7 to 14 say otherwise.
 
 Use these decisions when planning a migration, not just when reviewing its
 code. A reference to a V1 method tells us **which behavior to preserve**,
@@ -93,6 +97,101 @@ and run the archived bundles without rebuilding them. Include evidence
 and any remaining gaps in the PR. Check the [support matrix](compatibility.md)
 before changing loader, artifact or release policy.
 
+## 7. Ship the API as its own package
+
+New plugins import `@get-bb/plugin`, which starts at 1.0. The `/next` syntax
+gets no new features, and bundled plugins are not converted to it. V1 and
+preview entries run unchanged in `@get-bb/plugin-sdk` 0.x.
+
+This replaces "make `/next` stable". A new package gives the new API a clean
+version number without breaking the major check that every V1 plugin depends
+on. The [authoring reference][reference] documents it, `bb plugin new` creates
+it, and `bb plugin migrate --api` lists what to change in a V1 plugin.
+
+**Checks:** [every V1 capability has a service][v1]; the [released
+contracts][contracts] of a major version must stay compatible with the current
+ones. Services in `@get-bb/plugin/experimental` are exempt from both promises.
+
+## 8. A contract is a value, and its ID says who owns it
+
+`defineService(id, members)` describes methods, state, events, hooks and slots
+once, for every runtime. The ID is a plugin ID or `plugin-id/suffix`. A plugin
+injects the contract, so TypeScript knows the calls and the loader knows the
+dependency. There is no `ctx.discover`: a plugin that works with unknown
+owners takes a hook or a slot instead.
+
+`formerly` lists the names that a converted plugin used before, so callers
+built against those names still reach it.
+
+**Checks:** [contract tests][contract].
+
+## 9. Any plugin may provide a service; one provider is active
+
+This replaces decision 1's "one owner". Resolution order: the person's choice
+(`bb plugin use`), the plugin that the service is named after, bb core, then
+the plugin that was installed first. The others stand by, and their effects do
+not run.
+
+For a service that belongs to bb, only a bundled plugin becomes active without
+being asked. An installed plugin needs the person to choose it. A service that
+bb core still implements accepts no outside provider at all, until its domain
+moves into a plugin.
+
+**Checks:** [plugin graph tests][plugins], [AI services provider tests][ai].
+
+## 10. Core services are rows in one table
+
+`packages/plugin/src/internal/core-services.ts` maps each core contract to
+the implementation that V1 uses. The server and the test host share it. To move
+a domain out of core: provide its contract from a bundled plugin, delete the
+row, and add the ID to `moved`. Consumers do not change. Core itself then uses
+the service through `ServiceGraph.follow` and a small port, as
+`apps/server/src/services/ai/ai-services.ts` does.
+
+**Checks:** the table is typed as exhaustive; [AI services provider tests][ai].
+
+## 11. Setup belongs to the version that is live
+
+A plugin's `apply` runs before its version replaces the old one. `ctx.effect`
+starts only after that. An event emitted earlier is validated, held and sent
+once the version is live. An event from a version that has stopped is dropped.
+A setting change applies the plugin again unless the setting is `live: true`.
+A `required` setting without a value makes the plugin wait, which replaces
+`bb.status.needsConfiguration` and keeps decision 5: there is no status
+service.
+
+**Checks:** [server entry tests][server].
+
+## 12. Hooks keep the rules of dispatch
+
+`threads/beforeDispatch` asks every listener in install order. A rejection
+stops, waits are collected, a listener has 10 seconds, and a listener that
+fails blocks the message. A plugin has one listener for it.
+
+**Checks:** [plugin graph tests][plugins].
+
+## 13. Host services take a host ID and never block activation
+
+A host service runs on each machine, so its calls take `hostId` first. A
+machine that is offline fails that call and does not make a plugin wait.
+
+**Checks:** [plugin graph tests][plugins].
+
+## 14. Version ranges come from `package.json`
+
+The range that a consumer declares for the package it imports the contract
+from is the range that the loader checks. It applies only when that package's
+plugin is the active provider. There is no second range in the code.
+
+**Checks:** [plugin graph tests][plugins].
+
+[reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
+[v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
+[contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts
+[contract]: ../../packages/plugin/src/__tests__/contract.test.ts
+[ai]: ../../apps/server/test/services/plugins/ai-services-provider.test.ts
+[server]: ../../packages/plugin/src/__tests__/server.test.ts
+[plugins]: ../../apps/server/test/services/plugins/plugin-graph.test.ts
 [surface]: ../../packages/plugin-sdk/scripts/api-parity.test.mjs
 [services]: ../../packages/plugin-sdk/src/testing/__tests__/service.test.ts
 [grants]: ../../packages/plugin-sdk/src/testing/__tests__/next.test.ts

@@ -1,16 +1,25 @@
-# Plugin SDK compatibility and the 1.0 release gate
+# Plugin compatibility
 
-This describes **0.6.329**, not a 1.0 release. The support windows below
-are a proposal for review. No removal date, loader change, version bump
-or change to the default scaffold follows from this document.
+`@get-bb/plugin` 1.0 is the plugin API. V1 (`@get-bb/plugin-sdk`) and the
+`/next` preview keep running from the same loader. The support windows below
+are a proposal for review; no removal date follows from this document.
+
+| Plugin written with  | New work                    | What has to keep working                                                      |
+| -------------------- | --------------------------- | ----------------------------------------------------------------------------- |
+| `@get-bb/plugin` 1.x | Default for `bb plugin new` | Source and bundles written for any release of the same major version          |
+| `@get-bb/plugin-sdk` | Supported, not the default  | Source and bundles, unrebuilt; `bb plugin migrate --api` lists what to change |
+| `/next` preview      | None                        | Bundles that already exist, unrebuilt                                         |
+
+A plugin that uses `@get-bb/plugin` needs `engines.bbPluginSdk` of `>=0.6.330`,
+the first bb that can load it. The rest of this page covers plugins built with
+`@get-bb/plugin-sdk`.
 
 ## What is supported today
 
 There are four independent questions. A positive answer to one is not
 evidence for the others.
 
-1. **Can the source be built?** V1 remains the default. Opt in per entry
-   with `/next`. Old preview source may require the
+1. **Can the source be built?** V1 entries and `/next` entries both build. Old preview source may require the
    [migration steps](authoring.md#migrating-an-earlier-preview-entry).
    Do not require an already compiled consumer to use the current spelling.
 2. **Can this host supply the required SDK?** Set `engines.bbPluginSdk`
@@ -86,21 +95,14 @@ replacement ships with migration instructions and the change is announced.
   retiring a reader, ship a migration and rollback path and apply the
   stable-entry window. Include npm installations without editable sources.
 
-## Before shipping 1.0
+## Before publishing `@get-bb/plugin` 1.0
 
-- Resolve the major boundary first. **A version bump alone breaks the
-  current major checks.** Demonstrate a reviewed bridge or upgrade path
-  for supported 0.x ranges and artifacts, including stale server builds,
-  app chunks and host digests. Test upgrade and rollback with installed
-  packages. Never silently reinterpret a preview entry as stable.
-- Finish first-party adoption or explicitly review each exception. At
-  this checkpoint 27/54 server, 26/49 app and 5/15 worker entries use
-  Context. Six servers still request `legacy`. These are entry counts,
-  not proof that all component hooks have migrated. Refresh with
-  `pnpm --silent plugin-sdk:migration-report --json`.
-- Resolve each partial or unmapped behavior, not just the API name.
-  Keep the [decisions](decisions.md), caller checks, old-client controls,
-  scope tests and [replay gates](regression.md) passing. Run a real
-  installed server, browser and daemon upgrade exercise before promotion.
-- Review the final public surface and support windows, then separately
-  approve a release and any change to scaffolding or documentation defaults.
+The new package has its own version number, so its 1.0 does not touch the
+major check on `@get-bb/plugin-sdk`. That check would only matter if the old
+SDK itself moved to 1.0, which is not planned.
+
+- Run the [archived bundle replay](regression.md) without rebuilding anything.
+- Archive the final contracts (`node packages/plugin/scripts/contracts.mjs
+  --archive`) after the version stops being a prerelease.
+- Upgrade and roll back a real installed server, browser and machine.
+- Publish `@get-bb/plugin-sdk` first: the new package depends on it.
