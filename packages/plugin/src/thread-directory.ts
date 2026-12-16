@@ -1,3 +1,4 @@
+import type { HeadState } from "./thread-timeline.js";
 import { defineService, local } from "./contract.js";
 import type { Project } from "./projects.js";
 import type { ThreadSection } from "./history.js";
@@ -205,5 +206,39 @@ export const ThreadMarkers = defineService("threads/markers", {
         threadId: string,
         input: { previousThreadId: string | null; nextThreadId: string | null },
       ) => Promise<ThreadListEntry[]>
+    >(),
+});
+
+export interface Overview {
+  project: Project | null;
+  thread: Pick<
+    ThreadDetail,
+    | "id"
+    | "title"
+    | "projectId"
+    | "environmentId"
+    | "pinnedAt"
+    | "parentThreadId"
+    | "parentNotifications"
+    | "status"
+  > | null;
+  childThreads: ThreadListEntry[] | null;
+  pendingTodos: HeadState["pendingTodos"];
+}
+export const ThreadOverview = defineService("threads/overview", {
+  get: local<
+    (
+      threadId?: string,
+      input?: { projectId?: string },
+      signal?: AbortSignal,
+    ) => Promise<Overview>
+  >(),
+});
+export const WorkspaceActivity = defineService("system/activity", {
+  attention:
+    local<(signal?: AbortSignal) => Promise<{ hasAttention: boolean }>>(),
+  quitPrompt:
+    local<
+      () => Promise<{ confirmDesktopQuit: boolean; runningAgentCount: number }>
     >(),
 });

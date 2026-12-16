@@ -173,6 +173,11 @@
       "types": "./dist/preferences.d.ts",
       "default": "./dist/preferences.js"
     },
+    "./releases": {
+      "source": "./src/releases.ts",
+      "types": "./dist/releases.d.ts",
+      "default": "./dist/releases.js"
+    },
     "./hosts": {
       "source": "./src/hosts.ts",
       "types": "./dist/hosts.d.ts",
