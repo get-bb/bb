@@ -689,6 +689,29 @@ Choose the server grants you need from `@get-bb/plugin/thread-directory`.
   `reorderPinned(threadId, { previousThreadId, nextThreadId })` uses null
   for an edge. Refresh the pinned rows on a conflict.
 
+### Changing a thread
+
+Import these local server grants from `@get-bb/plugin/thread-actions`.
+Each uses the thread ID first.
+
+- `ThreadEdits`: `ctx.threadsEdits.update(threadId, { title, sectionId })`
+  returns the thread. Supply only the fields you want to change.
+  Parent, notification policy, visibility, model, reasoning level and
+  session options are also editable. Provider validation still applies.
+- `ThreadArchive`: `ctx.threadsArchive.archive(threadId)` includes dependent
+  threads and returns `archivedThreadIds`, not just the target.
+  `unarchive(threadId)` restores one thread. Restore its lifecycle
+  owner first.
+- `ThreadDeletion`: `ctx.threadsDeletion.delete(threadId, { childThreadsConfirmed: false })`
+  refuses if child confirmation is required. Never retry with `true`
+  automatically. Use `ThreadTree` for a read-only preview of the cascade
+  and obtain confirmation first.
+- `ThreadControls`: `ctx.threadsControls.stop(threadId)` includes the
+  resulting status. `compact(threadId)` reports `progress: "in-progress"`
+  on acceptance. `cancelPlan(threadId)`, `clearGoal(threadId)` and
+  `clearContext(threadId)` are separate requests. A rejected plan
+  cancellation does not authorize stopping the thread.
+
 ### Working with queued messages
 
 `@get-bb/plugin/queue` exports two local server grants. Neither changes

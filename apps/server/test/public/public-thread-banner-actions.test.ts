@@ -22,7 +22,13 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ThreadControls } from "@get-bb/plugin/thread-actions";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 interface BannerFixture {
@@ -210,6 +216,130 @@ async function readTimelineGoalStatus(
   };
   return timeline.extensionStates["provider-codex/goal"]?.status ?? null;
 }
+
+it("uses the persisted goal result, then clears context once through installed controls", async () => {
+  const server = await startTestServer();
+  try {
+    const fixture = seedBannerFixture(server, { status: "idle" });
+    const { threadId, environmentId, hostId, sessionId } = fixture;
+    seedGoal(server, fixture, "active");
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "goal-controls",
+      ThreadControls,
+      (c) => c.clearContext(threadId),
+    );
+    expect(refused).toContain("active plugin");
+    const responder = registerHostRpcResponder(server, {
+      hostId,
+      sessionId,
+      handle: ({ command }) => {
+        if (command.type === "host.read_workspace_agent_context")
+          return { ok: true, result: EMPTY_WORKSPACE_AGENT_CONTEXT };
+        if (command.type === "thread.stop")
+          return { ok: true, result: { providerCheckpointId: null } };
+        expect(command).toMatchObject({ type: "thread.goal.clear", threadId });
+        seedEvent(server.deps, {
+          threadId,
+          environmentId,
+          providerThreadId: "provider-thread-1",
+          sequence: 4,
+          type: "thread/goal/cleared",
+          scope: threadScope(),
+          data: { providerThreadId: "provider-thread-1" },
+        });
+        return { ok: true, result: { cleared: false } };
+      },
+    });
+    expect(await client.clearGoal(threadId)).toEqual({
+      ok: true,
+      progress: "complete",
+    });
+    expect(await readTimelineGoalStatus(server, fixture)).toBeNull();
+    await expect(client.clearGoal(threadId)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await client.clearContext(threadId)).toEqual({
+      ok: true,
+      progress: "complete",
+    });
+    expect(getLastStoredProviderThreadId(server.db, threadId)).toBeNull();
+    expect(
+      responder.requests
+        .map((r) => r.command.type)
+        .filter((t) => t !== "host.read_workspace_agent_context"),
+    ).toEqual(["thread.goal.clear", "thread.stop"]);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
+
+it.each([false, true])(
+  "keeps explicit stop separate from plan cancellation (accepted: %s)",
+  async (cancelled) => {
+    const server = await startTestServer();
+    try {
+      const fixture = seedBannerFixture(server, { status: "active" });
+      const { threadId, hostId, sessionId } = fixture;
+      seedActivePlan(server, fixture);
+      server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+      const { client } = await installServiceReader(
+        server,
+        "plan-controls",
+        ThreadControls,
+        (c) => c.stop(threadId),
+      );
+      const responder = registerHostRpcResponder(server, {
+        hostId,
+        sessionId,
+        handle: ({ command }) => {
+          if (command.type === "thread.plan.cancel") {
+            expect(command.expectedTurnId).toBe("turn-plan-1");
+            return { ok: true, result: { cancelled } };
+          }
+          expect(command).toMatchObject({
+            type: "thread.stop",
+            intent: "interrupt",
+            threadId,
+          });
+          return { ok: true, result: { providerCheckpointId: null } };
+        },
+      });
+      if (cancelled) {
+        expect(await client.cancelPlan(threadId)).toEqual({
+          ok: true,
+          progress: "complete",
+        });
+        expect(getThread(server.db, threadId)?.status).toBe("idle");
+        expect(responder.requests.map((r) => r.command.type)).toEqual([
+          "thread.plan.cancel",
+        ]);
+        return;
+      }
+      await expect(client.cancelPlan(threadId)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(getThread(server.db, threadId)?.status).toBe("active");
+      expect(responder.requests).toHaveLength(1);
+      expect(await client.stop(threadId)).toEqual({
+        ok: true,
+        progress: "complete",
+        status: "idle",
+      });
+      expect(responder.requests.map((r) => r.command.type)).toEqual([
+        "thread.plan.cancel",
+        "thread.stop",
+      ]);
+      await server.pluginService.setEnabled("plan-controls", false);
+      expect(() => client.stop(threadId)).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
+    }
+  },
+);
 
 describe("public thread banner actions", () => {
   it("routes standalone built-in /clear to a same-thread context boundary", async () => {

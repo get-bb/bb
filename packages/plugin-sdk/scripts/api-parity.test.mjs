@@ -267,6 +267,25 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.get("bb.sdk.threads.getPluginMetadata")?.status).toBe(
     "partial",
   );
+  for (const [target, file, names] of [
+    ["ThreadArchive", "cascade", ["archive", "archiveAll", "unarchive"]],
+    ["ThreadEdits", "cascade", ["update"]],
+    ["ThreadDeletion", "cascade", ["delete"]],
+    [
+      "ThreadControls",
+      "banner-actions",
+      ["stop", "clearGoal", "cancelPlan", "clearContext"],
+    ],
+    ["ThreadControls", "compaction", ["compact"]],
+  ])
+    for (const name of names) {
+      expect(byName.get("bb.sdk.threads." + name)).toMatchObject({
+        target,
+        status: "implemented",
+        routing: "not-proven",
+        test: "apps/server/test/public/public-thread-" + file + ".test.ts",
+      });
+    }
   expect(byName.get("bb.sdk.threads.queue.list")).toMatchObject({
     target: "WorkspaceQueue.list",
     status: "implemented",

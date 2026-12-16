@@ -16,6 +16,11 @@ import {
   type TestAppHarness,
 } from "../helpers/test-app.js";
 import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  ThreadEdits,
+  ThreadArchive,
+  ThreadDeletion,
+} from "@get-bb/plugin/thread-actions";
 import { ThreadTree } from "@get-bb/plugin/thread-tree";
 
 async function request(
@@ -83,6 +88,160 @@ function seedTree(harness: TestAppHarness) {
     other,
   };
 }
+
+it("keeps edits, owner-first restoration and confirmed deletion on independent installed services", async () => {
+  const server = await startTestServer();
+  try {
+    const {
+      root,
+      helper,
+      child,
+      grandchild,
+      hiddenChild,
+      archivedChild,
+      other,
+    } = seedTree(server);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: edits } = await installServiceReader(
+      server,
+      "thread-editor",
+      ThreadEdits,
+      (c) => c.update(root.id, { title: "Draft" }),
+    );
+    const { client: archive } = await installServiceReader(
+      server,
+      "thread-archive",
+      ThreadArchive,
+      (c) => c.archive(root.id),
+    );
+    const { client: deletion, refused } = await installServiceReader(
+      server,
+      "thread-deletion",
+      ThreadDeletion,
+      (c) => c.delete(root.id, { childThreadsConfirmed: true }),
+    );
+    expect(refused).toContain("active plugin");
+    expect(archive).not.toHaveProperty("delete");
+    expect(edits).not.toHaveProperty("archive");
+    expect(deletion).not.toHaveProperty("update");
+    const legacy = server.pluginService.getApi("thread-editor")!.sdk.threads;
+    const patch = vi.spyOn(legacy, "update");
+    await expect(edits.update(root.id, {})).rejects.toThrow();
+    await expect(
+      Reflect.apply(edits.update, null, [
+        root.id,
+        { title: "Other", threadId: other.id },
+      ]),
+    ).rejects.toThrow();
+    expect(patch).not.toHaveBeenCalled();
+    const changed = await edits.update(child.id, {
+      title: "New name",
+      visibility: "hidden",
+      parentNotifications: "stuck",
+    });
+    expect(changed).toMatchObject({
+      title: "New name",
+      visibility: "hidden",
+      parentNotifications: "stuck",
+      parentThreadId: root.id,
+    });
+    expect(changed).toEqual(await legacy.get({ threadId: child.id }));
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(
+      await legacy.update({
+        threadId: child.id,
+        visibility: "visible",
+        title: null,
+      }),
+    ).toMatchObject({ visibility: "visible", title: null });
+    const unavailable = {
+      sessionOptions: { notConfigured: true },
+      title: "Skipped",
+    };
+    await expect(edits.update(child.id, unavailable)).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(
+      legacy.update({ threadId: child.id, ...unavailable }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(getThread(server.db, child.id)?.title).toBeNull();
+    await expect(
+      edits.update(child.id, { sectionId: "missing" }),
+    ).rejects.toMatchObject({ status: 404 });
+    const request = vi.spyOn(
+      server.pluginService.getApi("thread-deletion")!.sdk.threads,
+      "delete",
+    );
+    await expect(
+      Reflect.apply(deletion.delete, null, [root.id, {}]),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(deletion.delete, null, [
+        root.id,
+        { childThreadsConfirmed: "false" },
+      ]),
+    ).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
+    await expect(
+      deletion.delete(root.id, { childThreadsConfirmed: false }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "child_threads_confirmation_required",
+    });
+    expect(getThread(server.db, root.id)).toMatchObject({
+      archivedAt: null,
+      deletedAt: null,
+    });
+    const members = [
+      root.id,
+      child.id,
+      hiddenChild.id,
+      helper.id,
+      grandchild.id,
+    ];
+    const result = await archive.archive(root.id);
+    expect(result.archivedThreadIds.sort()).toEqual([...members].sort());
+    expect(await legacy.archiveAll({ threadId: root.id })).toEqual({
+      ok: true,
+      archivedThreadIds: [],
+    });
+    await expect(archive.unarchive(helper.id)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(await archive.unarchive(root.id)).toMatchObject({
+      ok: true,
+      progress: "complete",
+    });
+    expect(await legacy.unarchive({ threadId: helper.id })).toMatchObject({
+      ok: true,
+    });
+    expect(await legacy.archive({ threadId: root.id })).toMatchObject({
+      archivedThreadIds: expect.arrayContaining([root.id, helper.id]),
+    });
+    expect(
+      await deletion.delete(root.id, { childThreadsConfirmed: true }),
+    ).toEqual({ ok: true, progress: "complete" });
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const id of [...members, archivedChild.id])
+      expect(getThread(server.db, id)?.deletedAt).toBeTypeOf("number");
+    expect(getThread(server.db, other.id)).toMatchObject({
+      deletedAt: null,
+      archivedAt: null,
+    });
+    await expect(archive.unarchive(root.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await server.pluginService.setEnabled("thread-deletion", false);
+    expect(() =>
+      deletion.delete(other.id, { childThreadsConfirmed: false }),
+    ).toThrow();
+    expect(getThread(server.db, other.id)?.deletedAt).toBeNull();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("POST /threads/cascade", () => {
   it("distinguishes parentage from lifecycle-owned cascades on an installed read-only client", async () => {
