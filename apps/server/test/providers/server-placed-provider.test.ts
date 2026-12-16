@@ -1,8 +1,21 @@
+import {
+  ServerProviders,
+  type ServerBridgeHost,
+} from "@get-bb/plugin/server-providers";
+import { Agents } from "@get-bb/plugin/agents";
+import { definePlugin } from "@get-bb/plugin/server";
+import {
+  createBridge,
+  echoProvider,
+} from "../fixtures/plugins/bb-plugin-echo-server/server.js";
+import { installServiceEntry } from "../helpers/service-reader.js";
+import * as v from "valibot";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { environments, getThread as readThread, hosts } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
+import { acceptedAt, requestOf, sendAs } from "../helpers/steer.js";
 import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
@@ -51,6 +64,190 @@ function createThread(harness: TestAppHarness, prompt: string) {
   return createServerPlacedThread(harness, PROVIDER_ID, prompt);
 }
 
+async function installNative(harness: TestAppHarness) {
+  await installServiceEntry(
+    harness,
+    "echo-server",
+    definePlugin({
+      inject: [ServerProviders, Agents],
+      apply(ctx) {
+        expect(ctx).not.toHaveProperty("providersHost");
+        ctx.agents.tool({
+          name: "echo_server_stamp",
+          description: "Stamp a piece of text",
+          input: v.strictObject({ text: v.string() }),
+          execute: ({ text }) => "stamped: " + text,
+        });
+        ctx.providersServer.register({ ...echoProvider, bridge: createBridge });
+      },
+    }),
+  );
+  const current = harness.deps.providerRegistry.get(PROVIDER_ID)!;
+  expect(current.placement).toBe("server");
+  expect(current.serverBridge).not.toBeNull();
+}
+it("never binds a rejected bridge, retires the original once and gates both sides when a generation changes", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const disposed = vi.fn();
+  let finish!: () => void;
+  const catalog = vi.fn(
+    () =>
+      new Promise<{ models: [] }>((resolve) => {
+        finish = () => resolve({ models: [] });
+      }),
+  );
+  const hosts: ServerBridgeHost[] = [];
+  let mode = "ok";
+  try {
+    const { providerRegistry } = harness.deps;
+    const service = harness.pluginService;
+    const pluginId = "fixture-lease";
+    await installServiceEntry(
+      harness,
+      pluginId,
+      definePlugin({
+        inject: [ServerProviders],
+        apply(ctx) {
+          expect(() =>
+            ctx.providersServer.register({
+              ...echoProvider,
+              bridge: createBridge,
+              ...{ env: { passthrough: [] } },
+            }),
+          ).toThrow(/Unexpected server provider field/);
+          expect(() =>
+            ctx.providersServer.register({
+              ...echoProvider,
+              bridge: () => ({}) as never,
+            }),
+          ).toThrow(/Expected a bridge method/);
+          ctx.providersServer.register({
+            ...echoProvider,
+            bridge(host) {
+              const index = hosts.push(host);
+              expect(() => host.modelsChanged()).toThrow(/not active/);
+              if (mode === "broken") throw Error("invalid bridge");
+              return {
+                ...createBridge(host),
+                listModels: catalog,
+                dispose() {
+                  disposed(index);
+                },
+              };
+            },
+          });
+          if (mode === "refuse") throw Error("draft rollback");
+        },
+      }),
+    );
+    const original = providerRegistry.get(PROVIDER_ID)!;
+    expect(original.placement).toBe("server");
+    expect(() => hosts[0]!.modelsChanged()).not.toThrow();
+    mode = "broken";
+    expect(await service.reload(pluginId)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("invalid bridge"),
+    });
+    expect(providerRegistry.get(PROVIDER_ID)).toBe(original);
+    mode = "refuse";
+    expect(await service.reload(pluginId)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("draft rollback"),
+    });
+    expect(disposed.mock.calls).toEqual([[3]]);
+    expect(() => hosts[2]!.modelsChanged()).toThrow();
+    expect(() => hosts[0]!.modelsChanged()).not.toThrow();
+    const prior = original.serverBridge!;
+    const pending = prior.listModels();
+    expect(catalog).toHaveBeenCalledTimes(1);
+    mode = "ok";
+    expect(await service.reload(pluginId)).toMatchObject({ ok: true });
+    expect(providerRegistry.get(PROVIDER_ID)).not.toBe(original);
+    finish();
+    await expect(pending).rejects.toThrow();
+    await expect(prior.listModels()).rejects.toThrow();
+    expect(catalog).toHaveBeenCalledTimes(1);
+    expect(disposed.mock.calls).toEqual([[3], [1]]);
+    expect(() => hosts[0]!.modelsChanged()).toThrow();
+    expect(() => hosts[3]!.modelsChanged()).not.toThrow();
+    await service.setEnabled(pluginId, false);
+    expect(disposed.mock.calls).toEqual([[3], [1], [4]]);
+    expect(() => hosts[3]!.modelsChanged()).toThrow();
+    expect(providerRegistry.get(PROVIDER_ID)).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+    await harness.cleanup();
+  }
+});
+it("delivers one steer to the running server session without starting another turn", async () => {
+  const harness = await createTestAppHarness({
+    seedFirstPartyProviders: false,
+  });
+  const steer = vi.fn();
+  try {
+    await installServiceEntry(
+      harness,
+      "steerable-echo",
+      definePlugin({
+        inject: [ServerProviders],
+        apply(ctx) {
+          ctx.providersServer.register({
+            ...echoProvider,
+            bridge(host) {
+              return {
+                ...createBridge(host),
+                turnSteer(params) {
+                  steer(params);
+                  host.emit(params.threadId, [
+                    {
+                      kind: "input.accepted",
+                      clientRequestId: params.clientRequestId,
+                    },
+                  ]);
+                  return Promise.resolve();
+                },
+              };
+            },
+          });
+        },
+      }),
+    );
+    const { id } = await createThread(harness, "slow reply");
+    await waitForTimeline(harness, id, "working on: slow reply");
+    const turnId = storedRows(harness, id).find(
+      (row) => row.type === "turn/started",
+    )?.turnId;
+    expect(turnId).toBeTruthy();
+    expect(await sendAs(harness, id, "steer", "look again")).toMatchObject({
+      delivery: "sent",
+    });
+    const request = requestOf(storedRows(harness, id), "look again");
+    expect(steer).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        threadId: id,
+        clientRequestId: request.data.requestId,
+        expectedTurnId: turnId,
+      }),
+    );
+    await waitFor(
+      "the steer receipt",
+      () =>
+        acceptedAt(storedRows(harness, id), request.data.requestId).length ===
+        1,
+    );
+    await api(harness, "POST", "/threads/" + id + "/stop");
+    await waitForStatus(harness, id, "idle");
+    const rows = storedRows(harness, id);
+    expect(rows.filter((row) => row.type === "turn/started")).toHaveLength(1);
+    expect(acceptedAt(rows, request.data.requestId)).toHaveLength(1);
+    expect(completedTurns(harness, id)).toEqual(["interrupted"]);
+  } finally {
+    vi.unstubAllGlobals();
+    await harness.cleanup();
+  }
+});
 async function installEchoServer(harness: TestAppHarness): Promise<void> {
   const entry = await harness.pluginService.installPath(PLUGIN_ROOT);
   expect(entry.statusDetail ?? entry.status).toBe("running");
@@ -59,16 +256,18 @@ async function installEchoServer(harness: TestAppHarness): Promise<void> {
   expect(registration?.serverBridge).not.toBeNull();
 }
 
-describe("a provider placed in the bb server", () => {
+describe.each(["V1", "service"])("server bridge: %s", (kind) => {
   let harness: TestAppHarness;
 
   beforeEach(async () => {
     bridgeLog().length = 0;
     harness = await createTestAppHarness({ seedFirstPartyProviders: false });
-    await installEchoServer(harness);
+    if (kind === "service") await installNative(harness);
+    else await installEchoServer(harness);
   });
 
   afterEach(async () => {
+    vi.unstubAllGlobals();
     await harness.cleanup();
     expect(harness.db.select().from(hosts).all()).toEqual([]);
     expect(harness.db.select().from(environments).all()).toEqual([]);

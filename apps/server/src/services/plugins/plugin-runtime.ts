@@ -539,6 +539,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const registrations = builtinRegistrations(
     deps.db,
     (id) => services.settings(id)?.values ?? {},
+    (id, error) =>
+      pluginLog.warn(id, "Discarded provider bridge failed to dispose", error),
   );
   const { storage } = registrations;
   const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api);
@@ -2701,7 +2703,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             const sqlite = stageSqlite(storage);
             return {
               beforeCommit() {
-                for (const { id } of plugin.handle.listProviderDeclarations()) {
+                for (const {
+                  id,
+                  experimental_placement,
+                } of plugin.handle.listProviderDeclarations()) {
+                  if (
+                    experimental_placement === "server" &&
+                    !deps.serverBridges
+                  )
+                    throw Error("Server bridges are unavailable in this host");
                   const current = deps.providerRegistry?.get(id);
                   if (current && current.pluginId !== row.id)
                     throw Error("Provider already registered: " + id);

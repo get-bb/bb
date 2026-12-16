@@ -161,6 +161,16 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@get-bb/plugin#build": {
+      "dependsOn": ["topo", "@get-bb/plugin-sdk#build:types"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tsconfig/*.json",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/turbo.json"
+      ],
+      "outputs": ["dist/**"]
+    },
     "@get-bb/tasks-api#build": {
       "dependsOn": ["topo", "@get-bb/plugin#build"],
       "outputs": ["dist/**"]

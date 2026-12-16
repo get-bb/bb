@@ -804,7 +804,7 @@ const proofs = [
   ],
   [
     "service",
-    "HostProviders.register",
+    "HostProviders.register / ServerProviders.register",
     ["bb.providers.register"],
     "apps/server/test/services/plugins/plugin-provider-registration.test.ts",
     "partial",

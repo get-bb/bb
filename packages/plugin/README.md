@@ -1100,6 +1100,26 @@ A conflicting ID rejects activation. The returned `dispose()` withdraws
 only that declaration. Register replacements in a new activation, not
 from a delayed callback. Server placement is not part of this grant.
 
+### Registering an in-process agent provider
+
+Use `ServerProviders` from `@get-bb/plugin/server-providers` instead of
+`HostProviders`. Install the optional Zod 4 peer for the bridge types.
+This subpath uses the same delta, interaction and tool payloads as the
+server engine. It needs neither React nor the V1 SDK in the consumer.
+
+Call `ctx.providersServer.register({ ...metadata, bridge })` during
+activation. The `ServerBridgeFactory` runs synchronously while staging;
+return a `ServerBridge` with `threadStart`, `threadResume`, `turnStart`
+and `threadStop`. Use `turnSteer` for mid-turn input, `listModels` for
+live options, `recoverThreads` for restart reconciliation and
+`backgroundScriptStop` for targeted stops. No host entry, environment
+passthrough or native discovery roots are granted.
+
+Do not call the supplied `ServerBridgeHost` from the factory. It is
+connected only after the draft succeeds. Put cleanup in `dispose`, even
+for a bridge that never goes live. Withdrawal revokes callbacks and
+pending results; it cannot undo an operation already received.
+
 ### Contributing provider process settings
 
 `ProviderEnvironment` and `ProviderEnvironmentHealth` from
