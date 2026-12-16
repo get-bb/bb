@@ -156,6 +156,28 @@ read key. Reconnection rereads mounted state, not missed events; withdrawal
 drops the snapshot and ignores late replies. The projection and React hook
 are tested independently of the browser loader and its transport.
 
+## Dispatch and capacity
+
+`@get-bb/plugin/threads` exports the first, deliberately limited `Threads`
+contract for server entries. Inject it to read `ctx.threads.listRunning()`,
+answer `ctx.on("threads/beforeDispatch", …)` and schedule queue work with
+`ctx.threads.recheckQueue()`. The running rows include intended host IDs for
+work that is starting. The hook receives the attempt kind, thread ID and
+status, and the host ID and name if known. It does not receive prompt text.
+
+The server asks the existing dispatch checkpoint to evaluate the listener
+alongside V1 and preview handlers. Return `{ action: "proceed" }`,
+`{ action: "wait", reason }` (optionally with `recheckAt`), or
+`{ action: "reject", message }`. Waits share a single queued message.
+Rejection stops the pass. Invalid answers fail the attempt.
+
+Register for `threads/idle`, `threads/failed`, `threads/archived` or
+`threads/deleted` when those events can free capacity. Each carries a
+`threadId`. Recheck when a relevant setting changes, too. The method
+schedules a drain rather than waiting for dispatch while holding its lock.
+It is not available during preparation. This contract does not replace
+the full Concurrency Limit plugin or its host worker.
+
 ## App outlets
 
 The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,

@@ -1,3 +1,13 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  buildPluginServer,
+  resolvePluginBuildToolchain,
+} from "@bb/plugin-build";
+import { createNodeBbSdk } from "@bb/sdk";
+import { z } from "zod";
+import capacity from "../fixtures/dispatch-capacity.js";
 import {
   createQueuedThreadMessage,
   getThread,
@@ -51,7 +61,11 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 const WORKSPACE_PATH = "/tmp/dispatch-hooks-project";
@@ -181,6 +195,243 @@ async function expectApiError(run: () => Promise<unknown>): Promise<ApiError> {
   }
   throw new Error("expected the operation to fail");
 }
+
+async function installCapacity(harness: TestAppHarness, id: string) {
+  const dir = join(harness.config.dataDir, "fixtures", "bb-plugin-" + id);
+  const packageName = "bb-plugin-" + id;
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, "package.json"),
+    JSON.stringify({
+      name: packageName,
+      version: "1.0.0",
+      type: "module",
+      bb: {
+        name: id,
+        description: "Capacity policy",
+        branding: { icon: "Zap" },
+        server: "./dist/server.js",
+      },
+    }),
+  );
+  const toolchain = await resolvePluginBuildToolchain(dir, {
+    onFetchStart() {
+      throw Error("Expected a workspace toolchain");
+    },
+  });
+  const author = fileURLToPath(
+    new URL("../../../../packages/plugin/src/", import.meta.url),
+  );
+  await buildPluginServer(dir, "0.9.0", toolchain, {
+    validatedConfig: {
+      serverEntry: fileURLToPath(
+        new URL("../fixtures/dispatch-capacity.ts", import.meta.url),
+      ),
+      packageName,
+      pluginVersion: "1.0.0",
+    },
+    serviceManifest: capacity.services,
+    runtimeImports: {
+      "@get-bb/plugin/server": { path: join(author, "server.ts") },
+      "@get-bb/plugin/threads": { path: join(author, "threads.ts") },
+    },
+  });
+  const row = await harness.pluginService.installPath(dir);
+  expect(row.status, row.statusDetail ?? id).toBe("running");
+}
+
+describe("installed Threads contract at the dispatch checkpoint", () => {
+  it("keeps the installed Concurrency Limit wait first and honors a later service rejection", async () => {
+    const server = await startTestServer({ seedFirstPartyProviders: false });
+    try {
+      const plugins = server.pluginService;
+      plugins.bindSdk({ baseUrl: server.baseUrl });
+      const limits = await plugins.installOfficialPlugin("concurrency-limit");
+      await createNodeBbSdk({ baseUrl: server.baseUrl }).plugins.callRpc({
+        pluginId: limits.id,
+        method: "setConfiguration",
+        input: { globalLimit: 0, hostOverrides: [] },
+        outputSchema: z.unknown(),
+      });
+      await installCapacity(server, "secondary");
+      const { thread } = seedRunnableThread(server, {
+        hostId: "host-mixed-capacity",
+        status: "idle",
+      });
+      const held = await acceptThreadSendRequest(server.deps, {
+        senderUserId: null,
+        payload: { input: textInput("wait for both"), mode: "auto" },
+        thread,
+      });
+      expect(held.delivery).toBe("queued");
+      expect(onlyQueuedRow(server, thread.id).waitingOn).toEqual({
+        kind: "plugin",
+        pluginId: limits.id,
+        reason:
+          "0 of 0 running on all hosts (also waiting on secondary: Capacity 0/0)",
+      });
+      await plugins.updateSettings("secondary", { policy: "reject" });
+      const other = seedRunnableThread(server, {
+        hostId: "host-mixed-refusal",
+        status: "idle",
+      });
+      const failure = await expectApiError(() =>
+        acceptThreadSendRequest(server.deps, {
+          senderUserId: null,
+          payload: { input: textInput("refused"), mode: "auto" },
+          thread: other.thread,
+        }),
+      );
+      expect(failure.body).toMatchObject({
+        code: "dispatch_rejected",
+        details: { pluginId: "secondary" },
+      });
+      expect(queuedRows(server, other.thread.id)).toEqual([]);
+      expect(queuedRows(server, thread.id)).toHaveLength(1);
+    } finally {
+      await server.pluginService.stop();
+      await server.close();
+    }
+  });
+
+  it("combines waits on one card, passes ownership and wakes the real queue when settings change", async () => {
+    await withTestHarness(async (harness) => {
+      await installCapacity(harness, "limit");
+      await installCapacity(harness, "other");
+      const { thread } = seedRunnableThread(harness, {
+        hostId: "host-capacity-live",
+        status: "idle",
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const turnsBefore = turnRequests(harness, thread.id).length;
+      const submit = await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        payload: { input: textInput("capacity check"), mode: "auto" },
+        thread,
+      });
+      expect(submit.delivery).toBe("queued");
+      const row = onlyQueuedRow(harness, thread.id);
+      expect(row.waitingOn).toEqual({
+        kind: "plugin",
+        pluginId: "limit",
+        reason: "Capacity 0/0 (also waiting on other: Capacity 0/0)",
+      });
+      vi.advanceTimersByTime(1001);
+      expect(
+        await harness.pluginService.updateSettings("limit", { max: 1 }),
+      ).toMatchObject({ ok: true });
+      await vi.waitFor(() =>
+        expect(onlyQueuedRow(harness, thread.id)).toMatchObject({
+          id: row.id,
+          waitingOn: {
+            kind: "plugin",
+            pluginId: "other",
+            reason: "Capacity 0/0",
+          },
+        }),
+      );
+      vi.advanceTimersByTime(1001);
+      expect(
+        await harness.pluginService.updateSettings("other", { max: 1 }),
+      ).toMatchObject({ ok: true });
+      const delivery = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "turn.submit" && command.threadId === thread.id,
+      );
+      expect(delivery.command).toMatchObject({
+        input: textInput("capacity check"),
+      });
+      expect(queuedRows(harness, thread.id)).toEqual([]);
+      expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore + 1);
+      expect(
+        listQueuedThreadCommands(harness, "turn.submit", thread.id),
+      ).toHaveLength(1);
+    });
+  });
+
+  it("reads the same host pool as core and wakes one held send on thread idle", async () => {
+    await withTestHarness(async (harness) => {
+      await installCapacity(harness, "pool");
+      await harness.pluginService.updateSettings("pool", { max: 1 });
+      const { thread, environment, project } = seedRunnableThread(harness, {
+        hostId: "host-idle-capacity",
+        status: "idle",
+      });
+      const busy = seedThread(harness.deps, {
+        environmentId: environment.id,
+        projectId: project.id,
+        status: "active",
+      });
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        threadId: busy.id,
+        providerThreadId: "provider-busy",
+      });
+      seedTurnStarted(harness.deps, {
+        environmentId: environment.id,
+        threadId: busy.id,
+        providerThreadId: "provider-busy",
+        turnId: "busy-turn",
+      });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        payload: { input: textInput("after idle"), mode: "auto" },
+        thread,
+      });
+      expect(onlyQueuedRow(harness, thread.id).waitingOn).toEqual({
+        kind: "plugin",
+        pluginId: "pool",
+        reason: "Capacity 1/1",
+      });
+      vi.advanceTimersByTime(1001);
+      expect(
+        moveThreadStatus(harness.deps, {
+          move: "run.succeeded",
+          threadId: busy.id,
+        }).applied,
+      ).toBe(true);
+      await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "turn.submit" && command.threadId === thread.id,
+      );
+      expect(
+        listQueuedThreadCommands(harness, "turn.submit", thread.id),
+      ).toHaveLength(1);
+      expect(queuedRows(harness, thread.id)).toEqual([]);
+    });
+  });
+
+  it("stops before an invalid later answer on rejection, then fails the invalid attempt closed", async () => {
+    await withTestHarness(async (harness) => {
+      await installCapacity(harness, "deny");
+      await installCapacity(harness, "invalid");
+      await harness.pluginService.updateSettings("deny", { policy: "reject" });
+      await harness.pluginService.updateSettings("invalid", {
+        policy: "invalid",
+      });
+      const { host, project } = seedDispatchFixture(
+        harness,
+        "host-capacity-reject",
+      );
+      const send = () =>
+        createHookedThread(harness, { hostId: host.id, projectId: project.id });
+      const denied = await expectApiError(send);
+      expect(denied.status).toBe(409);
+      expect(denied.body).toMatchObject({
+        code: "dispatch_rejected",
+        message: "Not now",
+        details: { pluginId: "deny" },
+      });
+      await harness.pluginService.setEnabled("deny", false);
+      const failed = await expectApiError(send);
+      expect(failed.body.details).toMatchObject({ pluginId: "invalid" });
+      expect(listQueuedThreadMessagesForApi(harness.db, {})).toEqual([]);
+    });
+  });
+});
 
 describe("message.dispatch hook context", () => {
   it("passes plugin submission data through a new thread's first dispatch", async () => {

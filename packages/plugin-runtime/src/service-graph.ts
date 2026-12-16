@@ -64,7 +64,12 @@ export interface ServiceActivation extends Reader {
     id: string,
     name: string,
     kind: Channel,
-  ): ReadonlyArray<(value: unknown) => Promise<unknown>>;
+  ): ReadonlyArray<
+    ((value: unknown) => Promise<unknown>) & {
+      readonly pluginId: string;
+      detached(): boolean;
+    }
+  >;
   setting(key: string): unknown;
   onSettingsChange(fn: ChangeListener): () => void;
   provide(id: string, methods: ServiceMethods): void;
@@ -658,7 +663,7 @@ export class ServiceGraph {
             throw Error("Service listener is no longer active");
         };
         const { fn } = item;
-        return async (value: unknown) => {
+        const listen = async (value: unknown) => {
           assertActive();
           try {
             return await invoke(item.subscriber, () => fn(value));
@@ -666,6 +671,10 @@ export class ServiceGraph {
             assertActive();
           }
         };
+        return Object.assign(listen, {
+          pluginId: item.subscriber.source.pluginId,
+          detached: () => !active(item),
+        });
       });
   }
 

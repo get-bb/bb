@@ -8,6 +8,7 @@ import {
   serverServiceSource,
 } from "./server-service-artifact.js";
 import { ServiceSettings } from "./service-settings.js";
+import { builtinThreads } from "./builtin-threads.js";
 import { builtinStorage } from "./builtin-service-sources.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
@@ -489,8 +490,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     },
   );
   const storage = builtinStorage(deps.db);
+  const threads = builtinThreads(deps);
   async function ensureBuiltins() {
-    if (!services.has(storage.pluginId)) await services.install(storage);
+    if (!services.has(storage.pluginId))
+      await services.install(storage, threads.source);
   }
   function updateServiceWaiters() {
     for (const id of services.ids()) {
@@ -924,8 +927,16 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   function listPluginHooks<K extends PluginHookName>(
     hook: K,
   ): PluginHookRegistration<K>[] {
+    const bound = new Map<string, PluginHookRegistration<K>[]>();
+    for (const registration of threads.hooks(hook)) {
+      const group = bound.get(registration.pluginId) ?? [];
+      group.push(registration);
+      bound.set(registration.pluginId, group);
+    }
     const registrations: PluginHookRegistration<K>[] = [];
     for (const [id, plugin] of loaded) {
+      for (const registration of bound.get(id) ?? [])
+        registrations.push(ownedRecord(registration, plugin));
       const handler = plugin.handle.hooks[hook];
       if (handler !== null) {
         registrations.push(
@@ -1057,6 +1068,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   }
 
   function hasThreadEventHandlers(event: PluginThreadEventName): boolean {
+    if (threads.listeners(event).length) return true;
     if (loaded.size === 0) return false;
     for (const plugin of loaded.values()) {
       if (plugin.handle.threadEventHandlers[event].length > 0) return true;
@@ -1236,6 +1248,19 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                 getThread(deps.db, thread.threadId)?.createdAt ??
                 null,
             };
+      if (thread) {
+        for (const listener of threads.listeners(event)) {
+          const plugin = loaded.get(listener.pluginId);
+          if (!plugin) continue;
+          plugin.handle.threadEventGate.deliver(subject, () => {
+            if (loaded.get(listener.pluginId) !== plugin || listener.detached())
+              return;
+            void invokeWrapped(plugin, event + " handler", () =>
+              listener({ threadId: thread.threadId }),
+            );
+          });
+        }
+      }
       for (const plugin of loaded.values()) {
         if (plugin.handle.threadEventHandlers[event].length === 0) continue;
         plugin.handle.threadEventGate.deliver(subject, () => {
