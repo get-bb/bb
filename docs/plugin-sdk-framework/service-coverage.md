@@ -1079,6 +1079,23 @@ extension kinds, provider defaults, exact agent tool names, isolated
 payloads and delegation. The arbitrary V1 tool predicate stays on V1.
 **260 implemented, 36 partial, 95 open** including 90 review proposals.
 
+### Action menus
+
+[App checks](../../apps/app/src/components/plugin/ServiceApps.test.tsx)
+cover ordered thread and message entries, single and bulk targets,
+disabled choices, message selection, edit and confirmation lifetimes,
+draft conflicts and a pending invocation during replacement. Both rows
+are partial. V1 retains data hooks, file attachments and broader action
+contexts.
+
+The same suite exercises footer actions and disclosures. A committed
+effect can request a panel before publication. The host acknowledges
+the command by sequence. Other installations and expired callbacks
+cannot control it. Migrate either V1 button to the details action;
+both rows remain partial for the broader V1 action context and ordering
+of interleaved buttons and panels. **260 implemented, 40 partial, 91
+open** including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

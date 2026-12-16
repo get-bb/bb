@@ -154,6 +154,7 @@ export interface ServiceSource extends ServiceEntry {
     name: string,
     key: string,
     options: unknown,
+    caller: ServiceCaller,
   ): unknown;
   create?(signal: AbortSignal): ServiceInstance;
   watch?(
@@ -887,6 +888,14 @@ export class ServiceGraph {
   ): Reader {
     const { pluginId } = mount.source;
     const current = () => mount.draft ?? this.live;
+    const identity = (lifetime: AbortSignal) =>
+      Object.freeze({
+        pluginId,
+        get committed() {
+          return mount.draft === undefined && !signal.aborted;
+        },
+        signal: lifetime,
+      });
     const get = (id: string, cancellation?: AbortSignal) => {
       if (!ids.includes(id)) throw Error(`Undeclared service: ${id}`);
       const owner = ownerOf(current(), id);
@@ -900,17 +909,13 @@ export class ServiceGraph {
           throw Error(`Stale service: ${id}`);
       };
       check();
-      const caller = Object.freeze({
-        pluginId,
-        get committed() {
-          return mount.draft === undefined && !signal.aborted;
-        },
-        signal: AbortSignal.any([
+      const caller = identity(
+        AbortSignal.any([
           signal,
           owner.controller.signal,
           ...(cancellation ? [cancellation] : []),
         ]),
-      });
+      );
       return Object.freeze(
         Object.fromEntries(
           Object.entries(methods).map(([name, method]) => [
@@ -1050,6 +1055,7 @@ export class ServiceGraph {
         name,
         key,
         options,
+        identity(signal),
       );
       const claims =
         owner.source.contributionKeys?.(id, name, key, accepted) ?? [];

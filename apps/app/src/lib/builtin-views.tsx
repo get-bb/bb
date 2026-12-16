@@ -49,6 +49,9 @@ import {
 import { TimelineViews, readTimeline } from "@get-bb/plugin/timeline-view";
 import { registerContext } from "./builtin-thread-context-view";
 import { registerTimeline } from "./builtin-timeline-view";
+import { ThreadMenus, MessageMenus } from "@get-bb/plugin/app-menus";
+import { SidebarFooter } from "@get-bb/plugin/app-footer";
+import { builtinFooter } from "./builtin-footer";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -59,6 +62,7 @@ import {
   type Contribution,
   type OutletStore,
   type ServiceSource,
+  type ServiceCaller,
 } from "@bb/plugin-runtime";
 import {
   collectPluginAppRegistrations,
@@ -96,8 +100,17 @@ const views = [
   ...displayContracts,
   ...renderContracts,
 ];
-const contracts = [...views, AppCommands, ComposerCommands, ThreadDecorations];
+const contracts = [
+  ...views,
+  AppCommands,
+  SidebarFooter,
+  ThreadMenus,
+  MessageMenus,
+  ComposerCommands,
+  ThreadDecorations,
+];
 const slotOwners = {
+  disclosure: SidebarFooter.id,
   ...renderOwners,
   panel: SettingsView.id,
   machineInputs: MachineInputView.id,
@@ -137,7 +150,8 @@ function claims(_id: string, name: string, key: string, options: unknown) {
   return [];
 }
 function validateContribution(
-  _id: string,
+  footer: ReturnType<typeof builtinFooter>,
+  caller: ServiceCaller,
   name: string,
   key: string,
   options: unknown,
@@ -156,6 +170,7 @@ function validateContribution(
         key,
     );
   }
+  if (name === "disclosure") return footer.reserve(caller, key, options);
   if (isPanel(name)) return panelOptions(name, options);
   if (name === "threadList") return readThreadList(options);
   if (name === "navigation") return readNavigation(options);
@@ -171,7 +186,7 @@ function validateContribution(
 
 function register(
   app: PluginAppBuilder,
-  name: Slot,
+  name: Exclude<Slot, "disclosure">,
   item: Contribution,
   active: () => boolean,
 ) {
@@ -354,6 +369,7 @@ function register(
   }
 }
 export function builtinViews(changed: () => void) {
+  const footer = builtinFooter();
   const commands = builtinCommands();
   const stores = new Map<Slot, OutletStore>();
   const source: ServiceSource = {
@@ -372,11 +388,16 @@ export function builtinViews(changed: () => void) {
       },
     ),
     contributionKeys: claims,
-    validateContribution,
+    validateContribution(_id, name, key, options, caller) {
+      return validateContribution(footer, caller, name, key, options);
+    },
     apply(scope) {
       for (const view of views) scope.provide(view.id, {});
       scope.provide(ThreadDecorations.id, builtinDecorations());
       scope.provide(AppCommands.id, commands.app);
+      scope.provide(SidebarFooter.id, footer.service);
+      scope.provide(ThreadMenus.id, commands.thread);
+      scope.provide(MessageMenus.id, commands.message);
       scope.provide(ComposerCommands.id, commands.composer);
       scope.effect(() => {
         const releases = slots.map((name) => {
@@ -394,6 +415,7 @@ export function builtinViews(changed: () => void) {
   return {
     source,
     collect(pluginId: string, previous?: readonly Contribution[]) {
+      const links = footer.actions(pluginId);
       const actions = commands.collect(pluginId);
       const entries = slots.flatMap((name) =>
         (stores.get(name)?.getSnapshot() ?? [])
@@ -401,28 +423,26 @@ export function builtinViews(changed: () => void) {
           .map((item) => ({ name, item })),
       );
       if (
-        (previous !== undefined || !actions.length) &&
+        (previous !== undefined || (!actions.length && !links.length)) &&
         entries.length === (previous?.length ?? 0) &&
         entries.every(({ item }, i) => item === previous?.[i])
       )
         return;
       const registrations =
-        !entries.length && !actions.length
+        !entries.length && !actions.length && !links.length
           ? undefined
           : collectPluginAppRegistrations(
               definePluginApp((app) => {
+                for (const link of links) link(app);
                 for (const { name, item } of entries) {
-                  register(
-                    app,
-                    name,
-                    item,
-                    () =>
-                      stores.get(name)?.getSnapshot().includes(item) ?? false,
-                  );
+                  const active = () =>
+                    stores.get(name)?.getSnapshot().includes(item) ?? false;
+                  if (name === "disclosure") footer.register(app, item, active);
+                  else register(app, name, item, active);
                 }
               }),
             );
-      if (registrations) registrations.commandPaletteActions.push(...actions);
+      if (registrations) for (const apply of actions) apply(registrations);
       return { contributions: entries.map(({ item }) => item), registrations };
     },
   };
