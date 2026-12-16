@@ -24,7 +24,12 @@ import {
   getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
-import { PERSONAL_PROJECT_ID, type JsonValue } from "@bb/domain";
+import {
+  PERSONAL_PROJECT_ID,
+  PLUGIN_SDK_MAJOR,
+  PLUGIN_SDK_VERSION,
+  type JsonValue,
+} from "@bb/domain";
 import type { Logger } from "@bb/logger";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
@@ -244,6 +249,212 @@ describe("plugin bb.sdk bind gate", () => {
     vi.restoreAllMocks();
     await service.stop();
     await rm(workDir, { recursive: true, force: true });
+  });
+
+  describe("installed service contracts", () => {
+    const tasks = {
+      id: "tasks",
+      runtime: "server",
+      version: "2.0.0",
+      members: { read: { kind: "method", schema: {} } },
+    };
+    const provides = { format: 1, provides: [tasks], inject: [], optional: [] };
+    const consumes = {
+      format: 1,
+      provides: [],
+      inject: [{ contract: tasks, range: "^2" }],
+      optional: [],
+    };
+    async function artifact(id: string, manifest: unknown, source: string) {
+      const dir = join(workDir, "bb-plugin-" + id);
+      const dist = join(dir, "dist");
+      await mkdir(dist, { recursive: true });
+      await writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "bb-plugin-" + id,
+          version: "7.1.0",
+          type: "module",
+          bb: {
+            name: id,
+            description: "Service fixture",
+            branding: { icon: "Zap" },
+            server: "./dist/server.js",
+          },
+        }),
+      );
+      await writeFile(
+        join(dist, "server.meta.json"),
+        JSON.stringify({
+          sdkMajor: PLUGIN_SDK_MAJOR,
+          sdkVersion: PLUGIN_SDK_VERSION,
+          artifactFormatVersion: 1,
+          pluginId: id,
+          pluginVersion: "7.1.0",
+          builtWith: {
+            bbVersion: "0.9.0",
+            pluginSdkVersion: PLUGIN_SDK_VERSION,
+          },
+          serviceManifest: manifest,
+        }),
+      );
+      await writeFile(
+        join(dist, "server.js"),
+        `export const services=${JSON.stringify(manifest)};
+        const state=globalThis.__serviceGraph;
+        state.loaded.push("${id}");
+        export async function apply(ctx){ ${source} }
+      `,
+      );
+      return dir;
+    }
+    const provider = (version: string) =>
+      artifact(
+        "acme",
+        provides,
+        `
+      ctx.provide("tasks",{read:({pluginId})=>pluginId+":${version}"});
+      ctx.effect(()=>()=>{state.stops.push("provider")});
+    `,
+      );
+    const consumer = () =>
+      artifact(
+        "reader",
+        consumes,
+        `
+      const tasks=ctx.get("tasks");
+      if(state.fail) throw Error("reader refused update");
+      ctx.effect(()=>{
+        state.read=tasks.read;
+        return ()=>{state.stops.push("reader")};
+      });
+    `,
+      );
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+    it("publishes a renamed contract owner only after the reader accepts and withdraws both on disable", async () => {
+      const state = {
+        loaded: [] as string[],
+        stops: [] as string[],
+        fail: false,
+        read: () => "",
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      expect(await service.installPath(await consumer())).toMatchObject({
+        status: "degraded",
+        statusDetail: expect.stringContaining("Missing service: tasks"),
+      });
+      expect(state.loaded).toEqual([]);
+      expect(await service.installPath(await provider("v1"))).toMatchObject({
+        status: "running",
+      });
+      expect(state.loaded).toEqual(["acme", "reader"]);
+      expect(
+        service.list().find((row) => row.id === "reader")?.context,
+      ).toEqual({
+        state: "active",
+        provides: [],
+        requires: ["tasks"],
+        missing: [],
+      });
+      const original = state.read;
+      expect(original()).toBe("reader:v1");
+      state.fail = true;
+      await provider("v2");
+      expect(await service.reload("acme")).toMatchObject({ ok: false });
+      expect(state.stops).toEqual([]);
+      expect(state.read()).toBe("reader:v1");
+      state.fail = false;
+      expect(await service.reload("acme")).toMatchObject({ ok: true });
+      expect(original).toThrow();
+      expect(state.read()).toBe("reader:v2");
+      expect(state.stops).toEqual(["reader", "provider"]);
+      await service.setEnabled("acme", false);
+      expect(state.read).toThrow();
+      expect(service.getApi("reader")).toBeUndefined();
+      expect(
+        service.list().find((row) => row.id === "reader")?.context?.missing,
+      ).toEqual(["tasks"]);
+      await service.setEnabled("acme", true);
+      expect(state.read()).toBe("reader:v2");
+      await service.setSafeMode(true);
+      expect(state.read).toThrow();
+      expect(service.getApi("acme")).toBeUndefined();
+      await service.setSafeMode(false);
+      expect(state.read()).toBe("reader:v2");
+    });
+    it("keeps competing offers cold on restart and isolates an unrelated failure", async () => {
+      const state = {
+        loaded: [] as string[],
+        stops: [] as string[],
+        fail: false,
+        read: () => "",
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      await service.installPath(await consumer());
+      await service.installPath(await provider("v1"));
+      await service.installPath(
+        await artifact("alternative", provides, "throw Error('standby ran')"),
+      );
+      expect(state.loaded).not.toContain("alternative");
+      const idle = { ...provides, provides: [] };
+      await service.installPath(
+        await artifact("bad", idle, "throw Error('broken')"),
+      );
+      await service.installPath(
+        await artifact(
+          "good",
+          idle,
+          "ctx.effect(()=>{state.loaded.push('good effect')})",
+        ),
+      );
+      await service.stop();
+      state.loaded.length = 0;
+      service = createPluginService({
+        aiServices: createAiServiceRegistry(),
+        telemetry: createNoopTelemetryService(),
+        bundledPlugins: [],
+        db,
+        pluginHostArtifacts,
+        hub: {
+          getDaemonSessionIdForHost: () => null,
+          notifyPluginChanged,
+          onWatchedTargets,
+          notifyPluginSignal,
+          notifySystem: () => {},
+        },
+        logger,
+        dataDir: join(workDir, "data"),
+        appVersion: "0.9.0",
+      });
+      await service.start();
+      const status = (id: string) =>
+        service.list().find((row) => row.id === id);
+      expect(status("reader")).toMatchObject({
+        status: "degraded",
+        statusDetail: expect.stringContaining("Choose a provider for tasks"),
+      });
+      expect(status("bad")?.status).toBe("error");
+      expect(status("good")?.status).toBe("running");
+      expect(state.loaded).toEqual(["good effect"]);
+      expect(service.getApi("acme")).toBeUndefined();
+    });
+    it("does not evaluate a package claiming a reserved core contract", async () => {
+      const state = { loaded: [] };
+      vi.stubGlobal("__serviceGraph", state);
+      const claims = { ...provides, provides: [{ ...tasks, id: "threads" }] };
+      const root = await artifact(
+        "copy",
+        claims,
+        "throw Error('must not run');",
+      );
+      expect(await service.installPath(root)).toMatchObject({
+        status: "error",
+        statusDetail: expect.stringContaining("Reserved core"),
+      });
+      expect(state.loaded).toEqual([]);
+    });
   });
 
   describe("server Context preview", () => {

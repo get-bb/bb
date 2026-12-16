@@ -1,3 +1,12 @@
+import {
+  ServiceGraph,
+  serviceGroups,
+  type ServiceSource,
+} from "./service-graph.js";
+import {
+  installedServiceEntry,
+  serverServiceSource,
+} from "./server-service-artifact.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
@@ -459,6 +468,17 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     Array<{ dispose(): void }>
   >();
   const withLifecycleLock = createKeyedLock<string>();
+  const services = new ServiceGraph((id, error) => {
+    const message = `Committed service lifecycle failed: ${error instanceof Error ? error.message : String(error)}`;
+    pluginLog.warn(id, message, error);
+    setStatus(id, "degraded", message);
+  });
+  function updateServiceWaiters() {
+    for (const id of services.ids()) {
+      const detail = services.pending(id);
+      if (detail) setStatus(id, "degraded", detail);
+    }
+  }
   const contexts = new ContextServices({
     async invoke(owner, label, run) {
       const result = await invokeWrapped(owner, label, run);
@@ -1386,6 +1406,46 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     return false;
   }
 
+  async function serviceArtifact(
+    row: InstalledPluginRow,
+    manifest: PluginManifest,
+  ) {
+    const path = manifest.serverEntry;
+    let raw: string;
+    try {
+      raw = await readFile(
+        join(row.rootDir, "dist", "server.meta.json"),
+        "utf8",
+      );
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return;
+      throw error;
+    }
+    const entry = installedServiceEntry(
+      raw,
+      row.id,
+      manifest.packageName,
+      manifest.version,
+    );
+    if (!entry) return;
+    if (!isPrebuiltServerSdkCompatible(parsePluginAppBundleMeta(raw)))
+      throw Error(
+        "Incompatible server service SDK version; rebuild the artifact",
+      );
+    if (!(await packageScopeIsEsm(path, row.rootDir)))
+      throw Error("A server service artifact must be an ES module");
+    const { digest } = await hashFile(path);
+    const url = pathToFileURL(path);
+    url.searchParams.set("bb-service", digest);
+    return serverServiceSource(entry, async () => {
+      if ((await hashFile(path)).digest !== digest)
+        throw Error(`Service entry changed before activation: ${row.id}`);
+      pluginCodeLocations.set(url.href, row.id);
+      return import(url.href);
+    });
+  }
+
   async function resolveServerEntry(
     row: InstalledPluginRow,
     manifest: PluginManifest,
@@ -2012,10 +2072,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     return detail;
   }
 
-  async function loadOne(row: InstalledPluginRow): Promise<string | null> {
+  async function loadOne(
+    row: InstalledPluginRow,
+    batch?: ServiceSource[],
+  ): Promise<string | null> {
     const attempt = startLoadAttempt(row.id);
     try {
-      return await loadOneAttempt(row, attempt);
+      return await loadOneAttempt(row, attempt, batch);
     } catch (error) {
       if (!attempt.signal.aborted || error !== attempt.signal.reason) {
         throw error;
@@ -2266,6 +2329,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   async function loadOneAttempt(
     row: InstalledPluginRow,
     attempt: PluginLoadAttempt,
+    batch?: ServiceSource[],
   ): Promise<string | null> {
     const held = await heldDetail(row);
     if (held !== null) {
@@ -2369,6 +2433,49 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     }
     let entry: unknown;
     try {
+      const service =
+        manifest.serverEntry === resolve(row.rootDir, "dist", "server.js")
+          ? await attempt.prepare(() => serviceArtifact(row, manifest))
+          : undefined;
+      if (service) {
+        attempt.endPreparation();
+        if (hostArtifactProblem) throw Error(hostArtifactProblem);
+        if (!services.has(row.id) && (previous || contexts.has(row.id)))
+          throw Error("Changing the service entry generation requires restart");
+        const candidate: ServiceSource = {
+          ...service,
+          create() {
+            const plugin = create();
+            return {
+              run: (apply) => runEntry(plugin, apply),
+              withdraw() {
+                if (loaded.get(row.id) === plugin) loaded.delete(row.id);
+              },
+              activate() {
+                loaded.set(row.id, plugin);
+              },
+              publish() {
+                plugin.handle.activate();
+                publish(plugin);
+              },
+              discard: () => discardCandidate(plugin),
+              retire: () =>
+                loaded.has(row.id)
+                  ? disposePluginInstance(plugin)
+                  : disposeLoaded(row.id, plugin),
+            };
+          },
+        };
+        if (batch) batch.push(candidate);
+        else
+          await contexts.transition(async () => {
+            await services.install(candidate);
+            updateServiceWaiters();
+          });
+        return null;
+      }
+      if (services.has(row.id))
+        throw Error("Changing the service entry generation requires restart");
       const serverEntry = await attempt.prepare(() =>
         resolveServerEntry(row, manifest),
       );
@@ -2685,6 +2792,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   }
 
   async function disposeOne(id: string): Promise<void> {
+    if (services.has(id)) {
+      await contexts.transition(async () => {
+        await services.remove(id);
+        updateServiceWaiters();
+      });
+      return;
+    }
     if (!contexts.has(id)) return disposeLoaded(id);
     await contexts.transition(async () => {
       await contexts.remove(id);
@@ -2692,9 +2806,11 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     });
   }
 
-  async function disposeLoaded(id: string): Promise<void> {
+  async function disposeLoaded(
+    id: string,
+    plugin = loaded.get(id),
+  ): Promise<void> {
     disposeUnavailableProviderRegistrations(id);
-    const plugin = loaded.get(id);
     if (!plugin) return;
     loaded.delete(id);
     deps.hub.notifyPluginChanged(id, null);
@@ -2714,6 +2830,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   async function disposeAll(): Promise<void> {
     shuttingDown = true;
     await Promise.all(waking.values());
+    await contexts.transition(() => services.stop());
     const pluginIds = new Set([
       ...loaded.keys(),
       ...contexts.ids(),
@@ -2730,12 +2847,29 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       a.id.localeCompare(b.id),
     );
     await withServerBridgesHeld(async () => {
+      const batch: ServiceSource[] = [];
       for (const row of rows) {
         if (loaded.has(row.id)) continue;
         await withLifecycleLock(row.id, async () => {
-          if (!loaded.has(row.id)) await loadOne(row);
+          if (!loaded.has(row.id)) await loadOne(row, batch);
         });
       }
+      if (batch.length)
+        await contexts.transition(async () => {
+          for (const group of serviceGroups(batch)) {
+            try {
+              await services.install(...group);
+            } catch (error) {
+              for (const { pluginId } of group)
+                setStatus(
+                  pluginId,
+                  "error",
+                  error instanceof Error ? error.message : String(error),
+                );
+            }
+          }
+          updateServiceWaiters();
+        });
       while (waking.size) await Promise.all(waking.values());
     });
   }
@@ -2794,7 +2928,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
-    describeContext: (id: string) => contexts.describe(id),
+    describeContext: (id: string) =>
+      services.describe(id) ?? contexts.describe(id),
     handlerStats,
     handleUncaughtException,
     hungServices,

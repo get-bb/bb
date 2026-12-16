@@ -13,6 +13,51 @@ import {
   type ServiceOrigin,
 } from "./service-contracts.js";
 
+const reservedServerRoots = new Set([
+  "threads",
+  "storage",
+  "projects",
+  "environments",
+  "hosts",
+  "machines",
+  "providers",
+  "ai-services",
+  "skills",
+  "terminals",
+  "interactions",
+  "remote-access",
+  "settings",
+  "system",
+  "system-settings",
+  "system-health",
+]);
+
+export function installedServiceEntry(
+  raw: string,
+  pluginId: string,
+  packageName: string,
+  pluginVersion: string,
+) {
+  let metadata: unknown;
+  try {
+    metadata = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (
+    !metadata ||
+    typeof metadata !== "object" ||
+    !Object.hasOwn(metadata, "serviceManifest")
+  )
+    return;
+  return readServerServiceArtifact(raw, {
+    pluginId,
+    packageName,
+    pluginVersion,
+    coreNames: reservedServerRoots,
+  });
+}
+
 const serverMetadata = z.object({
   artifactFormatVersion: z.literal(1),
   serviceManifest: z.unknown(),
