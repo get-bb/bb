@@ -174,6 +174,9 @@ replacement ships with migration instructions and the change is announced.
 
 ## Before shipping 1.0
 
+The [R11 review](release-review.md) distinguishes verified behavior on
+these formats from the unapproved major-version transition.
+
 - Resolve the major boundary first. **A version bump alone breaks the
   current major checks.** Demonstrate a reviewed bridge or upgrade path
   for supported 0.x ranges and artifacts, including stale server builds,
