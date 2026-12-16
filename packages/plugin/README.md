@@ -699,6 +699,21 @@ Import only the needed grants from `@get-bb/plugin/environments`:
   subject. Check the returned `commitSha`. If the response is lost,
   inspect the workspace before deciding whether to submit again.
 
+### Provider tools on a machine
+
+Import server grants from `@get-bb/plugin/host-tools`. The status reader
+and job follower cannot install software.
+
+- `ProviderTools`: `ctx.hostsTools.status(hostId, { refresh: true })`
+  asks for current versions and the provider's supported action.
+- `ToolInstaller`: `ctx.hostsInstaller.start(hostId, { provider, actionKind: "update" })`
+  returns a job. Use `install` instead to wait for the event list. The
+  action is `"install"` or `"update"`, never a caller-supplied command.
+- `ToolJobs`: use `ctx.hostsJobs.list(hostId)` or `get(hostId, jobId)`.
+  `wait(hostId, jobId, { onJob }, signal)` calls a synchronous observer
+  with each snapshot. Stopping a wait does not stop the accepted job.
+  Check `state` and, for a completed job, its events for the result.
+
 ### Host folders and labels
 
 These server grants from `@get-bb/plugin/hosts` are independent of the

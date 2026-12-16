@@ -596,6 +596,18 @@ no command. Cancelled and accepted choices each send one. Disabling the
 picker leaves browsing intact. Updating labels cannot change permissions
 or the other machine. 167 implemented, 26 partial, 198 open.
 
+### Provider tool jobs
+
+[Installed readers](../../apps/server/test/public/public-provider-installations.test.ts)
+and V1 see the same job on the target machine. Duplicate starts while
+running cause one simulated installation. Another host returns 404.
+Withdrawing a reader does not stop the job. The private SDK
+[wait loop](../../packages/sdk/test/job-wait.test.ts) retries transient
+reads, not observer exceptions. Previously a callback's TypeError could
+be mistaken for a network fault and even disappear on a terminal result.
+There is no real software install in this proof. 173 implemented, 26
+partial, 192 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
