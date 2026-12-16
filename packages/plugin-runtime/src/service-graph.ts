@@ -71,7 +71,7 @@ interface Reader extends Identity {
   on(id: string, name: string, fn: Listener): () => void;
   log(level: LogLevel, message: string): void;
   contribute(id: string, name: string, key: string, component: unknown): void;
-  get(id: string): Client;
+  get(id: string, cancellation?: AbortSignal): Client;
 }
 export interface ServiceActivation extends Reader {
   outlet(id: string, name: string): OutletStore;
@@ -121,6 +121,13 @@ interface ServiceInstance {
 export interface ServiceSource extends ServiceEntry {
   configuration?: ServiceSettings;
   create?(signal: AbortSignal): ServiceInstance;
+  watch?(
+    pluginId: string,
+    id: string,
+    name: string,
+    kind: "event" | "state",
+    receive: (value: unknown) => void,
+  ): () => void;
   exclusive?: boolean;
   apply(scope: ServiceActivation): void | Promise<void>;
 }
@@ -777,13 +784,14 @@ export class ServiceGraph {
   ): Reader {
     const { pluginId } = mount.source;
     const current = () => mount.draft ?? this.live;
-    const get = (id: string) => {
+    const get = (id: string, cancellation?: AbortSignal) => {
       if (!ids.includes(id)) throw Error(`Undeclared service: ${id}`);
       const owner = ownerOf(current(), id);
       const methods = owner?.services.get(id);
       if (!owner || !methods) throw Error(`Missing service: ${id}`);
       const check = () => {
         signal.throwIfAborted();
+        cancellation?.throwIfAborted();
         const view = current();
         if (view.mounts.get(pluginId) !== mount || ownerOf(view, id) !== owner)
           throw Error(`Stale service: ${id}`);
@@ -794,7 +802,11 @@ export class ServiceGraph {
         get committed() {
           return mount.draft === undefined && !signal.aborted;
         },
-        signal: AbortSignal.any([signal, owner.controller.signal]),
+        signal: AbortSignal.any([
+          signal,
+          owner.controller.signal,
+          ...(cancellation ? [cancellation] : []),
+        ]),
       });
       return Object.freeze(
         Object.fromEntries(
@@ -830,6 +842,43 @@ export class ServiceGraph {
         typeof fn !== "function"
       )
         throw Error("Invalid service channel: " + id + "/" + name);
+      const watch = owner.source.watch;
+      if (watch) {
+        if (member.kind !== "event" && member.kind !== "state")
+          throw Error("Cannot project decisions: " + id + "/" + name);
+        const kind = member.kind;
+        let disposed = false;
+        let release: (() => void) | undefined;
+        const live = () =>
+          !disposed &&
+          !signal.aborted &&
+          this.live.mounts.get(pluginId) === mount &&
+          ownerOf(this.live, id) === owner;
+        const receive = async (value: unknown) => {
+          if (!live()) return;
+          try {
+            await invoke(mount, () => fn(value));
+          } catch (error) {
+            if (live()) this.report(pluginId, error);
+          }
+        };
+        const start = () => {
+          if (live())
+            release = watch(pluginId, id, name, kind, (value) => {
+              void receive(value);
+            });
+        };
+        const remove = () => {
+          if (disposed) return;
+          disposed = true;
+          signal.removeEventListener("abort", remove);
+          release?.();
+        };
+        signal.addEventListener("abort", remove, { once: true });
+        if (mount.draft) mount.effects.push(start);
+        else start();
+        return remove;
+      }
       return subscribe(owner, {
         id,
         name,

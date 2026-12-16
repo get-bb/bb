@@ -108,10 +108,13 @@ export type SlotProps<S extends Service, K extends Keys<S, "slot">> =
 type Listener<T> = T extends { kind: "event" }
   ? (...args: Args<T, true>) => MaybePromise<void>
   : (...args: Args<T, true>) => Result<T, true>;
-export type Listeners<S extends Service> = {
-  [K in Keys<S, "event" | "hook"> as `${S["id"]}/${K}`]: Listener<
-    Members<S>[K]
-  >;
+export type Listeners<S extends Service, Decisions extends boolean = true> = {
+  [
+    K in Keys<
+      S,
+      "event" | (Decisions extends true ? "hook" : never)
+    > as `${S["id"]}/${K}`
+  ]: Listener<Members<S>[K]>;
 };
 export type Provider<S extends Service> = {
   refresh(path: RefreshPath<S>): void;

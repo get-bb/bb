@@ -24,6 +24,7 @@ import {
   type List,
   type Definition,
 } from "./context.js";
+import { execute } from "./execute.js";
 import type { ServiceClient } from "./surface.js";
 import {
   projectState,
@@ -45,7 +46,7 @@ type Slots<S extends Service> = {
 export type AppClient<S extends Service> = ServiceClient<S, "app"> & Slots<S>;
 type ReadContext<I extends List> = {
   readonly [S in I[number] as Alias<S["id"]>]: AppClient<S>;
-} & ReadBase<I>;
+} & ReadBase<I, true>;
 export type Context<
   I extends List,
   O extends List,
@@ -125,11 +126,12 @@ function project(scope: AppReader, service: Service, bound: Bound) {
           if (target === undefined || typeof target === "string")
             refresh(target);
         }),
-      read: (queries) =>
-        Promise.all(
+      read: (queries, signal) => {
+        const reads = scope.get(id, signal) as typeof calls;
+        return Promise.all(
           queries.map(async ({ key, name, args }) => {
             try {
-              return { key, data: await calls[name](...args) };
+              return { key, data: await reads[name](...args) };
             } catch (error) {
               return {
                 key,
@@ -137,15 +139,20 @@ function project(scope: AppReader, service: Service, bound: Bound) {
               };
             }
           }),
-        ),
+        );
+      },
     }),
   };
   for (const [name, member] of Object.entries(service.members)) {
-    if (
+    if (member.kind === "method" && service.runtime === "server") {
+      client[name] = (...args: unknown[]) =>
+        execute(member, args, () => calls[name](...args), scope.signal);
+    } else if (
       member.kind === "method" ||
       (member.kind === "local" && service.runtime === "app")
-    )
+    ) {
       client[name] = calls[name];
+    }
     if (member.kind === "slot") {
       client[name] = Object.freeze({
         add({
