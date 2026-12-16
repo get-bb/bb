@@ -70,6 +70,13 @@ export const Threads = defineService(
     failed: lifecycle,
     archived: lifecycle,
     deleted: lifecycle,
+    origin: method({
+      id: identifier,
+      output: v.object({
+        environmentId: v.nullable(identifier),
+        providerId: identifier,
+      }),
+    }),
     lifecycle: method({
       id: identifier,
       output: v.nullable(
@@ -122,5 +129,5 @@ export const Threads = defineService(
     }),
     cancelQueued: method({ ...queuedTarget, output: v.null() }),
   },
-  { version: "1.2.0" },
+  { version: "1.3.0" },
 );

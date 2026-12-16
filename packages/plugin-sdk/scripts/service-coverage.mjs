@@ -110,6 +110,7 @@ const author = "packages/plugin/test/server.test.ts";
 const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
+const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
@@ -190,6 +191,22 @@ const proofs = [
       "bb.storage.kv.delete",
     ],
     installed,
+  ],
+  [
+    "service",
+    "Environments.location",
+    ["bb.sdk.environments.get"],
+    inputs,
+    "partial",
+  ],
+  ["service", "Files.read", ["bb.sdk.files.read"], inputs, "partial"],
+  ["service", "Providers.list", ["bb.sdk.providers.list"], inputs, "partial"],
+  [
+    "service",
+    "Providers.models",
+    ["bb.sdk.providers.models"],
+    inputs,
+    "partial",
   ],
   [
     "service",

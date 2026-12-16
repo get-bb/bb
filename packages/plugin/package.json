@@ -28,6 +28,16 @@
       "types": "./dist/observations.d.ts",
       "default": "./dist/observations.js"
     },
+    "./workspace": {
+      "source": "./src/workspace.ts",
+      "types": "./dist/workspace.d.ts",
+      "default": "./dist/workspace.js"
+    },
+    "./providers": {
+      "source": "./src/providers.ts",
+      "types": "./dist/providers.d.ts",
+      "default": "./dist/providers.js"
+    },
     "./threads": {
       "source": "./src/threads.ts",
       "types": "./dist/threads.d.ts",

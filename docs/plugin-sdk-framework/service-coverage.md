@@ -97,6 +97,15 @@ transactions. It does not offer raw connection control, native extensions
 or storage directories. [Workflows](../../tests/integration/fake/workflow-handoff.test.ts)
 retains claims and cancellations across a preview and service round trip.
 
+[Workspace reads](../../apps/server/src/services/plugins/builtin-workspace.ts)
+add four partial paths (18 implemented, 25 partial, 348 open). Threads
+1.3 projects the environment and provider from the existing thread row;
+the full thread read is still partial. [Workflows source validation](../../tests/integration/fake/workflow-inputs.test.ts)
+uses environment location, a rooted working file, available providers and
+selected models. It does not need every environment or catalog field,
+revision reads, or a general provider configuration API. These wrappers
+call the installed caller's SDK. No core caller routing credit is implied.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |
@@ -106,7 +115,7 @@ retains claims and cancellations across a preview and service round trip.
 | Keep Awake                              | Hosts, StorageKv and a selected machine worker                                           | [Worker exercise](../../tests/integration/fake/keep-awake-services.test.ts); keep UI observation separate from the worker lease                        |
 | Task Dependencies                       | Tasks reads and changes, private edge storage, two TasksView outlets                     | [Independent build](../../examples/service-plugins/task-dependencies/README.md); the pilot wraps the existing store and page. No stock adoption credit |
 | Provider Retry                          | Turn failure, availability contributors, retry command, scoped diagnostics               | A successful retry must be queued before recording a decision. No fallback command                                                                     |
-| Workflows                               | Optional decision reader, thread state, queue, latest request                            | Distinguish no provider, no matching decision, a final decline and a queued retry. Stop the optional child, not the workflow                           |
+| Workflows                               | Source validation, claim recovery, optional decision reader and thread state             | Distinguish no provider, no matching decision, a final decline and a queued retry. Stop the optional child, not the workflow                           |
 
 An app can unmount while its server remains installed. A disconnected
 machine stops accepting operations without withdrawing the server.
