@@ -161,6 +161,14 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@get-bb/tasks-api#build": {
+      "dependsOn": ["topo", "@get-bb/plugin#build"],
+      "outputs": ["dist/**"]
+    },
+    "@get-bb/tasks-api#test": {
+      "dependsOn": ["topo", "@get-bb/tasks-api#build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"]
+    },
     "@bb/sdk#test": {
       "dependsOn": ["//#ensure-native-modules", "topo"],
       "inputs": [
