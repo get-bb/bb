@@ -43,6 +43,11 @@
       "types": "./dist/skills.d.ts",
       "default": "./dist/skills.js"
     },
+    "./projects": {
+      "source": "./src/projects.ts",
+      "types": "./dist/projects.d.ts",
+      "default": "./dist/projects.js"
+    },
     "./workspace": {
       "source": "./src/workspace.ts",
       "types": "./dist/workspace.d.ts",

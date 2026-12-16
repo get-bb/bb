@@ -126,6 +126,26 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "tests/integration/fake/files.test.ts",
     });
   }
+  expect(byName.get("bb.sdk.projects.list")).toMatchObject({
+    target: "Projects.list",
+    status: "partial",
+  });
+  for (const [method, target] of [
+    ["get", "Projects.get"],
+    ["update", "ProjectEdits.rename"],
+    ["reorder", "ProjectEdits"],
+    ["sources.add", "ProjectSources"],
+    ["sources.experimental_folders.update", "ProjectSources"],
+  ]) {
+    expect(byName.get("bb.sdk.projects." + method)).toMatchObject({
+      status: "implemented",
+      target,
+      routing: "not-proven",
+      test: "tests/integration/fake/projects.test.ts",
+    });
+  }
+  expect(byName.get("bb.sdk.projects.sidebarBootstrap")?.status).toBe("open");
+  expect(byName.get("bb.sdk.projects.machineEnvironment")?.kind).toBe("review");
   expect(byName.get("bb.onInstall")).toMatchObject({
     status: "implemented",
     kind: "binding",

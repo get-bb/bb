@@ -111,6 +111,7 @@ const author = "packages/plugin/test/server.test.ts";
 const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
+const projects = "tests/integration/fake/projects.test.ts";
 const files = "tests/integration/fake/files.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
@@ -302,6 +303,33 @@ const proofs = [
     files,
   ],
   ["service", "FilePreviews.create", ["bb.sdk.files.createPreview"], files],
+  ["service", "Projects.get", ["bb.sdk.projects.get"], projects],
+  ["service", "Projects.list", ["bb.sdk.projects.list"], projects, "partial"],
+  [
+    "service",
+    "ProjectEdits",
+    [
+      "bb.sdk.projects.create",
+      "bb.sdk.projects.delete",
+      "bb.sdk.projects.reorder",
+    ],
+    projects,
+  ],
+  ["service", "ProjectEdits.rename", ["bb.sdk.projects.update"], projects],
+  [
+    "service",
+    "ProjectSources",
+    [
+      "bb.sdk.projects.sources.add",
+      "bb.sdk.projects.sources.update",
+      "bb.sdk.projects.sources.delete",
+      "bb.sdk.projects.sources.experimental_folders.list",
+      "bb.sdk.projects.sources.experimental_folders.add",
+      "bb.sdk.projects.sources.experimental_folders.update",
+      "bb.sdk.projects.sources.experimental_folders.remove",
+    ],
+    projects,
+  ],
   ["service", "Providers.list", ["bb.sdk.providers.list"], inputs, "partial"],
   [
     "service",
