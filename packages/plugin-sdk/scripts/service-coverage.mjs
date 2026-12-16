@@ -110,6 +110,7 @@ const author = "packages/plugin/test/server.test.ts";
 const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
+const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
 const proofs = [
@@ -202,6 +203,27 @@ const proofs = [
     ["bb.sdk.threads.listRunning"],
     dispatch,
     "partial",
+  ],
+  ["service", "Threads.retry", ["bb.sdk.threads.retry"], retries, "partial"],
+  [
+    "service",
+    "Threads.listQueuedRetries / queuedRetries",
+    ["bb.sdk.threads.queue.list"],
+    retries,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.sendQueued",
+    ["bb.sdk.threads.queuedMessages.send"],
+    retries,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.cancelQueued",
+    ["bb.sdk.threads.queuedMessages.delete"],
+    retries,
   ],
   [
     "service",

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { testFactory } from "@get-bb/plugin-sdk/next";
@@ -17,7 +17,13 @@ import {
 } from "@bb/db";
 import { threadSchema, type ThreadQueuedMessage } from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  buildPluginServer,
+  resolvePluginBuildToolchain,
+} from "@bb/plugin-build";
+import { describeServices, type ServiceClient } from "@get-bb/plugin";
+import { Threads } from "@get-bb/plugin/threads";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   invokePluginInline,
   setPluginHookProvider,
@@ -47,7 +53,11 @@ import {
   reportQueuedCommandError,
   waitForQueuedCommand,
 } from "../helpers/commands.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 const WORKSPACE_PATH = "/tmp/turn-failed-project";
@@ -1299,6 +1309,158 @@ describe("a queued retry", () => {
       ]);
     });
   });
+});
+
+it("delivers projected failures and runs by-reference retries under the installed caller", async () => {
+  const server = await startTestServer();
+  const plugins = server.pluginService;
+  const dir = await mkdtemp(
+    path.join(server.config.dataDir, "bb-retry-reader-"),
+  );
+  const state: {
+    failures: unknown[];
+    refused?: unknown;
+    client?: ServiceClient<typeof Threads>;
+  } = { failures: [] };
+  vi.stubGlobal("__retryReader", state);
+  try {
+    plugins.bindSdk({ baseUrl: server.baseUrl });
+    const pkg = {
+      name: "bb-plugin-retry-reader",
+      version: "1.0.0",
+      type: "module",
+      bb: {
+        name: "Retry Reader",
+        description: "Retry fixture",
+        branding: { icon: "Zap" },
+        server: "./dist/server.js",
+      },
+    };
+    await writeFile(path.join(dir, "package.json"), JSON.stringify(pkg));
+    const serverEntry = path.join(dir, "server.mjs");
+    const serviceManifest = describeServices({ inject: [Threads] });
+    await writeFile(
+      serverEntry,
+      `
+      export const services=${JSON.stringify(serviceManifest)};
+      export async function apply(ctx){
+        const state=globalThis.__retryReader;
+        const threads=ctx.get("threads");
+        try{await threads.listQueuedRetries()}catch(error){state.refused=String(error)}
+        ctx.on("threads","turnFailed",e=>{state.failures.push(e)});
+        ctx.effect(()=>{state.client=threads});
+      }
+    `,
+    );
+    const toolchain = await resolvePluginBuildToolchain(dir, {
+      onFetchStart() {
+        throw Error("Expected a workspace toolchain");
+      },
+    });
+    await buildPluginServer(dir, "0.9.0", toolchain, {
+      serviceManifest,
+      validatedConfig: {
+        serverEntry,
+        packageName: pkg.name,
+        pluginVersion: pkg.version,
+      },
+    });
+    const row = await plugins.installPath(dir);
+    expect(row.status, row.statusDetail ?? row.id).toBe("running");
+    expect(state.refused).toContain("active plugin");
+    const client = state.client;
+    if (!client) throw Error("Expected a committed reader");
+    const { requestId, thread, environment } = seedFailableThread(
+      server,
+      "host-retry-reader",
+    );
+    const id = thread.id;
+    const sendAt = Date.now() + 3_600_000;
+    seedRateLimitFailure(server, {
+      threadId: id,
+      environmentId: environment.id,
+      resetsAtMs: sendAt,
+    });
+    failThread(server, id);
+    await vi.waitFor(
+      () =>
+        expect(state.failures).toEqual([
+          {
+            threadId: id,
+            requestId,
+            attemptNumber: 1,
+            errorInfo: { category: "rate-limit", httpStatusCode: 429 },
+            rateLimits: {
+              kind: "subscription-window",
+              status: "blocked",
+              windows: [{ status: "blocked", resetsAtMs: sendAt }],
+            },
+          },
+        ]),
+      { timeout: 5000 },
+    );
+    const input = { turnRequestId: requestId, sendAt, reason: "Rate limited" };
+    await expect(
+      Reflect.apply(client.retry, null, [id, { ...input, threadId: "other" }]),
+    ).rejects.toThrow();
+    await expect(client.retry(id, { ...input, sendAt: -1 })).rejects.toThrow();
+    await expect(
+      client.retry(id, { ...input, turnRequestId: crypto.randomUUID() }),
+    ).rejects.toThrow();
+    expect(queuedRows(server, id)).toEqual([]);
+    const receipt = await client.retry(id, input);
+    const queued = onlyQueuedRow(server, id);
+    expect(receipt).toEqual({
+      ok: true,
+      delivery: "queued",
+      turnRequestId: requestId,
+      attempt: 2,
+      queuedMessageId: queued.id,
+      sendAt,
+    });
+    const list = [
+      { id: queued.id, threadId: id, sendAt, reason: input.reason },
+    ];
+    expect(await client.listQueuedRetries()).toEqual(list);
+    expect(await client.queuedRetries(id)).toEqual(list);
+    expect(await client.queuedRetries("another")).toEqual([]);
+    await expect(
+      Reflect.apply(client.cancelQueued, null, [id, queued.id, "extra"]),
+    ).rejects.toThrow();
+    await expect(client.cancelQueued(id, queued.id)).resolves.toBeNull();
+    expect(queuedRows(server, id)).toEqual([]);
+    await client.retry(id, input);
+    const pending = onlyQueuedRow(server, id);
+    expect(await client.sendQueued(id, pending.id)).toEqual({
+      delivery: "sent",
+    });
+    expect(queuedRows(server, id)).toEqual([]);
+    expect(turnRequests(server, id)).toHaveLength(2);
+    expect(lastTurnRequest(server, id)).toMatchObject({
+      retryOfRequestId: requestId,
+      retryAttempt: 2,
+    });
+    await sendNewMessage(server, {
+      threadId: id,
+      text: "Scheduled separately",
+      sendAt,
+    });
+    const inline = onlyQueuedRow(server, id);
+    expect(inline.payload.kind).toBe("inline");
+    expect(await client.listQueuedRetries()).toEqual([]);
+    expect(await client.queuedRetries(id)).toEqual([]);
+    await client.cancelQueued(id, inline.id);
+    expect(queuedRows(server, id)).toEqual([]);
+    await plugins.setEnabled(row.id, false);
+    expect(() => client.cancelQueued(id, pending.id)).toThrow();
+    failThread(server, id);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(state.failures).toHaveLength(1);
+    expect(turnRequests(server, id)).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 describe("pooled provider retry integration", () => {
