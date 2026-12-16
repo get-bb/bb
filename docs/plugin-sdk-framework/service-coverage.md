@@ -449,6 +449,19 @@ rows without giving callers a general list operation. Thread detail still
 lacks optional host and environment expansions. 110 implemented, 34 partial,
 247 open. The dispatch pilot and stock sidebar are unchanged.
 
+### Thread changes and runtime controls
+
+[Installed edits, archive and deletion](../../apps/server/test/public/public-thread-cascade.test.ts)
+keep explicit confirmation separate from cascade reads. The archive aliases
+both refer to one operation. Restoring a dependent before its owner fails.
+[Controls](../../apps/server/test/public/public-thread-banner-actions.test.ts)
+preserve a refused plan, return the status after an explicit stop and use
+the persisted goal event rather than the stale provider reply. One
+[compact request](../../apps/server/test/public/public-thread-compaction.test.ts)
+starts one scripted turn and reports progress, not completion. The worker's
+narrow stop and archive helpers remain unchanged. 120 implemented, 32 partial,
+239 open. No product caller has moved onto these grants.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

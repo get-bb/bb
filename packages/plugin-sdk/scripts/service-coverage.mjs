@@ -119,6 +119,7 @@ const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
+const cascade = "apps/server/test/public/public-thread-cascade.test.ts";
 const directory = "apps/server/test/public/public-thread-directory.test.ts";
 const queue = "apps/server/test/threads/queued-message-update.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
@@ -456,7 +457,7 @@ const proofs = [
       "bb.sdk.threads.experimental_listCascade",
       "bb.sdk.threads.childSummary",
     ],
-    "apps/server/test/public/public-thread-cascade.test.ts",
+    cascade,
   ],
   [
     "service",
@@ -484,13 +485,34 @@ const proofs = [
   ],
   ["service", "Threads.output", ["bb.sdk.threads.output"], children],
   ["service", "Threads.send", ["bb.sdk.threads.send"], children, "partial"],
-  ["service", "Threads.stop", ["bb.sdk.threads.stop"], children, "partial"],
   [
     "service",
-    "Threads.archive",
-    ["bb.sdk.threads.archive"],
-    children,
-    "partial",
+    "ThreadArchive",
+    [
+      "bb.sdk.threads.archive",
+      "bb.sdk.threads.archiveAll",
+      "bb.sdk.threads.unarchive",
+    ],
+    cascade,
+  ],
+  ["service", "ThreadDeletion", ["bb.sdk.threads.delete"], cascade],
+  ["service", "ThreadEdits", ["bb.sdk.threads.update"], cascade],
+  [
+    "service",
+    "ThreadControls",
+    [
+      "bb.sdk.threads.stop",
+      "bb.sdk.threads.cancelPlan",
+      "bb.sdk.threads.clearGoal",
+      "bb.sdk.threads.clearContext",
+    ],
+    "apps/server/test/public/public-thread-banner-actions.test.ts",
+  ],
+  [
+    "service",
+    "ThreadControls",
+    ["bb.sdk.threads.compact"],
+    "apps/server/test/public/public-thread-compaction.test.ts",
   ],
   [
     "service",

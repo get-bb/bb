@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getLatestThreadSequence, listQueuedThreadMessages } from "@bb/db";
 import type {
   MessageDispatchHookContext,
@@ -35,7 +35,13 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ThreadControls } from "@get-bb/plugin/thread-actions";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 function seedCompactableThread(
@@ -136,6 +142,48 @@ function installDispatchHook(
 
 afterEach(() => {
   setPluginHookProvider(undefined);
+});
+
+it("reports progress after one installed compaction request without claiming completion", async () => {
+  const server = await startTestServer();
+  try {
+    const { host, session, thread } = seedCompactableThread(server, {
+      providerId: "pi",
+      providerThreadId: "provider-thread-1",
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client } = await installServiceReader(
+      server,
+      "compaction",
+      ThreadControls,
+      (c) => c.compact(thread.id),
+    );
+    const responder = registerSuccessfulTurnResponder(server, {
+      hostId: host.id,
+      sessionId: session.id,
+    });
+    expect(await client.compact(thread.id)).toEqual({
+      ok: true,
+      progress: "in-progress",
+    });
+    expect(
+      responder.requests
+        .filter(({ command }) => command.type === "turn.submit")
+        .map((r) => r.command),
+    ).toMatchObject([
+      {
+        threadId: thread.id,
+        input: createStandaloneBuiltinCompactCommandInput(),
+        resumeContext: {
+          providerId: "pi",
+          providerThreadId: "provider-thread-1",
+        },
+      },
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 describe("public thread compaction", () => {

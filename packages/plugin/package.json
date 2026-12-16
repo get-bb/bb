@@ -78,6 +78,11 @@
       "types": "./dist/thread-view.d.ts",
       "default": "./dist/thread-view.js"
     },
+    "./thread-actions": {
+      "source": "./src/thread-actions.ts",
+      "types": "./dist/thread-actions.d.ts",
+      "default": "./dist/thread-actions.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",
