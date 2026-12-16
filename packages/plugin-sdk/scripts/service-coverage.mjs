@@ -76,6 +76,10 @@ const families = {
       "bb.sdk.hosts.createJoinCode",
       "bb.sdk.hosts.experimental_deleteOldServerCopy",
     ],
+    "Review whole-thread backup and recovery": [
+      "bb.sdk.threads.experimental_export",
+      "bb.sdk.threads.experimental_import",
+    ],
     "Separate owner controls from plugin reads": [
       "bb.sdk.plugins",
       "bb.sdk.hosts.experimental_getEnrollmentCommand",
@@ -442,6 +446,12 @@ const proofs = [
     "ThreadHead",
     ["bb.sdk.threads.experimental_headState"],
     "apps/server/test/public/public-thread-timeline-scrollback.test.ts",
+  ],
+  [
+    "service",
+    "ThreadTitles.regenerate",
+    ["bb.sdk.threads.experimental_regenerateTitle"],
+    "apps/server/test/threads/thread-title-regeneration.test.ts",
   ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [

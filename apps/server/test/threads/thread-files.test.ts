@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acquireProjectAttachmentOwnership,
   getThread,
@@ -36,7 +36,13 @@ import {
   seedThread,
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ThreadMetadata } from "@get-bb/plugin/thread-tree";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { runThreadPurges } from "../helpers/thread-purges.js";
 
 const zstdDecompress = promisify(zlib.zstdDecompress);
@@ -293,6 +299,51 @@ async function exportBytes(
     await sdkFor(harness).threads.experimental_export({ threadId }),
   );
 }
+
+it("preserves V1 whole-file recovery without exposing other namespaces to a metadata reader", async () => {
+  const server = await startTestServer();
+  try {
+    const { thread } = seedArchivedConversation(server);
+    const threadId = thread.id;
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client } = await installServiceReader(
+      server,
+      "file-reader",
+      ThreadMetadata,
+      (c) => c.get(threadId),
+    );
+    const legacy = server.pluginService.getApi("file-reader")!.sdk.threads;
+    const other = { threadId, pluginId: "file-peer" };
+    const value = { example: "retained across restore" };
+    await legacy.updatePluginMetadata({ ...other, set: value });
+    expect(await client.get(threadId)).toEqual({});
+    for (const key of [
+      "export",
+      "import",
+      "experimental_export",
+      "experimental_import",
+    ])
+      expect(client).not.toHaveProperty(key);
+    const file = await legacy.experimental_export({ threadId });
+    const rows = allRows(server, threadId);
+    await expect(legacy.experimental_import({ file })).rejects.toMatchObject({
+      status: 409,
+    });
+    hideAndRequestPurge(server, threadId);
+    await runThreadPurges(server.deps);
+    expect(getThread(server.db, threadId)).toBeNull();
+    expect(await legacy.experimental_import({ file })).toEqual({
+      threadId,
+      rows: rows.length,
+    });
+    expect(allRows(server, threadId)).toEqual(rows);
+    expect(await legacy.getPluginMetadata(other)).toEqual(value);
+    expect(await client.get(threadId)).toEqual({});
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("thread files", () => {
   it("writes the whole thread, its metadata and attachments to the file", async () => {

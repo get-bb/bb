@@ -694,6 +694,10 @@ Choose the server grants you need from `@get-bb/plugin/thread-directory`.
 Import these local server grants from `@get-bb/plugin/thread-actions`.
 Each uses the thread ID first.
 
+- `ThreadTitles`: `ctx.threadsTitles.regenerate(threadId)` requests a
+  title from the configured AI service and returns the thread. There is
+  no prompt or title override. The existing title stays in place if
+  generation fails or is turned off. A manual rename needs `ThreadEdits`.
 - `ThreadEdits`: `ctx.threadsEdits.update(threadId, { title, sectionId })`
   returns the thread. Supply only the fields you want to change.
   Parent, notification policy, visibility, model, reasoning level and
