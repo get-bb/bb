@@ -661,6 +661,24 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Machine and environment details
+
+`@get-bb/plugin/locations` exports three independent server read services:
+
+- `HostDirectory`: `ctx.hostsDirectory.get(hostId, { includeRemoved: true })`
+  can name a removed host. It is disconnected and has no storage path.
+  `list({ ownerThreadId, includeCreating: true })` includes machines
+  still being provisioned. This does not grant enrollment or host actions.
+- `EnvironmentDirectory`: `ctx.environmentsDirectory.get(environmentId)`
+  includes provider selection and lifecycle. Filter pages with
+  `list({ projectId, heldBy: "user", limit: 20 })`. Destroyed workspaces
+  require `status: "destroyed"`. A holder can also be `plugin:<id>` or
+  `thread:<id>`.
+- `ThreadLocation`: `ctx.threadsLocation.get(threadId, ["environment", "host"])`
+  returns a thread with the requested records. An absent workspace is
+  null; for a removed host, the name can remain even when the host is null.
+  Use `ThreadDirectory.get` when you do not need these expansions.
+
 ### Thread lists, search and markers
 
 Choose the server grants you need from `@get-bb/plugin/thread-directory`.

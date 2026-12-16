@@ -553,6 +553,16 @@ The updated split is 286 service destinations, 36 scoped bindings and
 69 review questions (19 operator, all other categories unchanged).
 147 implemented, 29 partial, 215 open.
 
+### Environment, host and expanded thread reads
+
+[Three installed readers](../../apps/server/test/public/public-thread-directory.test.ts)
+compare host details and lists, environment filters and optional thread
+expansions with V1. The tests distinguish missing workspaces, held and
+destroyed workspaces, and removed machines whose names remain in history.
+The existing pilot roster and environment location contracts stay narrow.
+No enrollment, teardown or machine-management grant is needed for these
+reads. 152 implemented, 26 partial, 213 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

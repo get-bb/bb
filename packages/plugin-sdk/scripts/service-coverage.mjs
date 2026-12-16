@@ -292,10 +292,9 @@ const proofs = [
   ],
   [
     "service",
-    "Environments.location",
-    ["bb.sdk.environments.get"],
-    inputs,
-    "partial",
+    "EnvironmentDirectory",
+    ["bb.sdk.environments.get", "bb.sdk.environments.list"],
+    directory,
   ],
   [
     "service",
@@ -417,10 +416,9 @@ const proofs = [
   ],
   [
     "service",
-    "Hosts.list",
-    ["bb.sdk.hosts.list"],
-    "tests/integration/fake/keep-awake-services.test.ts",
-    "partial",
+    "HostDirectory",
+    ["bb.sdk.hosts.get", "bb.sdk.hosts.list"],
+    directory,
   ],
   [
     "service",
@@ -598,10 +596,9 @@ const proofs = [
   ],
   [
     "service",
-    "ThreadDirectory.get",
+    "ThreadDirectory.get / ThreadLocation.get",
     ["bb.sdk.threads.get"],
     directory,
-    "partial",
   ],
   [
     "service",

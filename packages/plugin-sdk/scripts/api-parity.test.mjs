@@ -208,12 +208,19 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
   });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
-  expect(byName.get("bb.sdk.threads.get")).toMatchObject({
-    target: "ThreadDirectory.get",
-    status: "partial",
-    routing: "not-proven",
-    test: directory,
-  });
+  for (const [area, target] of [
+    ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
+    ["hosts.list", "HostDirectory"],
+    ["hosts.get", "HostDirectory"],
+    ["environments.list", "EnvironmentDirectory"],
+    ["environments.get", "EnvironmentDirectory"],
+  ])
+    expect(byName.get("bb.sdk." + area)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: directory,
+    });
   for (const [target, names] of [
     [
       "ThreadDirectory",

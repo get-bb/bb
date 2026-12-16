@@ -113,6 +113,11 @@
       "types": "./dist/thread-timeline.d.ts",
       "default": "./dist/thread-timeline.js"
     },
+    "./locations": {
+      "source": "./src/locations.ts",
+      "types": "./dist/locations.d.ts",
+      "default": "./dist/locations.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",
