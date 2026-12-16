@@ -8,6 +8,21 @@ import {
   hook,
   describeServices,
 } from "../src/index.js";
+import {
+  THREAD_CHANGE_KINDS,
+  PROJECT_CHANGE_KINDS,
+  ENVIRONMENT_CHANGE_KINDS,
+  HOST_CHANGE_KINDS,
+  SYSTEM_CHANGE_KINDS,
+} from "@bb/domain";
+import {
+  ThreadChanges,
+  ServerConnection,
+  ProjectChanges,
+  EnvironmentChanges,
+  HostChanges,
+  SystemChanges,
+} from "../src/changes.js";
 import { Agents } from "../src/agents.js";
 import { definePlugin } from "../src/server.js";
 
@@ -84,6 +99,33 @@ it("derives server aliases, listeners, handles and child grants without running 
   });
 });
 
+it("tracks all five SDK change vocabularies", () => {
+  for (const [service, kinds] of [
+    [ThreadChanges, THREAD_CHANGE_KINDS],
+    [ProjectChanges, PROJECT_CHANGE_KINDS],
+    [EnvironmentChanges, ENVIRONMENT_CHANGE_KINDS],
+    [HostChanges, HOST_CHANGE_KINDS],
+    [SystemChanges, SYSTEM_CHANGE_KINDS],
+  ] as const)
+    expect(service.members.changed.input.entries.changes.item.options).toEqual(
+      kinds,
+    );
+});
+it("limits ID selectors to resource change channels", () => {
+  definePlugin({
+    inject: [ThreadChanges, ServerConnection],
+    apply(ctx) {
+      type Select = Parameters<typeof ctx.on<"threads/changes/changed">>[2];
+      type Connection = Parameters<
+        typeof ctx.on<"system/connection/changed">
+      >[2];
+      expectTypeOf<NonNullable<Select>["id"]>().toEqualTypeOf<
+        string | undefined
+      >();
+      expectTypeOf<NonNullable<Connection>["id"]>().toEqualTypeOf<undefined>();
+    },
+  });
+});
 it("infers validated agent input and restricts selection to the session projection", () => {
   const entry = definePlugin({
     inject: [Agents],

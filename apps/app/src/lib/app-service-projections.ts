@@ -38,7 +38,7 @@ function project(
         name,
         kind,
         receive,
-        remote.producers?.includes(name) ? args : undefined,
+        kind === "event" || remote.producers?.includes(name) ? args : undefined,
       );
     },
     apply(scope) {

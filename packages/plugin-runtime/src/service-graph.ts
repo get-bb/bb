@@ -374,6 +374,30 @@ export class ServiceGraph {
         if (kind !== "state" && kind !== "event")
           throw Error("Expected state or event");
         check(name, kind);
+        if (kind === "event" && owner.source.watch) {
+          let closed = false;
+          const off = owner.source.watch(
+            pluginId,
+            id,
+            name,
+            kind,
+            (value) => {
+              queueMicrotask(() => {
+                if (active() && !closed) receive(value);
+              });
+            },
+            args,
+          );
+          const remove = () => {
+            if (closed) return;
+            closed = true;
+            signal.removeEventListener("abort", remove);
+            off();
+          };
+          if (signal.aborted) remove();
+          else signal.addEventListener("abort", remove, { once: true });
+          return remove;
+        }
         return subscribe(
           owner,
           {
@@ -929,17 +953,19 @@ export class ServiceGraph {
           }
         };
         const start = () => {
-          if (live())
-            release = watch(
-              pluginId,
-              id,
-              name,
-              kind,
-              (value) => {
-                void receive(value);
-              },
-              args,
-            );
+          if (!live()) return;
+          const unsubscribe = watch(
+            pluginId,
+            id,
+            name,
+            kind,
+            (value) => {
+              void receive(value);
+            },
+            args,
+          );
+          if (live()) release = unsubscribe;
+          else unsubscribe();
         };
         const remove = () => {
           if (disposed) return;

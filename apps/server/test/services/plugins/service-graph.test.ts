@@ -13,6 +13,9 @@ import {
   projectState,
   type Observation,
 } from "@get-bb/plugin/internal/observations";
+import { ServerConnection } from "@get-bb/plugin/changes";
+import { builtinChanges } from "../../../src/services/plugins/builtin-changes.js";
+import type { BbSdk } from "@bb/sdk";
 import { Gate } from "../../fixtures/dispatch-contract.js";
 import { serverServiceSource } from "../../../src/services/plugins/server-service-artifact.js";
 import {
@@ -59,6 +62,129 @@ function entry(
 }
 
 describe("native service transactions", () => {
+  it("keeps the reconnect delay and subsequent reconnect flag only on the committed subscription", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const events = vi.fn();
+    const release = vi.fn();
+    const subscribe = vi.fn((args: Parameters<BbSdk["subscribe"]>[0]) => {
+      if (args.event !== "realtime:connection")
+        throw Error("unexpected interest");
+      const send = args.callback;
+      reconnect = () => {
+        send({
+          state: "disconnected",
+          reconnected: false,
+          reconnectDelayMs: 1250,
+        });
+        send({ state: "connected", reconnected: true, reconnectDelayMs: null });
+      };
+      return release;
+    });
+    let reconnect = () => {};
+    const reader = (fail = false) => {
+      const entry = definePlugin({
+        inject: [ServerConnection],
+        apply(ctx) {
+          expect(() =>
+            Reflect.apply(ctx.on, ctx, [
+              "system/connection/changed",
+              events,
+              { id: "t" },
+            ]),
+          ).toThrow("listener ID");
+          expect(() =>
+            Reflect.apply(ctx.on, ctx, [
+              "system/connection/changed",
+              events,
+              { once: true },
+            ]),
+          ).toThrow("listener options");
+          expect(() =>
+            Reflect.apply(ctx.on, ctx, ["threads/changes/changed", events]),
+          ).toThrow("Undeclared");
+          ctx.on("system/connection/changed", events);
+          if (fail) throw Error("declined");
+        },
+      });
+      return serverServiceSource(
+        readServiceEntry(entry.services, {
+          pluginId: "watcher",
+          runtime: "server",
+          coreNames: new Set(),
+        }),
+        async () => ({ default: entry }),
+      );
+    };
+    await graph.install(...builtinChanges(() => ({ subscribe })), reader());
+    await expect(graph.install(reader(true))).rejects.toThrow("declined");
+    expect(subscribe).toHaveBeenCalledOnce();
+    reconnect();
+    expect(events.mock.calls).toEqual([
+      [{ state: "disconnected", reconnected: false, reconnectDelayMs: 1250 }],
+      [{ state: "connected", reconnected: true, reconnectDelayMs: null }],
+    ]);
+    await graph.stop();
+    reconnect();
+    expect(events).toHaveBeenCalledTimes(2);
+    expect(release).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+  it("releases a listener cancelled synchronously by its initial connection snapshot", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const stop = new AbortController();
+    const release = vi.fn();
+    const notify = vi.fn();
+    let late = () => {};
+    const changes = builtinChanges(() => ({
+      subscribe(args: Parameters<BbSdk["subscribe"]>[0]) {
+        if (args.event !== "realtime:connection")
+          throw Error("unexpected interest");
+        const send = args.callback;
+        late = () =>
+          send({
+            state: "disconnected",
+            reconnected: false,
+            reconnectDelayMs: 500,
+          });
+        send({
+          state: "connecting",
+          reconnected: false,
+          reconnectDelayMs: null,
+        });
+        return release;
+      },
+    }));
+    const listener = definePlugin({
+      inject: [ServerConnection],
+      apply(ctx) {
+        ctx.on(
+          "system/connection/changed",
+          (value) => {
+            notify(value);
+            stop.abort();
+          },
+          { signal: stop.signal },
+        );
+      },
+    });
+    const source = serverServiceSource(
+      readServiceEntry(listener.services, {
+        pluginId: "interested",
+        runtime: "server",
+        coreNames: new Set(),
+      }),
+      async () => ({ default: listener }),
+    );
+    await graph.install(...changes, source);
+    late();
+    expect(notify).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    await graph.stop();
+    expect(release).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
   it("shares silent state work by validated read until its last observer or generation leaves", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);

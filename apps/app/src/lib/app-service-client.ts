@@ -154,8 +154,15 @@ export class AppServiceClient {
     receive: (value: unknown) => void,
     args?: readonly unknown[],
   ) {
-    if (args && kind !== "state")
-      throw Error("Only state reads can start producers");
+    if (
+      args &&
+      kind === "event" &&
+      (args.length !== 1 ||
+        typeof args[0] !== "string" ||
+        !args[0] ||
+        args[0].trim() !== args[0])
+    )
+      throw Error("Expected a resource ID");
     const input = args && observationKey(args);
     const id = target(binding, member, input);
     let watcher = this.watches.get(id);
@@ -199,7 +206,7 @@ export class AppServiceClient {
     if (
       this.stream &&
       !this.prior &&
-      active.some((w) => w.connected && w.query)
+      active.some((w) => w.kind === "state" && w.connected && w.query)
     ) {
       this.prior = {
         controller: this.stream,

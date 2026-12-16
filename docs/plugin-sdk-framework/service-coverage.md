@@ -787,6 +787,24 @@ This preserves the producer lifetime, not all grouped invalidation
 semantics. Git remains mixed. 228 implemented, 23 partial and 140 open
 including 90 review proposals.
 
+### Resource changes and declared occurrences
+
+[Two installed callers](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+use independent server SDK connections. Their detail events, thread
+metadata and configuration changes agree. The new listener keeps the
+resource grant and stops on explicit removal, cancellation or retirement.
+The server connection event describes this SDK link, not browser
+reachability. App streams must send `ready` before even a synchronous
+`connecting` snapshot. A [listener that cancels during registration](../../apps/server/test/services/plugins/service-graph.test.ts)
+still releases its subscription exactly once.
+
+The publication comparison covers delivery to current consumers. The
+owner emits a declared event, never a raw V1 channel; wrong members,
+invalid values and a retired owner fail. A detached reader gets no
+further updates. These are ephemeral events, not a durable cursor or
+global invalidation. 230 implemented, 23 partial and 138 open including
+90 review proposals. No change to product routing counts.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

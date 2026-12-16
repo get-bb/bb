@@ -166,6 +166,64 @@ it("refreshes after a disconnect but never replays events and rejects unrequeste
   expect(streams).toHaveLength(2);
 });
 
+it("separates two filtered change channels on the same binding without replaying old events", async () => {
+  vi.useFakeTimers();
+  const first = vi.fn(),
+    second = vi.fn(),
+    reconcile = vi.fn();
+  let push = (_value: object) => {};
+  const streams: AbortSignal[] = [];
+  const client = new AppServiceClient(reconcile, async (request, signal) => {
+    if (request.kind !== "watch") throw Error("expected watch");
+    streams.push(signal);
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          push = (message) =>
+            controller.enqueue(
+              new TextEncoder().encode(JSON.stringify(message) + "\n"),
+            );
+          push({ kind: "ready" });
+          for (const target of request.targets) {
+            const id = target.query?.args[0];
+            push({
+              kind: "update",
+              binding: target.binding,
+              member: target.member,
+              key: target.query?.key,
+              value: { id },
+            });
+          }
+        },
+      }),
+    );
+  });
+  expect(() =>
+    client.watch(binding, "changed", "event", first, [" "]),
+  ).toThrow();
+  const off = client.watch(binding, "changed", "event", first, ["one"]);
+  const release = client.watch(binding, "changed", "event", second, ["two"]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first).toHaveBeenCalledExactlyOnceWith({ id: "one" });
+  expect(second).toHaveBeenCalledExactlyOnceWith({ id: "two" });
+  off();
+  expect(streams[0]?.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first).toHaveBeenCalledOnce();
+  expect(second).toHaveBeenCalledTimes(2);
+  push({
+    kind: "update",
+    binding,
+    member: "changed",
+    value: { id: "unknown" },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reconcile).toHaveBeenCalledOnce();
+  expect(first).toHaveBeenCalledOnce();
+  expect(second).toHaveBeenCalledTimes(2);
+  release();
+  await vi.advanceTimersByTimeAsync(500);
+});
 it("keeps distinct state reads sharing one connection and hands off continuous demand before closing it", async () => {
   vi.useFakeTimers();
   const reconcile = vi.fn();
