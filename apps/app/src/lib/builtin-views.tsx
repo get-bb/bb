@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import type { PluginAppBuilder } from "@get-bb/plugin-sdk";
 import { describeService } from "@get-bb/plugin";
+import { AppCommands, ComposerCommands } from "@get-bb/plugin/app-commands";
+import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
 import { SettingsView } from "@get-bb/plugin/settings-view";
@@ -18,11 +20,13 @@ import {
 
 const ThreadOutlet = lazy(() => import("./thread-view-outlet"));
 export const appCoreNames: ReadonlySet<string> = new Set([
+  "plugin",
   "interactions",
   "settings",
   "threads",
 ]);
 const views = [InteractionView, SettingsView, ThreadView];
+const contracts = [...views, AppCommands, ComposerCommands];
 const slotOwners = {
   form: InteractionView.id,
   section: SettingsView.id,
@@ -140,12 +144,13 @@ function register(
   }
 }
 export function builtinViews(changed: () => void) {
+  const commands = builtinCommands();
   const stores = new Map<Slot, OutletStore>();
   const source: ServiceSource = {
     ...readServiceEntry(
       {
         format: 1,
-        provides: views.map((view) => describeService(view)),
+        provides: contracts.map((view) => describeService(view)),
         inject: [],
         optional: [],
       },
@@ -153,12 +158,14 @@ export function builtinViews(changed: () => void) {
         pluginId: "@bb/views",
         runtime: "app",
         coreNames: appCoreNames,
-        allowedCore: new Set(views.map((view) => view.id)),
+        allowedCore: new Set(contracts.map((view) => view.id)),
       },
     ),
     validateContribution,
     apply(scope) {
       for (const view of views) scope.provide(view.id, {});
+      scope.provide(AppCommands.id, commands.app);
+      scope.provide(ComposerCommands.id, commands.composer);
       scope.effect(() => {
         const releases = slots.map((name) => {
           const store = scope.outlet(slotOwners[name], name);
@@ -174,31 +181,36 @@ export function builtinViews(changed: () => void) {
   };
   return {
     source,
-    collect(pluginId: string, previous: readonly Contribution[] = []) {
+    collect(pluginId: string, previous?: readonly Contribution[]) {
+      const actions = commands.collect(pluginId);
       const entries = slots.flatMap((name) =>
         (stores.get(name)?.getSnapshot() ?? [])
           .filter((item) => item.pluginId === pluginId)
           .map((item) => ({ name, item })),
       );
       if (
-        entries.length === previous.length &&
-        entries.every(({ item }, i) => item === previous[i])
+        (previous !== undefined || !actions.length) &&
+        entries.length === (previous?.length ?? 0) &&
+        entries.every(({ item }, i) => item === previous?.[i])
       )
         return;
-      const registrations = !entries.length
-        ? undefined
-        : collectPluginAppRegistrations(
-            definePluginApp((app) => {
-              for (const { name, item } of entries) {
-                register(
-                  app,
-                  name,
-                  item,
-                  () => stores.get(name)?.getSnapshot().includes(item) ?? false,
-                );
-              }
-            }),
-          );
+      const registrations =
+        !entries.length && !actions.length
+          ? undefined
+          : collectPluginAppRegistrations(
+              definePluginApp((app) => {
+                for (const { name, item } of entries) {
+                  register(
+                    app,
+                    name,
+                    item,
+                    () =>
+                      stores.get(name)?.getSnapshot().includes(item) ?? false,
+                  );
+                }
+              }),
+            );
+      if (registrations) registrations.commandPaletteActions.push(...actions);
       return { contributions: entries.map(({ item }) => item), registrations };
     },
   };

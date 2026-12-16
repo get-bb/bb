@@ -1704,6 +1704,29 @@ events for a newly spawned thread until the caller gets its ID. On restart
 read `lifecycle(threadId)` and `output(threadId)`; events do not replay.
 See the [installed fixture](../../tests/integration/fake/thread-children.test.ts).
 
+## Palette and composer commands
+
+Import `AppCommands` or `ComposerCommands` from
+`@get-bb/plugin/app-commands` in the app. Declare only what you use.
+Register during activation. Both grants share the installation's command
+IDs and the existing shortcut rules. Only `keyScope: "pluginPage"` permits
+a bare shortcut key.
+
+- `ctx.pluginCommands.register({ id, title, defaultShortcut, run })`
+  works with the focused thread and project IDs, either of which may be
+  null. Close over other declared services to do the work.
+- `ctx.pluginComposerCommands.register({ id, title, scopes, run })`
+  targets the active editor. Filter by `thread`, `queued-message`,
+  `new-thread` or `threads`. Both `isAvailable` and `run` receive scope,
+  layout, and empty, running and submitting flags. Only `run` may call
+  `focus()` or `insertText(text)`; finish those calls before it returns.
+  It gets neither draft text nor a submission method.
+
+Availability is synchronous. Retiring a generation invalidates saved
+commands and edit callbacks. No command is automatically replayed.
+Keep V1 if the command needs the full browser SDK, navigation, panels
+or unrestricted composer access.
+
 ## App outlets
 
 The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,

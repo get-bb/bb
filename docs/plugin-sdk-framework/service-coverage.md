@@ -989,6 +989,18 @@ specific optional contracts. No generic discovery service or new
 transport access. **240 implemented, 24 partial, 127 open** (90 review
 proposals), no additional routing credit.
 
+### Palette and composer commands
+
+The [app collector checks](../../apps/app/src/lib/installed-service-apps.test.tsx)
+compare registrations with the V1 palette alias and composer command.
+They exercise palette availability, page-only bare keys, placement scopes,
+text insertion, duplicate IDs, failed replacement, saved actions and
+retirement during an async edit. The two app-local contracts share
+command identity but not their authority. Neither receives the browser
+SDK. The three paths remain partial for the rest of the V1 action context.
+**240 implemented, 27 partial, 124 open** including 90 review proposals.
+No routing credit.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

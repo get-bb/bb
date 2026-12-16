@@ -668,6 +668,20 @@ const proofs = [
   ],
   [
     "service",
+    "AppCommands.register",
+    ["app.commands.register", "app.slots.commandPaletteAction"],
+    "apps/app/src/lib/installed-service-apps.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
+    "ComposerCommands.register",
+    ["app.composer.experimental_registerCommand"],
+    "apps/app/src/lib/installed-service-apps.test.tsx",
+    "partial",
+  ],
+  [
+    "service",
     "UsageSources",
     ["bb.sdk.plugins.experimental_discoverRpc"],
     "tests/integration/fake/usage-registry.test.ts",

@@ -812,6 +812,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   );
   expect(byName.get("bb.sdk.system.aiServices")?.routing).toBe("tested");
   expect(byName.get("bb.status.needsConfiguration")?.kind).toBe("review");
+  for (const [name, target] of [
+    ["app.commands.register", "AppCommands.register"],
+    ["app.slots.commandPaletteAction", "AppCommands.register"],
+    ["app.composer.experimental_registerCommand", "ComposerCommands.register"],
+  ])
+    expect(byName.get(name)).toMatchObject({
+      kind: "service",
+      target,
+      status: "partial",
+      routing: "not-proven",
+      test: "apps/app/src/lib/installed-service-apps.test.tsx",
+    });
   expect(byName.get("bb.sdk.plugins.experimental_discoverRpc")).toMatchObject({
     kind: "service",
     target: "UsageSources",
