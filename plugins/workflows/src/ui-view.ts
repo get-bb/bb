@@ -1,11 +1,11 @@
 import { readWorkflowMetadata } from "./parser.js";
-import type { WorkflowRunInspection } from "./service.js";
+import type { WorkflowRunInspection, WorkflowService } from "./service.js";
 import { truncateWithEllipsis } from "./text-measure.js";
 import type {
   WorkflowCallView,
   WorkflowPhaseView,
   WorkflowRunView,
-} from "./ui-contract.js";
+} from "./view-schema.js";
 
 const MAX_FALLBACK_LABEL_WIDTH = 80;
 
@@ -91,5 +91,41 @@ export function buildWorkflowRunView(
     createdAt: run.createdAt,
     startedAt: run.startedAt,
     finishedAt: run.finishedAt,
+  };
+}
+
+export function workflowViews(service: WorkflowService) {
+  function workflowForThread(threadId: string, runId: string | null) {
+    const run =
+      runId === null
+        ? service.inspectLatestForThread(threadId)
+        : service.inspect(runId);
+    if (run === null) return null;
+    if (run.originThreadId !== threadId) {
+      throw new Error("This workflow run is not available in this thread");
+    }
+    return run;
+  }
+
+  return {
+    active(threadId: string) {
+      return {
+        runs: service
+          .inspectActiveForThread(threadId)
+          .map(buildWorkflowRunView),
+      };
+    },
+    view(threadId: string, { runId }: { runId: string | null }) {
+      const run = workflowForThread(threadId, runId);
+      return { run: run === null ? null : buildWorkflowRunView(run) };
+    },
+    async stop(threadId: string, { runId }: { runId: string }) {
+      const run = workflowForThread(threadId, runId);
+      if (run === null) throw new Error(`Unknown workflow run ${runId}`);
+      const stopped = await service.stop(run.id);
+      const latest = workflowForThread(threadId, run.id);
+      if (latest === null) throw new Error(`Unknown workflow run ${runId}`);
+      return { stopped, run: buildWorkflowRunView(latest) };
+    },
   };
 }

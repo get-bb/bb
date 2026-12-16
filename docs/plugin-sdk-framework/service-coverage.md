@@ -215,7 +215,14 @@ cover cancellation, scope, bad results, duplicates, deadlines and
 rollback. No tool sources, MCP servers or separate instruction providers
 are covered by these two paths.
 
-The service pilot still lacks the Workflows UI.
+[WorkflowRuns](../../packages/plugin-pilots/retry/runs.ts) shares
+the existing run view and stop policy with the preview. The installed
+comparison uses the app binding, not a user grant. Active, latest and
+specific views agree across upgrade and rollback. A stop sends both
+`active/<threadId>` and `view/<threadId>` invalidations. A mismatched
+thread, malformed call or retired binding cannot stop a run. The tests
+exercise a reader declaration and the live app transport, not the UI.
+
 Stock Account Pool still publishes its historical availability method,
 not the typed routing hook. No stock switch, public contract release or
 conversion credit is implied.
