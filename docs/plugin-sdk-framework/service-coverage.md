@@ -1,0 +1,95 @@
+# Service coverage, not preview adoption
+
+BB-212 · R9. Use this alongside [V1 parity](../plugin-sdk-parity.md)
+and the [extraction matrix](roadmap.md#extraction-matrix). The three
+questions differ: can a plugin use a behavior, does bb use the same
+binding, and can another implementation safely take over?
+
+```sh
+pnpm exec turbo run build:types --filter=@get-bb/plugin-sdk
+pnpm --silent plugin-sdk:parity --services > services.json
+jq '.summary, .issues, .mixed' services.json
+jq '.paths[] | select(.status == "open" and .kind == "review")' services.json
+pnpm --silent plugin-sdk:parity --services --prefix bb.sdk.threads
+```
+
+The [report](../../packages/plugin-sdk/scripts/service-coverage.mjs)
+assigns every V1 method and leaf property to a proposed service, a
+scoped runtime binding, or a policy question. These are destinations,
+**not grants**. A whole-service grant does not include admin controls,
+private dispatch or an unrestricted SDK object. Keep V1 available
+until the replacement and compatibility policy have been reviewed.
+
+## Baseline after R8
+
+Starting from [1b83ede139](https://github.com/get-bb/bb/commit/1b83ede139b3660467e0b2de8af2c1c2c91a7d21)
+and adding the installed KV deletion assertion, SDK .331 has 391 runtime
+paths: 289 service, 36 binding, 66 review. **13 implemented, 14 partial,
+364 open.** This deliberately counts less than the 283 available paths
+in the earlier Context preview. These are paths, not a percentage of
+the product or a release decision.
+
+- `implemented` links a test for the corresponding behavior on the new
+  generation. `partial` is narrower: e.g. selected host fields, only the
+  dispatch decision, or typed provision instead of arbitrary wire names.
+  The [budget check](../../packages/plugin-sdk/scripts/regression/budgets.mjs)
+  checks file existence, **not** that assertions prove equivalence.
+- `open` is the default even for another method on a proven service.
+  New names match only on dot boundaries; the narrowest family wins.
+  A new root needs a destination. No automatic proof by prefix.
+- `review` rows are **not approved exclusions**. Separate user-only
+  installation, recovery and administration from plugin operations.
+  For setup, use settings and plugin UI; keep V1 configuration reporting.
+  For invalidation, choose state keys; do not grant a global flush.
+- `routing` is independent. Four AI controls have tested product paths;
+  two hook paths have dispatch-only evidence. `not-proven` includes
+  plugin-only infrastructure with no core replacement claim. Never
+  infer extraction from an injected client or an installed entry.
+
+## Dependencies and lifetime
+
+| Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| bb AI controls, jobs and plugin readers | One AiServices selection; many model contributions                                       | [Route and rollback audit](ai-callers.md); the contribution registry is not the selected provider                                                      |
+| Concurrency Limit                       | Threads dispatch, running set and queue recheck; Hosts and per-machine capacity; storage | [Real dispatch](../../apps/server/test/threads/dispatch-hooks.test.ts) exercises the new hook alongside the stock entry, not a complete port           |
+| Keep Awake                              | Hosts, StorageKv and a selected machine worker                                           | [Worker exercise](../../tests/integration/fake/keep-awake-services.test.ts); keep UI observation separate from the worker lease                        |
+| Task Dependencies                       | Tasks reads and changes, private edge storage, two TasksView outlets                     | [Independent build](../../examples/service-plugins/task-dependencies/README.md); the pilot wraps the existing store and page. No stock adoption credit |
+| Provider Retry                          | Turn failure, availability contributors, retry command, scoped diagnostics               | A successful retry must be queued before recording a decision. No fallback command                                                                     |
+| Workflows                               | Optional decision reader, thread state, queue, latest request                            | Distinguish no provider, no matching decision, a final decline and a queued retry. Stop the optional child, not the workflow                           |
+
+An app can unmount while its server remains installed. A disconnected
+machine stops accepting operations without withdrawing the server.
+Track each entry independently. A browser must never acquire a host
+grant through a slot. An old callback must not regain authority on a
+new generation.
+
+**Cycle before extraction.** [Thread placement](../../apps/server/src/services/threads/thread-environment-placement.ts)
+calls environment creation and the environment engine. In reverse,
+[creation](../../apps/server/src/services/environments/environment-creation.ts)
+uses thread placement and the [engine](../../apps/server/src/services/environments/environment-engine.ts)
+checks live threads, owner provisioning and cleanup. Do not translate
+both imports into required graph edges. Before moving either provider,
+separate the usage decision from placement: distinguish free, in use
+and unknown; refuse destructive cleanup on missing, retired or failed
+authority. Revalidate at commit and test recovery and the separate
+machine-removal path. This is an audit, not a change to cleanup policy.
+
+## Five mixed servers (BB-104 / BB-105)
+
+The scanner still finds 60/118 Context preview entries, five with a
+legacy dependency. `mixed` includes their actual declarations, source
+paths and work remaining. A removed exception, new mixed entry or
+unresolved dependency must be reviewed. No review of an entire plugin
+can substitute for the [installed replay](compatibility.md).
+
+- Account Pool needs an availability contribution and state owner, not
+  the right to choose the retry provider. Preserve setup and CLI behavior.
+- Docs needs scoped note storage, mention registration and invalidation.
+- Git must preserve silent watches and grouped invalidation; splitting
+  those signals changes the number of renders.
+- MCP Gateway still bridges catalog operations, host calls and tools.
+- Workflows still bridges orchestration, setup, CLI and tools. Migrating
+  the optional decision read alone does not remove those dependencies.
+
+Keep separate records for pilots and bundled entries. No conversion,
+retirement, publication or default change follows from this report.

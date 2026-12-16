@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { compare, inventory } from "./api-parity.mjs";
 import { dispatchInventory } from "./dispatch-inventory.mjs";
+import { serviceCoverage, mixedCoverage } from "./service-coverage.mjs";
 import { inspectSdk } from "./parity-surface.mjs";
 
 let current;
@@ -67,6 +68,87 @@ it("inventories the full public surface and separates scoped listeners from comm
       .map((r) => r.key),
   ).toEqual([]);
 }, 30000);
+
+it("never promotes preview paths, neighbouring methods or wrappers into routed services", () => {
+  const rows = publicSurface().rows;
+  const report = serviceCoverage(rows, () => true);
+  expect(report.issues).toEqual([]);
+  const byName = new Map(report.paths.map((row) => [row.name, row]));
+  expect(byName.size).toBe(
+    rows.filter((row) => ["method", "property"].includes(row.kind)).length,
+  );
+  expect(byName.get("bb.sdk.threads.get")).toMatchObject({
+    target: "Threads",
+    status: "open",
+    preview: "available",
+  });
+  expect(byName.get("bb.storage.kv.list")).toMatchObject({
+    status: "implemented",
+    routing: "not-proven",
+  });
+  expect(byName.get("bb.sdk.threads.interactions.list")?.target).toBe(
+    "Interactions",
+  );
+  expect(byName.get("bb.sdk.system.aiServices")?.routing).toBe("tested");
+  expect(byName.get("bb.status.needsConfiguration")?.kind).toBe("review");
+  expect(byName.get("bb.sdk.plugins.experimental_discoverRpc")?.target).toBe(
+    "Registry",
+  );
+  const extra = (name) => ({
+    key: "method " + name,
+    name,
+    kind: "method",
+    availability: "available",
+  });
+  const broken = serviceCoverage(
+    [
+      ...rows.filter((row) => row.name !== "bb.storage.kv.get"),
+      extra("bb.storage.kv.extra"),
+      extra("bb.storageOther.get"),
+    ],
+    (path) => !path.endsWith("ai-routing.test.ts"),
+  );
+  expect(broken.paths.at(-2)).toMatchObject({
+    status: "open",
+    routing: "not-proven",
+    test: null,
+  });
+  expect(broken.issues).toEqual(
+    expect.arrayContaining([
+      "Stale service proof: bb.storage.kv.get",
+      "No service destination: method bb.storageOther.get",
+      "Missing service evidence: apps/server/test/ai/ai-routing.test.ts",
+    ]),
+  );
+}, 30000);
+
+it("requires mixed-entry review when legacy is added, removed or cannot be determined", () => {
+  const result = mixedCoverage([
+    { kind: "legacy", path: "v1" },
+    {
+      kind: "context-preview.1",
+      path: "plugins/git/server.ts",
+      usesLegacy: true,
+    },
+    {
+      kind: "context-preview.1",
+      path: "plugins/docs/server.ts",
+      usesLegacy: false,
+    },
+    { kind: "context-preview.1", path: "extra", usesLegacy: true },
+    { kind: "review", path: "unknown", usesLegacy: null },
+  ]);
+  expect(result.mixed.map((row) => row.path)).toEqual([
+    "plugins/git/server.ts",
+    "extra",
+    "unknown",
+  ]);
+  expect(result.issues).toContain(
+    "Stale mixed decision: plugins/docs/server.ts",
+  );
+  expect(result.issues).toContain("Unreviewed mixed entry: extra");
+  expect(result.issues).toContain("Unreviewed mixed entry: unknown");
+});
 
 it("exposes typed services without a separate RPC namespace on Next", () => {
   const names = publicSurface().preview.map((row) => row.name);

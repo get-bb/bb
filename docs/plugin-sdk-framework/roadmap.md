@@ -140,6 +140,10 @@ R9 also exercises **Concurrency Limit** for dispatch and rechecks,
 for a shared optional contract. With **Tasks**, these are the five pilots.
 Do not repeat a failed local operation over a fallback transport.
 
+Use the [services.1 coverage report](service-coverage.md) to review R9.
+It tracks V1 behaviors, remaining mixed dependencies and core routing
+separately from the Context preview totals above.
+
 ## Compatibility and launch gates
 
 Use [compatibility](compatibility.md) and [regression](regression.md)
