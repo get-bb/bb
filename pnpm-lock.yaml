@@ -2808,9 +2808,15 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
+      bb-plugin-provider-retry:
+        specifier: workspace:*
+        version: link:../../plugins/provider-retry
       bb-plugin-tasks:
         specifier: workspace:*
         version: link:../../plugins/tasks
+      bb-plugin-workflows:
+        specifier: workspace:*
+        version: link:../../plugins/workflows
       react:
         specifier: ^19.3.1
         version: 19.3.1

@@ -19,6 +19,7 @@
   "include": [
     "keep-awake",
     "tasks",
+    "retry",
     "test",
     "../../plugins/tasks/editor/tiptap-markdown-storage.d.ts"
   ]
