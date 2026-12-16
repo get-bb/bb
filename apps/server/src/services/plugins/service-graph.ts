@@ -12,6 +12,7 @@ import {
   envelope,
   serviceOwner,
   wireMethod,
+  wireSubject,
   type GraphMember,
   type GraphService,
 } from "@get-bb/plugin-sdk/internal/graph-contract";
@@ -29,9 +30,10 @@ import {
   settingsParts,
 } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
-import type {
-  PluginSettingDescriptors,
-  StandardSchemaV1,
+import {
+  experimental_PluginRpcRefusal,
+  type PluginSettingDescriptors,
+  type StandardSchemaV1,
 } from "@get-bb/plugin-sdk";
 import type {
   PluginServiceCallRequest,
@@ -1135,10 +1137,16 @@ export function machineRelay(
   return {
     declarations: {},
     publication: null,
-    inputSchema: machineRequest,
+    inputSchema: anything,
     outputSchema: anything,
     handler(request, { experimental_signal: signal }) {
-      const { hostId, input } = machineRequest.parse(request);
+      const parsed = machineRequest.safeParse(request);
+      if (!parsed.success)
+        throw new experimental_PluginRpcRefusal({
+          code: "not_found",
+          message: `"${wireSubject(method)}" is not available right now`,
+        });
+      const { hostId, input } = parsed.data;
       return plugin.handle.api.hosts
         .experimental_client({
           contract: { [method]: { input: anything, output: anything } },

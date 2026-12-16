@@ -682,6 +682,25 @@ describe("plugin service graph", () => {
       input: { id: "cpu", input: { unit: "F" } },
     });
     expect(await call(read)).toContain("needs a machine id");
+    const gone = service.getRpcHandler("clock", "svc.clock.now");
+    if (gone.outcome !== "found") throw new Error(gone.outcome);
+    expect(
+      await service.invokeRpcHandler(
+        gone.owner,
+        "svc.clock.now",
+        gone.value,
+        null,
+        { kind: "client" },
+        { id: getOwnerUserId(db) },
+        null,
+      ),
+    ).toEqual({
+      ok: false,
+      error: {
+        code: "not_found",
+        message: '"clock" is not available right now',
+      },
+    });
   });
 
   it("waits for a version that matches the contract dependency", async () => {
