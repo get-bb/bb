@@ -6,6 +6,23 @@ Neither package is published. Installing the API alone does not start a
 provider, create a database or mount a view. The stock V1 Tasks entry does
 not yet offer these contracts.
 
+The [server pilot](../plugin-pilots/tasks/server.ts) adds these reads to
+the existing Tasks commands and store in **one** installation. It runs as
+`tasks-pilot` in disposable profiles, not against your usual Tasks data.
+Its [installed test](../../tests/integration/fake/tasks-services.test.ts)
+builds the pilot and copies only its package metadata and artifacts into
+a temporary server. Run it from the bb checkout:
+
+```sh
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/tasks-services.test.ts
+pnpm exec turbo run test --filter=@bb/plugin-pilots
+```
+
+The second suite checks the transaction boundary and exact refresh paths.
+For example, moving a parent and child changes both keys and both project
+lists, but not the open count. A failed transaction sends no event. This is
+a provider migration, not a change to stock V1 behavior or packaging.
+
 ## Read current tasks
 
 ```ts

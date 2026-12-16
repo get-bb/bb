@@ -1,7 +1,7 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
-import { createStore, registerTasksApi } from "./api";
+import { createStore, registerTasksApi, type TasksApiStore } from "./api";
 import { registerAttachments } from "./attachments";
 import { registerTasksCli } from "./cli";
 import { registerDelegation } from "./delegate";
@@ -23,9 +23,12 @@ function statusPayload() {
 }
 
 export default async function plugin(bb: BbPluginApi) {
+  await registerTasks(bb, createStore(bb));
+}
+
+export async function registerTasks(bb: BbPluginApi, store: TasksApiStore) {
   bb.log.info(`${TASKS_PLUGIN_NAME} ${TASKS_PLUGIN_VERSION} loaded`);
 
-  const store = createStore(bb);
   registerTasksApi(bb, store);
   registerAttachments(bb, store.tasks);
   registerTasksCli(bb, store, statusPayload());

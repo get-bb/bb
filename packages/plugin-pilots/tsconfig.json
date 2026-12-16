@@ -3,6 +3,11 @@
     "@bb/tsconfig/base.json",
     "@bb/tsconfig/typecheck-overrides.json"
   ],
-  "compilerOptions": { "rootDir": "../..", "types": ["node"] },
-  "include": ["keep-awake"]
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "rootDir": "../..",
+    "types": ["node"]
+  },
+  "include": ["keep-awake", "tasks", "test"]
 }
