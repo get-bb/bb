@@ -24,12 +24,18 @@ export function parseRefresh(service: Service, path: string) {
   const id = decodeURIComponent(segment);
   if (encodeURIComponent(id) !== segment)
     throw Error("Non-canonical state ID: " + path);
-  const result = member.id["~standard"].validate(id);
+  validateId(member.id, id);
+  return { name, id };
+}
+
+export function validateId(schema: Schema, id: unknown): asserts id is string {
+  if (typeof id !== "string" || !id)
+    throw Error("Expected a nonempty state ID");
+  const result = schema["~standard"].validate(id);
   if ("then" in result) {
     void result.catch(() => {});
     throw Error("State IDs must validate synchronously");
   }
   if (result.issues || result.value !== id)
-    throw Error("Invalid state ID: " + path);
-  return { name, id };
+    throw Error("Invalid state ID: " + id);
 }

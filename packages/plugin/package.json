@@ -17,6 +17,16 @@
       "source": "./src/server.ts",
       "types": "./dist/server.d.ts",
       "default": "./dist/server.js"
+    },
+    "./app": {
+      "source": "./src/app.ts",
+      "types": "./dist/app.d.ts",
+      "default": "./dist/app.js"
+    },
+    "./internal/observations": {
+      "source": "./src/observations.ts",
+      "types": "./dist/observations.d.ts",
+      "default": "./dist/observations.js"
     }
   },
   "scripts": {
@@ -33,10 +43,23 @@
   "devDependencies": {
     "@bb/domain": "workspace:*",
     "@bb/tsconfig": "workspace:*",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

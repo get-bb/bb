@@ -106,3 +106,17 @@ it cannot clear a required field without a usable default.
 These descriptors support non-secret string, number and boolean settings.
 Never put a credential in a default or a plain string setting. The V1
 settings and setup path is unchanged.
+
+## Reading state in React
+
+The app projection returns an observable for a state member. Read the
+current snapshot with `useObserve` from `@get-bb/plugin/app`. The snapshot
+is `loading`, `ready` with `data`, or `error` with `error`. The server
+continues to return a promise for the same read.
+
+The host creates a separate cache for each caller and binding generation.
+Only mounted reads are retained. Input objects compare by content, including
+all filters and cursors. Overlapping refreshes in one turn are batched by
+read key. Reconnection rereads mounted state, not missed events; withdrawal
+drops the snapshot and ignores late replies. The projection and React hook
+are tested independently of the browser loader and its transport.

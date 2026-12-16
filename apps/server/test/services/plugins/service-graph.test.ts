@@ -1,5 +1,13 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { describe, it, expect, vi } from "vitest";
+import { definePlugin } from "@get-bb/plugin/server";
+import { describeServices, type Provider } from "@get-bb/plugin";
+import {
+  projectState,
+  type Observation,
+} from "@get-bb/plugin/internal/observations";
+import { Gate } from "../../fixtures/dispatch-contract.js";
+import { serverServiceSource } from "../../../src/services/plugins/server-service-artifact.js";
 import { readServiceEntry } from "../../../src/services/plugins/service-contracts.js";
 import {
   ServiceGraph,
@@ -403,6 +411,89 @@ describe("native service transactions", () => {
     expect(ask()).toHaveLength(0);
     await graph.stop();
     expect(ask).toThrow("not active");
+  });
+  it("delivers provider refreshes to scoped reads without mixing generations", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const origin = {
+      pluginId: "server",
+      runtime: "server" as const,
+      coreNames: new Set<string>(),
+    };
+    const reads: string[] = [];
+    let provider!: Provider<typeof Gate>;
+    let first!: Observation<number>;
+    let other!: Observation<number>;
+    const source = (count: number) => {
+      const entry = definePlugin({
+        provides: [Gate],
+        apply(ctx) {
+          const owner = ctx.provide(Gate, {
+            running(id) {
+              reads.push(id);
+              return count;
+            },
+            recheck: (id) => id,
+          });
+          ctx.effect(() => {
+            provider = owner;
+          });
+        },
+      });
+      return serverServiceSource(
+        readServiceEntry(entry.services, origin),
+        async () => ({ default: entry }),
+      );
+    };
+    const reader: ServiceSource = {
+      ...readServiceEntry(describeServices({ inject: [Gate] }), {
+        ...origin,
+        pluginId: "app",
+      }),
+      apply(ctx) {
+        const gate = ctx.get(Gate.id);
+        ctx.effect(() => {
+          const model = projectState(Gate, {
+            signal: ctx.signal,
+            watch: (name, refresh) =>
+              ctx.on(Gate.id, name, (id) => {
+                if (id === undefined || typeof id === "string") refresh(id);
+              }),
+            reconnect: () => () => {},
+            read: (queries) =>
+              Promise.all(
+                queries.map(async ({ name, key, args }) => ({
+                  key,
+                  data: await gate[name](...args),
+                })),
+              ),
+          });
+          first = model.running("project_1");
+          other = model.running("project_10");
+          const releases = [first.subscribe(vi.fn()), other.subscribe(vi.fn())];
+          return () => {
+            for (const release of releases) release();
+          };
+        });
+      },
+    };
+    await graph.install(reader, source(1));
+    await vi.waitFor(() =>
+      expect(other.getSnapshot()).toEqual({ status: "ready", data: 1 }),
+    );
+    expect(reads.splice(0)).toEqual(["project_1", "project_10"]);
+    provider.refresh("running/project_1");
+    provider.refresh("running/project_1");
+    await vi.waitFor(() => expect(reads).toEqual(["project_1"]));
+    const old = first;
+    const stale = provider;
+    await graph.install(source(2));
+    expect(old.getSnapshot().status).toBe("loading");
+    expect(() => stale.refresh("running")).toThrow("active");
+    await vi.waitFor(() =>
+      expect(first.getSnapshot()).toEqual({ status: "ready", data: 2 }),
+    );
+    await graph.stop();
+    expect(first.getSnapshot().status).toBe("loading");
   });
   it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
     const report = vi.fn();

@@ -1,3 +1,4 @@
+import type { Observation } from "./observations.js";
 import type { Service, Local, Runtime, Slot } from "./contract.js";
 import type { Input, Output, Schema } from "./schema.js";
 import type { RefreshPath } from "./refresh.js";
@@ -63,7 +64,14 @@ export type ServiceClient<
     ? F
     : (
         ...args: [...Target<S, Here>, ...Args<Members<S>[K], false>]
-      ) => Result<Members<S>[K], false>;
+      ) => Here extends "app"
+        ? Members<S>[K] extends {
+            kind: "state";
+            output: infer Out extends Schema;
+          }
+          ? Observation<Output<Out>>
+          : Result<Members<S>[K], false>
+        : Result<Members<S>[K], false>;
 };
 
 export type SlotProps<S extends Service, K extends Keys<S, "slot">> =
