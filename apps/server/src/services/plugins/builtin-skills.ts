@@ -8,7 +8,7 @@ import {
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
-import { builtinSource } from "./builtin-service-sources.js";
+import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
 
 type Api = PluginBbSdk["skills"];
 
@@ -22,15 +22,8 @@ export function builtinSkills(operations: (caller: ServiceCaller) => Api) {
     ) => Promise<v.InferInput<O>>,
   ) {
     return async (caller: ServiceCaller, ...args: unknown[]) => {
-      const request =
-        args.length === query.args.items.length + 1 ? args.pop() : undefined;
-      if (request !== undefined && !(request instanceof AbortSignal))
-        throw Error("Expected an optional abort signal");
+      const signal = takeReadSignal(caller, args, query.args.items.length);
       const input = v.parse(query.args, args);
-      const signal = request
-        ? AbortSignal.any([caller.signal, request])
-        : caller.signal;
-      signal.throwIfAborted();
       const result = await call(operations(caller), input, signal);
       signal.throwIfAborted();
       return v.parse(query.output, result);

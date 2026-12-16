@@ -1,3 +1,5 @@
+import { installServiceReader } from "../helpers/service-reader.js";
+import { Terminals, type TerminalSession } from "@get-bb/plugin/terminals";
 import { replaceMachineEnvironment } from "../../src/services/machines/environment-settings.js";
 import * as gitCredentials from "../../src/services/machines/git-credentials.js";
 import {
@@ -42,6 +44,7 @@ import {
 import { runThreadLifecycleSweep } from "../../src/services/system/periodic-sweeps.js";
 import {
   createTestAppHarness,
+  startTestServer,
   type TestAppHarness,
 } from "../helpers/test-app.js";
 import {
@@ -269,15 +272,18 @@ async function waitForDaemonMessage(
 
 async function createTerminalRouteFixture(
   args: CreateTerminalRouteFixtureArgs = {},
+  running?: TestAppHarness,
 ): Promise<TerminalRouteFixture> {
-  const harness = await createTestAppHarness({
-    ...(args.terminalCloseTimeoutMs === undefined
-      ? {}
-      : { terminalCloseTimeoutMs: args.terminalCloseTimeoutMs }),
-    ...(args.terminalOpenTimeoutMs === undefined
-      ? {}
-      : { terminalOpenTimeoutMs: args.terminalOpenTimeoutMs }),
-  });
+  const harness =
+    running ??
+    (await createTestAppHarness({
+      ...(args.terminalCloseTimeoutMs === undefined
+        ? {}
+        : { terminalCloseTimeoutMs: args.terminalCloseTimeoutMs }),
+      ...(args.terminalOpenTimeoutMs === undefined
+        ? {}
+        : { terminalOpenTimeoutMs: args.terminalOpenTimeoutMs }),
+    }));
   const seeded = seedHostSession(harness.deps, { id: "terminal-host" });
   const { project } = seedProjectWithSource(harness.deps, {
     hostId: seeded.host.id,
@@ -476,6 +482,235 @@ describe("public terminal routes", () => {
       }
     } finally {
       resolve.mockRestore();
+    }
+  });
+
+  it("binds direct terminal operations to a live server reader and the selected daemon", async () => {
+    const server = await startTestServer();
+    const pluginId = "terminal-reader";
+    try {
+      const fixture = await createTerminalRouteFixture({}, server);
+      const { socket, thread, host, environment } = fixture;
+      const service = server.pluginService;
+      service.bindSdk({ baseUrl: server.baseUrl });
+      const { client, refused } = await installServiceReader(
+        server,
+        pluginId,
+        Terminals,
+        (t) => t.get("draft"),
+      );
+      expect(refused).toContain("active plugin");
+      const old = service.getApi(pluginId)?.sdk.terminals;
+      if (!old) throw Error("Missing installed terminal caller");
+      const size = { cols: 100, rows: 30 };
+      const messages = () => readDaemonOperationMessages(socket);
+      const opens = () => messages().filter((m) => m.type === "terminal.open");
+      const closeCount = () =>
+        messages().filter((m) => m.type === "terminal.close").length;
+      const acknowledge = async (
+        pending: Promise<TerminalSession>,
+        cwd?: string,
+      ) => {
+        const before = opens().length;
+        const message = await vi.waitFor(
+          () => {
+            const open = opens()[before];
+            if (!open) throw Error("No open request");
+            return open;
+          },
+          { timeout: 5000 },
+        );
+        acknowledgeTerminalOpen(fixture, message, cwd);
+        const current = await pending;
+        expect(current.id).toBe(message.terminalId);
+        return current;
+      };
+      for (const run of [
+        () => client.createForEnvironment(environment.id, { ...size, cols: 0 }),
+        () =>
+          Reflect.apply(client.createForThread, null, [
+            thread.id,
+            { ...size, hostId: host.id },
+          ]),
+        () => Reflect.apply(client.createOnHost, null, [host.id, size]),
+        () =>
+          Reflect.apply(client.listOnHost, null, [
+            host.id,
+            { threadId: thread.id },
+          ]),
+        () => client.listForThread(thread.id, AbortSignal.abort()),
+        () => client.get("missing", AbortSignal.abort()),
+      ])
+        await expect(run()).rejects.toThrow();
+      expect(opens()).toEqual([]);
+      const created = await acknowledge(
+        client.createForThread(thread.id, {
+          ...size,
+          environmentId: environment.id,
+        }),
+      );
+      const id = created.id;
+      expect(created).toMatchObject({
+        threadId: thread.id,
+        environmentId: environment.id,
+        hostId: host.id,
+      });
+      expect(await client.listForThread(thread.id)).toEqual(
+        await old.list({ scope: { kind: "thread", threadId: thread.id } }),
+      );
+      expect(await client.get(id)).toEqual(await old.get({ terminalId: id }));
+      await expect(client.rename(id, " ")).rejects.toThrow();
+      expect((await client.rename(id, "Build logs")).title).toBe("Build logs");
+      await expect(
+        client.resize(id, { cols: 10000, rows: 1 }),
+      ).rejects.toThrow();
+      expect(await client.resize(id, { cols: 102, rows: 40 })).toMatchObject({
+        cols: 102,
+        rows: 40,
+      });
+      const dataBase64 = Buffer.from("sample").toString("base64");
+      await expect(
+        client.input(id, { dataBase64: "invalid!" }),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(client.input, null, [
+          id,
+          { terminalId: "other", dataBase64 },
+        ]),
+      ).rejects.toThrow();
+      await client.input(id, { dataBase64 });
+      expect(messages().filter((m) => m.type === "terminal.input")).toEqual([
+        expect.objectContaining({ terminalId: id, dataBase64 }),
+      ]);
+      expect(
+        messages().filter((m) => m.type === "terminal.resize"),
+      ).toHaveLength(1);
+      await expect(
+        Reflect.apply(client.output, null, [id, { tailBytes: "100" }]),
+      ).rejects.toThrow();
+      await expect(client.output(id, { limitChunks: 0 })).rejects.toThrow();
+      await expect(
+        Reflect.apply(client.get, null, [id, undefined, {}]),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(client.close, null, [
+          id,
+          { mode: "force", reason: "user" },
+        ]),
+      ).rejects.toThrow();
+      expect(messages().filter((m) => m.type === "terminal.attach")).toEqual(
+        [],
+      );
+      const pending = client.output(id, {
+        sinceSeq: 2,
+        limitChunks: 1,
+        tailBytes: 128,
+      });
+      const attach = await vi.waitFor(
+        () => {
+          const message = messages().find((m) => m.type === "terminal.attach");
+          if (!message) throw Error("Expected attach");
+          return message;
+        },
+        { timeout: 5000 },
+      );
+      const daemon = { hostId: host.id, sessionId: fixture.session.id };
+      server.deps.terminalSessions.handleDaemonTerminalMessage({
+        ...daemon,
+        message: {
+          type: "terminal.replay",
+          requestId: attach.requestId,
+          terminalId: id,
+          chunks: [{ seq: 2, dataBase64 }],
+          replayStartSeq: 2,
+          nextSeq: 3,
+        },
+      });
+      expect(await pending).toMatchObject({
+        chunks: [{ seq: 2, dataBase64 }],
+        nextSeq: 3,
+      });
+      const exit = async (terminalId: string) => {
+        await vi.waitFor(
+          () =>
+            expect(messages()).toContainEqual(
+              expect.objectContaining({ type: "terminal.close", terminalId }),
+            ),
+          { timeout: 5000 },
+        );
+        server.deps.terminalSessions.handleDaemonTerminalMessage({
+          ...daemon,
+          message: {
+            type: "terminal.exited",
+            terminalId,
+            exitCode: 0,
+            closeReason: "user",
+          },
+        });
+      };
+      expect(await client.close(id, { mode: "if-clean" })).toMatchObject({
+        id,
+        status: "running",
+        lastUserInputAt: expect.any(Number),
+      });
+      expect(closeCount()).toBe(0);
+      const restarting = client.restart(id);
+      const replacement = await vi.waitFor(
+        () => {
+          const message = opens()[1];
+          if (!message) throw Error("Missing replacement");
+          return message;
+        },
+        { timeout: 5000 },
+      );
+      expect(closeCount()).toBe(0);
+      acknowledgeTerminalOpen(fixture, replacement);
+      await exit(id);
+      expect((await restarting).id).toBe(replacement.terminalId);
+      const closing = client.close(replacement.terminalId, { mode: "force" });
+      await exit(replacement.terminalId);
+      expect(await closing).toMatchObject({
+        status: "exited",
+        closeReason: "user",
+      });
+      const scoped = await acknowledge(
+        client.createForEnvironment(environment.id, size),
+      );
+      expect(scoped).toMatchObject({
+        threadId: null,
+        environmentId: environment.id,
+      });
+      expect(await client.listForEnvironment(environment.id)).toEqual(
+        await old.list({
+          scope: { kind: "environment", environmentId: environment.id },
+        }),
+      );
+      const cwd = "/tmp/workspace";
+      const direct = await acknowledge(
+        client.createOnHost(host.id, { ...size, cwd }),
+        cwd,
+      );
+      expect(direct).toMatchObject({
+        hostId: host.id,
+        threadId: null,
+        environmentId: null,
+        initialCwd: cwd,
+      });
+      expect(await client.listOnHost(host.id, { cwd })).toEqual(
+        await old.list({ scope: { kind: "host_path", hostId: host.id, cwd } }),
+      );
+      expect(await client.listOnHost(host.id)).toMatchObject({
+        sessions: expect.arrayContaining([
+          expect.objectContaining({ id: direct.id }),
+        ]),
+      });
+      await service.setEnabled(pluginId, false);
+      expect(() => client.restart(direct.id)).toThrow();
+      expect(opens()).toHaveLength(4);
+      expect(closeCount()).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
     }
   });
 

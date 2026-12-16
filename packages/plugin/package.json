@@ -28,6 +28,11 @@
       "types": "./dist/observations.d.ts",
       "default": "./dist/observations.js"
     },
+    "./terminals": {
+      "source": "./src/terminals.ts",
+      "types": "./dist/terminals.d.ts",
+      "default": "./dist/terminals.js"
+    },
     "./skills": {
       "source": "./src/skills.ts",
       "types": "./dist/skills.d.ts",

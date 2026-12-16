@@ -92,6 +92,12 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/threads/turn-failed-retry.test.ts",
     });
   }
+  expect(byName.get("bb.sdk.terminals.restart")).toMatchObject({
+    status: "implemented",
+    target: "Terminals",
+    routing: "not-proven",
+    test: "apps/server/test/public/public-terminals.test.ts",
+  });
   expect(byName.get("bb.sdk.skills.getContent")).toMatchObject({
     status: "implemented",
     preview: "unmapped",
