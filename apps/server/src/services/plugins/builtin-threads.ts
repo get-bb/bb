@@ -1,3 +1,4 @@
+import { BbHttpError } from "@bb/sdk";
 import { describeServices } from "@get-bb/plugin";
 import { Threads } from "@get-bb/plugin/threads";
 import {
@@ -73,6 +74,40 @@ export function builtinThreads(
     }),
     apply(scope) {
       scope.provide(id, {
+        async lifecycle(caller, ...args) {
+          const [threadId] = v.parse(
+            v.strictTuple([members.lifecycle.id]),
+            args,
+          );
+          try {
+            const thread = await operations(caller).get({
+              threadId,
+              signal: caller.signal,
+            });
+            return v.parse(members.lifecycle.output, thread);
+          } catch (error) {
+            if (error instanceof BbHttpError && error.status === 404)
+              return null;
+            throw error;
+          }
+        },
+        async latestRequest(caller, ...args) {
+          const [threadId] = v.parse(
+            v.strictTuple([members.latestRequest.id]),
+            args,
+          );
+          const [entry] = await operations(caller).events.list({
+            threadId,
+            signal: caller.signal,
+            order: "desc",
+            limit: 1,
+            types: ["client/turn/requested"],
+          });
+          return v.parse(
+            members.latestRequest.output,
+            entry === undefined ? null : entry.data,
+          );
+        },
         async retry(caller, ...args) {
           const [threadId, input] = v.parse(
             v.strictTuple([members.retry.id, members.retry.input]),

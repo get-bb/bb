@@ -204,6 +204,14 @@ const proofs = [
     dispatch,
     "partial",
   ],
+  ["service", "Threads.lifecycle", ["bb.sdk.threads.get"], retries, "partial"],
+  [
+    "service",
+    "Threads.latestRequest",
+    ["bb.sdk.threads.events.list"],
+    retries,
+    "partial",
+  ],
   ["service", "Threads.retry", ["bb.sdk.threads.retry"], retries, "partial"],
   [
     "service",

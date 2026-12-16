@@ -77,7 +77,19 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.size).toBe(
     rows.filter((row) => ["method", "property"].includes(row.kind)).length,
   );
-  expect(byName.get("bb.sdk.threads.get")).toMatchObject({
+  for (const [name, target] of [
+    ["bb.sdk.threads.get", "Threads.lifecycle"],
+    ["bb.sdk.threads.events.list", "Threads.latestRequest"],
+  ]) {
+    expect(byName.get(name)).toMatchObject({
+      target,
+      status: "partial",
+      preview: "available",
+      routing: "not-proven",
+      test: "apps/server/test/threads/turn-failed-retry.test.ts",
+    });
+  }
+  expect(byName.get("bb.sdk.threads.list")).toMatchObject({
     target: "Threads",
     status: "open",
     preview: "available",

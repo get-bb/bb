@@ -77,6 +77,11 @@ handles a real failure notification without receiving the full event,
 cancels retries and inline messages, and sends a retry once. This wraps
 the current product paths; bb itself still uses the underlying queue.
 
+Threads 1.2 adds two partial reads (15 implemented, 21 partial,
+355 open). `lifecycle(id)` returns execution status and archive and
+deletion timestamps. `latestRequest(id)` projects only request identity
+and retry ancestry. Neither replaces a full thread or a paged event log.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |
@@ -141,10 +146,16 @@ checks real scheduling, live settings, CLI and saved decisions across
 both generations and rollback. [Native routing tests](../../packages/plugin-pilots/test/retry-service.test.ts)
 cover contributor order, validation, timeout, retirement and refusal.
 
-This is not an installed Workflows proof. Stock Account Pool still
-publishes its historical availability method, not the typed routing
-hook. No stock switch, public contract release or conversion credit
-is implied.
+The [installed Workflows handoff](../../tests/integration/fake/workflow-handoff.test.ts)
+now exercises the same decision and wait loop as the real worker against
+a disposable server. A provider withdrawal must not restart the reader or
+erase queued work. A different offer stays inactive until chosen. A
+refused read fails that check; the worker can reassess after withdrawal.
+Re-selecting the original brings its saved decline back without another
+command. This is the retry part of Workflows, **not** its full runtime,
+UI, tools or background service. Stock Account Pool still publishes its
+historical availability method, not the typed routing hook. No stock
+switch, public contract release or conversion credit is implied.
 
 ## Five mixed servers (BB-104 / BB-105)
 
