@@ -6,7 +6,7 @@
   "description": "Run durable, provider-independent agent workflows.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.329"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Workflows",

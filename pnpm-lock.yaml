@@ -722,6 +722,9 @@ importers:
       '@bb/thread-view':
         specifier: workspace:*
         version: link:../../packages/thread-view
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       bb-plugin-bb--git:
         specifier: workspace:*
         version: link:../../plugins/git
@@ -2649,9 +2652,12 @@ importers:
   packages/plugin:
     dependencies:
       '@get-bb/plugin-sdk':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../plugin-sdk
     devDependencies:
+      '@bb/domain':
+        specifier: workspace:*
+        version: link:../domain
       '@bb/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
@@ -4120,6 +4126,9 @@ importers:
       '@bb/plugin-build':
         specifier: workspace:*
         version: link:../../packages/plugin-build
+      '@get-bb/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk

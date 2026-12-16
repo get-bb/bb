@@ -278,3 +278,5 @@ export function Outlet<S extends Service, const K extends SlotNames<S>>(
     children: props.children,
   });
 }
+
+export { experimental_PluginRpcCallError as CallError } from "@get-bb/plugin-sdk/app";

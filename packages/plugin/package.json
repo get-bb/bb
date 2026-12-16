@@ -79,6 +79,12 @@
       "import": "./dist/testing/host.js",
       "default": "./dist/testing/host.js"
     },
+    "./internal/v1-api": {
+      "source": "./src/internal/v1-api.ts",
+      "types": "./dist/internal/v1-api.d.ts",
+      "import": "./dist/internal/v1-api.js",
+      "default": "./dist/internal/v1-api.js"
+    },
     "./internal/core-services": {
       "source": "./src/internal/core-services.ts",
       "types": "./dist/internal/core-services.d.ts",
@@ -96,9 +102,10 @@
     "prepack": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@get-bb/plugin-sdk": "workspace:*"
+    "@get-bb/plugin-sdk": "workspace:^"
   },
   "devDependencies": {
+    "@bb/domain": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",

@@ -6,7 +6,7 @@
   "description": "Picks which AI service writes thread titles and commit messages and transcribes voice input",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.324"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "AI services",

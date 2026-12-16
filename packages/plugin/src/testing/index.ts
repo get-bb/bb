@@ -1,4 +1,5 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { acceptedSettings } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
   localKey,
@@ -10,6 +11,7 @@ import {
   parseGraphEntry,
   type Consumer,
   type GraphProvider,
+  type GraphPublication,
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import {
   bindBackground,
@@ -64,6 +66,27 @@ type Fake<S extends Service> = string extends keyof S["members"]
 
 const run = async (_label: string, work: () => unknown) => work();
 
+function serve(
+  { service }: GraphProvider,
+  { handlers }: GraphPublication,
+  invalidated: Served["invalidated"],
+): Served {
+  return {
+    handlers: Object.fromEntries(
+      Object.entries(handlers).map(([method, handle]) => [
+        method,
+        (input: unknown) =>
+          handle(input, {
+            plugin: service.id.split("/")[0]!,
+            user: null,
+            signal: new AbortController().signal,
+          }),
+      ]),
+    ),
+    invalidated,
+  };
+}
+
 /** Stand in for another plugin, or for part of bb. */
 export function fakeService<S extends Service>(
   service: S,
@@ -112,20 +135,7 @@ export function fakeService<S extends Service>(
       publish: () => {},
     },
   );
-  const served: Served = {
-    handlers: Object.fromEntries(
-      Object.entries(publication.handlers).map(([method, handle]) => [
-        method,
-        (input: unknown) =>
-          handle(input, {
-            plugin: provider.service.id.split("/")[0]!,
-            user: null,
-            signal: new AbortController().signal,
-          }),
-      ]),
-    ),
-    invalidated,
-  };
+  const served = serve(provider, publication, invalidated);
   return Object.assign({ ...provided } as unknown as Provided<S>, {
     [fake]: Object.assign(provider, { served }),
   });
@@ -165,6 +175,8 @@ export interface StartedPlugin {
   service<S extends Service>(service: S, caller?: string): Client<S>;
   /** Listen to the events and hooks of a service this plugin provides, as `caller`. */
   listener<S extends Service>(service: S, caller?: string): On<readonly [S]>;
+  /** What this plugin provides, for `renderSlot` to test its app entry against the real server entry. */
+  readonly services: readonly AnyFake[];
   /** Stop this version: abort its signal and run its cleanups. */
   stop(): Promise<void>;
 }
@@ -176,14 +188,15 @@ export interface StartedPlugin {
 export async function startPlugin(
   definition: ServerPlugin,
   {
-    bb,
+    bb = createFakePluginHost().bb,
     services = [],
     settings = {},
   }: {
-    bb: BbPluginApi;
+    /** Defaults to a new fake host. Pass one to inspect it or to run commands. */
+    bb?: BbPluginApi;
     services?: readonly AnyFake[];
     settings?: Readonly<Record<string, string | number | boolean>>;
-  },
+  } = {},
 ): Promise<StartedPlugin> {
   const entry = parseGraphEntry(definition, "server");
   const host = (bb as BbPluginApi & { [testGraph]?: TestGraph })[testGraph];
@@ -194,6 +207,8 @@ export async function startPlugin(
     services.map((service) => [service[fake].service.id, service[fake]]),
   );
   const own = new Map<string, GraphProvider>();
+  const started: AnyFake[] = [];
+  const invalidated: Served["invalidated"] = new Set();
   const cleanups: (() => void | Promise<void>)[] = [];
   let waiting: (() => void)[] | undefined = [];
   const live = () => !waiting && !signal.aborted;
@@ -260,7 +275,14 @@ export async function startPlugin(
     },
     registerRpc: (contract, handlers, options) =>
       bb.rpc.register(contract, handlers, options),
-    provided: (provider) => void own.set(provider.service.id, provider),
+    provided(provider, publication) {
+      own.set(provider.service.id, provider);
+      started.push({
+        [fake]: Object.assign(Object.create(provider) as GraphProvider, {
+          served: serve(provider, publication, invalidated),
+        }),
+      });
+    },
     whenLive(start) {
       if (waiting) waiting.push(start);
       else start();
@@ -269,6 +291,10 @@ export async function startPlugin(
   });
   const env: typeof real = {
     ...real,
+    invalidate(tags) {
+      real.invalidate(tags);
+      for (const tell of invalidated) tell(tags);
+    },
     resolve: (service) => fakes.get(service.id) ?? real.resolve(service),
   };
   let stopping: Promise<void> | undefined;
@@ -319,6 +345,7 @@ export async function startPlugin(
       };
       return listen as unknown as On<readonly [S]>;
     },
+    services: started,
     stop,
   };
 }

@@ -6,7 +6,7 @@
   "description": "Say which tasks block which, and see it in Tasks",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.322"
+    "bbPluginSdk": ">=0.6.330"
   },
   "bb": {
     "name": "Task dependencies",
