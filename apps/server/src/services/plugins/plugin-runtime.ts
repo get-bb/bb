@@ -558,6 +558,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         storage,
         ...registrations.sources,
         ...workspace,
+        threads.purge,
         threads.source,
         ai,
         aiCoreConsumer(deps.aiServices),
@@ -1010,7 +1011,12 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     const registrations: PluginHookRegistration<K>[] = [];
     for (const [id, plugin] of loaded) {
       for (const registration of bound.get(id) ?? [])
-        registrations.push(ownedRecord(registration, plugin));
+        registrations.push(
+          ownedRecord(
+            { ...registration, lifetime: plugin.stopping.signal },
+            plugin,
+          ),
+        );
       const handler = plugin.handle.hooks[hook];
       if (handler !== null) {
         registrations.push(
@@ -1018,6 +1024,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             {
               pluginId: id,
               handler,
+              lifetime: plugin.stopping.signal,
               detached: () =>
                 !plugin.stopping.signal.aborted &&
                 plugin.handle.hooks[hook] !== handler,

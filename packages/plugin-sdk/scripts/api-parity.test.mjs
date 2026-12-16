@@ -528,6 +528,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
       routing: "not-proven",
     });
+  expect(byName.get("bb.experimental_hooks.on")).toMatchObject({
+    target: "Threads.beforeDispatch / ThreadRetention.beforePurge",
+    status: "partial",
+    test: "apps/server/test/threads/thread-purge.test.ts",
+    routing: "dispatch",
+  });
+  expect(byName.get("bb.experimental_hooks.recheck")).toMatchObject({
+    target: "Threads.recheckQueue",
+    status: "implemented",
+    test: "apps/server/test/threads/dispatch-hooks.test.ts",
+    routing: "dispatch",
+  });
   expect(byName.get("bb.ui.registerMentionProvider")).toMatchObject({
     kind: "service",
     target: "Mentions.register",

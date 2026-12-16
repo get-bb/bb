@@ -4,7 +4,9 @@ import type {
   PluginThreadEventPayloads,
 } from "@get-bb/plugin-sdk";
 import { BbHttpError } from "@bb/sdk";
-import { describeServices } from "@get-bb/plugin";
+import { ThreadRetention } from "@get-bb/plugin/lifecycle";
+import { builtinSource } from "./builtin-service-sources.js";
+import { describeService, describeServices } from "@get-bb/plugin";
 import { Threads } from "@get-bb/plugin/threads";
 import {
   readServiceEntry,
@@ -41,6 +43,13 @@ export function builtinThreads(
   forPlugin: (id: string) => PluginBbSdk["threads"] | undefined,
 ) {
   let active: ServiceActivation | undefined;
+  let retention: ServiceActivation | undefined;
+  const purge = builtinSource(describeService(ThreadRetention), {}, (scope) => {
+    retention = scope;
+    return () => {
+      if (retention === scope) retention = undefined;
+    };
+  });
   const { members, id } = Threads;
   function operations(caller: ServiceCaller) {
     caller.signal.throwIfAborted();
@@ -280,19 +289,34 @@ export function builtinThreads(
   function hooks<K extends PluginHookName>(
     hook: K,
   ): PluginHookRegistration<K>[] {
-    if (hook !== "message.dispatch" || !active || active.signal.aborted)
-      return [];
     const { input, output } = members.beforeDispatch;
+    const decision = ThreadRetention.members.beforePurge;
     const registry: { [H in PluginHookName]: PluginHookRegistration<H>[] } = {
-      "thread.delete_finalize": [],
-      "message.dispatch": active
-        .listeners(id, "beforeDispatch", "hook")
-        .map((listener) => ({
-          pluginId: listener.pluginId,
-          detached: listener.detached,
-          handler: async (context) =>
-            v.parse(output, await listener(v.parse(input, context))),
-        })),
+      "thread.delete_finalize":
+        hook === "thread.delete_finalize" &&
+        retention &&
+        !retention.signal.aborted
+          ? retention
+              .listeners(ThreadRetention.id, "beforePurge", "hook")
+              .map((listener) => ({
+                pluginId: listener.pluginId,
+                detached: listener.detached,
+                handler: async (context) =>
+                  v.parse(
+                    decision.output,
+                    await listener(v.parse(decision.input, context)),
+                  ),
+              }))
+          : [],
+      "message.dispatch":
+        hook === "message.dispatch" && active && !active.signal.aborted
+          ? active.listeners(id, "beforeDispatch", "hook").map((listener) => ({
+              pluginId: listener.pluginId,
+              detached: listener.detached,
+              handler: async (context) =>
+                v.parse(output, await listener(v.parse(input, context))),
+            }))
+          : [],
     };
     return registry[hook];
   }
@@ -319,5 +343,5 @@ export function builtinThreads(
     }
     return { threadId };
   }
-  return { source, hooks, listeners, notification };
+  return { source, purge, hooks, listeners, notification };
 }

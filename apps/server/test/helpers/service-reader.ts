@@ -10,6 +10,7 @@ import {
   type ServiceClient,
 } from "@get-bb/plugin";
 import { vi, expect } from "vitest";
+import type { Definition } from "@get-bb/plugin/server";
 import type { TestAppHarness } from "./test-app.js";
 
 export async function installServiceReader<S extends Service>(
@@ -29,6 +30,51 @@ export async function installServiceReader<S extends Service>(
   const key = "__bbReader_" + pluginId;
   vi.stubGlobal(key, state);
   const serviceManifest = describeServices({ inject: [contract] });
+  await installReader(
+    server,
+    pluginId,
+    serviceManifest,
+    `
+   export const services=${JSON.stringify(serviceManifest)};
+   export async function apply(ctx){
+    const state=globalThis[${JSON.stringify(key)}];
+    const client=ctx.get(${JSON.stringify(contract.id)});
+    try{await state.probe(client)}catch(error){if(state.mode==="register")throw error;state.refused=error.message}
+    ctx.effect(()=>{
+      state.client=client;
+      state.scoped=signal=>ctx.get(${JSON.stringify(contract.id)},signal);
+    });
+   }
+ `,
+  );
+  if (!state.client || !state.scoped) throw Error("Missing installed reader");
+  return { client: state.client, refused: state.refused, scoped: state.scoped };
+}
+
+type Harness = Pick<TestAppHarness, "pluginService" | "config">;
+export function installServiceEntry(
+  server: Harness,
+  pluginId: string,
+  entry: Definition,
+) {
+  const key = "__bbListener_" + pluginId;
+  vi.stubGlobal(key, entry);
+  return installReader(
+    server,
+    pluginId,
+    entry.services,
+    `
+   export const {services,apply}=globalThis[${JSON.stringify(key)}];
+ `,
+  );
+}
+
+async function installReader(
+  server: Harness,
+  pluginId: string,
+  serviceManifest: Definition["services"],
+  code: string,
+) {
   const root = join(server.config.dataDir, pluginId);
   await mkdir(root);
   const pkg = {
@@ -44,21 +90,7 @@ export async function installServiceReader<S extends Service>(
   };
   await writeFile(join(root, "package.json"), JSON.stringify(pkg));
   const serverEntry = join(root, "reader.mjs");
-  await writeFile(
-    serverEntry,
-    `
-   export const services=${JSON.stringify(serviceManifest)};
-   export async function apply(ctx){
-    const state=globalThis[${JSON.stringify(key)}];
-    const client=ctx.get(${JSON.stringify(contract.id)});
-    try{await state.probe(client)}catch(error){if(state.mode==="register")throw error;state.refused=error.message}
-    ctx.effect(()=>{
-      state.client=client;
-      state.scoped=signal=>ctx.get(${JSON.stringify(contract.id)},signal);
-    });
-   }
- `,
-  );
+  await writeFile(serverEntry, code);
   const toolchain = await resolvePluginBuildToolchain(root, {
     onFetchStart() {
       throw Error("Expected workspace toolchain");
@@ -74,6 +106,4 @@ export async function installServiceReader<S extends Service>(
   });
   const row = await server.pluginService.installPath(root);
   expect(row.status, row.statusDetail ?? pluginId).toBe("running");
-  if (!state.client || !state.scoped) throw Error("Missing installed reader");
-  return { client: state.client, refused: state.refused, scoped: state.scoped };
 }
