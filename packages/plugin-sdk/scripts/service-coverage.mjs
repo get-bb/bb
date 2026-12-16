@@ -111,6 +111,7 @@ const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
+const children = "tests/integration/fake/thread-children.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
@@ -220,6 +221,44 @@ const proofs = [
     "Threads.listRunning",
     ["bb.sdk.threads.listRunning"],
     dispatch,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.defaults",
+    ["bb.sdk.threads.defaultExecutionOptions"],
+    children,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.listOwned",
+    ["bb.sdk.threads.list"],
+    children,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.metadata",
+    ["bb.sdk.threads.getPluginMetadata"],
+    children,
+    "partial",
+  ],
+  [
+    "service",
+    "Threads.spawnChild",
+    ["bb.sdk.threads.spawn"],
+    children,
+    "partial",
+  ],
+  ["service", "Threads.output", ["bb.sdk.threads.output"], children],
+  ["service", "Threads.send", ["bb.sdk.threads.send"], children, "partial"],
+  ["service", "Threads.stop", ["bb.sdk.threads.stop"], children, "partial"],
+  [
+    "service",
+    "Threads.archive",
+    ["bb.sdk.threads.archive"],
+    children,
     "partial",
   ],
   ["service", "Threads.lifecycle", ["bb.sdk.threads.get"], retries, "partial"],

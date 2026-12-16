@@ -82,6 +82,14 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
           scope = ctx;
           ctx.provide(Threads.id, {
             retry: vi.fn(),
+            listOwned: vi.fn(),
+            metadata: vi.fn(),
+            defaults: vi.fn(),
+            spawnChild: vi.fn(),
+            output: vi.fn(),
+            send: vi.fn(),
+            stop: vi.fn(),
+            archive: vi.fn(),
             origin: vi.fn(),
             lifecycle: vi.fn(),
             latestRequest: vi.fn(),

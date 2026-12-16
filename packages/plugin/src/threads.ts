@@ -3,7 +3,7 @@ import { defineService, event, method, hook } from "./contract.js";
 
 const identifier = v.pipe(v.string(), v.nonEmpty());
 const lifecycle = event(v.object({ threadId: identifier }));
-const epoch = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+const nonNegative = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const attempt = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const turnFailure = v.object({
   threadId: identifier,
@@ -17,17 +17,40 @@ const turnFailure = v.object({
       kind: identifier,
       status: identifier,
       windows: v.array(
-        v.object({ status: identifier, resetsAtMs: v.nullable(epoch) }),
+        v.object({ status: identifier, resetsAtMs: v.nullable(nonNegative) }),
       ),
     }),
   ),
 });
+const execution = {
+  model: identifier,
+  reasoningLevel: identifier,
+  permissionMode: v.picklist(["accept-edits", "auto", "full"]),
+};
+const metadata = v.record(v.string(), v.unknown());
+const workerId = v.object({ id: identifier });
+const text = v.nullable(v.string());
+const settled = v.variant("outcome", [
+  v.object({
+    threadId: identifier,
+    outcome: v.literal("completed"),
+    lastAssistantText: text,
+  }),
+  v.object({ threadId: identifier, outcome: v.literal("failed"), error: text }),
+  v.object({
+    threadId: identifier,
+    outcome: v.literal("cancelled"),
+    originPluginId: text,
+  }),
+  v.object({ threadId: identifier, outcome: v.literal("archived") }),
+  v.object({ threadId: identifier, outcome: v.literal("deleted") }),
+]);
 const queuedTarget = { id: identifier, input: identifier };
 const retries = v.array(
   v.object({
     id: identifier,
     threadId: identifier,
-    sendAt: v.nullable(epoch),
+    sendAt: v.nullable(nonNegative),
     reason: v.string(),
   }),
 );
@@ -70,6 +93,50 @@ export const Threads = defineService(
     failed: lifecycle,
     archived: lifecycle,
     deleted: lifecycle,
+    settled: event(settled),
+    defaults: method({
+      id: identifier,
+      output: v.nullable(v.object(execution)),
+    }),
+    listOwned: method({
+      input: v.strictObject({
+        limit: v.pipe(
+          v.number(),
+          v.safeInteger(),
+          v.minValue(1),
+          v.maxValue(100),
+        ),
+        offset: nonNegative,
+      }),
+      output: v.array(workerId),
+    }),
+    metadata: method({ id: identifier, output: metadata }),
+    spawnChild: method({
+      id: identifier,
+      input: v.strictObject({
+        projectId: identifier,
+        environmentId: identifier,
+        providerId: identifier,
+        ...execution,
+        prompt: identifier,
+        title: identifier,
+        metadata,
+      }),
+      output: workerId,
+    }),
+    output: method({ id: identifier, output: v.object({ output: text }) }),
+    send: method({
+      id: identifier,
+      input: v.strictObject({
+        mode: v.picklist(["auto", "steer-if-active"]),
+        text: identifier,
+        visibility: v.optional(v.literal("agent-only")),
+        sendAt: v.optional(nonNegative),
+      }),
+      output: v.object({ delivery: v.picklist(["sent", "queued"]) }),
+    }),
+    stop: method({ id: identifier, output: v.null() }),
+    archive: method({ id: identifier, output: v.null() }),
     origin: method({
       id: identifier,
       output: v.object({
@@ -89,8 +156,8 @@ export const Threads = defineService(
             "stopping",
             "error",
           ]),
-          archivedAt: v.nullable(epoch),
-          deletedAt: v.nullable(epoch),
+          archivedAt: v.nullable(nonNegative),
+          deletedAt: v.nullable(nonNegative),
         }),
       ),
     }),
@@ -108,7 +175,7 @@ export const Threads = defineService(
       id: identifier,
       input: v.strictObject({
         turnRequestId: identifier,
-        sendAt: v.optional(epoch),
+        sendAt: v.optional(nonNegative),
         reason: v.optional(v.pipe(v.string(), v.nonEmpty(), v.maxLength(200))),
       }),
       output: v.variant("delivery", [
@@ -117,7 +184,7 @@ export const Threads = defineService(
           ...receipt,
           delivery: v.literal("queued"),
           queuedMessageId: identifier,
-          sendAt: v.nullable(epoch),
+          sendAt: v.nullable(nonNegative),
         }),
       ]),
     }),
@@ -129,5 +196,5 @@ export const Threads = defineService(
     }),
     cancelQueued: method({ ...queuedTarget, output: v.null() }),
   },
-  { version: "1.3.0" },
+  { version: "1.4.0" },
 );

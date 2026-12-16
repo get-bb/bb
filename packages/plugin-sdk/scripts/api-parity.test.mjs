@@ -90,6 +90,12 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     });
   }
   expect(byName.get("bb.sdk.threads.list")).toMatchObject({
+    target: "Threads.listOwned",
+    status: "partial",
+    routing: "not-proven",
+    test: "tests/integration/fake/thread-children.test.ts",
+  });
+  expect(byName.get("bb.sdk.threads.fork")).toMatchObject({
     target: "Threads",
     status: "open",
     preview: "available",
