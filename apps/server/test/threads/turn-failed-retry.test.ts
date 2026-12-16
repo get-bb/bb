@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost, startPlugin } from "@get-bb/plugin/testing";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -1318,7 +1317,7 @@ describe("pooled provider retry integration", () => {
         now: () => number;
         env: NodeJS.ProcessEnv;
         fetch: typeof fetch;
-      }) => Parameters<typeof testFactory>[0] =
+      }) => Parameters<typeof startPlugin>[0] =
         poolModule.createAccountPoolPlugin;
       const retryModule = await import(
         new URL("../../../../plugins/provider-retry/server.ts", import.meta.url)
@@ -1393,7 +1392,7 @@ describe("pooled provider retry integration", () => {
               },
             ),
         });
-        await testFactory(poolEntry)(pool.bb);
+        await startPlugin(poolEntry, { bb: pool.bb });
         await pool.harness.behavior.callRpc("account.add", {
           provider: "claude",
           apiKey: "test-account",

@@ -1,4 +1,4 @@
-import type { AgentSession } from "@get-bb/plugin-sdk/next";
+import type { AgentConfigurationContext } from "@get-bb/plugin/server";
 import type { Scope } from "./access.js";
 import { TOKEN_HEADER } from "./tokens.js";
 import type { SessionTokens } from "./tokens.js";
@@ -14,7 +14,7 @@ export interface NativeMcpOptions {
 }
 
 export function nativeMcpServer(options: NativeMcpOptions) {
-  return (context: AgentSession) => {
+  return (context: AgentConfigurationContext) => {
     const scope: Scope = {
       threadId: context.thread.id,
       projectId: context.project.id,

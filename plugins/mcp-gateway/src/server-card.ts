@@ -6,6 +6,7 @@ import {
   systemResolve,
 } from "./oauth/guard.js";
 import type { AddressGuard, Resolve } from "./oauth/guard.js";
+import type { ServerPreview, PreviewOutput } from "./server-card-schemas.js";
 
 export const CARD_MEDIA_TYPE = "application/mcp-server-card+json";
 const CARD_SCHEMA_URI =
@@ -30,31 +31,7 @@ const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_|~-]{1,64}$/u;
 
 export type Reach = "person" | "agent";
 
-export const serverPreviewSchema = z.strictObject({
-  name: z.string(),
-  title: z.string().nullable(),
-  version: z.string().nullable(),
-  description: z.string().nullable(),
-  icon: z.string().nullable(),
-  website: z.string().nullable(),
-  repository: z.string().nullable(),
-  keyHeaders: z.array(z.string()),
-  remotes: z.array(z.strictObject({ type: z.string(), url: z.string() })),
-  cardUrl: z.string(),
-  publishedBy: z.string().nullable(),
-  source: z.enum(["address", "catalog", "inline"]),
-});
-export type ServerPreview = z.infer<typeof serverPreviewSchema>;
-
-export const previewInputSchema = z.strictObject({
-  url: z.string().min(1).max(2048),
-  reach: z.enum(["person", "agent"]),
-});
-export const previewOutputSchema = z.strictObject({
-  preview: serverPreviewSchema.nullable(),
-  skipped: z.enum(["not_public"]).nullable(),
-});
-export type PreviewOutput = z.infer<typeof previewOutputSchema>;
+export * from "./server-card-schemas.js";
 
 const cardSchema = z.object({
   $schema: z.literal(CARD_SCHEMA_URI),

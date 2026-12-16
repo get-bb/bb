@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { createFakePluginHost } from "@get-bb/plugin/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { accountPoolConfigSchema, type PoolProvider } from "./contracts.js";

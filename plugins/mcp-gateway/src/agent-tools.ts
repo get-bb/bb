@@ -1,7 +1,9 @@
+import type { Agents } from "@get-bb/plugin";
 import type {
-  PluginAgentToolContentPart,
-  PluginAgentToolResult,
-} from "@get-bb/plugin-sdk";
+  AgentToolContentPart,
+  AgentToolResult,
+  ServerContext,
+} from "@get-bb/plugin/server";
 import type {
   CallToolResult,
   ContentBlock,
@@ -64,7 +66,7 @@ function principalOf(context: {
   };
 }
 
-function failure(error: unknown): PluginAgentToolResult {
+function failure(error: unknown): AgentToolResult {
   return {
     content: [
       {
@@ -89,8 +91,8 @@ function clip(text: string): string {
     : `${text.slice(0, RESULT_TEXT_MAX)}\n[cut: ${text.length - RESULT_TEXT_MAX} more characters]`;
 }
 
-function agentParts(blocks: ContentBlock[]): PluginAgentToolContentPart[] {
-  const content: PluginAgentToolContentPart[] = [];
+function agentParts(blocks: ContentBlock[]): AgentToolContentPart[] {
+  const content: AgentToolContentPart[] = [];
   for (const part of blocks) {
     if (part.type === "text") {
       content.push({ type: "text", text: clip(part.text) });
@@ -117,7 +119,7 @@ function agentParts(blocks: ContentBlock[]): PluginAgentToolContentPart[] {
   return content;
 }
 
-export function toAgentResult(result: CallToolResult): PluginAgentToolResult {
+export function toAgentResult(result: CallToolResult): AgentToolResult {
   const content = agentParts(result.content);
   if (result.structuredContent !== undefined && content.length === 0) {
     content.push({ type: "text", text: clip(json(result.structuredContent)) });
@@ -127,10 +129,8 @@ export function toAgentResult(result: CallToolResult): PluginAgentToolResult {
   return result.isError === true ? { content, isError: true } : { content };
 }
 
-export function readToAgentResult(
-  result: ReadResourceResult,
-): PluginAgentToolResult {
-  const content: PluginAgentToolContentPart[] = result.contents.map((entry) => {
+export function readToAgentResult(result: ReadResourceResult): AgentToolResult {
+  const content: AgentToolContentPart[] = result.contents.map((entry) => {
     if ("text" in entry) return { type: "text", text: clip(entry.text) };
     const mimeType = entry.mimeType ?? "application/octet-stream";
     if (mimeType.startsWith("image/")) {
@@ -147,10 +147,8 @@ export function readToAgentResult(
   };
 }
 
-export function promptToAgentResult(
-  result: GetPromptResult,
-): PluginAgentToolResult {
-  const content: PluginAgentToolContentPart[] = [];
+export function promptToAgentResult(result: GetPromptResult): AgentToolResult {
+  const content: AgentToolContentPart[] = [];
   if (result.description !== undefined) {
     content.push({ type: "text", text: result.description });
   }
@@ -181,7 +179,7 @@ export async function callThroughGateway(
     signal: AbortSignal;
   },
   apps: AppsService | null = null,
-): Promise<PluginAgentToolResult> {
+): Promise<AgentToolResult> {
   try {
     const capture = apps?.begin({
       name: input.name,
@@ -215,9 +213,7 @@ export function connectionsLine(
 }
 
 export function registerAgentTools(
-  ctx: import("@get-bb/plugin-sdk/next").Context<
-    readonly ["agent/configure", "legacy"]
-  >,
+  ctx: ServerContext<readonly [typeof Agents]>,
   deps: {
     service: ConnectionService;
     gateway: Gateway;
@@ -227,15 +223,14 @@ export function registerAgentTools(
     apps?: AppsService;
   },
 ): void {
-  const bb = ctx.legacy;
   const { service, gateway } = deps;
   const apps = deps.apps ?? null;
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_list_connections",
     description:
       "List the MCP servers connected to bb (its MCP connections) that this thread can see: short name, name, address, whether each is on for this thread, and whether it needs a sign-in or refused bb's credentials.",
-    parameters: z.strictObject({}),
+    input: z.strictObject({}),
     presentation: {
       label: {
         pending: "Listing MCP connections",
@@ -261,12 +256,12 @@ export function registerAgentTools(
       ),
   });
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_search_tools",
     description:
       "Find tools offered by bb's MCP connections. Returns each tool's full name, description and input schema. " +
       "Leave query out to list every tool. Call a tool you found with bb_mcp_call_tool.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       query: z
         .string()
         .optional()
@@ -313,12 +308,12 @@ export function registerAgentTools(
     },
   });
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_call_tool",
     description:
       "Call a tool of one of bb's MCP connections by its full name (<connection>__<tool>, as bb_mcp_search_tools returns it). " +
       "If the server asks the user a question, bb shows it to the user and the result arrives later as a message.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       name: z
         .string()
         .describe("Full tool name, for example linear__create_issue."),
@@ -342,12 +337,12 @@ export function registerAgentTools(
       ),
   });
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_test_connection",
     description:
       "Check that bb can reach one MCP connection, and report the server's name, protocol version and tool count, or the error. " +
       "For a connection that runs a command nobody has approved yet, this asks the person to approve it in a card first.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       connection: z.string().describe("The connection's short name."),
     }),
     presentation: {
@@ -380,12 +375,12 @@ export function registerAgentTools(
     },
   });
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_list_resources",
     description:
       "List the resources, resource templates and prompts of bb's MCP connections. " +
       "Read a resource with bb_mcp_read_resource (fill a template's {placeholders} first) and get a prompt with bb_mcp_get_prompt.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       query: z
         .string()
         .optional()
@@ -518,11 +513,11 @@ export function registerAgentTools(
     },
   });
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_read_resource",
     description:
       "Read a resource of one of bb's MCP connections by the address bb_mcp_list_resources or a tool result gives (it starts with the connection's short name).",
-    parameters: z.strictObject({
+    input: z.strictObject({
       uri: z
         .string()
         .describe(
@@ -550,11 +545,11 @@ export function registerAgentTools(
     },
   });
 
-  bb.agents.registerTool({
+  ctx.agents.tool({
     name: "bb_mcp_get_prompt",
     description:
       "Get a prompt of one of bb's MCP connections by its full name (<connection>__<prompt>, as bb_mcp_list_resources returns it), filled with its arguments.",
-    parameters: z.strictObject({
+    input: z.strictObject({
       name: z
         .string()
         .describe("Full prompt name, for example sentry__triage."),
@@ -585,8 +580,8 @@ export function registerAgentTools(
     },
   });
 
-  registerSkillTools(bb, deps.skills);
-  registerManageTools(bb, deps.manage);
+  registerSkillTools(ctx.agents, deps.skills);
+  registerManageTools(ctx.agents, deps.manage);
 
   const connectionsInstructions = (scope: Scope): string | null => {
     const enabled = service.visible(scope);
@@ -599,7 +594,7 @@ export function registerAgentTools(
     );
   };
 
-  ctx.on("agent/configure", (context) => {
+  ctx.on("agents/configure", (context) => {
     const instructions =
       deps.namespacedTools === true &&
       projectionModeOf(context) === "namespaced"
