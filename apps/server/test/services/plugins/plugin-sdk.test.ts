@@ -384,6 +384,27 @@ describe("plugin bb.sdk bind gate", () => {
       await service.setSafeMode(false);
       expect(state.read()).toBe("reader:v2");
     });
+    async function restart() {
+      const next = createPluginService({
+        aiServices: createAiServiceRegistry(),
+        telemetry: createNoopTelemetryService(),
+        bundledPlugins: [],
+        db,
+        pluginHostArtifacts,
+        hub: {
+          getDaemonSessionIdForHost: () => null,
+          notifyPluginChanged,
+          onWatchedTargets,
+          notifyPluginSignal,
+          notifySystem: () => {},
+        },
+        logger,
+        dataDir: join(workDir, "data"),
+        appVersion: "0.9.0",
+      });
+      await next.start();
+      return next;
+    }
     it("keeps competing offers cold on restart and isolates an unrelated failure", async () => {
       const state = {
         loaded: [] as string[],
@@ -411,24 +432,7 @@ describe("plugin bb.sdk bind gate", () => {
       );
       await service.stop();
       state.loaded.length = 0;
-      service = createPluginService({
-        aiServices: createAiServiceRegistry(),
-        telemetry: createNoopTelemetryService(),
-        bundledPlugins: [],
-        db,
-        pluginHostArtifacts,
-        hub: {
-          getDaemonSessionIdForHost: () => null,
-          notifyPluginChanged,
-          onWatchedTargets,
-          notifyPluginSignal,
-          notifySystem: () => {},
-        },
-        logger,
-        dataDir: join(workDir, "data"),
-        appVersion: "0.9.0",
-      });
-      await service.start();
+      service = await restart();
       const status = (id: string) =>
         service.list().find((row) => row.id === id);
       expect(status("reader")).toMatchObject({
@@ -439,6 +443,42 @@ describe("plugin bb.sdk bind gate", () => {
       expect(status("good")?.status).toBe("running");
       expect(state.loaded).toEqual(["good effect"]);
       expect(service.getApi("acme")).toBeUndefined();
+    });
+    it("persists only accepted provider switches, never a failed candidate", async () => {
+      const state = {
+        loaded: [] as string[],
+        stops: [] as string[],
+        fail: false,
+        read: () => "",
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      await service.installPath(await consumer());
+      await service.installPath(await provider("original"));
+      await service.installPath(
+        await artifact(
+          "other",
+          provides,
+          'ctx.provide("tasks",{read:({pluginId})=>pluginId+":other"});',
+        ),
+      );
+      const choose = (pluginId: string) =>
+        service.useServiceProvider({ contractId: "tasks", pluginId });
+      await choose("other");
+      expect(state.read()).toBe("reader:other");
+      expect(
+        service.list().find((row) => row.id === "other")?.context?.offers,
+      ).toEqual([{ id: "tasks", version: "2.0.0", selected: true }]);
+      state.fail = true;
+      await expect(choose("acme")).rejects.toThrow("reader refused update");
+      expect(state.read()).toBe("reader:other");
+      state.fail = false;
+      await service.stop();
+      service = await restart();
+      expect(state.read()).toBe("reader:other");
+      await service.setSafeMode(true);
+      await expect(choose("acme")).rejects.toThrow("safe mode");
+      await service.setSafeMode(false);
+      expect(state.read()).toBe("reader:other");
     });
     it("does not evaluate a package claiming a reserved core contract", async () => {
       const state = { loaded: [] };
@@ -2832,6 +2872,9 @@ describe("plugin bb.sdk against a running server", () => {
       }
       const limits = await plugins.installOfficialPlugin("concurrency-limit");
       const push = await plugins.installOfficialPlugin("push-notifications");
+      expect(requireApi(plugins, "caller").sdk.plugins).not.toHaveProperty(
+        "experimental_useServiceProvider",
+      );
       const rpc = requireApi(plugins, "caller").sdk.plugins;
       const call = (pluginId: string, method: string, input: JsonValue) =>
         rpc.callRpc({ pluginId, method, input, outputSchema: z.unknown() });

@@ -2513,7 +2513,11 @@ export interface PluginStatusApi {
  * leaves the namespace unchanged. `environments.experimental_create` with
  * `hold: "plugin"` always holds the environment for the calling plugin.
  */
-export type PluginBbSdk = Omit<BbSdk, "threads" | "environments"> & {
+export type PluginBbSdk = Omit<
+  BbSdk,
+  "threads" | "environments" | "plugins"
+> & {
+  plugins: Omit<BbSdk["plugins"], "experimental_useServiceProvider">;
   environments: Omit<BbSdk["environments"], "experimental_create"> & {
     experimental_create(
       args:

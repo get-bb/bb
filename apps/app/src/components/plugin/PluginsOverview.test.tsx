@@ -147,6 +147,8 @@ function installFetch(plugins: readonly unknown[] = [AUTOMATIONS_PLUGIN]) {
       if (url.pathname === "/api/v1/plugins") {
         return responseJson({ plugins });
       }
+      if (url.pathname === "/api/v1/plugins/services/provider")
+        return responseJson({ contractId: "tasks", pluginId: "acme" });
       if (url.pathname === "/api/v1/plugins/updates/check") {
         return responseJson({ results: [] });
       }
@@ -214,6 +216,45 @@ afterEach(() => {
 });
 
 describe("PluginsOverview", () => {
+  it("uses the full installed list, not filtered cards, to switch an offered service", async () => {
+    const provider = (id: string, selected: boolean) => ({
+      ...AUTOMATIONS_PLUGIN,
+      id,
+      name: id,
+      context: {
+        state: selected ? "active" : "waiting",
+        provides: selected ? ["tasks"] : [],
+        requires: [],
+        missing: [],
+        offers: [{ id: "tasks", version: "2.0.0", selected }],
+      },
+    });
+    installFetch([provider("original", true), provider("acme", false)]);
+    const { wrapper: Wrapper } = createQueryClientTestHarness();
+    render(
+      <MemoryRouter initialEntries={["/plugins?view=installed&query=acme"]}>
+        <Wrapper>
+          <PluginsOverview />
+        </Wrapper>
+      </MemoryRouter>,
+    );
+    const select = await screen.findByRole("button", {
+      name: "Choose a provider for tasks",
+    });
+    expect(select.textContent).toContain("original");
+    expect(screen.queryByTestId("plugin-row-original")).toBeNull();
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /acme/ }));
+    await waitFor(() =>
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/plugins/services/provider"),
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({ contractId: "tasks", pluginId: "acme" }),
+        }),
+      ),
+    );
+  });
   it("explains a failed plugin even when search hides its card and opens its recovery details", async () => {
     installFetch([
       {

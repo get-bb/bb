@@ -53,6 +53,8 @@ import {
 import { createNodeBbSdk, type BbSdk } from "@bb/sdk";
 import {
   getInstalledPlugin,
+  getServiceProviders,
+  setServiceProvider,
   getPluginSafeMode,
   getThread,
   listInstalledPlugins,
@@ -468,11 +470,17 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     Array<{ dispose(): void }>
   >();
   const withLifecycleLock = createKeyedLock<string>();
-  const services = new ServiceGraph((id, error) => {
-    const message = `Committed service lifecycle failed: ${error instanceof Error ? error.message : String(error)}`;
-    pluginLog.warn(id, message, error);
-    setStatus(id, "degraded", message);
-  });
+  const services = new ServiceGraph(
+    (id, error) => {
+      const message = `Committed service lifecycle failed: ${error instanceof Error ? error.message : String(error)}`;
+      pluginLog.warn(id, message, error);
+      setStatus(id, "degraded", message);
+    },
+    {
+      read: () => getServiceProviders(deps.db),
+      write: (id, pluginId) => setServiceProvider(deps.db, id, pluginId),
+    },
+  );
   function updateServiceWaiters() {
     for (const id of services.ids()) {
       const detail = services.pending(id);
@@ -2928,6 +2936,11 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    selectServiceProvider: (id: string, pluginId: string) =>
+      contexts.transition(async () => {
+        await services.select(id, pluginId);
+        updateServiceWaiters();
+      }),
     describeContext: (id: string) =>
       services.describe(id) ?? contexts.describe(id),
     handlerStats,

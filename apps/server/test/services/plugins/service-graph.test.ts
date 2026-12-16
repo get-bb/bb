@@ -286,6 +286,47 @@ describe("native service transactions", () => {
     expect(graph.plan.active.size).toBe(0);
   });
 
+  it("does not publish when the durable choice cannot be saved", async () => {
+    const publish = vi.fn();
+    const graph = new ServiceGraph(vi.fn(), {
+      read: () => new Map([["tasks", "a"]]),
+      write() {
+        throw Error("store unavailable");
+      },
+    });
+    const source = (id: string) =>
+      entry(id, ["tasks"], [], (ctx) => {
+        ctx.provide("tasks", { read: () => id });
+        ctx.effect(() => {
+          publish(id);
+        });
+      });
+    await graph.install(source("a"), source("b"));
+    await expect(graph.select("tasks", "b")).rejects.toThrow(
+      "store unavailable",
+    );
+    expect(graph.plan.active.has("a")).toBe(true);
+    expect(publish.mock.calls).toEqual([["a"]]);
+    await graph.stop();
+  });
+
+  it("does not read the settings store during shutdown and reloads saved choices on the next start", async () => {
+    const read = vi.fn(() => new Map([["tasks", "a"]]));
+    const graph = new ServiceGraph(vi.fn(), { read, write: vi.fn() });
+    const source = (id: string) =>
+      entry(id, ["tasks"], [], (ctx) => {
+        ctx.provide("tasks", { read: () => id });
+      });
+    await graph.install(source("a"), source("b"));
+    expect(graph.plan.active.has("a")).toBe(true);
+    await graph.stop();
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockReturnValue(new Map([["tasks", "b"]]));
+    await graph.install(source("a"), source("b"));
+    expect(graph.plan.active.has("b")).toBe(true);
+    await graph.stop();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
   it("rejects exclusive overlap before preparation and distinguishes effect errors from rollback", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);

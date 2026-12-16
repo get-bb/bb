@@ -35,6 +35,7 @@ const appSettingsKeys = appSettingsKeySchema.options;
 
 const KEYBINDING_OVERRIDES_KEY = "keybindingOverrides";
 const AI_SERVICE_SELECTIONS_KEY = "aiServiceSelections";
+const SERVICE_PROVIDERS_KEY = "pluginServiceProviders";
 const PLUGIN_SAFE_MODE_KEY = "pluginSafeMode";
 const REQUIRE_SIGN_IN_KEY = "requireSignIn";
 const DISABLED_PROVIDER_IDS_KEY = "disabledProviderIds";
@@ -226,6 +227,38 @@ export function setAiServiceSelection(
   const selections = { ...getAiServiceSelections(db), [task]: selection };
   writeValue(db, AI_SERVICE_SELECTIONS_KEY, selections, Date.now());
   return selections;
+}
+
+export function getServiceProviders(
+  db: DbConnection,
+): ReadonlyMap<string, string> {
+  const row = db
+    .select({ value: appSettingsValues.value })
+    .from(appSettingsValues)
+    .where(eq(appSettingsValues.key, SERVICE_PROVIDERS_KEY))
+    .get();
+  const choices = new Map<string, string>();
+  const data = row && parseStoredValue(row.value);
+  if (data && typeof data === "object" && !Array.isArray(data)) {
+    for (const [key, value] of Object.entries(data))
+      if (typeof value === "string" && value) choices.set(key, value);
+  }
+  return choices;
+}
+
+export function setServiceProvider(
+  db: DbConnection,
+  contractId: string,
+  pluginId: string,
+): void {
+  const choices = new Map(getServiceProviders(db));
+  choices.set(contractId, pluginId);
+  writeValue(
+    db,
+    SERVICE_PROVIDERS_KEY,
+    Object.fromEntries(choices),
+    Date.now(),
+  );
 }
 
 export function getPluginSafeMode(db: DbConnection): boolean {

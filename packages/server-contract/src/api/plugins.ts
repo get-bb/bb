@@ -272,6 +272,15 @@ export const installedPluginSchema = z.object({
       state: z.enum(["active", "waiting"]),
       provides: z.array(z.string()),
       requires: z.array(z.string()),
+      offers: z
+        .array(
+          z.object({
+            id: z.string(),
+            version: z.string(),
+            selected: z.boolean(),
+          }),
+        )
+        .optional(),
       missing: z.array(z.string()),
     })
     .optional(),
@@ -580,6 +589,12 @@ export type PluginSettingsResponse = z.infer<
 export const pluginSettingsUpdateRequestSchema = z
   .object({ values: z.record(z.string(), jsonValueSchema) })
   .strict();
+
+export const pluginServiceChoiceSchema = z.strictObject({
+  contractId: z.string().min(1).max(128),
+  pluginId: z.string().min(1).max(256),
+});
+export type PluginServiceChoice = z.infer<typeof pluginServiceChoiceSchema>;
 
 export const pluginSafeModeRequestSchema = z
   .object({ enabled: z.boolean() })

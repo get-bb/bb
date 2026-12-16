@@ -55,6 +55,7 @@ import {
   pluginCachePruneRequestSchema,
   pluginRpcDiscoveryQuerySchema,
   pluginInstallRequestSchema,
+  pluginServiceChoiceSchema,
   pluginSafeModeRequestSchema,
   pluginSettingsUpdateRequestSchema,
   pluginTokenRequestSchema,
@@ -879,6 +880,28 @@ export function registerPluginRoutes(
     const outcome = await plugins.reload(id);
     if (!outcome.ok) return context.json(outcome, 422);
     return context.json(outcome);
+  });
+
+  app.put("/plugins/services/provider", async (context) => {
+    if (context.req.header(PLUGIN_RPC_CALLER_HEADER) !== undefined)
+      return context.json(
+        { error: "Only the user can change service providers" },
+        403,
+      );
+    const choice = pluginServiceChoiceSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!choice.success)
+      return context.json({ error: "Expected contractId and pluginId" }, 400);
+    try {
+      await plugins.useServiceProvider(choice.data);
+      return context.json(choice.data);
+    } catch (error) {
+      return context.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        422,
+      );
+    }
   });
 
   app.get("/plugins/safe-mode", (context) =>

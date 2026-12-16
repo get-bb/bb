@@ -32,6 +32,8 @@ import {
   pluginCachePruneResponseSchema,
   pluginInstallRequestSchema,
   pluginRemoveResponseSchema,
+  pluginServiceChoiceSchema,
+  type PluginServiceChoice,
   pluginSafeModeRequestSchema,
   pluginSafeModeResponseSchema,
   pluginSafeModeUpdateResponseSchema,
@@ -310,6 +312,9 @@ export interface PluginsArea {
   experimental_getSafeMode(
     args?: PluginGetSafeModeArgs,
   ): Promise<PluginSafeModeResult>;
+  experimental_useServiceProvider(
+    input: PluginServiceChoice,
+  ): Promise<PluginServiceChoice>;
   experimental_setSafeMode(
     args: PluginSetSafeModeArgs,
   ): Promise<PluginSetSafeModeResult>;
@@ -671,6 +676,14 @@ export function createPluginsArea(args: CreateSdkAreaArgs): PluginsArea {
         "/api/v1/plugins/safe-mode",
         pluginSafeModeResponseSchema,
         { signal: input.signal },
+      );
+    },
+    async experimental_useServiceProvider(input) {
+      const choice = pluginServiceChoiceSchema.parse(input);
+      return requestParsed(
+        "/api/v1/plugins/services/provider",
+        pluginServiceChoiceSchema,
+        jsonInit("PUT", choice),
       );
     },
     async experimental_setSafeMode(input) {
