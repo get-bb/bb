@@ -79,7 +79,10 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   );
   for (const [name, target] of [
     ["bb.sdk.threads.get", "Threads.lifecycle"],
-    ["bb.sdk.threads.events.list", "Threads.latestRequest"],
+    [
+      "bb.sdk.threads.events.list",
+      "Threads.latestRequest / latestRequestModel",
+    ],
   ]) {
     expect(byName.get(name)).toMatchObject({
       target,

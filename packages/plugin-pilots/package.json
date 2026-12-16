@@ -13,6 +13,7 @@
     "./workflow-inputs": "./retry/inputs.ts",
     "./workflow-handoff": "./retry/handoff.ts",
     "./retry": "./retry/build.ts",
+    "./account-routing": "./retry/account-routing.ts",
     "./retry-routing": "./retry/routing.ts",
     "./retry-api": "./retry/api.ts"
   },
@@ -35,6 +36,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "react": "^19.3.1",
+    "bb-plugin-account-pool": "workspace:*",
     "bb-plugin-concurrency-limit": "workspace:*",
     "bb-plugin-keep-awake": "workspace:*",
     "bb-plugin-provider-retry": "workspace:*",

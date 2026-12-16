@@ -2811,6 +2811,9 @@ importers:
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3
+      bb-plugin-account-pool:
+        specifier: workspace:*
+        version: link:../../plugins/account-pool
       bb-plugin-concurrency-limit:
         specifier: workspace:*
         version: link:../../plugins/concurrency-limit

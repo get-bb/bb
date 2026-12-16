@@ -1,10 +1,6 @@
 import { definePlugin, type Context } from "@get-bb/plugin-sdk/next";
-import {
-  retryAvailabilityContract,
-  retryAvailabilityMethod,
-  type RetryAvailability,
-} from "./retry-contract.js";
-import { modelFamily } from "./quota.js";
+import { registerRetryRouting } from "./retry-registration.js";
+import { routedProviderSchema } from "./retry-routing.js";
 import { modelFamilySchema } from "./contracts.js";
 import { registerUsageSource } from "./usage-source.js";
 import {
@@ -270,42 +266,7 @@ export function createAccountPoolPlugin(
         "Add and enable a Claude or Codex account with `bb pool account add`.",
       );
     }
-    const routedProviderSchema = z.enum(["claude", "codex"]);
-    const failedRequestSchema = z.object({
-      requestId: z.string(),
-      execution: z.object({ model: z.string() }),
-    });
-    const retryAvailability = async (input: {
-      threadId: string;
-      requestId: string;
-    }): Promise<RetryAvailability> => {
-      const provider = routedProviderSchema.safeParse(
-        await bb.storage.kv.get(`retry-route:${input.threadId}`),
-      );
-      if (!provider.success) return { kind: "not-routed" };
-      const events = await bb.sdk.threads.events.list({
-        threadId: input.threadId,
-        types: ["client/turn/requested"],
-        order: "desc",
-        limit: "1",
-      });
-      const request = failedRequestSchema.safeParse(events[0]?.data);
-      if (!request.success || request.data.requestId !== input.requestId)
-        return { kind: "unavailable", reason: "source-unavailable" };
-      return hub.retryAvailability(
-        provider.data,
-        modelFamily(request.data.execution.model),
-      );
-    };
-    bb.rpc.register(
-      retryAvailabilityContract,
-      { [retryAvailabilityMethod]: retryAvailability },
-      {
-        experimental_discoverable: true,
-        experimental_description:
-          "Account Pooler retry availability for routed failed turns.",
-      },
-    );
+    registerRetryRouting(bb, hub);
     registerUsageSource(bb, hub, now);
     bb.rpc.register(
       accountPoolRpcContract,

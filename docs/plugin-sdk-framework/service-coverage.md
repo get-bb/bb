@@ -240,6 +240,13 @@ its new child. With two runs, stopping the first left the second active.
 Stopping the second offline from the CLI updated the open app on
 reconnect. Rollback kept both terminal cards and the selected tab.
 
+The [routing comparison](../../tests/integration/fake/account-routing.test.ts)
+runs the historical Account Pool registration and its typed replacement
+against the same route policy and scripted hub. Threads 1.5 checks the
+latest request before returning a model, not the full event. This is
+still partial coverage of event history; it adds no new row. See the
+[optional contribution](../../packages/plugin-pilots/README.md#account-pool-routing).
+
 Stock Account Pool still publishes its historical availability method,
 not the typed routing hook. No stock switch, public contract release or
 conversion credit is implied.

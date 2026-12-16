@@ -56,6 +56,16 @@ export function builtinThreads(
   ) {
     return v.parse(v.strictTuple([member.id]), args)[0];
   }
+  async function latest(caller: ServiceCaller, threadId: string) {
+    const [entry] = await operations(caller).events.list({
+      threadId,
+      signal: caller.signal,
+      order: "desc",
+      limit: 1,
+      types: ["client/turn/requested"],
+    });
+    return entry;
+  }
   async function queuedRetries(caller: ServiceCaller, threadId?: string) {
     const rows = await operations(caller).queue.list({
       threadId,
@@ -191,15 +201,25 @@ export function builtinThreads(
             throw error;
           }
         },
+        async latestRequestModel(caller, ...args) {
+          const { id, input } = members.latestRequestModel;
+          const [threadId, { requestId }] = v.parse(
+            v.strictTuple([id, input]),
+            args,
+          );
+          const entry = await latest(caller, threadId);
+          const request = v.safeParse(
+            v.object({
+              requestId: v.literal(requestId),
+              execution: v.object({ model: v.string() }),
+            }),
+            entry?.data,
+          );
+          return request.success ? request.output.execution.model : null;
+        },
         async latestRequest(caller, ...args) {
           const threadId = threadIdOf(members.latestRequest, args);
-          const [entry] = await operations(caller).events.list({
-            threadId,
-            signal: caller.signal,
-            order: "desc",
-            limit: 1,
-            types: ["client/turn/requested"],
-          });
+          const entry = await latest(caller, threadId);
           return v.parse(
             members.latestRequest.output,
             entry === undefined ? null : entry.data,

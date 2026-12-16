@@ -6,6 +6,7 @@ import { StorageKv } from "@get-bb/plugin/storage";
 import type { Provider, Listeners } from "@get-bb/plugin";
 import { RetryRouting } from "@bb/plugin-pilots/retry-routing";
 import { expect, it, vi } from "vitest";
+import { accountRouting } from "../retry/account-routing.js";
 import { source } from "./source.js";
 import server from "../retry/server.js";
 import { createWorkflows } from "../retry/workflows.js";
@@ -42,6 +43,10 @@ async function setup() {
     queuedMessageId: "queued",
     sendAt: null,
   }));
+  const latestRequestModel =
+    vi.fn<
+      (threadId: string, input: { requestId: string }) => Promise<string | null>
+    >();
   const records = new Map<string, unknown>();
   const core = definePlugin({
     provides: [Threads, Cli, StorageKv],
@@ -69,6 +74,7 @@ async function setup() {
         archive: vi.fn(),
         origin: vi.fn(),
         lifecycle: vi.fn(),
+        latestRequestModel,
         latestRequest: vi.fn(),
         listQueuedRetries: vi.fn(),
         queuedRetries: vi.fn(),
@@ -96,7 +102,7 @@ async function setup() {
       },
     });
   const read = () => consumer.readDecision("thread");
-  return { graph, retry, records, fail, read, failed };
+  return { graph, retry, records, fail, read, failed, latestRequestModel };
 }
 type Availability = Listeners<
   typeof RetryRouting
@@ -238,6 +244,51 @@ it("does not fall back to local reset data on invalid, timed out or retired rout
   } finally {
     stuck.resolve({ kind: "ready" });
     held.resolve({ kind: "ready" });
+    await graph.stop();
+  }
+});
+
+it("does not consult the hub after a stale request or pool withdrawal during model lookup", async () => {
+  const { graph, retry, records, fail, read, latestRequestModel } =
+    await setup();
+  const entered = gate<void>(),
+    held = gate<string>();
+  const retryAvailability = vi.fn(async () => ({ kind: "ready" as const }));
+  const routing = () => source("pool", accountRouting({ retryAvailability }));
+  try {
+    await graph.install(routing());
+    records.set("retry-route:thread", "claude");
+    latestRequestModel
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => {
+        entered.resolve();
+        return held.promise;
+      })
+      .mockResolvedValue("sample-opus");
+    await fail("old");
+    expect(latestRequestModel).toHaveBeenCalledExactlyOnceWith("thread", {
+      requestId: "old",
+    });
+    expect(await read()).toMatchObject({
+      decision: { kind: "decline", reason: "pool-unavailable" },
+    });
+    const pending = fail("withdrawn");
+    await entered.promise;
+    await graph.remove("pool");
+    held.resolve("sample-sonnet");
+    await pending;
+    expect(await read()).toMatchObject({
+      requestId: "withdrawn",
+      decision: { kind: "decline", reason: "pool-unavailable" },
+    });
+    expect(retryAvailability).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
+    await graph.install(routing());
+    await fail("current");
+    expect(retryAvailability).toHaveBeenCalledExactlyOnceWith("claude", "opus");
+    expect(retry).toHaveBeenCalledOnce();
+  } finally {
+    held.resolve("sample-sonnet");
     await graph.stop();
   }
 });
