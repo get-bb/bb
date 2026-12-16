@@ -10,10 +10,10 @@ import {
   type ServiceClient,
 } from "@get-bb/plugin";
 import { vi, expect } from "vitest";
-import type { RunningTestServer } from "./test-app.js";
+import type { TestAppHarness } from "./test-app.js";
 
 export async function installServiceReader<S extends Service>(
-  server: RunningTestServer,
+  server: Pick<TestAppHarness, "pluginService" | "config">,
   pluginId: string,
   contract: S,
   probe: (client: ServiceClient<S>) => Promise<unknown>,

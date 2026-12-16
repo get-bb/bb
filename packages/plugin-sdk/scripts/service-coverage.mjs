@@ -1,3 +1,4 @@
+import { attachReviews } from "./service-reviews.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -77,7 +78,7 @@ const families = {
     ],
     "Separate owner controls from plugin reads": [
       "bb.sdk.plugins",
-      "bb.sdk.hosts.getEnrollmentCommand",
+      "bb.sdk.hosts.experimental_getEnrollmentCommand",
       "bb.sdk.projects.machineEnvironment",
       "bb.sdk.projects.setMachineEnvironmentVariable",
       "bb.sdk.projects.deleteMachineEnvironmentVariable",
@@ -460,6 +461,7 @@ export function serviceCoverage(
     });
   }
   for (const name of exact.keys()) issues.push("Stale service proof: " + name);
+  attachReviews(paths, issues, exists);
   return { paths, issues };
 }
 

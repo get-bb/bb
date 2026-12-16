@@ -163,12 +163,64 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.get("bb.sdk.plugins.experimental_discoverRpc")?.target).toBe(
     "Registry",
   );
+  const review = report.paths.filter((row) => row.kind === "review");
+  expect(
+    byName.get("bb.sdk.hosts.experimental_getEnrollmentCommand"),
+  ).toMatchObject({
+    kind: "review",
+    preview: "available",
+    status: "open",
+    review: { proposal: "operator" },
+  });
+  expect(review).toHaveLength(67);
+  for (const row of review) {
+    expect(row).toMatchObject({
+      status: "open",
+      routing: "not-proven",
+      test: null,
+      review: {
+        proposal: expect.any(String),
+        reason: expect.any(String),
+        reference: expect.any(String),
+      },
+    });
+  }
+  expect(byName.get("bb.sdk.plugins.catalog.search").review.proposal).toBe(
+    "projection",
+  );
+  expect(byName.get("bb.sdk.plugins.catalog.install").review.proposal).toBe(
+    "operator",
+  );
+  expect(byName.get("bb.sdk.plugins.token").review.proposal).toBe("kernel");
+  expect(byName.get("bb.sdk.hosts.list")).not.toHaveProperty("review");
+  expect(byName.get("bb.sdk.plugins.callRpc")).not.toHaveProperty("review");
   const extra = (name) => ({
     key: "method " + name,
     name,
     kind: "method",
     availability: "available",
   });
+  const changed = serviceCoverage(
+    [
+      ...rows
+        .filter((row) => row.name !== "bb.sdk.experimental_server.export")
+        .map((row) =>
+          row.name === "bb.sdk.system.machineEnvironment"
+            ? { ...row, availability: "unmapped" }
+            : row,
+        ),
+      extra("bb.sdk.plugins.catalog.newAction"),
+    ],
+    (path) => !path.endsWith("third-party-marketplaces.test.ts"),
+  );
+  expect(changed.issues).toEqual(
+    expect.arrayContaining([
+      "Missing review reference: apps/server/test/services/plugin-catalog/third-party-marketplaces.test.ts",
+      "Unclassified service review: method bb.sdk.plugins.catalog.newAction",
+      "Stale service review: method bb.sdk.experimental_server.export",
+      "Review compatibility changed: method bb.sdk.system.machineEnvironment",
+    ]),
+  );
   const broken = serviceCoverage(
     [
       ...rows.filter((row) => row.name !== "bb.storage.kv.get"),
