@@ -756,6 +756,27 @@ Use `@get-bb/plugin/thread-work` on the server after activation.
 
 Both lists accept a final abort signal.
 
+### Reading a timeline
+
+`@get-bb/plugin/thread-timeline` has two server contracts. Inject
+`ThreadHead` for `ctx.threadsHead.current(threadId)` to read the latest
+to-dos, prompt mode, usage, provider commands, model fallback, session
+options and extension states without loading a transcript.
+
+Use `ThreadTimeline` for conversation, work, system and collapsed turn
+rows. `ctx.threadsTimeline.page(threadId, options)` starts at the latest
+page. For an older page, pass the entire `timelinePage.olderCursor` as
+`options.before`. Stop at null. It is not an arbitrary sequence number.
+
+- `changes(threadId, page.tag, options)` can return a delta or a new full
+  page. Keep the options unchanged and only apply a delta to the page
+  whose tag equals `delta.afterTag`. Replace the window on a full page.
+- For a collapsed turn, pass its `turnId`, `sourceSeqStart` and
+  `sourceSeqEnd` to `details(threadId, { turnId, sourceSeqStart, sourceSeqEnd })`.
+  To continue within that turn, use the returned `olderCursor` as
+  `beforeCursor`. This cursor is a string, not a page anchor.
+- Each method accepts an optional final abort signal.
+
 ### Reading a conversation
 
 Choose the narrowest local server service from `@get-bb/plugin/thread-events`:

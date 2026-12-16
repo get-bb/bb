@@ -366,7 +366,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/public/public-thread-fork.test.ts",
     });
-  expect(byName.get("bb.sdk.threads.timeline")).toMatchObject({
+  for (const [name, target] of [
+    ["timeline", "ThreadTimeline"],
+    ["timelineTurnSummaryDetails", "ThreadTimeline"],
+    ["experimental_headState", "ThreadHead"],
+  ])
+    expect(byName.get("bb.sdk.threads." + name)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-thread-timeline-scrollback.test.ts",
+    });
+  expect(byName.get("bb.sdk.threads.experimental_export")).toMatchObject({
     status: "open",
     test: null,
   });

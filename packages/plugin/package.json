@@ -108,6 +108,11 @@
       "types": "./dist/thread-events.d.ts",
       "default": "./dist/thread-events.js"
     },
+    "./thread-timeline": {
+      "source": "./src/thread-timeline.ts",
+      "types": "./dist/thread-timeline.d.ts",
+      "default": "./dist/thread-timeline.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",
