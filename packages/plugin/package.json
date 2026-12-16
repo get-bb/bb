@@ -83,6 +83,11 @@
       "types": "./dist/thread-tree.d.ts",
       "default": "./dist/thread-tree.js"
     },
+    "./queue": {
+      "source": "./src/queue.ts",
+      "types": "./dist/queue.d.ts",
+      "default": "./dist/queue.js"
+    },
     "./threads": {
       "source": "./src/threads.ts",
       "types": "./dist/threads.d.ts",

@@ -425,6 +425,17 @@ remain partial: V1 permits an explicit other plugin ID. Keep those
 callers on V1; review typed owner contracts instead of widening a
 caller-owned namespace. 88 implemented, 39 partial, 264 open.
 
+### Queued messages
+
+The [installed queue test](../../apps/server/test/threads/queued-message-update.test.ts)
+compares both read scopes, positive and negative wait-holder filters,
+ordering, stale edits and group conflicts. Two grouped rows produce one
+scripted start. A steer during startup returns the same pending row, not
+a second turn. A scheduled edit keeps its lease through a time change;
+both APIs can release it. The pilot's retry-only projections are unchanged.
+Ten paths now use the complete queue adapters (one previously implemented,
+two partial and seven open). 97 implemented, 37 partial, 257 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

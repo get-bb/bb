@@ -15,7 +15,7 @@ import type {
   MessageDispatchHookContext,
   PluginHookName,
 } from "@get-bb/plugin-sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   invokePluginInline,
   setPluginHookProvider,
@@ -32,9 +32,17 @@ import {
   seedHostSession,
   seedProjectWithSource,
   seedThread,
+  seedQueuedMessage,
+  seedThreadFixture,
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { QueuedMessages, WorkspaceQueue } from "@get-bb/plugin/queue";
 import { listEvents } from "@bb/db/testing";
 
 const WORKSPACE_PATH = "/tmp/queued-message-update";
@@ -164,6 +172,244 @@ function turnRequestTexts(harness: TestAppHarness, threadId: string): string[] {
       return first?.type === "text" ? first.text : "";
     });
 }
+
+it("keeps workspace visibility separate from message edits and dispatches one explicit group", async () => {
+  const server = await startTestServer();
+  try {
+    const {
+      project,
+      thread: { id: threadId },
+    } = seedThreadFixture(server);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const pluginId = "message-editor";
+    const { client: messages, refused } = await installServiceReader(
+      server,
+      pluginId,
+      QueuedMessages,
+      (c) => c.create(threadId, { input: textInput("draft") }),
+    );
+    expect(refused).toContain("active plugin");
+    const { client: workspace } = await installServiceReader(
+      server,
+      "queue-view",
+      WorkspaceQueue,
+      (c) => c.list(),
+    );
+    expect(workspace).not.toHaveProperty("send");
+    const legacy = server.pluginService.getApi(pluginId)?.sdk.threads;
+    if (!legacy) throw Error("Missing thread SDK");
+    const queue = legacy.queuedMessages;
+    const create = vi.spyOn(queue, "create");
+    const send = vi.spyOn(queue, "send");
+    const input = {
+      model: "gpt-5",
+      reasoningLevel: "medium",
+      permissionMode: "full" as const,
+      serviceTier: "default",
+    };
+    const add = (text: string) =>
+      messages.create(threadId, { ...input, input: [{ type: "text", text }] });
+    await expect(
+      Reflect.apply(messages.create, null, [
+        threadId,
+        { threadId: "other", input: textInput("skip") },
+      ]),
+    ).rejects.toThrow();
+    expect(create).not.toHaveBeenCalled();
+    const peer = seedThread(server.deps, { projectId: project.id });
+    const held = seedQueuedMessage(server.deps, {
+      threadId: peer.id,
+      content: textInput("Held"),
+      waitingOn: { kind: "plugin", pluginId, reason: "Review" },
+    });
+    const holder = { waitHolder: "plugin:message-editor" as const };
+    const matches = await workspace.list(holder);
+    expect(matches).toEqual(await legacy.queue.list(holder));
+    expect(matches).toMatchObject([
+      {
+        threadId: peer.id,
+        id: held.id,
+        waitingOn: { kind: "plugin", pluginId, reason: "Review" },
+      },
+    ]);
+    expect(await workspace.list({ ...holder, threadId })).toEqual([]);
+    await expect(messages.delete(threadId, held.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await messages.delete(peer.id, held.id);
+    const first = await add("First");
+    const second = await queue.create({
+      threadId,
+      ...input,
+      input: textInput("Second"),
+    });
+    const third = await add("Third");
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(first).toMatchObject({
+      threadId,
+      editable: true,
+      payload: { kind: "inline" },
+    });
+    expect(await messages.list(threadId)).toEqual(
+      await queue.list({ threadId }),
+    );
+    expect(await workspace.list()).toEqual(await legacy.queue.list());
+    expect(await workspace.list({ threadId })).toEqual(
+      await messages.list(threadId),
+    );
+    expect(await workspace.list({ waitHolder: "plugin:unrelated" })).toEqual(
+      [],
+    );
+    await expect(
+      messages.list(threadId, AbortSignal.abort()),
+    ).rejects.toThrow();
+    const reordered = await messages.reorder(threadId, third.id, {
+      previousQueuedMessageId: null,
+      nextQueuedMessageId: first.id,
+    });
+    expect(reordered.map((row) => row.id)).toEqual([
+      third.id,
+      first.id,
+      second.id,
+    ]);
+    const grouping = {
+      expectedGroupedPrefixQueuedMessageIds: [third.id, first.id],
+      groupBoundaryQueuedMessageId: first.id,
+    };
+    await expect(
+      messages.setGroupBoundary(threadId, {
+        ...grouping,
+        expectedGroupedPrefixQueuedMessageIds: [first.id, third.id],
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    const grouped = await messages.setGroupBoundary(threadId, grouping);
+    expect(grouped.map((row) => row.groupWithNext)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    const tail = grouped[2]!;
+    const stale = {
+      threadId,
+      queuedMessageId: tail.id,
+      expectedUpdatedAt: tail.updatedAt - 1,
+      input: textInput("stale"),
+    };
+    await expect(queue.update(stale)).rejects.toMatchObject({ status: 409 });
+    const updated = await messages.update(threadId, tail.id, {
+      expectedUpdatedAt: tail.updatedAt,
+      input: textInput("Revised"),
+    });
+    expect(updated.content).toEqual(textInput("Revised"));
+    await expect(
+      messages.update(threadId, tail.id, {
+        expectedUpdatedAt: tail.updatedAt - 1,
+        input: textInput("stale"),
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await messages.delete(threadId, tail.id)).toMatchObject({
+      ok: true,
+    });
+    expect(await messages.send(threadId, third.id, "auto")).toEqual({
+      ok: true,
+      delivery: "sent",
+    });
+    const queued = await waitForQueuedCommand(
+      server,
+      ({ command }) =>
+        command.type === "thread.start" && command.threadId === threadId,
+      5000,
+    );
+    expect(queued.command).toMatchObject({
+      inputGroups: [textInput("Third"), textInput("First")],
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await workspace.list()).toEqual([]);
+    expect(turnRequestTexts(server, threadId)).toHaveLength(1);
+    const correction = await add("Correction");
+    const reply = await messages.send(threadId, correction.id, "steer");
+    expect(reply).toMatchObject({
+      ok: true,
+      delivery: "queued",
+      queuedMessage: {
+        id: correction.id,
+        waitingOn: { kind: "turn-starting" },
+      },
+    });
+    if (reply.delivery !== "queued") throw Error("Expected pending edit");
+    expect(await workspace.list({ threadId })).toEqual([reply.queuedMessage]);
+    expect(turnRequestTexts(server, threadId)).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await messages.delete(threadId, correction.id)).toMatchObject({
+      ok: true,
+    });
+    await server.pluginService.setEnabled(pluginId, false);
+    expect(() =>
+      messages.create(threadId, { input: textInput("retired") }),
+    ).toThrow();
+    expect(await workspace.list()).toEqual([]);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
+
+it("round trips scheduled edits through a live lease and never sends the scheduled message early", async () => {
+  const server = await startTestServer();
+  try {
+    const thread = seedIdleThread(server, "host-queue-lease");
+    const prior = turnRequestTexts(server, thread.id);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const pluginId = "lease-reader";
+    const { client } = await installServiceReader(
+      server,
+      pluginId,
+      QueuedMessages,
+      (c) => c.list(thread.id),
+    );
+    const legacy =
+      server.pluginService.getApi(pluginId)?.sdk.threads.queuedMessages;
+    if (!legacy) throw Error("Missing queue");
+    const row = await scheduleMessage(
+      server,
+      thread.id,
+      "Later",
+      Date.now() + HOUR_MS,
+    );
+    const key = { threadId: thread.id, queuedMessageId: row.id };
+    const lease = await client.holdForEdit(thread.id, row.id);
+    expect(lease.leaseMs).toBeGreaterThan(0);
+    const before = getQueuedThreadMessage(server.db, row.id)?.editHeldUntil;
+    expect(before).toBeTypeOf("number");
+    const sendAt = Date.now() + 2 * HOUR_MS;
+    expect(
+      await client.update(thread.id, row.id, {
+        expectedUpdatedAt: row.updatedAt,
+        sendAt,
+      }),
+    ).toMatchObject({ sendAt, waitingOn: { kind: "time" } });
+    expect(getQueuedThreadMessage(server.db, row.id)?.editHeldUntil).toBe(
+      before,
+    );
+    expect(await legacy.experimental_releaseEditHold(key)).toMatchObject({
+      ok: true,
+    });
+    expect(await legacy.experimental_holdForEdit(key)).toEqual(lease);
+    expect(await client.releaseEditHold(thread.id, row.id)).toMatchObject({
+      ok: true,
+    });
+    expect(getQueuedThreadMessage(server.db, row.id)?.editHeldUntil).toBeNull();
+    expect(turnRequestTexts(server, thread.id)).toEqual(prior);
+    expect(await legacy.delete(key)).toMatchObject({ ok: true });
+    await expect(client.holdForEdit(thread.id, row.id)).rejects.toMatchObject({
+      status: 404,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("changing when a queued message sends", () => {
   it("dispatches a row moved earlier at its new time, through the dispatch hooks", async () => {

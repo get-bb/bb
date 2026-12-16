@@ -661,6 +661,37 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Working with queued messages
+
+`@get-bb/plugin/queue` exports two local server grants. Neither changes
+the retry pilot's filtered methods on `Threads`.
+
+- `WorkspaceQueue`: `ctx.threadsQueue.list()` reads pending rows across
+  the workspace, including their content. Pass `{ threadId }`,
+  `{ waitHolder: "plugin:limiter" }` or both to narrow it. The grant
+  has no commands.
+- `QueuedMessages`: `ctx.threadsQueuedMessages.list(threadId)` reads that
+  thread's queue. `create(threadId, { input })` queues structured prompt
+  parts. An idle thread with an existing session may dispatch right away.
+  Check `editable` before editing. Use `holdForEdit(threadId, messageId)`
+  for a temporary edit lease. It returns `leaseMs`. Release a cancelled
+  edit with `releaseEditHold(threadId, messageId)`. A schedule-only
+  change does not release the lease.
+
+`update(threadId, messageId, { expectedUpdatedAt, input, sendAt })`
+requires the observed revision and at least one change. Omit `sendAt`
+to keep it, or pass null to clear the scheduled time. Re-read after
+a conflict. `reorder(threadId, messageId, position)` takes
+`previousQueuedMessageId` and `nextQueuedMessageId` (null at either
+edge) and an optional `groupBoundaryQueuedMessageId`. Set a group with
+`setGroupBoundary(threadId, { expectedGroupedPrefixQueuedMessageIds, groupBoundaryQueuedMessageId })`.
+
+`send(threadId, messageId, "auto")` and `send(threadId, messageId, "steer")`
+return a delivery receipt. `delivery: "queued"` means the row is **still
+queued**. Inspect `queuedMessage.waitingOn`; do not resubmit. Use
+`delete(threadId, messageId)` to discard a row. Reads take an optional
+final abort signal. A read cancellation is not a command rollback.
+
 ### Thread relationships and metadata
 
 Inject `ThreadTree` from `@get-bb/plugin/thread-tree` to inspect
