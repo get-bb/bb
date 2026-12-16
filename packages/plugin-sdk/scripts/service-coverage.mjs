@@ -229,6 +229,12 @@ const proofs = [
   ["binding", "Context.on", ["bb.events.on"], author, "partial"],
   [
     "service",
+    "InteractionView.form",
+    ["app.slots.pendingInteraction"],
+    outlets,
+  ],
+  [
+    "service",
     "SettingsView.section",
     ["app.slots.settingsSection"],
     outlets,

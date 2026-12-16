@@ -523,6 +523,58 @@ to decline a plugin form. A provider answer can still be `resolving` until
 the provider acknowledges it. The server checks available choices and
 permissions. Do not infer approval from a successful read.
 
+### Render a form in the app
+
+Inject `InteractionView` from `@get-bb/plugin/interaction-view` in the
+matching app. Rendering a form gives its component actions for **that
+request only**, not the server's `Interactions` service.
+
+```tsx
+import { definePlugin } from "@get-bb/plugin/app";
+import {
+  InteractionView,
+  type FormProps,
+} from "@get-bb/plugin/interaction-view";
+
+function Pick({ interaction, submit, cancel }: FormProps) {
+  return (
+    <>
+      <p>{interaction.title}</p>
+      <button
+        type="button"
+        onClick={() => void submit({ label: "Issue" }).catch(() => {})}
+      >
+        Issue
+      </button>
+      <button type="button" onClick={() => void cancel().catch(() => {})}>
+        Cancel
+      </button>
+    </>
+  );
+}
+
+export default definePlugin({
+  inject: [InteractionView],
+  apply(ctx) {
+    ctx.interactionsView.form.add({ id: "pick", component: Pick });
+  },
+});
+```
+
+Keep the renderer ID local to the plugin. A provider request for
+`labels/pick` chooses `pick` from `labels`, never a different plugin
+with the same local ID. Cancelling a provider request stops its turn,
+whereas cancelling a plugin request dismisses the form. The composer
+displays host errors and re-enables the controls on failure. Do not
+replay a failed answer automatically.
+
+Read `density` and `promptShownAbove` for a compact child card. Use
+`shortcuts` (keys `"0"`, `"1"`, …) and `actionShortcuts` for the user's
+bindings, not hardcoded keys. Subscribe with `useEffect`, returning the
+cleanup from `onChoice` or `onAction`. Return true from the handler only
+for choices or actions you handled. A new handler replaces the previous
+one. Removed or replaced forms can no longer answer or intercept keys.
+
 ### Server terminal sessions
 
 Inject `Terminals` from `@get-bb/plugin/terminals`. Address one scope
