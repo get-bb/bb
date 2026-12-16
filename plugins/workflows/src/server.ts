@@ -5,7 +5,7 @@ import { registerWorkflowCli } from "./cli.js";
 import { migrations } from "./data.js";
 import { toJsonValue } from "./json-value.js";
 import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";
-import { createWorkflowService } from "./service.js";
+import { createWorkflowService } from "./preview-worker.js";
 import {
   DEFAULT_WORKFLOW_SETTINGS,
   registerWorkflowSettings,

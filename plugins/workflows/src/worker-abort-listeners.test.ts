@@ -2,7 +2,7 @@ import { getEventListeners } from "node:events";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { expect, it } from "vitest";
 import { migrations } from "./data.js";
-import { createWorkflowService } from "./service.js";
+import { createWorkflowService } from "./preview-worker.js";
 
 async function eventually(assertion: () => void): Promise<void> {
   const deadline = Date.now() + 1_000;

@@ -1,9 +1,6 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { rename } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  buildPluginServer,
-  resolvePluginBuildToolchain,
-} from "@bb/plugin-build";
+import { buildWorkflowFixture } from "../helpers/workflow-fixture.js";
 import { RetryDecisions } from "@bb/plugin-pilots/retry-api";
 import { buildRetry } from "@bb/plugin-pilots/retry";
 import type { WorkflowHandoff } from "@bb/plugin-pilots/workflow-handoff";
@@ -25,40 +22,14 @@ async function build(
 ) {
   const preview = entry === "workflow-store-preview";
   const id = preview ? "workflow-handoff" : entry;
-  const dir = join(root, entry);
-  const pkg = {
-    name: "bb-plugin-" + id,
-    version: "1.0.0",
-    type: "module",
-    bb: {
-      name: id,
-      branding: { icon: "Workflow" },
-      description: "Handoff fixture",
-      server: "./dist/server.js",
-    },
-  };
-  await mkdir(dir);
-  await writeFile(join(dir, "package.json"), JSON.stringify(pkg));
-  const toolchain = await resolvePluginBuildToolchain(dir, {
-    onFetchStart() {
-      throw Error("Expected a workspace toolchain");
-    },
-  });
-  await buildPluginServer(dir, INTEGRATION_APP_VERSION, toolchain, {
-    validatedConfig: {
-      serverEntry: join(import.meta.dirname, "../fixtures", entry + ".ts"),
-      packageName: pkg.name,
-      pluginVersion: pkg.version,
-    },
-    ...(preview
-      ? {}
-      : {
-          serviceManifest: (id === "workflow-handoff" ? worker : fault)
-            .services,
-        }),
-    hostProvidedZod: false,
-  });
-  return dir;
+  return buildWorkflowFixture(
+    join(root, entry),
+    id,
+    entry,
+    preview
+      ? undefined
+      : (entry === "workflow-handoff" ? worker : fault).services,
+  );
 }
 
 it("recovers and cancels the same workflow in the installed preview store and service store", () =>

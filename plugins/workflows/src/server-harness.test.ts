@@ -18,7 +18,7 @@ import {
 import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 const plugin = testFactory(entry);
-import { createWorkflowService } from "./service.js";
+import { createWorkflowService } from "./preview-worker.js";
 import { DEFAULT_WORKFLOW_SETTINGS } from "./settings.js";
 
 async function eventually(

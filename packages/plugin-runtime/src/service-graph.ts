@@ -111,6 +111,7 @@ interface ServiceInstance {
   run(apply: () => Promise<void>): Promise<void>;
   log(level: LogLevel, message: string): void;
   invoke<T>(run: () => T): T;
+  quiesce?(): undefined;
   withdraw(): void;
   activate(): void;
   beforeCommit?(): void;
@@ -631,11 +632,18 @@ export class ServiceGraph {
       throw error;
     }
 
+    const retired = retire.map((id) => prior.mounts.get(id)!);
+    for (const mount of retired) {
+      try {
+        mount.instance?.quiesce?.();
+      } catch (error) {
+        this.report(mount.source.pluginId, error);
+      }
+    }
     for (const mount of staged) mount.draft = undefined;
     this.sources = sources;
     this.chosen = chosen;
     this.live = draft;
-    const retired = retire.map((id) => prior.mounts.get(id)!);
     for (const mount of draft.mounts.values()) {
       for (const { ids, child } of mount.followers) {
         if (

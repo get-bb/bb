@@ -110,6 +110,15 @@ retires. If a worker ignores cancellation, a reload reports the failure
 and does not start another copy. Once the worker exits, reload again.
 Routing has already changed at this point; other effects are not rolled back.
 
+During replacement or disable, the host cancels the old named service
+attempt after preflight succeeds and just before routing changes. A
+synchronous `run.signal` abort handler can checkpoint its SQLite work and
+request a child stop. Do not wait before doing this: a continuation or
+disposer cannot use a withdrawn grant. A command sent before withdrawal
+may still complete even if the caller can no longer read its reply.
+Reconcile persisted claims on startup. This is not a shutdown guarantee
+for crashes or a callback for scheduled jobs.
+
 ### Contributing a CLI command
 
 Import `Cli` from `@get-bb/plugin/cli` and include it in the server's

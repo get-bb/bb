@@ -309,7 +309,18 @@ export function registerWorkflowCli(
   directory: import("./workflow-input.js").ProviderReads,
   service: WorkflowService,
 ): void {
-  bb.cli.register(
+  registerWorkflowCommands(
+    bb.cli,
+    (context, input) => prepareWorkflowSource(bb, directory, context, input),
+    service,
+  );
+}
+export function registerWorkflowCommands(
+  cli: Pick<BbPluginApi["cli"], "register">,
+  prepare: import("./workflow-input.js").PrepareWorkflow,
+  service: WorkflowService,
+) {
+  cli.register(
     defineCli({
       name: "workflows",
       summary: "Run and inspect durable BB workflows",
@@ -337,9 +348,7 @@ export function registerWorkflowCli(
           },
           async run(input, ctx) {
             const context = requireContext(ctx);
-            const prepared = await prepareWorkflowSource(
-              bb,
-              directory,
+            const prepared = await prepare(
               context,
               sourceInput(input.options, ctx.cwd),
             );
@@ -366,9 +375,7 @@ export function registerWorkflowCli(
           },
           async run(input, ctx) {
             const context = requireContext(ctx);
-            const prepared = await prepareWorkflowSource(
-              bb,
-              directory,
+            const prepared = await prepare(
               context,
               sourceInput(input.options, ctx.cwd),
             );

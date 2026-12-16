@@ -1,0 +1,64 @@
+import { definePlugin } from "@get-bb/plugin/server";
+import { Background } from "@get-bb/plugin/background";
+import { Cli } from "@get-bb/plugin/cli";
+import { Storage } from "@get-bb/plugin/storage";
+import { RetryDecisions } from "@bb/plugin-pilots/retry-api";
+import { registerWorkflowCommands } from "../../../plugins/workflows/src/cli.js";
+import { migrations } from "../../../plugins/workflows/src/data.js";
+import { checkRetryHandoff } from "../../../plugins/workflows/src/handoff-policy.js";
+import { createWorkflowWorker } from "../../../plugins/workflows/src/service.js";
+import { validateWorkflowSettings } from "../../../plugins/workflows/src/settings.js";
+import { inputServices, workflowInputs } from "./inputs.js";
+import { createReader } from "./reader.js";
+import { settings } from "./settings.js";
+
+export default definePlugin({
+  inject: [...inputServices, Storage, Background, Cli],
+  optional: [RetryDecisions],
+  settings,
+  apply(ctx) {
+    const { bind, readDecision } = createReader();
+    bind(ctx);
+    const { providers, prepare } = workflowInputs(ctx);
+    const worker = createWorkflowWorker(
+      {
+        log: ctx.log,
+        threads: ctx.threads,
+        providers,
+        prepare,
+        readHandoff: (input) =>
+          checkRetryHandoff(ctx.threads, readDecision, input),
+        lifetime: ctx.signal,
+        refresh: () => {},
+      },
+      ctx.storage.sqlite(migrations),
+      validateWorkflowSettings(ctx.settings),
+    );
+    ctx.settings.onChange((next) =>
+      worker.updateSettings(validateWorkflowSettings(next)),
+    );
+    registerWorkflowCommands(ctx.cli, prepare, worker);
+    ctx.on("threads/settled", async (event) => {
+      const id = event.threadId;
+      switch (event.outcome) {
+        case "completed":
+          return worker.onThreadIdle(id, event.lastAssistantText);
+        case "failed":
+          return worker.onThreadFailed(id, event.error);
+        case "cancelled":
+          if (event.originPluginId === ctx.pluginId)
+            worker.onWorkerMessageCancelled(id);
+          return;
+        case "archived":
+          worker.onThreadArchived(id);
+          return worker.onOriginUnavailable(id);
+        case "deleted":
+          worker.onThreadDeleted(id);
+          return worker.onOriginUnavailable(id);
+      }
+    });
+    ctx.background.service("workflow-worker", (run) =>
+      worker.runWorker(run.signal),
+    );
+  },
+});
