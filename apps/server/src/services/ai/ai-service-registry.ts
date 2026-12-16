@@ -1,3 +1,4 @@
+import type { AiBinding } from "./ai-routing.js";
 import {
   aiServiceStatusSchema,
   type AiServiceStatus,
@@ -29,7 +30,10 @@ interface CachedStatus {
 }
 
 export interface AiServiceRegistry {
+  current(): AiBinding | undefined;
+  bind(binding: AiBinding): () => void;
   register(registration: AiServiceRegistration): { dispose(): void };
+  lifetime(service: AiServiceRegistration): AbortSignal | undefined;
   get(key: AiServiceKey): AiServiceRegistration | null;
   list(): AiServiceRegistration[];
   peekStatus(key: AiServiceKey): AiServiceStatus | null;
@@ -99,8 +103,10 @@ async function readStatus(
 export function createAiServiceRegistry(
   args: CreateAiServiceRegistryArgs = {},
 ): AiServiceRegistry {
+  let binding: AiBinding | null | undefined;
   const now = args.now ?? Date.now;
   const services = new Map<string, AiServiceRegistration>();
+  const lifetimes = new Map<AiServiceRegistration, AbortController>();
   const statuses = new Map<AiServiceRegistration, CachedStatus>();
   const inFlight = new Map<AiServiceRegistration, Promise<AiServiceStatus>>();
 
@@ -110,9 +116,9 @@ export function createAiServiceRegistry(
     const request = readStatus(service)
       .then((status) => {
         const previous = statuses.get(service)?.status;
-        if (services.get(mapKey(aiServiceKey(service))) === service) {
-          statuses.set(service, { status, checkedAt: now() });
-        }
+        if (!lifetimes.has(service))
+          return { ready: false as const, message: "Plugin not loaded" };
+        statuses.set(service, { status, checkedAt: now() });
         if (previous === undefined || previous.ready !== status.ready) {
           args.onStatusChange?.();
         }
@@ -124,11 +130,25 @@ export function createAiServiceRegistry(
   }
 
   return {
-    register(registration) {
+    current() {
+      if (binding === null) throw Error("AI services are stopped");
+      return binding;
+    },
+    bind(next) {
+      binding = next;
+      return () => {
+        if (binding === next) binding = null;
+      };
+    },
+    lifetime: (service) => lifetimes.get(service)?.signal,
+    register(input) {
+      const registration = { ...input };
       const key = mapKey(aiServiceKey(registration));
       if (services.has(key)) {
         throw new Error(aiServiceAlreadyRegisteredMessage(registration.id));
       }
+      const lifetime = new AbortController();
+      lifetimes.set(registration, lifetime);
       services.set(key, registration);
       args.onStatusChange?.();
       let disposed = false;
@@ -139,6 +159,8 @@ export function createAiServiceRegistry(
           if (services.get(key) === registration) {
             services.delete(key);
             statuses.delete(registration);
+            lifetimes.delete(registration);
+            lifetime.abort();
             args.onStatusChange?.();
           }
         },

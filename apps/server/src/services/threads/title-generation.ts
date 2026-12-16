@@ -18,7 +18,8 @@ import {
 } from "@bb/text-utils";
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
-import { runTextAiTask, type AiTaskFailureReason } from "../ai/ai-tasks.js";
+import { runTextAiTask } from "../ai/ai-routing.js";
+import type { AiTaskFailureReason } from "../ai/ai-tasks.js";
 import { readTextAttachmentPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";

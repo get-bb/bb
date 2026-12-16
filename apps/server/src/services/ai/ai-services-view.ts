@@ -2,17 +2,14 @@ import { promptInputSchema, type AiTextTask } from "@bb/domain";
 import type { TestAiServiceResponse } from "@bb/server-contract";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { buildThreadTitlePrompt } from "../threads/title-generation.js";
-import { runTextAiTask } from "./ai-tasks.js";
+import { runTextAiTask } from "./ai-routing.js";
 import {
   buildCommitMessagePrompt,
   sanitizeGeneratedCommitMessage,
 } from "./commit-message.js";
 import { sanitizeGeneratedTitle } from "../threads/title-generation.js";
 
-export {
-  buildAiServicesView,
-  updateAiServiceSelection,
-} from "./ai-selection.js";
+export { buildAiServicesView, updateAiServiceSelection } from "./ai-routing.js";
 
 type AiServicesViewDeps = Pick<
   LoggedWorkSessionDeps,

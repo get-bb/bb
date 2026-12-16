@@ -36,7 +36,28 @@ the existing implementation directly. The [binding tests](../../apps/server/test
 and [installed tests](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
 use synthetic responses. They cover committed callers, model identity,
 removal, malformed inputs, draft restrictions, timeout and cancellation.
-This is the **wrapped** step. Direct core execution is not yet proof of
-routing or extraction. Those require the same callers before and after
-replacement, failed preparation, recovery, exclusive-resource behavior
-and overhead measurements.
+
+The [core consumer](../../apps/server/src/services/plugins/builtin-ai.ts)
+injects the same contract. It binds one client per server on commit.
+[AI routing](../../apps/server/src/services/ai/ai-routing.ts) is the entry
+point for settings, jobs and voice. Before the server has mounted the
+graph, including the early HTTP listener, the stock catalog serves those
+calls. After the first commit, a missing or retired binding does not fall
+back. A call interrupted by replacement is cancelled rather than reissued.
+
+The [routing test](../../apps/server/test/ai/ai-routing.test.ts) puts two
+private wrappers with distinct deterministic model catalogs into one
+native graph. It runs the product SDK against real app routes, invokes
+title and commit generation and calls from an injected server plugin.
+A rejected draft leaves the old callers live. A successful switch cancels
+one pending operation, retires saved handles and keeps an unrelated
+consumer live. Switching back preserves the selection even when that
+model is now unavailable.
+
+The [exclusive model test](../../apps/server/test/services/plugins/plugin-ai-services.test.ts)
+installs a V1 registration, fails a reload before publication and then
+observes the old key released before the new registration owns it.
+Entering safe mode withdraws the contribution but not the core binding.
+This is a handoff, not rollback of external side effects. The registry
+switch test uses two wrappers, not an extracted implementation; extraction
+and overhead measurements are separate evidence.
