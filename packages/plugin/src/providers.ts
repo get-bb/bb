@@ -1,6 +1,6 @@
 import type { TurnExecution } from "./queue.js";
 import * as v from "valibot";
-import { defineService, local, method } from "./contract.js";
+import { defineService, hook, local, method } from "./contract.js";
 
 const id = v.pipe(v.string(), v.nonEmpty());
 const model = v.object({
@@ -207,3 +207,38 @@ export const ProviderUsage = defineService("providers/usage", {
       ) => Promise<Record<string, Usage>>
     >(),
 });
+
+const scoped = <I extends v.GenericSchema, O extends v.GenericSchema>(
+  input: I,
+  output: O,
+) =>
+  Object.freeze({ ...hook({ input, output }), resource: "required" as const });
+const entry = v.strictObject({
+  name: v.pipe(v.string(), v.regex(/^[A-Z_][A-Z0-9_]*$/)),
+  value: v.union([
+    v.string(),
+    v.strictObject({ serverPath: v.pipe(v.string(), v.startsWith("/")) }),
+  ]),
+  reason: v.string(),
+  recordValue: v.optional(v.boolean()),
+});
+const address = { id, hostId: id };
+export const ProviderEnvironment = defineService("providers/environment", {
+  entries: scoped(
+    v.object({
+      ...address,
+      threadId: v.nullable(id),
+      projectId: v.nullable(id),
+    }),
+    v.pipe(v.array(entry), v.maxLength(32)),
+  ),
+});
+export const ProviderEnvironmentHealth = defineService(
+  "providers/environment-health",
+  {
+    check: scoped(
+      v.object(address),
+      v.nullable(v.strictObject({ label: id, statusMessage: id })),
+    ),
+  },
+);

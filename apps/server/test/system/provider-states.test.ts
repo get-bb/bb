@@ -13,8 +13,16 @@ import {
   seedHostSession,
   seedProjectWithSource,
 } from "../helpers/seed.js";
-import { ProviderReadiness } from "@get-bb/plugin/providers";
-import { installServiceReader } from "../helpers/service-reader.js";
+import { definePlugin } from "@get-bb/plugin/server";
+import {
+  ProviderEnvironment,
+  ProviderEnvironmentHealth,
+  ProviderReadiness,
+} from "@get-bb/plugin/providers";
+import {
+  installServiceEntry,
+  installServiceReader,
+} from "../helpers/service-reader.js";
 import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 function readyHealth(providerId: string): ProviderHealth {
@@ -134,6 +142,92 @@ it("routes readiness to the environment and drops account and internal setup fie
 });
 
 describe("getProviderStates", () => {
+  it("uses an installed health answer only while matching environment support is active", async () => {
+    try {
+      await withTestHarness(async (harness) => {
+        const { host, session } = seedHostSession(harness.deps);
+        const providerId = "codex";
+        let withdraw!: () => void;
+        let ready = false;
+        const seen = vi.fn();
+        await installServiceEntry(
+          harness,
+          "process-ready",
+          definePlugin({
+            inject: [ProviderEnvironment, ProviderEnvironmentHealth],
+            apply(ctx) {
+              withdraw = ctx.on(
+                "providers/environment/entries",
+                () => [{ name: "SAMPLE", value: "test", reason: "fixture" }],
+                { id: providerId },
+              );
+              ctx.on(
+                "providers/environment-health/check",
+                (context) => {
+                  seen(context);
+                  return {
+                    label: "Test",
+                    statusMessage: "Available via fixture",
+                  };
+                },
+                { id: providerId },
+              );
+            },
+          }),
+        );
+        registerHostRpcResponder(harness, {
+          hostId: host.id,
+          sessionId: session.id,
+          handle: ({ command }) => {
+            if (command.type !== "provider.health")
+              throw Error("unexpected request");
+            return {
+              ok: true,
+              result: {
+                supported: true,
+                health: {
+                  ...readyHealth(command.providerId),
+                  status: ready ? "ready" : "expired",
+                  statusMessage: "From provider",
+                },
+              },
+            };
+          },
+        });
+        const read = async () =>
+          (
+            await getProviderStates(harness.deps, {
+              hostId: host.id,
+              providerId,
+            })
+          ).providers[0];
+        expect(await read()).toMatchObject({
+          status: "ready",
+          accountEmail: null,
+          statusMessage: "Available via fixture",
+          planLabel: "Test",
+        });
+        expect(seen).toHaveBeenCalledExactlyOnceWith({
+          id: providerId,
+          hostId: host.id,
+        });
+        ready = true;
+        expect(await read()).toMatchObject({
+          status: "ready",
+          statusMessage: "From provider",
+        });
+        withdraw();
+        ready = false;
+        expect(await read()).toMatchObject({
+          status: "expired",
+          statusMessage: "From provider",
+        });
+        expect(seen).toHaveBeenCalledOnce();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("reports paused readiness without probing a suspended host", async () => {
     await withTestHarness(async (harness) => {
       const host = seedHost(harness.deps, {

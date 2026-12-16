@@ -796,6 +796,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    providerEnvironment,
     serviceInstallHandlers,
     serviceAgentSelectors,
     serviceInstructions,
@@ -2977,10 +2978,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async resolveProviderEnv({ providerId, context }) {
+      const current = providerEnvironment.entries(providerId);
       const entries: PluginResolvedProviderEnv["entries"] = [];
       const ownerByName = new Map<string, string>();
       for (const [pluginId, plugin] of loaded) {
-        const resolve = plugin.handle.providerEnvResolvers.get(providerId);
+        const resolve =
+          current.get(pluginId)?.resolve ??
+          plugin.handle.providerEnvResolvers.get(providerId);
         if (resolve === undefined) continue;
         const outcome = await invokeWrapped(
           plugin,
@@ -3023,10 +3027,19 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async resolveProviderEnvHealth({ providerId, context }) {
-      for (const plugin of loaded.values()) {
-        if (!plugin.handle.providerEnvResolvers.has(providerId)) continue;
-        const resolve =
-          plugin.handle.providerEnvHealthResolvers.get(providerId);
+      const contributors = providerEnvironment.entries(providerId);
+      const health = providerEnvironment.health(providerId);
+      for (const [pluginId, plugin] of loaded) {
+        const entry = contributors.get(pluginId);
+        if (
+          entry
+            ? entry.detached()
+            : !plugin.handle.providerEnvResolvers.has(providerId)
+        )
+          continue;
+        const resolve = entry
+          ? health.get(pluginId)?.resolve
+          : plugin.handle.providerEnvHealthResolvers.get(providerId);
         if (resolve === undefined) continue;
         const outcome = await invokeWrapped(
           plugin,
@@ -3047,7 +3060,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             return value;
           },
         );
-        if (outcome.ok && outcome.value !== null) return outcome.value;
+        if (outcome.ok && outcome.value !== null && !entry?.detached())
+          return outcome.value;
       }
       return null;
     },

@@ -1,3 +1,4 @@
+import { ProviderEnvironment } from "../src/providers.js";
 import { expect, it, expectTypeOf } from "vitest";
 import * as v from "valibot";
 import {
@@ -111,10 +112,17 @@ it("tracks all five SDK change vocabularies", () => {
       kinds,
     );
 });
-it("limits ID selectors to resource change channels", () => {
+it("requires a provider ID, permits resource detail selection and rejects connection selectors", () => {
   definePlugin({
-    inject: [ThreadChanges, ServerConnection],
+    inject: [ThreadChanges, ServerConnection, ProviderEnvironment],
     apply(ctx) {
+      type Required = Parameters<
+        typeof ctx.on<"providers/environment/entries">
+      >;
+      expectTypeOf<Required[2]>().toEqualTypeOf<{
+        id: string;
+        signal?: AbortSignal;
+      }>();
       type Select = Parameters<typeof ctx.on<"threads/changes/changed">>[2];
       type Connection = Parameters<
         typeof ctx.on<"system/connection/changed">

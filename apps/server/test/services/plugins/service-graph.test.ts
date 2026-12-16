@@ -14,6 +14,8 @@ import {
   type Observation,
 } from "@get-bb/plugin/internal/observations";
 import { ServerConnection } from "@get-bb/plugin/changes";
+import { ProviderEnvironment } from "@get-bb/plugin/providers";
+import { builtinProviderEnvironment } from "../../../src/services/plugins/builtin-provider-environment.js";
 import { builtinChanges } from "../../../src/services/plugins/builtin-changes.js";
 import type { BbSdk } from "@bb/sdk";
 import { Gate } from "../../fixtures/dispatch-contract.js";
@@ -62,6 +64,54 @@ function entry(
 }
 
 describe("native service transactions", () => {
+  it("rejects missing, padded and multiple provider IDs below typed listeners and preserves scope on rollback", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const entry = readServiceEntry(
+      describeServices({ inject: [ProviderEnvironment] }),
+      {
+        pluginId: "by-provider",
+        runtime: "server",
+        coreNames: new Set(),
+      },
+    );
+    const seen = vi.fn(() => []);
+    const consumer = (args?: unknown[]): ServiceSource => ({
+      ...entry,
+      apply(scope) {
+        scope.on(ProviderEnvironment.id, "entries", seen, args);
+      },
+    });
+    const env = builtinProviderEnvironment();
+    await graph.install(...env.sources, consumer(["one"]));
+    try {
+      for (const args of [undefined, [], [123], [""], [" one"], ["one", "two"]])
+        await expect(graph.install(consumer(args))).rejects.toThrow(
+          "provider ID",
+        );
+      await expect(
+        graph.install({
+          ...entry,
+          apply(scope) {
+            scope.on(ProviderEnvironment.id, "entries", seen, ["one"]);
+            scope.on(ProviderEnvironment.id, "entries", seen, ["one"]);
+          },
+        }),
+      ).rejects.toThrow(/Duplicate/);
+      const context = { hostId: "first", threadId: null, projectId: null };
+      expect(env.entries("two").size).toBe(0);
+      expect(
+        await env.entries("one").get("by-provider")!.resolve(context),
+      ).toEqual([]);
+      expect(seen).toHaveBeenCalledExactlyOnceWith({ ...context, id: "one" });
+      await graph.install(consumer(["two"]));
+      expect(env.entries("one").size).toBe(0);
+      expect(env.entries("two").size).toBe(1);
+    } finally {
+      await graph.stop();
+    }
+    expect(env.entries("two").size).toBe(0);
+  });
   it("keeps the reconnect delay and subsequent reconnect flag only on the committed subscription", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);

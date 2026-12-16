@@ -65,6 +65,7 @@ type Start = () => Cleanup | void;
 type Channel = "event" | "hook" | "state";
 type Listener = (value: unknown) => unknown;
 interface Subscription {
+  keyed?: { key: string; owner: AbortSignal };
   id: string;
   name: string;
   pluginId: string;
@@ -96,6 +97,7 @@ export interface ServiceActivation extends Reader {
     id: string,
     name: string,
     kind: Channel,
+    key?: string,
   ): ReadonlyArray<
     ((value: unknown) => Promise<unknown>) & {
       readonly pluginId: string;
@@ -140,6 +142,7 @@ interface ServiceInstance {
 
 export interface ServiceSource extends ServiceEntry {
   configuration?: ServiceSettings;
+  hookKey?(id: string, name: string, args?: readonly unknown[]): string;
   validateContribution?(
     id: string,
     name: string,
@@ -821,6 +824,7 @@ export class ServiceGraph {
     id: string,
     name: string,
     kind: Channel,
+    key?: string,
   ) {
     const member = owner.source.manifest.provides.find(
       (contract) => contract.id === id,
@@ -839,7 +843,13 @@ export class ServiceGraph {
     const active = (item: Subscription) =>
       !item.signal.aborted && owner.subscriptions.has(item) && item.active();
     return [...owner.subscriptions]
-      .filter((item) => item.id === id && item.name === name && active(item))
+      .filter(
+        (item) =>
+          item.id === id &&
+          item.name === name &&
+          item.keyed?.key === key &&
+          active(item),
+      )
       .map((item) => {
         const assertActive = () => {
           check();
@@ -978,7 +988,26 @@ export class ServiceGraph {
         else start();
         return remove;
       }
+      const key =
+        member.kind === "hook"
+          ? owner.source.hookKey?.(id, name, args)
+          : undefined;
+      const generation = mount.controller.signal;
+      if (key !== undefined) {
+        for (const item of owner.subscriptions) {
+          if (
+            item.id === id &&
+            item.name === name &&
+            item.keyed?.key === key &&
+            item.keyed.owner === generation
+          )
+            throw Error(
+              "Duplicate listener: " + id + "/" + name + " for " + key,
+            );
+        }
+      }
       return subscribe(owner, {
+        keyed: key === undefined ? undefined : { key, owner: generation },
         id,
         name,
         pluginId,
@@ -1058,7 +1087,8 @@ export class ServiceGraph {
             );
       await source.apply({
         ...reader,
-        listeners: (id, name, kind) => this.listeners(mount, id, name, kind),
+        listeners: (id, name, kind, key) =>
+          this.listeners(mount, id, name, kind, key),
         outlet: (id, name) => {
           mount.controller.signal.throwIfAborted();
           const outlet = mount.outlets.get(id + "/" + name);
