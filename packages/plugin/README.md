@@ -699,6 +699,23 @@ Import only the needed grants from `@get-bb/plugin/environments`:
   subject. Check the returned `commitSha`. If the response is lost,
   inspect the workspace before deciding whether to submit again.
 
+### Host folders and labels
+
+These server grants from `@get-bb/plugin/hosts` are independent of the
+`Hosts` roster. Pass the target machine ID first.
+
+- `HostWorkspace`: `ctx.hostsWorkspace.directory(hostId, { path })` lists
+  files and directories. `pathsExist(hostId, paths)` checks 1–200 paths.
+  `discoverRepos(hostId)` matches recently active repositories to projects
+  on that machine. `cloneDefaultPath(hostId, projectId)` suggests a path
+  without cloning anything.
+- `HostPicker`: `ctx.hostsPicker.pickFolder(hostId, { clientHostId })` asks
+  for a native folder choice. Pass the browser helper's machine ID. A
+  different machine returns 409; cancellation returns `{ path: null }`.
+- `HostLabels`: `ctx.hostsLabels.update(hostId, { name })` can also set or
+  clear `kindOverride` and `notifyWhenOffline`. It cannot set permission
+  ceilings or control the machine lifecycle.
+
 ### Machine and environment details
 
 `@get-bb/plugin/locations` exports three independent server read services:

@@ -587,6 +587,15 @@ an unrelated thread stays active, and a destroyed row can still have an
 in-progress receipt. 161 implemented, 26 partial, 204 open. This wraps
 the existing engine; it does not move the thread usage checks.
 
+### Host folders and labels
+
+[Two scripted machines](../../apps/server/test/public/public-host-discovered-repos.test.ts)
+exercise separate browsing, native folder choice and label updates.
+A mismatched picker request, excessive path list and aborted read send
+no command. Cancelled and accepted choices each send one. Disabling the
+picker leaves browsing intact. Updating labels cannot change permissions
+or the other machine. 167 implemented, 26 partial, 198 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
