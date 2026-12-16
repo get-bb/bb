@@ -287,6 +287,7 @@ export const PullRequestStatus = defineService(
     }),
   },
   {
+    description: "GitHub pull request status and actions for bb environments.",
     formerly: {
       "bb--github-pr-status:status": { pullRequests: "pullRequests" },
     },

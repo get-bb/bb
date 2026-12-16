@@ -1214,6 +1214,7 @@ export function registerPluginCommands(
           console.log(
             `${entry.id}  provided by ${entry.active ?? "nobody"}${entry.on === "host" ? " on each machine" : ""}`,
           );
+          if (entry.description !== null) console.log(`  ${entry.description}`);
           const standby = entry.plugins.filter((id) => id !== entry.active);
           if (standby.length) console.log(`  standby: ${standby.join(", ")}`);
           for (const member of entry.members) {

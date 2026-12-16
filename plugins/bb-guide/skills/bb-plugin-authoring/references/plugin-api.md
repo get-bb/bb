@@ -103,6 +103,9 @@ export const Notes = defineService("notes", {
 - `id`, `input` and `output` are optional. A member with an `id` takes it as
   the first argument. Any Standard Schema library works.
 - On `ctx` the name is camelCased: `notes/search` is `ctx.notesSearch`.
+- Give a member a `description`, and the service one in the third argument:
+  `defineService("notes", { … }, { description: "Notes for each project" })`.
+  `bb plugin services` shows both to people and agents.
 
 ```ts
 import {

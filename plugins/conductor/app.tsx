@@ -17,6 +17,7 @@ import {
   NEW_CHAT_PANEL_PATH,
 } from "./app/new-chat/route.js";
 import { runWorkspaceScript } from "./app/scripts/run.js";
+import { Git, PullRequestStatus } from "./app/sidebar/reads.js";
 import { WorkspaceSidebar } from "./app/sidebar/WorkspaceSidebar.js";
 import { WorkspaceTabs } from "./app/tabs/WorkspaceTabs.js";
 import { findWorkspace } from "./app/workspace.js";
@@ -97,7 +98,7 @@ function reportFailure(action: string, error: unknown): void {
 }
 
 export default definePlugin({
-  inject: [Composer, Navigate, Sdk, Shell, ThreadsView],
+  inject: [Composer, Git, Navigate, PullRequestStatus, Sdk, Shell, ThreadsView],
   apply(ctx) {
     ctx.threadsView.list.add({
       id: "workspaces",

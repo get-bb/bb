@@ -29,15 +29,22 @@ export const pluginRouteSchema = z.discriminatedUnion("kind", [
 ]);
 export type PluginRoute = z.infer<typeof pluginRouteSchema>;
 
-export const PoolRoute = defineService("account-pool/route", {
-  route: method({
-    input: z.object({ api: routedApiSchema }).strict(),
-    output: pluginRouteSchema,
+export const PoolRoute = defineService(
+  "account-pool/route",
+  {
+    route: method({
+      input: z.object({ api: routedApiSchema }).strict(),
+      output: pluginRouteSchema,
+      description:
+        "A route through the Account Pooler hub for a plugin that calls a model API from inside the bb server. Name the API: anthropic-messages is served at <baseUrl>/v1/messages by the pool's Claude accounts, openai-codex-responses at <baseUrl>/responses (HTTP, no WebSocket) by its Codex accounts. Routed gives the base URL and a bearer token that belongs to the calling plugin; the hub picks the pooled account for each request and signs it. Unavailable means routing is off for those accounts or none can serve. Only plugins may call it.",
+      alias: { method: pluginRouteMethod, discoverable: true },
+    }),
+  },
+  {
     description:
-      "A route through the Account Pooler hub for a plugin that calls a model API from inside the bb server. Name the API: anthropic-messages is served at <baseUrl>/v1/messages by the pool's Claude accounts, openai-codex-responses at <baseUrl>/responses (HTTP, no WebSocket) by its Codex accounts. Routed gives the base URL and a bearer token that belongs to the calling plugin; the hub picks the pooled account for each request and signs it. Unavailable means routing is off for those accounts or none can serve. Only plugins may call it.",
-    alias: { method: pluginRouteMethod, discoverable: true },
-  }),
-});
+      "Account Pooler routes for plugins that call a provider's model API from inside the bb server.",
+  },
+);
 
 export interface PluginRouteSource {
   canServe(provider: PoolProvider): Promise<boolean>;

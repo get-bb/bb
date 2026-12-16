@@ -613,3 +613,58 @@ it("answers a machine method under its V1 name too", async () => {
     old.experimental_call("scanFolder", { path: "/a", deep: false }),
   ).resolves.toBe("/a false");
 });
+
+it("starts a host entry again for the next worker, but not after a failed start", async () => {
+  const Machine = defineService(
+    "files/machine",
+    { ping: method({ output: z.number() }) },
+    { on: "host" },
+  );
+  const stopped: number[] = [];
+  let starts = 0;
+  const entry = defineHost({
+    provides: [Machine],
+    apply(ctx) {
+      const start = ++starts;
+      if (start === 3) throw new Error("no disk");
+      ctx.effect(() => () => void stopped.push(start));
+      ctx.provide(Machine, { ping: () => start });
+    },
+  });
+  for (const expected of [1, 2]) {
+    const worker = startHost(entry);
+    expect(await worker.service(Machine).ping()).toBe(expected);
+    await worker.stop();
+    expect(stopped).toHaveLength(expected);
+  }
+  const broken = startHost(entry);
+  await expect(broken.service(Machine).ping()).rejects.toThrow("no disk");
+  await expect(broken.service(Machine).ping()).rejects.toThrow("abort");
+  expect(starts).toBe(3);
+});
+
+it("publishes what a service says about itself", async () => {
+  const Usage = defineService(
+    "usage",
+    { read: method({ alias: { method: "usage.read", discoverable: true } }) },
+    { description: "How much is left" },
+  );
+  const { bb, harness } = createFakePluginHost();
+  const plugin = await startPlugin(
+    definePlugin({
+      provides: [Usage],
+      apply: (ctx) => void ctx.provide(Usage, { read() {} }),
+    }),
+    { bb },
+  );
+  expect(harness.registrations.experimental_publishedRpcMethods).toEqual([
+    expect.objectContaining({
+      method: "usage.read",
+      registrationDescription: "How much is left",
+    }),
+  ]);
+  await plugin.stop();
+  expect(() =>
+    defineService("usage", { read: method() }, { description: " " }),
+  ).toThrow('Service "usage" has an empty description');
+});

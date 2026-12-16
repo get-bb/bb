@@ -44,6 +44,25 @@ export interface HostContext<
   effect(start: () => Cleanup | void): void;
 }
 
+/** What one worker holds. Tests start the same entry in several workers. */
+interface Run {
+  readonly worker: AbortSignal;
+  readonly lifetime: AbortController;
+  readonly cleanups: Cleanup[];
+  readonly implementations: Map<string, object>;
+  mounted: boolean;
+  closing?: Promise<void>;
+  emit?: ExperimentalHostRpcContext["experimental_emitSignal"];
+}
+
+const newRun = (worker: AbortSignal): Run => ({
+  worker,
+  lifetime: new AbortController(),
+  cleanups: [],
+  implementations: new Map(),
+  mounted: false,
+});
+
 type OnHost<S> = S extends Service<string, infer _M, "host"> ? S : never;
 
 /**
@@ -57,19 +76,13 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
 }): ExperimentalHostEntry & { readonly apiVersion: "plugin.1" } {
   const { provides } = checkEntry("host", definition);
   const services = provides as unknown as readonly GraphService[];
-  const lifetime = new AbortController();
-  const cleanups: Cleanup[] = [];
-  const implementations = new Map<string, object>();
-  let mounted = false;
-  let closing: Promise<void> | undefined;
-  let emitSignal:
-    | ExperimentalHostRpcContext["experimental_emitSignal"]
-    | undefined;
+  let run: Run | undefined;
 
-  function mount(call: ExperimentalHostRpcContext) {
-    if (mounted) return;
-    mounted = true;
-    const signal = AbortSignal.any([lifetime.signal, call.lifecycle.signal]);
+  function mount(run: Run, call: ExperimentalHostRpcContext) {
+    if (run.mounted) return;
+    run.mounted = true;
+    const { cleanups, implementations } = run;
+    const signal = AbortSignal.any([run.lifetime.signal, run.worker]);
     const result: unknown = definition.apply({
       signal,
       log: console,
@@ -88,8 +101,8 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
         return {
           async emit(name: string, payload: unknown) {
             signal.throwIfAborted();
-            if (!emitSignal) throw new Error("This worker is not connected");
-            await Reflect.apply(emitSignal, undefined, [
+            if (!run.emit) throw new Error("This worker is not connected");
+            await Reflect.apply(run.emit, undefined, [
               wireMethod(service.id, name),
               payload,
             ]);
@@ -105,7 +118,7 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
     if (missing) throw new Error(`"${missing.id}" was never provided`);
   }
 
-  async function release() {
+  async function release({ lifetime, cleanups }: Run) {
     lifetime.abort();
     const errors: unknown[] = [];
     for (const cleanup of cleanups.splice(0).reverse()) {
@@ -117,7 +130,9 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
     }
     if (errors.length) throw new AggregateError(errors, "Host cleanup failed");
   }
-  const dispose = () => (closing ??= release());
+  const dispose = async () => {
+    if (run) await (run.closing ??= release(run));
+  };
 
   const contract: Record<string, PluginRpcContract[string]> = {};
   const signals: Record<string, { payload: never }> = {};
@@ -135,12 +150,16 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
         continue;
       }
       handlers[wire] = async (input, call) => {
-        lifetime.signal.throwIfAborted();
-        call.lifecycle.signal.throwIfAborted();
+        const worker = call.lifecycle.signal;
+        worker.throwIfAborted();
         call.signal.throwIfAborted();
-        emitSignal = call.experimental_emitSignal;
+        if (!run || (run.closing && run.worker !== worker))
+          run = newRun(worker);
+        const { lifetime, implementations } = run;
+        lifetime.signal.throwIfAborted();
+        run.emit = call.experimental_emitSignal;
         try {
-          mount(call);
+          mount(run, call);
         } catch (error) {
           await dispose();
           throw error;

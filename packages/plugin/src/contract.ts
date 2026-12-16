@@ -194,7 +194,11 @@ export function local<T>(): Local<T> {
 const idPattern = /^[a-z0-9]+(?:-+[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 const memberPattern = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
-interface Former {
+interface Described {
+  /** What the service is for. `bb plugin services` and RPC discovery show it. */
+  readonly description?: string;
+}
+interface Former extends Described {
   /**
    * Service names from the preview SDK that this service still answers. Each old
    * member names a method here, or a V1 method that one of them has as an alias.
@@ -217,7 +221,11 @@ export function defineService<
   const Id extends string,
   const M extends Members,
   const On extends Runtime,
->(id: Id, members: M, options: { readonly on: On }): Service<Id, M, On>;
+>(
+  id: Id,
+  members: M,
+  options: Described & { readonly on: On },
+): Service<Id, M, On>;
 export function defineService(
   id: string,
   members: Members,
@@ -280,7 +288,9 @@ export function defineService(
       );
     methods.add(typeof alias === "string" ? alias : alias.method);
   }
-  const formerly = options?.formerly;
+  const { description, formerly } = options ?? {};
+  if (description !== undefined && !description.trim())
+    throw new TypeError(`Service "${id}" has an empty description`);
   for (const [key, old] of Object.entries(formerly ?? {})) {
     if (!key.startsWith(id.split("/")[0] + ":"))
       throw new TypeError(`"${id}" cannot answer for "${key}"`);
@@ -294,6 +304,7 @@ export function defineService(
     id,
     on,
     members: Object.freeze({ ...members }),
+    ...(description === undefined ? {} : { description }),
     ...(formerly === undefined ? {} : { formerly }),
   });
 }

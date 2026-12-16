@@ -36,6 +36,7 @@ export interface GraphService {
   readonly id: string;
   readonly on: "server" | "app" | "host";
   readonly core?: boolean;
+  readonly description?: string;
   /** Preview service names, and the member or V1 method behind each old member. */
   readonly formerly?: Readonly<
     Record<string, Readonly<Record<string, string>>>

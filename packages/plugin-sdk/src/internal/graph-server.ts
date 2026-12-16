@@ -44,6 +44,10 @@ type RpcHandlers = Readonly<
     ) => Promise<unknown>
   >
 >;
+type RpcRegistration = NonNullable<
+  Parameters<BbPluginApi["rpc"]["register"]>[2]
+>;
+
 export interface ServerParts extends Pick<
   ServerEnv,
   | "order"
@@ -72,7 +76,7 @@ export interface ServerParts extends Pick<
   registerRpc(
     contract: GraphPublication["contract"],
     handlers: RpcHandlers,
-    options?: { readonly experimental_discoverable: boolean },
+    options?: RpcRegistration,
   ): void;
   provided(provider: GraphProvider, publication: GraphPublication): void;
 }
@@ -138,10 +142,10 @@ export function createServerEnv(
     },
     publishService(provider, publication) {
       parts.provided(provider, publication);
-      const { contract, discoverable, handlers } = publication;
+      const { contract, description, discoverable, handlers } = publication;
       const register = (
         names: readonly string[],
-        options?: { readonly experimental_discoverable: boolean },
+        options: RpcRegistration = {},
       ) => {
         if (!names.length) return;
         parts.registerRpc(
@@ -160,7 +164,12 @@ export function createServerEnv(
                 }),
             ]),
           ),
-          options,
+          {
+            ...options,
+            ...(description === undefined
+              ? {}
+              : { experimental_description: description }),
+          },
         );
       };
       const names = Object.keys(contract);

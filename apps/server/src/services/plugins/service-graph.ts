@@ -284,6 +284,7 @@ export class ServiceGraph {
         return {
           id: service.id,
           on: service.on === "host" ? ("host" as const) : ("server" as const),
+          description: service.description ?? null,
           core: coreContractIds.has(service.id),
           ...(service.on === "host"
             ? {

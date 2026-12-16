@@ -147,6 +147,7 @@ export interface RpcCall extends GraphCaller {
   readonly user: string | null;
 }
 export interface GraphPublication {
+  readonly description?: string;
   readonly contract: PluginRpcContract;
   /** V1 methods that other plugins find by name instead of by plugin. */
   readonly discoverable: ReadonlySet<string>;
@@ -690,7 +691,15 @@ export function createProvider(
   return {
     provider,
     provided,
-    publication: { contract, discoverable, handlers, watches },
+    publication: {
+      ...(service.description === undefined
+        ? {}
+        : { description: service.description }),
+      contract,
+      discoverable,
+      handlers,
+      watches,
+    },
   };
 }
 

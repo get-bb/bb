@@ -286,6 +286,7 @@ describe("plugin service graph", () => {
         id: "clock",
         on: "server",
         plugins: ["clock", "hourglass"],
+        description: null,
         core: false,
         active: "hourglass",
         selected: "hourglass",
