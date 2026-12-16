@@ -28,6 +28,11 @@
       "types": "./dist/observations.d.ts",
       "default": "./dist/observations.js"
     },
+    "./skills": {
+      "source": "./src/skills.ts",
+      "types": "./dist/skills.d.ts",
+      "default": "./dist/skills.js"
+    },
     "./workspace": {
       "source": "./src/workspace.ts",
       "types": "./dist/workspace.d.ts",

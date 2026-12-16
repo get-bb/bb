@@ -9,9 +9,13 @@ import { Providers, modelCatalog, modelQuery } from "@get-bb/plugin/providers";
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
+import { builtinSkills } from "./builtin-skills.js";
 import { builtinSource } from "./builtin-service-sources.js";
 
-type Workspace = Pick<PluginBbSdk, "environments" | "files" | "providers">;
+type Workspace = Pick<
+  PluginBbSdk,
+  "environments" | "files" | "providers" | "skills"
+>;
 const id = v.pipe(v.string(), v.nonEmpty());
 const fileTarget = v.strictTuple([id, fileInput]);
 const modelTarget = v.strictTuple([id, modelQuery]);
@@ -30,6 +34,7 @@ export function builtinWorkspace(
   const location = Environments.members.location;
   const list = Providers.members.list;
   return [
+    ...builtinSkills((caller) => operations(caller).skills),
     builtinSource(describeService(Environments), {
       async location(caller, ...args) {
         const [environmentId] = v.parse(v.strictTuple([location.id]), args);

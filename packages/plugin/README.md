@@ -487,6 +487,45 @@ recorded model only if that request is still the latest one. A missing,
 malformed or superseded request returns `null`. Never substitute the
 thread's current default model when interpreting a failed turn.
 
+### Reading and editing installed skills
+
+On the server inject `Skills` from `@get-bb/plugin/skills`. After
+activation, list by project, then use an installed skill ID:
+
+```ts
+const { skills } = await ctx.skills.list(projectId, { environmentId });
+const location = { projectId, environmentId };
+const note = skills.find((item) => item.name === "notes");
+if (note?.manageable) {
+  const { files, truncated } = await ctx.skills.files(note.id, location);
+  if (truncated || !files.includes("SKILL.md")) return;
+  const current = await ctx.skills.read(note.id, {
+    ...location,
+    path: "SKILL.md",
+  });
+  await ctx.skills.update(note.id, {
+    ...location,
+    revision: current.revision,
+    content: edit(current.content),
+  });
+}
+```
+
+Pass `environmentId: null` to use the project's default workspace.
+Respect `truncated` and `manageable`. A revision conflict requires
+a fresh read and reconciliation, not an automatic retry. Remove by
+`ctx.skills.remove(id, location)`. The server checks the location and
+write policy; knowing a path alone is not a grant.
+
+`SkillRegistry` is a different service from the same import. Inject
+it to call `ctx.skillsRegistry.search({ query, page, perPage })` (use
+`{}` for defaults), `get(registrySkillId)`, `entries(ids)`,
+`detail(skillId, { source })`, `repositoryStars(source)` or
+`install(registrySkillId)`. Do not interchange catalog and installed IDs.
+Both services accept a final optional abort signal on reads. These are
+local server calls, not app or user operations. Cancelling a caller
+does not roll back a submitted edit, removal or registry install.
+
 ### Resolving a workflow input on the server
 
 Threads 1.3 adds `origin(threadId)`, returning the provider ID and a
