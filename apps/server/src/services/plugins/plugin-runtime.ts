@@ -86,6 +86,7 @@ import {
   type PluginAppBundleSnapshot,
   type PluginBrandingAssetSet,
 } from "./app-bundle.js";
+import { readAppServiceArtifact } from "./app-service-artifact.js";
 import { parsePluginSource } from "./install-sources.js";
 import { readPluginManifest, type PluginManifest } from "./manifest.js";
 import { buildPluginProviderRegistration } from "../providers/plugin-provider-registration.js";
@@ -1687,6 +1688,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         problem: null,
       };
     }
+    const service = await readAppServiceArtifact(row.rootDir, manifest, row.id);
+    if (service) {
+      const snapshot = await loadPluginAppBundle(row.id, row.rootDir, service);
+      if (!snapshot.state.bundle)
+        throw Error("Missing app service bundle or chunk: " + row.id);
+      return { snapshot, problem: null };
+    }
     const kind = row.sourceKind;
     if (
       (kind === "path" || kind === "builtin") &&
@@ -2531,9 +2539,17 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     if (artifactProblem !== null) {
       return failPreparation("incompatible", artifactProblem);
     }
-    const appBundleCandidate = await attempt.prepare(() =>
-      loadAppBundleCandidate(row, manifest),
-    );
+    let appBundleCandidate: Awaited<ReturnType<typeof loadAppBundleCandidate>>;
+    try {
+      appBundleCandidate = await attempt.prepare(() =>
+        loadAppBundleCandidate(row, manifest),
+      );
+    } catch (error) {
+      return failPreparation(
+        "error",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
     let hostArtifactCandidate: Omit<
       PluginHostArtifactSnapshot,
       "generation"

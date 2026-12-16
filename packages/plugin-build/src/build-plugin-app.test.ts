@@ -715,6 +715,69 @@ describe("plugin app runtime shim", () => {
     );
   }
 
+  it("snapshots app declarations alongside lazy chunks without evaluating the entry", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-plugin-service-app-"));
+    tempDirs.push(dir);
+    await writeSplitFixture(dir, true);
+    const toolchain = await testToolchain();
+    const options = { minify: true, hostProvidedZod: false };
+    const view = {
+      id: "tasks/view",
+      version: "1.0.0",
+      runtime: "app" as const,
+      members: { detail: { kind: "slot" as const, schema: {} } },
+    };
+    const serviceManifest = {
+      format: 1 as const,
+      provides: [view],
+      inject: [],
+      optional: [],
+    };
+    await expect(
+      buildPluginApp(dir, "0.9.0-test", toolchain, {
+        ...options,
+        v1Owner: true,
+      }),
+    ).rejects.toThrow("serviceManifest");
+    await expect(
+      buildPluginApp(dir, "0.9.0-test", toolchain, {
+        ...options,
+        v1Owner: true,
+        serviceManifest: {
+          ...serviceManifest,
+          inject: [{ contract: { ...view, id: "other" }, range: "^1" }],
+        },
+      }),
+    ).rejects.toThrow("V1 app owner");
+    await expect(
+      buildPluginApp(dir, "0.9.0-test", toolchain, {
+        ...options,
+        serviceManifest: {
+          ...serviceManifest,
+          provides: [{ ...view, runtime: "server" }],
+        },
+      }),
+    ).rejects.toThrow("App entries");
+    await writeFile(
+      join(dir, "app.tsx"),
+      'throw Error("not build time"); export const panel=()=>import("./panel"); export default {};',
+    );
+    const result = await buildPluginApp(dir, "0.9.0-test", toolchain, {
+      ...options,
+      serviceManifest,
+      v1Owner: true,
+    });
+    expect(JSON.parse(await readFile(result.metaPath, "utf8"))).toMatchObject({
+      serviceManifest,
+      v1Owner: true,
+      artifactFormatVersion: 2,
+    });
+    const plain = await buildPluginApp(dir, "0.9.0-test", toolchain, options);
+    const meta = JSON.parse(await readFile(plain.metaPath, "utf8"));
+    expect(meta).not.toHaveProperty("serviceManifest");
+    expect(meta).not.toHaveProperty("v1Owner");
+  });
+
   it("splits a dynamic import into a chunk whose host slots start loading with the import", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bb-plugin-split-"));
     tempDirs.push(dir);

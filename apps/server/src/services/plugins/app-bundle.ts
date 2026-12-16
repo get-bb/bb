@@ -1,3 +1,4 @@
+import type { AppServiceArtifact } from "./app-service-artifact.js";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -136,6 +137,7 @@ function sha256(bytes: Uint8Array): string {
 }
 
 export interface PluginAppBundleSnapshot {
+  serviceApp?: AppServiceArtifact["declaration"];
   state: PluginAppState;
   assets: PluginAppAssets | null;
 }
@@ -439,12 +441,16 @@ export function validatePluginArtifactMeta(args: {
   return null;
 }
 
+export function readAppMetadata(rootDir: string) {
+  return readFile(join(rootDir, "dist", "app.meta.json"), "utf8");
+}
+
 export async function readPluginAppBundleMeta(
   rootDir: string,
 ): Promise<PluginArtifactMeta | null> {
   let raw: string;
   try {
-    raw = await readFile(join(rootDir, "dist", "app.meta.json"), "utf8");
+    raw = await readAppMetadata(rootDir);
   } catch {
     return null;
   }
@@ -466,13 +472,14 @@ function transformCss(
 export async function loadPluginAppBundle(
   pluginId: string,
   rootDir: string,
+  service?: AppServiceArtifact,
 ): Promise<PluginAppBundleSnapshot> {
   const distDir = join(rootDir, "dist");
   const jsPath = join(distDir, "app.js");
   const cssPath = join(distDir, "app.css");
   let metaRaw: string;
   try {
-    metaRaw = await readFile(join(distDir, "app.meta.json"), "utf8");
+    metaRaw = service?.raw ?? (await readAppMetadata(rootDir));
   } catch {
     return { state: { hasApp: true, bundle: null }, assets: null };
   }
@@ -539,6 +546,7 @@ export async function loadPluginAppBundle(
   const assetUrl = (file: string) =>
     `/api/v1/plugin-app-assets/${hash}/${file}`;
   return {
+    ...(service ? { serviceApp: service.declaration } : {}),
     state: {
       hasApp: true,
       bundle: {

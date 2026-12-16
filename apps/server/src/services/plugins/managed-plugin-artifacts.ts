@@ -32,6 +32,7 @@ import {
 import { installGitDependencies } from "./git-plugin-dependencies.js";
 import { PluginInstallCancelledError } from "./install-cancellation.js";
 import { getPluginBuildToolchain } from "./build-toolchain.js";
+import { readAppServiceArtifact } from "./app-service-artifact.js";
 import { validatePluginArtifactMeta } from "./app-bundle.js";
 import type {
   InstalledPlugin,
@@ -531,6 +532,11 @@ export function createManagedPluginArtifacts(
       await installGitDependencies(args.rootDir);
     }
     if (manifest.appEntry !== undefined) {
+      const service = await readAppServiceArtifact(
+        args.rootDir,
+        manifest,
+        manifest.id,
+      );
       if (kind === "npm") {
         const jsPresent = await stat(join(args.rootDir, "dist", "app.js"))
           .then(() => true)
@@ -541,6 +547,7 @@ export function createManagedPluginArtifacts(
           );
         }
       } else if (
+        !service &&
         !isPackagedBuiltinEntry({
           kind,
           manifest,
