@@ -117,6 +117,7 @@ const tools = "tests/integration/fake/workflow-worker.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
+const skills = "tests/integration/fake/skills.test.ts";
 const proofs = [
   [
     "binding",
@@ -136,6 +137,24 @@ const proofs = [
     "Background",
     ["bb.background.service", "bb.background.schedule"],
     "apps/server/test/services/plugins/plugin-background.test.ts",
+  ],
+  ["service", "Skills.list", ["bb.sdk.skills.list"], skills],
+  ["service", "Skills.files", ["bb.sdk.skills.listFiles"], skills],
+  ["service", "Skills.read", ["bb.sdk.skills.getContent"], skills],
+  ["service", "Skills.update", ["bb.sdk.skills.update"], skills],
+  ["service", "Skills.remove", ["bb.sdk.skills.remove"], skills],
+  [
+    "service",
+    "SkillRegistry",
+    [
+      "bb.sdk.skills.registry.search",
+      "bb.sdk.skills.registry.entries",
+      "bb.sdk.skills.registry.get",
+      "bb.sdk.skills.registry.detail",
+      "bb.sdk.skills.registry.repositoryStars",
+      "bb.sdk.skills.registry.install",
+    ],
+    installed,
   ],
   ["service", "Agents.tool", ["bb.agents.registerTool"], tools, "partial"],
   ["service", "Agents.configure", ["bb.agents.configure"], tools, "partial"],

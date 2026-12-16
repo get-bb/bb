@@ -46,6 +46,7 @@ import {
   type ServiceClient,
 } from "@get-bb/plugin";
 import { Storage, type PluginSqlite } from "@get-bb/plugin/storage";
+import { Skills, SkillRegistry } from "@get-bb/plugin/skills";
 import { Providers } from "@get-bb/plugin/providers";
 import { Environments, Files } from "@get-bb/plugin/workspace";
 import * as v from "valibot";
@@ -899,6 +900,186 @@ describe("plugin bb.sdk bind gate", () => {
         ),
       );
       expect(missing.statusDetail).toContain("Undeclared");
+    });
+
+    it("separates workspace skills from registry access and validates local calls before I/O", async () => {
+      const state: {
+        loaded: string[];
+        denied?: string;
+        draft?: string;
+        registry?: ServiceClient<typeof SkillRegistry>;
+        skills?: ServiceClient<typeof Skills>;
+      } = { loaded: [] };
+      vi.stubGlobal("__serviceGraph", state);
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      const reader = await service.installPath(
+        await artifact(
+          "notes",
+          describeServices({ inject: [Skills] }),
+          `
+        try{ctx.get("skills/registry")}catch(error){state.denied=error.message}
+        const skills=ctx.get("skills");
+        try{await skills.list("project",{environmentId:null})}catch(error){state.draft=error.message}
+        ctx.effect(()=>{state.skills=skills});
+      `,
+        ),
+      );
+      expect(reader.status, reader.statusDetail ?? "notes").toBe("running");
+      expect(state.denied).toBeTruthy();
+      expect(state.draft).toContain("active plugin");
+      const row = await service.installPath(
+        await artifact(
+          "catalog",
+          describeServices({ inject: [SkillRegistry] }),
+          `
+        const registry=ctx.get("skills/registry");
+        ctx.effect(()=>{state.registry=registry});
+      `,
+        ),
+      );
+      expect(row.status, row.statusDetail ?? "catalog").toBe("running");
+      const { registry, skills } = state;
+      if (!registry || !skills) throw Error("Expected two active bindings");
+      const api = requireApi(service, "notes").sdk.skills;
+      const catalog = requireApi(service, "catalog").sdk.skills.registry;
+      const source = "sample/repo",
+        skillId = "notes",
+        id = "sample/repo/notes";
+      const data = {
+        id,
+        source,
+        skillId,
+        name: "Notes",
+        installs: 1,
+        stars: null,
+        installUrl: null,
+        url: "https://example.invalid/notes",
+        topic: null,
+        summary: null,
+      };
+      const page = {
+        skills: [data],
+        ranking: "all-time" as const,
+        pagination: { page: 0, perPage: 12, total: 1, hasMore: false },
+      };
+      const detail = {
+        id,
+        source,
+        skillId,
+        hash: null,
+        files: [{ path: "SKILL.md", contents: "Notes" }],
+      };
+      const search = vi.spyOn(catalog, "search").mockResolvedValue(page);
+      const extended = { ...data, extra: "private" };
+      const one = vi.spyOn(catalog, "get").mockResolvedValue(extended);
+      const many = vi
+        .spyOn(catalog, "entries")
+        .mockResolvedValue({ entries: [data] });
+      const files = vi.spyOn(catalog, "detail").mockResolvedValue(detail);
+      const stars = vi
+        .spyOn(catalog, "repositoryStars")
+        .mockResolvedValue({ stars: 7 });
+      const install = vi
+        .spyOn(catalog, "install")
+        .mockResolvedValue({ ok: true, filePath: "skill/SKILL.md" });
+      const save = vi
+        .spyOn(api, "update")
+        .mockRejectedValue(Error("unexpected call"));
+      const skill = "skill_" + "a".repeat(64);
+      const input = {
+        projectId: "sample",
+        environmentId: null,
+        content: "text",
+        revision: "1".repeat(64),
+      };
+      for (const call of [
+        () => skills.update("invalid", input),
+        () => skills.update(skill, { ...input, revision: "old" }),
+        () =>
+          Reflect.apply(skills.update, null, [
+            skill,
+            { ...input, skillId: skill },
+          ]),
+        () => Reflect.apply(skills.update, null, [skill, input, "extra"]),
+        () => registry.search({ perPage: 0 }),
+        () => registry.get("", AbortSignal.abort()),
+        () => registry.entries([]),
+        () => registry.entries(Array.from({ length: 201 }, () => id)),
+        () =>
+          Reflect.apply(registry.detail, null, [skillId, { source, skillId }]),
+        () => Reflect.apply(registry.get, null, [id, {}]),
+        () => Reflect.apply(registry.install, null, [id, undefined]),
+        () => registry.repositoryStars(source, AbortSignal.abort()),
+      ])
+        await expect(call()).rejects.toThrow();
+      for (const operation of [save, search, one, many, files, stars, install])
+        expect(operation).not.toHaveBeenCalled();
+      expect(
+        await registry.search({ query: "notes", page: 0, perPage: 12 }),
+      ).toEqual(page);
+      expect(search).toHaveBeenCalledWith({
+        query: "notes",
+        page: 0,
+        perPage: 12,
+        signal: expect.any(AbortSignal),
+      });
+      expect(await registry.get(id)).toEqual(data);
+      expect(one).toHaveBeenCalledWith({
+        registrySkillId: id,
+        signal: expect.any(AbortSignal),
+      });
+      expect(await registry.entries([id])).toEqual({ entries: [data] });
+      expect(many).toHaveBeenCalledWith({
+        registrySkillIds: [id],
+        signal: expect.any(AbortSignal),
+      });
+      expect(await registry.detail(skillId, { source })).toEqual(detail);
+      expect(files).toHaveBeenCalledWith({
+        source,
+        skillId,
+        signal: expect.any(AbortSignal),
+      });
+      expect(await registry.repositoryStars(source)).toEqual({ stars: 7 });
+      expect(stars).toHaveBeenCalledWith({
+        source,
+        signal: expect.any(AbortSignal),
+      });
+      stars.mockResolvedValueOnce({ stars: -1 });
+      await expect(registry.repositoryStars(source)).rejects.toThrow();
+      expect(await registry.install(id)).toEqual({
+        ok: true,
+        filePath: "skill/SKILL.md",
+      });
+      expect(install).toHaveBeenCalledExactlyOnceWith({ registrySkillId: id });
+      install.mockRejectedValueOnce(Error("install refused"));
+      await expect(registry.install(id)).rejects.toThrow("install refused");
+      expect(install).toHaveBeenCalledTimes(2);
+      const signals: AbortSignal[] = [];
+      one.mockImplementation(async ({ signal }) => {
+        if (!signal) throw Error("Missing signal");
+        signals.push(signal);
+        return new Promise<never>((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), {
+            once: true,
+          }),
+        );
+      });
+      const controller = new AbortController();
+      const first = expect(registry.get(id, controller.signal)).rejects.toThrow(
+        "stop reading",
+      );
+      controller.abort(Error("stop reading"));
+      await first;
+      const second = expect(registry.get(id)).rejects.toThrow();
+      expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+      await service.setEnabled("catalog", false);
+      await second;
+      expect(signals.map((s) => s.aborted)).toEqual([true, true]);
+      expect(() => registry.install(id)).toThrow();
+      expect(install).toHaveBeenCalledTimes(2);
+      await service.setEnabled("notes", false);
+      expect(() => skills.update(skill, input)).toThrow();
+      expect(save).not.toHaveBeenCalled();
     });
 
     it("checks local workspace reads before I/O, forwards cancellation and revokes retained callers", async () => {

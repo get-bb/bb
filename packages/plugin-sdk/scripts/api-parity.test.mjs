@@ -92,6 +92,19 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/threads/turn-failed-retry.test.ts",
     });
   }
+  expect(byName.get("bb.sdk.skills.getContent")).toMatchObject({
+    status: "implemented",
+    preview: "unmapped",
+    target: "Skills.read",
+    routing: "not-proven",
+    test: "tests/integration/fake/skills.test.ts",
+  });
+  expect(byName.get("bb.sdk.skills.registry.install")).toMatchObject({
+    status: "implemented",
+    target: "SkillRegistry",
+    routing: "not-proven",
+    test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
+  });
   expect(byName.get("bb.sdk.threads.list")).toMatchObject({
     target: "Threads.listOwned",
     status: "partial",

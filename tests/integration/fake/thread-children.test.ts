@@ -1,15 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import {
-  buildPluginServer,
-  resolvePluginBuildToolchain,
-} from "@bb/plugin-build";
+import { buildServiceFixture } from "../helpers/service-fixture.js";
 import { createNodeBbSdk } from "@bb/sdk";
 import type { ServiceClient } from "@get-bb/plugin";
 import type { Threads } from "@get-bb/plugin/threads";
 import { it, expect, vi } from "vitest";
 import entry from "../fixtures/thread-children.js";
-import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
 import { createIntegrationFetch } from "../helpers/fetch.js";
 import {
   createProjectFixture,
@@ -25,36 +19,6 @@ type Outcome = import("valibot").InferOutput<
   typeof Threads.members.settled.input
 >;
 type Instance = { client: Client; events: Outcome[] };
-async function build(root: string, id: string) {
-  const dir = join(root, id);
-  const pkg = {
-    name: "bb-plugin-" + id,
-    version: "1.0.0",
-    type: "module",
-    bb: {
-      name: id,
-      description: "Installed thread child caller",
-      branding: { icon: "Workflow" },
-      server: "./dist/server.js",
-    },
-  };
-  await mkdir(dir);
-  await writeFile(join(dir, "package.json"), JSON.stringify(pkg));
-  const toolchain = await resolvePluginBuildToolchain(dir, {
-    onFetchStart() {
-      throw Error("Expected workspace toolchain");
-    },
-  });
-  await buildPluginServer(dir, INTEGRATION_APP_VERSION, toolchain, {
-    validatedConfig: {
-      serverEntry: join(import.meta.dirname, "../fixtures/thread-children.ts"),
-      packageName: pkg.name,
-      pluginVersion: pkg.version,
-    },
-    serviceManifest: entry.services,
-  });
-  return dir;
-}
 
 it("attributes children and sends to the installed caller and projects settled outcomes", () =>
   withHarness(async (h) => {
@@ -76,7 +40,12 @@ it("attributes children and sends to the installed caller and projects settled o
         instances.set(id, { client, events }),
     );
     async function install(id: string) {
-      const dir = await build(h.server.config.dataDir, id);
+      const dir = await buildServiceFixture(
+        h.server.config.dataDir,
+        id,
+        "thread-children",
+        entry.services,
+      );
       const row = await plugins.install({ source: "path:" + dir });
       expect(row.status, row.statusDetail ?? id).toBe("running");
       return instances.get(id)!;

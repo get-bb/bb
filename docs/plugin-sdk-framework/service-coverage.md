@@ -251,6 +251,22 @@ Stock Account Pool still publishes its historical availability method,
 not the typed routing hook. No stock switch, public contract release or
 conversion credit is implied.
 
+### Skill management
+
+The [server bindings](../../apps/server/src/services/plugins/builtin-skills.ts)
+cover five installed skill operations and six registry operations (30
+implemented, 37 partial, 324 open). They do not add a preview wrapper or
+grant app access. The [comparison](../../tests/integration/fake/skills.test.ts)
+installs a V1 and a service client against a disposable project. It checks
+the same typed skill listing, files, revisions, HTTP 409 on stale writes,
+withdrawal and deletion. Both provide `providers`. Only V1 keeps the
+older, undeclared singular `provider` field on raw list entries. The [registry checks](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+exercise an installed service caller against a controlled SDK double:
+arguments and results, cancellation and a refused install with no retry.
+They do not contact an upstream catalog or install an external package.
+Neither set of checks demonstrates that the host uses a replaceable
+skills backend.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
