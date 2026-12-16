@@ -112,7 +112,15 @@ describe("V1 coverage", () => {
           .map((name) => name.trim())
           .filter((name) => name !== ""),
       );
-      expect([...names].sort()).toEqual([...new Set(exported)].sort());
+      expect(names).toEqual(expect.arrayContaining(exported));
+      const slotTypes =
+        /export type \{([^}]*)\} from "@get-bb\/plugin-sdk\/internal\/graph-types"/u.exec(
+          source,
+        )?.[1];
+      for (const name of names.filter((name) => !exported.includes(name)))
+        expect(slotTypes).toMatch(
+          new RegExp(`\\b${name.split(" ").at(-1)}\\b`),
+        );
     }
   });
 });

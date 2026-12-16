@@ -259,7 +259,14 @@ async function personalFolder({
   const trace = [];
   const { bb, harness } = createFakePluginHost({
     pluginId: "environment-personal-workspace",
-    experimental_callHostRpc: async ({ method, input, hostId }) => {
+    experimental_callHostRpc: async ({ method: wire, input, hostId }) => {
+      const method =
+        {
+          "svc.environment-personal-workspace.folders.create":
+            "createWorkspace",
+          "svc.environment-personal-workspace.folders.remove":
+            "removeWorkspace",
+        }[wire] ?? wire;
       trace.push([method, input, hostId]);
       return method === "createWorkspace"
         ? { path: "/sample" }

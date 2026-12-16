@@ -168,3 +168,13 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
     dispose,
   } as ExperimentalHostEntry & { readonly apiVersion: "plugin.1" };
 }
+export type {
+  ExperimentalHostPaths as HostPaths,
+  ExperimentalHostWatchChange as HostWatchChange,
+  ExperimentalHostWatchChangeType as HostWatchChangeType,
+  ExperimentalHostWatchEvent as HostWatchEvent,
+  ExperimentalHostWatchListener as HostWatchListener,
+  ExperimentalHostWatchOptions as HostWatchOptions,
+  ExperimentalHostWatchSubscription as HostWatchSubscription,
+  ExperimentalHostWorkerLease as HostWorkerLease,
+} from "@get-bb/plugin-sdk/host";

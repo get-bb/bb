@@ -18,6 +18,7 @@ import {
   createServerEnv,
   readEntrySettings,
   settingsView,
+  settingsWriter,
   testGraph,
   type TestGraph,
 } from "@get-bb/plugin-sdk/internal/graph-server";
@@ -243,6 +244,9 @@ export async function startPlugin(
     order: bb.pluginId,
     settings: settingsView(values, inPlace, (listener) =>
       stored.onChange(listener),
+    ),
+    saveSettings: settingsWriter(inPlace, (values) =>
+      stored.experimental_set(values as never),
     ),
     registering: () => waiting !== undefined,
     live,

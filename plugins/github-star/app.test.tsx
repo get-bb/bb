@@ -8,26 +8,25 @@ import {
 } from "@testing-library/react";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import { fakeService } from "@get-bb/plugin/testing";
 import { IDLE_MS } from "./app";
+import { GitHubStar, type ClaimOutcome } from "./contract";
 
 const app = await loadPluginApp(() => import("./app"));
 
-type Outcome = "show" | "wait" | "done";
-
-function mountPrompt(outcomes: Outcome[]) {
-  const Prompt = app.appOverlays[0]!.component;
+function mountPrompt(outcomes: ClaimOutcome[]) {
+  render(<Toaster />);
   return renderSlot(
-    {
-      component: () => (
-        <>
-          <Prompt />
-          <Toaster />
-        </>
-      ),
-    },
+    app.appOverlays[0]!,
     {},
-    { rpc: { claim: () => ({ outcome: outcomes.shift() ?? "done" }) } },
+    {
+      services: [
+        fakeService(GitHubStar, {
+          claim: async () => ({ outcome: outcomes.shift() ?? "done" }),
+        }),
+      ],
+    },
   );
 }
 

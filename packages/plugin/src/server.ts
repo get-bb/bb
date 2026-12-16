@@ -49,6 +49,10 @@ export type SettingValues<D extends SettingDescriptors> = {
     : ValueOf<D[K]> | undefined;
 };
 
+type LiveKeys<S extends SettingDescriptors> = {
+  [K in keyof S]: S[K] extends { readonly live: true } ? K : never;
+}[keyof S];
+
 type Base<
   D extends readonly Service[],
   O extends readonly Service[],
@@ -60,6 +64,13 @@ type Base<
   readonly log: BbPluginApi["log"];
   /** Current values. When one that is not `live` changes, bb applies the plugin again. */
   readonly settings: SettingValues<S>;
+  /**
+   * Save this plugin's own `live` settings, for example from a command. A null
+   * goes back to the default. `ctx.settings` has the new value afterwards.
+   */
+  saveSettings(values: {
+    readonly [K in LiveKeys<S>]?: ValueOf<S[K]> | null;
+  }): Promise<void>;
   /** Listen to an event, or answer a hook, of a service you inject. */
   readonly on: On<D>;
   /** Start work once this version is live, and clean it up when it stops. */
@@ -162,4 +173,59 @@ export {
   type PluginTurnFailedEvent as TurnFailedEvent,
   type PluginCliContext as CliContext,
   type PluginCliResult as CliResult,
+} from "@get-bb/plugin-sdk";
+export type {
+  PluginAgentConfiguration as AgentConfiguration,
+  PluginAgentConfigurationContext as AgentConfigurationContext,
+  PluginAgentToolContentPart as AgentToolContentPart,
+  PluginAgentToolContext as AgentToolContext,
+  PluginAgentToolSelection as AgentToolSelection,
+  PluginCliCommand as CliCommand,
+  PluginCliCommandInfo as CliCommandInfo,
+  PluginCliConstraint as CliConstraint,
+  PluginCliErrorCode as CliErrorCode,
+  PluginCliExecutionResult as CliExecutionResult,
+  PluginCliOption as CliOption,
+  PluginCliOptionValues as CliOptionValues,
+  PluginCliPositional as CliPositional,
+  PluginCliPositionalValues as CliPositionalValues,
+  PluginCliRunInput as CliRunInput,
+  PluginCliSpec as CliSpec,
+  PluginDispatchAttemptKind as DispatchAttemptKind,
+  PluginDispatchEnvironmentIntent as DispatchEnvironmentIntent,
+  PluginDispatchExecution as DispatchExecution,
+  PluginDispatchExecutionSources as DispatchExecutionSources,
+  PluginDispatchInput as DispatchInput,
+  PluginHttpAuthMode as HttpAuthMode,
+  PluginHttpHandler as HttpHandler,
+  PluginHttpRouteOptions as HttpRouteOptions,
+  PluginInteractionCancelReason as InteractionCancelReason,
+  PluginInteractionDescription as InteractionDescription,
+  PluginInteractionRequest as InteractionRequest,
+  PluginInteractionResult as InteractionResult,
+  PluginLogger as Logger,
+  PluginMentionItem as MentionItem,
+  PluginMentionSearchContext as MentionSearchContext,
+  PluginMentionTrigger as MentionTrigger,
+  PluginProviderActiveTurnDisplay as ProviderActiveTurnDisplay,
+  PluginProviderCapabilities as ProviderCapabilities,
+  PluginProviderCompletedTurnDisplay as ProviderCompletedTurnDisplay,
+  PluginProviderComposerAction as ProviderComposerAction,
+  PluginProviderDeclaration as ProviderDeclaration,
+  PluginProviderExtensionKindDeclaration as ProviderExtensionKindDeclaration,
+  PluginProviderFallbackModel as ProviderFallbackModel,
+  PluginProviderMaintenance as ProviderMaintenance,
+  PluginProviderModelCatalogScope as ProviderModelCatalogScope,
+  PluginProviderNativeRootEntry as ProviderNativeRootEntry,
+  PluginProviderNativeRoots as ProviderNativeRoots,
+  PluginProviderOptionDescriptor as ProviderOptionDescriptor,
+  PluginProviderOptionsContext as ProviderOptionsContext,
+  PluginProviderPermissionMode as ProviderPermissionMode,
+  PluginProviderReasoningLevel as ProviderReasoningLevel,
+  PluginProviderStrings as ProviderStrings,
+  PluginRowLabels as RowLabels,
+  PluginRowPresentation as RowPresentation,
+  PluginSettingValue as SettingValue,
+  MessageDispatchHookContext as DispatchContext,
+  PluginThreadSettledEvent as ThreadSettledEvent,
 } from "@get-bb/plugin-sdk";

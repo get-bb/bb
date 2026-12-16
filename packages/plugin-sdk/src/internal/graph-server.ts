@@ -46,7 +46,13 @@ type RpcHandlers = Readonly<
 >;
 export interface ServerParts extends Pick<
   ServerEnv,
-  "order" | "settings" | "invoke" | "observe" | "whenLive" | "onStop"
+  | "order"
+  | "settings"
+  | "saveSettings"
+  | "invoke"
+  | "observe"
+  | "whenLive"
+  | "onStop"
 > {
   readonly api: BbPluginApi;
   readonly signal: AbortSignal;
@@ -102,6 +108,7 @@ export function createServerEnv(
     signal,
     log: api.log,
     settings: parts.settings,
+    saveSettings: parts.saveSettings,
     live,
     invoke: parts.invoke,
     observe: parts.observe,
@@ -291,6 +298,21 @@ export function readEntrySettings(
     }),
   );
   return { descriptors, required, live };
+}
+
+/** `ctx.saveSettings`. Saving any other setting would stop the version that saves it. */
+export function settingsWriter(
+  live: readonly string[],
+  save: (values: Record<string, unknown>) => Promise<unknown>,
+): ServerEnv["saveSettings"] {
+  return async (values) => {
+    const fixed = Object.keys(values).find((key) => !live.includes(key));
+    if (fixed !== undefined)
+      throw new Error(
+        `A plugin can only save its own live settings. Add live: true to "${fixed}".`,
+      );
+    await save({ ...values });
+  };
 }
 
 /** `ctx.settings`: a live setting reads its latest value, the others stay as they were. */

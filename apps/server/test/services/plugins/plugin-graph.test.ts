@@ -485,6 +485,30 @@ describe("plugin service graph", () => {
     expect(trace).toEqual(["apply 1a", "apply 7b", "stop 7a"]);
   });
 
+  it("lets a plugin save its own live settings, and no others", async () => {
+    await install(
+      "saver",
+      `${head} export default definePlugin({
+        settings: {
+          limit: { type: "number", label: "Limit", default: 1, live: true },
+          mode: { type: "string", label: "Mode", default: "a" },
+        },
+        async apply(ctx) {
+          await ctx.saveSettings({ limit: 3 });
+          trace.push("saved " + ctx.settings.limit);
+          await ctx.saveSettings({ limit: null });
+          trace.push("reset " + ctx.settings.limit);
+          await ctx.saveSettings({ mode: "b" }).catch((error) => trace.push(error.message));
+        },
+      });`,
+    );
+    expect(trace).toEqual([
+      "saved 3",
+      "reset 1",
+      'A plugin can only save its own live settings. Add live: true to "mode".',
+    ]);
+  });
+
   it("uses the default for a stored setting that the plugin no longer accepts", async () => {
     setPluginSettingsValues(db, "strict", { limit: "0" });
     await install(

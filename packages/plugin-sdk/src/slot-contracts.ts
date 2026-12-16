@@ -134,11 +134,22 @@ export type ThreadActionRegistration<Data = undefined> = Omit<
 };
 export type ComposerTarget = Pick<
   PluginComposerApi,
-  "key" | "scope" | "draft" | "isEmpty" | "replace" | "insert" | "focus"
+  | "key"
+  | "scope"
+  | "draft"
+  | "isEmpty"
+  | "isSubmittingBlocked"
+  | "replace"
+  | "insert"
+  | "focus"
+  | "submit"
 > &
   Pick<Plain<PluginComposerApi>, "openPopup" | "closePopup">;
 type ComposerInput = { composer: ComposerTarget };
-type ComposerMenuItem = Omit<ComposerPlusMenuItem, "disabled" | "run"> & {
+export type ComposerMenuItem = Omit<
+  ComposerPlusMenuItem,
+  "disabled" | "run"
+> & {
   disabled?: boolean | ((composer: ComposerTarget) => boolean);
   run(input: ComposerInput): void | Promise<void>;
 };

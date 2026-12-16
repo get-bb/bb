@@ -22,14 +22,23 @@ export type {
 } from "../next-system.js";
 export type { Composer, Navigation } from "../surface.js";
 export type {
+  BrowserToolbarActionProps,
   CommandContext,
   ComposerCommandRegistration,
   ComposerCustomization,
+  ComposerMenuItem,
+  ComposerTarget,
+  DiffRendererProps,
+  FileOpenerProps,
+  FileOpenerSource,
   MessageActionRegistration,
   SidebarFooterAction,
   SidebarFooterController,
+  SidebarNavigationProps,
   SlotRegistrations,
+  ThreadActionDataInput,
   ThreadActionRegistration,
+  ThreadListProps,
 } from "../slot-contracts.js";
 
 export interface ChangeEvents {

@@ -26,6 +26,7 @@ import {
 import {
   createServerEnv,
   settingsView,
+  settingsWriter,
 } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {
@@ -816,6 +817,9 @@ export class ServiceGraph {
         stored.onChange((next) =>
           listener(acceptedSettings(source.descriptors, next)),
         ),
+      ),
+      saveSettings: settingsWriter(source.liveSettings, (values) =>
+        stored.experimental_set(values as never),
       ),
       registering: () => registering,
       live,
