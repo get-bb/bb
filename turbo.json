@@ -1084,7 +1084,11 @@
       "outputs": []
     },
     "@bb/render-invariants#typecheck": {
-      "dependsOn": ["@get-bb/plugin-sdk#build:types", "topo"],
+      "dependsOn": [
+        "@get-bb/plugin-sdk#build:types",
+        "@get-bb/plugin#build",
+        "topo"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/server/package.json",
