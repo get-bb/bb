@@ -177,6 +177,9 @@ promotion is approved.
 
 ### Release checklist
 
+See the [R11 evidence and pending decisions](release-review.md). Passing a
+bounded check does not resolve the remaining launch blockers.
+
 At R11 record **pass, blocked or explicitly reviewed exception** with
 evidence for each gate. These are not automatic release instructions.
 
