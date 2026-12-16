@@ -81,6 +81,21 @@ Declare `optional: [Tasks]` instead of `inject` to use
 disappears. The child loses access on replacement or withdrawal. Return
 a cleanup from the callback for work outside the framework.
 
+### Contributing a CLI command
+
+Import `Cli` from `@get-bb/plugin/cli` and include it in the server's
+required services. Call `ctx.cli.register({ name, summary, run })` once
+during `apply`, not in an effect. The same registrar as V1 handles help,
+command names, cancellation and output limits. Registration is local
+to the preparing server instance; a rejected upgrade preserves the old
+command. Neither browser clients nor user service calls can register
+commands. Keep the command handler and the UI on the same implementation.
+
+See [Keep Awake](../plugin-pilots/keep-awake/server.ts) for sharing a
+`defineCli` parser with a preview entry. The private pilot bundles the
+helper in its [server build](../plugin-pilots/keep-awake/build.ts); the
+CLI contract itself has no dependency on the old SDK.
+
 ## Exposing an operation to the owner
 
 A server method or state is not automatically callable by an end user.

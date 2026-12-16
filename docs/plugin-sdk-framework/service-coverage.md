@@ -46,6 +46,15 @@ the product or a release decision.
   plugin-only infrastructure with no core replacement claim. Never
   infer extraction from an injected client or an installed entry.
 
+### After the baseline
+
+The [CLI binding](../../packages/plugin/src/cli.ts) adds one implemented
+path (14 implemented, 14 partial, 363 open). The [installed test](../../tests/integration/fake/keep-awake-services.test.ts)
+compares help, malformed selections and JSON output before and after a
+Keep Awake upgrade. The CLI writes to the same configuration read by
+the service and vice versa. This is not a new CLI command or a claim
+that bb's command dispatcher is replaceable.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |

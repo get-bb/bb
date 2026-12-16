@@ -1,4 +1,5 @@
 import { copyFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
   buildPluginHost,
@@ -52,6 +53,7 @@ export async function buildKeepAwake(
     if (server === preview) {
       await stage(services, "configuration.ts");
       await stage(preview, "preferences.ts");
+      await stage(preview, "cli.ts");
       await stage(preview, "reconcile.ts");
     }
     if (server === preview || host === preview)
@@ -66,7 +68,14 @@ export async function buildKeepAwake(
       bbVersion,
       toolchain,
       server === services
-        ? { serviceManifest: describeServices(serverServices) }
+        ? {
+            serviceManifest: describeServices(serverServices),
+            runtimeImports: {
+              "@get-bb/plugin-sdk": {
+                path: fileURLToPath(import.meta.resolve("@get-bb/plugin-sdk")),
+              },
+            },
+          }
         : {},
     );
     await buildPluginHost(

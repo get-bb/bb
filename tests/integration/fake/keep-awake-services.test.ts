@@ -30,9 +30,10 @@ const selected = (...hostIds: string[]) => ({
 const all = { enabled: true, selection: { mode: "all" } };
 
 async function fixture(harness: IntegrationHarness) {
+  const request = createIntegrationFetch(harness.server.localAuthorization);
   const { plugins } = createNodeBbSdk({
     baseUrl: harness.serverUrl,
-    fetch: createIntegrationFetch(harness.server.localAuthorization),
+    fetch: request,
   });
   const root = harness.server.config.dataDir;
   const dir = join(root, "keep-awake");
@@ -88,6 +89,24 @@ async function fixture(harness: IntegrationHarness) {
         powerModule,
       }),
     install: () => plugins.install({ source: "path:" + dir }),
+    async cli(...argv: string[]) {
+      const response = await request(
+        harness.serverUrl + "/api/v1/plugins/" + pluginId + "/cli",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ argv }),
+        },
+      );
+      expect(response.status).toBe(200);
+      return z
+        .object({
+          exitCode: z.number(),
+          stdout: z.string(),
+          stderr: z.string(),
+        })
+        .parse(await response.json());
+    },
     loseNext: () => writeFile(crash, ""),
     read: async () =>
       outputSchema.parse(
@@ -182,6 +201,55 @@ it("reconciles the current selection after a worker exit or reconnect and retire
     } finally {
       await peer.daemon.shutdown("test-done", 0);
     }
+  });
+});
+
+it("shares CLI output, refusal and configuration writes with the preview across a server change", async () => {
+  await withHarness(async (harness) => {
+    const f = await fixture(harness);
+    await f.build(f.dir, "preview", "preview");
+    const initial = await f.install();
+    expect(initial.status, initial.statusDetail ?? "preview").toBe("running");
+    const status = await f.cli("status", "--json");
+    const usage = await f.cli("hosts", "--help");
+    const invalid = await f.cli("hosts", "all", harness.hostId, "--json");
+    expect(invalid.exitCode).not.toBe(0);
+    expect(f.stored()).toBeNull();
+    const output = await f.cli(
+      "hosts",
+      harness.hostId,
+      harness.hostId,
+      "--json",
+    );
+    expect(output.exitCode).toBe(0);
+    const choice = selected(harness.hostId);
+    expect(await f.preview()).toMatchObject({ ...choice, enabled: false });
+    await f.plugins.disable({ pluginId });
+    await rename(f.dir, join(f.root, "original"));
+    await f.build(f.dir);
+    const upgraded = await f.plugins.enable({ pluginId });
+    expect(upgraded.status, upgraded.statusDetail ?? "graph").toBe("running");
+    expect(upgraded.cliCommand).toEqual(initial.cliCommand);
+    expect(await f.cli("hosts", "--help")).toEqual(usage);
+    expect(await f.cli("hosts", "all", harness.hostId, "--json")).toEqual(
+      invalid,
+    );
+    expect(await f.read()).toMatchObject({ ...choice, enabled: false });
+    await f.save({ ...all, enabled: false });
+    expect(await f.cli("status", "--json")).toEqual(status);
+    expect(
+      await f.cli("hosts", harness.hostId, harness.hostId, "--json"),
+    ).toEqual(output);
+    expect((await f.cli("enable")).stdout).toBe("Keep Awake enabled");
+    await f.wait(1);
+    expect(await f.read()).toMatchObject(choice);
+    expect(f.stored()).toEqual(choice);
+    await f.save({ ...choice, enabled: false });
+    expect((await f.cli("status")).stdout).toBe(
+      "Disabled\nHosts: " + harness.hostId,
+    );
+    const [hold, release] = await f.wait(2);
+    expect(release).toBe(hold.replace("hold ", "release "));
   });
 });
 

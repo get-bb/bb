@@ -6,7 +6,7 @@ plugin must still work with just its public SDK and registry dependencies.
 
 ## Keep Awake
 
-The [server](keep-awake/server.ts) injects `Hosts`, `StorageKv` and
+The [server](keep-awake/server.ts) injects `Hosts`, `StorageKv`, `Cli` and
 `keep-awake/machine`. It runs the [same policy](../../plugins/keep-awake/reconcile.ts)
 as the shipping plugin, with one extra read before deciding whether to write.
 A worker can have requested a hold while its child is restarting. In that
@@ -31,7 +31,8 @@ pnpm exec turbo run test --filter=bb-plugin-keep-awake
 
 The first command installs real bundles on disposable servers and uses
 real daemon workers. Only the platform process adapter is replaced with
-a journal. The second tests the shipping preview UI, CLI, worker and
+a journal. It also compares the original CLI help, refusal and status with
+the same commands on the new server. The second tests the shipping preview UI, CLI, worker and
 policy, including fake macOS and Windows process adapters.
 
 [buildKeepAwake](keep-awake/build.ts) takes a **new directory** and the
