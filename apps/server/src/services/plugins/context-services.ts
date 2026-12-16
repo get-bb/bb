@@ -6,6 +6,7 @@ import {
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createKeyedLock } from "../lib/async-deduper.js";
+import { ServiceDependencies } from "./service-dependencies.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
 type Entry = ReturnType<typeof definePlugin>;
@@ -85,7 +86,7 @@ function dependencies(source: Source) {
 
 export class ContextServices {
   private readonly nodes = new Map<string, Node>();
-  private readonly consumers = new Map<string, Set<string>>();
+  private readonly edges = new ServiceDependencies();
   private readonly optional = new Set<() => void>();
   private readonly lock = createKeyedLock<string>();
 
@@ -138,31 +139,17 @@ export class ContextServices {
     for (const check of [...this.optional]) check();
   }
 
-  private dependents(target: string) {
-    const order = new Set<string>();
-    const visit = (id: string) => {
-      if (order.has(id)) return;
-      for (const child of this.consumers.get(id) ?? []) visit(child);
-      order.add(id);
-    };
-    visit(target);
-    return order;
-  }
-
   private unlink(id: string) {
     const previous = this.nodes.get(id);
     if (!previous) return;
     for (const key of dependencies(previous.source)) {
-      const owner = provider(key);
-      const children = this.consumers.get(owner);
-      children?.delete(id);
-      if (!children?.size) this.consumers.delete(owner);
+      this.edges.unlink(provider(key), id);
     }
     this.nodes.delete(id);
   }
 
   async remove(id: string) {
-    const affected = this.dependents(id);
+    const affected = this.edges.dependentFirst([id]);
     this.unlink(id);
     const suspend = new Map<string, Source>();
     for (const child of affected) {
@@ -179,7 +166,7 @@ export class ContextServices {
   }
 
   async stage(target: string, request: Source) {
-    const affected = this.dependents(target);
+    const affected = this.edges.dependentFirst([target]);
     for (const key of dependencies(request)) {
       if (affected.has(provider(key)))
         throw new Error("Cyclic Context dependency: " + target + " via " + key);
@@ -233,10 +220,7 @@ export class ContextServices {
       commit: async () => {
         this.unlink(target);
         for (const key of dependencies(request)) {
-          const owner = provider(key);
-          const children = this.consumers.get(owner) ?? new Set<string>();
-          children.add(target);
-          this.consumers.set(owner, children);
+          this.edges.link(provider(key), target);
         }
         for (const [id, node] of draft) {
           if (node.mount) node.mount.draft = undefined;
@@ -246,7 +230,7 @@ export class ContextServices {
           for (const [id, { source, mount }] of draft) {
             if (!mount) continue;
             source.publish(mount.plugin);
-            for (const child of this.consumers.get(id) ?? []) {
+            for (const child of this.edges.direct(id)) {
               if (this.ready(child)) this.host.wake(child);
             }
           }

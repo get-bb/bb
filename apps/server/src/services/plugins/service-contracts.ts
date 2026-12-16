@@ -104,15 +104,20 @@ export function serviceIncompatibility(
   return undefined;
 }
 
-type Selection =
+export interface ServiceChoice {
+  selected?: string;
+  defaultProvider?: string;
+}
+
+export type ServiceSelection =
   | { status: "selected"; providerId: string; standby: string[] }
   | { status: "waiting"; reason: string };
 
 export function selectServiceProvider(
   id: string,
   entries: readonly ServiceEntry[],
-  choice: { selected?: string; defaultProvider?: string } = {},
-): Selection {
+  choice: ServiceChoice = {},
+): ServiceSelection {
   const requests = entries.flatMap(({ manifest }) =>
     manifest.inject.filter((request) => request.contract.id === id),
   );
