@@ -78,3 +78,31 @@ it("derives server aliases, listeners, handles and child grants without running 
     },
   });
 });
+
+it("infers configured values, defaults and unset optional settings", () => {
+  const entry = definePlugin({
+    settings: {
+      region: {
+        type: "string",
+        label: "Region",
+        required: true,
+        restart: true,
+      },
+      max: { type: "number", label: "Capacity", default: 4 },
+      limit: { type: "boolean", label: "Use limit" },
+    },
+    apply(ctx) {
+      expectTypeOf(ctx.settings.region).toBeString();
+      expectTypeOf(ctx.settings.limit).toEqualTypeOf<boolean | undefined>();
+      ctx.settings.onChange((next, previous) => {
+        expectTypeOf(next.max).toBeNumber();
+        expectTypeOf(previous.region).toBeString();
+      });
+      // @ts-expect-error Settings are read-only.
+      ctx.settings.max = 2;
+      // @ts-expect-error No undeclared settings.
+      ctx.log.info(ctx.settings.unknown);
+    },
+  });
+  expect(entry.services.settings?.region.required).toBe(true);
+});

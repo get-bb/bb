@@ -80,3 +80,29 @@ Declare `optional: [Tasks]` instead of `inject` to use
 `ctx.inject([Tasks], child => ...)`. The parent remains active when Tasks
 disappears. The child loses access on replacement or withdrawal. Return
 a cleanup from the callback for work outside the framework.
+
+## Server settings
+
+Include settings on the definition, next to `inject` and `apply`. The
+host reads the descriptors from the artifact before importing the entry,
+so Installed Plugins, `bb plugin config` and the product SDK can show
+configuration even when a required value is missing.
+
+```ts
+settings: {
+  region: { type: "string", label: "Region", required: true, restart: true },
+  max: { type: "number", label: "Capacity", default: 4 },
+},
+```
+
+Read `ctx.settings.max` at the point of use. For changes that should
+schedule other work, register `ctx.settings.onChange((next, previous) => …)`
+during activation. The callback belongs to this generation. Equal effective
+values do not notify. A change to a `restart` field prepares the entry and
+its required dependents with the new values. Failure preserves both the
+running group and the previous saved settings. A reset restores the default;
+it cannot clear a required field without a usable default.
+
+These descriptors support non-secret string, number and boolean settings.
+Never put a credential in a default or a plain string setting. The V1
+settings and setup path is unchanged.

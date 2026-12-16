@@ -87,8 +87,10 @@ under `<bb-data-dir>/plugins/<id>/` (SQLite database, secrets, logs).
                                  previous instance is kept or degraded)
   bb plugin config <id> [set <key> <value> | unset <key>]
                                  Show or change a plugin's declared settings.
-                                 Running plugins receive changes live; a
-                                 plugin waiting for configuration retries
+                                 Running plugins receive changes live unless
+                                 the setting says it restarts the plugin.
+                                 A plugin waiting for configuration retries
+                                 once its required settings are available
   bb plugin logs <id> [-n N] [-f]  Print (or follow) a plugin's log: bb.log
                                  output plus its load, handler, service and
                                  host-worker failures

@@ -202,6 +202,18 @@ it("rejects invalid arguments before invocation, validates answers and never ret
   ).rejects.toThrow();
 });
 
+it("rejects unknown settings and malformed defaults at manifest preflight", () => {
+  const manifest = describeServices({});
+  for (const settings of [
+    { onChange: { type: "number", label: "reserved" } },
+    { max: { type: "number", label: "Max", default: "4" } },
+    { name: { type: "string", label: "Name", secret: true } },
+    { count: { type: "number", label: "Count", restart: "yes" } },
+  ])
+    expect(
+      pluginServiceManifestSchema.safeParse({ ...manifest, settings }).success,
+    ).toBe(false);
+});
 it("refuses validators that cannot be published portably", () => {
   const schema = {
     "~standard": {

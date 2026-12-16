@@ -15,11 +15,15 @@ export interface ServicePlan {
   dependentFirst(changed: Iterable<string>): string[];
 }
 
+interface Plannable extends ServiceEntry {
+  configuration?: { readonly required?: string };
+}
+
 export function planServices(
-  entries: readonly ServiceEntry[],
+  entries: readonly Plannable[],
   choices: ReadonlyMap<string, ServiceChoice> = new Map(),
 ): ServicePlan {
-  const installed = new Map<string, ServiceEntry>();
+  const installed = new Map<string, Plannable>();
   const contracts = new Set<string>();
   for (const entry of entries) {
     if (installed.has(entry.pluginId))
@@ -47,6 +51,8 @@ export function planServices(
       })
     )
       continue;
+    const missing = installed.get(id)!.configuration?.required;
+    if (missing) waiting.set(id, "Waiting for setting: " + missing);
     const owners = new Map<string, string>();
     inputs.set(id, owners);
     for (const { contract } of inject) {

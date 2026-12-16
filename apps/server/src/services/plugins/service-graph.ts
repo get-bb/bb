@@ -1,3 +1,4 @@
+import type { ServiceSettings, Values } from "./service-settings.js";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import {
   serviceIncompatibility,
@@ -47,6 +48,8 @@ export interface ServiceActivation extends Reader {
     name: string,
     kind: Channel,
   ): ReadonlyArray<(value: unknown) => Promise<unknown>>;
+  setting(key: string): unknown;
+  onSettingsChange(fn: ChangeListener): () => void;
   provide(id: string, methods: ServiceMethods): void;
   effect(start: Start): void;
   follow(
@@ -55,6 +58,7 @@ export interface ServiceActivation extends Reader {
   ): void;
 }
 
+type ChangeListener = (next: Values, previous: Values) => void;
 interface ServiceInstance {
   run(apply: () => Promise<void>): Promise<void>;
   log(level: LogLevel, message: string): void;
@@ -67,6 +71,7 @@ interface ServiceInstance {
 }
 
 export interface ServiceSource extends ServiceEntry {
+  configuration?: ServiceSettings;
   create?(): ServiceInstance;
   exclusive?: boolean;
   apply(scope: ServiceActivation): void | Promise<void>;
@@ -87,6 +92,7 @@ interface Generation {
   source: ServiceSource;
   controller: AbortController;
   services: Map<string, ServiceMethods>;
+  changes: Set<ChangeListener>;
   subscriptions: Set<Subscription>;
   effects: Start[];
   followers: Follower[];
@@ -186,6 +192,7 @@ export class ServiceGraph {
   constructor(
     private readonly report: (pluginId: string, error: unknown) => void,
     private readonly persistence?: {
+      settings?(entry: ServiceEntry): ServiceSettings | undefined;
       read(): ReadonlyMap<string, string>;
       write(id: string, pluginId: string): void;
     },
@@ -246,7 +253,17 @@ export class ServiceGraph {
       for (const entry of entries) {
         if (changed.has(entry.pluginId))
           throw Error(`Duplicate installed entry: ${entry.pluginId}`);
-        sources.set(entry.pluginId, entry);
+        const configuration = this.persistence?.settings?.(entry);
+        if (
+          entry.manifest.settings &&
+          Object.keys(entry.manifest.settings).length &&
+          !configuration
+        )
+          throw Error("Service settings store is unavailable");
+        sources.set(
+          entry.pluginId,
+          configuration ? { ...entry, configuration } : entry,
+        );
         changed.add(entry.pluginId);
       }
       const chosen =
@@ -257,6 +274,41 @@ export class ServiceGraph {
         kind: "install",
         reload: changed,
       });
+    });
+  }
+
+  settings(id: string) {
+    return this.sources.get(id)?.configuration;
+  }
+
+  configure(id: string, patch: Record<string, unknown>) {
+    return this.lock("graph", async () => {
+      const source = this.sources.get(id);
+      const previous = source?.configuration;
+      if (!source || !previous)
+        throw Error("Service settings are unavailable: " + id);
+      const { next, restart, changed, commit } = previous.stage(patch);
+      const mount = this.live.mounts.get(id);
+      if (changed && (restart || !mount)) {
+        const sources = new Map(this.sources).set(id, {
+          ...source,
+          configuration: next,
+        });
+        await this.change(sources, this.chosen, {
+          kind: "install",
+          reload: new Set([id]),
+          commit,
+        });
+      } else {
+        commit();
+        source.configuration = next;
+        if (changed && mount)
+          for (const fn of [...mount.changes])
+            void this.cleanup(mount, () =>
+              invoke(mount, () => fn(next.values, previous.values)),
+            );
+      }
+      return changed;
     });
   }
 
@@ -294,7 +346,7 @@ export class ServiceGraph {
     action:
       | { kind: "withdraw" }
       | { kind: "select"; id: string }
-      | { kind: "install"; reload: ReadonlySet<string> },
+      | { kind: "install"; reload: ReadonlySet<string>; commit?: () => void },
   ) {
     const choices = new Map<string, ServiceChoice>();
     for (const [id, choice] of this.plan.selections)
@@ -341,6 +393,7 @@ export class ServiceGraph {
           source,
           controller: new AbortController(),
           services: new Map(),
+          changes: new Set(),
           subscriptions: new Set(),
           effects: [],
           followers: [],
@@ -353,6 +406,7 @@ export class ServiceGraph {
         if (mount.instance) await mount.instance.run(() => this.apply(mount));
         else await this.apply(mount);
       }
+      if (action.kind === "install") action.commit?.();
       if (action.kind === "select")
         this.persistence?.write(action.id, chosen.get(action.id)!);
     } catch (error) {
@@ -610,6 +664,20 @@ export class ServiceGraph {
       await source.apply({
         ...reader,
         listeners: (id, name, kind) => this.listeners(mount, id, name, kind),
+        setting(key) {
+          mount.controller.signal.throwIfAborted();
+          const values = mount.source.configuration?.values;
+          if (!values || !Object.hasOwn(values, key))
+            throw Error("Undeclared setting: " + key);
+          return values[key];
+        },
+        onSettingsChange(fn) {
+          mount.controller.signal.throwIfAborted();
+          if (typeof fn !== "function")
+            throw Error("Expected a settings listener");
+          mount.changes.add(fn);
+          return () => mount.changes.delete(fn);
+        },
         provide(id, methods) {
           check();
           register(mount, id, methods);
