@@ -81,7 +81,9 @@ export interface Activation extends Reader {
     id: string,
     name: string,
     kind: "event" | "hook" | "state",
-  ): ReadonlyArray<(input: unknown) => Promise<unknown>>;
+  ): ReadonlyArray<
+    ((input: unknown) => Promise<unknown>) & { readonly pluginId: string }
+  >;
   effect(start: Effect): void;
   follow(ids: string[], start: (child: Reader) => Cleanup | void): void;
 }
@@ -170,8 +172,13 @@ function publish(
       if (hook.kind !== "hook") throw Error("Not a hook: " + key);
       return scope
         .listeners(id, key, "hook")
-        .map(
-          (fn) => (input: unknown) => execute(hook, [input], fn, scope.signal),
+        .map((fn) =>
+          Object.freeze(
+            Object.assign(
+              (input: unknown) => execute(hook, [input], fn, scope.signal),
+              { pluginId: fn.pluginId },
+            ),
+          ),
         );
     },
     async emit(key: string, value: unknown) {

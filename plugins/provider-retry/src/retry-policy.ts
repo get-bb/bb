@@ -1,5 +1,16 @@
-import type { RetryAvailability } from "./retry-contract.js";
-import type { PluginTurnFailedEvent } from "@get-bb/plugin-sdk";
+import type { RetryAvailability } from "./availability.js";
+
+export interface RetryFailure {
+  threadId: string;
+  requestId: string;
+  attemptNumber: number;
+  errorInfo: { category: string; httpStatusCode: number | null } | null;
+  rateLimits: {
+    kind: string;
+    status: string;
+    windows: { status: string; resetsAtMs: number | null }[];
+  } | null;
+}
 
 export const RESET_BUFFER_MS = 15_000;
 
@@ -30,7 +41,7 @@ export type RetryDecision =
     };
 
 export interface RetryPolicyInput {
-  failure: PluginTurnFailedEvent;
+  failure: RetryFailure;
   availability: RetryAvailability;
   maximumWaitMs: number | null;
   now: number;
@@ -38,7 +49,7 @@ export interface RetryPolicyInput {
 }
 
 export function blockedWindowResetAtMs(
-  rateLimits: NonNullable<PluginTurnFailedEvent["rateLimits"]>,
+  rateLimits: NonNullable<RetryFailure["rateLimits"]>,
 ): number | null {
   const blocked = rateLimits.windows.filter(
     (window) => window.status === "blocked",
@@ -72,10 +83,10 @@ export function backoffSendAtMs(args: {
 const UNAVAILABLE_HTTP_STATUS_CODES = new Set([500, 502, 503, 504]);
 
 const UNAVAILABLE_CATEGORIES = new Set<
-  NonNullable<PluginTurnFailedEvent["errorInfo"]>["category"]
+  NonNullable<RetryFailure["errorInfo"]>["category"]
 >(["connection-failed", "internal", "stream-disconnected"]);
 
-export function isUnavailableFailure(failure: PluginTurnFailedEvent): boolean {
+export function isUnavailableFailure(failure: RetryFailure): boolean {
   const errorInfo = failure.errorInfo;
   if (errorInfo === null) return false;
   return (
@@ -85,7 +96,7 @@ export function isUnavailableFailure(failure: PluginTurnFailedEvent): boolean {
   );
 }
 
-export function isRateLimitFailure(failure: PluginTurnFailedEvent): boolean {
+export function isRateLimitFailure(failure: RetryFailure): boolean {
   return (
     failure.errorInfo?.category === "rate-limit" ||
     failure.errorInfo?.httpStatusCode === 429

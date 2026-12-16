@@ -20,10 +20,8 @@ export async function listQueuedRetries(
     }));
 }
 
-export async function findQueuedRetry(
-  queue: ThreadQueue,
-  threadId: string,
-): Promise<QueuedRetry | null> {
-  const rows = await listQueuedRetries(queue, threadId);
-  return rows[0] ?? null;
+export interface RetryQueue {
+  list(threadId?: string): Promise<QueuedRetry[]>;
+  cancel(row: QueuedRetry): Promise<unknown>;
+  send(row: QueuedRetry): Promise<unknown>;
 }

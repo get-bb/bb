@@ -40,6 +40,37 @@ the field restored automatic capacity and released exactly one turn.
 The restored preview showed overall three and the same processor count
 without reloading the page.
 
+## Provider Retry
+
+[buildRetry](retry/build.ts) builds the preview fork or the private service
+server in a **new directory** under the same installed ID,
+`provider-retry-pilot`. Never run two automatic retry policies together.
+
+- The stock and private entries share [the handler](../../plugins/provider-retry/src/retry-handler.ts),
+  wait limits, diagnostic format and command parser. Wait for the retry
+  command to succeed before recording a scheduled decision. Only the
+  request ID and the decision kind and reason cross `RetryDecisions`.
+- A routing contributor injects `RetryRouting` and answers
+  `ctx.on("provider-retry/routing/availability", …)` with `not-routed`,
+  `ready`, `blocked` or `unavailable`. The owner visits contributors in
+  plugin ID order, not graph activation order. Each read has five seconds.
+  A broken source counts as unavailable unless a later source claims
+  the request. A stale local limit snapshot cannot override a refusal.
+  The pilot does not discover V1 sources. Keep using the preview with
+  stock Account Pool until it contributes to this hook.
+- The [installed comparison](../../tests/integration/fake/retry-services.test.ts)
+  seeds failed turns in a disposable server with a fake provider. An
+  eight-hour reset exceeds the default; raising the limit permits one
+  scheduled retry. Compare the durable row, `status`, `explain`, help,
+  cancellation, and saved wait across preview → services → preview.
+  The [graph tests](test/retry-service.test.ts) separately exercise
+  multiple contributors and the optional Workflows decision reader.
+
+```sh
+pnpm exec turbo run test --filter=bb-plugin-provider-retry --filter=@bb/plugin-pilots
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/retry-services.test.ts
+```
+
 ## Keep Awake
 
 The [server](keep-awake/server.ts) injects `Hosts`, `StorageKv`, `Cli` and
