@@ -1,11 +1,55 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import ts from "typescript";
 import { SURFACE_GROUPS } from "../plugins/plugin-api-docs/src/surfaces.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const runtimes = ["server", "app", "host"];
 const entries = [];
+
+function importOf(source, name, from) {
+  for (const item of source.statements) {
+    const names =
+      ts.isImportDeclaration(item) && item.importClause?.namedBindings;
+    if (!names || !ts.isNamedImports(names)) continue;
+    const spec = names.elements.find((spec) => spec.name.text === name);
+    if (spec && from(item.moduleSpecifier.text))
+      return {
+        module: item.moduleSpecifier.text,
+        name: (spec.propertyName ?? spec.name).text,
+      };
+  }
+}
+
+function returnsPlugin(path, source, name) {
+  const moved = importOf(source, name, (module) => module.startsWith("."));
+  if (moved) {
+    const base = join(dirname(path), moved.module.replace(/\.js$/u, ""));
+    const file = [base + ".ts", base + ".tsx"].find((file) => existsSync(file));
+    if (!file) return false;
+    const next = ts.createSourceFile(
+      file,
+      readFileSync(file, "utf8"),
+      ts.ScriptTarget.Latest,
+    );
+    return returnsPlugin(file, next, moved.name);
+  }
+  const factory = source.statements.find(
+    (item) => ts.isFunctionDeclaration(item) && item.name?.text === name,
+  );
+  return (
+    factory?.body?.statements.some(
+      (item) =>
+        ts.isReturnStatement(item) &&
+        item.expression &&
+        ts.isCallExpression(item.expression) &&
+        ts.isIdentifier(item.expression.expression) &&
+        importOf(source, item.expression.expression.text, (module) =>
+          module.startsWith("@get-bb/plugin/"),
+        )?.name === "definePlugin",
+    ) ?? false
+  );
+}
 
 function inspectEntry(path, runtime) {
   const helper = "definePlugin";
@@ -94,6 +138,13 @@ function inspectEntry(path, runtime) {
     ts.isCallExpression(entry) &&
     ts.isIdentifier(entry.expression) &&
     entry.expression.text === pluginApi
+  )
+    return { kind: "plugin.1" };
+  if (
+    entry &&
+    ts.isCallExpression(entry) &&
+    ts.isIdentifier(entry.expression) &&
+    returnsPlugin(path, source, entry.expression.text)
   )
     return { kind: "plugin.1" };
   if (
