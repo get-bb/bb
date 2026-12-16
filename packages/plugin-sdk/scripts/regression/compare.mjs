@@ -18,6 +18,11 @@ import {
   automationLifecycle,
   workflowRuns,
 } from "./installed.mjs";
+import {
+  repositoryWorkers,
+  pullRequestStatus,
+  gitWorkingTree,
+} from "./repositories.mjs";
 import { usage, retry } from "./scenarios.mjs";
 
 const pkg = resolve(import.meta.dirname, "../..");
@@ -59,8 +64,9 @@ async function snapshot(dir, ref) {
     "plugins/bb-guide/introduction.ts",
     "plugins/provider-retry",
     "plugins/environment-project-checkout",
-    "packages/environment-provider-host/src/progress.ts",
-    "packages/environment-provider-host/src/remove-tree.ts",
+    "packages/environment-provider-host/src",
+    "plugins/git",
+    "plugins/github-pr-status",
     "plugins/environment-personal-workspace",
     "plugins/docs",
     "plugins/drafts",
@@ -75,6 +81,12 @@ async function snapshot(dir, ref) {
   await build({
     stdin: {
       contents: `
+     export {default as gitServer} from "./plugins/git/server.ts";
+     export {makeWorkspaceStatus} from "./plugins/git/testing.ts";
+     export {gitPatchKey} from "./plugins/git/contract.ts";
+     export {default as gitHost} from "./plugins/git/host.ts";
+     export {default as prServer} from "./plugins/github-pr-status/server.ts";
+     export {default as prHost} from "./plugins/github-pr-status/host.ts";
      export {default as workflowPlugin} from "./plugins/workflows/src/server.ts";
      export {createRun as createWorkflowRun} from "./plugins/workflows/src/data.ts";
      export {DEFAULT_WORKFLOW_SETTINGS} from "./plugins/workflows/src/settings.ts";
@@ -112,13 +124,18 @@ async function snapshot(dir, ref) {
       resolveDir: tree,
     },
     alias: {
-      "bb-environment-provider-host/progress": join(
-        tree,
-        "packages/environment-provider-host/src/progress.ts",
-      ),
-      "bb-environment-provider-host/remove-tree": join(
-        tree,
-        "packages/environment-provider-host/src/remove-tree.ts",
+      ...Object.fromEntries(
+        [
+          "progress",
+          "remove-tree",
+          "git",
+          "git-types",
+          "workspace-git",
+          "branch-options",
+        ].map((name) => [
+          "bb-environment-provider-host/" + name,
+          join(tree, "packages/environment-provider-host/src/" + name + ".ts"),
+        ]),
       ),
       ...(pluginApi
         ? Object.fromEntries(
@@ -130,6 +147,7 @@ async function snapshot(dir, ref) {
         : {}),
       "@get-bb/plugin-sdk/internal": join(src, "internal"),
       "@get-bb/plugin-sdk/testing": join(src, "testing/index.ts"),
+      "@get-bb/plugin-sdk/provider-bridge": join(src, "provider-bridge.ts"),
       "@get-bb/plugin-sdk/host": join(src, "host.ts"),
       "@get-bb/plugin-sdk/process": join(src, "process.ts"),
       "@get-bb/plugin-sdk/next": join(src, "next.ts"),
@@ -141,6 +159,7 @@ async function snapshot(dir, ref) {
     nodePaths: [
       join(pkg, "node_modules"),
       join(root, "plugins/push-notifications/node_modules"),
+      join(root, "plugins/git/node_modules"),
       join(root, "plugins/workflows/node_modules"),
       join(root, "plugins/docs/node_modules"),
     ],
@@ -509,6 +528,9 @@ try {
     retentionWorker,
     retentionPanel,
     automationLifecycle,
+    repositoryWorkers,
+    gitWorkingTree,
+    pullRequestStatus,
     workflowRuns,
     guide,
     resources,

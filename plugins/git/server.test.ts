@@ -392,6 +392,85 @@ describe("Git plugin server", () => {
     ).toHaveLength(1);
   });
 
+  it("forwards cancellation of an in-flight branch lookup to just that machine call", async () => {
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "bb--git",
+      sdk: { environments: { get: async () => environment() } },
+      experimental_callHostRpc: ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("lookup stopped")),
+            { once: true },
+          );
+        }),
+    });
+    await startPlugin(entry, { bb });
+    const control = new AbortController();
+    try {
+      const lookup = harness.callRpc(
+        "branches",
+        { environmentId: "env-1", query: "main" },
+        { signal: control.signal },
+      );
+      await vi.waitFor(() =>
+        expect(harness.experimental_hostRpcCalls).toMatchObject([
+          {
+            method: `${HOST}branches`,
+            hostId: "host-1",
+            input: { query: "main", limit: 50 },
+            signal: { aborted: false },
+          },
+        ]),
+      );
+      control.abort();
+      await expect(lookup).rejects.toThrow("lookup stopped");
+      expect(harness.experimental_hostRpcCalls[0]?.signal?.aborted).toBe(true);
+      await expect(
+        harness.callRpc("refresh", { environmentId: "env-1" }),
+      ).resolves.toEqual({ ok: true });
+      expect(harness.experimental_hostRpcCalls).toHaveLength(1);
+    } finally {
+      control.abort();
+      await harness.dispose();
+    }
+  });
+
+  it("releases the environment subscriptions after the last silent watch leaves", async () => {
+    const {
+      fake: { harness },
+      subscriptions,
+    } = await turnEndHarness();
+    const input = {
+      environmentId: "env-1",
+      target: { type: "uncommitted" } as const,
+    };
+    try {
+      const stopBranches = harness.experimental_watchRpc("branches", {
+        input: { environmentId: "env-1" },
+      });
+      const stopViewed = harness.experimental_watchRpc("viewed", { input });
+      const stopPatch = harness.experimental_watchRpc("patches", {
+        key: gitPatchKey({
+          ...input,
+          ignoreWhitespace: false,
+          path: "file.ts",
+          revision: "r1",
+        }),
+      });
+      await harness.callRpc("viewed", input);
+      expect(harness.experimental_rpcInvalidations).toEqual([]);
+      expect(subscriptions.size).toBeGreaterThan(0);
+      stopViewed();
+      stopBranches();
+      expect(subscriptions.size).toBeGreaterThan(0);
+      stopPatch();
+      expect(subscriptions.size).toBe(0);
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   it("reads status afresh for each workspaceStatus call", async () => {
     const { fake } = await setup({ "env-1": environment() });
     await fake.harness.callRpc("workspaceStatus", { environmentId: "env-1" });

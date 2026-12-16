@@ -58,6 +58,18 @@ A plugin written with `@get-bb/plugin` runs through that package's own
   target thread, check project isolation, pause and resume a recurring
   schedule, dispatch once for a repeated idempotency key, settle the
   fake thread, compare change signals and reload before deleting.
+- Git working tree: compare the 15 published methods, cached and explicit
+  status, branches, patches, merge-base writes and Viewed marks across
+  reload and CLI reads. Watches on patches, branches and Viewed start
+  silently. Assert no frame on acquisition and one combined frame on
+  explicit refresh.
+- GitHub PR Status: compare discovery schemas, batched rows, a saved
+  draft across reload, CLI ready, merge method and refusal handling. Check
+  each action reaches the fake machine once, and none when disconnected.
+- Repository workers: use a disposable Git checkout for clean and edited
+  status, patch contents, conditional snapshots, cancellation and teardown.
+  Compare upstream refs and a batched detached-HEAD/missing-folder lookup
+  without invoking a live GitHub action.
 - Workflows: compare latest and selected runs, trimmed inputs, lists and
   cross-thread denials. Cancel a queued fixture once, check the exact
   origin-thread invalidation, repeat the stop, then reload. No worker

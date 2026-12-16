@@ -14,6 +14,33 @@ before changing direction. Record what supersedes it, why, and the checks
 for the new behavior in the same change. An old example or an unmapped row
 is not a reversal.
 
+## Redesign review (BB-204)
+
+The [proposed service graph](design.md) and [roadmap](roadmap.md) are
+design work, not a change to the current authoring API. The six decisions
+below still govern work on the current SDK. Record which changes are
+accepted and for which generation before implementing them. Link the
+checks below as they land. Do not silently reinterpret installed entries.
+
+| Current decision  | Proposed change for the new API                                                                                                                                                 | Evidence before adoption                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 1 · Services      | Keep RPC private. Replace owner-derived routing, explicit remote clients and discovery with injected contracts, selected providers and registries.                              | R2–R3 and R6: version matching, caller identity, replacement, rollback and no duplicate writes.             |
+| 2 · Grants        | Inject the whole public service for the runtime, including listeners. Reserve emit, hook dispatch and refresh for the provider. Keep existing narrower grants on old entries.   | R3–R4 and R8: reject untyped undeclared access and retired handles; show old listeners gain no new rights.  |
+| 3 · Intent        | Declare hooks and slots on the owning contract. Keep `ctx.on` and provider-defined decision order. Derive state refresh paths from the member and optional ID, not event names. | R4 and R7: dispatch ordering, scoped cleanup, `list/proj_123` across filters, reconnect and outlet removal. |
+| 4 · IDs           | Keep direct IDs; address a machine operation by host ID first.                                                                                                                  | R5: isolate calls and cancellation across two machines.                                                     |
+| 5 · Configuration | Prefer required settings and live changes. No new `ctx.status`.                                                                                                                 | R4 and R8: invalid values, waiting and V1 setup behavior.                                                   |
+| 6 · Compatibility | Keep the replay requirement. Evaluate a separate package and generation-aware adapters, not a version bump in place.                                                            | R8–R11: unmodified archives, installed upgrades, rollback and a separate release decision.                  |
+
+Sections 7 to 17 are an implementation of that design in `@get-bb/plugin`.
+They differ from the proposal in four places, which still need a decision:
+
+| Topic                    | Proposal                                        | Implemented                                                                                      |
+| ------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Contract version         | Its own version, separate from the package's    | The version of the package that exports it (14). Another package's provider has no version check |
+| Two providers, no choice | Wait until the person chooses                   | The owner, then bb core, then the one installed first (9)                                        |
+| Refresh                  | A `member/id` path                              | `refresh("member", id)`, and `refreshTags` for every list with a changed item                    |
+| Order of work            | Pause conversions until the two proofs are done | Both proofs and all bundled entries are done; of the core domains, only AI services has moved    |
+
 ## 1. Provide services, not an RPC API
 
 Use one `defineService` contract. The owner uses `ctx.provide`; a known

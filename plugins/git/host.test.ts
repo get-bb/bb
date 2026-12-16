@@ -8,6 +8,7 @@ import { runGit } from "bb-environment-provider-host/workspace-git";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { GitHost } from "./contract.js";
 import hostEntry from "./host.js";
+import { WorkspaceReads } from "./host/workspace-reads.js";
 
 const FILE_COUNT = 20;
 const LINE = "x".repeat(4_000);
@@ -166,6 +167,32 @@ describe("Git plugin host branches", () => {
     await vi.waitFor(async () => expect(await fetched()).toBe(true), {
       timeout: 10_000,
     });
+  });
+});
+
+describe("Git plugin host workers", () => {
+  it("keeps one worker's reads working after another worker stops", async () => {
+    const repo = await initRepo(await makeTempDir("bb-git-host-workers-"));
+    const other = startHost(hostEntry, {
+      paths: { dataDir: tempDir, tempDir },
+    });
+    const read = (work: string) => ({
+      path: repo,
+      freshness: { work, refs: "r" },
+    });
+    const dispose = vi.spyOn(WorkspaceReads.prototype, "dispose");
+    try {
+      await git.status(read("w1"));
+      await other.service(GitHost).status(read("w1"));
+      await other.stop();
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(await git.status(read("w2"))).toMatchObject({
+        outcome: "available",
+      });
+    } finally {
+      dispose.mockRestore();
+      await other.stop();
+    }
   });
 });
 
