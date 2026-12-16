@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { definePlugin } from "@get-bb/plugin/server";
+import { ThreadCreation } from "@get-bb/plugin/thread-creation";
+import { ThreadLifecycle } from "@get-bb/plugin/lifecycle";
+import { installServiceEntry } from "../../helpers/service-reader.js";
 import { waitForQueuedCommand } from "../../helpers/commands.js";
 import { installDefaultEnvironmentProviders } from "../../helpers/environment-provider.js";
 import { moveThreadStatus } from "../../helpers/thread-status.js";
@@ -135,9 +139,13 @@ describe("plugin events for a thread the plugin is creating", () => {
     delete globals.__creationOrder;
   });
 
-  it.each(CREATING_CALLS)(
-    "arrive only after threads.$method has returned to the plugin",
-    async ({ start }) => {
+  it.each(
+    CREATING_CALLS.flatMap((call) =>
+      [false, true].map((native) => ({ ...call, native })),
+    ),
+  )(
+    "arrive only after threads.$method has returned to the plugin (service: $native)",
+    async ({ start, method, native }) => {
       const server = await startTestServer();
       installDefaultEnvironmentProviders();
       const pluginsDir = await mkdtemp(join(tmpdir(), "bb-creation-order-"));
@@ -174,15 +182,51 @@ describe("plugin events for a thread the plugin is creating", () => {
           turnId: "turn-creation-order-source",
           providerThreadId: "provider-creation-order-source",
         });
-        const api = await installObserver(server, pluginsDir);
-
+        let begin!: () => Promise<{ id: string }>;
+        if (native) {
+          server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+          await installServiceEntry(
+            server,
+            PLUGIN_ID,
+            definePlugin({
+              inject: [ThreadLifecycle, ThreadCreation],
+              apply(ctx) {
+                ctx.on("threads/lifecycle/failed", ({ thread }) => {
+                  state.observations.push({
+                    event: "thread.failed",
+                    threadId: thread.id,
+                    returned: state.returned.has(thread.id),
+                  });
+                });
+                begin = () =>
+                  method === "spawn"
+                    ? ctx.threadsCreation.spawn(project.id, {
+                        environment: {
+                          type: "host",
+                          hostId: host.id,
+                          workspace: { type: "unmanaged", path: workspacePath },
+                        },
+                        input: textInput("Fail at once"),
+                        providerId: "codex",
+                      })
+                    : ctx.threadsCreation.fork(source.id, {
+                        input: textInput("Fail at once"),
+                      });
+              },
+            }),
+          );
+        } else {
+          const api = await installObserver(server, pluginsDir);
+          begin = () =>
+            start(api, {
+              hostId: host.id,
+              projectId: project.id,
+              workspacePath,
+              sourceThreadId: source.id,
+            });
+        }
         const held = holdPluginThreadCreationResponses();
-        const call = start(api, {
-          hostId: host.id,
-          projectId: project.id,
-          workspacePath,
-          sourceThreadId: source.id,
-        }).then((thread) => {
+        const call = begin().then((thread) => {
           state.returned.add(thread.id);
           return thread;
         });

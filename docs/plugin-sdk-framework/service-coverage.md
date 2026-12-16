@@ -826,6 +826,31 @@ dispatch input. This is dispatch routing evidence, not an alternative
 implementation of thread deletion. 231 implemented, 22 partial and 138
 open including 90 proposed reviews.
 
+### Lifecycle snapshots
+
+[Installed listeners](../../apps/server/test/services/plugins/plugin-thread-events.test.ts)
+compare the complete records for ten thread transitions and three
+workspace events with V1. A listener that mutates a snapshot and throws
+cannot change another reader's copy, interrupt delivery or undo the
+transition. [The creation gate](../../apps/server/test/services/plugins/plugin-thread-creation-event-order.test.ts)
+holds a failure until the creating plugin has received its own spawn
+or fork result, even when the reply is delayed.
+
+[Queue and settled listeners](../../apps/server/test/services/plugins/plugin-thread-settled.test.ts)
+compare each grouped and cancelled row and all five terminal outcomes.
+The [failure proof](../../apps/server/test/threads/turn-failed-retry.test.ts)
+compares the full error, acceptance and rate-limit details to the V1
+event builder. Pending interactions preserve both provider questions
+and plugin-owned form data without sharing an editable object. That
+accounts for all 19 V1 lifecycle names. An exhaustive
+[host map](../../apps/server/src/services/plugins/builtin-lifecycle.ts)
+guards against new names being silently omitted. The old narrow queue
+and retry projections stay intact.
+
+`bb.events.on` counts once. 232 implemented, 21 partial and 138 open
+including 90 proposed reviews. No new control methods or stock plugin
+conversions.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

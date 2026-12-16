@@ -23,7 +23,12 @@ import {
 } from "@bb/plugin-build";
 import { describeServices, type ServiceClient } from "@get-bb/plugin";
 import { Threads } from "@get-bb/plugin/threads";
-import { installServiceReader } from "../helpers/service-reader.js";
+import { definePlugin } from "@get-bb/plugin/server";
+import { TurnLifecycle } from "@get-bb/plugin/lifecycle";
+import {
+  installServiceEntry,
+  installServiceReader,
+} from "../helpers/service-reader.js";
 import { ThreadEvents } from "@get-bb/plugin/thread-events";
 import { ThreadDelivery } from "@get-bb/plugin/thread-delivery";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +102,7 @@ function installHooks(
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   setPluginHookProvider(undefined);
   setPluginThreadEventEmitter(undefined);
 });
@@ -405,6 +411,20 @@ async function drainRecoveries(
 describe("the turn.failed announcement", () => {
   it("carries the failed turn's ids and the provider's failure facts", async () => {
     await withTestHarness(async (harness) => {
+      const announced = vi.fn();
+      await installServiceEntry(
+        harness,
+        "failed-turn",
+        definePlugin({
+          inject: [TurnLifecycle],
+          apply(ctx) {
+            expect(ctx).not.toHaveProperty("threads");
+            ctx.on("threads/turns/failed", (value) => {
+              announced(value);
+            });
+          },
+        }),
+      );
       const { environment, requestId, thread } = seedFailableThread(
         harness,
         "host-ctx",
@@ -420,6 +440,9 @@ describe("the turn.failed announcement", () => {
 
       const event = buildTurnFailedEvent(harness.db, thread.id);
       if (event === null) throw new Error("expected a turn.failed payload");
+      await vi.waitFor(() =>
+        expect(announced).toHaveBeenCalledExactlyOnceWith(event),
+      );
       expect(event.threadId).toBe(thread.id);
       expect(event.requestId).toBe(requestId);
       expect(event.attemptNumber).toBe(1);

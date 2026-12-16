@@ -122,7 +122,6 @@ const proposed = Object.entries(families)
   )
   .sort((a, b) => b.prefix.length - a.prefix.length);
 
-const author = "packages/plugin/test/server.test.ts";
 const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
@@ -314,7 +313,12 @@ const proofs = [
     tasks,
     "partial",
   ],
-  ["binding", "Context.on", ["bb.events.on"], author, "partial"],
+  [
+    "binding",
+    "Lifecycle snapshots",
+    ["bb.events.on"],
+    "apps/server/test/services/plugins/plugin-thread-events.test.ts",
+  ],
   [
     "service",
     "InteractionView.form",
