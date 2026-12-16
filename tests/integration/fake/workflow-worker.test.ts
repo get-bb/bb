@@ -1,4 +1,4 @@
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { removePathWithRetry } from "../helpers/remove-path.js";
 import { buildWorkflowFixture } from "../helpers/workflow-fixture.js";
@@ -131,14 +131,17 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
     ]);
   };
   const copy = async (from: string, to: string) => {
-    await mkdir(to);
-    for (const entry of ["package.json", "skills", "dist"]) {
-      await cp(join(from, entry), join(to, entry), {
-        recursive: true,
-        errorOnExist: true,
-        force: false,
+    const app = join(from, "dist", "app.js");
+    await cp(from, to, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      filter: (file) => file !== app,
+    });
+    if (withApp)
+      await writeFile(join(to, "dist", "app.js"), await readFile(app), {
+        flag: "wx",
       });
-    }
   };
   const swap = async (from: string) => {
     await plugins.disable({ pluginId });
