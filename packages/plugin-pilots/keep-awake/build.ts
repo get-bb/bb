@@ -1,5 +1,4 @@
 import { copyFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
   buildPluginHost,
@@ -72,7 +71,7 @@ export async function buildKeepAwake(
             serviceManifest: describeServices(serverServices),
             runtimeImports: {
               "@get-bb/plugin-sdk": {
-                path: fileURLToPath(import.meta.resolve("@get-bb/plugin-sdk")),
+                path: join(services, "../../plugin-sdk/src/cli-spec.ts"),
               },
             },
           }
