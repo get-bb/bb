@@ -69,6 +69,10 @@ it("derives server aliases, listeners, handles and child grants without running 
           return [];
         },
       });
+      tasks.whileObserved("list", (id, signal) => {
+        expectTypeOf(id).toEqualTypeOf<"project">();
+        expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+      });
       tasks.refresh("list/project");
       // @ts-expect-error Events are not state.
       tasks.refresh("changed");

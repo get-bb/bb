@@ -1974,6 +1974,39 @@ describe("plugin bb.sdk bind gate", () => {
       return target.installPath(dir);
     }
 
+    it("keeps the V1 silent producer baseline for concrete keys and inputs", async () => {
+      const id = "old-observation";
+      const records: { read: unknown; signal: AbortSignal }[] = [];
+      vi.stubGlobal("__legacyObserved", records);
+      const root = await writePlugin(workDir, {
+        name: "bb-plugin-" + id,
+        serverSource: `
+        export default function(bb){
+          const schema={"~standard":{version:1,vendor:"fixture",validate(value){return {value}}}};
+          bb.rpc.register({rows:{input:schema,output:schema}},{rows:()=>1});
+          bb.rpc.experimental_whileWatched("rows",(read,signal)=>{globalThis.__legacyObserved.push({read,signal})});
+        }`,
+      });
+      expect((await service.installPath(root)).status).toBe("running");
+      const notify = onWatchedTargets.mock.calls[0]![1];
+      const target = {
+        kind: "plugin-read",
+        pluginId: id,
+        method: "rows",
+      } as const;
+      const keyed = { ...target, read: { key: "p" } };
+      const filtered = { ...target, read: { input: { page: 1, open: true } } };
+      notifyPluginChanged.mockClear();
+      notify({ started: [keyed, filtered], stopped: [] });
+      await vi.waitFor(() =>
+        expect(records.map((r) => r.read)).toEqual([keyed.read, filtered.read]),
+      );
+      expect(notifyPluginChanged).not.toHaveBeenCalled();
+      notify({ started: [], stopped: [keyed] });
+      expect(records.map((r) => r.signal.aborted)).toEqual([true, false]);
+      await service.setEnabled(id, false);
+      expect(records.map((r) => r.signal.aborted)).toEqual([true, true]);
+    });
     it("binds app requests to the installed consumer, checks keyed reads and retires scoped streams", async () => {
       const server = await startTestServer({ seedFirstPartyProviders: false });
       const target = server.pluginService;
@@ -1981,6 +2014,7 @@ describe("plugin bb.sdk bind gate", () => {
         loaded: [] as string[],
         calls: [] as unknown[],
         refresh: () => {},
+        producers: [] as { id: string; signal: AbortSignal }[],
         event: async () => {},
       };
       vi.stubGlobal("__serviceGraph", state);
@@ -2039,6 +2073,7 @@ describe("plugin bb.sdk bind gate", () => {
                return input;
              }
            });
+           owner.whileObserved("running",(id,signal)=>{state.producers.push({id,signal})});
            ctx.effect(()=>{
              state.refresh=()=>owner.refresh("running/project_1");
              state.event=()=>owner.emit("idle","live");
@@ -2056,6 +2091,7 @@ describe("plugin bb.sdk bind gate", () => {
           hash,
           servers: [{ providerId: "remote", contract: { id: Gate.id } }],
         });
+        expect(app.servers[0].producers).toEqual(["running"]);
         const { binding } = app.servers[0];
         const method = {
           kind: "method" as const,
@@ -2135,7 +2171,35 @@ describe("plugin bb.sdk bind gate", () => {
         if (!(cancelled instanceof ReadableStream))
           throw Error("Expected a stream");
         await cancelled.cancel();
-        const stream = await post(watch);
+        expect(state.producers).toEqual([]);
+        const scoped = {
+          binding,
+          member: "running",
+          query: { key: "item-1", args: ["project_1"] },
+        };
+        const keyed = { kind: "watch" as const, targets: [scoped] };
+        expect(
+          (await post({ kind: "watch", targets: [scoped, scoped] })).status,
+        ).toBe(422);
+        expect(
+          (
+            await post({
+              kind: "watch",
+              targets: [{ ...scoped, member: "idle" }],
+            })
+          ).status,
+        ).toBe(422);
+        const secondStream = await target.appServices(
+          keyed,
+          getOwnerUserId(server.db),
+          new AbortController().signal,
+        );
+        if (!(secondStream instanceof ReadableStream))
+          throw Error("Expected a stream");
+        const stream = await post({
+          ...watch,
+          targets: [scoped, watch.targets[1]],
+        });
         expect(stream.status).toBe(200);
         expect(stream.headers.get("content-type")).toContain("ndjson");
         const reader = stream
@@ -2155,10 +2219,16 @@ describe("plugin bb.sdk bind gate", () => {
         };
         try {
           expect(await next()).toEqual({ kind: "ready" });
+          await vi.waitFor(() =>
+            expect(state.producers.map((p) => p.id)).toEqual(["project_1"]),
+          );
+          await secondStream.cancel();
+          expect(state.producers[0]!.signal.aborted).toBe(false);
           state.refresh();
           expect(await next()).toEqual({
             kind: "update",
             ...watch.targets[0],
+            key: scoped.query.key,
             value: "project_1",
           });
           await state.event();
@@ -2168,6 +2238,7 @@ describe("plugin bb.sdk bind gate", () => {
             value: "live",
           });
           expect((await target.reload("dashboard")).ok).toBe(true);
+          expect(state.producers[0]!.signal.aborted).toBe(true);
           expect((await reader.read()).done).toBe(true);
         } finally {
           await reader.cancel();

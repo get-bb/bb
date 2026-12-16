@@ -1,7 +1,14 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { describe, it, expect, vi } from "vitest";
 import { definePlugin } from "@get-bb/plugin/server";
-import { describeServices, type Provider } from "@get-bb/plugin";
+import { z } from "zod";
+import {
+  defineService,
+  state,
+  method,
+  describeServices,
+  type Provider,
+} from "@get-bb/plugin";
 import {
   projectState,
   type Observation,
@@ -52,6 +59,102 @@ function entry(
 }
 
 describe("native service transactions", () => {
+  it("shares silent state work by validated read until its last observer or generation leaves", async () => {
+    const report = vi.fn();
+    const graph = new ServiceGraph(report);
+    const data = defineService("board", {
+      list: state({
+        id: z.string().min(1),
+        input: z.strictObject({ page: z.number(), open: z.boolean() }),
+        output: z.number(),
+      }),
+      reset: method({ output: z.number() }),
+    });
+    const start =
+      vi.fn<(id: string, page: number, signal: AbortSignal) => void>();
+    const read = vi.fn(() => 1);
+    let late!: () => void;
+    const source = (fail = false) => {
+      const entry = definePlugin({
+        provides: [data],
+        apply(ctx) {
+          const owner = ctx.provide(data, { list: read, reset: () => 0 });
+          const register = () =>
+            owner.whileObserved("list", (id, filters, signal) =>
+              start(id, filters.page, signal),
+            );
+          register();
+          expect(register).toThrow("Duplicate");
+          late = register;
+          if (fail) throw Error("refused");
+        },
+      });
+      return serverServiceSource(
+        readServiceEntry(entry.services, {
+          pluginId: "provider",
+          runtime: "server",
+          coreNames: new Set(),
+        }),
+        async () => ({ default: entry }),
+      );
+    };
+    await graph.install(source());
+    expect(late).toThrow("registration closed");
+    const bind = (pluginId: string, signal: AbortSignal) =>
+      graph.bindApp(
+        readServiceEntry(describeServices({ inject: [data] }), {
+          pluginId,
+          runtime: "app",
+          coreNames: new Set(),
+        }),
+        data.id,
+        signal,
+      )!;
+    const window = new AbortController();
+    const a = bind("window-a", window.signal);
+    const b = bind("window-b", new AbortController().signal);
+    expect(a.producers).toEqual(["list"]);
+    const refresh = vi.fn();
+    const filter = { page: 1, open: true };
+    const first = ["p", filter];
+    const off = a.watch("list", refresh, first);
+    filter.page = 2;
+    const other = b.watch("list", refresh, ["p", { open: true, page: 1 }]);
+    a.watch("list", refresh, first);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls.map(([id, page]) => [id, page])).toEqual([
+      ["p", 1],
+      ["p", 2],
+    ]);
+    expect(read).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    const one = start.mock.calls[0]![2],
+      two = start.mock.calls[1]![2];
+    off();
+    off();
+    expect(one.aborted).toBe(false);
+    window.abort();
+    expect(two.aborted).toBe(true);
+    expect(one.aborted).toBe(false);
+    await expect(graph.install(source(true))).rejects.toThrow("refused");
+    expect(one.aborted).toBe(false);
+    other();
+    expect(one.aborted).toBe(true);
+    expect(() => b.watch("reset", refresh, [])).toThrow();
+    expect(() => b.watch("list", refresh, ["x".repeat(16385), filter])).toThrow(
+      "16 KiB",
+    );
+    b.watch("list", refresh, ["p", { page: "bad", open: true }]);
+    await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(1));
+    expect(start).toHaveBeenCalledTimes(2);
+    b.watch("list", refresh, first);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(3));
+    await graph.install(source());
+    expect(start.mock.calls[2]![2].aborted).toBe(true);
+    expect(() => b.watch("list", refresh, first)).toThrow();
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a diamond live during preparation, rolls back a failed leaf and swaps the entire group once", async () => {
     const report = vi.fn();
     const graph = new ServiceGraph(report);

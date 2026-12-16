@@ -131,11 +131,17 @@ function project(scope: AppReader, service: Service, bound: Bound) {
     ...projectState(service, {
       signal: scope.signal,
       reconnect: bound.host.reconnect,
-      watch: (name, refresh) =>
-        scope.on(id, name, (target) => {
-          if (target === undefined || typeof target === "string")
-            refresh(target);
-        }),
+      queryWatches: true,
+      watch: (name, refresh, query) =>
+        scope.on(
+          id,
+          name,
+          (target) => {
+            if (target === undefined || typeof target === "string")
+              refresh(target);
+          },
+          query?.args,
+        ),
       read: (queries, signal) => {
         const reads = scope.get(id, signal) as typeof calls;
         return Promise.all(

@@ -50,19 +50,25 @@ function watch(
         try {
           for (const { target, binding } of streams) {
             releases.push(
-              binding.watch(target.member, (value) => {
-                try {
-                  send({
-                    kind: "update",
-                    ...target,
-                    ...(value === undefined
-                      ? {}
-                      : { value: jsonValueSchema.parse(value) }),
-                  });
-                } catch {
-                  close();
-                }
-              }),
+              binding.watch(
+                target.member,
+                (value) => {
+                  try {
+                    send({
+                      kind: "update",
+                      binding: target.binding,
+                      member: target.member,
+                      ...(target.query ? { key: target.query.key } : {}),
+                      ...(value === undefined
+                        ? {}
+                        : { value: jsonValueSchema.parse(value) }),
+                    });
+                  } catch {
+                    close();
+                  }
+                },
+                target.query?.args,
+              ),
             );
           }
           lifetime.addEventListener("abort", close, { once: true });
@@ -127,6 +133,7 @@ export function appServiceBindings(
           binding: key,
           providerId: binding.providerId,
           contract: binding.contract,
+          ...(binding.producers.length ? { producers: binding.producers } : {}),
         });
       }
       catalog.push({ pluginId, hash, declaration, servers });
@@ -183,7 +190,9 @@ export function appServiceBindings(
       case "watch": {
         if (
           new Set(
-            request.targets.map((t) => JSON.stringify([t.binding, t.member])),
+            request.targets.map((t) =>
+              JSON.stringify([t.binding, t.member, t.query?.key]),
+            ),
           ).size !== request.targets.length
         )
           throw Error("Duplicate service watch");

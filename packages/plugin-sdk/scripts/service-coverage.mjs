@@ -291,6 +291,12 @@ const proofs = [
     "tests/integration/fake/machine-services.test.ts",
     "partial",
   ],
+  [
+    "binding",
+    "State.whileObserved",
+    ["bb.rpc.experimental_whileWatched"],
+    installed,
+  ],
   ["binding", "Context.provide", ["bb.rpc.register"], tasks, "partial"],
   [
     "binding",

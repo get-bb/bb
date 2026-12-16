@@ -897,7 +897,11 @@ it("isolates each installed settings owner from invalid, incompatible and reserv
   }
 });
 
-it("recovers a failed read when the browser comes back online even if the live channels stayed open", async () => {
+it.each([false, true])(
+  "recovers an offline read even if live channels stayed open (producer: %s)",
+  recoverRead,
+);
+async function recoverRead(producer: boolean) {
   const state = createPluginFrontendReconcileState();
   const Feed = defineService("feed", {
     item: read({ id: z.string(), output: z.string() }),
@@ -926,6 +930,7 @@ it("recovers a failed read when the browser comes back online even if the live c
   const item = entry("reader", "v1", app);
   const binding = crypto.randomUUID();
   item.servers.push({
+    ...(producer ? { producers: ["item"] } : {}),
     contract: describeService(Feed),
     providerId: "owner",
     binding,
@@ -938,6 +943,9 @@ it("recovers a failed read when the browser comes back online even if the live c
     const request = JSON.parse(String(init.body)) as AppRequest;
     if (request.kind === "describe") return Response.json([item]);
     if (request.kind === "watch") {
+      const keyed = request.targets[0]!;
+      expect(keyed.query?.args).toEqual(producer ? ["a"] : undefined);
+      expect(request.targets).toHaveLength(1);
       watches++;
       return new Response(
         new ReadableStream({
@@ -947,7 +955,13 @@ it("recovers a failed read when the browser comes back online even if the live c
                 new TextEncoder().encode(JSON.stringify(message) + "\n"),
               );
             invalidate = () =>
-              push({ kind: "update", binding, member: "item", value: "a" });
+              push({
+                kind: "update",
+                binding,
+                member: "item",
+                value: "a",
+                key: keyed.query?.key,
+              });
             init.signal!.addEventListener("abort", () => controller.close(), {
               once: true,
             });
@@ -985,4 +999,4 @@ it("recovers a failed read when the browser comes back online even if the live c
   window.dispatchEvent(new Event("online"));
   await Promise.resolve();
   expect(send).toHaveBeenCalledTimes(count);
-});
+}
