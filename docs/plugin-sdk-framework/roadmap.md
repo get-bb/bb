@@ -82,7 +82,7 @@ Link dependent PRs as a stack; a green stack is not authorization to merge.
 
 1. Wrap AI selection and execution. [Audit the callers](ai-callers.md). Distinguish the single selected registry
    from the many model implementations it can contain. Inventory server
-   callers, including [availability and execution](../../apps/server/src/services/ai/ai-tasks.ts),
+   callers, including [availability and execution](../../packages/ai-services-plugin/src/ai-tasks.ts),
    [settings](../../apps/server/src/services/ai/ai-services-view.ts), jobs,
    app controls, SDK, CLI and plugin callers.
 2. Route those callers through one binding. Use deterministic providers
@@ -184,9 +184,13 @@ Track A. R6 is the early exception to the later extraction work. Rows are
 not claims about current bridge coverage. A dash means no redesign proof
 has been recorded. Split grouped rows as domains move independently.
 
+¹ AI replacement is a two-generation test of reviewed built-ins. It does
+not let an installed package replace a core service. See the
+[caller audit and measurements](ai-callers.md#extraction-and-rollback).
+
 | Order | Domain                                  | Contract | Wrapped | Routed | Extracted | Replaceable |
 | ----- | --------------------------------------- | -------- | ------- | ------ | --------- | ----------- |
-| 1     | AI services (R6)                        | —        | —       | —      | —         | —           |
+| 1     | [AI services (R6)](ai-callers.md)       | private  | #9990   | #9991  | built-in  | tested¹     |
 | 1     | Remote access                           | —        | —       | —      | —         | —           |
 | 2     | Skills, terminals, interactions         | —        | —       | —      | —         | —           |
 | 3     | Environments, machines, model providers | —        | —       | —      | —         | —           |

@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { getServiceProviders, setServiceProvider } from "@bb/db";
 import { runTextAiTask } from "../../../src/services/ai/ai-routing.js";
 import { listSystemProviderInfos } from "../../../src/services/system/execution-options.js";
 import {
@@ -136,6 +137,22 @@ describe("bb.experimental_aiServices.register (server)", () => {
       });
       await harness.pluginService.setEnabled("acme-ai", false);
       expect(harness.deps.aiServices.get(ACME_AI)).toBeNull();
+    });
+  });
+
+  it("cannot pin a reserved service to a missing provider via stale persisted preferences", async () => {
+    await withPluginHarness(async ({ deps, pluginService }) => {
+      setServiceProvider(deps.db, "ai-services", "previous-provider");
+      expect(deps.aiServices.current()).toBeUndefined();
+      await pluginService.setSafeMode(true);
+      const binding = deps.aiServices.current();
+      expect(binding?.signal.aborted).toBe(false);
+      expect((await binding!.client.list()).services).toEqual([]);
+      await pluginService.setSafeMode(false);
+      expect(deps.aiServices.current()).toBe(binding);
+      expect(getServiceProviders(deps.db).get("ai-services")).toBe(
+        "previous-provider",
+      );
     });
   });
 

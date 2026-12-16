@@ -5,8 +5,8 @@ import { createAiServiceRegistry } from "../../src/services/ai/ai-service-regist
 import {
   isAiTaskAvailable,
   runTextAiTask,
+  runVoiceAiTask,
 } from "../../src/services/ai/ai-routing.js";
-import { runAiTask } from "../../src/services/ai/ai-tasks.js";
 import { registerFakeAiService } from "../helpers/ai-services.js";
 import { withTestHarness } from "../helpers/test-app.js";
 
@@ -221,18 +221,17 @@ describe("AI task routing", () => {
           complete: task === "voice" ? async () => "Unused" : null,
           transcribe: task === "voice" ? null : async () => "Unused",
         });
-        const outcome = await runAiTask(harness.deps, {
-          task,
-          label: "test",
-          call: (service, signal) =>
-            task === "voice"
-              ? service.transcribe!(new File(["audio"], "voice.webm"), {
-                  signal,
-                  hint: null,
-                })
-              : service.complete!(PROMPT, { signal }),
-          accept: (value) => value,
-        });
+        const outcome =
+          task === "voice"
+            ? await runVoiceAiTask(harness.deps, {
+                file: new File(["audio"], "voice.webm"),
+                signal: new AbortController().signal,
+              })
+            : await runTextAiTask(harness.deps, {
+                task,
+                prompt: PROMPT,
+                label: "test",
+              });
         expect(outcome).toMatchObject({ ok: true, value: "Third-party reply" });
         expect(calls).toEqual([
           "bb-ai/bb",

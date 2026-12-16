@@ -1,9 +1,5 @@
 import type { AiBinding } from "./ai-routing.js";
-import {
-  aiServiceStatusSchema,
-  type AiServiceStatus,
-  type AiTask,
-} from "@bb/domain";
+import { aiServiceStatusSchema, type AiServiceStatus } from "@bb/domain";
 import type { NormalizedPluginAiService } from "@get-bb/plugin-sdk/internal/host-policy";
 import { aiServiceAlreadyRegisteredMessage } from "@get-bb/plugin-sdk/internal/host-policy";
 
@@ -43,28 +39,6 @@ export interface AiServiceRegistry {
 interface CreateAiServiceRegistryArgs {
   onStatusChange?: () => void;
   now?: () => number;
-}
-
-export function aiServiceTasks(service: NormalizedPluginAiService): AiTask[] {
-  return [
-    ...(service.complete === null
-      ? []
-      : (["thread-title", "commit-message"] as const)),
-    ...(service.transcribe === null ? [] : (["voice"] as const)),
-  ];
-}
-
-export function aiServiceSupportsTask(
-  service: NormalizedPluginAiService,
-  task: AiTask,
-): boolean {
-  return task === "voice"
-    ? service.transcribe !== null
-    : service.complete !== null;
-}
-
-export function aiServiceKey(service: AiServiceRegistration): AiServiceKey {
-  return { pluginId: service.pluginId, serviceId: service.id };
 }
 
 function mapKey(key: AiServiceKey): string {
@@ -143,7 +117,10 @@ export function createAiServiceRegistry(
     lifetime: (service) => lifetimes.get(service)?.signal,
     register(input) {
       const registration = { ...input };
-      const key = mapKey(aiServiceKey(registration));
+      const key = mapKey({
+        pluginId: registration.pluginId,
+        serviceId: registration.id,
+      });
       if (services.has(key)) {
         throw new Error(aiServiceAlreadyRegisteredMessage(registration.id));
       }

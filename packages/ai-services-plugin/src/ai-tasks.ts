@@ -1,5 +1,3 @@
-import { ApiError } from "../../errors.js";
-import { getAiServiceSelections } from "@bb/db";
 import type {
   AiServiceSelection,
   AiServiceStatus,
@@ -7,22 +5,21 @@ import type {
   AiTextTask,
   JsonObject,
 } from "@bb/domain";
-import type { LoggedWorkSessionDeps } from "../../types.js";
-import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
 import { cleanGeneratedLine } from "./ai-reply.js";
 import {
   aiServiceKey,
   aiServiceSupportsTask,
-  type AiServiceRegistration,
-} from "./ai-service-registry.js";
+  type AiHost,
+  type Model,
+} from "./host.js";
 
-export const AI_TASK_TIMEOUT_MS: Record<AiTask, number> = {
+const AI_TASK_TIMEOUT_MS: Record<AiTask, number> = {
   "thread-title": 8_000,
   "commit-message": 8_000,
   voice: 70_000,
 };
 
-export type AiTaskFailureReason =
+type AiTaskFailureReason =
   | "off"
   | "unavailable"
   | "timeout"
@@ -33,7 +30,7 @@ export type AiTaskOutcome<T> =
   | {
       ok: true;
       value: T;
-      service: AiServiceRegistration;
+      service: Model;
       durationMs: number;
     }
   | {
@@ -43,20 +40,13 @@ export type AiTaskOutcome<T> =
       durationMs: number;
     };
 
-export type AiTaskDeps = Pick<
-  LoggedWorkSessionDeps,
-  "aiServices" | "db" | "logger"
-> & {
-  config: Pick<LoggedWorkSessionDeps["config"], "isDevelopment">;
-};
-
 interface RunAiTaskArgs<T> {
   task: AiTask;
   label: string;
   logContext?: JsonObject;
   timeoutMs?: number;
   signal?: AbortSignal;
-  call: (service: AiServiceRegistration, signal: AbortSignal) => Promise<T>;
+  call: (service: Model, signal: AbortSignal) => Promise<T>;
   accept: (value: T) => T | null;
 }
 
@@ -73,10 +63,8 @@ function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function orderedAiServices(
-  deps: Pick<AiTaskDeps, "aiServices">,
-): AiServiceRegistration[] {
-  return deps.aiServices
+export function orderedAiServices(deps: AiHost): Model[] {
+  return deps.models
     .list()
     .sort(
       (a, b) =>
@@ -86,45 +74,38 @@ export function orderedAiServices(
     );
 }
 
-export function automaticAiServices(
-  deps: Pick<AiTaskDeps, "aiServices">,
-  task: AiTask,
-): AiServiceRegistration[] {
+function automaticAiServices(deps: AiHost, task: AiTask): Model[] {
   return orderedAiServices(deps).filter((service) =>
     aiServiceSupportsTask(service, task),
   );
 }
 
-export function selectedAiService(
-  deps: Pick<AiTaskDeps, "aiServices">,
+function selectedAiService(
+  deps: AiHost,
   task: AiTask,
   selection: Extract<AiServiceSelection, { mode: "service" }>,
-): AiServiceRegistration | null {
-  const service = deps.aiServices.get(selection);
+): Model | null {
+  const service = deps.models.get(selection);
   return service !== null && aiServiceSupportsTask(service, task)
     ? service
     : null;
 }
 
-export function aiTaskServices(
-  deps: Pick<AiTaskDeps, "aiServices">,
+function aiTaskServices(
+  deps: AiHost,
   task: AiTask,
   selection: AiServiceSelection,
-): AiServiceRegistration[] {
+): Model[] {
   if (selection.mode === "off") return [];
   if (selection.mode === "automatic") return automaticAiServices(deps, task);
   const service = selectedAiService(deps, task, selection);
   return service === null ? [] : [service];
 }
 
-export function catalogTaskAvailable(
-  deps: Pick<AiTaskDeps, "aiServices" | "db">,
-  task: AiTask,
-): boolean {
-  const selection = getAiServiceSelections(deps.db)[task];
+export function catalogTaskAvailable(deps: AiHost, task: AiTask): boolean {
+  const selection = deps.selections()[task];
   return aiTaskServices(deps, task, selection).some(
-    (service) =>
-      deps.aiServices.peekStatus(aiServiceKey(service))?.ready === true,
+    (service) => deps.models.peekStatus(aiServiceKey(service))?.ready === true,
   );
 }
 
@@ -170,19 +151,16 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function skipMessage(
-  service: AiServiceRegistration,
-  status: AiServiceStatus,
-): string | null {
+function skipMessage(service: Model, status: AiServiceStatus): string | null {
   return status.ready ? null : `${service.displayName}: ${status.message}`;
 }
 
-export async function runAiTask<T>(
-  deps: AiTaskDeps,
+async function runAiTask<T>(
+  deps: AiHost,
   args: RunAiTaskArgs<T>,
 ): Promise<AiTaskOutcome<T>> {
   const startedAt = Date.now();
-  const selection = getAiServiceSelections(deps.db)[args.task];
+  const selection = deps.selections()[args.task];
   const fail = (
     reason: AiTaskFailureReason,
     message: string,
@@ -213,14 +191,14 @@ export async function runAiTask<T>(
     message: "No AI service is ready",
   };
   for (const service of services) {
-    const lifetime = deps.aiServices.lifetime(service);
+    const lifetime = deps.models.lifetime(service);
     if (!lifetime) continue;
     const signal = args.signal
       ? AbortSignal.any([args.signal, lifetime])
       : lifetime;
     if (signal.aborted) return fail("cancelled", REQUEST_CANCELLED_MESSAGE);
     const status = await abortable(
-      deps.aiServices.status(aiServiceKey(service)),
+      deps.models.status(aiServiceKey(service)),
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) throw error;
@@ -285,7 +263,7 @@ export async function runAiTask<T>(
           message: `${service.displayName}: ${message}`,
         };
         deps.logger.warn(
-          { ...fields, ...runtimeErrorLogFields(deps.config, error) },
+          { ...fields, ...deps.errorFields(error) },
           `${args.label} failed`,
         );
       }
@@ -297,7 +275,7 @@ export async function runAiTask<T>(
 }
 
 export function runCatalogTextTask(
-  deps: AiTaskDeps,
+  deps: AiHost,
   args: {
     task: AiTextTask;
     label: string;
@@ -337,14 +315,14 @@ function trimPrompt(prompt: string | undefined): string | null {
 }
 
 export async function runCatalogVoiceTask(
-  deps: AiTaskDeps,
+  deps: AiHost,
   args: TranscribeVoiceInputArgs & { timeoutMs?: number },
 ) {
   if (args.file.size === 0) {
-    throw new ApiError(400, "invalid_request", "Audio file must not be empty");
+    throw deps.invalid("Audio file must not be empty");
   }
   if (args.file.size > VOICE_TRANSCRIPTION_MAX_BYTES) {
-    throw new ApiError(400, "invalid_request", "Audio file exceeds 25MB limit");
+    throw deps.invalid("Audio file exceeds 25MB limit");
   }
 
   const hint = trimPrompt(args.prompt);

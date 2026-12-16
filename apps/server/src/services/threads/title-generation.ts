@@ -16,10 +16,10 @@ import {
   truncateWithEllipsis,
   truncateToWidthAtWordBoundary,
 } from "@bb/text-utils";
+import type { AiResult } from "@get-bb/plugin/ai-services";
 import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { runTextAiTask } from "../ai/ai-routing.js";
-import type { AiTaskFailureReason } from "../ai/ai-tasks.js";
 import { readTextAttachmentPrefix } from "../projects/attachments.js";
 import type { CommandResultSideEffectsDeps } from "../../internal/command-result-side-effects.js";
 import { parseStoredTurnRequestEvent } from "./thread-events.js";
@@ -417,7 +417,7 @@ async function loadThreadTitleRegenerationContext(
 }
 
 function titleRegenerationError(
-  reason: AiTaskFailureReason,
+  reason: Extract<AiResult, { ok: false }>["reason"],
   message: string,
 ): ApiError {
   const detail = `Could not regenerate the title, so the current title was kept: ${message}`;
