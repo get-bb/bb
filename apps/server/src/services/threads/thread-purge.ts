@@ -57,16 +57,21 @@ export function holdThreadPurge(
   };
 }
 
-async function pluginsLetPurge(
+async function collectPurgeVotes(
   deps: ThreadPurgeDeps,
   threadId: string,
-): Promise<boolean> {
+): Promise<() => boolean> {
   const provider = pluginHookProvider();
-  if (provider === undefined) return true;
+  if (provider === undefined) return () => pluginHookProvider() === undefined;
   const hooks = provider.listHooks("thread.delete_finalize");
-  if (hooks.length === 0) return true;
+  const current = () =>
+    pluginHookProvider() === provider &&
+    !provider.isLoadingPlugins() &&
+    hooks.every((hook) => !hook.lifetime?.aborted && !hook.detached?.()) &&
+    provider.listHooks("thread.delete_finalize").length === hooks.length;
+  if (hooks.length === 0) return current;
   const thread = getThread(deps.db, threadId);
-  if (thread === null) return true;
+  if (thread === null) return current;
   const context = { threadId, projectId: thread.projectId };
   let proceed = true;
   await dispatchSerial(hooks, async (hook) => {
@@ -101,7 +106,7 @@ async function pluginsLetPurge(
       );
     }
   });
-  return proceed;
+  return () => proceed && current();
 }
 
 function purgeThreadBatch(deps: ThreadPurgeDeps, threadId: string): boolean {
@@ -146,7 +151,8 @@ export function threadPurgeSweep(deps: ThreadPurgeDeps): ItemSweep {
     key: (pending) => pending.threadId,
     process: async ({ startedAt, threadId }) => {
       if (startedAt === null) {
-        if (!(await pluginsLetPurge(deps, threadId))) {
+        const approved = await collectPurgeVotes(deps, threadId);
+        if (!approved()) {
           waiting.add(threadId);
           return;
         }

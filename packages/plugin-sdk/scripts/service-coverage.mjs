@@ -988,10 +988,18 @@ const proofs = [
   ],
   [
     "service",
-    "Threads.beforeDispatch",
-    ["bb.experimental_hooks.on", "bb.experimental_hooks.recheck"],
-    dispatch,
+    "Threads.beforeDispatch / ThreadRetention.beforePurge",
+    ["bb.experimental_hooks.on"],
+    "apps/server/test/threads/thread-purge.test.ts",
     "partial",
+    "dispatch",
+  ],
+  [
+    "service",
+    "Threads.recheckQueue",
+    ["bb.experimental_hooks.recheck"],
+    dispatch,
+    "implemented",
     "dispatch",
   ],
   [

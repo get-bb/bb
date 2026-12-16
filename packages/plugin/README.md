@@ -358,6 +358,20 @@ These descriptors support non-secret string, number, boolean and select settings
 Never put a credential in a default or a plain string setting. The V1
 settings and setup path is unchanged.
 
+## Delaying thread removal
+
+When cleanup needs time, inject `ThreadRetention` from
+`@get-bb/plugin/lifecycle`. Answer `threads/retention/beforePurge` with
+`{ action: "wait" }` or `{ action: "proceed" }` for the given
+`{ threadId, projectId }`. The thread is already hidden. This grants
+neither deletion nor export. Keep the handler idempotent: until all
+active listeners agree, later sweeps can ask again. Throwing, timing
+out or returning an invalid decision keeps the rows. Disabling the
+plugin withdraws its hold. This is not a durable backup guarantee.
+
+No purge recheck command is needed. `ctx.threads.recheckQueue()` schedules
+reevaluation of dispatch waits, not physical removal.
+
 ## Listening for resource changes
 
 Inject the relevant contracts from `@get-bb/plugin/changes`. Each

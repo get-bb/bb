@@ -805,6 +805,27 @@ further updates. These are ephemeral events, not a durable cursor or
 global invalidation. 230 implemented, 23 partial and 138 open including
 90 review proposals. No change to product routing counts.
 
+### Retention decisions
+
+[The installed purge proof](../../apps/server/test/threads/thread-purge.test.ts)
+places a V1 handler between two service listeners. After soft deletion
+they see the same thread and project IDs in installation order. Any
+wait, invalid decision, throw or timeout retains the rows, without
+short-circuiting the rest of that pass. A late success cannot finish an
+old sweep. Immediately before marking a purge started, core verifies
+that the registrations which agreed are still live and no voter joined.
+Replacing a listener while another one waits, even after the old one
+answered, defers removal to a fresh sweep. Once removal starts a later
+sweep cannot ask about the removed thread. A listener cannot delete a thread or schedule a sweep
+through this grant.
+
+The V1 recheck only wakes **dispatch**. [The installed dispatch proof](../../apps/server/test/threads/dispatch-hooks.test.ts)
+exercises the queue recheck on the Threads service. Hook registration
+remains partial: the capacity context does not include the full V1
+dispatch input. This is dispatch routing evidence, not an alternative
+implementation of thread deletion. 231 implemented, 22 partial and 138
+open including 90 proposed reviews.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -5,6 +5,7 @@ import { errorMessage } from "../lib/error-log-fields.js";
 export interface PluginHookRegistration<K extends PluginHookName> {
   pluginId: string;
   handler: PluginHookHandler<K>;
+  readonly lifetime?: AbortSignal;
   detached?(): boolean;
 }
 
