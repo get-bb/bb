@@ -5,6 +5,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listSystemProviderInfos } from "../../../src/services/system/execution-options.js";
+import { HostProviders, type HostProvider } from "@get-bb/plugin/providers";
+import { definePlugin } from "@get-bb/plugin/server";
+import { installServiceEntry } from "../../helpers/service-reader.js";
+import * as v from "valibot";
+import { defineService, method } from "@get-bb/plugin";
+import { buildThreadStartCommand } from "../../../src/services/threads/thread-commands.js";
+import { encodeClientTurnRequestIdNumber } from "@bb/domain";
+import { textInput } from "../../helpers/prompt-input.js";
+import {
+  seedHostSession,
+  seedProjectWithSource,
+  seedEnvironment,
+  seedThread,
+} from "../../helpers/seed.js";
 import { withTestHarness } from "../../helpers/test-app.js";
 
 async function writePlugin(
@@ -80,10 +94,308 @@ describe("bb.providers.register (server)", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllGlobals();
     setPluginEnvironmentProviderBridge(undefined);
     await rm(workDir, { recursive: true, force: true });
   });
 
+  it("rejects a second claimant from the same graph replacement before publishing either provider", async () => {
+    await withTestHarness(async (harness) => {
+      const { providerRegistry } = harness.deps;
+      const plugins = harness.pluginService;
+      const Link = defineService("host-reader", {
+        version: method({ output: v.string() }),
+      });
+      const offer = (id: string): HostProvider => ({
+        id,
+        displayName: "Fixture",
+        capabilities: {
+          supportsServiceTier: false,
+          supportsNativeUserQuestion: false,
+          fork: "none",
+          supportsManualCompaction: false,
+          supportsThreadArchive: false,
+          supportsThreadRename: false,
+          permissionModes: ["auto"],
+          reasoningLevels: ["medium"],
+        },
+        composerActions: [],
+      });
+      let conflict = false;
+      await installServiceEntry(
+        harness,
+        "left-offer",
+        definePlugin({
+          inject: [HostProviders],
+          provides: [Link],
+          apply(ctx) {
+            ctx.provide(Link, { version: () => "one" });
+            ctx.providersHost.register(
+              offer(conflict ? "shared-draft" : "left-id"),
+            );
+          },
+        }),
+        true,
+      );
+      await installServiceEntry(
+        harness,
+        "right-offer",
+        definePlugin({
+          inject: [HostProviders, Link],
+          apply(ctx) {
+            ctx.providersHost.register(
+              offer(conflict ? "shared-draft" : "right-id"),
+            );
+          },
+        }),
+        true,
+      );
+      const first = providerRegistry.get("left-id")!;
+      const second = providerRegistry.get("right-id")!;
+      expect(first.pluginId).toBe("left-offer");
+      expect(second.pluginId).toBe("right-offer");
+      conflict = true;
+      expect(await plugins.reload("left-offer")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(
+          "Provider already claimed: shared-draft",
+        ),
+      });
+      expect(providerRegistry.get("shared-draft")).toBeNull();
+      expect(providerRegistry.get("left-id")).toBe(first);
+      expect(providerRegistry.get("right-id")).toBe(second);
+      conflict = false;
+      expect(await plugins.reload("left-offer")).toMatchObject({ ok: true });
+      expect(providerRegistry.get("left-id")).not.toBe(first);
+      expect(providerRegistry.get("right-id")).not.toBe(second);
+      expect(providerRegistry.get("right-id")?.pluginId).toBe("right-offer");
+    });
+  });
+  it("uses a staged host bridge registration with live settings, existing ownership and revocable leases", async () => {
+    await withTestHarness(async (harness) => {
+      const { providerRegistry } = harness.deps;
+      const plugins = harness.pluginService;
+      const options = vi.fn();
+      const notify = vi.spyOn(harness.hub, "notifySystem");
+      const pluginId = "test-host-offer";
+      const id = "host-offer";
+      const declaration: HostProvider = {
+        id,
+        displayName: "My Remote Agent",
+        icon: "Zap",
+        capabilities: {
+          supportsServiceTier: true,
+          supportsNativeUserQuestion: true,
+          fork: "tip",
+          supportsManualCompaction: true,
+          supportsThreadArchive: false,
+          supportsThreadRename: false,
+          permissionModes: ["accept-edits", "full"],
+          reasoningLevels: ["low", "medium", "high"],
+        },
+        maintenance: { health: true, usage: true },
+        composerActions: ["plan"],
+        nativeSkillRoots: { project: [".test/skills"] },
+        bridgeOptions: { channel: "local" },
+        activeTurnDisplay: "rollup",
+        models: { scope: "workspace" },
+        extensionKinds: { sample: { item: v.object({ number: v.number() }) } },
+        deriveProviderOptions(context) {
+          options(context);
+          if (context.model === "broken") return { mode: Number.NaN };
+          return { mode: context.settings.mode ?? "" };
+        },
+      };
+      let reject = false;
+      let lease!: { dispose(): void };
+      let late!: () => void;
+      await installServiceEntry(
+        harness,
+        "needs-host",
+        definePlugin({
+          inject: [HostProviders],
+          apply(ctx) {
+            expect(() => ctx.providersHost.register(declaration)).toThrow(
+              /no bridge/,
+            );
+          },
+        }),
+      );
+      await installServiceEntry(
+        harness,
+        pluginId,
+        definePlugin({
+          settings: {
+            mode: { type: "string", label: "Mode", default: "first" },
+          },
+          inject: [HostProviders],
+          apply(ctx) {
+            expect(ctx).not.toHaveProperty("providers");
+            for (const field of [
+              "experimental_placement",
+              "internal_DO_NOT_USE_guidedSignIn",
+              "serverBridge",
+              "placement",
+            ])
+              expect(() =>
+                ctx.providersHost.register({
+                  ...declaration,
+                  [field]: "server",
+                }),
+              ).toThrow(/Unexpected/);
+            expect(() =>
+              ctx.providersHost.register({ ...declaration, id: "codex" }),
+            ).toThrow(/already registered/);
+            expect(() =>
+              ctx.providersHost.register({
+                ...declaration,
+                icon: "elsewhere/image",
+              }),
+            ).toThrow(/not an icon/);
+            const disposed = ctx.providersHost.register({
+              ...declaration,
+              id: "transient-offer",
+            });
+            disposed.dispose();
+            const initial = providerRegistry.get(id);
+            const next = ctx.providersHost.register(declaration);
+            expect(providerRegistry.get(id)).toBe(initial);
+            expect(() => ctx.providersHost.register(declaration)).toThrow(
+              /already registered/,
+            );
+            if (reject) throw Error("declined update");
+            late = () =>
+              ctx.providersHost.register({
+                ...declaration,
+                id: "late-provider",
+              });
+            lease = next;
+          },
+        }),
+        true,
+      );
+      expect(notify).toHaveBeenCalledWith([
+        "plugins-changed",
+        "provider-registrations-changed",
+      ]);
+      expect(late).toThrow(/activation/);
+      const old = providerRegistry.get(id)!;
+      expect(old).toMatchObject({
+        pluginId,
+        placement: "host",
+        bridgeOptions: { channel: "local" },
+        guidedSignIn: false,
+        info: {
+          id,
+          displayName: "My Remote Agent",
+          available: true,
+          activeTurnDisplay: "rollup",
+          maintenance: { health: true, usage: true, installation: false },
+          capabilities: {
+            supportsFork: true,
+            supportsSessionRewind: false,
+            modelCatalogScope: "workspace",
+          },
+        },
+        serverCapabilities: {
+          supportsManualCompaction: true,
+          reasoningLevels: ["low", "medium", "high"],
+        },
+      });
+      expect(providerRegistry.get("transient-offer")).toBeNull();
+      const context = {
+        threadId: "thr_example",
+        projectId: "proj_example",
+        model: "demo",
+        permissionMode: "full" as const,
+      };
+      expect(old.deriveProviderOptions(context)).toEqual({ mode: "first" });
+      expect(
+        await plugins.updateSettings(pluginId, { mode: "second" }),
+      ).toMatchObject({ ok: true });
+      expect(old.deriveProviderOptions(context)).toEqual({ mode: "second" });
+      expect(options).toHaveBeenLastCalledWith({
+        ...context,
+        settings: { mode: "second" },
+      });
+      const { host } = seedHostSession(harness.deps, { id: "offer-host" });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+      });
+      const thread = seedThread(harness.deps, {
+        environmentId: environment.id,
+        projectId: project.id,
+        providerId: id,
+      });
+      const command = await buildThreadStartCommand(harness.deps, {
+        environment,
+        execution: {
+          model: "host-model",
+          permissionMode: "full",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          source: "client/turn/requested",
+        },
+        fork: null,
+        permissionEscalation: "ask",
+        input: textInput("hello"),
+        projectId: project.id,
+        providerId: id,
+        requestId: encodeClientTurnRequestIdNumber({ value: 1 }),
+        syncGeneratedTitle: false,
+        thread,
+      });
+      expect(command.options.providerOptions).toEqual({ mode: "second" });
+      expect(options).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          threadId: thread.id,
+          projectId: project.id,
+          model: "host-model",
+          settings: { mode: "second" },
+        }),
+      );
+      expect(() =>
+        old.deriveProviderOptions({ ...context, model: "broken" }),
+      ).toThrow(/finite JSON/);
+      expect(
+        options.mock.calls.filter(([input]) => input.model === "broken"),
+      ).toHaveLength(1);
+      const previous = lease;
+      reject = true;
+      expect((await plugins.reload(pluginId)).ok).toBe(false);
+      expect(providerRegistry.get(id)).toBe(old);
+      expect(old.deriveProviderOptions(context)).toEqual({ mode: "second" });
+      reject = false;
+      expect((await plugins.reload(pluginId)).ok).toBe(true);
+      const current = providerRegistry.get(id)!;
+      expect(current).not.toBe(old);
+      expect(() => old.deriveProviderOptions(context)).toThrow();
+      previous.dispose();
+      expect(current.deriveProviderOptions(context)).toEqual({
+        mode: "second",
+      });
+      expect(
+        providerRegistry.list().filter((row) => row.info.id === id),
+      ).toHaveLength(1);
+      lease.dispose();
+      lease.dispose();
+      expect(providerRegistry.get(id)).toBeNull();
+      expect(() => current.deriveProviderOptions(context)).toThrow();
+      expect((await plugins.reload(pluginId)).ok).toBe(true);
+      expect(
+        (await listSystemProviderInfos(harness.deps, {})).some(
+          (item) => item.id === id,
+        ),
+      ).toBe(true);
+      await plugins.setEnabled(pluginId, false);
+      expect(providerRegistry.get(id)).toBeNull();
+      expect(providerRegistry.get("codex")?.pluginId).toBe("provider-codex");
+    });
+  });
   it("adds the provider to the composed listing and removes it when the plugin is disabled", async () => {
     await withTestHarness(async (harness) => {
       const notifySystem = vi.spyOn(harness.deps.hub, "notifySystem");

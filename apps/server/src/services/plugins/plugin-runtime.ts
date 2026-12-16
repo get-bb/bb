@@ -536,7 +536,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const ai = builtinAiServices(deps, (id, error) =>
     pluginLog.warn(id, "AI service refresh failed", error),
   );
-  const registrations = builtinRegistrations(deps.db);
+  const registrations = builtinRegistrations(
+    deps.db,
+    (id) => services.settings(id)?.values ?? {},
+  );
   const { storage } = registrations;
   const workspace = builtinWorkspace((id) => loaded.get(id)?.handle.api);
   const providerEnvironment = builtinProviderEnvironment();
@@ -2697,7 +2700,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             const { cli, background, storage, agents, ui } = plugin.handle.api;
             const sqlite = stageSqlite(storage);
             return {
-              beforeCommit: sqlite.beforeCommit,
+              beforeCommit() {
+                for (const { id } of plugin.handle.listProviderDeclarations()) {
+                  const current = deps.providerRegistry?.get(id);
+                  if (current && current.pluginId !== row.id)
+                    throw Error("Provider already registered: " + id);
+                }
+                sqlite.beforeCommit();
+              },
               log: (level, message) => pluginLog[level](row.id, message),
               invoke(run) {
                 const result = pluginCodeContext.run(row.id, run);
@@ -2721,6 +2731,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                     agents,
                     ui,
                     http: plugin.handle.api.http,
+                    providers: plugin.handle.api.providers,
                     models: plugin.handle.api.experimental_aiServices,
                   },
                   () => runEntry(plugin, apply),

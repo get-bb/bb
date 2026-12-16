@@ -56,6 +56,7 @@ export function installServiceEntry(
   server: Harness,
   pluginId: string,
   entry: Definition,
+  hostBridge = false,
 ) {
   const key = "__bbListener_" + pluginId;
   vi.stubGlobal(key, entry);
@@ -66,6 +67,7 @@ export function installServiceEntry(
     `
    export const {services,apply}=globalThis[${JSON.stringify(key)}];
  `,
+    hostBridge,
   );
 }
 
@@ -74,6 +76,7 @@ async function installReader(
   pluginId: string,
   serviceManifest: Definition["services"],
   code: string,
+  hostBridge = false,
 ) {
   const root = join(server.config.dataDir, pluginId);
   await mkdir(root);
@@ -86,9 +89,15 @@ async function installReader(
       description: "Installed reader",
       branding: { icon: "Zap" },
       server: "./dist/server.js",
+      ...(hostBridge ? { host: "./bridge.ts" } : {}),
     },
   };
   await writeFile(join(root, "package.json"), JSON.stringify(pkg));
+  if (hostBridge)
+    await writeFile(
+      join(root, "bridge.ts"),
+      "export const experimental_providerBridge={experimental_apiVersion:1,handleLine(){}};",
+    );
   const serverEntry = join(root, "reader.mjs");
   await writeFile(serverEntry, code);
   const toolchain = await resolvePluginBuildToolchain(root, {

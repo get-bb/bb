@@ -1082,6 +1082,24 @@ A stale write returns 409. Read again before deciding whether to change
 the newer value. `reset(key)` restores the default and advances the
 revision. For visible sidebar panels, `null` means all and `[]` means none.
 
+### Registering a machine-backed agent provider
+
+Inject `HostProviders` from `@get-bb/plugin/providers` and call
+`ctx.providersHost.register(declaration)` during activation. The plugin
+still needs a `bb.host` entry implementing the existing provider bridge.
+This grant supplies a registry entry, not bridge calls or directory access.
+
+Use `HostProvider` for capabilities, cold models, maintenance and picker
+metadata. Use plain `bridgeOptions`, `visibility` and option `icon`
+fields. The host validates plugin-owned icons, IDs, models and schemas.
+An optional `deriveProviderOptions` receives the command's thread and
+project IDs, execution settings and the current service settings. Return
+bounded plain JSON; these options are stored and sent to the machine.
+
+A conflicting ID rejects activation. The returned `dispose()` withdraws
+only that declaration. Register replacements in a new activation, not
+from a delayed callback. Server placement is not part of this grant.
+
 ### Contributing provider process settings
 
 `ProviderEnvironment` and `ProviderEnvironmentHealth` from

@@ -1,3 +1,5 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { Json } from "./schema.js";
 import type { TurnExecution } from "./queue.js";
 import * as v from "valibot";
 import { defineService, hook, local, method } from "./contract.js";
@@ -242,3 +244,88 @@ export const ProviderEnvironmentHealth = defineService(
     ),
   },
 );
+
+type NativeRoot =
+  | string
+  | {
+      path: string;
+      recursive?: boolean;
+      ancestors?: boolean;
+      namePrefix?: string;
+      skipIfManifest?: string;
+    };
+type NativeRoots = {
+  user?: readonly NativeRoot[];
+  project?: readonly NativeRoot[];
+};
+type ProviderOption = Option & { icon?: string };
+type Effort =
+  | "none"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "ultracode"
+  | "max"
+  | "ultra";
+export interface ProviderOptionsContext {
+  threadId: string;
+  projectId: string;
+  model: string;
+  permissionMode: Permission;
+  promptMode?: "plan";
+  settings: Readonly<Record<string, boolean | string | number | undefined>>;
+}
+export interface HostProvider {
+  id: string;
+  displayName: string;
+  family?: string;
+  icon?: string;
+  bridgeOptions?: Readonly<Record<string, Json>>;
+  visibility?: "always" | "installed";
+  maintenance?: Partial<ProviderInfo["maintenance"]>;
+  capabilities: {
+    supportsServiceTier: boolean;
+    supportsNativeUserQuestion: boolean;
+    fork: "none" | "tip" | "checkpoint";
+    supportsManualCompaction: boolean;
+    supportsThreadArchive: boolean;
+    supportsThreadRename: boolean;
+    permissionModes: readonly Permission[];
+    reasoningLevels: readonly Effort[];
+  };
+  composerActions: readonly ("plan" | "goal")[];
+  completedTurnDisplay?: ProviderInfo["completedTurnDisplay"];
+  activeTurnDisplay?: ProviderInfo["activeTurnDisplay"];
+  strings?: ProviderInfo["strings"];
+  serviceTiers?: readonly ProviderOption[];
+  reasoningLevels?: readonly ProviderOption[];
+  extensionKinds?: Readonly<
+    Record<string, { item?: StandardSchemaV1; state?: StandardSchemaV1 }>
+  >;
+  models?: {
+    scope?: "workspace" | "host";
+    fallback?: readonly {
+      id: string;
+      displayName: string;
+      description: string;
+      supportedReasoningEfforts: readonly {
+        reasoningEffort: string;
+        label?: string;
+        description: string;
+      }[];
+      defaultReasoningEffort: string;
+      isDefault: boolean;
+    }[];
+  };
+  env?: { passthrough: readonly string[] };
+  nativeSkillRoots?: NativeRoots;
+  nativeCommandRoots?: NativeRoots;
+  resolvesNativeRoots?: boolean;
+  deriveProviderOptions?(
+    context: ProviderOptionsContext,
+  ): Readonly<Record<string, Json>>;
+}
+export const HostProviders = defineService("providers/host", {
+  register: local<(declaration: HostProvider) => { dispose(): void }>(),
+});
