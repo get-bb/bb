@@ -21,8 +21,9 @@ import { execHostFile, hostToolchain } from "@bb/process-utils";
 import {
   selectServiceProvider,
   type ServiceEntry,
-} from "../../../src/services/plugins/service-contracts.js";
-import { ServiceGraph } from "../../../src/services/plugins/service-graph.js";
+  ServiceGraph,
+} from "@bb/plugin-runtime";
+
 import {
   readServerServiceArtifact,
   serverServiceSource,

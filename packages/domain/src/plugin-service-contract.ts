@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { jsonObjectSchema } from "./json-value.js";
+import {
+  jsonObjectSchema,
+  canonicalPluginReadInput,
+  type JsonValue,
+} from "./json-value.js";
 
 const member = z.strictObject({
   kind: z.enum(["method", "state", "event", "hook", "slot", "local"]),
@@ -73,3 +77,10 @@ export const pluginServiceManifestSchema = z.strictObject({
 export type PluginServiceManifest = z.infer<typeof pluginServiceManifestSchema>;
 export type PluginServiceContract = z.infer<typeof contract>;
 export type PluginServiceRequirement = z.infer<typeof requirement>;
+
+export function sameServiceData(a: JsonValue, b: JsonValue | undefined) {
+  return (
+    b !== undefined &&
+    canonicalPluginReadInput(a) === canonicalPluginReadInput(b)
+  );
+}

@@ -2,7 +2,7 @@ import {
   ServiceGraph,
   serviceGroups,
   type ServiceSource,
-} from "./service-graph.js";
+} from "@bb/plugin-runtime";
 import {
   installedServiceEntry,
   serverServiceSource,
@@ -2988,7 +2988,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
-    serviceSettings: (id: string) => services.settings(id),
+    serviceSettings: (id: string) => {
+      const settings = services.settings(id);
+      return settings instanceof ServiceSettings ? settings : undefined;
+    },
     configureService: (id: string, values: Record<string, unknown>) =>
       contexts.transition(async () => {
         const changed = await services.configure(id, values);

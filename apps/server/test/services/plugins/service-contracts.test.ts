@@ -4,7 +4,7 @@ import {
   readServiceEntry,
   selectServiceProvider,
   serviceIncompatibility,
-} from "../../../src/services/plugins/service-contracts.js";
+} from "@bb/plugin-runtime";
 
 const tasks: PluginServiceContract = {
   id: "tasks",

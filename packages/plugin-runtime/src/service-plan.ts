@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import {
   selectServiceProvider,
   type ServiceEntry,
@@ -92,8 +91,15 @@ export function serviceTransition(
   reload: Iterable<string> = [],
 ) {
   const changed = new Set(reload);
-  for (const [id, inputs] of draft.active)
-    if (!isDeepStrictEqual(live.active.get(id), inputs)) changed.add(id);
+  for (const [id, inputs] of draft.active) {
+    const previous = live.active.get(id);
+    if (
+      !previous ||
+      previous.size !== inputs.size ||
+      [...inputs].some(([key, value]) => previous.get(key) !== value)
+    )
+      changed.add(id);
+  }
   for (const id of live.active.keys())
     if (!draft.active.has(id)) changed.add(id);
   return {

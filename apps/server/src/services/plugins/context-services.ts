@@ -6,7 +6,7 @@ import {
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createKeyedLock } from "../lib/async-deduper.js";
-import { ServiceDependencies } from "./service-dependencies.js";
+import { ServiceDependencies } from "@bb/plugin-runtime";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
 type Entry = ReturnType<typeof definePlugin>;

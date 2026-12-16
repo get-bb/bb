@@ -4,8 +4,11 @@ import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
 import { z } from "zod";
 import { createPluginKv } from "./plugin-kv.js";
 import { reservedServerRoots } from "./server-service-artifact.js";
-import { readServiceEntry } from "./service-contracts.js";
-import type { ServiceCaller, ServiceSource } from "./service-graph.js";
+import {
+  readServiceEntry,
+  type ServiceCaller,
+  type ServiceSource,
+} from "@bb/plugin-runtime";
 
 export const storageKv: PluginServiceContract = {
   id: "storage/kv",

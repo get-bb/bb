@@ -1,7 +1,7 @@
-import { isDeepStrictEqual } from "node:util";
 import semver from "semver";
 import {
   pluginServiceManifestSchema,
+  sameServiceData,
   type PluginServiceContract,
   type PluginServiceManifest,
   type PluginServiceRequirement,
@@ -93,7 +93,7 @@ export function serviceIncompatibility(
   )
     return `needs ${contract.id} ${range}, found ${offered.version}`;
   for (const [name, member] of Object.entries(contract.members)) {
-    if (!isDeepStrictEqual(member, offered.members[name]))
+    if (!sameServiceData(member, offered.members[name]))
       return `incompatible member ${contract.id}/${name}`;
   }
   if (
@@ -129,7 +129,7 @@ export function selectServiceProvider(
     if (offers.has(pluginId))
       throw Error(`Duplicate installed provider for ${id}: ${pluginId}`);
     const prior = versions.get(contract.version);
-    if (prior && !isDeepStrictEqual(prior, contract))
+    if (prior && !sameServiceData(prior, contract))
       throw Error(`Conflicting declarations for ${id} ${contract.version}`);
     versions.set(contract.version, contract);
     offers.set(pluginId, contract);
