@@ -26,7 +26,9 @@ import {
   sweepProviderEnvironment,
 } from "../../../src/services/environments/environment-engine.js";
 import { seedHostSession, seedProjectWithSource } from "../../helpers/seed.js";
-import { withTestHarness } from "../../helpers/test-app.js";
+import { MachineForceRemoval, MachineRemoval } from "@get-bb/plugin/machines";
+import { installServiceReader } from "../../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../../helpers/test-app.js";
 import type { TestAppHarness as TestHarness } from "../../helpers/test-app.js";
 
 const API = "/api/v1";
@@ -161,6 +163,56 @@ async function strandRemoval(
   expect(requestMachineRemoval(harness.deps, hostId)).toBe(true);
   await sweepProviderMachine(harness.deps, hostId);
 }
+
+it("cannot escalate normal machine removal when workspace cleanup fails", async () => {
+  const server = await startTestServer();
+  try {
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: normal } = await installServiceReader(
+      server,
+      "retry-machine",
+      MachineRemoval,
+      (c) => c.delete("draft"),
+    );
+    const { client: force } = await installServiceReader(
+      server,
+      "force-machine",
+      MachineForceRemoval,
+      (c) => c.forceRemove("draft"),
+    );
+    const { target, environment, machineRemove } =
+      seedMachineWithWorkspace(server);
+    const id = target.host.id;
+    await strandRemoval(server, id, target.session.id);
+    expect(normal).not.toHaveProperty("forceRemove");
+    expect(force).not.toHaveProperty("delete");
+    await expect(
+      Reflect.apply(normal.delete, null, [id, { force: true }]),
+    ).rejects.toThrow();
+    await expect(normal.retryCleanup(id)).rejects.toMatchObject({
+      status: 502,
+      code: "machine_teardown_failed",
+    });
+    expect(getHost(server.db, id)).toMatchObject({
+      phase: "removing",
+      teardownStatus: "failed",
+    });
+    expect(machineRemove).not.toHaveBeenCalled();
+    expect(await force.forceRemove(id)).toMatchObject({
+      ok: true,
+      progress: "complete",
+    });
+    expect(getHost(server.db, id)?.phase).toBe("destroyed");
+    expect(getEnvironment(server.db, environment.id)).toMatchObject({
+      status: "destroyed",
+      path: null,
+    });
+    expect(machineRemove).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 it("finishes removing a machine whose workspace cleanup cannot reach it", async () =>
   withTestHarness(async (harness) => {

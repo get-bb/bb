@@ -82,6 +82,7 @@ const families = {
     ],
     "Separate owner controls from plugin reads": [
       "bb.sdk.plugins",
+      "bb.sdk.hosts.experimental_reconnect",
       "bb.sdk.hosts.experimental_getEnrollmentCommand",
       "bb.sdk.projects.machineEnvironment",
       "bb.sdk.projects.setMachineEnvironmentVariable",
@@ -546,6 +547,46 @@ const proofs = [
       "bb.sdk.hosts.experimental_startProviderCliInstall",
     ],
     "apps/server/test/public/public-provider-installations.test.ts",
+  ],
+  [
+    "service",
+    "MachineOptions.providers",
+    ["bb.sdk.hosts.experimental_listProviders"],
+    "apps/server/test/services/machines/provider-orchestration.test.ts",
+  ],
+  [
+    "service",
+    "MachineProvisioning.create",
+    ["bb.sdk.hosts.experimental_create"],
+    "apps/server/test/services/machines/provider-orchestration.test.ts",
+  ],
+  [
+    "service",
+    "MachinePower",
+    [
+      "bb.sdk.hosts.experimental_suspend",
+      "bb.sdk.hosts.experimental_resume",
+      "bb.sdk.hosts.experimental_reconcile",
+    ],
+    "apps/server/test/services/machines/provider-orchestration.test.ts",
+  ],
+  [
+    "service",
+    "MachineUpdates.retry",
+    ["bb.sdk.hosts.retryUpdate"],
+    "apps/server/test/public/public-host-management.test.ts",
+  ],
+  [
+    "service",
+    "MachineRemoval and MachineForceRemoval",
+    ["bb.sdk.hosts.delete"],
+    "apps/server/test/services/machines/force-removal.test.ts",
+  ],
+  [
+    "service",
+    "MachineRemoval.retryCleanup",
+    ["bb.sdk.hosts.experimental_retryCleanup"],
+    "apps/server/test/services/machines/force-removal.test.ts",
   ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [

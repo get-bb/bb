@@ -40,7 +40,9 @@ import {
   seedTurnStarted,
 } from "../helpers/seed.js";
 import { installMachineProvider } from "../helpers/machine-provider.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { MachineUpdates } from "@get-bb/plugin/machines";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 const API = "/api/v1";
 
@@ -68,6 +70,57 @@ function requestJoinCode(app: {
     }),
   );
 }
+
+it("only queues an update retry for an older daemon and never grants re-enrollment", async () => {
+  const server = await startTestServer();
+  try {
+    const { id } = seedHost(server.deps, { id: "versioned-machine" });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "protocol-updates",
+      MachineUpdates,
+      (c) => c.retry(id),
+    );
+    expect(refused).toContain("active plugin");
+    for (const name of [
+      "reconnect",
+      "experimental_reconnect",
+      "experimental_getEnrollmentCommand",
+      "createJoinCode",
+      "delete",
+    ])
+      expect(client).not.toHaveProperty(name);
+    await expect(client.retry(id)).rejects.toMatchObject({
+      status: 409,
+      code: "host_update_not_needed",
+    });
+    const version = (offset: number) =>
+      updateHost(server.db, server.hub, id, {
+        lastRejectedProtocolVersion: HOST_DAEMON_PROTOCOL_VERSION + offset,
+      });
+    version(1);
+    await expect(client.retry(id)).rejects.toMatchObject({
+      status: 409,
+      code: "host_cannot_self_update",
+    });
+    expect(server.hub.takeHostProtocolUpdateRetry(id)).toBe(false);
+    version(-1);
+    const result = await client.retry(id);
+    expect(result).toEqual({ ok: true, progress: "in-progress" });
+    expect(server.hub.takeHostProtocolUpdateRetry(id)).toBe(true);
+    expect(server.hub.takeHostProtocolUpdateRetry(id)).toBe(false);
+    expect(
+      await server.pluginService
+        .getApi("protocol-updates")!
+        .sdk.hosts.retryUpdate({ hostId: id }),
+    ).toEqual(result);
+    expect(server.hub.takeHostProtocolUpdateRetry(id)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public host management", () => {
   it("reads machine paths after an offline session without requiring threads", async () => {
