@@ -407,7 +407,7 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
         : "apps/server/test/public/public-system-cli-command.test.ts",
     });
   expect(byName.get("bb.providers.register")).toMatchObject({
-    target: "HostProviders.register",
+    target: "HostProviders.register / ServerProviders.register",
     test: "apps/server/test/services/plugins/plugin-provider-registration.test.ts",
     status: "partial",
     routing: "not-proven",

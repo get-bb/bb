@@ -2,6 +2,8 @@ import type {
   HostProvider,
   ProviderOptionsContext,
 } from "@get-bb/plugin/providers";
+import type { ServerBridgeFactory } from "@get-bb/plugin/server-providers";
+import { stageServerBridge } from "./service-server-bridge.js";
 import type { PluginProviders } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 
@@ -14,14 +16,16 @@ function options(value: HostProvider["serviceTiers"]) {
   }));
 }
 
-export function hostProviderClaims(
+export function providerClaims(
   settings: (id: string) => ProviderOptionsContext["settings"],
+  report: (pluginId: string, error: unknown) => void,
 ) {
   const claims = new Map<string, { pluginId: string; count: number }>();
   function register(
     registry: PluginProviders,
     caller: ServiceCaller,
     args: unknown[],
+    placement: "host" | "server",
   ) {
     if ("userId" in caller) throw Error("Expected a plugin caller");
     if (
@@ -30,16 +34,29 @@ export function hostProviderClaims(
       typeof args[0] !== "object" ||
       Array.isArray(args[0])
     )
-      throw Error("Expected one host provider");
-    const declaration = args[0] as HostProvider;
+      throw Error("Expected one " + placement + " provider");
+    const declaration = { ...args[0] } as HostProvider & {
+      bridge?: ServerBridgeFactory;
+    };
+    const hosting = placement === "host";
+    const forbidden = hosting
+      ? ["bridge"]
+      : [
+          "env",
+          "nativeSkillRoots",
+          "nativeCommandRoots",
+          "resolvesNativeRoots",
+          "bridgeOptions",
+        ];
     for (const name of Object.keys(declaration)) {
       if (
         name.startsWith("experimental_") ||
         name.startsWith("internal_") ||
+        forbidden.includes(name) ||
         name === "placement" ||
         name === "serverBridge"
       )
-        throw Error("Unexpected host provider field: " + name);
+        throw Error("Unexpected " + placement + " provider field: " + name);
     }
     const { id, deriveProviderOptions } = declaration;
     if (
@@ -54,8 +71,16 @@ export function hostProviderClaims(
       throw Error("Provider already claimed: " + id);
     const withdrawn = new AbortController();
     const owner = AbortSignal.any([signal, withdrawn.signal]);
+    const { bridge } = declaration;
+    if (!hosting && typeof bridge !== "function")
+      throw Error("Expected a server bridge factory");
+    const staged = hosting
+      ? undefined
+      : stageServerBridge(owner, (error) => report(pluginId, error));
     const entry = registry.register({
       id,
+      experimental_placement: placement,
+      experimental_serverBridge: staged?.bind,
       displayName: declaration.displayName,
       family: declaration.family,
       icon: declaration.icon,
@@ -94,7 +119,13 @@ export function hostProviderClaims(
       entry.dispose();
     }
     signal.addEventListener("abort", dispose, { once: true });
-    if (signal.aborted) dispose();
+    try {
+      if (staged && bridge) staged.prepare(bridge);
+      owner.throwIfAborted();
+    } catch (error) {
+      dispose();
+      throw error;
+    }
     return { dispose };
   }
   return { register };

@@ -234,6 +234,7 @@ describe("bb.providers.register (server)", () => {
             for (const field of [
               "experimental_placement",
               "internal_DO_NOT_USE_guidedSignIn",
+              "bridge",
               "serverBridge",
               "placement",
             ])

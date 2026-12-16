@@ -43,7 +43,7 @@ function promptText(input: TurnStartParams["input"]): string {
   return input.map((item) => (item.type === "text" ? item.text : "")).join("");
 }
 
-function createBridge(
+export function createBridge(
   host: experimental_PluginServerBridgeHost,
 ): experimental_PluginServerBridge {
   const sessions = new Map<string, Session>();
@@ -401,6 +401,44 @@ function createBridge(
   };
 }
 
+export const echoProvider = {
+  id: PROVIDER_ID,
+  displayName: "Echo (server)",
+  icon: "Zap",
+  strings: {
+    signInHint: "Nothing to sign in to: the echo agent runs in the server.",
+    expiredHint: "Echo sessions never expire.",
+    installUrl: "https://github.com/get-bb/bb",
+  },
+  maintenance: { health: false, usage: false, installation: false },
+  capabilities: {
+    supportsServiceTier: false,
+    supportsNativeUserQuestion: true,
+    fork: "none",
+    supportsManualCompaction: false,
+    supportsThreadArchive: false,
+    supportsThreadRename: false,
+    permissionModes: ["full"],
+    reasoningLevels: ["medium"],
+  },
+  reasoningLevels: [{ id: "medium", label: "Speak" }],
+  composerActions: [],
+  models: {
+    fallback: [
+      {
+        id: MODEL,
+        displayName: "Echo Server 1",
+        description: "Repeats what it hears, from inside the server.",
+        supportedReasoningEfforts: [
+          { reasoningEffort: "medium", description: "Speak" },
+        ],
+        defaultReasoningEffort: "medium",
+        isDefault: true,
+      },
+    ],
+  },
+} as const;
+
 export default function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: STAMP_TOOL,
@@ -416,41 +454,7 @@ export default function plugin(bb: BbPluginApi) {
   });
 
   bb.providers.register({
-    id: PROVIDER_ID,
-    displayName: "Echo (server)",
-    icon: "Zap",
-    strings: {
-      signInHint: "Nothing to sign in to: the echo agent runs in the server.",
-      expiredHint: "Echo sessions never expire.",
-      installUrl: "https://github.com/get-bb/bb",
-    },
-    maintenance: { health: false, usage: false, installation: false },
-    capabilities: {
-      supportsServiceTier: false,
-      supportsNativeUserQuestion: true,
-      fork: "none",
-      supportsManualCompaction: false,
-      supportsThreadArchive: false,
-      supportsThreadRename: false,
-      permissionModes: ["full"],
-      reasoningLevels: ["medium"],
-    },
-    reasoningLevels: [{ id: "medium", label: "Speak" }],
-    composerActions: [],
-    models: {
-      fallback: [
-        {
-          id: MODEL,
-          displayName: "Echo Server 1",
-          description: "Repeats what it hears, from inside the server.",
-          supportedReasoningEfforts: [
-            { reasoningEffort: "medium", description: "Speak" },
-          ],
-          defaultReasoningEffort: "medium",
-          isDefault: true,
-        },
-      ],
-    },
+    ...echoProvider,
     experimental_placement: "server",
     experimental_serverBridge: createBridge,
   });

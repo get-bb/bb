@@ -920,6 +920,25 @@ during activation; not server placement, late re-declaration, internal
 setup UI or the V1 unavailable-listing path for a broken host artifact.
 239 implemented, 20 partial, 132 open including 90 review proposals.
 
+### In-process agent registration
+
+[Server placement checks](../../apps/server/test/providers/server-placed-provider.test.ts)
+exercise the same scripted echo implementation through V1 and
+`ServerProviders.register`. Compared dynamic catalogs, session options,
+streaming, a second turn, stop, unsolicited turns, questions and approval,
+restart, clearing context, a tool call and refusal with no host or
+environment. Also tested a single accepted steer during an active turn,
+factory failure, draft withdrawal and a retired model result. No real
+agent ran. Capturing the initial catalog method lost later model changes;
+the service now resolves that optional method at read time.
+
+Both placement grants use the same registry and ID claims. Only the
+server grant accepts a bridge factory, and only the host grant accepts
+machine settings. The packed server type surface derives from the same
+protocol declarations with a Zod type peer, not a V1 runtime dependency.
+The registration row stays partial for late re-declaration, private setup
+UI and unavailable listings; no change to the totals or routing evidence.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

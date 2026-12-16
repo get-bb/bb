@@ -2,7 +2,8 @@ import {
   HostProviders,
   type ProviderOptionsContext,
 } from "@get-bb/plugin/providers";
-import { hostProviderClaims } from "./builtin-host-providers.js";
+import { ServerProviders } from "@get-bb/plugin/server-providers";
+import { providerClaims } from "./builtin-host-providers.js";
 import { Http } from "@get-bb/plugin/http";
 import { registerRoute, registerSocket } from "./builtin-http.js";
 import { ModelContributions } from "@get-bb/plugin/ai-services";
@@ -163,11 +164,17 @@ interface Registrars {
 export function builtinRegistrations(
   db: DbConnection,
   settings: (id: string) => ProviderOptionsContext["settings"],
+  report: (pluginId: string, error: unknown) => void,
 ) {
-  const claims = hostProviderClaims(settings);
+  const claims = providerClaims(settings, report);
   const hostProviders = builtinSource(describeService(HostProviders), {
     register(caller, ...args) {
-      return claims.register(draft(caller).providers, caller, args);
+      return claims.register(draft(caller).providers, caller, args, "host");
+    },
+  });
+  const serverProviders = builtinSource(describeService(ServerProviders), {
+    register(caller, ...args) {
+      return claims.register(draft(caller).providers, caller, args, "server");
     },
   });
   const drafts = new Map<string, Registrars>();
@@ -296,6 +303,7 @@ export function builtinRegistrations(
       background,
       ...agents.sources,
       hostProviders,
+      serverProviders,
       toolSources,
       mentions,
       models,

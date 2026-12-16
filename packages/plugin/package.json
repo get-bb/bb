@@ -58,6 +58,11 @@
       "types": "./dist/workspace.d.ts",
       "default": "./dist/workspace.js"
     },
+    "./server-providers": {
+      "source": "./src/server-providers.ts",
+      "types": "./dist/server-providers.d.ts",
+      "default": "./dist/server-providers.js"
+    },
     "./providers": {
       "source": "./src/providers.ts",
       "types": "./dist/providers.d.ts",
@@ -235,7 +240,7 @@
     }
   },
   "scripts": {
-    "build": "tsc6 -p tsconfig.build.json",
+    "build": "tsc6 -p tsconfig.build.json && node scripts/bridge-types.mjs",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs --noEmit",
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json"
@@ -248,22 +253,29 @@
   "devDependencies": {
     "@bb/domain": "workspace:*",
     "@bb/tsconfig": "workspace:*",
+    "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "rollup": "^4.70.0",
+    "rollup-plugin-dts": "^6.5.1",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "zod": {
       "optional": true
     }
   }
