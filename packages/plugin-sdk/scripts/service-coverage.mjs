@@ -119,6 +119,7 @@ const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
+const queue = "apps/server/test/threads/queued-message-update.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
@@ -482,25 +483,22 @@ const proofs = [
     "partial",
   ],
   ["service", "Threads.retry", ["bb.sdk.threads.retry"], retries, "partial"],
+  ["service", "WorkspaceQueue.list", ["bb.sdk.threads.queue.list"], queue],
   [
     "service",
-    "Threads.listQueuedRetries / queuedRetries",
-    ["bb.sdk.threads.queue.list"],
-    retries,
-    "partial",
-  ],
-  [
-    "service",
-    "Threads.sendQueued",
-    ["bb.sdk.threads.queuedMessages.send"],
-    retries,
-    "partial",
-  ],
-  [
-    "service",
-    "Threads.cancelQueued",
-    ["bb.sdk.threads.queuedMessages.delete"],
-    retries,
+    "QueuedMessages",
+    [
+      "bb.sdk.threads.queuedMessages.list",
+      "bb.sdk.threads.queuedMessages.create",
+      "bb.sdk.threads.queuedMessages.update",
+      "bb.sdk.threads.queuedMessages.delete",
+      "bb.sdk.threads.queuedMessages.experimental_holdForEdit",
+      "bb.sdk.threads.queuedMessages.experimental_releaseEditHold",
+      "bb.sdk.threads.queuedMessages.reorder",
+      "bb.sdk.threads.queuedMessages.setGroupBoundary",
+      "bb.sdk.threads.queuedMessages.send",
+    ],
+    queue,
   ],
   [
     "service",

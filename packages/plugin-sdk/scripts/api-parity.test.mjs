@@ -244,6 +244,31 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.get("bb.sdk.threads.getPluginMetadata")?.status).toBe(
     "partial",
   );
+  expect(byName.get("bb.sdk.threads.queue.list")).toMatchObject({
+    target: "WorkspaceQueue.list",
+    status: "implemented",
+    routing: "not-proven",
+  });
+  for (const method of [
+    "list",
+    "create",
+    "update",
+    "experimental_holdForEdit",
+    "experimental_releaseEditHold",
+    "reorder",
+    "setGroupBoundary",
+    "send",
+    "delete",
+  ]) {
+    expect(byName.get("bb.sdk.threads.queuedMessages." + method)).toMatchObject(
+      {
+        target: "QueuedMessages",
+        status: "implemented",
+        routing: "not-proven",
+        test: "apps/server/test/threads/queued-message-update.test.ts",
+      },
+    );
+  }
   expect(byName.get("bb.sdk.threads.fork")).toMatchObject({
     target: "Threads",
     status: "open",
