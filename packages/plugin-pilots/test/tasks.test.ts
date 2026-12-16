@@ -1,10 +1,7 @@
-import {
-  ServiceGraph,
-  readServiceEntry,
-  type ServiceSource,
-} from "@bb/plugin-runtime";
+import { ServiceGraph } from "@bb/plugin-runtime";
+import { source } from "./source.js";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { definePlugin, type Definition } from "@get-bb/plugin/server";
+import { definePlugin } from "@get-bb/plugin/server";
 import type { ServiceClient } from "@get-bb/plugin";
 import { createStore } from "../../../plugins/tasks/api/index.js";
 import { watchTasks } from "../tasks/store.js";
@@ -61,21 +58,6 @@ it("publishes only committed changes to scoped readers, including nested moves, 
   const { bb, harness } = createFakePluginHost({ pluginId: "tasks-pilot" });
   const failure = vi.fn();
   const graph = new ServiceGraph(failure);
-  const origin = (pluginId: string) => ({
-    pluginId,
-    coreNames: new Set<string>(),
-    runtime: "server" as const,
-  });
-  function source(id: string, definition: Definition): ServiceSource {
-    return {
-      ...readServiceEntry(definition.services, origin(id)),
-      async apply(scope) {
-        if (!("apply" in definition) || typeof definition.apply !== "function")
-          throw Error("Missing entry");
-        await definition.apply(scope);
-      },
-    };
-  }
   const changes: TaskChange[] = [];
   const paths: string[] = [];
   let tasks!: ServiceClient<typeof Tasks>;
@@ -98,7 +80,7 @@ it("publishes only committed changes to scoped readers, including nested moves, 
       source("tasks-pilot", owner),
       source("reader", reader),
       {
-        ...readServiceEntry(reader.services, origin("view")),
+        ...source("view", reader),
         apply(ctx) {
           for (const name of ["get", "list", "openCount", "projects"])
             ctx.on("tasks", name, (id) => {

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
 import { migrations } from "./data.js";
 import { toJsonValue } from "./json-value.js";
-import { followRetryDecisions } from "./retry-handoff.js";
+import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";
 import { createWorkflowService } from "./service.js";
 import {
   DEFAULT_WORKFLOW_SETTINGS,
@@ -87,8 +87,14 @@ const inject = [
   "legacy",
 ] as const;
 const provides = { workflows };
-export default definePlugin({ inject, provides, apply: plugin });
-async function plugin(ctx: Context<typeof inject, typeof provides>) {
+export default workflowPlugin();
+export function workflowPlugin(read?: ReadDecision) {
+  return definePlugin({ inject, provides, apply: (ctx) => plugin(ctx, read) });
+}
+async function plugin(
+  ctx: Context<typeof inject, typeof provides>,
+  read?: ReadDecision,
+) {
   const { legacy: bb, providers, pluginId } = ctx;
   const settings = registerWorkflowSettings(bb);
   const db = ctx.storage.database();
@@ -106,7 +112,7 @@ async function plugin(ctx: Context<typeof inject, typeof provides>) {
       legacy: bb,
       providers,
       pluginId,
-      readDecision: followRetryDecisions(ctx),
+      readDecision: read ?? followRetryDecisions(ctx),
       refresh(threadId) {
         if (!ctx.signal.aborted) publication.refresh("active", { threadId });
       },

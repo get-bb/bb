@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./keep-awake": "./keep-awake/build.ts",
-    "./tasks": "./tasks/build.ts"
+    "./tasks": "./tasks/build.ts",
+    "./retry-api": "./retry/api.ts"
   },
   "scripts": {
     "test": "vitest run --config vitest.config.ts",
@@ -25,6 +26,8 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "react": "^19.3.1",
+    "bb-plugin-provider-retry": "workspace:*",
+    "bb-plugin-workflows": "workspace:*",
     "bb-plugin-tasks": "workspace:*",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "vitest": "^5.1.2",

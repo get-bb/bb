@@ -74,6 +74,40 @@ and unknown; refuse destructive cleanup on missing, retired or failed
 authority. Revalidate at commit and test recovery and the separate
 machine-removal path. This is an audit, not a change to cleanup policy.
 
+### Provider Retry → Workflows
+
+Both private pilots import
+[`RetryDecisions`](../../packages/plugin-pilots/retry/api.ts) from
+`@bb/plugin-pilots/retry-api`. The contract is `provider-retry/decisions`
+version 1. It exports a read by thread ID, not a queue command, plugin
+lookup or a raw diagnostic. The selected provider need not have the
+package name of the original plugin.
+
+[Provider Retry](../../packages/plugin-pilots/retry/provider.ts) shares
+the read used by the CLI and the original `decision.get` caller. Only
+the request ID and decision kind and reason reach the new reader.
+[Workflows](../../packages/plugin-pilots/retry/workflows.ts) follows
+the optional binding. Absence, a pending decision (`null`) and a failed
+read are different. A refused, malformed, timed-out or retired read
+fails that attempt. It does not trigger discovery or another call.
+The existing workflow policy still checks the queue and latest turn
+before deciding whether a worker needs another attempt.
+
+- [Native graph test](../../packages/plugin-pilots/test/retry.test.ts):
+  hold the retry command, verify the decision is absent until commit,
+  withdraw the provider with a retry already queued, refuse a later
+  command and replace a reader mid-call.
+- [Worker comparison](../../packages/plugin-pilots/test/workflows.test.ts):
+  start the real workflow service against a disposable database and
+  simulated provider. Bind the optional provider **after** the child
+  starts. On a final decline both paths fail the run with the same
+  error and one child. Only the preview uses historical discovery.
+
+These are two registration surfaces per pilot in the harness, not
+a change to the default entries. The preview still owns settings,
+tools, background work, CLI and legacy wire names. No public contract
+package, installation proof or conversion credit is implied.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
