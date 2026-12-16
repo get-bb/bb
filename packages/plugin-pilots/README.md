@@ -92,6 +92,13 @@ integer ranges. The installed test also checks live edits, rejection of
 a whole patch when one value is invalid, and reset. This exercises the
 new descriptors, not V1 configuration status or recovery of old runs.
 
+The same integration file also installs a storage-only preview fixture,
+the service handoff and the preview again. It shares the [real migrations
+and query code](../../plugins/workflows/src/data.ts). It creates two
+runs, recovers an interrupted claim, cancels one and confirms the other
+is still claimed on rollback. Neither retired handle can read or cancel
+work. No agent executes in this store comparison.
+
 The first test builds the handoff entry with a test observer. It
 installs Provider Retry separately and selects a refusing provider,
 then restores the original. There is no product command for the

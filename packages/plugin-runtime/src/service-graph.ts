@@ -113,6 +113,7 @@ interface ServiceInstance {
   invoke<T>(run: () => T): T;
   withdraw(): void;
   activate(): void;
+  beforeCommit?(): void;
   publish(): void | (() => void);
   discard(): Promise<void>;
   retire(): Promise<void>;
@@ -616,6 +617,7 @@ export class ServiceGraph {
         if (mount.instance) await mount.instance.run(() => this.apply(mount));
         else await this.apply(mount);
       }
+      for (const mount of staged) mount.instance?.beforeCommit?.();
       if (action.kind === "install") action.commit?.();
       if (action.kind === "select")
         this.persistence?.write(action.id, chosen.get(action.id)!);

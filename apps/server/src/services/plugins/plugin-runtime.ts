@@ -17,10 +17,8 @@ import { ServiceSettings } from "./service-settings.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
 import { builtinThreads } from "./builtin-threads.js";
-import {
-  builtinStorage,
-  builtinRegistrations,
-} from "./builtin-service-sources.js";
+import { builtinRegistrations } from "./builtin-service-sources.js";
+import { stageSqlite } from "./service-sqlite.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
@@ -533,8 +531,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const ai = builtinAiServices(deps, (id, error) =>
     pluginLog.warn(id, "AI service refresh failed", error),
   );
-  const storage = builtinStorage(deps.db);
-  const registrations = builtinRegistrations();
+  const registrations = builtinRegistrations(deps.db);
+  const { storage } = registrations;
   const threads = builtinThreads(
     deps,
     (id) => loaded.get(id)?.handle.api.sdk.threads,
@@ -2642,7 +2640,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           create(signal) {
             const plugin = create();
             service.owners?.set(signal, plugin);
+            const { cli, background, storage } = plugin.handle.api;
+            const sqlite = stageSqlite(storage);
             return {
+              beforeCommit: sqlite.beforeCommit,
               log: (level, message) => pluginLog[level](row.id, message),
               invoke(run) {
                 const result = pluginCodeContext.run(row.id, run);
@@ -2657,8 +2658,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                 return result;
               },
               async run(apply) {
-                await registrations.stage(row.id, plugin.handle.api, () =>
-                  runEntry(plugin, apply),
+                await registrations.stage(
+                  row.id,
+                  { cli, background, sqlite },
+                  () => runEntry(plugin, apply),
                 );
                 if (service.owners && !plugin.handle.canOverlap)
                   throw Error(

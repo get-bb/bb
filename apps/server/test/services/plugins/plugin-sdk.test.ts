@@ -45,6 +45,7 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { Storage, type PluginSqlite } from "@get-bb/plugin/storage";
 import { Background } from "@get-bb/plugin/background";
 import { Cli } from "@get-bb/plugin/cli";
 import { AiServices } from "@get-bb/plugin/ai-services";
@@ -701,6 +702,182 @@ describe("plugin bb.sdk bind gate", () => {
       expect(missing.statusDetail).toContain("Undeclared");
     });
 
+    it("keeps SQLite separate from KV, rejects malformed declarations and late opens", async () => {
+      const state = { loaded: [] as string[], late: () => {} };
+      vi.stubGlobal("__serviceGraph", state);
+      const owner = describeServices({ inject: [Storage] });
+      for (const [id, inject, call, reason] of [
+        [
+          "only-kv",
+          [{ contract: storageKv, range: "^1" }],
+          'ctx.get("storage").sqlite()',
+          "Undeclared",
+        ],
+        ["only-sql", owner.inject, 'ctx.get("storage/kv")', "Undeclared"],
+        [
+          "wrong-sql",
+          owner.inject,
+          'ctx.get("storage").sqlite([{}])',
+          "string",
+        ],
+        [
+          "extra-sql",
+          owner.inject,
+          'ctx.get("storage").sqlite([],"other")',
+          "Expected",
+        ],
+      ] as const) {
+        const row = await service.installPath(
+          await artifact(id, { ...owner, inject }, call),
+        );
+        expect(row.status).toBe("error");
+        expect(row.statusDetail).toContain(reason);
+      }
+      const row = await service.installPath(
+        await artifact(
+          "late-sql",
+          owner,
+          'const sql=ctx.get("storage");ctx.effect(()=>{state.late=()=>sql.sqlite()})',
+        ),
+      );
+      expect(row.status).toBe("running");
+      expect(state.late).toThrow("during activation");
+    });
+
+    it("scopes SQLite statements and transactions to the installed generation, keeping rejected migrations out", async () => {
+      const stores = new Map<string, PluginSqlite>();
+      const errors: string[] = [];
+      const state = { loaded: [] as string[], stores, errors };
+      vi.stubGlobal("__serviceGraph", state);
+      const open = (id: string, changes: string[] = [], extra = "") =>
+        artifact(
+          id,
+          describeServices({ inject: [Storage] }),
+          `
+        const changes=${JSON.stringify(changes)};
+        const db=ctx.get("storage").sqlite(changes);
+        changes.push("DROP TABLE history");
+        for(const operation of [()=>db.prepare("SELECT 1"),()=>db.transaction(()=>{})()]){
+          try{operation()}catch(error){state.errors.push(error.message)}
+        }
+        ${extra}
+        ctx.effect(()=>{state.stores.set(ctx.pluginId,db)});
+      `,
+        );
+      const initial = "CREATE TABLE history (item TEXT PRIMARY KEY)";
+      const use = (id: string) => {
+        const db = stores.get(id);
+        if (!db) throw Error("Missing store: " + id);
+        return db;
+      };
+      for (const id of ["left", "right"]) {
+        const row = await service.installPath(await open(id, [initial]));
+        expect(row.status, row.statusDetail ?? id).toBe("running");
+        const db = use(id);
+        expect(Object.keys(db).sort()).toEqual(["prepare", "transaction"]);
+        expect(db.prepare("SELECT * FROM history").all()).toEqual([]);
+        const statement = db.prepare("INSERT INTO history VALUES (?)");
+        expect(statement).not.toHaveProperty("database");
+        expect(statement.run(id).changes).toBe(1);
+      }
+      expect(errors).toHaveLength(4);
+      for (const error of errors) expect(error).toContain("committed");
+      const left = use("left"),
+        right = use("right");
+      const insert = left.prepare("INSERT INTO history VALUES (?)");
+      const read = left.prepare("SELECT item FROM history ORDER BY item");
+      const inner = left.transaction(() => insert.run("two"));
+      const outer = left.transaction(() => {
+        insert.run("one");
+        inner();
+        throw Error("rollback");
+      });
+      expect(outer).not.toHaveProperty("database");
+      const asyncWork = left.transaction(async () => insert.run("async"));
+      expect(asyncWork).toThrow("cannot return a promise");
+      expect(outer).toThrow("rollback");
+      expect(read.all()).toEqual([{ item: "left" }]);
+      expect(right.prepare("SELECT item FROM history").get()).toEqual({
+        item: "right",
+      });
+      const second = "ALTER TABLE history ADD COLUMN note TEXT";
+      for (const [changes, extra] of [
+        [[initial, second], "throw Error('bad draft')"],
+        [[initial + " "], ""],
+        [[initial, second, "INVALID SQL"], ""],
+        [[initial], 'ctx.get("storage").sqlite([])'],
+      ] as const) {
+        await open("left", [...changes], extra);
+        expect((await service.reload("left")).ok).toBe(false);
+        expect(use("left")).toBe(left);
+        expect(read.all()).toEqual([{ item: "left" }]);
+        expect(() => left.prepare("SELECT note FROM history")).toThrow();
+      }
+      await open("left", [initial, second]);
+      expect((await service.reload("left")).ok).toBe(true);
+      for (const op of [
+        () => left.prepare("SELECT 1"),
+        () => read.all(),
+        () => insert.run("stale"),
+        inner,
+      ])
+        expect(op).toThrow();
+      expect(use("left").prepare("SELECT * FROM history").get()).toEqual({
+        item: "left",
+        note: null,
+      });
+      expect(right.prepare("SELECT item FROM history").get()).toEqual({
+        item: "right",
+      });
+      const retained = use("left").prepare("SELECT item FROM history");
+      await service.stop();
+      expect(() => retained.get()).toThrow();
+      service = await restart();
+      expect(use("left").prepare("SELECT item FROM history").all()).toEqual([
+        { item: "left" },
+      ]);
+      expect(use("right").prepare("SELECT item FROM history").all()).toEqual([
+        { item: "right" },
+      ]);
+    });
+    it("does not migrate a service database if a dependent rejects its draft", async () => {
+      const state = {
+        loaded: [] as string[],
+        stops: [] as string[],
+        fail: false,
+        read: () => "",
+        store: null as PluginSqlite | null,
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const entry = (v: string) =>
+        artifact(
+          "owner",
+          {
+            ...provides,
+            inject: describeServices({ inject: [Storage] }).inject,
+          },
+          `
+        const db=ctx.get("storage").sqlite(["CREATE TABLE sample (id INTEGER)"${v === "2" ? ',"ALTER TABLE sample ADD COLUMN name TEXT"' : ""}]);
+        ctx.provide("tasks",{read:()=>"${v}"});
+        ctx.effect(()=>{state.store=db});
+      `,
+        );
+      await service.installPath(await entry("1"));
+      await service.installPath(await consumer());
+      expect(state.read()).toBe("1");
+      state.fail = true;
+      await entry("2");
+      expect((await service.reload("owner")).ok).toBe(false);
+      expect(state.read()).toBe("1");
+      const current = state.store;
+      if (!current) throw Error("Missing first database");
+      expect(() => current.prepare("SELECT name FROM sample")).toThrow();
+      state.fail = false;
+      expect((await service.reload("owner")).ok).toBe(true);
+      expect(state.read()).toBe("2");
+      expect(state.store?.prepare("SELECT name FROM sample").all()).toEqual([]);
+    });
+
     it("resolves private built-in storage with installed entries and isolates failed peers", async () => {
       type Kv = {
         get(key: string): Promise<unknown>;
@@ -1240,6 +1417,7 @@ describe("plugin bb.sdk bind gate", () => {
           { input: false },
           { member: "before" },
           { member: "idle" },
+          { contractId: Storage.id, member: "sqlite" },
           { contractId: Background.id, member: "service" },
           { contractId: Background.id, member: "schedule" },
           { contractId: "storage/kv", member: "get" },

@@ -479,6 +479,17 @@ of installed entries, so two readers sharing storage do not share a failure
 boundary. Safe mode withdraws suppressed providers together and considers
 all their offers together on recovery, just as on cold start.
 
+[Storage.sqlite](../../apps/server/src/services/plugins/service-sqlite.ts)
+is a second, independent grant. During activation the caller registers a
+snapshot of its migrations and receives a local facade, not a connection.
+All draft entries must finish preparing before the host opens the plugin's
+own store and runs the standard hash-checked migrations. SQL execution
+through the facade waits for commit. Statements and transaction functions
+check generation lifetime on every use. The host closes its own handles.
+A later failure in a different store or in persistence can leave a completed
+migration in place; migrations must remain additive. These are lifecycle
+and API boundaries, not a sandbox for arbitrary Node code.
+
 For example, a built-in wrapper can initially forward thread reads and
 sends (other contract members omitted):
 

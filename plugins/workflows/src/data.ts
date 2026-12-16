@@ -3,7 +3,11 @@ import type Database from "better-sqlite3";
 import type { ResolvedWorkflowExecutionSelection } from "./cache.js";
 import type { JsonValue, WorkflowAgentOptions } from "./types.js";
 
-export type Db = Database.Database;
+type Statement = Pick<Database.Statement, "all" | "get" | "run">;
+export interface Db {
+  prepare(sql: string): Statement;
+  transaction<T>(work: () => T): () => T;
+}
 type WorkflowRunStatus =
   | "queued"
   | "running"
@@ -86,9 +90,9 @@ interface RawRunRow extends Omit<WorkflowRunRow, "notificationSent"> {
   notificationSent: 0 | 1;
 }
 
-const statements = new WeakMap<Db, Map<string, Database.Statement>>();
+const statements = new WeakMap<Db, Map<string, Statement>>();
 
-function statement(db: Db, sql: string): Database.Statement {
+function statement(db: Db, sql: string): Statement {
   let cache = statements.get(db);
   if (cache === undefined) {
     cache = new Map();

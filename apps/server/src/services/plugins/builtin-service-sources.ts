@@ -3,7 +3,8 @@ import { Cli, type CliRegistration } from "@get-bb/plugin/cli";
 import { Background, type BackgroundWork } from "@get-bb/plugin/background";
 import { bindBackground } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { PluginBackground, PluginCli } from "@get-bb/plugin-sdk";
-import { StorageKv } from "@get-bb/plugin/storage";
+import { Storage, StorageKv } from "@get-bb/plugin/storage";
+import type { stageSqlite } from "./service-sqlite.js";
 import type { DbConnection } from "@bb/db";
 import { jsonValueSchema } from "@bb/domain";
 import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
@@ -19,7 +20,11 @@ import {
 
 export const storageKv: PluginServiceContract = describeService(StorageKv);
 
-export function builtinStorage(db: DbConnection): ServiceSource {
+const sqlite = describeService(Storage);
+function builtinStorage(
+  db: DbConnection,
+  open: ServiceMethods["sqlite"],
+): ServiceSource {
   function storage(caller: ServiceCaller, write = false) {
     if ("userId" in caller) throw Error("Storage requires a plugin caller");
     if (write && !caller.committed)
@@ -33,7 +38,7 @@ export function builtinStorage(db: DbConnection): ServiceSource {
     ...readServiceEntry(
       {
         format: 1,
-        provides: [storageKv],
+        provides: [storageKv, sqlite],
         inject: [],
         optional: [],
       },
@@ -41,10 +46,11 @@ export function builtinStorage(db: DbConnection): ServiceSource {
         runtime: "server",
         pluginId: "@bb/storage",
         coreNames: reservedServerRoots,
-        allowedCore: new Set([storageKv.id]),
+        allowedCore: new Set([storageKv.id, sqlite.id]),
       },
     ),
     apply(scope) {
+      scope.provide(sqlite.id, { sqlite: open });
       scope.provide(storageKv.id, {
         get: (caller, id) => storage(caller).get(key.parse(id)),
         set: (caller, id, value) =>
@@ -83,9 +89,10 @@ function registrationSource(
 interface Registrars {
   cli: PluginCli;
   background: PluginBackground;
+  sqlite: ReturnType<typeof stageSqlite>;
 }
 
-export function builtinRegistrations() {
+export function builtinRegistrations(db: DbConnection) {
   const drafts = new Map<string, Registrars>();
   function draft(caller: ServiceCaller) {
     if ("userId" in caller || caller.committed)
@@ -124,15 +131,18 @@ export function builtinRegistrations() {
     },
   });
   return {
+    storage: builtinStorage(db, (caller, ...args) =>
+      draft(caller).sqlite.open(caller, args),
+    ),
     sources: [cli, background],
     async stage(
       id: string,
-      { cli, background }: Registrars,
+      registrars: Registrars,
       apply: () => Promise<void>,
     ) {
       if (drafts.has(id))
         throw Error("Already preparing registrations for " + id);
-      drafts.set(id, { cli, background });
+      drafts.set(id, registrars);
       try {
         await apply();
       } finally {
