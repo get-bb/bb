@@ -130,8 +130,16 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
       { name: "workflow-worker", state: "running" },
     ]);
   };
-  const copy = (from: string, to: string) =>
-    cp(from, to, { recursive: true, errorOnExist: true, force: false });
+  const copy = async (from: string, to: string) => {
+    await mkdir(to);
+    for (const entry of ["package.json", "skills", "dist"]) {
+      await cp(join(from, entry), join(to, entry), {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+      });
+    }
+  };
   const swap = async (from: string) => {
     await plugins.disable({ pluginId });
     await removePathWithRetry(dir);
