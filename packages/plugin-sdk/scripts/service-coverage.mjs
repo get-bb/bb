@@ -522,6 +522,31 @@ const proofs = [
     ["bb.sdk.hosts.update"],
     "apps/server/test/public/public-host-discovered-repos.test.ts",
   ],
+  [
+    "service",
+    "ProviderTools.status",
+    ["bb.sdk.hosts.providerCliStatus"],
+    "apps/server/test/public/public-provider-installations.test.ts",
+  ],
+  [
+    "service",
+    "ToolJobs",
+    [
+      "bb.sdk.hosts.experimental_providerCliInstallJobs.get",
+      "bb.sdk.hosts.experimental_providerCliInstallJobs.list",
+      "bb.sdk.hosts.experimental_providerCliInstallJobs.wait",
+    ],
+    "apps/server/test/public/public-provider-installations.test.ts",
+  ],
+  [
+    "service",
+    "ToolInstaller",
+    [
+      "bb.sdk.hosts.installProviderCli",
+      "bb.sdk.hosts.experimental_startProviderCliInstall",
+    ],
+    "apps/server/test/public/public-provider-installations.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",

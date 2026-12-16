@@ -153,6 +153,11 @@
       "types": "./dist/machine.d.ts",
       "default": "./dist/machine.js"
     },
+    "./host-tools": {
+      "source": "./src/host-tools.ts",
+      "types": "./dist/host-tools.d.ts",
+      "default": "./dist/host-tools.js"
+    },
     "./hosts": {
       "source": "./src/hosts.ts",
       "types": "./dist/hosts.d.ts",

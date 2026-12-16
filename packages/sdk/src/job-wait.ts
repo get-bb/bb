@@ -40,18 +40,22 @@ export async function waitForJob<TJob>(args: {
   let job = args.job;
   let unreachableSince: number | null = null;
   while (job === null || args.isActive(job)) {
+    args.signal?.throwIfAborted();
     if (job !== null || unreachableSince !== null) {
       await delay(args.intervalMs, args.signal);
     }
     try {
       job = await args.read();
-      unreachableSince = null;
-      args.onJob?.(job);
     } catch (error) {
       if (!isUnreachableServerError(error)) throw error;
       unreachableSince ??= Date.now();
       if (Date.now() - unreachableSince >= UNREACHABLE_LIMIT_MS) throw error;
+      continue;
     }
+    unreachableSince = null;
+    args.signal?.throwIfAborted();
+    args.onJob?.(job);
+    args.signal?.throwIfAborted();
   }
   return job;
 }

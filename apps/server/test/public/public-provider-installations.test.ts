@@ -26,6 +26,13 @@ import { registerHostRpcResponder } from "../helpers/host-rpc.js";
 import { readJson } from "../helpers/json.js";
 import { seedHostSession } from "../helpers/seed.js";
 import { handleDaemonSessionSilent } from "../../src/internal/session-owner-side-effects.js";
+import {
+  ProviderTools,
+  ToolJobs,
+  ToolInstaller,
+} from "@get-bb/plugin/host-tools";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer } from "../helpers/test-app.js";
 import { type TestAppHarness, withTestHarness } from "../helpers/test-app.js";
 
 const API = "/api/v1";
@@ -154,6 +161,152 @@ function handleProviderInstallationRpc(
   }
   throw new Error(`Unexpected host RPC ${command.type}`);
 }
+
+it("scopes installation jobs by machine and does not repeat the install when a reader leaves", async () => {
+  const server = await startTestServer();
+  let release = () => {};
+  const pause = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    const { host, session } = seedHostSession(server.deps, {
+      id: "tool-machine",
+    });
+    const hostId = host.id;
+    const { host: other } = seedHostSession(server.deps, {
+      id: "other-tool-machine",
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const input = { provider: "fixture-agent", actionKind: "update" as const };
+    const { client: tools } = await installServiceReader(
+      server,
+      "tool-status",
+      ProviderTools,
+      (c) => c.status(hostId),
+    );
+    const { client: jobs, scoped } = await installServiceReader(
+      server,
+      "job-reader",
+      ToolJobs,
+      (c) => c.list(hostId),
+    );
+    const { client: installer, refused } = await installServiceReader(
+      server,
+      "installer",
+      ToolInstaller,
+      (c) => c.install(hostId, input),
+    );
+    expect(refused).toContain("active plugin");
+    expect(tools).not.toHaveProperty("install");
+    expect(jobs).not.toHaveProperty("start");
+    expect(installer).not.toHaveProperty("list");
+    const v1 = server.pluginService.getApi("job-reader")!.sdk.hosts;
+    registerInstallationProviders(server, [input.provider]);
+    let fail = false;
+    const responder = registerHostRpcResponder(server, {
+      hostId,
+      sessionId: session.id,
+      async handle(request) {
+        if (request.command.type === "provider.installation.run") {
+          await pause;
+          if (fail) throw Error("Simulated installation failure");
+        }
+        return handleProviderInstallationRpc(request);
+      },
+    });
+    const calls = () =>
+      responder.requests.filter(
+        (r) => r.command.type === "provider.installation.run",
+      );
+    const status = await tools.status(hostId, { refresh: true });
+    expect(status[input.provider]).toMatchObject({
+      installed: true,
+      needsUpdate: true,
+      installAction: { kind: "update" },
+    });
+    expect(status).toEqual(await v1.providerCliStatus({ hostId }));
+    await expect(
+      Reflect.apply(installer.start, null, [
+        hostId,
+        { ...input, hostId: other.id },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      installer.install(hostId, input, AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(calls()).toHaveLength(0);
+    const running = await installer.start(hostId, input);
+    expect(running).toMatchObject({ ...input, state: "running", hostId });
+    const legacy = v1.experimental_providerCliInstallJobs;
+    expect(
+      await v1.experimental_startProviderCliInstall({ hostId, ...input }),
+    ).toEqual(running);
+    expect(await jobs.list(hostId)).toEqual([running]);
+    expect(await jobs.get(hostId, running.id)).toEqual(
+      await legacy.get({ hostId, jobId: running.id }),
+    );
+    expect(await jobs.list(other.id)).toEqual([]);
+    await expect(jobs.get(other.id, running.id)).rejects.toMatchObject({
+      status: 404,
+      code: "provider_cli_install_job_not_found",
+    });
+    const observed: string[] = [];
+    const abort = new AbortController();
+    const pending = scoped(abort.signal).wait(hostId, running.id, {
+      onJob(job) {
+        observed.push(job.state);
+        abort.abort();
+      },
+    });
+    await expect(pending).rejects.toThrow();
+    expect(observed).toEqual(["running"]);
+    const states: string[] = [];
+    const completion = jobs.wait(hostId, running.id, {
+      onJob(job) {
+        states.push(job.state);
+      },
+    });
+    await vi.waitFor(() => expect(states).toContain("running"));
+    release();
+    const completed = await completion;
+    expect(completed).toMatchObject({
+      id: running.id,
+      state: "completed",
+      events: [{ type: "completed", provider: input.provider, success: true }],
+    });
+    expect(states.at(-1)).toBe("completed");
+    expect(observed).toEqual(["running"]);
+    expect(completed).toEqual(await legacy.wait({ hostId, jobId: running.id }));
+    expect(calls()).toHaveLength(1);
+    const failure = new TypeError("Reader failed");
+    const onJob = vi.fn().mockImplementationOnce(() => {
+      throw failure;
+    });
+    await expect(jobs.wait(hostId, running.id, { onJob })).rejects.toBe(
+      failure,
+    );
+    expect(onJob).toHaveBeenCalledTimes(1);
+    expect(await installer.install(hostId, input)).toEqual(
+      completed.state === "completed" ? completed.events : [],
+    );
+    expect(calls()).toHaveLength(2);
+    fail = true;
+    const third = await installer.start(hostId, input);
+    expect(await jobs.wait(hostId, third.id)).toMatchObject({
+      state: "failed",
+      error: expect.stringContaining("Simulated installation failure"),
+    });
+    expect(calls()).toHaveLength(3);
+    await server.pluginService.setEnabled("installer", false);
+    expect(() => installer.start(hostId, input)).toThrow();
+    expect((await jobs.get(hostId, third.id)).state).toBe("failed");
+    responder.unregister();
+  } finally {
+    release();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public provider installation routes", () => {
   it("shares status probes, serves a stale status while refreshing it, and pushes changed statuses", async () => {
