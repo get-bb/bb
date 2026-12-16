@@ -72,7 +72,7 @@ const coreSlots: Readonly<Record<string, string>> = {
   "shell.homepageSection": targets.homepageSection,
   "shell.tab": targets.tab,
   "shell.appOverlay": targets.appOverlay,
-  "setup-guide.section": targets.setupGuideSection,
+  "setup-guide.section": "@bb/setupGuideSection",
   "shell.command": targets.command,
   "shell.fileOpener": targets.fileOpener,
   "shell.codeFenceRenderer": targets.codeFenceRenderer,

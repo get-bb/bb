@@ -20,6 +20,8 @@ it("shows core's copy failure toast when the clipboard write fails", async () =>
     { experimental_copyToClipboard: async () => false },
   );
   fireEvent.click(screen.getByRole("button", { name: "Copy path for a.ts" }));
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to copy"));
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith("Failed to copy"),
+  );
   expect(toast.success).not.toHaveBeenCalled();
 });
