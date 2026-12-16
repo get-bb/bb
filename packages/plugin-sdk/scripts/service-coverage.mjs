@@ -599,6 +599,36 @@ const proofs = [
     ["bb.sdk.hosts.experimental_retryCleanup"],
     "apps/server/test/services/machines/force-removal.test.ts",
   ],
+  [
+    "service",
+    "Themes",
+    ["bb.sdk.theme.get", "bb.sdk.theme.catalog", "bb.sdk.theme.resolve"],
+    "apps/server/test/system/appearance.test.ts",
+  ],
+  [
+    "service",
+    "ThemeSelection.set",
+    ["bb.sdk.theme.set"],
+    "apps/server/test/system/appearance.test.ts",
+  ],
+  [
+    "service",
+    "Guide.render",
+    ["bb.sdk.guide.render"],
+    "apps/server/test/system/appearance.test.ts",
+  ],
+  [
+    "service",
+    "Preferences.list",
+    ["bb.sdk.system.uiPreferences.list"],
+    "apps/server/test/public/public-ui-preferences.test.ts",
+  ],
+  [
+    "service",
+    "PreferenceEdits",
+    ["bb.sdk.system.uiPreferences.set", "bb.sdk.system.uiPreferences.reset"],
+    "apps/server/test/public/public-ui-preferences.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",

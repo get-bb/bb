@@ -635,6 +635,19 @@ leaving a sibling off. Keep that command open for operator review, not
 part of catalog reads. 185 implemented, 24 partial, 182 open including
 71 review proposals.
 
+### Workspace appearance and layout
+
+[Theme and guide tests](../../apps/server/test/system/appearance.test.ts)
+cover chapter aliases, custom palette preview, explicit and retained
+favicon colors and fallback when the file disappears. The first
+implementation let a write outlive a cancelled favicon lookup. The
+service now checks the active caller again before writing. Installed
+[preference clients](../../apps/server/test/public/public-ui-preferences.test.ts)
+match V1 across all keys. Conflicting edits fail in both directions.
+Legacy provider aliases, deduplication, keyed maps, empty lists and
+nullable defaults keep their meanings. 193 implemented, 24 partial,
+174 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -339,6 +339,26 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     test: null,
     review: { proposal: "operator" },
   });
+  for (const [method, target] of [
+    ["theme.get", "Themes"],
+    ["theme.resolve", "Themes"],
+    ["theme.catalog", "Themes"],
+    ["theme.set", "ThemeSelection.set"],
+    ["guide.render", "Guide.render"],
+  ])
+    expect(byName.get("bb.sdk." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/system/appearance.test.ts",
+    });
+  for (const method of ["list", "set", "reset"])
+    expect(byName.get("bb.sdk.system.uiPreferences." + method)).toMatchObject({
+      target: method === "list" ? "Preferences.list" : "PreferenceEdits",
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-ui-preferences.test.ts",
+    });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
