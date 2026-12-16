@@ -9,6 +9,7 @@ import { Providers, modelCatalog, modelQuery } from "@get-bb/plugin/providers";
 import type { PluginBbSdk, BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
+import { builtinFiles } from "./builtin-files.js";
 import { builtinInteractions } from "./builtin-interactions.js";
 import { builtinTerminals } from "./builtin-terminals.js";
 import { builtinSkills } from "./builtin-skills.js";
@@ -53,6 +54,7 @@ export function builtinWorkspace(
         };
       },
     ),
+    ...builtinFiles((caller) => operations(caller).files),
     builtinTerminals((caller) => operations(caller).terminals),
     ...builtinSkills((caller) => operations(caller).skills),
     builtinSource(describeService(Environments), {

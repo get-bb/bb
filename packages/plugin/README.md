@@ -661,6 +661,33 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Browsing, editing and previewing host files
+
+Choose grants from `@get-bb/plugin/workspace`. Each call requires an
+explicit host ID first. Do not repeat it inside the input. These local
+server operations require an active plugin.
+
+- `FileBrowser`: `ctx.filesBrowse.read(hostId, { path, rootPath, ref })`
+  reads a Git revision. Omit `ref` for the working file (then `rootPath`
+  is optional). The snapshot includes `sha256`. Use `list(hostId, { path })`
+  for files or `listPaths(hostId, { path, includeFiles, includeDirectories })`
+  for scored paths. Both support `query`, `includeHidden`, `excludeNames`
+  and `limit`. Check `truncated` before treating a listing as complete.
+- `FileEdits`: `ctx.filesEdits.write(hostId, { path, content, expectedSha256 })`
+  can require a matching digest, or a missing file with `null`. Omitting
+  the check allows an overwrite. Inspect `outcome`: `conflict` returns
+  `currentSha256` and does not change the file. `mkdir` and `remove` take
+  `{ path, recursive? }`; `move` takes `{ sourcePath, destinationPath }`.
+  Each edit accepts `rootPath`. Do not retry an uncertain write blindly.
+- `FilePreviews`: `ctx.filesPreviews.create(hostId, { rootPath, ttlMs })`
+  returns a relative `baseUrl` and `expiresAtMs`. Keep the URL private.
+  The host lease expires independently of the plugin. Omit `ttlMs` for
+  the host default or choose 60,000 to 3,600,000 ms.
+
+Browsing and preview creation take an optional final abort signal.
+Cancellation does not revoke a lease already issued. The narrower
+`Files` grant below gains none of these additional methods.
+
 ### Resolving a workflow input on the server
 
 Threads 1.3 adds `origin(threadId)`, returning the provider ID and a
