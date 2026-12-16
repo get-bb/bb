@@ -29,6 +29,12 @@ import { builtinActivity } from "./builtin-activity.js";
 import { builtinReleases } from "./builtin-releases.js";
 import { builtinAppUpdates } from "./builtin-app-updates.js";
 import { builtinCliMaintenance } from "./builtin-cli-maintenance.js";
+import { builtinProviderMaintenance } from "./builtin-provider-maintenance.js";
+import { builtinKeyboard } from "./builtin-keyboard.js";
+import {
+  builtinInfrastructure,
+  type Infrastructure,
+} from "./builtin-infrastructure.js";
 import { builtinHostWorkspace } from "./builtin-host-workspace.js";
 import { builtinLocations } from "./builtin-locations.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
@@ -63,10 +69,11 @@ const fileTarget = v.strictTuple([id, fileInput]);
 const modelTarget = v.strictTuple([id, modelQuery]);
 
 export function builtinWorkspace(
-  forPlugin: (
-    id: string,
-  ) =>
-    | { sdk: Workspace; ui: Pick<BbPluginApi["ui"], "requestInput"> }
+  forPlugin: (id: string) =>
+    | (Infrastructure & {
+        sdk: Workspace;
+        ui: Pick<BbPluginApi["ui"], "requestInput">;
+      })
     | undefined,
 ) {
   function active(caller: ServiceCaller) {
@@ -112,6 +119,9 @@ export function builtinWorkspace(
     builtinReleases((caller) => operations(caller).system),
     ...builtinAppUpdates((caller) => operations(caller).system),
     ...builtinCliMaintenance((caller) => operations(caller).system),
+    ...builtinProviderMaintenance((caller) => operations(caller).system),
+    ...builtinKeyboard((caller) => operations(caller).system),
+    ...builtinInfrastructure(active),
     ...builtinHostWorkspace((caller) => operations(caller).hosts),
     ...builtinLocations(operations),
     ...builtinThreadDirectory(operations),

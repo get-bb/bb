@@ -45,3 +45,34 @@ export const ThemeSelection = defineService("system/appearance", {
 export const Guide = defineService("system/guide", {
   render: local<(chapter?: string) => { chapter?: string; content: string }>(),
 });
+
+export type Shortcut = {
+  key: string;
+  mod: boolean;
+  meta: boolean;
+  control: boolean;
+  alt: boolean;
+  shift: boolean;
+};
+export interface KeyOverride {
+  command: string;
+  shortcut: Shortcut | null;
+  platform?: "mac" | "windows" | "linux";
+}
+interface Binding {
+  command: string;
+  desktopOnly: boolean;
+  when: { all: string[]; none: string[] };
+}
+export interface KeyboardLayout {
+  keybindings: (Binding & { shortcut: Shortcut })[];
+  defaultKeybindings: (Binding & { shortcut: Shortcut | null })[];
+  keybindingOverrides: KeyOverride[];
+}
+export const Keyboard = defineService("system/keyboard", {
+  layout: local<(signal?: AbortSignal) => Promise<KeyboardLayout>>(),
+});
+export const KeyboardEdits = defineService("system/keyboard-edits", {
+  replace:
+    local<(overrides: readonly KeyOverride[]) => Promise<KeyOverride[]>>(),
+});

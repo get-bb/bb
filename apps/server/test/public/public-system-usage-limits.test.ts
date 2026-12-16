@@ -2,12 +2,14 @@ import type {
   ProviderUsage,
   ProviderUsageResponse,
 } from "@bb/host-daemon-contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerHostRpcResponder } from "../helpers/host-rpc.js";
 import { readJson } from "../helpers/json.js";
 import { minimalProviderRegistration } from "../helpers/provider-registry.js";
 import { seedHost, seedHostSession, seedPrimaryHost } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { ProviderUsage as UsageReader } from "@get-bb/plugin/providers";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 const USAGE_RESPONSE: ProviderUsageResponse = {
   codex: {
@@ -59,6 +61,86 @@ function handleUsageRequest(
   }
   throw new Error(`Unexpected command ${request.command.type}`);
 }
+
+it("shares scoped provider usage reads with V1 but does not expose account metadata", async () => {
+  const server = await startTestServer();
+  try {
+    const { host, session } = seedHostSession(server.deps, {
+      id: "budget-host",
+    });
+    const hostId = host.id;
+    seedPrimaryHost(server.deps, hostId);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "quota-reader",
+      UsageReader,
+      (c) => c.limits(),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("states");
+    const legacy = server.pluginService.getApi("quota-reader")!.sdk.system;
+    let failed = false;
+    const responder = registerHostRpcResponder(server, {
+      hostId,
+      sessionId: session.id,
+      handle(request) {
+        if (failed && request.command.type === "provider.usage")
+          return {
+            ok: true,
+            result: {
+              supported: true,
+              usage: {
+                status: "error",
+                message: "diagnostic",
+                accountEmail: "sample@example.com",
+                planLabel: "sample",
+              },
+            },
+          };
+        return handleUsageRequest(request);
+      },
+    });
+    const count = () =>
+      responder.requests.filter((r) => r.command.type === "provider.usage")
+        .length;
+    const providerId = "codex";
+    await expect(
+      client.limits(providerId, { hostId }, AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(count()).toBe(0);
+    const first = await client.limits(providerId, { hostId });
+    expect(first).toEqual({
+      codex: {
+        status: "ok",
+        windows: [{ label: "5-hour", usedPercent: 42, resetsAt: null }],
+      },
+    });
+    expect(await legacy.usageLimits({ providerId, hostId })).toEqual({
+      codex: USAGE_RESPONSE.codex,
+    });
+    expect(count()).toBe(1);
+    expect(await client.limits(providerId, { hostId, refresh: true })).toEqual(
+      first,
+    );
+    expect(count()).toBe(2);
+    expect((await client.limits())["claude-code"]).toEqual({
+      status: "unauthenticated",
+    });
+    failed = true;
+    expect(await client.limits(providerId, { hostId, refresh: true })).toEqual({
+      codex: { status: "error" },
+    });
+    failed = false;
+    expect(await client.limits(providerId, { hostId })).toEqual(first);
+    responder.unregister();
+    await server.pluginService.setEnabled("quota-reader", false);
+    expect(() => client.limits()).toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("GET /api/v1/system/usage-limits", () => {
   it("shares concurrent usage requests but refreshes on explicit reload and reconnect", async () => {

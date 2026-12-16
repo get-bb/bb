@@ -32,3 +32,7 @@ export interface PluginSqlite {
 export const Storage = defineService("storage", {
   sqlite: local<(migrations?: readonly string[]) => PluginSqlite>(),
 });
+
+export const StorageFiles = defineService("storage/files", {
+  directory: local<() => string>(),
+});

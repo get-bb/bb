@@ -777,6 +777,56 @@ A stale write returns 409. Read again before deciding whether to change
 the newer value. `reset(key)` restores the default and advances the
 revision. For visible sidebar panels, `null` means all and `[]` means none.
 
+### Provider readiness and quota windows
+
+`ProviderReadiness` and `ProviderUsage` from `@get-bb/plugin/providers`
+are independent local reads. For example:
+
+```ts
+const { providers } = await ctx.providersReadiness.states(
+  providerId,
+  { environmentId },
+  ctx.signal,
+);
+const usage = await ctx.providersUsage.limits(
+  providerId,
+  { hostId },
+  ctx.signal,
+);
+const result = usage[providerId];
+if (result?.status === "ok") return result.windows;
+```
+
+For readiness, pass a host or an environment, not both. Use an undefined
+provider ID for a collection. An explicit `refresh: true` requests new
+usage. The results omit account and plan fields, sign-in instructions,
+internal setup data and raw quota errors. Readiness messages are still
+provider-supplied text. No account management or installation is implied.
+
+### Keyboard overrides
+
+`Keyboard` from `@get-bb/plugin/customization` exposes
+`ctx.systemKeyboard.layout(ctx.signal)`: effective shortcuts, defaults
+and overrides only. `KeyboardEdits` provides
+`ctx.systemKeyboardEdits.replace(overrides)`. Supply the complete list.
+Use a null shortcut to unbind a command on a platform, or an empty list
+to clear all overrides. Duplicate command/platform pairs are rejected.
+A saved override for an absent plugin does not register the command.
+
+### Storage files and server addresses
+
+Request `StorageFiles` from `@get-bb/plugin/storage` for
+`ctx.storageFiles.directory()`. Use it from an effect or a handler,
+not while preparing the plugin. It creates the caller's own persistent
+files directory if needed and takes no plugin ID. It is not a filesystem
+sandbox: retiring a service blocks later calls but cannot revoke a path
+string or an open file descriptor.
+
+Inject `ServerUrls` from `@get-bb/plugin/server` for live
+`ctx.systemUrls.app()` (possibly null) and `ctx.systemUrls.loopback()`
+(throws until the server is listening). No grant here includes the
+server's root directory or transport metadata.
+
 ### Provider directory and model picker
 
 Use `@get-bb/plugin/providers`. The existing `Providers` contract used

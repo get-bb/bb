@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getAppKeybindingOverrides } from "@bb/db";
 import {
   PANE_FOCUS_APP_COMMAND_IDS,
@@ -11,7 +11,9 @@ import {
 import { systemConfigResponseSchema } from "@bb/server-contract";
 import { DEFAULT_APP_KEYBINDINGS } from "../../src/services/system/app-keybindings.js";
 import { readJson } from "../helpers/json.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { Keyboard, KeyboardEdits } from "@get-bb/plugin/customization";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 const DEFAULT_KEYBINDING_CLIENTS = [
   { name: "desktop-mac", isDesktop: true, isMac: true, platform: "mac" },
@@ -49,6 +51,74 @@ function bindingContextsOverlap(
 function commandPair(left: string, right: string): string {
   return [left, right].sort().join("+");
 }
+
+it("projects keyboard layout without exposing system configuration and replaces complete override sets", async () => {
+  const server = await startTestServer();
+  try {
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: keys } = await installServiceReader(
+      server,
+      "shortcut-list",
+      Keyboard,
+      (c) => c.layout(),
+    );
+    const { client, refused } = await installServiceReader(
+      server,
+      "shortcut-changes",
+      KeyboardEdits,
+      (c) => c.replace([]),
+    );
+    expect(refused).toContain("active plugin");
+    expect(keys).not.toHaveProperty("replace");
+    expect(client).not.toHaveProperty("config");
+    const sdk = server.pluginService.getApi("shortcut-list")!.sdk.system;
+    const { keybindings, defaultKeybindings, keybindingOverrides } =
+      await sdk.config();
+    expect(await keys.layout()).toEqual({
+      keybindings,
+      defaultKeybindings,
+      keybindingOverrides,
+    });
+    const current = keybindings[0]!;
+    const shortcut = { ...current.shortcut, key: "J", shift: true };
+    const first = {
+      command: current.command,
+      platform: "mac" as const,
+      shortcut,
+    };
+    await expect(client.replace([first, first])).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.replace, null, [[{ ...first, experiments: {} }]]),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.replace, null, [[first], true]),
+    ).rejects.toThrow();
+    expect(getAppKeybindingOverrides(server.db)).toEqual(keybindingOverrides);
+    const overrides = [
+      first,
+      { command: current.command, platform: "linux" as const, shortcut: null },
+      { command: "plugin:example/open", shortcut },
+    ];
+    expect(await client.replace(overrides)).toEqual(overrides);
+    const layout = await keys.layout();
+    expect(layout.keybindingOverrides).toEqual(overrides);
+    expect(
+      layout.keybindings.some((k) => k.command === "plugin:example/open"),
+    ).toBe(false);
+    expect(layout.keybindings).toEqual((await sdk.config()).keybindings);
+    await sdk.updateKeyboardSettings([]);
+    expect(await keys.layout()).toEqual({
+      keybindings,
+      defaultKeybindings,
+      keybindingOverrides: [],
+    });
+    await server.pluginService.setEnabled("shortcut-changes", false);
+    expect(() => client.replace(overrides)).toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("app keybindings", () => {
   it.each(DEFAULT_KEYBINDING_CLIENTS)(

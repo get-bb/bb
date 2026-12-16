@@ -406,6 +406,60 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
         ? "apps/server/test/system/install-cli-skills.test.ts"
         : "apps/server/test/public/public-system-cli-command.test.ts",
     });
+  for (const [method, target] of [
+    ["providerStates", "ProviderReadiness.states"],
+    ["usageLimits", "ProviderUsage.limits"],
+  ])
+    expect(byName.get("bb.sdk.system." + method)).toMatchObject({
+      target,
+      status: "partial",
+      routing: "not-proven",
+      test:
+        method === "providerStates"
+          ? "apps/server/test/system/provider-states.test.ts"
+          : "apps/server/test/public/public-system-usage-limits.test.ts",
+    });
+  for (const [method, target, status] of [
+    ["config", "Keyboard.layout", "partial"],
+    ["updateKeyboardSettings", "KeyboardEdits.replace", "implemented"],
+  ])
+    expect(byName.get("bb.sdk.system." + method)).toMatchObject({
+      target,
+      status,
+      routing: "not-proven",
+      test: "apps/server/test/system/app-keybindings.test.ts",
+    });
+  for (const method of [
+    "reloadConfig",
+    "updateExperiments",
+    "updateGeneralSettings",
+  ])
+    expect(byName.get("bb.sdk.system." + method)).toMatchObject({
+      kind: "review",
+      preview: "available",
+      status: "open",
+      review: { proposal: "operator" },
+    });
+  for (const name of [
+    "server.experimental_appUrl",
+    "server.loopbackBaseUrl",
+    "storage.experimental_directory",
+  ])
+    expect(byName.get("bb." + name)).toMatchObject({
+      kind: "binding",
+      status: "implemented",
+      routing: "not-proven",
+      target: name.startsWith("server")
+        ? "ServerUrls"
+        : "StorageFiles.directory",
+      test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
+    });
+  expect(byName.get("bb.server.experimental_dataDir")).toMatchObject({
+    kind: "review",
+    preview: "available",
+    status: "open",
+    review: { proposal: "scoped" },
+  });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
@@ -623,7 +677,7 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     status: "open",
     review: { proposal: "operator" },
   });
-  expect(review).toHaveLength(71);
+  expect(review).toHaveLength(75);
   for (const row of review) {
     expect(row).toMatchObject({
       status: "open",
