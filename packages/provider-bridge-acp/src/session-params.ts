@@ -20,7 +20,7 @@ import {
   planBridgeToolListing,
   type BridgeToolListing,
 } from "./bridge/deferred-tools.js";
-import { resolveAcpDialect } from "./dialect.js";
+import { resolveAcpDialect, type AcpDialect } from "./dialect.js";
 
 export interface AcpSessionExecutionOptions {
   model?: string | undefined;
@@ -129,12 +129,14 @@ function buildAcpSkillsInstructions(
 function buildAcpSessionInstructions(
   options: AcpSessionExecutionOptions,
   toolListing: BridgeToolListing,
+  dialect: AcpDialect,
 ): string | undefined {
   const baseInstructions = options.instructions?.trim();
   const skillsInstructions = buildAcpSkillsInstructions(options.skillRoots);
   const instructions = [
     baseInstructions,
     skillsInstructions,
+    dialect.sessionInstructions?.(toolListing),
     deferredToolInstructions(toolListing),
   ].filter((value): value is string => value !== undefined && value.length > 0);
   return instructions.length > 0 ? instructions.join("\n\n") : undefined;
@@ -287,14 +289,15 @@ export function buildAcpSessionParams(
   args: BuildAcpSessionParamsArgs,
 ): AcpSessionParams {
   const { options, launchSpec } = args;
-  const deferBridgeTools =
-    resolveAcpDialect({
-      ...(args.dialectId === undefined ? {} : { dialectId: args.dialectId }),
-      command: launchSpec.command,
-    }).deferBridgeTools === true;
+  const dialect = resolveAcpDialect({
+    ...(args.dialectId === undefined ? {} : { dialectId: args.dialectId }),
+    command: launchSpec.command,
+  });
+  const deferBridgeTools = dialect.deferBridgeTools === true;
   const instructions = buildAcpSessionInstructions(
     options,
     planBridgeToolListing(args.dynamicTools ?? [], deferBridgeTools),
+    dialect,
   );
   const cwd = launchSpec.cwd ?? args.cwd;
   const envVars = {
