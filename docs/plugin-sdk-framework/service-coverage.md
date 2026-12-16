@@ -198,7 +198,24 @@ test](../../apps/server/test/services/plugins/plugin-background.test.ts)
 checks synchronous checkpoint and stop before withdrawal, no cancellation
 on refusal and no access after withdrawal.
 
-The service pilot still lacks agent tools, agent configuration and UI.
+The [tool comparison](../../tests/integration/fake/workflow-worker.test.ts)
+uses the installed skill tree, the actual agent configuration resolver and
+the same two tools on each generation. The origin gets the run tool and
+skill. A live worker gets only the result tool with its schema. A wrong
+value is repairable; one corrected value completes the same call. The
+terminal worker has no tools. Old handles fail after both switches.
+
+[Agents](../../packages/plugin/src/agents.ts) adds two partial paths
+(19 implemented, 34 partial, 338 open). Only Standard Schema tools with
+exportable input schemas are supported, not arbitrary V1 parameter
+objects. The selector receives thread, project and origin IDs, not
+metadata, provider details or the full session. [Installed server
+tests](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+cover cancellation, scope, bad results, duplicates, deadlines and
+rollback. No tool sources, MCP servers or separate instruction providers
+are covered by these two paths.
+
+The service pilot still lacks the Workflows UI.
 Stock Account Pool still publishes its historical availability method,
 not the typed routing hook. No stock switch, public contract release or
 conversion credit is implied.

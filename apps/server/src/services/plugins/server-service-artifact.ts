@@ -17,6 +17,7 @@ import {
 import { validatePluginArtifactMeta } from "./app-bundle.js";
 
 export const reservedServerRoots: ReadonlySet<string> = new Set([
+  "agents",
   "threads",
   "storage",
   "background",

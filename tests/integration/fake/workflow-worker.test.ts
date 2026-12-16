@@ -14,7 +14,7 @@ import {
   createProjectFixture,
   createReadyHostThread,
 } from "../helpers/fixtures.js";
-import { withHarness } from "../helpers/harness.js";
+import { withHarness, type IntegrationHarness } from "../helpers/harness.js";
 import { scaleTimeoutMs } from "../helpers/time.js";
 
 const pluginId = "workflow-worker-pilot";
@@ -22,108 +22,147 @@ const timeout = scaleTimeoutMs(15000);
 const source = (body: string) =>
   `export const meta={name:"worker",description:"Installed test"};${body}`;
 
+async function installedWorker(h: IntegrationHarness) {
+  const request = createIntegrationFetch(h.server.localAuthorization);
+  const { plugins, threads } = createNodeBbSdk({
+    baseUrl: h.serverUrl,
+    fetch: request,
+  });
+  const project = await createProjectFixture(h, { name: "Workflows" });
+  const { thread, environment } = await createReadyHostThread(h, {
+    projectId: project.id,
+    workspace: { type: "unmanaged", path: h.repoDir },
+  });
+  const command = async (id: string, ...argv: string[]) => {
+    const response = await request(
+      h.serverUrl + "/api/v1/plugins/" + id + "/cli",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          argv: [...argv, "--json"],
+          projectId: project.id,
+          threadId: thread.id,
+          cwd: h.repoDir,
+        }),
+      },
+    );
+    expect(response.status).toBe(200);
+    const data = z
+      .object({
+        exitCode: z.number(),
+        stdout: z.string(),
+        stderr: z.string(),
+      })
+      .parse(await response.json());
+    expect(data.exitCode, data.stderr + data.stdout).toBe(0);
+    return data.stdout.trim();
+  };
+  const cli = (...args: string[]) => command(pluginId, ...args);
+  const read = async (...args: string[]): Promise<unknown> =>
+    JSON.parse(await cli(...args));
+  const run = async (...args: string[]) =>
+    z.object({ runId: z.string() }).parse(await read("run", ...args)).runId;
+  const history = async (id: string) =>
+    (await cli("history", id))
+      .split("\n")
+      .map((line): unknown => JSON.parse(line));
+  const check = async (id: string, status: string, details: object = {}) =>
+    vi.waitFor(
+      async () => {
+        const result = await read("status", id);
+        expect(result).toMatchObject({
+          status,
+          notification: { outcome: "delivered", attemptCount: 1 },
+          ...details,
+        });
+      },
+      { timeout },
+    );
+  const running = async (id: string) => {
+    const entry = await vi.waitFor(
+      async () => {
+        const rows = await history(id);
+        const { childThreadId } = z
+          .object({
+            status: z.literal("running"),
+            childThreadId: z.string(),
+          })
+          .parse(rows[1]);
+        expect((await threads.get({ threadId: childThreadId })).status).toBe(
+          "active",
+        );
+        return childThreadId;
+      },
+      { timeout },
+    );
+    return entry;
+  };
+  const root = h.server.config.dataDir;
+  const dir = join(root, "worker");
+  const old = join(root, "old-worker");
+  const next = join(root, "next-worker");
+  await buildWorkflowFixture(dir, pluginId, "workflow-worker-preview");
+  await buildWorkflowFixture(
+    next,
+    pluginId,
+    "workflow-worker",
+    worker.services,
+  );
+  const enabled = (row: Awaited<ReturnType<typeof plugins.install>>) => {
+    expect(row.status, row.statusDetail ?? "worker").toBe("running");
+    expect(row.services).toEqual([
+      { name: "workflow-worker", state: "running" },
+    ]);
+  };
+  const swap = async (from: string, to: string) => {
+    await plugins.disable({ pluginId });
+    await rename(dir, to);
+    await rename(from, dir);
+    enabled(await plugins.enable({ pluginId }));
+  };
+
+  const install = async () =>
+    enabled(await plugins.install({ source: "path:" + dir }));
+  return {
+    root,
+    project,
+    thread,
+    environment,
+    plugins,
+    threads,
+    command,
+    read,
+    run,
+    history,
+    check,
+    running,
+    enabled,
+    install,
+    upgrade: () => swap(next, old),
+    rollback: () => swap(old, next),
+  };
+}
+
 it(
   "runs stock workflow scripts, reuses completed results and recovers an interrupted installed worker",
   () =>
     withHarness(async (h) => {
-      const request = createIntegrationFetch(h.server.localAuthorization);
-      const { plugins, threads } = createNodeBbSdk({
-        baseUrl: h.serverUrl,
-        fetch: request,
-      });
-      const project = await createProjectFixture(h, { name: "Workflows" });
-      const { thread } = await createReadyHostThread(h, {
-        projectId: project.id,
-        workspace: { type: "unmanaged", path: h.repoDir },
-      });
-      const command = async (id: string, ...argv: string[]) => {
-        const response = await request(
-          h.serverUrl + "/api/v1/plugins/" + id + "/cli",
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              argv: [...argv, "--json"],
-              projectId: project.id,
-              threadId: thread.id,
-              cwd: h.repoDir,
-            }),
-          },
-        );
-        expect(response.status).toBe(200);
-        const data = z
-          .object({
-            exitCode: z.number(),
-            stdout: z.string(),
-            stderr: z.string(),
-          })
-          .parse(await response.json());
-        expect(data.exitCode, data.stderr + data.stdout).toBe(0);
-        return data.stdout.trim();
-      };
-      const cli = (...args: string[]) => command(pluginId, ...args);
-      const read = async (...args: string[]): Promise<unknown> =>
-        JSON.parse(await cli(...args));
-      const run = async (...args: string[]) =>
-        z.object({ runId: z.string() }).parse(await read("run", ...args)).runId;
-      const history = async (id: string) =>
-        (await cli("history", id))
-          .split("\n")
-          .map((line): unknown => JSON.parse(line));
-      const check = async (id: string, status: string, details: object = {}) =>
-        vi.waitFor(
-          async () => {
-            const result = await read("status", id);
-            expect(result).toMatchObject({
-              status,
-              notification: { outcome: "delivered", attemptCount: 1 },
-              ...details,
-            });
-          },
-          { timeout },
-        );
-      const running = async (id: string) => {
-        const entry = await vi.waitFor(
-          async () => {
-            const rows = await history(id);
-            const { childThreadId } = z
-              .object({
-                status: z.literal("running"),
-                childThreadId: z.string(),
-              })
-              .parse(rows[1]);
-            expect(
-              (await threads.get({ threadId: childThreadId })).status,
-            ).toBe("active");
-            return childThreadId;
-          },
-          { timeout },
-        );
-        return entry;
-      };
-      const root = h.server.config.dataDir;
-      const dir = join(root, "worker");
-      const old = join(root, "old-worker");
-      const next = join(root, "next-worker");
-      await buildWorkflowFixture(dir, pluginId, "workflow-worker-preview");
-      await buildWorkflowFixture(
-        next,
-        pluginId,
-        "workflow-worker",
-        worker.services,
-      );
-      const enabled = (row: Awaited<ReturnType<typeof plugins.install>>) => {
-        expect(row.status, row.statusDetail ?? "worker").toBe("running");
-        expect(row.services).toEqual([
-          { name: "workflow-worker", state: "running" },
-        ]);
-      };
-      const swap = async (from: string, to: string) => {
-        await plugins.disable({ pluginId });
-        await rename(dir, to);
-        await rename(from, dir);
-        enabled(await plugins.enable({ pluginId }));
-      };
+      const {
+        root,
+        plugins,
+        threads,
+        command,
+        read,
+        run,
+        history,
+        check,
+        running,
+        enabled,
+        install,
+        upgrade,
+        rollback,
+      } = await installedWorker(h);
       const folder = join(h.repoDir, ".bb", "workflows");
       await mkdir(folder, { recursive: true });
       await writeFile(
@@ -133,7 +172,7 @@ it(
       const script = source(
         'const result=await workflow("named");return result.includes("review");',
       );
-      enabled(await plugins.install({ source: "path:" + dir }));
+      await install();
       await plugins.updateSettings({ pluginId, values: { maxActiveRuns: 1 } });
       expect(await read("validate", "--name", "named")).toMatchObject({
         valid: true,
@@ -148,7 +187,7 @@ it(
         { type: "call", source: "live", status: "succeeded" },
         { totalCalls: 1 },
       ]);
-      await swap(next, old);
+      await upgrade();
       await check(first, "succeeded", { result: true });
       const second = await run("--script", script, "--resume", first);
       await check(second, "succeeded", {
@@ -254,7 +293,7 @@ it(
       expect(await read("stop", held)).toEqual({ runId: held, stopped: true });
       await check(held, "cancelled");
       expect(await read("stop", held)).toEqual({ runId: held, stopped: false });
-      await swap(old, next);
+      await rollback();
       await check(held, "cancelled");
       await check(fresh, "succeeded", { result: true });
       expect(await read("list")).toMatchObject([
@@ -265,6 +304,180 @@ it(
         { id: first },
       ]);
       await plugins.disable({ pluginId });
+    }),
+  scaleTimeoutMs(60000),
+);
+
+it(
+  "keeps per-thread tools, skill selection and structured results across an installed worker upgrade",
+  () =>
+    withHarness(async (h) => {
+      const {
+        thread,
+        environment,
+        project,
+        threads,
+        running,
+        history,
+        read,
+        check,
+        install,
+        upgrade,
+        rollback,
+      } = await installedWorker(h);
+      const service = h.server.pluginTools;
+      async function selection(threadId: string) {
+        const current = await threads.get({ threadId });
+        const result = await service.resolveAgentConfiguration({
+          context: {
+            thread: {
+              id: threadId,
+              title: current.title,
+              parentThreadId: current.parentThreadId,
+              sourceThreadId: current.sourceThreadId,
+            },
+            project: {
+              id: project.id,
+              name: "Workflows",
+              kind: "standard",
+              gitRemoteUrl: null,
+            },
+            host: { id: h.hostId, name: "Test host" },
+            environment: {
+              id: environment.id,
+              name: null,
+              path: h.repoDir,
+              branchName: null,
+              workspaceProvisionType: null,
+            },
+            provider: {
+              id: current.providerId,
+              model: "fake-model",
+              capabilities: { supportsNativeUserQuestion: false },
+            },
+            origin: {
+              kind: current.originKind,
+              pluginId: current.originPluginId,
+            },
+          },
+          skillIdsByPlugin: await h.server.pluginSkillIds(),
+        });
+        return {
+          tools: result.tools
+            .filter((item) => item.pluginId === pluginId)
+            .map((item) => item.tool),
+          skills: result.selectedSkillIdsByPlugin.get(pluginId),
+          instructions: result.dynamicInstructions.find(
+            (item) => item.pluginId === pluginId,
+          )?.text,
+        };
+      }
+      function bind(name: string, threadId: string) {
+        const found = service.findAgentTool(name, threadId);
+        if (!found || found.pluginId !== pluginId)
+          throw Error("Missing tool: " + name);
+        return async (input: unknown, success = true) => {
+          const response = await service.invokeAgentTool({
+            ...found,
+            input,
+            ctx: {
+              threadId,
+              projectId: project.id,
+              callId: crypto.randomUUID(),
+              signal: new AbortController().signal,
+            },
+          });
+          const [{ text }] = z
+            .array(z.object({ type: z.literal("inputText"), text: z.string() }))
+            .length(1)
+            .parse(response.contentItems);
+          expect(response.success, text).toBe(success);
+          return text;
+        };
+      }
+      const schema = {
+        type: "object",
+        properties: { answer: { type: "number" } },
+        required: ["answer"],
+      };
+      const script = source(
+        'return await agent("hold_turn",{outputSchema:' +
+          JSON.stringify(schema) +
+          "});",
+      );
+      async function exercise() {
+        const origin = await selection(thread.id);
+        expect(origin).toMatchObject({
+          tools: [{ name: "bb_workflow_run" }],
+          skills: new Set(["workflows"]),
+          instructions: expect.stringContaining("previewDirective"),
+        });
+        const run = bind("bb_workflow_run", thread.id);
+        await run({ script, extra: 1 }, false);
+        const started = z
+          .object({ runId: z.string(), previewDirective: z.string() })
+          .parse(JSON.parse(await run({ script })));
+        const { runId } = started;
+        expect(started.previewDirective).toBe(
+          '::workflow-preview{run="' + runId + '"}',
+        );
+        const child = await running(runId);
+        const active = await selection(child);
+        expect(active).toMatchObject({
+          tools: [
+            {
+              name: "bb_workflow_result",
+              presentation: { suppress: true },
+              inputSchema: {
+                type: "object",
+                properties: { value: schema },
+                required: ["value"],
+                additionalProperties: false,
+              },
+            },
+          ],
+          skills: new Set(),
+          instructions: expect.stringContaining("Required schema:"),
+        });
+        const submit = bind("bb_workflow_result", child);
+        expect(await submit({ value: { answer: "wrong" } }, false)).toContain(
+          "Correct it and retry",
+        );
+        expect(await selection(child)).toEqual(active);
+        const value = { answer: 42 };
+        expect(JSON.parse(await submit({ value }))).toEqual({ accepted: true });
+        await check(runId, "succeeded", { result: value });
+        expect(await history(runId)).toMatchObject([
+          { id: runId },
+          { childThreadId: child, status: "succeeded" },
+          { totalCalls: 1 },
+        ]);
+        expect(await selection(child)).toMatchObject({
+          tools: [],
+          skills: new Set(),
+          instructions: expect.stringContaining("already terminal"),
+        });
+        expect(await selection(thread.id)).toEqual(origin);
+        return { origin, active, run, runId };
+      }
+      await install();
+      const before = await exercise();
+      await upgrade();
+      expect(await before.run({ script }, false)).toContain(
+        "reloaded or disabled",
+      );
+      const after = await exercise();
+      expect(after.origin).toEqual(before.origin);
+      expect(after.active).toEqual(before.active);
+      await rollback();
+      expect(await after.run({ script }, false)).toContain(
+        "reloaded or disabled",
+      );
+      expect(await selection(thread.id)).toEqual(before.origin);
+      expect(await read("list")).toMatchObject([
+        { id: after.runId },
+        { id: before.runId },
+      ]);
     }),
   scaleTimeoutMs(60000),
 );

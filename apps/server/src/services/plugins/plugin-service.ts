@@ -786,6 +786,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    serviceAgentSelectors,
     serviceSettings,
     configureService,
     appServices,
@@ -2688,12 +2689,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     listSkillRootContributions(scope = "all") {
+      const selectors =
+        scope === "agent-configuration" ? serviceAgentSelectors() : null;
       return [...loaded.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .flatMap(([pluginId, plugin]) => {
           if (
-            scope === "agent-configuration" &&
-            plugin.handle.agentConfigurationProvider === null
+            selectors &&
+            plugin.handle.agentConfigurationProvider === null &&
+            !selectors.has(pluginId)
           ) {
             return [];
           }
@@ -2712,6 +2716,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     async resolveAgentConfiguration({ context, skillIdsByPlugin }) {
       const allTools = collectAgentTools();
+      const selectors = serviceAgentSelectors();
       const tools: PluginAgentToolContribution[] = [];
       const selectedSkillIdsByPlugin = new Map<string, ReadonlySet<string>>();
       const dynamicInstructions: Array<{ pluginId: string; text: string }> = [];
@@ -2741,10 +2746,11 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       ]);
 
       for (const { pluginId, plugin, provider } of plugins) {
+        const select = selectors.get(pluginId);
         const pluginTools = allTools.filter(
           (entry) => entry.pluginId === pluginId,
         );
-        if (provider === null) {
+        if (!select && provider === null) {
           tools.push(
             ...pluginTools.map(({ record }) =>
               toToolContribution(pluginId, record),
@@ -2757,18 +2763,23 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         const knownToolIds = new Set(
           pluginTools.map(({ record }) => record.name),
         );
-        const outcome = await invokeWrapped(plugin, "agent configure", () =>
-          normalizePluginAgentConfiguration({
-            knownSkillIds,
-            knownToolIds,
-            pluginId,
-            value: provider({
-              ...context,
-              pluginMetadata: deepFreezePluginMetadata(
-                metadataByPluginId.get(pluginId) ?? {},
-              ),
+        const outcome = await invokeWrapped(
+          plugin,
+          "agent configure",
+          async (signal) =>
+            normalizePluginAgentConfiguration({
+              knownSkillIds,
+              knownToolIds,
+              pluginId,
+              value: select
+                ? await select(context, signal)
+                : provider!({
+                    ...context,
+                    pluginMetadata: deepFreezePluginMetadata(
+                      metadataByPluginId.get(pluginId) ?? {},
+                    ),
+                  }),
             }),
-          }),
         );
         if (!outcome.ok) {
           selectedSkillIdsByPlugin.set(pluginId, new Set());

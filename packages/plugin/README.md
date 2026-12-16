@@ -134,6 +134,42 @@ See [Keep Awake](../plugin-pilots/keep-awake/server.ts) for sharing a
 helper in its [server build](../plugin-pilots/keep-awake/build.ts); the
 CLI contract itself has no dependency on the old SDK.
 
+### Selecting tools for a thread
+
+Inject `Agents` from `@get-bb/plugin/agents` on the server. Declare tools
+during `apply`. A tool's input must validate with Standard Schema v1 and
+export a JSON Schema that can be shown to the model. Use representable
+Valibot or Zod schemas; leave transformations like trimming to the
+handler if they cannot be described. The handler receives validated
+values, the thread, project and call IDs, and a signal for cancellation
+or retirement.
+
+```ts
+ctx.agents.tool({
+  name: "show_note",
+  description: "Look up a note in this thread",
+  input: v.strictObject({ id: v.string() }),
+  execute({ id }, call) {
+    return readNote(call.threadId, id, call.signal);
+  },
+});
+ctx.on("agents/configure", ({ origin }) => ({
+  tools: origin.pluginId === ctx.pluginId ? [] : ["show_note"],
+  skills: [],
+}));
+```
+
+Without a selector, registered tools are listed normally. A single
+selector can return tools, skill names and optional instructions for
+**this plugin**. It sees only `thread.id`, `project.id` and
+`origin.pluginId`. Unknown names, duplicate selectors, invalid answers
+and answers taking longer than five seconds contribute nothing for that
+plugin. This is selection, not authorization. Check ownership and
+constraints again when executing. An override `{ name, parameters }`
+describes the schema shown to the model, not a new input parser.
+[Workflows](../../plugins/workflows/src/tools.ts) uses this to request a
+specific result on a worker and verifies it against the stored schema.
+
 ## Exposing an operation to the owner
 
 A server method or state is not automatically callable by an end user.
