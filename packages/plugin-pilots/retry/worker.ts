@@ -13,13 +13,16 @@ import {
   workflowTools,
   workflowSelection,
 } from "../../../plugins/workflows/src/tools.js";
+import { workflowViews } from "../../../plugins/workflows/src/ui-view.js";
 import { inputServices, workflowInputs } from "./inputs.js";
 import { createReader } from "./reader.js";
+import { WorkflowRuns } from "./runs.js";
 import { settings } from "./settings.js";
 
 export default definePlugin({
   inject: [...inputServices, Storage, Background, Cli, Agents],
   optional: [RetryDecisions],
+  provides: [WorkflowRuns],
   settings,
   apply(ctx) {
     const { bind, readDecision } = createReader();
@@ -34,11 +37,17 @@ export default definePlugin({
         readHandoff: (input) =>
           checkRetryHandoff(ctx.threads, readDecision, input),
         lifetime: ctx.signal,
-        refresh: () => {},
+        refresh(threadId) {
+          if (ctx.signal.aborted) return;
+          const id = encodeURIComponent(threadId);
+          publication.refresh(`active/${id}`);
+          publication.refresh(`view/${id}`);
+        },
       },
       ctx.storage.sqlite(migrations),
       validateWorkflowSettings(ctx.settings),
     );
+    const publication = ctx.provide(WorkflowRuns, workflowViews(worker));
     ctx.settings.onChange((next) =>
       worker.updateSettings(validateWorkflowSettings(next)),
     );

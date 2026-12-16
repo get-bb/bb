@@ -1,12 +1,18 @@
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { buildWorkflowFixture } from "../helpers/workflow-fixture.js";
+import {
+  appCatalogSchema,
+  appReadRepliesSchema,
+  appUpdateSchema,
+} from "@bb/domain/plugin-app-services";
 import { createNodeBbSdk } from "@bb/sdk";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import { RetryDecisions } from "@bb/plugin-pilots/retry-api";
 import { buildRetry } from "@bb/plugin-pilots/retry";
 import fault from "../fixtures/retry-fault.js";
+import readerApp from "../fixtures/workflow-reader.js";
 import worker from "../fixtures/workflow-worker.js";
 import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
 import { createIntegrationFetch } from "../helpers/fetch.js";
@@ -22,7 +28,7 @@ const timeout = scaleTimeoutMs(15000);
 const source = (body: string) =>
   `export const meta={name:"worker",description:"Installed test"};${body}`;
 
-async function installedWorker(h: IntegrationHarness) {
+async function installedWorker(h: IntegrationHarness, withApp = false) {
   const request = createIntegrationFetch(h.server.localAuthorization);
   const { plugins, threads } = createNodeBbSdk({
     baseUrl: h.serverUrl,
@@ -108,6 +114,7 @@ async function installedWorker(h: IntegrationHarness) {
     pluginId,
     "workflow-worker",
     worker.services,
+    withApp ? readerApp.services : undefined,
   );
   const enabled = (row: Awaited<ReturnType<typeof plugins.install>>) => {
     expect(row.status, row.statusDetail ?? "worker").toBe("running");
@@ -128,6 +135,7 @@ async function installedWorker(h: IntegrationHarness) {
     root,
     project,
     thread,
+    request,
     environment,
     plugins,
     threads,
@@ -478,6 +486,181 @@ it(
         { id: after.runId },
         { id: before.runId },
       ]);
+    }),
+  scaleTimeoutMs(60000),
+);
+
+it(
+  "projects installed run progress by origin thread and rejects stale or cross-thread stops",
+  () =>
+    withHarness(async (h) => {
+      const {
+        thread,
+        plugins,
+        request,
+        install,
+        upgrade,
+        rollback,
+        run,
+        running,
+        check,
+      } = await installedWorker(h, true);
+      const id = thread.id;
+      const oldView = (runId: string | null) =>
+        plugins.callRpc({
+          pluginId,
+          method: "workflowRunView",
+          input: { threadId: id, runId },
+          outputSchema: z.unknown(),
+        });
+      await install();
+      const previous = await run("--script", source('return "cached";'));
+      await check(previous, "succeeded");
+      const expected = await oldView(previous);
+      expect(expected).toMatchObject({
+        run: { id: previous, resultAvailable: true },
+      });
+      await upgrade();
+      const post = (body: object, signal?: AbortSignal) =>
+        request(h.serverUrl + "/api/v1/plugins/services/apps", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal,
+        });
+      const catalog = appCatalogSchema.parse(
+        await (await post({ kind: "describe" })).json(),
+      );
+      const app = catalog.find((item) => item.pluginId === pluginId);
+      expect(app?.servers).toMatchObject([
+        { providerId: pluginId, contract: { id: "workflows/runs" } },
+      ]);
+      const { binding } = app!.servers[0];
+      const reads = async (runId: string, threadId = id) => {
+        const response = await post({
+          kind: "state",
+          reads: [
+            { binding, key: "active", member: "active", args: [threadId] },
+            {
+              binding,
+              key: "latest",
+              member: "view",
+              args: [threadId, { runId: null }],
+            },
+            {
+              binding,
+              key: "detail",
+              member: "view",
+              args: [threadId, { runId }],
+            },
+          ],
+        });
+        expect(response.status).toBe(200);
+        return appReadRepliesSchema.parse(await response.json());
+      };
+      expect(await reads(previous)).toEqual([
+        { key: "active", data: { runs: [] } },
+        { key: "latest", data: expected },
+        { key: "detail", data: expected },
+      ]);
+      const stop = (...args: unknown[]) =>
+        post({ kind: "method", binding, member: "stop", args });
+      const started = await run(
+        "--script",
+        source('return await agent("hold_turn");'),
+      );
+      const child = await running(started);
+      const activeRun = {
+        id: started,
+        status: "running",
+        unphasedCalls: [{ childThreadId: child }],
+      };
+      expect(await reads(started)).toMatchObject([
+        { data: { runs: [activeRun] } },
+        { data: { run: activeRun } },
+        { data: { run: activeRun } },
+      ]);
+      expect((await reads(previous))[2]).toEqual({
+        key: "detail",
+        data: expected,
+      });
+      expect(await reads(started, child)).toMatchObject([
+        { data: { runs: [] } },
+        { data: { run: null } },
+        { error: expect.stringContaining("not available in this thread") },
+      ]);
+      await expect(
+        plugins.experimental_callService({
+          contractId: "workflows/runs",
+          providerId: pluginId,
+          member: "stop",
+          id,
+          input: { runId: started },
+        }),
+      ).rejects.toThrow();
+      for (const args of [
+        [child, { runId: started }],
+        [id, { runId: null }],
+        [id, { runId: started, threadId: child }],
+        [id, { runId: "missing" }],
+      ])
+        expect((await stop(...args)).status).toBe(422);
+      expect((await reads(started))[0]).toMatchObject({
+        data: { runs: [activeRun] },
+      });
+      const targets = ["active", "view"].map((member) => ({ binding, member }));
+      const response = await post(
+        { kind: "watch", targets },
+        AbortSignal.timeout(timeout),
+      );
+      expect(response.status).toBe(200);
+      const reader = response
+        .body!.pipeThrough(new TextDecoderStream())
+        .getReader();
+      let buffer = "";
+      async function next() {
+        while (!buffer.includes("\n")) {
+          const item = await reader.read();
+          if (item.done) throw Error("Unexpected end of run updates");
+          buffer += item.value;
+        }
+        const end = buffer.indexOf("\n");
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 1);
+        return appUpdateSchema.parse(JSON.parse(line));
+      }
+      try {
+        expect(await next()).toEqual({ kind: "ready" });
+        const stopped = await stop(id, { runId: started });
+        expect(stopped.status).toBe(200);
+        expect(await stopped.json()).toMatchObject({
+          result: { stopped: true, run: { id: started, status: "cancelled" } },
+        });
+        for (const target of targets)
+          expect(await next()).toEqual({
+            kind: "update",
+            ...target,
+            value: id,
+          });
+      } finally {
+        await reader.cancel();
+      }
+      await check(started, "cancelled");
+      const again = await stop(id, { runId: started });
+      expect(await again.json()).toMatchObject({ result: { stopped: false } });
+      const terminal = await reads(started);
+      expect(terminal).toMatchObject([
+        { data: { runs: [] } },
+        { data: { run: { id: started, status: "cancelled" } } },
+        { data: { run: { id: started, status: "cancelled" } } },
+      ]);
+      await rollback();
+      expect((await stop(id, { runId: started })).status).toBe(422);
+      expect(terminal[2]).toEqual({
+        key: "detail",
+        data: await oldView(started),
+      });
+      expect(await oldView(previous)).toEqual(expected);
     }),
   scaleTimeoutMs(60000),
 );

@@ -9,7 +9,7 @@ import {
 } from "./settings.js";
 import { prepareWorkflowSource } from "./workflow-input.js";
 import { workflows } from "./ui-contract.js";
-import { buildWorkflowRunView } from "./ui-view.js";
+import { workflowViews } from "./ui-view.js";
 import { workflowTools, workflowSelection } from "./tools.js";
 
 const inject = [
@@ -62,42 +62,19 @@ async function plugin(
   );
   registerWorkflowCli(bb, providers, service);
 
-  function workflowForThread(threadId: string, runId: string | null) {
-    const run =
-      runId === null
-        ? service.inspectLatestForThread(threadId)
-        : service.inspect(runId);
-    if (run === null) return null;
-    if (run.originThreadId !== threadId) {
-      throw new Error("This workflow run is not available in this thread");
-    }
-    return run;
-  }
-
+  const views = workflowViews(service);
   const publication = ctx.provide("workflows", {
     active: {
       async read({ threadId }) {
-        return {
-          runs: service
-            .inspectActiveForThread(threadId)
-            .map(buildWorkflowRunView),
-        };
+        return views.active(threadId);
       },
     },
     view: {
       async read({ threadId, runId }) {
-        const run = workflowForThread(threadId, runId);
-        return { run: run === null ? null : buildWorkflowRunView(run) };
+        return views.view(threadId, { runId });
       },
     },
-    async stop({ threadId, runId }) {
-      const run = workflowForThread(threadId, runId);
-      if (run === null) throw new Error(`Unknown workflow run ${runId}`);
-      const stopped = await service.stop(run.id);
-      const latest = workflowForThread(threadId, run.id);
-      if (latest === null) throw new Error(`Unknown workflow run ${runId}`);
-      return { stopped, run: buildWorkflowRunView(latest) };
-    },
+    stop: ({ threadId, runId }) => views.stop(threadId, { runId }),
   });
 
   const { runTool, resultTool } = workflowTools(service, (context, input) =>
