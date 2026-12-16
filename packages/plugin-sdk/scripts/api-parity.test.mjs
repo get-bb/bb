@@ -109,6 +109,23 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
     test: "apps/app/src/lib/installed-service-apps.test.tsx",
   });
+  for (const [method, target] of [
+    ["read", "FileBrowser"],
+    ["list", "FileBrowser"],
+    ["listPaths", "FileBrowser"],
+    ["write", "FileEdits"],
+    ["mkdir", "FileEdits"],
+    ["move", "FileEdits"],
+    ["remove", "FileEdits"],
+    ["createPreview", "FilePreviews.create"],
+  ]) {
+    expect(byName.get("bb.sdk.files." + method)).toMatchObject({
+      status: "implemented",
+      target,
+      routing: "not-proven",
+      test: "tests/integration/fake/files.test.ts",
+    });
+  }
   expect(byName.get("bb.onInstall")).toMatchObject({
     status: "implemented",
     kind: "binding",

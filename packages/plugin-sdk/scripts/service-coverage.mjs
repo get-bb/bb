@@ -111,6 +111,7 @@ const author = "packages/plugin/test/server.test.ts";
 const worker = "packages/plugin/test/host.test.ts";
 const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
+const files = "tests/integration/fake/files.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
@@ -283,7 +284,24 @@ const proofs = [
     inputs,
     "partial",
   ],
-  ["service", "Files.read", ["bb.sdk.files.read"], inputs, "partial"],
+  [
+    "service",
+    "FileBrowser",
+    ["bb.sdk.files.read", "bb.sdk.files.list", "bb.sdk.files.listPaths"],
+    files,
+  ],
+  [
+    "service",
+    "FileEdits",
+    [
+      "bb.sdk.files.write",
+      "bb.sdk.files.mkdir",
+      "bb.sdk.files.move",
+      "bb.sdk.files.remove",
+    ],
+    files,
+  ],
+  ["service", "FilePreviews.create", ["bb.sdk.files.createPreview"], files],
   ["service", "Providers.list", ["bb.sdk.providers.list"], inputs, "partial"],
   [
     "service",

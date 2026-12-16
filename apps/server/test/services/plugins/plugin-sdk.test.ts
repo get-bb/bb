@@ -48,7 +48,12 @@ import {
 import { Storage, type PluginSqlite } from "@get-bb/plugin/storage";
 import { Skills, SkillRegistry } from "@get-bb/plugin/skills";
 import { Providers } from "@get-bb/plugin/providers";
-import { Environments, Files } from "@get-bb/plugin/workspace";
+import {
+  Environments,
+  Files,
+  FileBrowser,
+  FileEdits,
+} from "@get-bb/plugin/workspace";
 import * as v from "valibot";
 import { Agents } from "@get-bb/plugin/agents";
 import { Background } from "@get-bb/plugin/background";
@@ -1227,6 +1232,69 @@ describe("plugin bb.sdk bind gate", () => {
       await service.setEnabled("notes", false);
       expect(() => skills.update(skill, input)).toThrow();
       expect(save).not.toHaveBeenCalled();
+    });
+
+    it("keeps workflow reads, browsing, previews and edits separate and never repeats an ambiguous write", async () => {
+      type Operation = (...args: unknown[]) => Promise<unknown>;
+      const state: {
+        loaded: string[];
+        draft?: string;
+        write?: Operation;
+        read?: Operation;
+      } = { loaded: [] };
+      vi.stubGlobal("__serviceGraph", state);
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      for (const [id, grant, other] of [
+        ["limited", Files, "files/browse"],
+        ["reader", FileBrowser, "files/edits"],
+        ["editor", FileEdits, "files/previews"],
+      ] as const) {
+        const row = await service.installPath(
+          await artifact(
+            id,
+            describeServices({ inject: [grant] }),
+            'ctx.get("' + other + '")',
+          ),
+        );
+        expect(row.statusDetail).toContain("Undeclared");
+      }
+      const row = await service.installPath(
+        await artifact(
+          "changes",
+          describeServices({ inject: [FileBrowser, FileEdits] }),
+          `
+        const {write}=ctx.get("files/edits");
+        const {read}=ctx.get("files/browse");
+        try{await write("test",{path:"draft",content:"blocked"})}catch(error){state.draft=error.message}
+        ctx.effect(()=>{state.write=write;state.read=read});
+      `,
+        ),
+      );
+      expect(row.status, row.statusDetail ?? "changes").toBe("running");
+      expect(state.draft).toContain("active plugin");
+      const { read, write } = state;
+      if (!read || !write) throw Error("Missing file clients");
+      const { sdk } = requireApi(service, "changes");
+      const refusal = vi
+        .spyOn(sdk.files, "write")
+        .mockRejectedValue(Error("Unknown outcome"));
+      const lookup = vi.spyOn(sdk.files, "read");
+      const input = { path: "report", content: "change", expectedSha256: null };
+      for (const call of [
+        () => read("test", { path: "report", ref: "HEAD" }),
+        () => read("test", { path: "report" }, {}),
+        () => write("test", { ...input, hostId: "other" }),
+        () => write("test", { ...input, signal: AbortSignal.abort() }),
+        () => write("test", input, undefined),
+      ])
+        await expect(call()).rejects.toThrow();
+      expect(refusal).not.toHaveBeenCalled();
+      expect(lookup).not.toHaveBeenCalled();
+      await expect(write("test", input)).rejects.toThrow("Unknown outcome");
+      expect(refusal).toHaveBeenCalledExactlyOnceWith({
+        ...input,
+        hostId: "test",
+      });
     });
 
     it("checks local workspace reads before I/O, forwards cancellation and revokes retained callers", async () => {

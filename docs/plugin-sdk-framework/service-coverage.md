@@ -362,6 +362,20 @@ withdrawal, a rejected draft, missing dependencies, restart, removal and
 reinstallation. This is one scoped binding (47 implemented, 37 partial,
 307 open). The 67 pending policy questions are unchanged.
 
+### Host files
+
+Eight V1 paths use three explicit, host-addressed grants. The [paired
+installation](../../tests/integration/fake/files.test.ts) exercises an actual
+temporary checkout: a Git revision different from disk, directory and
+file queries, guarded and binary writes, two live preview leases, move
+and removal. The daemon acknowledges tree edits with `ok`, but the server
+also returns `progress`. The service validates the public operation
+response, not a daemon response that would reject an already completed
+edit. The [grant tests](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+keep the existing rooted `Files.read` narrow and check a failed write
+is attempted only once. 55 implemented, 36 partial, 300 open. These are
+wrappers, not routed bb callers.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

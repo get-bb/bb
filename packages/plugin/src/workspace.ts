@@ -28,3 +28,83 @@ export const Files = defineService("files", {
     ) => Promise<v.InferOutput<typeof fileContent>>
   >(),
 });
+
+type FileTarget = { path: string; rootPath?: string };
+type Filter = {
+  path: string;
+  query?: string;
+  limit?: number;
+  includeHidden?: boolean;
+  excludeNames?: string[];
+};
+type Entry = { path: string; name: string };
+type Lookup<I, O> = (
+  hostId: string,
+  input: I,
+  signal?: AbortSignal,
+) => Promise<O>;
+type Edit<I, O = { ok: true; progress: "complete" | "in-progress" }> = (
+  hostId: string,
+  input: I,
+) => Promise<O>;
+export type FileSnapshot = v.InferOutput<typeof fileContent> & {
+  path: string;
+  mimeType?: string;
+  modifiedAtMs?: number;
+  sha256: string;
+};
+export type FilePathEntry = Entry & {
+  kind: "file" | "directory";
+  score: number;
+  positions: number[];
+  rootPath: string;
+};
+export type FileWriteResult =
+  | { outcome: "written"; sha256: string; sizeBytes: number }
+  | { outcome: "conflict"; currentSha256: string | null };
+
+export const FileBrowser = defineService("files/browse", {
+  read: local<
+    Lookup<
+      FileTarget & ({ ref?: never } | { rootPath: string; ref: string }),
+      FileSnapshot
+    >
+  >(),
+  list: local<Lookup<Filter, { files: Entry[]; truncated: boolean }>>(),
+  listPaths:
+    local<
+      Lookup<
+        Filter & { includeFiles: boolean; includeDirectories: boolean },
+        { paths: FilePathEntry[]; truncated: boolean }
+      >
+    >(),
+});
+type TreeTarget = FileTarget & { recursive?: boolean };
+export const FileEdits = defineService("files/edits", {
+  write: local<
+    Edit<
+      FileTarget & {
+        content: string;
+        contentEncoding?: "utf8" | "base64";
+        createParents?: boolean;
+        expectedSha256?: string | null;
+        mode?: number;
+      },
+      FileWriteResult
+    >
+  >(),
+  mkdir: local<Edit<TreeTarget>>(),
+  move: local<
+    Edit<{ sourcePath: string; destinationPath: string; rootPath?: string }>
+  >(),
+  remove: local<Edit<TreeTarget>>(),
+});
+export const FilePreviews = defineService("files/previews", {
+  create:
+    local<
+      Lookup<
+        { rootPath: string; ttlMs?: number },
+        { baseUrl: string; expiresAtMs: number }
+      >
+    >(),
+});
