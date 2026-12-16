@@ -1,0 +1,83 @@
+import type { Service, Local, Runtime, Slot } from "./contract.js";
+import type { Input, Output, Schema } from "./schema.js";
+import type { RefreshPath } from "./refresh.js";
+
+type MaybePromise<T> = T | Promise<T>;
+type Members<S extends Service> = S["members"];
+type Keys<S extends Service, Kind extends string> = {
+  [K in keyof Members<S> & string]: Members<S>[K]["kind"] extends Kind
+    ? K
+    : never;
+}[keyof Members<S> & string];
+
+type Value<T, Provider extends boolean> = T extends Schema
+  ? Provider extends true
+    ? Output<T>
+    : Input<T>
+  : never;
+type Args<T, Provider extends boolean> = [
+  ...(T extends { id: infer Id } ? [id: Value<Id, Provider>] : []),
+  ...(T extends { input: infer In } ? [input: Value<In, Provider>] : []),
+];
+
+type Result<T, Provider extends boolean> = T extends {
+  output: infer Out extends Schema;
+}
+  ? Provider extends true
+    ? MaybePromise<Input<Out>>
+    : Promise<Output<Out>>
+  : never;
+
+export type Implementation<S extends Service> = {
+  [K in Keys<S, "method" | "state" | "local">]: Members<S>[K] extends Local<
+    infer F
+  >
+    ? F
+    : (...args: Args<Members<S>[K], true>) => Result<Members<S>[K], true>;
+};
+
+type Target<S extends Service, Here extends Runtime> = Here extends "server"
+  ? S["runtime"] extends "host"
+    ? [hostId: string]
+    : []
+  : [];
+
+export type ServiceClient<
+  S extends Service,
+  Here extends Runtime = S["runtime"],
+> = {
+  readonly [
+    K in Keys<
+      S,
+      "method" | "state" | (Here extends S["runtime"] ? "local" : never)
+    >
+  ]: Members<S>[K] extends Local<infer F>
+    ? F
+    : (
+        ...args: [...Target<S, Here>, ...Args<Members<S>[K], false>]
+      ) => Result<Members<S>[K], false>;
+};
+
+export type SlotProps<S extends Service, K extends Keys<S, "slot">> =
+  Members<S>[K] extends Slot<infer Props> ? Props : never;
+
+type Listener<T> = T extends { kind: "event" }
+  ? (...args: Args<T, true>) => MaybePromise<void>
+  : (...args: Args<T, true>) => Result<T, true>;
+export type Listeners<S extends Service> = {
+  [K in Keys<S, "event" | "hook"> as `${S["id"]}/${K}`]: Listener<
+    Members<S>[K]
+  >;
+};
+export type Provider<S extends Service> = {
+  refresh(path: RefreshPath<S>): void;
+  emit<K extends Keys<S, "event">>(
+    key: K,
+    ...args: Args<Members<S>[K], false>
+  ): Promise<void>;
+  listeners<K extends Keys<S, "hook">>(
+    key: K,
+  ): ReadonlyArray<
+    (...args: Args<Members<S>[K], false>) => Result<Members<S>[K], false>
+  >;
+};
