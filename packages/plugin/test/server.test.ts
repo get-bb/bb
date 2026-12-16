@@ -107,6 +107,45 @@ it("infers configured values, defaults and unset optional settings", () => {
   expect(entry.services.settings?.region.required).toBe(true);
 });
 
+it("infers literal select choices and snapshots their ordered values", () => {
+  const options = ["6 hours", "24 hours", "No limit"] as const;
+  const entry = definePlugin({
+    settings: {
+      maximumWait: {
+        type: "select",
+        label: "Wait",
+        options,
+        default: "6 hours",
+      },
+      optionalChoice: {
+        type: "select",
+        label: "Choice",
+        options: ["on", "off"],
+      },
+    },
+    apply(ctx) {
+      expectTypeOf(ctx.settings.maximumWait).toEqualTypeOf<
+        (typeof options)[number]
+      >();
+      expectTypeOf(ctx.settings.optionalChoice).toEqualTypeOf<
+        "on" | "off" | undefined
+      >();
+      ctx.settings.onChange((next, previous) => {
+        expectTypeOf(next.maximumWait).toEqualTypeOf<
+          (typeof options)[number]
+        >();
+        expectTypeOf(previous.optionalChoice).toEqualTypeOf<
+          "on" | "off" | undefined
+        >();
+      });
+    },
+  });
+  const wait = entry.services.settings?.maximumWait;
+  if (wait?.type !== "select") throw Error("Missing selector");
+  expect(wait.options).toEqual(options);
+  expect(wait.options).not.toBe(options);
+});
+
 it("distinguishes owner and installed plugin callers only on public operations", () => {
   const Board = defineService("board", {
     list: state({ user: true, output: v.string() }),

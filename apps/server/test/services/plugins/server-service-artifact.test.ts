@@ -361,3 +361,23 @@ it("rejects missing, stale and conflicting declarations before application", () 
   ).toThrow("differ");
   expect(() => verifyServiceExport(preflight, services)).not.toThrow();
 });
+
+it("checks select settings before importing a service entry", () => {
+  const accepts = (options: unknown, fallback?: unknown) =>
+    pluginServiceManifestSchema.safeParse({
+      format: 1,
+      inject: [],
+      optional: [],
+      provides: [],
+      settings: {
+        wait: { type: "select", label: "Wait", options, default: fallback },
+      },
+    }).success;
+  expect(accepts(["one", "two"], "two")).toBe(true);
+  expect(accepts(["one"])).toBe(true);
+  expect(accepts([])).toBe(false);
+  expect(accepts(["one", "one"])).toBe(false);
+  expect(accepts(["  "])).toBe(false);
+  expect(accepts(["one", false])).toBe(false);
+  expect(accepts(["one"], "two")).toBe(false);
+});
