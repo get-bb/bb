@@ -1,3 +1,9 @@
+import {
+  Interactions,
+  InteractionForms,
+  type InputForm,
+} from "@get-bb/plugin/interactions";
+import { installServiceReader } from "../helpers/service-reader.js";
 import { createQueuedThreadMessage, listQueuedThreadMessages } from "@bb/db";
 import {
   turnScope,
@@ -14,6 +20,7 @@ import type { AppDeps } from "../../src/types.js";
 import type { PendingInteractionLifecycle } from "../../src/services/interactions/pending-interactions.js";
 import { readJson } from "../helpers/json.js";
 import {
+  listQueuedCommands,
   reportQueuedCommandSuccess,
   waitForQueuedCommand,
 } from "../helpers/commands.js";
@@ -26,6 +33,7 @@ import {
   createFileChangeApprovalPayload,
   createPermissionGrantApprovalPayload,
   createUserQuestionPayload,
+  createUserAnswerResolution,
 } from "../helpers/pending-interactions.js";
 import {
   seedEnvironment,
@@ -37,7 +45,7 @@ import {
   seedThreadRuntimeState,
   seedTurnStarted,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { withTestHarness, startTestServer } from "../helpers/test-app.js";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
 import { appendThreadEvent } from "../../src/services/threads/thread-events.js";
 
@@ -251,6 +259,315 @@ const invalidUserQuestionResolutionCases: InvalidUserQuestionResolutionCase[] =
 describe("public thread interaction routes", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("binds interaction decisions to an active plugin, the correct thread and one queued resolution", async () => {
+    const server = await startTestServer();
+    try {
+      const { thread, project, environment, session } = seedThreadFixture(
+        server,
+        { session: { id: "thread-decisions" } },
+      );
+      const other = seedThread(server.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+      });
+      const service = server.pluginService;
+      service.bindSdk({ baseUrl: server.baseUrl });
+      const owner = "thread-decisions";
+      const { client, refused } = await installServiceReader(
+        server,
+        owner,
+        Interactions,
+        (api) => api.list(thread.id),
+      );
+      expect(refused).toContain("active plugin");
+      const old = service.getApi(owner)?.sdk.threads.interactions;
+      if (!old) throw Error("Missing V1 reader");
+      const threadId = thread.id;
+      const register = (
+        name: string,
+        payload: PendingInteractionCreate["payload"],
+      ) => {
+        const row = registerPendingInteraction(
+          server.deps,
+          server.deps.pendingInteractions,
+          {
+            threadId,
+            providerId: "codex",
+            providerThreadId: "test-thread",
+            turnId: "turn-" + name,
+            providerRequestId: "request-" + name,
+            payload,
+          },
+        );
+        if (row.outcome === "rejected") throw Error(row.reason);
+        return row.interaction.id;
+      };
+      const question = register("question", createUserQuestionPayload());
+      const target = { threadId, interactionId: question };
+      const list = await client.list(threadId);
+      expect(list).toEqual(await old.list({ threadId }));
+      expect(list).toMatchObject([
+        { id: question, payload: { kind: "user_question" } },
+      ]);
+      expect(await client.get(threadId, question)).toEqual(
+        await old.get(target),
+      );
+      await expect(client.get(other.id, question)).rejects.toMatchObject({
+        status: 404,
+      });
+      await expect(
+        client.list(threadId, AbortSignal.abort()),
+      ).rejects.toThrow();
+      await expect(
+        client.get(threadId, question, AbortSignal.abort()),
+      ).rejects.toThrow();
+      const answer = createUserAnswerResolution();
+      await expect(
+        client.resolve(other.id, question, answer),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        client.resolve(
+          threadId,
+          question,
+          createUserAnswerResolution({ selected: ["not-listed"] }),
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        Reflect.apply(client.resolve, null, [
+          threadId,
+          question,
+          { ...answer, decision: "deny" },
+        ]),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(client.resolve, null, [threadId, question, answer, {}]),
+      ).rejects.toThrow();
+      expect((await old.get(target)).status).toBe("pending");
+      const resolving = await client.resolve(threadId, question, answer);
+      expect(resolving).toMatchObject({
+        status: "resolving",
+        resolution: answer,
+      });
+      expect(await old.resolve({ ...target, resolution: answer })).toEqual(
+        resolving,
+      );
+      await expect(
+        client.resolve(
+          threadId,
+          question,
+          createUserAnswerResolution({ selected: ["production"] }),
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      async function finish(id: string) {
+        const queued = await waitForQueuedCommand(
+          server,
+          ({ command }) =>
+            command.type === "interactive.resolve" &&
+            command.interactionId === id,
+        );
+        expect(
+          listQueuedCommands(server, "interactive.resolve").filter(
+            (item) =>
+              item.type === "interactive.resolve" && item.interactionId === id,
+          ),
+        ).toHaveLength(1);
+        expect(queued.row.sessionId).toBe(session.id);
+        expect(
+          (await reportQueuedCommandSuccess(server, queued, {})).status,
+        ).toBe(200);
+        expect(await client.list(threadId)).toEqual([]);
+      }
+      await finish(question);
+      const approval = register("file", createFileChangeApprovalPayload());
+      await expect(
+        client.resolve(threadId, approval, createAllowForSessionResolution()),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(
+        await client.resolve(threadId, approval, { decision: "deny" }),
+      ).toMatchObject({
+        status: "resolving",
+        resolution: { decision: "deny" },
+      });
+      await finish(approval);
+      const extension = register("extension", {
+        kind: "thread-decisions/review",
+        title: "Check",
+        data: { item: 5 },
+      });
+      expect(
+        await client.respond(threadId, extension, { checked: true }),
+      ).toMatchObject({
+        status: "resolving",
+        resolution: { kind: "request_answer", value: { checked: true } },
+      });
+      await finish(extension);
+      await service.setEnabled(owner, false);
+      expect(() =>
+        client.resolve(threadId, approval, { decision: "deny" }),
+      ).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
+    }
+  });
+
+  it("keeps form authors separate from respondents and releases pending requests with their owner", async () => {
+    const server = await startTestServer();
+    try {
+      const { thread } = seedThreadFixture(server, {
+        session: { id: "thread-forms" },
+      });
+      const service = server.pluginService;
+      service.bindSdk({ baseUrl: server.baseUrl });
+      const owner = "form-reader",
+        threadId = thread.id;
+      const describe = vi.fn((value: unknown) => ({
+        title: "Saved",
+        payload: { confirmed: value !== null },
+      }));
+      const form: InputForm = {
+        title: "Choose",
+        rendererId: "selection",
+        payload: { item: 1 },
+        presentation: { label: { pending: "Picking", completed: "Picked" } },
+        describeSubmission: describe,
+      };
+      const {
+        client: forms,
+        refused,
+        scoped,
+      } = await installServiceReader(server, owner, InteractionForms, (api) =>
+        api.request(threadId, { ...form, timeoutMs: 5 }),
+      );
+      expect(refused).toContain("active plugin");
+      const { client: reader } = await installServiceReader(
+        server,
+        "form-responder",
+        Interactions,
+        (api) => api.list(threadId),
+      );
+      expect(Reflect.get(forms, "respond")).toBeUndefined();
+      expect(Reflect.get(reader, "request")).toBeUndefined();
+      const old = service.getApi(owner);
+      if (!old) throw Error("Missing original client");
+      const current = async () => {
+        const rows = await reader.list(threadId);
+        expect(rows).toMatchObject([
+          {
+            origin: {
+              kind: "plugin",
+              pluginId: owner,
+              rendererId: "selection",
+            },
+            payload: {
+              kind: "plugin",
+              title: "Choose",
+              data: { item: 1 },
+              presentation: {
+                label: { pending: "Picking", completed: "Picked" },
+              },
+            },
+          },
+        ]);
+        return rows[0]!.id;
+      };
+      await expect(
+        forms.request(threadId, { ...form, rendererId: "not allowed" }),
+      ).rejects.toThrow();
+      await expect(
+        forms.request(threadId, { ...form, payload: "x".repeat(65537) }),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(forms.request, null, [
+          threadId,
+          { ...form, threadId: "other" },
+        ]),
+      ).rejects.toThrow();
+      const cancelled = { outcome: "cancelled", reason: "request-aborted" };
+      expect(await forms.request(threadId, form, AbortSignal.abort())).toEqual(
+        cancelled,
+      );
+      expect(await reader.list(threadId)).toEqual([]);
+      const value = { selection: 42 };
+      const first = forms.request(threadId, form);
+      const id = await current();
+      await expect(
+        Reflect.apply(reader.respond, null, [threadId, id, new Date()]),
+      ).rejects.toThrow();
+      await expect(
+        Reflect.apply(reader.resolve, null, [
+          threadId,
+          id,
+          { kind: "plugin_submitted" },
+        ]),
+      ).rejects.toThrow();
+      await expect(
+        reader.respond(threadId, id, "x".repeat(65537)),
+      ).rejects.toMatchObject({ status: 413 });
+      expect(describe).not.toHaveBeenCalled();
+      const result = await reader.respond(threadId, id, value);
+      expect(await first).toEqual({ outcome: "submitted", value });
+      expect(result).toMatchObject({
+        status: "resolved",
+        resolution: {
+          kind: "plugin_submitted",
+          description: { title: "Saved", payload: { confirmed: true } },
+        },
+      });
+      await expect(reader.respond(threadId, id, value)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(describe).toHaveBeenCalledExactlyOnceWith(value);
+      const legacy = old.ui.requestInput({ threadId, ...form });
+      const legacyId = await current();
+      expect((await reader.cancel(threadId, legacyId)).status).toBe(
+        "interrupted",
+      );
+      expect(await legacy).toEqual({ outcome: "cancelled", reason: "user" });
+      const again = forms.request(threadId, form);
+      await old.sdk.threads.interactions.cancel({
+        threadId,
+        interactionId: await current(),
+      });
+      expect(await again).toEqual(await legacy);
+      const control = new AbortController();
+      const interrupted = forms.request(threadId, form, control.signal);
+      await current();
+      control.abort();
+      expect(await interrupted).toEqual(cancelled);
+      expect(await forms.request(threadId, { ...form, timeoutMs: 20 })).toEqual(
+        { outcome: "cancelled", reason: "timeout" },
+      );
+      const lifetime = new AbortController();
+      const scopedReader = scoped(lifetime.signal);
+      const lost = expect(
+        scopedReader.request(threadId, form),
+      ).rejects.toThrow();
+      const scopedId = await current();
+      lifetime.abort();
+      await lost;
+      expect(await reader.get(threadId, scopedId)).toMatchObject({
+        status: "interrupted",
+        statusReason: "request-aborted",
+      });
+      expect(() => scopedReader.request(threadId, form)).toThrow();
+      const waiting = expect(forms.request(threadId, form)).rejects.toThrow();
+      const last = await current();
+      await service.setEnabled(owner, false);
+      await waiting;
+      expect(await reader.list(threadId)).toEqual([]);
+      expect(await reader.get(threadId, last)).toMatchObject({
+        status: "interrupted",
+        statusReason: "plugin-disposed",
+      });
+      expect(() => forms.request(threadId, form)).toThrow();
+      expect(describe).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
+    }
   });
 
   it("lists, gets, and resolves thread-owned interactions", async () => {

@@ -487,6 +487,42 @@ recorded model only if that request is still the latest one. A missing,
 malformed or superseded request returns `null`. Never substitute the
 thread's current default model when interpreting a failed turn.
 
+### Questions, decisions and forms
+
+Import `InteractionForms` or `Interactions` from `@get-bb/plugin/interactions`.
+They are different server grants. A plugin that asks for input does not
+need the authority to answer questions. For example, with `InteractionForms`
+in `inject`, inside a running operation:
+
+```ts
+const result = await ctx.interactionsForms.request(
+  threadId,
+  {
+    rendererId: "pick",
+    title: "Pick a label",
+    payload: { labels: ["Issue", "Proposal"] },
+    describeSubmission: () => ({ title: "Label selected" }),
+  },
+  signal,
+);
+if (result.outcome === "submitted") return result.value;
+```
+
+Provide the matching renderer on the app side. The server scopes the
+renderer to the requesting plugin. Choose the persisted description,
+not the raw answer. Check `outcome` for cancellation and respect the
+caller lifetime: a revoked service cannot return a late result. Leaving
+an injected child scope interrupts its form even if the plugin stays
+loaded. Payloads and answers are JSON, up to 64 KiB each.
+
+`Interactions` exposes `list(threadId)`, `get(threadId, interactionId)`
+and three different commands. Use `resolve(threadId, interactionId, resolution)`
+for a provider question or decision, `respond(threadId, interactionId, value)`
+for a form or an extension request, and `cancel(threadId, interactionId)`
+to decline a plugin form. A provider answer can still be `resolving` until
+the provider acknowledges it. The server checks available choices and
+permissions. Do not infer approval from a successful read.
+
 ### Server terminal sessions
 
 Inject `Terminals` from `@get-bb/plugin/terminals`. Address one scope

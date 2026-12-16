@@ -279,6 +279,19 @@ until explicitly restarted or force-closed. The replacement must open
 before closing the old session. No shell is started. This is not an app
 projection, core routing or process replacement proof.
 
+### Thread interactions
+
+The [server sources](../../apps/server/src/services/plugins/builtin-interactions.ts)
+bind five interaction operations and one form request separately
+(45 implemented, 37 partial, 309 open). Two [installed comparisons](../../apps/server/test/public/public-thread-interactions.test.ts)
+exercise a scripted queue and the real form lifecycle. A wrong thread,
+unavailable decision and conflicting answer are refused. A repeated
+matching answer queues one command. A plugin form can be cancelled
+across generations in either direction. Request abort, child detachment,
+timeout and plugin disposal leave no pending form; only submission runs
+the description callback. This is server behavior, not proof of an app
+renderer or a replacement interaction backend.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

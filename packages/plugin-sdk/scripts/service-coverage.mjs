@@ -117,6 +117,8 @@ const tools = "tests/integration/fake/workflow-worker.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
 
+const interactions =
+  "apps/server/test/public/public-thread-interactions.test.ts";
 const skills = "tests/integration/fake/skills.test.ts";
 const proofs = [
   [
@@ -138,6 +140,19 @@ const proofs = [
     ["bb.background.service", "bb.background.schedule"],
     "apps/server/test/services/plugins/plugin-background.test.ts",
   ],
+  [
+    "service",
+    "Interactions",
+    [
+      "bb.sdk.threads.interactions.list",
+      "bb.sdk.threads.interactions.get",
+      "bb.sdk.threads.interactions.resolve",
+      "bb.sdk.threads.interactions.respond",
+      "bb.sdk.threads.interactions.cancel",
+    ],
+    interactions,
+  ],
+  ["service", "InteractionForms.request", ["bb.ui.requestInput"], interactions],
   [
     "service",
     "Terminals",
