@@ -78,7 +78,6 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     rows.filter((row) => ["method", "property"].includes(row.kind)).length,
   );
   for (const [name, target] of [
-    ["bb.sdk.threads.get", "Threads.lifecycle"],
     [
       "bb.sdk.threads.events.list",
       "Threads.latestRequest / latestRequestModel",
@@ -154,8 +153,8 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     });
   }
   expect(byName.get("bb.sdk.projects.list")).toMatchObject({
-    target: "Projects.list",
-    status: "partial",
+    target: "Projects.list / ThreadDirectory.projects",
+    status: "implemented",
   });
   for (const [method, target] of [
     ["get", "Projects.get"],
@@ -171,7 +170,11 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "tests/integration/fake/projects.test.ts",
     });
   }
-  expect(byName.get("bb.sdk.projects.sidebarBootstrap")?.status).toBe("open");
+  expect(byName.get("bb.sdk.projects.sidebarBootstrap")).toMatchObject({
+    target: "ThreadDirectory",
+    status: "implemented",
+    routing: "not-proven",
+  });
   expect(byName.get("bb.sdk.projects.machineEnvironment")?.kind).toBe("review");
   expect(byName.get("bb.onInstall")).toMatchObject({
     status: "implemented",
@@ -199,12 +202,32 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
     test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
   });
-  expect(byName.get("bb.sdk.threads.list")).toMatchObject({
-    target: "Threads.listOwned",
+  const directory = "apps/server/test/public/public-thread-directory.test.ts";
+  expect(byName.get("bb.sdk.threads.get")).toMatchObject({
+    target: "ThreadDirectory.get",
     status: "partial",
     routing: "not-proven",
-    test: "tests/integration/fake/thread-children.test.ts",
+    test: directory,
   });
+  for (const [target, names] of [
+    [
+      "ThreadDirectory",
+      ["list", "listRunning", "count", "resolveMentions", "sidebarPage"],
+    ],
+    ["ThreadSearch", ["search"]],
+    [
+      "ThreadMarkers",
+      ["pin", "unpin", "reorderPinned", "markRead", "markUnread"],
+    ],
+  ])
+    for (const name of names) {
+      expect(byName.get("bb.sdk.threads." + name)).toMatchObject({
+        status: "implemented",
+        target,
+        routing: "not-proven",
+        test: directory,
+      });
+    }
   expect(byName.get("bb.agents.configure")).toMatchObject({
     target: "Agents.configure",
     status: "partial",
