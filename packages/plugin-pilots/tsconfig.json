@@ -7,7 +7,19 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "rootDir": "../..",
-    "types": ["node"]
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@/components/ui/icon": [
+        "../../packages/plugin-registry/flavors/components/ui/icon.tsx"
+      ],
+      "@/*": ["../../packages/shared-ui/src/*"]
+    }
   },
-  "include": ["keep-awake", "tasks", "test"]
+  "include": [
+    "keep-awake",
+    "tasks",
+    "test",
+    "../../plugins/tasks/editor/tiptap-markdown-storage.d.ts"
+  ]
 }

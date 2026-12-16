@@ -1094,6 +1094,16 @@ describe("plugin app runtime shim", () => {
       join(uiPackageDir, "src", "excluded", "bundled-but-excluded.ts"),
       'export const excludedClass = "tracking-normal";\n',
     );
+    const shared = join(dir, "shared");
+    await mkdir(shared);
+    await writeFile(
+      join(shared, "page.tsx"),
+      'export const pageClass="leading-relaxed";',
+    );
+    await writeFile(
+      join(shared, "unused.ts"),
+      'export const unused="leading-none";',
+    );
     const pluginDir = join(dir, "plugin");
     await mkdir(join(pluginDir, "node_modules"), { recursive: true });
     await symlink(uiPackageDir, join(pluginDir, "node_modules", "fixture-ui"));
@@ -1122,7 +1132,8 @@ describe("plugin app runtime shim", () => {
       [
         'import { usedClass } from "fixture-ui/src/used.ts";',
         'import { excludedClass } from "fixture-ui/src/excluded/bundled-but-excluded.ts";',
-        'export default [usedClass, excludedClass, "leading-loose"];',
+        'import {pageClass} from "../shared/page.tsx";',
+        'export default [usedClass, excludedClass, pageClass,"leading-loose"];',
         "",
       ].join("\n"),
     );
@@ -1142,9 +1153,12 @@ describe("plugin app runtime shim", () => {
       join(aliasedRoot, "plugin"),
       "0.9.0-test",
       await testToolchain(),
+      { minify: true, hostProvidedZod: false, bundledContentRoots: [shared] },
     );
     const css = await readFile(result.cssPath, "utf8");
 
+    expect(css).toContain(".leading-relaxed{");
+    expect(css).not.toContain(".leading-none{");
     expect(css).toContain(".tracking-widest{");
     expect(css).toContain(".leading-loose{");
     expect(css).toContain(".leading-tight{");

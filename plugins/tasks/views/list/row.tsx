@@ -1,3 +1,4 @@
+import { TaskOutlet } from "../../components/task-outlet.js";
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type {
   Label,
@@ -248,6 +249,7 @@ export const TaskRow = memo(function TaskRow({
           {task.title}
         </span>
         <span className="col-start-3 row-start-2 flex min-w-0 items-center gap-1.5 justify-self-end text-xs text-subtle-foreground @max-md:overflow-hidden @md:shrink-0">
+          <TaskOutlet slot="rowBadge" taskId={task.id} />
           {meta ? <ActiveChip threads={meta.activeThreads} /> : null}
           {subTasks !== undefined ? (
             <button

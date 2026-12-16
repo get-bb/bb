@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { buildTasks } from "@bb/plugin-pilots/tasks";
 import { createNodeBbSdk } from "@bb/sdk";
-import { Tasks } from "@get-bb/tasks-api";
+import { appCatalogSchema } from "@bb/domain/plugin-app-services";
+import { describeServices } from "@get-bb/plugin";
+import { Tasks, TasksView } from "@get-bb/tasks-api";
 import { expect, it } from "vitest";
 import * as v from "valibot";
 import { z } from "zod";
@@ -20,6 +22,36 @@ it("shares Tasks records between installed V1 commands and typed reads across mo
     const owner = await plugins.install({ source: "path:" + dir });
     expect(owner.status, owner.statusDetail ?? "install").toBe("running");
     const pluginId = owner.id;
+    const bundle = owner.app.bundle!;
+    expect(bundle.jsUrl).toContain("bb_services=1");
+    const request = createIntegrationFetch(harness.server.localAuthorization);
+    const catalog = await request(
+      harness.serverUrl + "/api/v1/plugins/services/apps",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "describe" }),
+      },
+    );
+    expect(catalog.status).toBe(200);
+    const installed = appCatalogSchema
+      .parse(await catalog.json())
+      .find((item) => item.pluginId === pluginId);
+    expect(installed).toEqual({
+      hash: bundle.hash,
+      pluginId,
+      declaration: {
+        serviceManifest: describeServices({ provides: [TasksView] }),
+        v1Owner: true,
+      },
+      servers: [],
+    });
+    const css = await request(harness.serverUrl + bundle.cssUrl);
+    expect(css.status).toBe(200);
+    expect(await css.text()).toContain("tasks-pilot");
+    const js = await request(harness.serverUrl + bundle.jsUrl);
+    expect(js.status).toBe(200);
+    expect(await js.text()).toContain("v1App");
     const write = (method: string, input: Record<string, string | boolean>) =>
       plugins.callRpc({ pluginId, method, input, outputSchema: z.unknown() });
     const read = (

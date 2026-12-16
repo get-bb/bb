@@ -23,6 +23,13 @@ For example, moving a parent and child changes both keys and both project
 lists, but not the open count. A failed transaction sends no event. This is
 a provider migration, not a change to stock V1 behavior or packaging.
 
+The [app pilot](../plugin-pilots/tasks/app.tsx) wraps the existing Tasks
+page. It offers `TasksView.detailSection` in Properties (including compact
+layouts) and `TasksView.rowBadge` in the list and board. Each outlet passes
+only `{ taskId }`. Use that ID to observe your own service. Do not rely on a
+row staying mounted while scrolling, on a display key remaining the same,
+or on access to a Tasks component, DOM node or storage namespace.
+
 ## Read current tasks
 
 ```ts
