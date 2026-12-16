@@ -1,0 +1,398 @@
+import { createKeyedLock } from "../lib/async-deduper.js";
+import {
+  serviceIncompatibility,
+  type ServiceEntry,
+  type ServiceChoice,
+} from "./service-contracts.js";
+import {
+  planServices,
+  serviceTransition,
+  type ServicePlan,
+} from "./service-plan.js";
+
+export interface ServiceCaller {
+  readonly pluginId: string;
+  readonly signal: AbortSignal;
+}
+
+type Method = (...args: unknown[]) => unknown;
+export type ServiceMethods = Readonly<
+  Record<string, (caller: ServiceCaller, ...args: unknown[]) => unknown>
+>;
+type Client = Readonly<Record<string, Method>>;
+type Cleanup = () => void | Promise<void>;
+type Start = () => Cleanup | void;
+interface Reader extends ServiceCaller {
+  get(id: string): Client;
+}
+export interface ServiceActivation extends Reader {
+  provide(id: string, methods: ServiceMethods): void;
+  effect(start: Start): void;
+  follow(
+    ids: readonly string[],
+    start: (child: Reader) => Cleanup | void,
+  ): void;
+}
+
+export interface ServiceSource extends ServiceEntry {
+  exclusive?: boolean;
+  apply(scope: ServiceActivation): void | Promise<void>;
+}
+
+interface Child {
+  controller: AbortController;
+  owners: Generation[];
+  cleanup?: Cleanup;
+}
+interface Follower {
+  ids: string[];
+  start: (child: Reader) => Cleanup | void;
+  child?: Child;
+}
+interface Generation {
+  source: ServiceSource;
+  controller: AbortController;
+  services: Map<string, ServiceMethods>;
+  effects: Start[];
+  followers: Follower[];
+  cleanups: Cleanup[];
+  draft?: View;
+}
+interface View {
+  plan: ServicePlan;
+  mounts: Map<string, Generation>;
+}
+
+function selected(plan: ServicePlan, id: string) {
+  const choice = plan.selections.get(id);
+  return choice?.status === "selected" ? choice.providerId : undefined;
+}
+
+function ownerOf(view: View, id: string) {
+  const owner = selected(view.plan, id);
+  return owner === undefined ? undefined : view.mounts.get(owner);
+}
+
+function register(mount: Generation, id: string, methods: ServiceMethods) {
+  const contract = mount.source.manifest.provides.find(
+    (service) => service.id === id,
+  );
+  if (!contract) throw Error(`Undeclared provision: ${id}`);
+  if (mount.services.has(id)) throw Error(`Duplicate provision: ${id}`);
+  const names = Object.entries(contract.members)
+    .filter(
+      ([, member]) =>
+        member.kind === "method" ||
+        member.kind === "state" ||
+        member.kind === "local",
+    )
+    .map(([name]) => name);
+  if (
+    Object.keys(methods).length !== names.length ||
+    names.some(
+      (name) =>
+        !Object.hasOwn(methods, name) || typeof methods[name] !== "function",
+    )
+  )
+    throw Error(`Invalid implementation for ${id}`);
+  mount.services.set(id, Object.freeze({ ...methods }));
+}
+
+export class ServiceGraph {
+  private readonly lock = createKeyedLock<string>();
+  private sources = new Map<string, ServiceSource>();
+  private live: View = { plan: planServices([]), mounts: new Map() };
+  private chosen = new Map<string, string>();
+
+  constructor(
+    private readonly report: (pluginId: string, error: unknown) => void,
+  ) {}
+
+  get plan() {
+    return this.live.plan;
+  }
+
+  install(...entries: ServiceSource[]) {
+    return this.lock("graph", async () => {
+      const sources = new Map(this.sources);
+      const changed = new Set<string>();
+      for (const entry of entries) {
+        if (changed.has(entry.pluginId))
+          throw Error(`Duplicate installed entry: ${entry.pluginId}`);
+        sources.set(entry.pluginId, entry);
+        changed.add(entry.pluginId);
+      }
+      await this.change(sources, this.chosen, {
+        kind: "install",
+        reload: changed,
+      });
+    });
+  }
+
+  select(id: string, pluginId: string) {
+    return this.lock("graph", async () => {
+      const chosen = new Map(this.chosen).set(id, pluginId);
+      await this.change(this.sources, chosen, { kind: "select", id });
+    });
+  }
+
+  remove(pluginId: string) {
+    return this.lock("graph", async () => {
+      const sources = new Map(this.sources);
+      sources.delete(pluginId);
+      await this.change(sources, this.chosen, { kind: "withdraw" });
+    });
+  }
+
+  stop() {
+    return this.lock("graph", () =>
+      this.change(new Map(), new Map(), { kind: "withdraw" }),
+    );
+  }
+
+  private async change(
+    sources: Map<string, ServiceSource>,
+    chosen: Map<string, string>,
+    action:
+      | { kind: "withdraw" }
+      | { kind: "select"; id: string }
+      | { kind: "install"; reload: ReadonlySet<string> },
+  ) {
+    const choices = new Map<string, ServiceChoice>();
+    for (const [id, choice] of this.plan.selections)
+      if (choice.status === "selected" && sources.has(choice.providerId))
+        choices.set(id, { selected: choice.providerId });
+    for (const [id, selected] of chosen) choices.set(id, { selected });
+    const plan = planServices([...sources.values()], choices);
+    if (action.kind === "select") {
+      const switching = action.id;
+      const resolution = plan.selections.get(switching);
+      if (resolution?.status === "waiting") throw Error(resolution.reason);
+      if (!resolution) throw Error(`Missing service: ${switching}`);
+      if (!plan.active.has(resolution.providerId))
+        throw Error(plan.waiting.get(resolution.providerId));
+    }
+    if (action.kind !== "withdraw") {
+      for (const [id, reason] of plan.waiting)
+        if (this.plan.active.has(id)) throw Error(`${id}: ${reason}`);
+      for (const [id, resolution] of plan.selections)
+        if (resolution.status === "waiting" && ownerOf(this.live, id))
+          throw Error(resolution.reason);
+    }
+    const { prepare, retire } = serviceTransition(
+      this.plan,
+      plan,
+      action.kind === "install" ? action.reload : [],
+    );
+    const prior = this.live;
+    if (
+      prepare.length &&
+      retire.length &&
+      (prepare.some((id) => sources.get(id)?.exclusive) ||
+        retire.some((id) => this.sources.get(id)?.exclusive))
+    )
+      throw Error("Exclusive service replacement requires restart");
+
+    const draft: View = { plan, mounts: new Map(prior.mounts) };
+    for (const id of retire) draft.mounts.delete(id);
+    const staged: Generation[] = [];
+    try {
+      for (const id of prepare) {
+        const source = sources.get(id)!;
+        const mount: Generation = {
+          source,
+          controller: new AbortController(),
+          services: new Map(),
+          effects: [],
+          followers: [],
+          cleanups: [],
+          draft,
+        };
+        staged.push(mount);
+        draft.mounts.set(id, mount);
+        await this.apply(mount);
+      }
+    } catch (error) {
+      for (const mount of staged.reverse()) {
+        mount.draft = undefined;
+        mount.controller.abort();
+      }
+      throw error;
+    }
+
+    for (const mount of staged) mount.draft = undefined;
+    this.sources = sources;
+    this.chosen = chosen;
+    this.live = draft;
+    const retired = retire.map((id) => prior.mounts.get(id)!);
+    for (const mount of draft.mounts.values()) {
+      for (const { ids, child } of mount.followers) {
+        if (
+          child &&
+          child.owners.some(
+            (owner, index) => ownerOf(draft, ids[index]!) !== owner,
+          )
+        )
+          child.controller.abort();
+      }
+    }
+    for (const mount of retired) mount.controller.abort();
+    for (const mount of staged) {
+      for (const start of mount.effects.splice(0)) {
+        try {
+          const cleanup = start();
+          if (cleanup) mount.cleanups.push(cleanup);
+        } catch (error) {
+          this.report(mount.source.pluginId, error);
+        }
+      }
+    }
+    for (const mount of draft.mounts.values())
+      for (const follower of mount.followers)
+        await this.refresh(mount, follower);
+    for (const mount of retired) {
+      for (const follower of mount.followers)
+        await this.withdraw(mount, follower);
+      for (const cleanup of mount.cleanups.reverse())
+        await this.cleanup(mount, cleanup);
+    }
+  }
+
+  private async cleanup(mount: Generation, cleanup: Cleanup) {
+    try {
+      await cleanup();
+    } catch (error) {
+      this.report(mount.source.pluginId, error);
+    }
+  }
+
+  private async withdraw(mount: Generation, follower: Follower) {
+    const child = follower.child;
+    if (!child) return;
+    follower.child = undefined;
+    child.controller.abort();
+    if (child.cleanup) await this.cleanup(mount, child.cleanup);
+  }
+
+  private async refresh(mount: Generation, follower: Follower) {
+    const owners: Generation[] = [];
+    for (const id of follower.ids) {
+      const owner = ownerOf(this.live, id);
+      const request = mount.source.manifest.optional.find(
+        (item) => item.contract.id === id,
+      )!;
+      const offered = owner?.source.manifest.provides.find(
+        (service) => service.id === id,
+      );
+      if (!owner || !offered || serviceIncompatibility(request, offered))
+        return this.withdraw(mount, follower);
+      owners.push(owner);
+    }
+    if (
+      follower.child &&
+      owners.every((owner, i) => follower.child?.owners[i] === owner)
+    )
+      return;
+    await this.withdraw(mount, follower);
+    const controller = new AbortController();
+    const signal = AbortSignal.any([
+      controller.signal,
+      mount.controller.signal,
+      ...owners.map((owner) => owner.controller.signal),
+    ]);
+    try {
+      const cleanup = follower.start(this.reader(mount, follower.ids, signal));
+      follower.child = { controller, owners, cleanup: cleanup || undefined };
+    } catch (error) {
+      controller.abort();
+      this.report(mount.source.pluginId, error);
+    }
+  }
+
+  private reader(
+    mount: Generation,
+    ids: readonly string[],
+    signal: AbortSignal,
+  ): Reader {
+    const { pluginId } = mount.source;
+    const current = () => mount.draft ?? this.live;
+    const get = (id: string) => {
+      if (!ids.includes(id)) throw Error(`Undeclared service: ${id}`);
+      const owner = ownerOf(current(), id);
+      const methods = owner?.services.get(id);
+      if (!owner || !methods) throw Error(`Missing service: ${id}`);
+      const check = () => {
+        signal.throwIfAborted();
+        const view = current();
+        if (view.mounts.get(pluginId) !== mount || ownerOf(view, id) !== owner)
+          throw Error(`Stale service: ${id}`);
+      };
+      check();
+      const caller = Object.freeze({
+        pluginId,
+        signal: AbortSignal.any([signal, owner.controller.signal]),
+      });
+      return Object.freeze(
+        Object.fromEntries(
+          Object.entries(methods).map(([name, method]) => [
+            name,
+            (...args: unknown[]) => {
+              check();
+              const value = method(caller, ...args);
+              if (
+                value !== null &&
+                typeof value === "object" &&
+                "then" in value
+              )
+                return Promise.resolve(value).finally(check);
+              check();
+              return value;
+            },
+          ]),
+        ),
+      );
+    };
+    return { pluginId, signal, get };
+  }
+
+  private async apply(mount: Generation) {
+    const { source } = mount;
+    const { inject, optional, provides } = source.manifest;
+    const reader = this.reader(
+      mount,
+      inject.map((item) => item.contract.id),
+      mount.controller.signal,
+    );
+    let open = true;
+    const check = () => {
+      if (!open) throw Error("Service registration closed");
+    };
+    try {
+      await source.apply({
+        ...reader,
+        provide(id, methods) {
+          check();
+          register(mount, id, methods);
+        },
+        effect(start) {
+          check();
+          mount.effects.push(start);
+        },
+        follow(ids, start) {
+          check();
+          if (
+            !ids.length ||
+            ids.some((id) => !optional.some((item) => item.contract.id === id))
+          )
+            throw Error("Undeclared optional service");
+          mount.followers.push({ ids: [...ids], start });
+        },
+      });
+      for (const contract of provides)
+        if (!mount.services.has(contract.id))
+          throw Error(`Missing implementation for ${contract.id}`);
+    } finally {
+      open = false;
+    }
+  }
+}

@@ -22,8 +22,10 @@ import {
   selectServiceProvider,
   type ServiceEntry,
 } from "../../../src/services/plugins/service-contracts.js";
+import { ServiceGraph } from "../../../src/services/plugins/service-graph.js";
 import {
   readServerServiceArtifact,
+  serverServiceSource,
   verifyServiceExport,
 } from "../../../src/services/plugins/server-service-artifact.js";
 
@@ -116,10 +118,20 @@ async function buildFixtures(work: string) {
     );
     const implementation =
       name === consumer
-        ? "export const run = tasks => tasks.get('task_1');"
+        ? `export let packedReader;
+           export let packedStops = 0;
+           export function apply(scope) {
+             const tasks = scope.get("tasks");
+             scope.effect(() => {
+               packedReader = () => tasks.get("task_1");
+               return () => { if (scope.signal.aborted) packedStops++; };
+             });
+           }`
         : name === obsolete
           ? "throw new Error('incompatible entry evaluated');"
-          : `export const get = id => "${name}:" + id;`;
+          : `export function apply(scope) {
+               scope.provide("tasks", {get: (_caller, id) => "${name}:" + id});
+             }`;
     await writeFile(
       join(dir, "server.ts"),
       `export { services } from "./declarations.js"; ${implementation}`,
@@ -199,55 +211,98 @@ it("preflights packed providers and executes the same consumer with either insta
         reason: "old: needs tasks ^2, found 1.4.0",
       });
 
-      const user = await load(root, consumer, request);
-      const api = z.object({
-        get: z.function({ input: [z.string()], output: z.string() }),
-      });
-      const { run } = z
-        .object({ run: z.function({ input: [api], output: z.string() }) })
-        .parse(user.exports);
-      const eligible = new Map<string, { name: string; entry: ServiceEntry }>();
-      async function execute(selected?: string) {
-        const entries = [
-          ...required,
-          ...Array.from(eligible.values(), (provider) => provider.entry),
-        ];
-        const choice = selectServiceProvider(
-          "tasks",
-          entries,
-          selected ? { selected } : {},
-        );
-        if (choice.status !== "selected") throw Error(choice.reason);
-        const { name, entry } = eligible.get(choice.providerId)!;
-        const service = await load(root, name, entry);
-        expect(service.services.provides[0]).toEqual(
-          user.services.inject[0]?.contract,
-        );
-        expect(service.services.provides[0]).not.toBe(
-          user.services.inject[0]?.contract,
-        );
-        return run(api.parse(service.exports));
-      }
-
       const initial = await preflight(root, first.name, first.id);
-      eligible.set(first.id, { name: first.name, entry: initial });
-      expect(await execute()).toBe(`${first.name}:task_1`);
+      const probe = z.object({
+        packedReader: z.function({ input: [], output: z.string() }),
+        packedStops: z.number(),
+      });
+      const errors: unknown[] = [];
+      const graph = new ServiceGraph((_id, error) => {
+        errors.push(error);
+      });
+      const evaluations: string[] = [];
+      const source = (name: string, entry: ServiceEntry) =>
+        serverServiceSource(entry, async () => {
+          evaluations.push(name);
+          return import(
+            pathToFileURL(join(root, name, "dist", "server.js")).href
+          );
+        });
+      await graph.install(source(consumer, request), source(obsolete, v1));
+      expect(evaluations).toEqual([]);
+      await graph.install(source(first.name, initial));
+      const user = await load(root, consumer, request);
+      const service = await load(root, first.name, initial);
+      expect(service.services.provides[0]).toEqual(
+        user.services.inject[0]?.contract,
+      );
+      expect(service.services.provides[0]).not.toBe(
+        user.services.inject[0]?.contract,
+      );
+      const firstRun = probe.parse(user.exports).packedReader;
+      expect(firstRun()).toBe(first.name + ":task_1");
       await npm(dir, "install", second.tarball);
       const added = await preflight(root, second.name, second.id);
-      eligible.set(second.id, { name: second.name, entry: added });
+      await graph.install(source(second.name, added));
+      expect(evaluations).toEqual([first.name, consumer]);
+      await graph.select("tasks", second.id);
+      expect(probe.parse(user.exports).packedReader()).toBe(
+        second.name + ":task_1",
+      );
+      expect(firstRun).toThrow();
+      expect(probe.parse(user.exports).packedStops).toBe(1);
+      await expect(graph.select("tasks", v1.pluginId)).rejects.toThrow(
+        "needs tasks ^2, found 1.4.0",
+      );
+      expect(probe.parse(user.exports).packedReader()).toBe(
+        second.name + ":task_1",
+      );
+      expect(evaluations).toEqual([
+        first.name,
+        consumer,
+        second.name,
+        consumer,
+      ]);
+      await graph.stop();
+      expect(probe.parse(user.exports).packedReader).toThrow();
+      expect(probe.parse(user.exports).packedStops).toBe(2);
+      expect(errors).toEqual([]);
       expect(
         selectServiceProvider("tasks", [...required, initial, added]),
       ).toEqual({
         status: "waiting",
         reason: "Choose a provider for tasks: renamed-install, tasks",
       });
-      expect(await execute(a.id)).toBe(`${primary}:task_1`);
-      expect(await execute(b.id)).toBe(`${alternate}:task_1`);
     }
   } finally {
     await rm(work, { recursive: true, force: true });
   }
 }, 60000);
+
+it("does not apply a changed grant or displace a working reader", async () => {
+  const graph = new ServiceGraph(() => {});
+  const services = { ...empty, format: 1 as const };
+  const reader = { pluginId: "reader", manifest: services };
+  let applied = 0;
+  const load = async () => ({
+    services,
+    apply() {
+      applied++;
+    },
+  });
+  await graph.install(serverServiceSource(reader, load));
+  await expect(
+    graph.install(
+      serverServiceSource(reader, async () => ({
+        ...(await load()),
+        services: { ...services, provides: [tasks] },
+      })),
+    ),
+  ).rejects.toThrow("differ");
+  expect(applied).toBe(1);
+  expect(graph.plan.active.has("reader")).toBe(true);
+  await graph.stop();
+});
 
 it("rejects missing, stale and conflicting declarations before application", () => {
   const install = {

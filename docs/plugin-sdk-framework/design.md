@@ -103,8 +103,10 @@ The [offline pack test](../../apps/server/test/services/plugins/server-service-a
 builds each server separately. The alternative provider and reader bundle
 the original package's `./api` export. The same reader runs with either
 v2 provider alone, including the alternative without the original installed.
-Installing both in either order gives the same choices. The test supplies the chosen implementation directly;
-it does not install a new loader or define public authoring syntax.
+Installing both in either order gives the same choices. The [server graph](../../apps/server/src/services/plugins/service-graph.ts)
+loads the selected entry, supplies the binding and checks the loaded
+declarations before application. This exercises a private host interface,
+not public authoring syntax.
 
 ### Selection and many-provider services
 
