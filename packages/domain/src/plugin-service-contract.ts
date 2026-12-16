@@ -75,6 +75,22 @@ export const pluginServiceManifestSchema = z.strictObject({
   provides: z.array(contract),
 });
 
+export const machineServiceManifestSchema = pluginServiceManifestSchema.refine(
+  (manifest) =>
+    !manifest.inject.length &&
+    !manifest.optional.length &&
+    !manifest.settings &&
+    manifest.provides.length > 0 &&
+    manifest.provides.every(
+      (service) =>
+        service.runtime === "host" &&
+        Object.values(service.members).every(
+          (member) => !member.user && ["method", "state"].includes(member.kind),
+        ),
+    ),
+  "Worker entries provide only machine methods and state",
+);
+
 export type PluginServiceManifest = z.infer<typeof pluginServiceManifestSchema>;
 export type PluginServiceContract = z.infer<typeof contract>;
 export type PluginServiceRequirement = z.infer<typeof requirement>;

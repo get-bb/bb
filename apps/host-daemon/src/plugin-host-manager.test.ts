@@ -1,3 +1,5 @@
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
@@ -207,6 +209,125 @@ describe("PluginHostManager", () => {
     managers.push(manager);
     return { dataDir, manager };
   }
+
+  it("isolates a service cancellation and an interrupted write across real workers", async () => {
+    const fixture = fileURLToPath(
+      new URL(
+        "../../../packages/plugin/test/fixtures/meter-worker.ts",
+        import.meta.url,
+      ),
+    );
+    const root = await mkdtemp(join(tmpdir(), "bb-meter-"));
+    tempDirs.push(root);
+    const outfile = join(root, "meter.mjs");
+    await build({
+      entryPoints: [fixture],
+      bundle: true,
+      outfile,
+      platform: "node",
+      target: "node22",
+      format: "esm",
+    });
+    const bytes = await readFile(outfile);
+    const artifact = {
+      byteLength: bytes.byteLength,
+      digest: createHash("sha256").update(bytes).digest("hex"),
+    };
+    const { request } = (await import(pathToFileURL(outfile).href)) as {
+      request(
+        name: string,
+        args: string[],
+      ): Promise<{
+        method: string;
+        input: {
+          signature: string;
+          ownerId: string;
+          pluginId: string;
+          args: string[];
+        };
+      }>;
+    };
+    const boot = async (id: string) => {
+      const journal = join(root, id);
+      const manager = await createManager({
+        shellEnv: () => ({ METER_JOURNAL: journal }),
+        fetchArtifact: async () => artifactBody(bytes),
+      });
+      const inspect = await request("inspect", []);
+      const command = (method: typeof inspect) =>
+        callCommand({ ...method, artifact });
+      return {
+        manager,
+        journal,
+        command,
+        async inspect() {
+          return (await manager.call(command(inspect))).output;
+        },
+        async history() {
+          return (await readFile(journal, "utf8")).trim().split("\n");
+        },
+      };
+    };
+    const [a, b] = await Promise.all([boot("a"), boot("b")]);
+    const bad = a.command(await request("write", ["bad", "invalid"]));
+    await expect(a.manager.call(bad)).rejects.toThrow("service input");
+    const stale = await request("inspect", []);
+    stale.input.signature = "wrong";
+    await expect(a.manager.call(a.command(stale))).rejects.toThrow(
+      "declarations differ",
+    );
+    await expect(stat(a.journal)).rejects.toMatchObject({ code: "ENOENT" });
+    const before = await a.inspect();
+    if (!before || typeof before !== "object" || Array.isArray(before))
+      throw Error("Expected a meter snapshot");
+    const other = await b.inspect();
+    expect(before).toMatchObject({
+      owner: "fixture",
+      caller: "reader",
+      writes: 0,
+    });
+    expect(before).not.toEqual(other);
+    await expect(
+      a.manager.call(a.command(await request("invalid", []))),
+    ).rejects.toThrow(/string/iu);
+    const waiting = a.command(await request("write", ["one", "wait"]));
+    const pending = expect(a.manager.call(waiting)).rejects.toThrow(/cancel/iu);
+    await vi.waitFor(
+      async () => expect(await a.inspect()).toMatchObject({ writes: 1 }),
+      { timeout: 5000 },
+    );
+    expect(
+      a.manager.cancel({
+        type: "plugin.host.cancel",
+        pluginId: waiting.pluginId,
+        generation: waiting.generation,
+        callId: waiting.callId,
+      }),
+    ).toEqual({ cancelled: true });
+    await pending;
+    await vi.waitFor(async () =>
+      expect(await a.inspect()).toMatchObject({
+        ...before,
+        writes: 1,
+        aborts: 1,
+      }),
+    );
+    expect(await b.inspect()).toEqual(other);
+    await expect(
+      a.manager.call(a.command(await request("write", ["two", "exit"]))),
+    ).rejects.toThrow(/exit|disconnect/iu);
+    expect(await a.inspect()).toMatchObject({ writes: 0, aborts: 0 });
+    expect(await b.inspect()).toEqual(other);
+    await Promise.all([a.manager.shutdown(), b.manager.shutdown()]);
+    expect(await a.history()).toEqual([
+      "start",
+      "write one",
+      "write two",
+      "start",
+      "disposed",
+    ]);
+    expect(await b.history()).toEqual(["start", "disposed"]);
+  });
 
   it("verifies, caches, and reuses one worker for an artifact generation", async () => {
     const fetchArtifact = vi.fn(async () => artifactBody(artifactSource));

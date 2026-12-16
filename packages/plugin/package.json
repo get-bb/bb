@@ -32,6 +32,16 @@
       "source": "./src/threads.ts",
       "types": "./dist/threads.d.ts",
       "default": "./dist/threads.js"
+    },
+    "./host": {
+      "source": "./src/host.ts",
+      "types": "./dist/host.d.ts",
+      "default": "./dist/host.js"
+    },
+    "./internal/machine": {
+      "source": "./src/machine.ts",
+      "types": "./dist/machine.d.ts",
+      "default": "./dist/machine.js"
     }
   },
   "scripts": {

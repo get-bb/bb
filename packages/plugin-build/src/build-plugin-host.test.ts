@@ -32,6 +32,68 @@ describe("plugin host build", () => {
     );
   });
 
+  it("captures a data-only machine declaration before loading worker code", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bb-service-worker-build-"));
+    tempDirs.push(dir);
+    await writeFile(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "bb-plugin-meter",
+        version: "3.0.0",
+        bb: {
+          name: "Meter",
+          description: "Machine service",
+          branding: { icon: "Cpu" },
+          server: "./server.ts",
+          host: "./host.ts",
+        },
+      }),
+    );
+    await writeFile(join(dir, "server.ts"), "export default {};");
+    await writeFile(join(dir, "host.ts"), 'throw Error("worker evaluated");');
+    const serviceManifest = {
+      format: 1 as const,
+      optional: [],
+      inject: [],
+      provides: [
+        {
+          id: "meter/machine",
+          runtime: "host" as const,
+          version: "1.0.0",
+          members: {
+            inspect: {
+              kind: "state" as const,
+              schema: { output: { type: "string" } },
+            },
+          },
+        },
+      ],
+    };
+    const toolchain = await testToolchain();
+    const pending = buildPluginHost(dir, "0.9.0-test", toolchain, {
+      serviceManifest,
+    });
+    const original = structuredClone(serviceManifest);
+    serviceManifest.provides[0]!.version = "2.1.0";
+    const result = await pending;
+    const read = async () =>
+      JSON.parse(await readFile(result.metaPath, "utf8"));
+    expect(await read()).toMatchObject({
+      serviceManifest: original,
+      pluginVersion: "3.0.0",
+      artifactDigest: result.artifactDigest,
+    });
+    await expect(
+      buildPluginHost(dir, "0.9.0-test", toolchain, {
+        serviceManifest: {
+          ...original,
+          provides: [{ ...original.provides[0]!, runtime: "server" }],
+        },
+      }),
+    ).rejects.toThrow("machine methods");
+    expect(await read()).toMatchObject({ serviceManifest: original });
+  });
+
   it("builds a self-contained Node artifact with identity and digest metadata", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bb-host-build-test-"));
     tempDirs.push(dir);
@@ -96,6 +158,7 @@ describe("plugin host build", () => {
       builtWith: { bbVersion: "0.9.0-test" },
       artifactDigest: result.artifactDigest,
     });
+    expect(metadata).not.toHaveProperty("serviceManifest");
     expect(result.artifactDigest).toBe(
       createHash("sha256").update(bytes).digest("hex"),
     );
