@@ -1,5 +1,9 @@
-import { readRetryDiagnostic, type RetryDiagnostic } from "./src/diagnostic.js";
-import { defineDecisions } from "./src/diagnostics.js";
+import {
+  decisions,
+  defineDecisions,
+  readRetryDiagnostic,
+  type RetryDiagnostic,
+} from "./src/diagnostics.js";
 import {
   retryAvailabilityMethod,
   retryAvailabilityContract,
@@ -22,7 +26,7 @@ export function providerRetry(
   onReady?: (
     read: (threadId: string) => Promise<RetryDiagnostic | null>,
   ) => void,
-  owner = "provider-retry",
+  owner?: string,
 ) {
   return definePlugin({
     inject: ["threads", "cli", "logger", "storage", "settings"],
@@ -41,7 +45,7 @@ export function providerRetry(
 
       const getDecision = (threadId: string) =>
         readRetryDiagnostic(ctx.storage.kv, threadId);
-      ctx.provide(defineDecisions(owner), {
+      ctx.provide(owner === undefined ? decisions : defineDecisions(owner), {
         getDecision,
         read: ({ threadId }) => getDecision(threadId),
       });

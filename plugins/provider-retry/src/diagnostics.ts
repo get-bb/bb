@@ -3,7 +3,14 @@ import { defineService, local, remote } from "@get-bb/plugin-sdk/next";
 import type { RetryDecisions } from "./service-contract.js";
 import { retryDiagnosticSchema } from "./diagnostic.js";
 
-export function defineDecisions(owner: string) {
+export {
+  readRetryDiagnostic,
+  retryDiagnosticSchema,
+  type RetryDiagnostic,
+} from "./diagnostic.js";
+
+export const decisions = defineDecisions("provider-retry");
+export function defineDecisions<const Owner extends string>(owner: Owner) {
   return defineService(
     `${owner}:decisions`,
     {
