@@ -7,6 +7,10 @@ import {
 } from "@bb/plugin-build";
 import { createNodeBbSdk } from "@bb/sdk";
 import { z } from "zod";
+import { definePlugin } from "@get-bb/plugin/server";
+import { Threads } from "@get-bb/plugin/threads";
+import { MessagePolicy } from "@get-bb/plugin/dispatch";
+import { installServiceEntry } from "../helpers/service-reader.js";
 import capacity from "../fixtures/dispatch-capacity.js";
 import {
   createQueuedThreadMessage,
@@ -18,6 +22,7 @@ import {
   getOwnerUserId,
 } from "@bb/db";
 import {
+  projectSchema,
   turnRequestEventDataSchema,
   type StartedOnBehalfOf,
   type ThreadQueuedMessage,
@@ -91,6 +96,7 @@ function installHooks(
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   setPluginHookProvider(undefined);
   vi.useRealTimers();
 });
@@ -116,6 +122,7 @@ function createHookedThread(
     projectId: string;
     origin?: "app" | "cli" | "sdk";
     model?: string;
+    workspacePath?: string;
   },
 ) {
   return createThreadFromRequest(harness.deps, {
@@ -123,7 +130,10 @@ function createHookedThread(
     environment: {
       type: "host",
       hostId: args.hostId,
-      workspace: { type: "unmanaged", path: WORKSPACE_PATH },
+      workspace: {
+        type: "unmanaged",
+        path: args.workspacePath ?? WORKSPACE_PATH,
+      },
     },
     input: textInput("Do the thing"),
     origin: args.origin ?? "app",
@@ -433,6 +443,383 @@ describe("installed Threads contract at the dispatch checkpoint", () => {
   });
 });
 
+describe("installed message policy", () => {
+  it.each(["before", "after"])(
+    "does not apply a policy replaced %s its decision during the pass",
+    async (order) => {
+      await withTestHarness(async (harness) => {
+        const { thread } = seedRunnableThread(harness, {
+          hostId: "host-change-policy",
+          status: "idle",
+        });
+        const entered = createDeferredPromise<void>();
+        const release = createDeferredPromise<void>();
+        const seen = vi.fn();
+        let block = false;
+        const install = () =>
+          installServiceEntry(
+            harness,
+            "changing",
+            definePlugin({
+              inject: [MessagePolicy],
+              apply(ctx) {
+                ctx.on("threads/dispatch/beforeDispatch", () => {
+                  seen();
+                  return block
+                    ? { action: "reject", message: "Blocked" }
+                    : { action: "proceed" };
+                });
+              },
+            }),
+          );
+        if (order === "after") await install();
+        await installServiceEntry(
+          harness,
+          "slow-policy",
+          definePlugin({
+            inject: [MessagePolicy],
+            apply(ctx) {
+              ctx.on("threads/dispatch/beforeDispatch", async () => {
+                entered.resolve();
+                await release.promise;
+                return { action: "proceed" };
+              });
+            },
+          }),
+        );
+        if (order === "before") await install();
+        const before = turnRequests(harness, thread.id).length;
+        const send = () =>
+          acceptThreadSendRequest(harness.deps, {
+            senderUserId: null,
+            thread,
+            payload: { input: textInput("must not run"), mode: "auto" },
+          });
+        const response = send().catch((error: unknown) => error);
+        try {
+          await entered.promise;
+          block = true;
+          expect((await harness.pluginService.reload("changing")).ok).toBe(
+            true,
+          );
+        } finally {
+          release.resolve();
+        }
+        expect(await response).toMatchObject({
+          status: 502,
+          body: {
+            code: "dispatch_hook_failed",
+            details: { pluginId: "changing" },
+          },
+        });
+        expect(seen).toHaveBeenCalledTimes(order === "after" ? 1 : 0);
+        expect((await expectApiError(send)).body).toMatchObject({
+          code: "dispatch_rejected",
+          message: "Blocked",
+        });
+        expect(turnRequests(harness, thread.id)).toHaveLength(before);
+        expect(queuedRows(harness, thread.id)).toEqual([]);
+        expect(
+          listQueuedThreadCommands(harness, "turn.submit", thread.id),
+        ).toEqual([]);
+      });
+    },
+  );
+  it("rejects a cold start before allocation and fails closed on an invalid reply", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, project } = seedDispatchFixture(harness, "host-full-cold");
+      const later = vi.fn();
+      const seen = vi.fn();
+      let refuse = true;
+      await installServiceEntry(
+        harness,
+        "cold-policy",
+        definePlugin({
+          inject: [MessagePolicy],
+          apply(ctx) {
+            ctx.on("threads/dispatch/beforeDispatch", (attempt) => {
+              seen(attempt);
+              if (refuse) return { action: "reject", message: "Start refused" };
+              return JSON.parse(
+                '{"action":"wait","reason":"bad","recheckAt":-1}',
+              );
+            });
+          },
+        }),
+      );
+      await installServiceEntry(
+        harness,
+        "later-policy",
+        definePlugin({
+          inject: [MessagePolicy],
+          apply(ctx) {
+            ctx.on("threads/dispatch/beforeDispatch", () => {
+              later();
+              return { action: "proceed" };
+            });
+          },
+        }),
+      );
+      const start = () =>
+        createHookedThread(harness, {
+          hostId: host.id,
+          projectId: project.id,
+          workspacePath: "/tmp/dispatch-hooks-other",
+          model: "requested-model",
+          origin: "cli",
+        });
+      const rejection = await expectApiError(start);
+      expect(rejection.status).toBe(409);
+      expect(rejection.body).toMatchObject({
+        message: "Start refused",
+        details: { pluginId: "cold-policy" },
+      });
+      expect(seen).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          thread: expect.objectContaining({ status: "pending" }),
+          environment: null,
+          host: expect.objectContaining({ id: host.id }),
+          origin: "cli",
+          attempt: "start-turn",
+          requestedExecution: expect.objectContaining({
+            model: "requested-model",
+          }),
+          input: { text: "Do the thing", blocks: textInput("Do the thing") },
+          submission: null,
+          queuedMessages: [],
+        }),
+      );
+      refuse = false;
+      const invalid = await expectApiError(start);
+      expect(invalid.body.details).toMatchObject({ pluginId: "cold-policy" });
+      expect(seen).toHaveBeenCalledTimes(2);
+      for (const [context] of seen.mock.calls)
+        expect(
+          listQueuedThreadCommands(harness, "thread.start", context.thread.id),
+        ).toEqual([]);
+      expect(later).not.toHaveBeenCalled();
+      expect(listQueuedThreadMessagesForApi(harness.db, {})).toEqual([]);
+    });
+  });
+  it("sees a steer as a join, not a new slot or a queued submission", async () => {
+    await withTestHarness(async (harness) => {
+      const { thread } = seedRunnableThread(harness, {
+        hostId: "host-policy-join",
+        status: "active",
+      });
+      const listener = vi.fn();
+      await installServiceEntry(
+        harness,
+        "join-policy",
+        definePlugin({
+          inject: [MessagePolicy],
+          apply(ctx) {
+            ctx.on("threads/dispatch/beforeDispatch", (attempt) => {
+              listener(attempt);
+              return { action: "reject", message: "No steering" };
+            });
+          },
+        }),
+      );
+      const error = await expectApiError(() =>
+        acceptThreadSendRequest(harness.deps, {
+          thread,
+          senderUserId: null,
+          payload: { input: textInput("please stop"), mode: "steer" },
+        }),
+      );
+      expect(error.status).toBe(409);
+      expect(error.body).toMatchObject({
+        code: "dispatch_rejected",
+        details: { pluginId: "join-policy" },
+      });
+      expect(listener).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          attempt: "join-turn",
+          input: { text: "please stop", blocks: textInput("please stop") },
+          submission: null,
+          queuedMessages: [],
+        }),
+      );
+      expect(queuedRows(harness, thread.id)).toEqual([]);
+    });
+  });
+  it("keeps submission and content scoped to the input policy, then rechecks a durable wait once", async () => {
+    await withTestHarness(async (harness) => {
+      const plugins = harness.pluginService;
+      const { thread, project, environment } = seedRunnableThread(harness, {
+        hostId: "host-submit-policy",
+        status: "idle",
+      });
+      const legacy = vi.fn();
+      const detail = vi.fn();
+      const narrow = vi.fn();
+      let proceed = false;
+      let wake!: () => Promise<null>;
+      const input = textInput("keep as draft");
+      const pluginSubmission = {
+        pluginId: "policy-fixture",
+        data: { kind: "draft", tags: ["one", "two"] },
+      };
+      const turnsBefore = turnRequests(harness, thread.id).length;
+      await installServiceEntry(
+        harness,
+        "pool-snapshot",
+        definePlugin({
+          inject: [Threads],
+          apply(ctx) {
+            expect(ctx).not.toHaveProperty("threadsDispatch");
+            expect(() =>
+              Reflect.apply(ctx.on, ctx, [
+                "threads/dispatch/beforeDispatch",
+                detail,
+              ]),
+            ).toThrow("Undeclared");
+            ctx.on("threads/beforeDispatch", (attempt) => {
+              narrow(attempt);
+              return { action: "proceed" };
+            });
+          },
+        }),
+      );
+      await installServiceEntry(
+        harness,
+        "policy-fixture",
+        definePlugin({
+          inject: [MessagePolicy],
+          apply(ctx) {
+            expect(ctx).not.toHaveProperty("threads");
+            expect(ctx).not.toHaveProperty("threadsDelivery");
+            wake = ctx.threadsDispatch.recheckQueue;
+            ctx.on("threads/dispatch/beforeDispatch", (attempt) => {
+              detail(structuredClone(attempt));
+              const { submission, queuedMessages } = attempt;
+              const draft =
+                submission?.pluginId === ctx.pluginId &&
+                submission.data !== null &&
+                typeof submission.data === "object" &&
+                "kind" in submission.data &&
+                submission.data.kind === "draft";
+              const wait = queuedMessages[0]?.waitingOn;
+              if (
+                submission &&
+                typeof submission.data === "object" &&
+                submission.data !== null
+              )
+                Reflect.set(submission.data, "kind", "edited");
+              attempt.input.blocks.length = 0;
+              if (
+                !proceed &&
+                (draft ||
+                  (wait?.kind === "plugin" && wait.pluginId === ctx.pluginId))
+              )
+                return { action: "wait", reason: "Draft" };
+              return { action: "proceed" };
+            });
+          },
+        }),
+      );
+      vi.stubGlobal("__originalDispatch", (ctx: MessageDispatchHookContext) => {
+        legacy(structuredClone(ctx));
+        return { action: "proceed" };
+      });
+      const dir = join(harness.config.dataDir, "bb-plugin-dispatch-observer");
+      await mkdir(dir);
+      await writeFile(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "bb-plugin-dispatch-observer",
+          version: "1.0.0",
+          bb: {
+            name: "Observer",
+            description: "Dispatch test",
+            branding: { icon: "Zap" },
+            server: "./server.ts",
+          },
+        }),
+      );
+      await writeFile(
+        join(dir, "server.ts"),
+        'export default bb=>bb.experimental_hooks.on("message.dispatch",globalThis.__originalDispatch)',
+      );
+      const row = await plugins.installPath(dir);
+      expect(row.status, row.statusDetail ?? "V1").toBe("running");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const receipt = await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        thread,
+        payload: { mode: "auto", input, pluginSubmission },
+      });
+      expect(receipt.delivery).toBe("queued");
+      const waiting = onlyQueuedRow(harness, thread.id);
+      expect(waiting.waitingOn).toEqual({
+        kind: "plugin",
+        pluginId: "policy-fixture",
+        reason: "Draft",
+      });
+      expect(narrow).toHaveBeenCalledExactlyOnceWith({
+        thread: { id: thread.id, status: "idle" },
+        host: { id: environment.hostId, name: expect.any(String) },
+        attempt: "start-turn",
+      });
+      expect(detail).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          thread: expect.objectContaining({ id: thread.id }),
+          environment: expect.objectContaining({ id: environment.id }),
+          project: expect.objectContaining({ id: project.id }),
+          input: { text: "keep as draft", blocks: input },
+          submission: pluginSubmission,
+          queuedMessages: [],
+        }),
+      );
+      expect(pluginSubmission.data.kind).toBe("draft");
+      vi.advanceTimersByTime(1001);
+      await wake();
+      await vi.waitFor(() => expect(legacy).toHaveBeenCalledTimes(2));
+      expect(detail.mock.calls[1]![0]).toMatchObject({
+        submission: null,
+        queuedMessages: [
+          { id: waiting.id, content: input, waitingOn: waiting.waitingOn },
+        ],
+      });
+      expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore);
+      proceed = true;
+      vi.advanceTimersByTime(1001);
+      await wake();
+      await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "turn.submit" && command.threadId === thread.id,
+      );
+      expect(detail).toHaveBeenCalledTimes(3);
+      expect(legacy).toHaveBeenCalledTimes(3);
+      for (const [index, [context]] of legacy.mock.calls.entries()) {
+        const {
+          experimental_submission: submission,
+          queuedMessage: _one,
+          startedOnBehalfOf: _why,
+          ...rest
+        } = context;
+        expect(rest.project).toMatchObject({
+          deletedAt: null,
+          sortKey: expect.any(String),
+        });
+        expect(detail.mock.calls[index]?.[0]).toEqual({
+          ...rest,
+          project: projectSchema.parse(rest.project),
+          submission,
+        });
+      }
+      expect(queuedRows(harness, thread.id)).toEqual([]);
+      expect(
+        listQueuedThreadCommands(harness, "turn.submit", thread.id),
+      ).toHaveLength(1);
+      expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore + 1);
+      await plugins.setEnabled("policy-fixture", false);
+      await expect(Promise.resolve().then(wake)).rejects.toThrow();
+    });
+  });
+});
 describe("message.dispatch hook context", () => {
   it("passes plugin submission data through a new thread's first dispatch", async () => {
     await withTestHarness(async (harness) => {
@@ -1388,6 +1775,23 @@ describe("message.dispatch grouped authors", () => {
               : ({ action: "wait", reason: "held" } as const);
           },
         });
+        const snapshots = vi.fn();
+        await installServiceEntry(
+          harness,
+          "group-reader",
+          definePlugin({
+            inject: [MessagePolicy],
+            apply(ctx) {
+              ctx.on("threads/dispatch/beforeDispatch", (context) => {
+                snapshots(context);
+                return { action: "proceed" };
+              });
+            },
+          }),
+        );
+        registry["message.dispatch"].push(
+          ...harness.pluginService.hooks.listHooks("message.dispatch"),
+        );
         installHooks(registry);
         const rows = authors.map((author, index) =>
           createQueuedThreadMessage(harness.db, harness.deps.hub, {
@@ -1481,6 +1885,21 @@ describe("message.dispatch grouped authors", () => {
           originPluginId,
           queuedMessages: ids.map((id) => ({ id })),
         });
+        expect(snapshots).toHaveBeenCalledTimes(2);
+        for (const [index, context] of seen.entries()) {
+          const value = snapshots.mock.calls[index]![0];
+          expect(value).toMatchObject({
+            initiator,
+            senderThreadId,
+            origin,
+            originPluginId,
+            submission: null,
+            input: context.input,
+          });
+          expect(value.queuedMessages).toEqual(context.queuedMessages);
+          expect(value).not.toHaveProperty("queuedMessage");
+          expect(value).not.toHaveProperty("startedOnBehalfOf");
+        }
         expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
         expect(turnRequests(harness, thread.id)).toHaveLength(turnsBefore + 1);
       });

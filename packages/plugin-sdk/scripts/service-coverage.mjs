@@ -992,10 +992,10 @@ const proofs = [
   ],
   [
     "service",
-    "Threads.beforeDispatch / ThreadRetention.beforePurge",
+    "MessagePolicy.beforeDispatch / ThreadRetention.beforePurge",
     ["bb.experimental_hooks.on"],
-    "apps/server/test/threads/thread-purge.test.ts",
-    "partial",
+    dispatch,
+    "implemented",
     "dispatch",
   ],
   [

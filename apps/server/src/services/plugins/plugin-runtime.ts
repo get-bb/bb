@@ -561,6 +561,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         ...registrations.sources,
         ...workspace,
         ...lifecycle.sources,
+        threads.dispatch,
         threads.purge,
         threads.source,
         ai,

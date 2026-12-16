@@ -851,6 +851,25 @@ and retry projections stay intact.
 including 90 proposed reviews. No new control methods or stock plugin
 conversions.
 
+### Input-aware dispatch decisions
+
+[Installed policies](../../apps/server/test/threads/dispatch-hooks.test.ts)
+receive either the existing capacity fields or a separate
+`MessagePolicy` projection of the public V1 dispatch context. The
+latter renames `experimental_submission` to `submission` and omits
+legacy-only `startedOnBehalfOf`, singular `queuedMessage` and the
+database-only project sort and deletion fields. The V1 object is
+unchanged. Mutation of the new input cannot change a later vote.
+
+Compared cold placement, a steer, a draft held through a paced
+recheck, one eventual submit and grouped mixed authors. A policy
+replaced before or after its vote while another handler is deciding
+invalidates the attempt. No in-pass retry. This and [the purge
+proof](../../apps/server/test/threads/thread-purge.test.ts) cover both
+V1 decisions. Only the dispatch program is routed through the policy
+checkpoint; this does not prove a replaceable Threads implementation.
+233 implemented, 20 partial, 138 open including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
