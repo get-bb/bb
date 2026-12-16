@@ -207,6 +207,21 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
     test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
   });
+  for (const [method, target] of [
+    ["paths", "EnvironmentWorkspace"],
+    ["experimental_repos", "EnvironmentWorkspace"],
+    ["update", "EnvironmentEdits.update"],
+    ["commit", "EnvironmentCommits.commit"],
+  ])
+    expect(byName.get("bb.sdk.environments." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test:
+        method === "commit"
+          ? "apps/server/test/ai/commit-message.test.ts"
+          : "apps/server/test/public/public-environment-repos.test.ts",
+    });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],

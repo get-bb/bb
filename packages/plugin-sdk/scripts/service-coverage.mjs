@@ -451,6 +451,24 @@ const proofs = [
     ["bb.sdk.threads.experimental_regenerateTitle"],
     "apps/server/test/threads/thread-title-regeneration.test.ts",
   ],
+  [
+    "service",
+    "EnvironmentWorkspace",
+    ["bb.sdk.environments.paths", "bb.sdk.environments.experimental_repos"],
+    "apps/server/test/public/public-environment-repos.test.ts",
+  ],
+  [
+    "service",
+    "EnvironmentEdits.update",
+    ["bb.sdk.environments.update"],
+    "apps/server/test/public/public-environment-repos.test.ts",
+  ],
+  [
+    "service",
+    "EnvironmentCommits.commit",
+    ["bb.sdk.environments.commit"],
+    "apps/server/test/ai/commit-message.test.ts",
+  ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [
     "service",

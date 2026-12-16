@@ -18,6 +18,7 @@ import { builtinThreadDelivery } from "./builtin-thread-delivery.js";
 import { builtinThreadCreation } from "./builtin-thread-creation.js";
 import { builtinThreadEvents } from "./builtin-thread-events.js";
 import { builtinThreadTimeline } from "./builtin-thread-timeline.js";
+import { builtinEnvironmentWorkspace } from "./builtin-environment-workspace.js";
 import { builtinLocations } from "./builtin-locations.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
 import { builtinThreadTree } from "./builtin-thread-tree.js";
@@ -85,6 +86,7 @@ export function builtinWorkspace(
     builtinThreadCreation((caller) => operations(caller).threads),
     ...builtinThreadEvents((caller) => operations(caller).threads),
     ...builtinThreadTimeline((caller) => operations(caller).threads),
+    ...builtinEnvironmentWorkspace((caller) => operations(caller).environments),
     ...builtinLocations(operations),
     ...builtinThreadDirectory(operations),
     ...builtinThreadTree((caller) => operations(caller).threads),
