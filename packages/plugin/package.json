@@ -27,6 +27,11 @@
       "source": "./src/observations.ts",
       "types": "./dist/observations.d.ts",
       "default": "./dist/observations.js"
+    },
+    "./threads": {
+      "source": "./src/threads.ts",
+      "types": "./dist/threads.d.ts",
+      "default": "./dist/threads.js"
     }
   },
   "scripts": {
