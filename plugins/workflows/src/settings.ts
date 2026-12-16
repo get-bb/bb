@@ -11,7 +11,7 @@ interface IntegerField {
   maximum: number;
 }
 
-const INTEGER_FIELDS = Object.freeze({
+export const INTEGER_FIELDS = Object.freeze({
   maxActiveRuns: {
     label: "Maximum active runs",
     minimum: 1,

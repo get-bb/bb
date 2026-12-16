@@ -47,12 +47,35 @@ const settingBase = {
   required: z.literal(true).optional(),
   restart: z.literal(true).optional(),
 };
+const integerRange = z
+  .strictObject({ min: z.int(), max: z.int() })
+  .refine((range) => range.min <= range.max, "Integer range must be ordered");
+
+export function integerSettingError(
+  field: { label: string; integer?: z.infer<typeof integerRange> },
+  value: number,
+) {
+  const { integer, label } = field;
+  if (!integer) return;
+  if (!Number.isSafeInteger(value)) return label + " must be a whole number";
+  if (value < integer.min || value > integer.max)
+    return `${label} must be from ${integer.min} through ${integer.max}`;
+}
+
 const setting = z.discriminatedUnion("type", [
-  z.strictObject({
-    ...settingBase,
-    type: z.literal("number"),
-    default: z.number().finite().optional(),
-  }),
+  z
+    .strictObject({
+      ...settingBase,
+      type: z.literal("number"),
+      default: z.number().finite().optional(),
+      integer: integerRange.optional(),
+    })
+    .refine(
+      (field) =>
+        field.default === undefined ||
+        !integerSettingError(field, field.default),
+      "Number default must satisfy its integer limits",
+    ),
   z.strictObject({
     ...settingBase,
     type: z.literal("string"),

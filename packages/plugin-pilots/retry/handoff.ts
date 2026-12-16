@@ -8,15 +8,24 @@ import {
   type HandoffInput,
   type RetryHandoff,
 } from "../../../plugins/workflows/src/handoff-policy.js";
+import { settings } from "./settings.js";
+import {
+  validateWorkflowSettings,
+  type WorkflowSettings,
+} from "../../../plugins/workflows/src/settings.js";
 
 export interface WorkflowHandoff {
   read(args: HandoffInput): Promise<RetryHandoff>;
   wait(threadId: string, signal: AbortSignal): Promise<RetryHandoff>;
 }
 export function workflowHandoff(
-  start: (handoff: WorkflowHandoff) => void | (() => void),
+  start: (
+    handoff: WorkflowHandoff,
+    settings: () => WorkflowSettings,
+  ) => void | (() => void),
 ) {
   return definePlugin({
+    settings,
     inject: [Threads],
     optional: [RetryDecisions],
     apply(ctx) {
@@ -25,16 +34,19 @@ export function workflowHandoff(
       const read = (args: HandoffInput) =>
         checkRetryHandoff(ctx.threads, readDecision, args);
       ctx.effect(() =>
-        start({
-          read,
-          wait: (threadId, signal) =>
-            awaitRetryHandoff(
-              threadId,
-              AbortSignal.any([ctx.signal, signal]),
-              read,
-              ctx.log.warn,
-            ),
-        }),
+        start(
+          {
+            read,
+            wait: (threadId, signal) =>
+              awaitRetryHandoff(
+                threadId,
+                AbortSignal.any([ctx.signal, signal]),
+                read,
+                ctx.log.warn,
+              ),
+          },
+          () => validateWorkflowSettings(ctx.settings),
+        ),
       );
     },
   });

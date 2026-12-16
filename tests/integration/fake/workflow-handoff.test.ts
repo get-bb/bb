@@ -45,6 +45,7 @@ async function build(root: string, id: "workflow-handoff" | "retry-fault") {
       pluginVersion: pkg.version,
     },
     serviceManifest: (id === "workflow-handoff" ? worker : fault).services,
+    hostProvidedZod: false,
   });
   return dir;
 }
@@ -63,14 +64,47 @@ it("keeps the installed Workflows handoff active across retry refusal, withdrawa
       return row.id;
     };
     const stops = vi.fn();
-    const starts = vi.fn((_handoff: WorkflowHandoff) => stops);
+    const starts = vi.fn(
+      (_handoff: WorkflowHandoff, _settings: () => Record<string, number>) =>
+        stops,
+    );
     const refused = vi.fn();
     vi.stubGlobal("__bbTestWorkflowRefusal", refused);
     vi.stubGlobal("__bbTestWorkflowHandoff", starts);
     try {
       const workflow = await installed(await build(root, "workflow-handoff"));
-      const handoff = starts.mock.calls[0]?.[0];
-      if (!handoff) throw Error("Expected installed Workflows reader");
+      const activation = starts.mock.calls[0];
+      if (!activation) throw Error("Expected installed Workflows reader");
+      const [handoff, settings] = activation;
+      const defaults = settings();
+      expect(defaults).toEqual({
+        maxActiveRuns: 4,
+        maxConcurrentAgents: 8,
+        maxAgentCalls: 100,
+        totalRunTimeoutMs: 86400000,
+        retentionDays: 7,
+        maxNotificationBytes: 16384,
+      });
+      const update = (values: Record<string, number | null>) =>
+        plugins.updateSettings({ pluginId: workflow, values });
+      expect(
+        (await plugins.getSettings({ pluginId: workflow })).values,
+      ).toEqual(defaults);
+      await expect(update({ maxActiveRuns: 3.5 })).rejects.toThrow(
+        "whole number",
+      );
+      await expect(
+        update({ maxActiveRuns: 5, maxConcurrentAgents: 65 }),
+      ).rejects.toThrow("1 through 64");
+      expect(settings()).toEqual(defaults);
+      await update({ maxActiveRuns: 32, retentionDays: 1 });
+      expect(settings()).toEqual({
+        ...defaults,
+        maxActiveRuns: 32,
+        retentionDays: 1,
+      });
+      await update({ maxActiveRuns: null, retentionDays: null });
+      expect(settings()).toEqual(defaults);
       const check = (threadId: string, now = 1) =>
         handoff.read({ threadId, now, failedAt: 0 });
       const waiting = fail(8).threadId;
@@ -141,6 +175,7 @@ it("keeps the installed Workflows handoff active across retry refusal, withdrawa
       expect(stops).not.toHaveBeenCalled();
       await plugins.disable({ pluginId: workflow });
       expect(stops).toHaveBeenCalledOnce();
+      expect(settings).toThrow();
       await expect(check(queued)).rejects.toThrow();
     } finally {
       vi.unstubAllGlobals();

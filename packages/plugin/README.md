@@ -162,6 +162,14 @@ its required dependents with the new values. Failure preserves both the
 running group and the previous saved settings. A reset restores the default;
 it cannot clear a required field without a usable default.
 
+Use `integer: { min: 1, max: 32 }` on a `type: "number"` field to
+require a whole number between those bounds, inclusive. Both bounds
+must be safe integers, as must the default if set. A fractional or
+out-of-range update rejects the entire patch. If a saved number no
+longer fits after an upgrade, the plugin waits for configuration
+before import. Set a valid value or reset it in Installed Plugins or
+with `bb plugin config`. Ordinary numbers still allow fractions.
+
 A `select` field requires a nonempty list of distinct nonblank strings.
 Its default, if present, must be one of them. The list is checked during
 artifact validation; a bad update preserves the last valid selection.

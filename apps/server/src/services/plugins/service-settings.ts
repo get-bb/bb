@@ -1,5 +1,8 @@
 import { type DbConnection, setPluginSettingsValues } from "@bb/db";
-import type { PluginServiceManifest } from "@bb/domain/plugin-service-contract";
+import {
+  integerSettingError,
+  type PluginServiceManifest,
+} from "@bb/domain/plugin-service-contract";
 import type { PluginSettingValue } from "@get-bb/plugin-sdk";
 import { validateSettingsUpdate } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
@@ -29,9 +32,16 @@ export class ServiceSettings {
       values ??
         readPluginSettingsValuesSync({ db, pluginId, descriptors: schema }),
     );
-    this.required = Object.keys(schema).find(
-      (key) => schema[key].required && missing(this.values[key]),
-    );
+    this.required = Object.keys(schema).find((key) => {
+      const field = schema[key];
+      const value = this.values[key];
+      return (
+        (field.required && missing(value)) ||
+        (field.type === "number" &&
+          typeof value === "number" &&
+          integerSettingError(field, value) !== undefined)
+      );
+    });
   }
 
   view(): PluginSettingsView {
@@ -39,8 +49,12 @@ export class ServiceSettings {
       schema: Object.fromEntries(
         Object.entries(this.schema).map(
           ([key, { required, restart, ...field }]) => {
+            const integer = field.type === "number" ? field.integer : undefined;
+            if (field.type === "number") delete field.integer;
             const description = [
               field.description,
+              integer &&
+                `Whole number from ${integer.min} through ${integer.max}.`,
               required && "Required.",
               restart && "Changing this setting restarts the plugin.",
             ]
@@ -72,6 +86,10 @@ export class ServiceSettings {
         typeof value !== "boolean"
       )
         throw new PluginSettingsValidationError("Invalid setting: " + key);
+      if (descriptor.type === "number" && typeof value === "number") {
+        const error = integerSettingError(descriptor, value);
+        if (error) throw new PluginSettingsValidationError(error);
+      }
       const effective = value ?? descriptor.default;
       if (descriptor.required && missing(effective))
         throw new PluginSettingsValidationError("Required setting: " + key);

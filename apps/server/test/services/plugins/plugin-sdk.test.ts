@@ -18,6 +18,7 @@ import {
   createThread,
   getThread,
   insertThreadPluginMetadata,
+  setPluginSettingsValues,
   setExperiments,
   setRequireSignIn,
   type DbConnection,
@@ -1242,6 +1243,81 @@ describe("plugin bb.sdk bind gate", () => {
         await server.close();
       }
     });
+    it("checks integer limits before import, repairs stored values and rejects a whole invalid patch", async () => {
+      const state = {
+        evaluated: [] as string[],
+        starts: 0,
+        events: [] as number[],
+        read: () => 0,
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const max = {
+        type: "number" as const,
+        label: "Maximum active runs",
+        integer: { min: 1, max: 32 },
+        default: 4,
+      };
+      const field = { type: "number" as const, label: "Factor", default: 0.5 };
+      const row = await installDefinition(
+        "runs",
+        true,
+        `
+        const {settings}=ctx;
+        ctx.provide(Gate,{running:()=>settings.max,recheck:()=>"ok"});
+        ctx.effect(()=>{state.starts++;state.read=()=>settings.max});
+        settings.onChange(next=>{state.events.push(next.max)});
+      `,
+        { max, factor: field },
+      );
+      expect(row.status, row.statusDetail ?? "runs").toBe("running");
+      expect(state.read()).toBe(4);
+      const patch = (max: unknown) =>
+        service.updateSettings("runs", { max, factor: 0.75 });
+      await expect(patch(4.5)).rejects.toThrow("must be a whole number");
+      await expect(patch(33)).rejects.toThrow(
+        "Maximum active runs must be from 1 through 32",
+      );
+      await expect(patch(0)).rejects.toThrow("1 through 32");
+      expect(state.events).toEqual([]);
+      expect(await service.getSettings("runs")).toEqual({
+        schema: {
+          max: {
+            type: "number",
+            label: max.label,
+            description: "Whole number from 1 through 32.",
+            default: 4,
+          },
+          factor: field,
+        },
+        values: { max: 4, factor: 0.5 },
+      });
+      await patch(1);
+      await patch(32);
+      expect(state.read()).toBe(32);
+      expect(state.events).toEqual([1, 32]);
+      await service.stop();
+      setPluginSettingsValues(db, "runs", { max: "33" });
+      service = await restart();
+      expect(service.list().find((item) => item.id === "runs")).toMatchObject({
+        status: "needs-configuration",
+        statusDetail: expect.stringContaining("setting: max"),
+      });
+      expect(state.evaluated).toEqual(["runs"]);
+      expect(state.starts).toBe(1);
+      expect(state.read).toThrow();
+      expect((await service.getSettings("runs"))?.values).toEqual({
+        max: 33,
+        factor: 0.75,
+      });
+      await expect(patch(3.5)).rejects.toThrow("whole number");
+      expect(await patch(null)).toMatchObject({ ok: true });
+      expect(state.starts).toBe(2);
+      expect(service.list().find((item) => item.id === "runs")?.status).toBe(
+        "running",
+      );
+      expect(state.read()).toBe(4);
+    });
+
     it("preserves the retry wait selector across live changes, restart, rejection and reset", async () => {
       const state = {
         evaluated: [] as string[],
