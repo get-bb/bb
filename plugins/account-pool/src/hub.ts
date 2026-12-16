@@ -1233,7 +1233,7 @@ export class AccountPoolHub {
     now: number,
     isOpen: (candidate: { account: Account }) => boolean,
   ) {
-    const available = accounts
+    const healthy = accounts
       .filter((account) => account.provider === provider && account.enabled)
       .map((account) => ({
         account,
@@ -1241,11 +1241,21 @@ export class AccountPoolHub {
       }))
       .filter(
         ({ quota }) => quota.error === null && !isUsageRestricted(quota, now),
-      )
-      .filter(
-        ({ quota }) =>
-          !isQuotaExhausted(quota, null, now) || hasExtraUsage(quota),
       );
+    // Fable is a plan entitlement: only accounts whose usage report carries a
+    // Fable quota bucket can serve it (a 429 header bucket proves nothing).
+    // Prefer them; if none is known, keep all accounts so routing does not
+    // stop on missing observations.
+    const entitled =
+      family === "fable"
+        ? healthy.filter(
+            ({ quota }) => quota.familyWeekly.fable?.source === "usage",
+          )
+        : healthy;
+    const available = (entitled.length > 0 ? entitled : healthy).filter(
+      ({ quota }) =>
+        !isQuotaExhausted(quota, null, now) || hasExtraUsage(quota),
+    );
     const usable = available.filter(
       ({ quota }) =>
         !isQuotaExhausted(quota, family, now) || hasExtraUsage(quota),

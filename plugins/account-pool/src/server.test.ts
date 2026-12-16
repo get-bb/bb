@@ -8112,6 +8112,61 @@ describe("sequential pool recovery", () => {
     },
   );
 
+  it("routes Fable only to accounts whose usage reports a Fable bucket", async () => {
+    let signInCount = 0;
+    const attempts: string[] = [];
+    const fixture = await createFixture({
+      upstreamUrl: "https://upstream.example",
+      source: "oauth",
+      priority: 1,
+      options: {
+        usageUrl: "https://upstream.example/usage",
+        claudeLogin: async () =>
+          claudeCredentials({
+            accessToken: ++signInCount === 1 ? "no-fable" : "has-fable",
+          }),
+        fetch: async (input, init) => {
+          const key = new Headers(init?.headers).get("authorization");
+          if (new URL(String(input)).pathname === "/usage")
+            return Response.json({
+              five_hour: { utilization: 0, resets_at: "4102444800" },
+              ...(key === "Bearer has-fable"
+                ? {
+                    seven_day_fable: {
+                      utilization: 0,
+                      resets_at: "4102444800",
+                    },
+                  }
+                : {}),
+            });
+          attempts.push(key ?? "missing");
+          return Response.json({ ok: true });
+        },
+      },
+    });
+    await addExistingAccount(fixture, "claude", {
+      label: "has-fable",
+      priority: 2,
+    });
+    const send = async (model: string, id: string) => {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({
+            model,
+            metadata: { user_id: JSON.stringify({ session_id: id }) },
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    };
+    await send("claude-fable-5", "fable");
+    expect(attempts).toEqual(["Bearer has-fable"]);
+  });
+
   it("learns extra usage from headers, preserves it across restart, and stops on an overage rejection", async () => {
     let rejectOverage = false;
     let upstreamCalls = 0;
