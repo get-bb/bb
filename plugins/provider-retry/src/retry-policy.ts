@@ -1,5 +1,5 @@
 import type { RetryAvailability } from "../contract.js";
-import type { PluginTurnFailedEvent } from "@get-bb/plugin-sdk";
+import type { TurnFailedEvent } from "@get-bb/plugin/server";
 
 export const RESET_BUFFER_MS = 15_000;
 
@@ -30,7 +30,7 @@ export type RetryDecision =
     };
 
 export interface RetryPolicyInput {
-  failure: PluginTurnFailedEvent;
+  failure: TurnFailedEvent;
   availability: RetryAvailability;
   maximumWaitMs: number | null;
   now: number;
@@ -38,7 +38,7 @@ export interface RetryPolicyInput {
 }
 
 export function blockedWindowResetAtMs(
-  rateLimits: NonNullable<PluginTurnFailedEvent["rateLimits"]>,
+  rateLimits: NonNullable<TurnFailedEvent["rateLimits"]>,
 ): number | null {
   const blocked = rateLimits.windows.filter(
     (window) => window.status === "blocked",
@@ -72,10 +72,10 @@ export function backoffSendAtMs(args: {
 const UNAVAILABLE_HTTP_STATUS_CODES = new Set([500, 502, 503, 504]);
 
 const UNAVAILABLE_CATEGORIES = new Set<
-  NonNullable<PluginTurnFailedEvent["errorInfo"]>["category"]
+  NonNullable<TurnFailedEvent["errorInfo"]>["category"]
 >(["connection-failed", "internal", "stream-disconnected"]);
 
-export function isUnavailableFailure(failure: PluginTurnFailedEvent): boolean {
+export function isUnavailableFailure(failure: TurnFailedEvent): boolean {
   const errorInfo = failure.errorInfo;
   if (errorInfo === null) return false;
   return (
@@ -85,7 +85,7 @@ export function isUnavailableFailure(failure: PluginTurnFailedEvent): boolean {
   );
 }
 
-export function isRateLimitFailure(failure: PluginTurnFailedEvent): boolean {
+export function isRateLimitFailure(failure: TurnFailedEvent): boolean {
   return (
     failure.errorInfo?.category === "rate-limit" ||
     failure.errorInfo?.httpStatusCode === 429

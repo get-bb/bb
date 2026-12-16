@@ -1,12 +1,13 @@
 import { Background, Cli, Hosts, Storage, Threads } from "@get-bb/plugin";
-import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type MessageDispatchHookDecision,
-  experimental_sliceUtf16Head as sliceUtf16Head,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  sliceUtf16Head,
+  type DispatchDecision,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import { ConcurrencyLimit, configurationSchema } from "./configuration.js";
 import { z } from "zod";
 import { Machine } from "./contract.js";
@@ -63,10 +64,7 @@ function normalizeConfiguration(
   };
 }
 
-function waitDecision(
-  limit: number,
-  scopeLabel: string,
-): MessageDispatchHookDecision {
+function waitDecision(limit: number, scopeLabel: string): DispatchDecision {
   const reason = `${limit} of ${limit} running on ${scopeLabel}`;
   return {
     action: "wait",
@@ -88,7 +86,7 @@ function parseLimitArgument(
   if (raw === automaticKeyword) return null;
   const value = parseLimitValue(raw);
   if (value === null) {
-    throw new PluginCliError(
+    throw new CliError(
       `Limit must be ${automaticKeyword} or a whole number from 0 to ${MAX_LIMIT_VALUE}`,
       { code: "invalid_limit" },
     );
@@ -199,8 +197,8 @@ async function apply(ctx: ServerContext<typeof inject, typeof provides>) {
     },
   });
 
-  function unknownHost(hostId: string): PluginCliError {
-    return new PluginCliError(`Unknown host: ${hostId}`, {
+  function unknownHost(hostId: string): CliError {
+    return new CliError(`Unknown host: ${hostId}`, {
       code: "unknown_host",
       hint: "Run `bb machine list` for the enrolled host ids.",
     });

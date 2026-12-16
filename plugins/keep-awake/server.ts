@@ -1,6 +1,11 @@
 import { Background, Cli, Hosts, Storage } from "@get-bb/plugin";
-import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
-import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
+import {
+  CliError,
+  cliCommand,
+  defineCli,
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import * as v from "valibot";
 import {
   KeepAwake,
@@ -160,7 +165,7 @@ async function apply(
             const requested = input.positionals["host-id"];
             if (requested[0] === "all") {
               if (requested.length !== 1) {
-                throw new PluginCliError(
+                throw new CliError(
                   '"all" cannot be combined with individual host ids',
                   {
                     code: "invalid_host_selection",
@@ -174,13 +179,13 @@ async function apply(
               });
             } else if (requested.length > 0) {
               if (requested.length > MAX_SELECTED_HOSTS) {
-                throw new PluginCliError(
+                throw new CliError(
                   `Select at most ${MAX_SELECTED_HOSTS} hosts, or use "all"`,
                   { code: "invalid_host_selection" },
                 );
               }
               if (requested.some((hostId) => hostId.length === 0)) {
-                throw new PluginCliError("Host ids cannot be empty", {
+                throw new CliError("Host ids cannot be empty", {
                   code: "invalid_host_selection",
                 });
               }

@@ -1,5 +1,6 @@
 import {
   Composer,
+  Navigate,
   Shell,
   ThreadsView,
   type Observable,
@@ -45,12 +46,10 @@ import {
   type WorkflowStatusPillState,
 } from "@/components/ui/workflow-progress";
 import {
-  experimental_useAppPanel,
-  useBbNavigate,
-  useComposer,
-  type PluginMessageDirectiveProps,
-  type ExperimentalThreadActionTabProps,
-} from "@get-bb/plugin-sdk/app";
+  useAppPanel,
+  type ThreadActionTabProps,
+} from "@get-bb/plugin/experimental-ui";
+import { useComposer, type MessageDirectiveProps } from "@get-bb/plugin/ui";
 import {
   Workflows,
   type WorkflowCallView,
@@ -506,7 +505,7 @@ function WorkflowComposerSummary({ run }: { run: WorkflowRunView }) {
 }
 
 function WorkflowComposerCard({ run }: { run: WorkflowRunView }) {
-  const panel = experimental_useAppPanel();
+  const panel = useAppPanel();
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
   const toggleId = useId();
@@ -676,7 +675,7 @@ function WorkflowPreviewDirective({
   attributes,
   source,
   message,
-}: PluginMessageDirectiveProps) {
+}: MessageDirectiveProps) {
   const runId = directiveRunId(attributes);
   if (runId === null) {
     return (
@@ -704,8 +703,8 @@ function WorkflowPreviewLoaded({
   threadId: string;
   source: string;
 }) {
-  const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+  const navigate = useService(Navigate);
+  const panel = useAppPanel();
   const state = useWorkflowRun(threadId, runId);
   const [expanded, setExpanded] = useState(true);
   const bodyId = useId();
@@ -859,10 +858,7 @@ function WorkflowPreviewLoaded({
   );
 }
 
-function WorkflowRunPanel({
-  threadId,
-  params,
-}: ExperimentalThreadActionTabProps) {
+function WorkflowRunPanel({ threadId, params }: ThreadActionTabProps) {
   const runId = panelRunId(params);
   return (
     <div className="h-full min-h-0 flex-1 bg-border">
@@ -890,7 +886,7 @@ function WorkflowRunPanelLoaded({
   threadId: string;
   runId: string | null;
 }) {
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const workflows = useService(Workflows);
   const state = useWorkflowRun(threadId, runId);
   const [stopped, setStopped] = useState<WorkflowRunView | null>(null);
@@ -1064,7 +1060,7 @@ function WorkflowRunPanelLoaded({
 }
 
 export default definePlugin({
-  inject: [Composer, Shell, ThreadsView, Workflows],
+  inject: [Composer, Navigate, Shell, ThreadsView, Workflows],
   apply(ctx) {
     ctx.composer.customization.add({
       id: "workflow-status",

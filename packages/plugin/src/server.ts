@@ -157,6 +157,9 @@ export {
   experimental_resolveHostPath as resolveHostPath,
   experimental_sliceUtf16Head as sliceUtf16Head,
   experimental_threadDisplayTitle as threadDisplayTitle,
+  type MessageDispatchHookDecision as DispatchDecision,
+  type PluginAgentToolResult as AgentToolResult,
+  type PluginTurnFailedEvent as TurnFailedEvent,
   type PluginCliContext as CliContext,
   type PluginCliResult as CliResult,
 } from "@get-bb/plugin-sdk";

@@ -1,9 +1,9 @@
-import type { PluginKvStorage } from "@get-bb/plugin-sdk";
+import type { StorageApi } from "@get-bb/plugin";
 import * as v from "valibot";
 import { retryDiagnosticSchema, type RetryDiagnostic } from "../contract.js";
 
 export async function readRetryDiagnostic(
-  kv: PluginKvStorage,
+  kv: StorageApi["kv"],
   threadId: string,
 ): Promise<RetryDiagnostic | null> {
   return v.parse(

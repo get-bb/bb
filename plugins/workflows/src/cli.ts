@@ -1,11 +1,11 @@
+import type { Cli, Client } from "@get-bb/plugin";
 import {
+  CliError,
   cliCommand,
-  PluginCliError,
   defineCli,
-  type PluginCli,
-  type PluginCliContext,
-  type PluginCliResult,
-} from "@get-bb/plugin-sdk";
+  type CliContext,
+  type CliResult,
+} from "@get-bb/plugin/server";
 import type { JsonValue } from "./types.js";
 import type {
   WorkflowCallInspection,
@@ -31,25 +31,23 @@ const MAX_HISTORY_LIMIT = 100;
 const DEFAULT_LIST_LIMIT = 20;
 const MAX_LIST_LIMIT = 50;
 
-function success(value: unknown): PluginCliResult {
+function success(value: unknown): CliResult {
   return { exitCode: 0, stdout: `${JSON.stringify(value)}\n` };
 }
 
-function jsonLines(records: readonly unknown[]): PluginCliResult {
+function jsonLines(records: readonly unknown[]): CliResult {
   return {
     exitCode: 0,
     stdout: `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
   };
 }
 
-function requireContext(ctx: PluginCliContext): {
+function requireContext(ctx: CliContext): {
   projectId: string;
   threadId: string;
 } {
   if (ctx.projectId === undefined || ctx.threadId === undefined) {
-    throw new PluginCliError(
-      "This command must run inside a BB project thread",
-    );
+    throw new CliError("This command must run inside a BB project thread");
   }
   return { projectId: ctx.projectId, threadId: ctx.threadId };
 }
@@ -308,7 +306,7 @@ const SOURCE_CONSTRAINT = {
 } as const;
 
 export function registerWorkflowCli(
-  cli: PluginCli,
+  cli: Client<typeof Cli>,
   services: SourceServices,
   service: WorkflowService,
 ): void {

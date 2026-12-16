@@ -8,8 +8,7 @@ import {
   Storage,
   Threads,
 } from "@get-bb/plugin";
-import { definePlugin } from "@get-bb/plugin/server";
-import type { PluginAgentToolResult } from "@get-bb/plugin-sdk";
+import { definePlugin, type AgentToolResult } from "@get-bb/plugin/server";
 import { ProviderRetry } from "bb-plugin-provider-retry/contract";
 import { z } from "zod";
 import { registerWorkflowCli } from "./cli.js";
@@ -79,11 +78,11 @@ const resultInputSchema = z
   })
   .strict();
 
-function jsonResult(value: unknown): PluginAgentToolResult {
+function jsonResult(value: unknown): AgentToolResult {
   return JSON.stringify(value, null, 2);
 }
 
-function errorResult(error: string): PluginAgentToolResult {
+function errorResult(error: string): AgentToolResult {
   return { content: [{ type: "text", text: error }], isError: true };
 }
 

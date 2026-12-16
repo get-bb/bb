@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import Ajv from "ajv";
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
 import type { ServerContext } from "@get-bb/plugin/server";
 import { z } from "zod";
 import {
@@ -1680,7 +1680,7 @@ export function createWorkflowService(
 
   function isMissingThread(error: unknown): boolean {
     return (
-      error instanceof experimental_BbHttpError &&
+      error instanceof HttpError &&
       (error.status === 404 || error.code === "thread_not_found")
     );
   }

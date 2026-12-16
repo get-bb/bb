@@ -8,7 +8,9 @@ import { ProviderRetry } from "bb-plugin-provider-retry/contract";
 import { expect, it, vi } from "vitest";
 import { followRetryDecisions, type ReadDecision } from "./retry-handoff.js";
 
-async function follow(services: Parameters<typeof startPlugin>[1]["services"]) {
+async function follow(
+  services: NonNullable<Parameters<typeof startPlugin>[1]>["services"],
+) {
   const { bb } = createFakePluginHost({ pluginId: "workflows" });
   let decide!: ReadDecision;
   const plugin = await startPlugin(

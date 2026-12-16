@@ -1,6 +1,6 @@
 import type { Client, Threads } from "@get-bb/plugin";
 import type { ServerContext } from "@get-bb/plugin/server";
-import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
+import { HttpError } from "@get-bb/plugin/server";
 import {
   ProviderRetry,
   type RetryDiagnostic,
@@ -31,7 +31,7 @@ const turnRequestSchema = z
   .passthrough();
 
 function isThreadGoneError(error: unknown): boolean {
-  return error instanceof experimental_BbHttpError && error.status === 404;
+  return error instanceof HttpError && error.status === 404;
 }
 
 export type ReadDecision = (threadId: string) => Promise<
