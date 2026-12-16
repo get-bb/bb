@@ -4,8 +4,9 @@ import {
   readServiceEntry,
   type ServiceSource,
   type ServiceActivation,
+  type ServiceCaller,
 } from "@bb/plugin-runtime";
-import type { PluginHookName } from "@get-bb/plugin-sdk";
+import type { PluginHookName, PluginBbSdk } from "@get-bb/plugin-sdk";
 import * as v from "valibot";
 import { listRunningThreadsWithIntendedHosts } from "../threads/dispatch-attempt.js";
 import { reservedServerRoots } from "./server-service-artifact.js";
@@ -14,6 +15,8 @@ import type { PluginServiceDeps } from "./plugin-service-internal.js";
 
 function lifecycle(event: string) {
   switch (event) {
+    case "turn.failed":
+      return "turnFailed";
     case "thread.idle":
       return "idle";
     case "thread.failed":
@@ -27,9 +30,40 @@ function lifecycle(event: string) {
 
 export function builtinThreads(
   deps: Pick<PluginServiceDeps, "db" | "requestQueueDrain">,
+  forPlugin: (id: string) => PluginBbSdk["threads"] | undefined,
 ) {
   let active: ServiceActivation | undefined;
   const { members, id } = Threads;
+  function operations(caller: ServiceCaller) {
+    caller.signal.throwIfAborted();
+    if (!caller.committed || "userId" in caller)
+      throw Error("Thread operations require an active plugin");
+    const sdk = forPlugin(caller.pluginId);
+    if (!sdk) throw Error("Missing installed thread caller");
+    return sdk;
+  }
+  async function queuedRetries(caller: ServiceCaller, threadId?: string) {
+    const rows = await operations(caller).queue.list({
+      threadId,
+      signal: caller.signal,
+    });
+    return v.parse(
+      members.queuedRetries.output,
+      rows.flatMap(({ id, threadId, sendAt, payload }) =>
+        payload.kind === "retry"
+          ? [{ id, threadId, sendAt, reason: payload.reason }]
+          : [],
+      ),
+    );
+  }
+  function queuedTarget(args: unknown[]) {
+    const [threadId, queuedMessageId] = v.parse(
+      v.strictTuple([members.sendQueued.id, members.sendQueued.input]),
+      args,
+    );
+    return { threadId, queuedMessageId };
+  }
+
   const source: ServiceSource = {
     ...readServiceEntry(describeServices({ provides: [Threads] }), {
       runtime: "server",
@@ -39,6 +73,38 @@ export function builtinThreads(
     }),
     apply(scope) {
       scope.provide(id, {
+        async retry(caller, ...args) {
+          const [threadId, input] = v.parse(
+            v.strictTuple([members.retry.id, members.retry.input]),
+            args,
+          );
+          const result = await operations(caller).retry({ threadId, ...input });
+          return v.parse(members.retry.output, result);
+        },
+        async listQueuedRetries(caller, ...args) {
+          if (args.length) throw Error("listQueuedRetries takes no arguments");
+          return queuedRetries(caller);
+        },
+        async queuedRetries(caller, ...args) {
+          const [threadId] = v.parse(
+            v.strictTuple([members.queuedRetries.id]),
+            args,
+          );
+          return queuedRetries(caller, threadId);
+        },
+        async sendQueued(caller, ...args) {
+          const target = queuedTarget(args);
+          const result = await operations(caller).queuedMessages.send({
+            ...target,
+            mode: "auto",
+          });
+          return v.parse(members.sendQueued.output, result);
+        },
+        async cancelQueued(caller, ...args) {
+          const target = queuedTarget(args);
+          await operations(caller).queuedMessages.delete(target);
+          return null;
+        },
         async listRunning(_caller, ...args) {
           if (args.length) throw Error("listRunning takes no arguments");
           return v.parse(
@@ -86,5 +152,10 @@ export function builtinThreads(
     if (!key || !active || active.signal.aborted) return [];
     return active.listeners(id, key, "event");
   }
-  return { source, hooks, listeners };
+  function notification(event: string, threadId: string, payload: unknown) {
+    return event === "turn.failed"
+      ? v.parse(members.turnFailed.input, payload)
+      : { threadId };
+  }
+  return { source, hooks, listeners, notification };
 }

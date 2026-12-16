@@ -68,6 +68,15 @@ adds partial `bb.background.service` coverage (14 implemented, 16 partial,
 It lacks the named service's visibility and manual controls. The dispatch
 and recheck rows still cover only message dispatch.
 
+[Threads 1.1](../../packages/plugin/src/threads.ts) adds queue deletion
+and three partial paths (15 implemented, 19 partial, 357 open). Retry
+requires a request ID and projects a receipt. Workspace and per-thread
+queue reads return only retries. Send-now uses auto mode. The
+[installed reader](../../apps/server/test/threads/turn-failed-retry.test.ts)
+handles a real failure notification without receiving the full event,
+cancels retries and inline messages, and sends a retry once. This wraps
+the current product paths; bb itself still uses the underlying queue.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |

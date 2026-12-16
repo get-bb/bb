@@ -532,7 +532,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   );
   const storage = builtinStorage(deps.db);
   const cli = builtinCli();
-  const threads = builtinThreads(deps);
+  const threads = builtinThreads(
+    deps,
+    (id) => loaded.get(id)?.handle.api.sdk.threads,
+  );
   const hosts = deps.hub.onChangedMessage
     ? [
         builtinHosts(deps, (id, error) =>
@@ -1312,7 +1315,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             if (loaded.get(listener.pluginId) !== plugin || listener.detached())
               return;
             void invokeWrapped(plugin, event + " handler", () =>
-              listener({ threadId: thread.threadId }),
+              listener(threads.notification(event, thread.threadId, delivered)),
             );
           });
         }

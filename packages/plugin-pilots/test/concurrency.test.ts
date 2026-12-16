@@ -37,13 +37,24 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
     list: Hosts.members.list,
     changed: Hosts.members.changed,
   });
+  const oldThreads = defineService("threads", {
+    listRunning: Threads.members.listRunning,
+    recheckQueue: Threads.members.recheckQueue,
+    beforeDispatch: Threads.members.beforeDispatch,
+    idle: Threads.members.idle,
+    failed: Threads.members.failed,
+    archived: Threads.members.archived,
+    deleted: Threads.members.deleted,
+  });
+  let oldRunning!: () => Promise<unknown>;
   let readOld!: () => Promise<unknown>;
   let scope!: ServiceActivation;
   let cancellation: AbortSignal | undefined;
   const first = definePlugin({
-    inject: [older],
+    inject: [older, oldThreads],
     apply(ctx) {
       readOld = ctx.hosts.list;
+      oldRunning = ctx.threads.listRunning;
     },
   });
   const refreshed = vi.fn();
@@ -65,6 +76,11 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
         apply(ctx) {
           scope = ctx;
           ctx.provide(Threads.id, {
+            retry: vi.fn(),
+            listQueuedRetries: vi.fn(),
+            queuedRetries: vi.fn(),
+            sendQueued: vi.fn(),
+            cancelQueued: vi.fn(),
             recheckQueue: recheck,
             listRunning: async () => [{ id: "other", hostId: active.id }],
           });
@@ -110,6 +126,7 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
       source("original", first),
     );
     await vi.waitFor(() => expect(recheck).toHaveBeenCalledOnce());
+    expect(await oldRunning()).toEqual([{ id: "other", hostId: active.id }]);
     expect(await readOld()).toEqual(
       roster().map(({ id, name, status }) => ({ id, name, status })),
     );

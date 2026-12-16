@@ -331,6 +331,37 @@ this checkpoint with the same policy as the preview. Its host reads
 available parallelism without retaining a worker. It does not replace
 the shipped plugin.
 
+### Failed turns and retries
+
+Threads 1.1 adds `threads/turnFailed`. Unlike `threads/failed`, this
+reports a failed **request** and its attempt number. It includes just
+the error category, HTTP status and rate-limit facts needed to make a
+decision. It does not include the prompt or identify the originating
+plugin. This is a notification, not a stream to replay after reconnect.
+
+When a policy decides to retry, name the observed request:
+
+```ts
+const result = await ctx.threads.retry(failure.threadId, {
+  turnRequestId: failure.requestId,
+  sendAt,
+  reason: "Rate limited",
+});
+```
+
+Omit `sendAt` to try now. A positive result describes the original turn
+and attempt, with `delivery` set to `sent` or `queued`. Only a queued
+result includes `queuedMessageId`. Never repeat a refused call or record
+a successful retry before it resolves.
+
+Use `queuedRetries(threadId)` for one thread or `listQueuedRetries()`
+for the workspace. Each row includes `threadId`, `id`, `sendAt` and
+`reason`. The queue operations `cancelQueued(threadId, id)` and
+`sendQueued(threadId, id)` also accept ordinary queued message IDs.
+Send uses auto mode and can still return `{ delivery: "queued" }`.
+These operations require a committed plugin with a live server entry;
+they do not run as owner commands.
+
 ## App outlets
 
 The private `@get-bb/plugin/app` entry exports `definePlugin`, `Outlet`,
