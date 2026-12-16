@@ -83,6 +83,7 @@ const families = {
     "Separate owner controls from plugin reads": [
       "bb.sdk.plugins",
       "bb.sdk.hosts.experimental_reconnect",
+      "bb.sdk.providers.setEnabled",
       "bb.sdk.hosts.experimental_getEnrollmentCommand",
       "bb.sdk.projects.machineEnvironment",
       "bb.sdk.projects.setMachineEnvironmentVariable",
@@ -120,7 +121,7 @@ const workspace = "tests/integration/fake/project-workspace.test.ts";
 const projects = "tests/integration/fake/projects.test.ts";
 const history = "apps/server/test/public/public-prompt-history-list.test.ts";
 const files = "tests/integration/fake/files.test.ts";
-const inputs = "tests/integration/fake/workflow-inputs.test.ts";
+const providerRouting = "apps/server/test/system/provider-routing.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
@@ -407,13 +408,23 @@ const proofs = [
     ],
     projects,
   ],
-  ["service", "Providers.list", ["bb.sdk.providers.list"], inputs, "partial"],
   [
     "service",
-    "Providers.models",
-    ["bb.sdk.providers.models"],
-    inputs,
-    "partial",
+    "ProviderDirectory.list",
+    ["bb.sdk.providers.list"],
+    providerRouting,
+  ],
+  [
+    "service",
+    "ProviderPicker.models",
+    ["bb.sdk.providers.models", "bb.sdk.system.executionOptions"],
+    providerRouting,
+  ],
+  [
+    "service",
+    "ProviderDirectory.catalog",
+    ["bb.sdk.providers.catalog"],
+    "apps/server/test/system/provider-management.test.ts",
   ],
   [
     "service",

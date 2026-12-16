@@ -21,6 +21,7 @@ import { builtinThreadTimeline } from "./builtin-thread-timeline.js";
 import { builtinEnvironmentWorkspace } from "./builtin-environment-workspace.js";
 import { builtinEnvironmentLifecycle } from "./builtin-environment-lifecycle.js";
 import { builtinHostTools } from "./builtin-host-tools.js";
+import { builtinProviderDirectory } from "./builtin-provider-directory.js";
 import { builtinMachines } from "./builtin-machines.js";
 import { builtinHostWorkspace } from "./builtin-host-workspace.js";
 import { builtinLocations } from "./builtin-locations.js";
@@ -93,6 +94,7 @@ export function builtinWorkspace(
     ...builtinEnvironmentWorkspace((caller) => operations(caller).environments),
     ...builtinEnvironmentLifecycle((caller) => operations(caller).environments),
     ...builtinHostTools((caller) => operations(caller).hosts),
+    ...builtinProviderDirectory((caller) => operations(caller).providers),
     ...builtinMachines((caller) => operations(caller).hosts),
     ...builtinHostWorkspace((caller) => operations(caller).hosts),
     ...builtinLocations(operations),
