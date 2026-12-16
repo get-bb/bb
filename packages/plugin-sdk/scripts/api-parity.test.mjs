@@ -535,9 +535,9 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
   });
   expect(byName.get("bb.experimental_hooks.on")).toMatchObject({
-    target: "Threads.beforeDispatch / ThreadRetention.beforePurge",
-    status: "partial",
-    test: "apps/server/test/threads/thread-purge.test.ts",
+    target: "MessagePolicy.beforeDispatch / ThreadRetention.beforePurge",
+    status: "implemented",
+    test: "apps/server/test/threads/dispatch-hooks.test.ts",
     routing: "dispatch",
   });
   expect(byName.get("bb.experimental_hooks.recheck")).toMatchObject({

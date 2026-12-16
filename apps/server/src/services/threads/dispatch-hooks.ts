@@ -490,6 +490,13 @@ export async function runMessageDispatchHookPass(
     });
     if (rejection) throw rejection;
 
+    const retired = hooks.find((hook) => hook.lifetime?.aborted);
+    if (retired)
+      throw messageDispatchHookFailure(
+        retired.pluginId,
+        "plugin changed during evaluation",
+      );
+
     const queuedOwner = request.queuedMessages[0]?.waitingOn;
     const ownerId =
       queuedOwner?.kind === "plugin"

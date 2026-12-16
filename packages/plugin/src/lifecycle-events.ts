@@ -117,7 +117,7 @@ export const TerminalLifecycle = defineService("terminals/lifecycle", {
   input: event(v.object({ terminal })),
 });
 const kind = v.nullable(v.picklist(["desktop", "laptop", "server", "cloud"]));
-const host = v.object({
+export const host = v.object({
   id,
   name: v.string(),
   type: v.picklist(["persistent", "ephemeral"]),

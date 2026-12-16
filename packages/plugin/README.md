@@ -700,6 +700,37 @@ this checkpoint with the same policy as the preview. Its host reads
 available parallelism without retaining a worker. It does not replace
 the shipped plugin.
 
+### When a decision needs the message itself
+
+Use `MessagePolicy` from `@get-bb/plugin/dispatch` only when the
+capacity projection is insufficient. This grant includes **all prompt
+blocks**, execution choices and sources, placement, sender and origin,
+and each queued row. It does not grant send, stop or thread deletion.
+It uses the same checkpoint and answers as the capacity policy.
+
+```ts
+ctx.on("threads/dispatch/beforeDispatch", ({ submission, queuedMessages }) => {
+  const data = submission?.data;
+  const fresh =
+    submission?.pluginId === ctx.pluginId &&
+    data !== null &&
+    typeof data === "object" &&
+    "kind" in data &&
+    data.kind === "draft";
+  const hold = queuedMessages[0]?.waitingOn;
+  return fresh || (hold?.kind === "plugin" && hold.pluginId === ctx.pluginId)
+    ? { action: "wait", reason: "Draft" }
+    : { action: "proceed" };
+});
+```
+
+Treat `submission.data` as unknown. It is available only on the inline
+attempt. Use the queued wait and row identity on reevaluation. Members
+of a group may have different authors. `ctx.threadsDispatch.recheckQueue()`
+schedules the same paced drain; it does not send a message or bypass
+other listeners. If a plugin is replaced during evaluation the attempt
+fails closed. The host does not rerun the send against its replacement.
+
 ### Failed turns and retries
 
 Threads 1.1 adds `threads/turnFailed`. Unlike `threads/failed`, this
