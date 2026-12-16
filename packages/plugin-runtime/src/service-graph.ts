@@ -479,6 +479,11 @@ export class ServiceGraph {
       .map((item) => item.contract.id)
       .sort();
     const active = this.plan.active.has(id);
+    const waitingReason = this.pending(id);
+    const restartSettings = Object.entries(source.manifest.settings ?? {})
+      .filter(([, field]) => field.restart)
+      .map(([name]) => name)
+      .sort();
     const offers = source.manifest.provides.map(
       ({ id: key, version, members }) => {
         const current = active && selected(this.plan, key) === id;
@@ -506,6 +511,8 @@ export class ServiceGraph {
       },
     );
     return {
+      ...(waitingReason ? { waitingReason } : {}),
+      ...(restartSettings.length ? { restartSettings } : {}),
       ...(offers.length ? { offers } : {}),
       state: active ? ("active" as const) : ("waiting" as const),
       requires,

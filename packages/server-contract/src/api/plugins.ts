@@ -291,6 +291,8 @@ export const installedPluginSchema = z.object({
           }),
         )
         .optional(),
+      waitingReason: z.string().optional(),
+      restartSettings: z.array(z.string()).optional(),
       missing: z.array(z.string()),
     })
     .optional(),

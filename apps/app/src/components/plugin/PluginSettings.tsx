@@ -700,6 +700,16 @@ export function PluginSettingsDetail({ plugin }: { plugin: PluginListItem }) {
 
   return (
     <div className="space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
+      {settingsAvailable &&
+      plugin.context?.state === "waiting" &&
+      plugin.context.waitingReason ? (
+        <p
+          role="status"
+          className="text-sm text-muted-foreground wrap-anywhere"
+        >
+          {plugin.context.waitingReason}
+        </p>
+      ) : null}
       {plugin.hasSettings || !settingsAvailable ? (
         <div className="rounded-lg border border-border bg-card px-4 py-3.5">
           {settingsAvailable ? (

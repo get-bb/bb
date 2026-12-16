@@ -1975,6 +1975,7 @@ describe("@bb/sdk", () => {
       rootDir: "/plugins/notes",
       context: {
         state: "active",
+        restartSettings: ["region"],
         provides: ["notes:store"],
         requires: [],
         missing: [],
@@ -2020,8 +2021,19 @@ describe("@bb/sdk", () => {
       installed: { version: "1.2.0", label: "1.2.0", display: "1.2.0" },
       candidate: { version: "1.3.0", label: "1.3.0", display: "1.3.0" },
     };
+    const waiting = {
+      ...plugin,
+      id: "waiting",
+      status: "degraded",
+      context: {
+        ...plugin.context,
+        state: "waiting",
+        provides: [],
+        waitingReason: "Standby service provider",
+      },
+    };
     const queue = createFetchQueue([
-      { body: { plugins: [plugin] } },
+      { body: { plugins: [plugin, waiting] } },
       { body: { ok: true, plugin } },
       { body: { ok: true, plugin } },
       {
@@ -2087,7 +2099,9 @@ describe("@bb/sdk", () => {
       }),
     });
 
-    await expect(sdk.plugins.list()).resolves.toEqual({ plugins: [plugin] });
+    await expect(sdk.plugins.list()).resolves.toEqual({
+      plugins: [plugin, waiting],
+    });
     await expect(
       sdk.plugins.install({ source: "npm:@bb/notes@^1" }),
     ).resolves.toEqual(plugin);

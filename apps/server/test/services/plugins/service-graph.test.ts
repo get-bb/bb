@@ -461,8 +461,16 @@ describe("native service transactions", () => {
     const old = current;
     await graph.install(tasks("b"));
     await graph.select("tasks", "b");
+    expect(graph.describe("a")).toMatchObject({
+      state: "waiting",
+      waitingReason: "Standby service provider",
+    });
+    expect(graph.describe("b")).not.toHaveProperty("waitingReason");
     expect(old).toThrow();
     await graph.remove("b");
+    expect(graph.describe("a")?.waitingReason).toBe(
+      "Missing selected provider for tasks: b",
+    );
     expect(current).toThrow();
     expect(graph.plan.selections.get("tasks")?.status).toBe("waiting");
     await graph.install(tasks("b"));

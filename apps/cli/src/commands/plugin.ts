@@ -1268,6 +1268,12 @@ export function registerPluginCommands(
           );
         for (const node of nodes) {
           console.log(node.id + " (" + node.state + ")");
+          if (node.waitingReason)
+            console.log("  reason: " + node.waitingReason);
+          if (node.restartSettings?.length)
+            console.log(
+              "  restart on change: " + node.restartSettings.join(", "),
+            );
           for (const offer of node.offers ?? []) {
             console.log(
               `  offers: ${offer.id}@${offer.version}${offer.selected ? " (selected)" : ""}`,
