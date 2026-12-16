@@ -58,8 +58,12 @@ export default definePlugin({
   A plugin waits until every `required: true` setting has a value.
   A stored value that `schema` no longer accepts becomes the default, unless
   you mark the setting `keepInvalid: true`.
+- `experiment`: the key of a bb experiment this plugin is part of. While it is
+  off, the plugin adds nothing: no settings, services or skills. A change of
+  the experiment applies the plugin again.
 - `ctx.on` listens to an event or answers a hook of an injected service.
-- `ctx.effect` starts work once this version is live. Return the cleanup.
+- `ctx.effect` starts work once this version is live. Return the cleanup. By then
+  this version has ended, so calls it makes to other services fail.
 - `ctx.signal` ends when this version stops. Pass it to `fetch`.
 - `ctx.log`, `ctx.pluginId`.
 
@@ -272,9 +276,14 @@ export default definePlugin({
   read the snapshot still has the last value, so test `"data" in snapshot`.
 - `useMutation(call, { optimistic })` shows a change before the server has
   answered, and takes it back when the call fails.
-- `useRefresh()` reads a value again, for a refresh button.
+- `useRefresh()` reads a value again, for a refresh button. Pass it one state
+  to follow only that one: `const { refresh, refreshing } =
+  useRefresh(notes.title("today"))`.
 - `useObserveKeys(notes.titles, keys)` follows a state with `keyTags`. When
-  `keys` changes, only the new ones are read.
+  `keys` changes, only the new ones are read. Pass `{ select }` to keep only what
+  the component needs from each. `refreshing` is true while any is read again.
+- `useEvent(Notes, "added", handler)` runs a function on each event while the
+  component is shown. `ctx.on` does so for as long as the app is open.
 - UI goes into `Shell`, `ThreadsView` and `Composer`: for example
   `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
 
@@ -301,6 +310,9 @@ export default definePlugin({
   },
 });
 ```
+
+If the page had this slot before, `slot({ alias: "toolbar" })` also accepts what
+older plugins add under that name.
 
 Another plugin injects `NotesView` in its app entry and calls
 `ctx.notesView.toolbar.add({ id, component })`.
@@ -397,7 +409,8 @@ it("reports the number of notes", async () => {
 });
 ```
 
-bb's own services come from a fake bb. Pass `settings` for setting values. To
-test a page, use `renderSlot` from `@get-bb/plugin/testing/app` with
+bb's own services come from a fake bb. Pass `settings` for setting values.
+`started.offer(fake)` and `started.withdraw(Notes)` make an optional service
+come and go. To test a page, use `renderSlot` from `@get-bb/plugin/testing/app` with
 `services: [fakeService(…)]`, or with `services: started.services` to run it
 against the real server entry.

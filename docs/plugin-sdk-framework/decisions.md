@@ -203,6 +203,14 @@ stored value, so a later save cannot erase the list.
 
 **Checks:** [server entry tests][server].
 
+## 17. An experiment gates a whole server entry
+
+`experiment: "key"` keeps the entry off, and with it its settings, services and
+skills, which `definePlugin` lists before `apply` can ask. Reading the
+experiment inside `apply` would still show settings that do nothing.
+
+**Checks:** [server entry tests][server], [plugin graph tests][plugins].
+
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts

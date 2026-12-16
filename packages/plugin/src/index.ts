@@ -19,6 +19,7 @@ export {
   type Local,
   type Method,
   type Observable,
+  type On,
   type Provided,
   type RequestOptions,
   type Runtime,

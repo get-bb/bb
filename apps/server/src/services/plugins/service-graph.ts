@@ -130,6 +130,7 @@ export interface Source {
 
   readonly liveSettings: readonly string[];
   readonly keptSettings: readonly string[];
+  readonly experiment?: { readonly key: string; readonly on: boolean };
   settings(): Promise<SettingsState>;
   create(): LoadedPlugin;
   publish(plugin: LoadedPlugin): void;
@@ -436,6 +437,15 @@ export class ServiceGraph {
     );
   }
 
+  outdated(experiment: (key: string) => boolean): string[] {
+    return [...this.nodes].flatMap(([id, { source }]) =>
+      source.experiment !== undefined &&
+      experiment(source.experiment.key) !== source.experiment.on
+        ? [id]
+        : [],
+    );
+  }
+
   describe(id: string) {
     const node = this.nodes.get(id);
     if (!node) return;
@@ -594,6 +604,11 @@ export class ServiceGraph {
           : this.live.selected(service),
     };
     this.refuseCycle(target, view);
+    const before = this.nodes.get(target)?.source.experiment;
+    const toggled =
+      request.experiment !== undefined &&
+      before !== undefined &&
+      request.experiment.on !== before.on;
     const changes: LoadedPlugin[] = [];
     const replaced: LoadedPlugin[] = [];
     let pending: string | undefined;
@@ -622,7 +637,7 @@ export class ServiceGraph {
         if (waiting.length) {
           const detail = this.waitingFor(source, waiting);
 
-          if (previous?.mount && missing.length)
+          if (previous?.mount && missing.length && !toggled)
             throw new Error(id + ": " + detail);
           draft.set(id, { source, unset: settings.missing });
           if (id === target) pending = detail;
@@ -674,10 +689,10 @@ export class ServiceGraph {
               id,
               this.standby(id, node.source, view)
                 ? this.standbyDetail(id, node.source, view)
-                : this.waitingFor(
-                    node.source,
-                    (node.unset ?? []).map((key) => `setting ${key}`),
-                  ),
+                : this.waitingFor(node.source, [
+                    ...this.missing(node.source, view),
+                    ...(node.unset ?? []).map((key) => `setting ${key}`),
+                  ]),
             );
           this.nodes.set(id, node);
         }
@@ -861,6 +876,8 @@ export class ServiceGraph {
       onStop: (cleanup) => void handle.disposeHooks.push(cleanup),
     });
     try {
+      if (source.experiment?.on === false)
+        handle.api.agents.configure(() => ({ tools: [], skills: [] }));
       await applyGraphEntry(entry, env);
     } finally {
       registering = false;

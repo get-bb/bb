@@ -1,6 +1,6 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
-import type { NativeEvent } from "./contract.js";
-import { core, type CoreService } from "./core.js";
+import type { NativeEvent, NativeSlot, Service } from "./contract.js";
+import { core, declare, type CoreService } from "./core.js";
 
 // Services that work today but whose shape may still change in a minor release.
 
@@ -78,7 +78,29 @@ export const Access: CoreService<"access", Core.Access> = core("access", {});
  * bb's whole SDK as one object, for a tool that takes the name of a method to
  * call. Otherwise inject the services you use, so that bb can show them.
  */
-export const Sdk: CoreService<"sdk", Core.Sdk> = core("sdk", {});
+export const Sdk: CoreService<"sdk", Core.Sdk, {}, Core.AppSdk> = core(
+  "sdk",
+  {},
+);
+/** Rows in bb's setup guide. bb's own plugins fill it, and it may change in any release. */
+export const SetupGuide = declare(
+  "setup-guide",
+  { section: "slot" },
+  "app",
+) as unknown as Service<
+  "setup-guide",
+  {
+    readonly section: NativeSlot<
+      (entry: Core.SlotRegistrations["@bb/setupGuideSection"]) => void
+    >;
+  },
+  "app"
+>;
+export type {
+  SetupFailureDetail,
+  SetupFailureStage,
+  SetupGuideSectionProps,
+} from "@get-bb/plugin-sdk/internal/graph-types";
 export const ServerMove: CoreService<"server-move", Core.ServerMove> = core(
   "server-move",
   {},

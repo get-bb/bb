@@ -98,6 +98,8 @@ export function entryTags(service: GraphService, name: string) {
 }
 
 export function slotName(service: GraphService, member: string) {
+  const alias = service.members[member]?.alias;
+  if (typeof alias === "string") return alias;
   const suffix = service.id.slice(serviceOwner(service.id).length + 1);
   return suffix ? `${suffix}_${member}` : member;
 }

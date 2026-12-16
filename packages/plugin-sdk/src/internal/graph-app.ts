@@ -72,6 +72,7 @@ const coreSlots: Readonly<Record<string, string>> = {
   "shell.homepageSection": targets.homepageSection,
   "shell.tab": targets.tab,
   "shell.appOverlay": targets.appOverlay,
+  "setup-guide.section": targets.setupGuideSection,
   "shell.command": targets.command,
   "shell.fileOpener": targets.fileOpener,
   "shell.codeFenceRenderer": targets.codeFenceRenderer,
@@ -119,6 +120,7 @@ const coreClients: Readonly<Record<string, keyof AppProducts>> = {
   dialogs: "@bb/dialogs",
   composer: "@bb/composer",
   navigate: "@bb/navigate",
+  sdk: "@bb/sdk",
 };
 
 function remoteOf(
@@ -216,7 +218,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           ...(tagsOf ? { keyed: true } : {}),
         }));
       return {
-        [remoteKey]: { ...remote, input },
+        [remoteKey]: { ...remote, input, ...(tagsOf ? { keyed: true } : {}) },
         key: method + ":" + JSON.stringify(input),
         getSnapshot: () => observe().getSnapshot(),
         subscribe: (listener: () => void) => observe().subscribe(listener),
@@ -444,6 +446,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
   return {
     ...clients,
     Outlet,
+    on: ctx.on,
     // Called as a method: the app replaces some clients for the surface that a
     // component is drawn on, and `this` is that replaced copy.
     service(this: Record<string, unknown>, service: GraphService) {

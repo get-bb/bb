@@ -3,12 +3,18 @@ import type { ComponentType } from "react";
 import type {
   BbPluginApi,
   PluginBbSdk,
+  PluginBrowserBbSdk,
   PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk";
 import type { ChangeEvent, HostChange } from "../resources.js";
 import type { Interaction } from "../interactions.js";
 import type { InteractionProps } from "../slot-contracts.js";
 
+export type {
+  InternalDoNotUseSetupFailureDetail as SetupFailureDetail,
+  InternalDoNotUseSetupFailureStage as SetupFailureStage,
+  InternalDoNotUseSetupGuideSectionProps as SetupGuideSectionProps,
+} from "../app-contract.js";
 export type { DecisionEvents } from "../decision-events.js";
 export type { Http, Server } from "./server-services.js";
 export type { Mentions } from "../mentions.js";
@@ -141,3 +147,4 @@ export interface AiServiceCalls {
 
 /** The SDK as a plugin sees it. */
 export type Sdk = PluginBbSdk;
+export type AppSdk = PluginBrowserBbSdk;

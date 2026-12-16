@@ -9,6 +9,7 @@ import {
   applyGraphEntry,
   createProvider,
   parseGraphEntry,
+  withoutExperiment,
   type Consumer,
   type GraphProvider,
   type GraphPublication,
@@ -177,6 +178,10 @@ export interface StartedPlugin {
   listener<S extends Service>(service: S, caller?: string): On<readonly [S]>;
   /** What this plugin provides, for `renderSlot` to test its app entry against the real server entry. */
   readonly services: readonly AnyFake[];
+  /** Make an `optional` service available, or put another one in its place. */
+  offer(fake: AnyFake): void;
+  /** Take away a service that `services` or `offer` made available. */
+  withdraw(service: Service): void;
   /** Stop this version: abort its signal and run its cleanups. */
   stop(): Promise<void>;
 }
@@ -198,7 +203,12 @@ export async function startPlugin(
     settings?: Readonly<Record<string, string | number | boolean>>;
   } = {},
 ): Promise<StartedPlugin> {
-  const entry = parseGraphEntry(definition, "server");
+  const parsed = parseGraphEntry(definition, "server");
+  const entry =
+    parsed.experiment === undefined ||
+    bb.experimental_experiment(parsed.experiment)
+      ? parsed
+      : withoutExperiment(parsed);
   const host = (bb as BbPluginApi & { [testGraph]?: TestGraph })[testGraph];
   if (!host) throw new Error("startPlugin needs a createFakePluginHost host");
   const lifetime = new AbortController();
@@ -210,6 +220,7 @@ export async function startPlugin(
   const started: AnyFake[] = [];
   const invalidated: Served["invalidated"] = new Set();
   const cleanups: (() => void | Promise<void>)[] = [];
+  const observers = new Set<() => void>();
   let waiting: (() => void)[] | undefined = [];
   const live = () => !waiting && !signal.aborted;
   const available = ({ id, on }: GraphService) =>
@@ -220,7 +231,7 @@ export async function startPlugin(
     required,
     live: inPlace,
     kept,
-  } = readEntrySettings(definition.settings);
+  } = readEntrySettings(entry.settings);
   const accepted = descriptors as Parameters<typeof bb.settings.define>[0];
   const stored = bb.settings.define(accepted);
   const values: Record<string, unknown> = {
@@ -266,14 +277,32 @@ export async function startPlugin(
     },
     machineOwner: () => bb,
     observe(wanted, setup) {
-      const stop = new AbortController();
-      const start = () => {
-        if (!stop.signal.aborted && wanted.every(available))
-          setup(AbortSignal.any([signal, stop.signal]), env.resolve);
+      let child: AbortController | undefined;
+      let previous: unknown[] = [];
+      const check = () => {
+        const next = wanted.map((service) =>
+          available(service) ? (fakes.get(service.id) ?? service.id) : null,
+        );
+        if (child && next.every((value, index) => value === previous[index]))
+          return;
+        previous = next;
+        child?.abort();
+        child = undefined;
+        if (signal.aborted || next.includes(null)) return;
+        child = new AbortController();
+        setup(AbortSignal.any([signal, child.signal]), env.resolve);
       };
-      if (waiting) waiting.push(start);
-      else start();
-      return () => stop.abort();
+      const stop = () => {
+        observers.delete(check);
+        child?.abort();
+      };
+      observers.add(check);
+      if (waiting)
+        waiting.push(() => {
+          if (observers.has(check)) check();
+        });
+      else check();
+      return stop;
     },
     registerRpc: (contract, handlers, options) =>
       bb.rpc.register(contract, handlers, options),
@@ -348,6 +377,14 @@ export async function startPlugin(
       return listen as unknown as On<readonly [S]>;
     },
     services: started,
+    offer(service) {
+      fakes.set(service[fake].service.id, service[fake]);
+      for (const check of [...observers]) check();
+    },
+    withdraw({ id }) {
+      fakes.delete(id);
+      for (const check of [...observers]) check();
+    },
     stop,
   };
 }

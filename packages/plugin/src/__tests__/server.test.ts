@@ -415,9 +415,28 @@ describe("a consumer", () => {
       services: [fakeTasks().service],
     });
     expect(seen).toEqual(["start"]);
-    await plugin.stop();
+    plugin.withdraw(Tasks);
     expect(seen).toEqual(["start", "stop"]);
+    plugin.offer(fakeTasks().service);
+    plugin.offer(fakeTasks().service);
+    expect(seen).toEqual(["start", "stop", "start", "stop", "start"]);
+    await plugin.stop();
+    expect(seen).toHaveLength(6);
   });
+});
+
+it("stops waiting for a provider when the caller gives up", async () => {
+  const plugin = await startPlugin(
+    definePlugin({
+      provides: [Links],
+      apply: (ctx) =>
+        void ctx.provide(Links, { count: () => new Promise<number>(() => {}) }),
+    }),
+    { bb: createFakePluginHost({ pluginId: "links" }).bb },
+  );
+  await expect(
+    plugin.service(Links).count({ signal: AbortSignal.timeout(5) }),
+  ).rejects.toThrow("timeout");
 });
 
 describe("the fake bb", () => {
@@ -479,6 +498,26 @@ describe("the fake bb", () => {
       { bb },
     );
     expect(seen).toEqual(["", "a,1"]);
+  });
+
+  it("adds nothing while its experiment is off", async () => {
+    const entry = definePlugin({
+      experiment: "links",
+      settings: { key: { type: "string", label: "Key", required: true } },
+      provides: [Links],
+      apply: (ctx) =>
+        void ctx.provide(Links, { count: () => ctx.settings.key.length }),
+    });
+    const off = await startPlugin(entry, {
+      bb: createFakePluginHost({ pluginId: "links" }).bb,
+    });
+    expect(off.services).toEqual([]);
+    const on = await startPlugin(entry, {
+      bb: createFakePluginHost({ pluginId: "links", experiments: ["links"] })
+        .bb,
+      settings: { key: "ab" },
+    });
+    expect(await on.service(Links).count()).toBe(2);
   });
 
   it("reads settings, and refuses to start without a required one", async () => {

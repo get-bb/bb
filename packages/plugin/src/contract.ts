@@ -54,6 +54,7 @@ export interface Hook<I extends Schema = Schema, O extends Schema = Schema> {
 }
 export interface Slot<Props extends object = object> {
   readonly kind: "slot";
+  readonly alias?: string;
   readonly types?: (props: Props) => void;
 }
 export interface Local<T = unknown> {
@@ -176,8 +177,13 @@ export function hook<I extends Schema, O extends Schema>(options: {
 }
 
 /** A place in this plugin's UI that other plugins can add to. */
-export function slot<Props extends object = {}>(): Slot<Props> {
-  return Object.freeze({ kind: "slot" });
+export function slot<Props extends object = {}>(
+  options: {
+    /** The name that this slot had before, which stays its name for plugins that use it. */
+    alias?: string;
+  } = {},
+): Slot<Props> {
+  return Object.freeze({ ...options, kind: "slot" });
 }
 
 /** An in-process call. It is never validated, and never crosses the network. */
@@ -267,7 +273,7 @@ export function defineService(
         `"${id}.${name}" cannot run on a machine. A host service has methods and events.`,
       );
     const { alias, id: takesId } = member as CallOptions;
-    if (alias === undefined) continue;
+    if (alias === undefined || member.kind === "slot") continue;
     if ((takesId !== undefined) !== (typeof alias === "object" && !!alias.id))
       throw new TypeError(
         `"${id}.${name}" needs an alias id exactly when it has an id`,

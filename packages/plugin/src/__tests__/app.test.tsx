@@ -8,13 +8,14 @@ import {
   Outlet,
   useMutation,
   useObserve,
+  useEvent,
   useObserveKeys,
   useRefresh,
   useService,
 } from "../app.js";
-import { defineService, method, Shell, slot, state } from "../index.js";
+import { defineService, event, method, Shell, slot, state } from "../index.js";
 import { fakeService } from "../testing/index.js";
-import { loadPluginApp, renderSlot } from "../testing/app.js";
+import { addedTo, loadPluginApp, renderSlot } from "../testing/app.js";
 
 const Notes = defineService("notes", {
   title: state({ id: z.string(), output: z.string() }),
@@ -157,6 +158,25 @@ describe("app services", () => {
   });
 });
 
+it("keeps the name that a slot had before", async () => {
+  const Diff = defineService(
+    "git/diff",
+    { actions: slot({ alias: "diff-actions" }) },
+    { on: "app" },
+  );
+  const plugin = await loadPluginApp(
+    definePlugin({
+      inject: [Diff],
+      apply: ({ gitDiff }) =>
+        void gitDiff.actions.add({ id: "link", component: () => null }),
+    }),
+    { pluginId: "links" },
+  );
+  expect(addedTo(plugin, Diff, "actions")).toMatchObject([
+    { id: "link", target: "git:diff-actions" },
+  ]);
+});
+
 it("reads only new keys when the list of keys changes", async () => {
   const Git = defineService("git", {
     status: state({
@@ -164,14 +184,34 @@ it("reads only new keys when the list of keys changes", async () => {
       output: z.record(z.string(), z.string()),
       keyTags: () => [],
     }),
+    set: method({ id: z.string(), input: z.string() }),
+    pushed: event(z.object({ branch: z.string() })),
   });
   function Rows() {
     const [keys, setKeys] = useState(["a"]);
-    const { data } = useObserveKeys(useService(Git).status, keys);
+    const { status } = useService(Git);
+    const { data } = useObserveKeys(status, keys);
+    const { data: count } = useObserveKeys(status, keys, {
+      select: (entries) => Object.keys(entries).length,
+    });
+    const set = useMutation(useService(Git).set, {
+      optimistic(predict, id, value) {
+        predict(status({ keys: [id] }), () => ({ [id]: value }));
+      },
+    });
+    useEvent(Git, "pushed", ({ branch }) => setKeys([branch]));
+    const { refresh, refreshing } = useRefresh(status({ keys: ["a"] }));
     return (
       <>
         <p>{keys.map((key) => data[key] ?? "none").join(" ")}</p>
+        <p>{`${count} rows`}</p>
+        <button onClick={() => void set.run("a", "soon").catch(() => {})}>
+          Set
+        </button>
         <button onClick={() => setKeys(["a", "b"])}>More</button>
+        <button onClick={() => refresh()}>
+          {refreshing ? "Reading" : "Read a"}
+        </button>
       </>
     );
   }
@@ -189,23 +229,37 @@ it("reads only new keys when the list of keys changes", async () => {
     { pluginId: "git" },
   );
   const reads: string[][] = [];
+  let refuse!: (error: Error) => void;
   const git = fakeService(Git, {
+    set: () => new Promise<void>((_, reject) => (refuse = reject)),
     status({ keys }) {
       reads.push(keys);
       return Object.fromEntries(keys.map((key) => [key, key + reads.length]));
     },
   });
-  renderSlot(
+  const view = renderSlot(
     plugin.homepageSections[0]!,
     { projectId: null },
     { services: [git] },
   );
   await screen.findByText("a1");
+  screen.getByText("1 rows");
   fireEvent.click(screen.getByText("More"));
   await screen.findByText("a1 b2");
   git.refresh("status", { keys: ["b"] });
   await screen.findByText("a1 b3");
   git.refresh("status");
   await screen.findByText("a4 b4");
-  expect(reads).toEqual([["a"], ["b"], ["b"], ["a", "b"]]);
+  fireEvent.click(await screen.findByText("Read a"));
+  await screen.findByText("Reading");
+  await screen.findByText("a5 b4");
+  await screen.findByText("Read a");
+  fireEvent.click(screen.getByText("Set"));
+  await screen.findByText("soon b4");
+  refuse(new Error("Not allowed"));
+  await screen.findByText("a5 b4");
+  await view.emitRealtime("svc.git.pushed", { branch: "b" });
+  await screen.findByText("b4");
+  screen.getByText("1 rows");
+  expect(reads).toEqual([["a"], ["b"], ["b"], ["a", "b"], ["a"]]);
 });

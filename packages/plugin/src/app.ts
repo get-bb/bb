@@ -1,16 +1,22 @@
 import {
   createElement,
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { PluginAppDefinition } from "@get-bb/plugin-sdk";
+import type {
+  PluginAppDefinition,
+  StandardSchemaV1InferOutput,
+} from "@get-bb/plugin-sdk";
 import type {
   Cleanup,
   Client,
+  Event,
   Implementation,
   Injected,
   Live,
@@ -81,6 +87,8 @@ interface Remote {
   readonly method: string;
   readonly contract: object;
   readonly input?: unknown;
+  /** The input has `keys`, and each one is read and cached by itself. */
+  readonly keyed?: boolean;
   pack(args: readonly unknown[]): unknown;
   unpack(packed: unknown): unknown[];
 }
@@ -105,6 +113,11 @@ interface Runtime {
             input: unknown,
             next: (current: unknown) => unknown,
           ): void;
+          updateKey(
+            method: string,
+            key: string,
+            next: (current: unknown) => unknown,
+          ): void;
         },
       ): void;
     }): Mutation;
@@ -113,18 +126,21 @@ interface Runtime {
       contract: object;
       method: string;
       keys: readonly string[];
+      select?(entries: object): unknown;
     }): {
-      readonly data: object;
+      readonly data: unknown;
       readonly error: Error | null;
       readonly isLoading: boolean;
+      readonly isFetching: boolean;
     };
-    experimental_useRpcRefresh(): {
-      refresh(read?: object): void;
+    experimental_useRpcRefresh(only?: object): {
+      refresh(read?: object): Promise<void>;
       isRefreshing: boolean;
     };
   };
 }
 interface ViewScope {
+  on?(name: string, listener: (payload: never) => void): () => void;
   service?(service: Service): unknown;
   Outlet?: (props: {
     service: Service;
@@ -135,11 +151,12 @@ interface ViewScope {
 }
 const runtime = () =>
   (globalThis as { __bbPluginRuntime?: Runtime }).__bbPluginRuntime;
+const remoteKey = Symbol.for("bb.plugin.remote");
+// A refresh button passes its event to the handler.
+const isRemote = (value: unknown) =>
+  typeof value === "object" && value !== null && remoteKey in value;
 function remoteOf(target: unknown): Remote {
-  const remote: unknown = Reflect.get(
-    target as object,
-    Symbol.for("bb.plugin.remote"),
-  );
+  const remote: unknown = Reflect.get(target as object, remoteKey);
   if (!remote)
     throw new TypeError("Expected a method or a state of a plugin's service");
   return remote as Remote;
@@ -159,6 +176,36 @@ export function useService<S extends Service>(service: S): Client<S, "app"> {
       throw new Error("This plugin's app entry does not use @get-bb/plugin");
     return scope.service(service) as Client<S, "app">;
   }, [scope, service]);
+}
+
+type EventNames<S extends Service> = {
+  [K in keyof S["members"]]: S["members"][K] extends { readonly kind: "event" }
+    ? K
+    : never;
+}[keyof S["members"]] &
+  string;
+type EventPayload<M> =
+  M extends Event<infer P> ? StandardSchemaV1InferOutput<P> : never;
+/**
+ * Run a function on each event of a plugin's service while the component is
+ * shown. List the service in this entry's `inject`.
+ */
+export function useEvent<S extends Service, const K extends EventNames<S>>(
+  service: S,
+  event: K,
+  handler: (payload: EventPayload<S["members"][K]>) => void,
+): void {
+  const { on } = useScope();
+  const latest = useRef(handler);
+  useEffect(() => {
+    latest.current = handler;
+  });
+  const name = `${service.id}/${event}`;
+  useEffect(() => {
+    if (!on)
+      throw new Error("This plugin's app entry does not use @get-bb/plugin");
+    return on(name, (payload: never) => latest.current(payload));
+  }, [on, name]);
 }
 
 const nothing: Observable<undefined> = {
@@ -220,6 +267,18 @@ export function useMutation<F extends ServiceCall>(
           const read = remoteOf(value);
           if (read.pluginId !== pluginId)
             throw new Error("Predict only values of the service that you call");
+          if (read.keyed) {
+            for (const key of (read.input as { keys: readonly string[] }).keys)
+              cache.updateKey(
+                read.method,
+                key,
+                (current) =>
+                  (
+                    next({ [key]: current } as never) as Record<string, unknown>
+                  )[key],
+              );
+            return;
+          }
           cache.update(
             read.method,
             read.input,
@@ -245,38 +304,64 @@ export function useMutation<F extends ServiceCall>(
  * Follow a state with `keyTags`, one key at a time. When `keys` changes, bb reads
  * only the new ones, and the others keep their values.
  */
-export function useObserveKeys<T>(
+export function useObserveKeys<T, Selected = Readonly<Record<string, T>>>(
   state: (input: { keys: string[] }) => Live<Readonly<Record<string, T>>>,
   keys: readonly string[],
+  options: {
+    /** Take what you show from the entries. The component renders again only when that changes. */
+    select?(entries: Readonly<Record<string, T>>): Selected;
+  } = {},
 ): {
-  /** The entries that have arrived. */
-  readonly data: Readonly<Record<string, T>>;
+  /** The entries that have arrived, or what `select` made of them. */
+  readonly data: Selected;
   readonly error: Error | null;
   /** Some keys have no entry yet. */
   readonly loading: boolean;
+  /** A read of this state is under way, for these keys or for others. */
+  readonly refreshing: boolean;
 } {
   const { pluginId, method, contract } = remoteOf(state);
-  const { data, error, isLoading } =
+  const { data, error, isLoading, isFetching } =
     runtime()!.pluginSdkApp!.experimental_useRpcKeyedQuery({
       pluginId,
       contract,
       method,
       keys,
+      ...(options.select && {
+        select: options.select as (entries: object) => unknown,
+      }),
     });
-  return { data: data as Record<string, T>, error, loading: isLoading };
+  return {
+    data: data as Selected,
+    error,
+    loading: isLoading,
+    refreshing: isFetching,
+  };
 }
 
-/** Read again on request, such as from a refresh or a retry button. */
-export function useRefresh(): {
-  /** One `state`, or everything that this plugin reads. */
-  refresh(value?: Live<unknown>): void;
+/**
+ * Read again on request, such as from a refresh or a retry button. Pass a
+ * `state` to follow and refresh only that one, and nothing for everything that
+ * this plugin reads.
+ */
+export function useRefresh(only?: Live<unknown>): {
+  /** Ends when the new value is there, or when the read has failed. */
+  refresh(value?: Live<unknown>): Promise<void>;
+  /** A read is under way, whether or not `refresh` started it. */
   readonly refreshing: boolean;
 } {
   const { refresh, isRefreshing } =
-    runtime()!.pluginSdkApp!.experimental_useRpcRefresh();
+    runtime()!.pluginSdkApp!.experimental_useRpcRefresh(only && remoteOf(only));
+  const latest = useRef(only);
+  useEffect(() => {
+    latest.current = only;
+  });
   return {
     refresh: useCallback(
-      (value) => refresh(value && remoteOf(value)),
+      (value) => {
+        const target = isRemote(value) ? value : latest.current;
+        return refresh(target && remoteOf(target));
+      },
       [refresh],
     ),
     refreshing: isRefreshing,

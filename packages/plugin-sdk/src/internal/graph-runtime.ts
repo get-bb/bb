@@ -33,7 +33,22 @@ export interface GraphEntry {
   readonly optional: readonly GraphService[];
   readonly provides: readonly GraphService[];
   readonly settings: Readonly<Record<string, unknown>>;
+  /** The bb experiment that has to be on for the entry to run. */
+  readonly experiment?: string;
   apply(ctx: object): void | Promise<void>;
+}
+
+/** What bb runs in place of an entry whose experiment is off: a plugin that adds nothing. */
+export function withoutExperiment(entry: GraphEntry): GraphEntry {
+  return {
+    apiVersion: entry.apiVersion,
+    runtime: entry.runtime,
+    inject: [],
+    optional: [],
+    provides: [],
+    settings: {},
+    apply() {},
+  };
 }
 
 export function isGraphEntry(value: unknown): boolean {
@@ -72,7 +87,26 @@ export function parseGraphEntry(value: unknown, runtime: string): GraphEntry {
       throw new Error(`Invalid plugin definition: ${key}`);
   if (typeof entry.apply !== "function")
     throw new Error("Invalid plugin definition: apply");
+  if (entry.experiment !== undefined && typeof entry.experiment !== "string")
+    throw new Error("Invalid plugin definition: experiment");
   return value as GraphEntry;
+}
+
+/** Stops waiting when the signal ends, even for a provider that does not watch it. */
+async function untilAborted<T>(
+  work: Promise<T>,
+  signal: AbortSignal,
+): Promise<T | undefined> {
+  let stop = () => {};
+  const ended = new Promise<undefined>((resolve) => {
+    stop = () => resolve(undefined);
+    signal.addEventListener("abort", stop, { once: true });
+  });
+  try {
+    return await Promise.race([work, ended]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
 }
 
 export interface GraphCaller {
@@ -378,11 +412,14 @@ export function createProvider(
     );
     const value = await validate(service, name, input, pack(args), "input");
     signal.throwIfAborted();
-    const result = await run(target, name, member, value, {
-      plugin: consumer.plugin,
+    const result = await untilAborted(
+      run(target, name, member, value, {
+        plugin: consumer.plugin,
+        signal,
+        user: null,
+      }),
       signal,
-      user: null,
-    });
+    );
     check(service.id, lifetimes);
     signal.throwIfAborted();
     const checked = await validate(service, name, output, result, "output");

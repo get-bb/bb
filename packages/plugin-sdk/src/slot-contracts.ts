@@ -81,6 +81,7 @@ export const settingsSection = "@bb/settingsSection";
 export const homepageSection = "@bb/homepageSection";
 export const tab = "@bb/tab";
 export const appOverlay = "@bb/appOverlay";
+export const setupGuideSection = "@bb/setupGuideSection";
 export const threadInfoRow = "@bb/threadInfoRow";
 export const threadInfoSection = "@bb/threadInfoSection";
 export const threadContextItem = "@bb/threadContextItem";
@@ -217,13 +218,13 @@ export type MessageActionRegistration<Data = undefined> = Omit<
     input: Pick<
       ExperimentalMessageActionItemInput<Data>,
       "panel" | "message" | "data" | "requestEdit"
-    >,
+    > & { composer: ComposerTarget | null },
   ): ExperimentalMessageAction | null;
   selectionItem?(
     input: Pick<
       ExperimentalMessageActionSelectionInput<Data>,
       "panel" | "message" | "data" | "requestEdit" | "selection"
-    >,
+    > & { composer: ComposerTarget | null },
   ): ExperimentalMessageAction | null;
   run?(
     input: Pick<
@@ -268,6 +269,9 @@ export interface SlotRegistrations {
   [homepageSection]: Plain<Parameters<Native["homepageSection"]>[0]>;
   [tab]: Plain<Parameters<Native["experimental_tab"]>[0]>;
   [appOverlay]: Plain<Parameters<Native["experimental_appOverlay"]>[0]>;
+  [setupGuideSection]: Plain<
+    Parameters<Native["internal_DO_NOT_USE_setupGuideSection"]>[0]
+  >;
   [threadInfoRow]: Plain<Parameters<Native["experimental_threadInfoRow"]>[0]>;
   [threadInfoSection]: Plain<
     Parameters<Native["experimental_threadInfoSection"]>[0]

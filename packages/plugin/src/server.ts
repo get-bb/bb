@@ -124,6 +124,7 @@ export interface ServerPlugin {
   readonly optional: readonly Service[];
   readonly provides: readonly Service[];
   readonly settings: SettingDescriptors;
+  readonly experiment?: string;
   apply(ctx: unknown): void | Promise<void>;
 }
 
@@ -141,6 +142,12 @@ export function definePlugin<
   /** Services this plugin implements. */
   provides?: P & { readonly [K in keyof P]: OnServer<P[K]> };
   settings?: S;
+  /**
+   * A bb experiment this plugin is part of. While it is off, bb starts nothing
+   * of this entry and shows none of its settings, services or skills. A change
+   * of the experiment loads the plugin again.
+   */
+  experiment?: string;
   apply(ctx: ServerContext<D, P, O, S>): void | Promise<void>;
 }): ServerPlugin {
   const { inject, optional, provides } = checkEntry("server", definition);
@@ -151,6 +158,9 @@ export function definePlugin<
     optional,
     provides,
     settings: Object.freeze({ ...definition.settings }),
+    ...(definition.experiment === undefined
+      ? {}
+      : { experiment: definition.experiment }),
     apply: definition.apply as unknown as ServerPlugin["apply"],
   });
 }

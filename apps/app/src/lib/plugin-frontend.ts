@@ -41,6 +41,8 @@ import {
 import { appQueryClient } from "./app-query-client";
 import { wsManager } from "./ws";
 import { createAppWorkspace, createAppResources } from "./app-resources";
+import { getPluginBoundSdk } from "./plugin-bound-sdk";
+import { sdk } from "./sdk";
 import { createAppThreads } from "./app-threads";
 import {
   setServerPluginsStarting,
@@ -1009,6 +1011,7 @@ async function reconcileCandidate(
     createAppThreads(appQueryClient, controller.signal),
     {
       ...createAppResources(appQueryClient, controller.signal),
+      "@bb/sdk": getPluginBoundSdk(sdk, pluginId, appQueryClient),
       "@bb/realtime": appRealtime(pluginId, controller.signal, (receive) =>
         wsManager.onPluginSignal(receive),
       ),

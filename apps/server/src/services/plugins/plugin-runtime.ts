@@ -108,8 +108,10 @@ import {
   isPluginSdkRangeSatisfied,
   pluginSdkRangeProblem,
 } from "./sdk-compat.js";
+import { withoutExperiment } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import {
   createPluginApi,
+  experimentValue,
   isNeedsConfigurationError,
   PluginContextStaleError,
   type BbPluginApi,
@@ -2693,7 +2695,17 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     }
 
     function describeSource(value: unknown, ranges: Source["ranges"]): Source {
-      const entry = parseServerEntry(value);
+      const parsed = parseServerEntry(value);
+      const key =
+        parsed.syntax === "plugin" ? parsed.value.experiment : undefined;
+      const experiment =
+        key === undefined
+          ? undefined
+          : { key, on: experimentValue(deps.db, key) };
+      const entry =
+        parsed.syntax === "plugin" && experiment?.on === false
+          ? { ...parsed, value: withoutExperiment(parsed.value) }
+          : parsed;
       const { descriptors, required, live, kept } = parseEntrySettings(
         entry.syntax === "plugin" ? entry.value.settings : {},
       );
@@ -2706,6 +2718,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         descriptors,
         liveSettings: live,
         keptSettings: kept,
+        ...(experiment === undefined ? {} : { experiment }),
         async settings() {
           const values = acceptedSettings(
             descriptors,
@@ -2953,6 +2966,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     getStatus,
     describeContext: (id: string) => contexts.describe(id),
     describeServices: () => contexts.describeServices(),
+    outdatedExperiments: () =>
+      contexts.outdated((key) => experimentValue(deps.db, key)),
     serviceRequest: (call: PluginServiceCallRequest) => contexts.request(call),
     serviceProvider: (service: string) => contexts.providerOf(service),
     restartsFor: (id: string, settings: readonly string[]) =>

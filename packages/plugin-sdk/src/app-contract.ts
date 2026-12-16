@@ -6863,7 +6863,11 @@ export interface PluginSdkApp {
     scheme: string | null,
   ): Promise<string[]>;
   experimental_PluginRpcCallError: typeof experimental_PluginRpcCallError;
-  experimental_useRpcRefresh(): { refresh(): void; isRefreshing: boolean };
+  /** `only` is one read of the new plugin API. Without it, this covers every read of the plugin. */
+  experimental_useRpcRefresh(only?: object): {
+    refresh(): void;
+    isRefreshing: boolean;
+  };
   /** Read tagged plugin data through BB's shared query cache and realtime lifecycle. */
   experimental_useRpcQuery<
     Contract extends PluginRpcContract,

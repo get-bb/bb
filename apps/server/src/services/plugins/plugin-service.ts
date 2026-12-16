@@ -368,7 +368,7 @@ export interface PluginService {
   ): Promise<PluginEnabledOutcome | undefined>;
   reload(id?: string): Promise<PluginReloadOutcome>;
   /**
-   * Reload each running plugin whose factory read an experiment that no
+   * Reload each plugin whose entry names an experiment, or read one, that no
    * longer has the value it was given.
    */
   experimentsChanged(): Promise<void>;
@@ -792,6 +792,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     describeContext,
     restartsFor,
     describeServices,
+    outdatedExperiments,
     serviceRequest,
     serviceProvider,
     settingDescriptors,
@@ -2182,14 +2183,18 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async experimentsChanged() {
-      const stale = [...loaded]
-        .filter(([, plugin]) =>
-          [...plugin.handle.experimentsRead].some(
-            ([key, value]) => experimentValue(deps.db, key) !== value,
-          ),
-        )
-        .map(([id]) => id)
-        .sort((a, b) => a.localeCompare(b));
+      const stale = [
+        ...new Set([
+          ...[...loaded]
+            .filter(([, plugin]) =>
+              [...plugin.handle.experimentsRead].some(
+                ([key, value]) => experimentValue(deps.db, key) !== value,
+              ),
+            )
+            .map(([id]) => id),
+          ...outdatedExperiments(),
+        ]),
+      ].sort((a, b) => a.localeCompare(b));
       if (stale.length === 0) return;
       await withServerBridgesHeld(async () => {
         for (const id of stale) {

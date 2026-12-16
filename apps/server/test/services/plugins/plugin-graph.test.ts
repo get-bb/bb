@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   getOwnerUserId,
+  setExperiments,
   setPluginSettingsValues,
   type DbConnection,
 } from "@bb/db";
@@ -39,6 +40,7 @@ const contracts = `
     beforeAdd: hook({ input: z.object({ text: z.string() }), output: z.object({ ok: z.boolean() }) }),
   });
   export const Clock = defineService("clock", { now: method({ output: z.string() }) });
+  export const Gated = defineService("gated", { ping: method({ output: z.string() }) });
   export const Sensor = defineService(
     "clock/sensor",
     { read: method({ id: z.string(), input: z.object({ unit: z.string() }), output: z.number() }) },
@@ -48,7 +50,7 @@ const contracts = `
 const head = `
   import { definePlugin } from "@get-bb/plugin/server";
   import * as core from "@get-bb/plugin";
-  import { Clock, Notes, Sensor } from "./contracts.ts";
+  import { Clock, Gated, Notes, Sensor } from "./contracts.ts";
   const trace = globalThis.__bbTrace;
 `;
 const clock = (time: string, extra = "") => `${head}
@@ -525,6 +527,45 @@ describe("plugin service graph", () => {
       });`,
     );
     expect(trace).toEqual([3]);
+  });
+
+  it("starts nothing of an entry whose experiment is off, running or waiting", async () => {
+    const gated = `${head} export default definePlugin({
+      experiment: "bbHarness",
+      inject: [Clock],
+      settings: { limit: { type: "number", label: "Limit", default: 3 } },
+      provides: [Gated],
+      apply(ctx) { ctx.provide(Gated, { ping: () => "pong" }); trace.push("on"); },
+    });`;
+    const settings = async () =>
+      Object.keys((await service.getSettings("gated"))?.schema ?? {});
+    const toggle = async (on: boolean) => {
+      setExperiments(db, { bbHarness: on });
+      await service.experimentsChanged();
+    };
+    await install("gated", gated);
+    expect(status("gated")).toEqual(["running", null]);
+    expect(await settings()).toEqual([]);
+
+    await toggle(true);
+    expect(status("gated")[0]).toBe("waiting");
+    expect(await settings()).toEqual(["limit"]);
+
+    await toggle(false);
+    await install("clock", clock("noon"));
+    expect(status("gated")).toEqual(["running", null]);
+    expect(trace).not.toContain("on");
+
+    await toggle(true);
+    expect(trace.at(-1)).toBe("on");
+    await install(
+      "uses",
+      `${head} export default definePlugin({ inject: [Gated], apply() {} });`,
+    );
+    expect(status("uses")).toEqual(["running", null]);
+    await toggle(false);
+    expect(status("uses")[0]).toBe("waiting");
+    expect(status("gated")).toEqual(["running", null]);
   });
 
   it("sets up optional services as they come and go", async () => {

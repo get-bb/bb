@@ -206,6 +206,8 @@ interface OneRead {
   pluginId: string;
   method: string;
   input: JsonValue;
+  /** The method answers each key of the input by itself. */
+  keyed?: boolean;
 }
 function isRead(value: unknown): value is OneRead {
   return (
@@ -630,20 +632,39 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
       ),
     };
   }
-  function experimental_useRpcRefresh() {
+  function experimental_useRpcRefresh(only?: object) {
     const host = useHost();
     const { queryClient } = host;
-    const pluginId = resolvePluginId(host, undefined);
-    const isRefreshing =
-      useIsFetching({ queryKey: ["plugin-rpc", pluginId] }, queryClient) > 0;
+    const watched = isRead(only) ? only : null;
+    const pluginId = resolvePluginId(host, watched?.pluginId);
+    const all = useIsFetching(
+      {
+        queryKey: watched
+          ? rpcQueryKey(pluginId, watched.method, watched.input)
+          : ["plugin-rpc", pluginId],
+        exact: watched !== null,
+      },
+      queryClient,
+    );
+    const rows = useIsFetching(
+      {
+        queryKey: keyedQueryKey(pluginId, watched?.method ?? ""),
+        exact: true,
+      },
+      queryClient,
+    );
+    const isRefreshing = all + (watched?.keyed ? rows : 0) > 0;
     // Plugins pass this as an event handler, so ignore anything but a read.
     const refresh = useCallback(
       (read?: unknown) => {
         const one = isRead(read) ? read : null;
-        void invalidateTags(
+        return invalidateTags(
           queryClient,
           pluginTagScope(one?.pluginId ?? pluginId),
-          one && [readTag(one.method, one.input)],
+          one &&
+            (one.keyed ? streamKeys(one.input) : [one.input]).map((input) =>
+              readTag(one.method, input),
+            ),
         );
       },
       [queryClient, pluginId],

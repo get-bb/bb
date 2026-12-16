@@ -406,6 +406,7 @@ const appContexts = new WeakMap<object, object>();
 /** The slot that answers a loaded app's remote calls: the last one rendered. */
 interface AppSlotLink {
   current?: RpcQueryHost;
+  sdk?: PluginBrowserBbSdk;
   /** Each rendered slot starts with an empty cache, like its own app. */
   forget(): void;
   /** Replace the app services that other plugins provide. */
@@ -2739,6 +2740,13 @@ export async function loadPluginApp(
         },
         options.workspace,
       ),
+      "@bb/sdk": new Proxy({} as PluginBrowserBbSdk, {
+        get(_, area) {
+          if (!link.sdk)
+            throw new Error("Render a slot before the app calls the SDK");
+          return Reflect.get(link.sdk, area) as unknown;
+        },
+      }),
       ...(options.sidebar ? { "@bb/sidebar": options.sidebar } : {}),
       ...(options.dialogs ? { "@bb/dialogs": options.dialogs } : {}),
       ...(options.environments
@@ -2799,6 +2807,7 @@ export async function loadPluginApp(
       const nested = collected.composerCustomizations.flatMap((item) => [
         ...(item.banners ?? []),
         ...(item.actions ?? []),
+        ...(item.experimental_popups ?? []),
       ]);
       for (const items of [...Object.values(collected), nested])
         for (const registration of items) {
@@ -4161,6 +4170,7 @@ export function renderSlot<
   if (link) {
     link.forget();
     link.current = rpcQueryHost;
+    link.sdk = sdk;
     link.provide(options.appServices ?? {});
   }
   const env: SlotEnv = {
