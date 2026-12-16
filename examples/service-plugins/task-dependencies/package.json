@@ -1,0 +1,19 @@
+{
+  "name": "bb-plugin-task-dependencies",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bb": {
+    "name": "Task Dependencies",
+    "description": "Link tasks across projects and see what still blocks them.",
+    "branding": {
+      "icon": "Link2"
+    },
+    "server": "./server.ts"
+  },
+  "dependencies": {
+    "@get-bb/plugin": "0.0.0-next.0",
+    "@get-bb/tasks-api": "0.0.0-next.0",
+    "valibot": "^1.6.0"
+  }
+}

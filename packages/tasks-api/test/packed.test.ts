@@ -1,7 +1,7 @@
-import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, basename } from "node:path";
-import { hostToolchain, execHostFile } from "@bb/process-utils";
+import { join } from "node:path";
+import { installTasksContracts } from "./consumer.js";
 import { describeServices } from "@get-bb/plugin";
 import { it, expect } from "vitest";
 import { Tasks, TasksView } from "../src/index.js";
@@ -29,51 +29,12 @@ console.log(JSON.stringify(describeServices({inject:[Tasks,TasksView]})));
 
 it("installs the contract alone and compiles an external reader against the published files", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "bb-tasks-reader-"));
-  const root = join(import.meta.dirname, "..");
-  const plugin = join(root, "../plugin");
-  const node = (...args: string[]) =>
-    execHostFile(process.execPath, args, { cwd });
-  const npm = (...args: string[]) =>
-    node(
-      hostToolchain.bundledNpmCli(),
-      ...args,
-      "--offline",
-      "--cache",
-      join(cwd, "cache"),
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-      "--no-update-notifier",
-    );
   try {
-    const packed = join(cwd, "pack");
-    await mkdir(packed);
     await writeFile(
       join(cwd, "package.json"),
       JSON.stringify({ private: true, type: "module" }),
     );
-    const folders = [root, plugin];
-    for (const name of [
-      "valibot",
-      "@valibot/to-json-schema",
-      "@standard-schema/spec",
-    ]) {
-      const out = join(cwd, "deps", name);
-      await cp(join(plugin, "node_modules", name), out, {
-        dereference: true,
-        recursive: true,
-        filter: (path) => basename(path) !== "node_modules",
-      });
-      folders.push(out);
-    }
-    await npm("pack", "--pack-destination", packed, ...folders);
-    const files = await readdir(packed);
-    expect(files).toHaveLength(folders.length);
-    await npm(
-      "install",
-      "--strict-peer-deps",
-      ...files.map((file) => join(packed, file)),
-    );
+    const { node, tsc } = await installTasksContracts(cwd);
     expect(await readdir(join(cwd, "node_modules"))).not.toContain("react");
     const api = join(cwd, "node_modules/@get-bb/tasks-api");
     expect(await readdir(api)).not.toContain("src");
@@ -83,7 +44,7 @@ it("installs the contract alone and compiles an external reader against the publ
     ]);
     await writeFile(join(cwd, "reader.ts"), consumer);
     await node(
-      join(root, "node_modules/typescript/bin/tsc6"),
+      tsc,
       "--strict",
       "--module",
       "nodenext",

@@ -71,6 +71,10 @@ project. Deletions identify the former project. Events are live hints, not
 a history. Reconcile stored IDs on activation and after missed changes.
 Never interpret a failed read or an unavailable provider as a deletion.
 
+See [Task Dependencies](../../examples/service-plugins/task-dependencies/README.md)
+for a standalone consumer, including cross-project moves and recovery after
+a missed deletion.
+
 ## Contribute UI
 
 Inject `TasksView` (`tasks/view@1.0.0`) in the app entry. Add a component
