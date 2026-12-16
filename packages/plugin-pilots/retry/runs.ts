@@ -1,4 +1,5 @@
 import { defineService, state, method } from "@get-bb/plugin";
+import { ThreadView } from "@get-bb/plugin/thread-view";
 import { z } from "zod";
 import { workflowRunViewSchema as run } from "../../../plugins/workflows/src/view-schema.js";
 
@@ -16,3 +17,5 @@ export const WorkflowRuns = defineService("workflows/runs", {
     output: z.strictObject({ stopped: z.boolean(), run }),
   }),
 });
+
+export const appServices = { inject: [ThreadView, WorkflowRuns] } as const;

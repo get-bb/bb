@@ -7,6 +7,7 @@
     "./concurrency": "./concurrency/build.ts",
     "./keep-awake": "./keep-awake/build.ts",
     "./tasks": "./tasks/build.ts",
+    "./workflow-app": "./retry/app.tsx",
     "./workflow-runs": "./retry/runs.ts",
     "./workflow-worker": "./retry/worker.ts",
     "./workflow-inputs": "./retry/inputs.ts",

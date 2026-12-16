@@ -231,7 +231,14 @@ comparison uses the app binding, not a user grant. Active, latest and
 specific views agree across upgrade and rollback. A stop sends both
 `active/<threadId>` and `view/<threadId>` invalidations. A mismatched
 thread, malformed call or retired binding cannot stop a run. The tests
-exercise a reader declaration and the live app transport, not the UI.
+build and serve both app generations and exercise the live transport.
+
+The [browser comparison](../../packages/plugin-pilots/README.md#installed-workflows-ui)
+used those entries in one open thread with the scripted provider. The
+preview card, banner and restored panel followed an interrupted run to
+its new child. With two runs, stopping the first left the second active.
+Stopping the second offline from the CLI updated the open app on
+reconnect. Rollback kept both terminal cards and the selected tab.
 
 Stock Account Pool still publishes its historical availability method,
 not the typed routing hook. No stock switch, public contract release or
