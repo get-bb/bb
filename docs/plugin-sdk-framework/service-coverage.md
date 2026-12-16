@@ -55,6 +55,13 @@ Keep Awake upgrade. The CLI writes to the same configuration read by
 the service and vice versa. This is not a new CLI command or a claim
 that bb's command dispatcher is replaceable.
 
+[SettingsView.section](../../apps/app/src/lib/settings-view.ts) adds one
+partial path (14 implemented, 15 partial, 362 open). Installed apps can
+contribute components to their own plugin configuration page. This does
+not cover V1's optional heading, description or mobile placement. The
+[installed app tests](../../apps/app/src/lib/installed-service-apps.test.tsx)
+check contributor identity, failure isolation and teardown.
+
 ## Dependencies and lifetime
 
 | Consumer                                | Required behavior                                                                        | Remaining boundary                                                                                                                                     |

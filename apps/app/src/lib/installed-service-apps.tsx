@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import {
   planServices,
   serviceGroups,
+  serviceIncompatibility,
   type ServiceSource,
+  type Contribution,
 } from "@bb/plugin-runtime";
 import type { AppCatalog } from "@bb/domain/plugin-app-services";
 import { ServiceApps, ServiceRoot } from "@/components/plugin/ServiceApps";
@@ -11,6 +13,7 @@ import {
   isPluginAppDefinition,
   collectPluginAppRegistrations,
 } from "./plugin-app-definition";
+import { appCoreNames, settingsView } from "./settings-view";
 import { wsManager } from "./ws";
 import { AppServiceClient } from "./app-service-client";
 import { projectAppServices } from "./app-service-projections";
@@ -25,6 +28,8 @@ interface Published {
   candidate: PluginFrontendCandidate;
   module: Record<string, unknown>;
   registrations?: PluginRegistrationSet;
+  sections?: readonly Contribution[];
+  signal: AbortSignal;
 }
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -34,6 +39,9 @@ export class InstalledServiceApps {
   private readonly apps: ServiceApps;
   private readonly client: AppServiceClient;
   private enrolled = false;
+  private readonly settings: ReturnType<typeof settingsView>;
+  private updating = false;
+  private initialized = false;
   private readonly disconnect: () => void;
   private readonly controller = new AbortController();
   private readonly sources = new Map<string, Source>();
@@ -42,7 +50,10 @@ export class InstalledServiceApps {
     private readonly warn: (message: string) => void,
     reconcile: () => void,
   ) {
-    this.apps = new ServiceApps(new Set(), (id, error) =>
+    this.settings = settingsView(() => {
+      if (!this.updating && !this.controller.signal.aborted) reconcile();
+    });
+    this.apps = new ServiceApps(appCoreNames, (id, error) =>
       warn("[plugin:" + id + "] " + errorMessage(error)),
     );
     this.client = new AppServiceClient(reconcile);
@@ -113,21 +124,42 @@ export class InstalledServiceApps {
         const registrations = declaration.v1Owner
           ? this.owner(pluginId, module)
           : undefined;
-        const live: Published = { candidate, module, registrations };
+        const live: Published = {
+          candidate,
+          module,
+          registrations,
+          signal: scope.signal,
+        };
         scope.effect(() => {
           this.published.set(pluginId, live);
           return () => {
-            if (this.published.get(pluginId) === live)
+            if (this.published.get(pluginId)?.signal === live.signal)
               this.published.delete(pluginId);
           };
         });
         return module.default;
       },
     );
+    for (const request of app.manifest.inject) {
+      const offered = this.settings.source.manifest.provides.find(
+        (item) => item.id === request.contract.id,
+      );
+      if (!offered) continue;
+      const problem = serviceIncompatibility(request, offered);
+      if (problem) throw Error(problem);
+    }
     const { source, providers } = projectAppServices(this.client, app, servers);
     return [{ source, identity: bundle.hash }, ...providers];
   }
   async reconcile(candidates: PluginFrontendCandidate[], load: Load) {
+    this.updating = true;
+    try {
+      return await this.update(candidates, load);
+    } finally {
+      this.updating = false;
+    }
+  }
+  private async update(candidates: PluginFrontendCandidate[], load: Load) {
     this.enrolled = !!candidates.length;
     const { graph } = this.apps;
     const errors = new Map<string, string>();
@@ -157,7 +189,14 @@ export class InstalledServiceApps {
         errors.set(pluginId, errorMessage(error));
       }
     }
-    const inputs = [...desired.values()].flat().map((item) => item.source);
+    if (!this.initialized) {
+      await graph.install(this.settings.source);
+      this.initialized = true;
+    }
+    const inputs = [
+      this.settings.source,
+      ...[...desired.values()].flat().map((item) => item.source),
+    ];
     const order = new Map<string, readonly string[]>();
     const choices = new Map<string, { selected: string }>();
     for (const [key, choice] of graph.plan.selections) {
@@ -211,6 +250,10 @@ export class InstalledServiceApps {
           pluginId,
           graph.pending(pluginId) ?? "Waiting for app dependencies",
         );
+    }
+    for (const [id, live] of this.published) {
+      const update = this.settings.sections(id, live.sections);
+      if (update) this.published.set(id, { ...live, ...update });
     }
     return { before, active: this.published, errors };
   }

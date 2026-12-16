@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { readFile, writeFile, rename } from "node:fs/promises";
+import { appCatalogSchema } from "@bb/domain/plugin-app-services";
 import { getPluginKvValue } from "@bb/db";
 import { buildKeepAwake } from "@bb/plugin-pilots/keep-awake";
 import { createNodeBbSdk } from "@bb/sdk";
@@ -89,6 +90,20 @@ async function fixture(harness: IntegrationHarness) {
         powerModule,
       }),
     install: () => plugins.install({ source: "path:" + dir }),
+    async app() {
+      const response = await request(
+        harness.serverUrl + "/api/v1/plugins/services/apps",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "describe" }),
+        },
+      );
+      expect(response.status).toBe(200);
+      return appCatalogSchema
+        .parse(await response.json())
+        .find((app) => app.pluginId === pluginId);
+    },
     async cli(...argv: string[]) {
       const response = await request(
         harness.serverUrl + "/api/v1/plugins/" + pluginId + "/cli",
@@ -210,6 +225,8 @@ it("shares CLI output, refusal and configuration writes with the preview across 
     await f.build(f.dir, "preview", "preview");
     const initial = await f.install();
     expect(initial.status, initial.statusDetail ?? "preview").toBe("running");
+    expect(initial.app.bundle?.compatible).toBe(true);
+    expect(await f.app()).toBeUndefined();
     const status = await f.cli("status", "--json");
     const usage = await f.cli("hosts", "--help");
     const invalid = await f.cli("hosts", "all", harness.hostId, "--json");
@@ -229,6 +246,18 @@ it("shares CLI output, refusal and configuration writes with the preview across 
     await f.build(f.dir);
     const upgraded = await f.plugins.enable({ pluginId });
     expect(upgraded.status, upgraded.statusDetail ?? "graph").toBe("running");
+    expect(upgraded.app.bundle?.jsUrl).toContain("bb_services=1");
+    const app = await f.app();
+    expect(app?.hash).toBe(upgraded.app.bundle?.hash);
+    expect(app?.declaration.v1Owner).toBeUndefined();
+    expect(
+      app?.declaration.serviceManifest.inject.map(
+        ({ contract }) => contract.id,
+      ),
+    ).toEqual(["settings/view", contractId]);
+    expect(app?.servers.map(({ contract }) => contract.id)).toEqual([
+      contractId,
+    ]);
     expect(upgraded.cliCommand).toEqual(initial.cliCommand);
     expect(await f.cli("hosts", "--help")).toEqual(usage);
     expect(await f.cli("hosts", "all", harness.hostId, "--json")).toEqual(

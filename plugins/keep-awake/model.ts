@@ -1,5 +1,4 @@
 import {
-  defineService,
   type Observable,
   type StreamSnapshot,
   type ServiceClient,
@@ -15,13 +14,11 @@ type State = {
   saveState: "idle" | "saving" | "saved" | "error";
   error: string | null;
 };
-type Model = Observable<State> & {
+export type Model = Observable<State> & {
   updateConfiguration(
     update: (current: ConfigurationView) => ConfigurationView,
   ): void;
 };
-
-export const settingsModel = defineService<Model>("keep-awake:settings");
 
 export function createSettingsModel(
   source: Observable<StreamSnapshot<ConfigurationView>>,
