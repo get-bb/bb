@@ -525,6 +525,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     },
     providerSelection(deps.db),
   );
+  contexts.follow("ai-services", (provider) =>
+    deps.aiServices.connect(provider),
+  );
   const choices = new Map<string, { service: string; plugin: string | null }>();
   function notifyTags(id: string, tags: readonly string[] | null) {
     if (tags === null) return deps.hub.notifyPluginChanged(id, null);
@@ -621,12 +624,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     status: PluginRuntimeStatus;
     detail: string | null;
   } {
-    return (
-      statuses.get(row.id) ?? {
-        status: row.enabled ? "starting" : "disabled",
-        detail: null,
-      }
-    );
+    const stored = statuses.get(row.id) ?? {
+      status: row.enabled ? ("starting" as const) : ("disabled" as const),
+      detail: null,
+    };
+    const standby =
+      stored.status === "degraded" ? contexts.onStandby(row.id) : undefined;
+    return standby === undefined ? stored : { ...stored, detail: standby };
   }
 
   function setDevBuildProblem(
@@ -2287,10 +2291,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         });
       },
       registerAiService: (declaration) =>
-        deps.aiServices.register({
-          ...declaration,
-          pluginId: row.id,
-          builtin: row.sourceKind === "builtin",
+        deps.aiServices.declare(row.id, {
+          id: declaration.id,
+          displayName: declaration.displayName,
+          ...(declaration.complete ? { complete: declaration.complete } : {}),
+          ...(declaration.transcribe
+            ? { transcribe: declaration.transcribe }
+            : {}),
+          ...(declaration.status ? { status: declaration.status } : {}),
         }),
       registerProvider: (declaration) => {
         return registerPluginProvider({

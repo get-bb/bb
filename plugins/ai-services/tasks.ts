@@ -1,19 +1,14 @@
-import { getAiServiceSelections } from "@bb/db";
 import type {
   AiServiceSelection,
-  AiServiceStatus,
+  AiServiceSelections,
   AiTask,
-  AiTextTask,
-  JsonObject,
 } from "@bb/domain";
-import type { LoggedWorkSessionDeps } from "../../types.js";
-import { runtimeErrorLogFields } from "../lib/error-log-fields.js";
-import { cleanGeneratedLine } from "./ai-reply.js";
 import {
   aiServiceKey,
   aiServiceSupportsTask,
   type AiServiceRegistration,
-} from "./ai-service-registry.js";
+  type AiServiceRegistry,
+} from "./registry.js";
 
 export const AI_TASK_TIMEOUT_MS: Record<AiTask, number> = {
   "thread-title": 8_000,
@@ -42,15 +37,16 @@ export type AiTaskOutcome<T> =
       durationMs: number;
     };
 
-type AiTaskDeps = Pick<
-  LoggedWorkSessionDeps,
-  "aiServices" | "config" | "db" | "logger"
->;
+export interface AiTaskEnv {
+  readonly registry: AiServiceRegistry;
+  selections(): AiServiceSelections;
+  readonly log: { info(message: string): void; warn(message: string): void };
+}
 
 interface RunAiTaskArgs<T> {
   task: AiTask;
   label: string;
-  logContext?: JsonObject;
+  log?: Readonly<Record<string, string>>;
   timeoutMs?: number;
   signal?: AbortSignal;
   call: (service: AiServiceRegistration, signal: AbortSignal) => Promise<T>;
@@ -71,9 +67,9 @@ function compareIds(a: string, b: string): number {
 }
 
 export function orderedAiServices(
-  deps: Pick<AiTaskDeps, "aiServices">,
+  registry: AiServiceRegistry,
 ): AiServiceRegistration[] {
-  return deps.aiServices
+  return registry
     .list()
     .sort(
       (a, b) =>
@@ -84,44 +80,40 @@ export function orderedAiServices(
 }
 
 export function automaticAiServices(
-  deps: Pick<AiTaskDeps, "aiServices">,
+  env: AiTaskEnv,
   task: AiTask,
 ): AiServiceRegistration[] {
-  return orderedAiServices(deps).filter((service) =>
+  return orderedAiServices(env.registry).filter((service) =>
     aiServiceSupportsTask(service, task),
   );
 }
 
 export function selectedAiService(
-  deps: Pick<AiTaskDeps, "aiServices">,
+  env: AiTaskEnv,
   task: AiTask,
   selection: Extract<AiServiceSelection, { mode: "service" }>,
 ): AiServiceRegistration | null {
-  const service = deps.aiServices.get(selection);
+  const service = env.registry.get(selection);
   return service !== null && aiServiceSupportsTask(service, task)
     ? service
     : null;
 }
 
 export function aiTaskServices(
-  deps: Pick<AiTaskDeps, "aiServices">,
+  env: AiTaskEnv,
   task: AiTask,
   selection: AiServiceSelection,
 ): AiServiceRegistration[] {
   if (selection.mode === "off") return [];
-  if (selection.mode === "automatic") return automaticAiServices(deps, task);
-  const service = selectedAiService(deps, task, selection);
+  if (selection.mode === "automatic") return automaticAiServices(env, task);
+  const service = selectedAiService(env, task, selection);
   return service === null ? [] : [service];
 }
 
-export function isAiTaskAvailable(
-  deps: Pick<AiTaskDeps, "aiServices" | "db">,
-  task: AiTask,
-): boolean {
-  const selection = getAiServiceSelections(deps.db)[task];
-  return aiTaskServices(deps, task, selection).some(
-    (service) =>
-      deps.aiServices.peekStatus(aiServiceKey(service))?.ready === true,
+export function isAiTaskAvailable(env: AiTaskEnv, task: AiTask): boolean {
+  const selection = env.selections()[task];
+  return aiTaskServices(env, task, selection).some(
+    (service) => env.registry.peekStatus(aiServiceKey(service))?.ready === true,
   );
 }
 
@@ -167,19 +159,12 @@ function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function skipMessage(
-  service: AiServiceRegistration,
-  status: AiServiceStatus,
-): string | null {
-  return status.ready ? null : `${service.displayName}: ${status.message}`;
-}
-
 export async function runAiTask<T>(
-  deps: AiTaskDeps,
+  env: AiTaskEnv,
   args: RunAiTaskArgs<T>,
 ): Promise<AiTaskOutcome<T>> {
   const startedAt = Date.now();
-  const selection = getAiServiceSelections(deps.db)[args.task];
+  const selection = env.selections()[args.task];
   const fail = (
     reason: AiTaskFailureReason,
     message: string,
@@ -195,7 +180,7 @@ export async function runAiTask<T>(
   if (args.signal?.aborted) {
     return fail("cancelled", REQUEST_CANCELLED_MESSAGE);
   }
-  const services = aiTaskServices(deps, args.task, selection);
+  const services = aiTaskServices(env, args.task, selection);
   if (services.length === 0) {
     return fail(
       "unavailable",
@@ -210,12 +195,12 @@ export async function runAiTask<T>(
     message: "No AI service is ready",
   };
   for (const service of services) {
-    const skipped = skipMessage(
-      service,
-      await deps.aiServices.status(aiServiceKey(service)),
-    );
-    if (skipped !== null) {
-      last = { reason: "unavailable", message: skipped };
+    const status = await env.registry.status(aiServiceKey(service));
+    if (!status.ready) {
+      last = {
+        reason: "unavailable",
+        message: `${service.displayName}: ${status.message}`,
+      };
       continue;
     }
     if (args.signal?.aborted) {
@@ -223,12 +208,13 @@ export async function runAiTask<T>(
       break;
     }
     const link = linkedSignal(timeoutMs, args.signal);
-    const fields = {
+    const where = Object.entries({
       task: args.task,
-      serviceId: service.id,
-      pluginId: service.pluginId,
-      ...args.logContext,
-    };
+      service: `${service.pluginId}/${service.id}`,
+      ...args.log,
+    })
+      .map(([name, value]) => `${name}=${value}`)
+      .join(" ");
     try {
       const raw = await abortable(
         Promise.resolve().then(() => args.call(service, link.signal)),
@@ -247,11 +233,11 @@ export async function runAiTask<T>(
         reason: "failed",
         message: `${service.displayName} returned an empty reply`,
       };
-      deps.logger.warn(fields, `${args.label} returned an empty reply`);
+      env.log.warn(`${args.label} returned an empty reply (${where})`);
     } catch (error) {
       if (args.signal?.aborted) {
         last = { reason: "cancelled", message: REQUEST_CANCELLED_MESSAGE };
-        deps.logger.info(fields, `${args.label} was cancelled`);
+        env.log.info(`${args.label} was cancelled (${where})`);
         break;
       }
       if (link.timedOut()) {
@@ -259,7 +245,7 @@ export async function runAiTask<T>(
           reason: "timeout",
           message: `${service.displayName} timed out after ${timeoutMs}ms`,
         };
-        deps.logger.info({ ...fields, timeoutMs }, `${args.label} timed out`);
+        env.log.info(`${args.label} timed out after ${timeoutMs}ms (${where})`);
       } else {
         const message =
           error instanceof Error && error.message.trim().length > 0
@@ -269,41 +255,11 @@ export async function runAiTask<T>(
           reason: "failed",
           message: `${service.displayName}: ${message}`,
         };
-        deps.logger.warn(
-          { ...fields, ...runtimeErrorLogFields(deps.config, error) },
-          `${args.label} failed`,
-        );
+        env.log.warn(`${args.label} failed: ${message} (${where})`);
       }
     } finally {
       link.dispose();
     }
   }
   return fail(last.reason, last.message);
-}
-
-export function runTextAiTask(
-  deps: AiTaskDeps,
-  args: {
-    task: AiTextTask;
-    label: string;
-    prompt: string;
-    logContext?: JsonObject;
-    timeoutMs?: number;
-    signal?: AbortSignal;
-  },
-): Promise<AiTaskOutcome<string>> {
-  return runAiTask(deps, {
-    task: args.task,
-    label: args.label,
-    ...(args.logContext === undefined ? {} : { logContext: args.logContext }),
-    ...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
-    ...(args.signal === undefined ? {} : { signal: args.signal }),
-    call: (service, signal) => {
-      if (service.complete === null) {
-        throw new Error("This service does not answer text prompts");
-      }
-      return service.complete(args.prompt, { signal });
-    },
-    accept: (raw) => (typeof raw === "string" ? cleanGeneratedLine(raw) : null),
-  });
 }

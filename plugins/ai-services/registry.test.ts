@@ -1,24 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createAiServiceRegistry,
-  type AiServiceRegistration,
-} from "../../src/services/ai/ai-service-registry.js";
+  type AiServiceDeclaration,
+} from "./registry.js";
 
 const ACME = { pluginId: "acme-plugin", serviceId: "acme" };
 
 function service(
-  status: AiServiceRegistration["status"],
+  status?: AiServiceDeclaration["status"],
   id = "acme",
-  pluginId = "acme-plugin",
-): AiServiceRegistration {
+): AiServiceDeclaration {
   return {
     id,
     displayName: "Acme",
-    pluginId,
-    builtin: false,
     complete: async () => "reply",
-    transcribe: null,
-    status,
+    ...(status ? { status } : {}),
   };
 }
 
@@ -27,7 +23,7 @@ describe("AI service registry", () => {
     let clock = 1_000;
     const status = vi.fn(async () => ({ ready: true as const }));
     const registry = createAiServiceRegistry({ now: () => clock });
-    registry.register(service(status));
+    registry.register("acme-plugin", service(status));
 
     expect(registry.peekStatus(ACME)).toBeNull();
     await expect(registry.status(ACME)).resolves.toEqual({ ready: true });
@@ -41,13 +37,10 @@ describe("AI service registry", () => {
 
   it("keeps services with the same id from different plugins apart", async () => {
     const registry = createAiServiceRegistry();
-    registry.register(service(null));
+    registry.register("acme-plugin", service());
     registry.register(
-      service(
-        async () => ({ ready: false, message: "Other plugin" }),
-        "acme",
-        "other-plugin",
-      ),
+      "other-plugin",
+      service(async () => ({ ready: false, message: "Other plugin" })),
     );
 
     expect(registry.list().map((entry) => entry.pluginId)).toEqual([
@@ -59,7 +52,7 @@ describe("AI service registry", () => {
     await expect(
       registry.status({ pluginId: "other-plugin", serviceId: "acme" }),
     ).resolves.toEqual({ ready: false, message: "Other plugin" });
-    expect(() => registry.register(service(null))).toThrow(
+    expect(() => registry.register("acme-plugin", service())).toThrow(
       'AI service "acme" is already registered by this plugin.',
     );
   });
@@ -67,11 +60,13 @@ describe("AI service registry", () => {
   it("reports a throwing or invalid status as not ready", async () => {
     const registry = createAiServiceRegistry();
     registry.register(
+      "acme-plugin",
       service(async () => {
         throw new Error("Sign in first");
       }),
     );
     registry.register(
+      "acme-plugin",
       service(
         // @ts-expect-error — plugin code is untyped at runtime.
         async () => ({ ready: "yes" }),
@@ -91,6 +86,19 @@ describe("AI service registry", () => {
     });
   });
 
+  it("refuses a service that a user could not choose", () => {
+    const registry = createAiServiceRegistry();
+    const register = (change: Partial<AiServiceDeclaration>) => () =>
+      registry.register("acme-plugin", { ...service(), ...change });
+    expect(register({ id: "Acme AI" })).toThrow("invalid AI service id");
+    expect(register({ id: "automatic" })).toThrow("is reserved");
+    expect(register({ displayName: " " })).toThrow("1-64 characters");
+    expect(register({ complete: undefined as never })).toThrow(
+      "must declare complete, transcribe, or both",
+    );
+    expect(registry.list()).toEqual([]);
+  });
+
   it("notifies when readiness changes and when services come and go", async () => {
     const onStatusChange = vi.fn();
     let ready = false;
@@ -100,6 +108,7 @@ describe("AI service registry", () => {
       now: () => clock,
     });
     const registration = registry.register(
+      "acme-plugin",
       service(async () =>
         ready ? { ready: true } : { ready: false, message: "Signed out" },
       ),

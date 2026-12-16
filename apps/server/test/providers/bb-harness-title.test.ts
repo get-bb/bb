@@ -50,24 +50,19 @@ describe("a generated title for a thread of bb harness", () => {
     return api<TitledThread>(harness, "GET", `/threads/${threadId}`);
   }
 
-  function service() {
-    return harness.deps.aiServices
-      .list()
-      .find(
-        (entry) =>
-          entry.pluginId === BB_HARNESS_PLUGIN_ID &&
-          entry.id === BB_HARNESS_PROVIDER_ID,
-      );
+  async function services() {
+    return (await harness.deps.aiServices.list()).services;
   }
 
   it("I4: with no machine and no other AI service, bb's own title generation names the thread through the model bb harness is signed in to", async () => {
     expect(harness.db.select().from(hosts).all()).toEqual([]);
-    expect(service()).toMatchObject({ displayName: "bb harness" });
-    expect(
-      harness.deps.aiServices
-        .list()
-        .map((entry) => `${entry.pluginId}/${entry.id}`),
-    ).toEqual([`${BB_HARNESS_PLUGIN_ID}/${BB_HARNESS_PROVIDER_ID}`]);
+    expect(await services()).toEqual([
+      expect.objectContaining({
+        displayName: "bb harness",
+        pluginId: BB_HARNESS_PLUGIN_ID,
+        id: BB_HARNESS_PROVIDER_ID,
+      }),
+    ]);
     const thread = await createServerPlacedThread(
       harness,
       BB_HARNESS_PROVIDER_ID,
@@ -107,12 +102,7 @@ describe("a generated title for a thread of bb harness", () => {
 
   it("I4: with nothing signed in the service says so, and the thread keeps its fallback title", async () => {
     process.env.BB_HARNESS_ECHO = "0";
-    await expect(
-      harness.deps.aiServices.status({
-        pluginId: BB_HARNESS_PLUGIN_ID,
-        serviceId: BB_HARNESS_PROVIDER_ID,
-      }),
-    ).resolves.toMatchObject({
+    expect((await services())[0]?.status).toEqual({
       ready: false,
       message:
         "No model is signed in. Sign in under Settings, Plugins, bb harness.",

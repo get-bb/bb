@@ -168,6 +168,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
+    name: "ai-services",
+    pluginId: "bb--ai-services",
+    defaultEnabled: true,
+  },
+  {
     name: "git",
     pluginId: "bb--git",
     defaultEnabled: true,

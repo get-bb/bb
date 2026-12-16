@@ -1,4 +1,5 @@
 import type * as Core from "@get-bb/plugin-sdk/internal/graph-types";
+import type { NativeEvent } from "./contract.js";
 import { core, type CoreService } from "./core.js";
 
 // Services that work today but whose shape may still change in a minor release.
@@ -17,8 +18,12 @@ export const ServerAccess: CoreService<"server-access", Core.ServerAccess> =
 /** Helper models for titles, commit messages and voice input. */
 export const AiServices: CoreService<
   "ai-services",
-  Core.AiServices & Core.AiServiceRegistration
-> = core("ai-services", {});
+  Core.AiServices & Core.AiServiceCalls,
+  {
+    /** The user's choice, or what is ready, changed. */
+    changed: NativeEvent<() => void | Promise<void>>;
+  }
+> = core("ai-services", { changed: "event" });
 export const HostConnections: CoreService<
   "host-connections",
   Core.HostConnections

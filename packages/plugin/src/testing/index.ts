@@ -104,6 +104,7 @@ export function fakeService<S extends Service>(
       plugin: service.id.split("/")[0]!,
       signal: new AbortController().signal,
       live: () => true,
+      whenLive: (start) => start(),
       invoke: run,
       invalidate(tags) {
         for (const tell of invalidated) tell(tags);

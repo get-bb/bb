@@ -30,6 +30,7 @@
     "bb-plugin-bb--github-star": "workspace:*",
     "bb-plugin-bb--server-switcher": "workspace:*",
     "bb-plugin-bb--git": "workspace:*",
+    "bb-plugin-bb--ai-services": "workspace:*",
     "bb-plugin-bb--github-pr-status": "workspace:*",
     "bb-plugin-inline-vis": "workspace:*",
     "bb-plugin-keep-awake": "workspace:*",

@@ -229,6 +229,10 @@ Each bundled plugin documents its commands and behavior in its own skill.
 - Tasks (official, `bb plugin install tasks`): a task tracker with agent
   delegation. `bb tasks show|list|comment|update|attach`, and
   `bb tasks --help` for the rest; see the `tasks` skill.
+- AI services (builtin): picks which AI service writes thread titles and
+  commit messages and turns speech into text. `bb settings ai-services`; turning
+  it off turns off all three. Another plugin can take its place:
+  `bb plugin use ai-services <plugin-id>`.
 - Task dependencies (builtin, off by default): says which tasks block which on
   the task page and in the lists. Needs Tasks.
   `bb task-dependencies show|add|remove`; see the `task-dependencies` skill.

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type DbConnection, upsertInstalledPlugin } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -89,7 +89,7 @@ describe.skipIf(process.platform === "win32")(
 
     function createService(preparationTimeoutMs?: number): PluginService {
       service = createPluginService({
-        aiServices: createAiServiceRegistry(),
+        aiServices: createAiServices({ changed: () => {} }),
         telemetry: createNoopTelemetryService(),
         db,
         hub: {

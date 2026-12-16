@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanGeneratedLine } from "../../src/services/ai/ai-reply.js";
+import { cleanGeneratedLine } from "./reply.js";
 
 describe("cleanGeneratedLine", () => {
   it.each([

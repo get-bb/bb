@@ -3,8 +3,8 @@ import {
   type AiServiceStatus,
   type AiTask,
 } from "@bb/domain";
-import type { NormalizedPluginAiService } from "@get-bb/plugin-sdk/internal/host-policy";
-import { aiServiceAlreadyRegisteredMessage } from "@get-bb/plugin-sdk/internal/host-policy";
+import type { AiServices } from "@get-bb/plugin/experimental";
+import type { Client } from "@get-bb/plugin";
 
 const STATUS_TTL_MS = 10_000;
 const STATUS_TIMEOUT_MS = 2_000;
@@ -13,9 +13,31 @@ const NOT_RESPONDING: AiServiceStatus = {
   message: "Not responding",
 };
 
-export interface AiServiceRegistration extends NormalizedPluginAiService {
-  pluginId: string;
-  builtin: boolean;
+export type AiServiceDeclaration = Parameters<
+  Client<typeof AiServices>["register"]
+>[0];
+export interface AiServiceRegistration extends AiServiceDeclaration {
+  readonly pluginId: string;
+}
+
+function checkDeclaration(declaration: AiServiceDeclaration) {
+  const { id, displayName, complete, transcribe, status } = declaration;
+  if (!/^[a-z0-9][a-z0-9-]{1,63}$/u.test(id))
+    throw new Error(
+      `invalid AI service id ${JSON.stringify(id)} — use 2-64 lowercase letters, digits, and "-", starting with a letter or digit`,
+    );
+  if (id === "automatic" || id === "off")
+    throw new Error(
+      `AI service id "${id}" is reserved: bb uses "automatic" and "off" as selection modes. Choose another id.`,
+    );
+  const name = displayName.trim();
+  if (!name || name.length > 64)
+    throw new Error(`AI service "${id}" displayName must be 1-64 characters`);
+  if (!complete && !transcribe)
+    throw new Error(
+      `AI service "${id}" must declare complete, transcribe, or both`,
+    );
+  return { id, displayName: name, complete, transcribe, status };
 }
 
 export interface AiServiceKey {
@@ -29,7 +51,10 @@ interface CachedStatus {
 }
 
 export interface AiServiceRegistry {
-  register(registration: AiServiceRegistration): { dispose(): void };
+  register(
+    pluginId: string,
+    declaration: AiServiceDeclaration,
+  ): { dispose(): void };
   get(key: AiServiceKey): AiServiceRegistration | null;
   list(): AiServiceRegistration[];
   peekStatus(key: AiServiceKey): AiServiceStatus | null;
@@ -41,22 +66,20 @@ interface CreateAiServiceRegistryArgs {
   now?: () => number;
 }
 
-export function aiServiceTasks(service: NormalizedPluginAiService): AiTask[] {
+export function aiServiceTasks(service: AiServiceDeclaration): AiTask[] {
   return [
-    ...(service.complete === null
-      ? []
-      : (["thread-title", "commit-message"] as const)),
-    ...(service.transcribe === null ? [] : (["voice"] as const)),
+    ...(service.complete ? (["thread-title", "commit-message"] as const) : []),
+    ...(service.transcribe ? (["voice"] as const) : []),
   ];
 }
 
 export function aiServiceSupportsTask(
-  service: NormalizedPluginAiService,
+  service: AiServiceDeclaration,
   task: AiTask,
 ): boolean {
   return task === "voice"
-    ? service.transcribe !== null
-    : service.complete !== null;
+    ? service.transcribe !== undefined
+    : service.complete !== undefined;
 }
 
 export function aiServiceKey(service: AiServiceRegistration): AiServiceKey {
@@ -70,7 +93,7 @@ function mapKey(key: AiServiceKey): string {
 async function readStatus(
   service: AiServiceRegistration,
 ): Promise<AiServiceStatus> {
-  if (service.status === null) return { ready: true };
+  if (!service.status) return { ready: true };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const raw = await Promise.race([
@@ -124,10 +147,13 @@ export function createAiServiceRegistry(
   }
 
   return {
-    register(registration) {
+    register(pluginId, declaration) {
+      const registration = { ...checkDeclaration(declaration), pluginId };
       const key = mapKey(aiServiceKey(registration));
       if (services.has(key)) {
-        throw new Error(aiServiceAlreadyRegisteredMessage(registration.id));
+        throw new Error(
+          `AI service "${registration.id}" is already registered by this plugin.`,
+        );
       }
       services.set(key, registration);
       args.onStatusChange?.();

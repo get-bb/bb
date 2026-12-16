@@ -29,8 +29,12 @@ type ServerContracts<M> = {
 };
 type Contracts = ServerContracts<typeof Stable> &
   ServerContracts<typeof Experimental>;
+/** Core contracts that a plugin that ships with bb implements. */
+const moved = ["ai-services"] as const;
 type CoreServices = {
-  readonly [Id in keyof Contracts]: (scope: CoreScope) => Client<Contracts[Id]>;
+  readonly [Id in Exclude<keyof Contracts, (typeof moved)[number]>]: (
+    scope: CoreScope,
+  ) => Client<Contracts[Id]>;
 };
 
 /** `bb.sdk` opens once bb listens, but a plugin gets its services before that. */
@@ -72,11 +76,6 @@ const services: CoreServices = {
     products["@bb/environmentProviders"],
   "machine-providers": ({ products }) => products["@bb/machineProviders"],
   "server-access": ({ api }) => api.experimental_serverAccess,
-  "ai-services": ({ api, products }) => ({
-    ...products["@bb/aiServices"],
-    register: (declaration) =>
-      api.experimental_aiServices.register(declaration),
-  }),
   "host-connections": ({ api }) => ({
     ensureSharedPortTunnel: (hostId) =>
       api.hosts.ensureSharedPortTunnel(hostId),
@@ -110,6 +109,16 @@ const services: CoreServices = {
 export const coreServiceIds: ReadonlySet<string> = new Set(
   Object.keys(services),
 );
+
+/**
+ * Every service named by bb: the ones core still provides, which only a plugin
+ * that ships with bb may take over, and the ones that moved into a plugin.
+ * Another plugin can provide a moved one, but only once the user picks it.
+ */
+export const coreContractIds: ReadonlySet<string> = new Set([
+  ...coreServiceIds,
+  ...moved,
+]);
 
 export function coreProvider(
   service: GraphService,

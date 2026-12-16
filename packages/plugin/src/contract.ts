@@ -409,8 +409,10 @@ export interface HookListener<I, O> {
 /** The provider's side of a service: emit events, ask hooks and mark state as changed. */
 export interface Provided<S> {
   emit<K extends Named<S, "event">>(
-    name: K,
-    payload: PayloadIn<MembersOf<S>[K]>,
+    event: K,
+    ...payload: undefined extends PayloadIn<MembersOf<S>[K]>
+      ? [payload?: PayloadIn<MembersOf<S>[K]>]
+      : [payload: PayloadIn<MembersOf<S>[K]>]
   ): Promise<void>;
   /** Listeners in install order. Write the loop: stop at the first "no", collect every answer, or pass a value along. */
   listeners<K extends Named<S, "hook">>(

@@ -151,6 +151,8 @@ export interface ProviderEnv {
   readonly signal: AbortSignal;
   live(): boolean;
   invoke: Run;
+  /** Runs now if this version is live, else once it is. Never if it was replaced. */
+  whenLive(run: () => void): void;
   /** Tell remote followers of these tags to read again. */
   invalidate(tags: string[]): void;
   /** Send an event to the app. */
@@ -530,24 +532,26 @@ export function createProvider(
   const provided = Object.freeze({
     async emit(name: string, payload: unknown) {
       const member = owned(name, "event");
-      check(service.id, [env.signal]);
-      if (!env.live())
-        throw new Error(
-          `"${service.id}/${name}" was emitted before this version was live. Emit from a handler or from ctx.effect.`,
-        );
+      if (env.signal.aborted) return;
       let value = payload;
+      let raw: JsonValue | undefined;
       if (member.payload) {
-        const raw = wireInput(payload, name);
+        raw = wireInput(payload, name);
         value = await validate(service, name, member.payload, raw, "input");
-        env.publish(wireMethod(service.id, name), raw);
       }
-      await Promise.allSettled(
-        active(name).map(({ consumer, listener }) =>
-          consumer.invoke(`${service.id}/${name}`, () =>
-            Reflect.apply(listener, undefined, [value]),
+      const deliver = async () => {
+        if (raw !== undefined) env.publish(wireMethod(service.id, name), raw);
+        await Promise.allSettled(
+          active(name).map(({ consumer, listener }) =>
+            consumer.invoke(`${service.id}/${name}`, () =>
+              Reflect.apply(listener, undefined, [value]),
+            ),
           ),
-        ),
-      );
+        );
+      };
+      if (env.live()) return deliver();
+      // Too early: sent once this version is live. Replaced: never sent.
+      env.whenLive(() => void deliver());
     },
     listeners(name: string) {
       const member = owned(name, "hook");
@@ -676,8 +680,6 @@ export interface ServerEnv extends ProviderEnv, Consumer {
     ) => void,
   ): () => void;
   publishService(provider: GraphProvider, publication: GraphPublication): void;
-  /** Run once this version is live. Never runs for a version that is dropped. */
-  whenLive(run: () => void): void;
   onStop(cleanup: () => void | Promise<void>): void;
 }
 type Cleanup = () => void | Promise<void>;

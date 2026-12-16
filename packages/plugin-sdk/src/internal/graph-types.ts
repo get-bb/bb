@@ -87,5 +87,45 @@ export type PromptHistory = PluginBbSdk["experimental_promptHistory"];
 export type DesktopBrowsers = PluginBbSdk["experimental_desktopBrowsers"];
 export type Access = PluginBbSdk["experimental_access"];
 export type ServerMove = PluginBbSdk["experimental_server"];
-/** The register half: model providers offer transcription, titles and commit messages here. */
-export type AiServiceRegistration = BbPluginApi["experimental_aiServices"];
+export type AiTextTask = "thread-title" | "commit-message";
+export type AiReply =
+  | {
+      readonly ok: true;
+      readonly text: string;
+      readonly service: {
+        readonly pluginId: string;
+        readonly serviceId: string;
+        readonly displayName: string;
+      };
+      readonly durationMs: number;
+    }
+  | {
+      readonly ok: false;
+      readonly reason:
+        | "off"
+        | "unavailable"
+        | "timeout"
+        | "failed"
+        | "cancelled";
+      /** Says what to do about it, for a person. */
+      readonly message: string;
+      readonly durationMs: number;
+    };
+export interface AiServiceCalls {
+  /** Offer an AI service. bb removes it when the plugin stops. */
+  register: BbPluginApi["experimental_aiServices"]["register"];
+  /** Whether a service is ready for a task right now. */
+  available(task: AiTextTask | "voice"): boolean;
+  /** Ask the service that the user picked for a task for one line of text. */
+  complete(
+    input: {
+      readonly task: AiTextTask;
+      readonly prompt: string;
+      /** Names the work in the log, such as "Thread title generation". */
+      readonly label?: string;
+      /** More fields for the log. */
+      readonly log?: Readonly<Record<string, string>>;
+    },
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<AiReply>;
+}

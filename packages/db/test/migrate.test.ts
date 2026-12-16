@@ -4903,6 +4903,35 @@ describe("migrate", () => {
     }
   });
 
+  it("gives the AI services plugin the choices core used to store, once", () => {
+    const db = createConnection(":memory:");
+    const stored = () =>
+      db.$client
+        .prepare<[], { value: string }>(
+          `SELECT value FROM plugin_kv
+           WHERE plugin_id = 'bb--ai-services' AND key = 'selections'`,
+        )
+        .get()?.value;
+    try {
+      migrate(db);
+      expect(stored()).toBeUndefined();
+      db.$client.exec(`
+        INSERT INTO app_settings_values (key, value, updated_at)
+        VALUES ('aiServiceSelections', '{"inference":"mine"}', 123);
+      `);
+      migrate(db);
+      expect(stored()).toBe('{"inference":"mine"}');
+      db.$client.exec(`
+        UPDATE plugin_kv SET value = '{}'
+        WHERE plugin_id = 'bb--ai-services' AND key = 'selections';
+      `);
+      migrate(db);
+      expect(stored()).toBe("{}");
+    } finally {
+      closeConnection(db);
+    }
+  });
+
   it("backfills legacy side-chat rows to hidden visibility", () => {
     const db = createConnection(":memory:");
     try {

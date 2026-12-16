@@ -39,6 +39,7 @@ import type {
 import { z } from "zod";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import {
+  coreContractIds,
   coreEvents,
   coreProvider,
   coreServiceIds,
@@ -281,7 +282,7 @@ export class ServiceGraph {
         return {
           id: service.id,
           on: service.on === "host" ? ("host" as const) : ("server" as const),
-          core: coreServiceIds.has(service.id),
+          core: coreContractIds.has(service.id),
           ...(service.on === "host"
             ? {
                 plugins: [owner],
@@ -304,9 +305,9 @@ export class ServiceGraph {
     call: PluginServiceCallRequest,
   ): { method: string; input: unknown } | { problem: string } {
     const service = this.contracts().get(call.service);
-    if (!service)
+    if (!service || service.core)
       return {
-        problem: coreServiceIds.has(call.service)
+        problem: coreContractIds.has(call.service)
           ? `"${call.service}" is a core service. Use bb's own commands for it.`
           : `No installed plugin provides "${call.service}"`,
       };
@@ -358,13 +359,16 @@ export class ServiceGraph {
     const chosen = view.selected(service);
     if (chosen !== undefined && offers(view.get(chosen)?.source, service))
       return chosen;
+    const byDefault = (source: Source | undefined): source is Source =>
+      offers(source, service) &&
+      (source!.bundled || !coreContractIds.has(service));
     const owner = serviceOwner(service);
-    if (offers(view.get(owner)?.source, service)) return owner;
+    if (byDefault(view.get(owner)?.source)) return owner;
     if (coreServiceIds.has(service)) return core;
     let first: { id: string; order: string } | undefined;
     for (const id of view.ids()) {
       const source = view.get(id)?.source;
-      if (!source || !offers(source, service)) continue;
+      if (!byDefault(source)) continue;
       if (!first || source.order < first.order)
         first = { id, order: source.order };
     }
@@ -379,13 +383,22 @@ export class ServiceGraph {
       provides.every(({ id: service }) => this.provider(service, view) !== id)
     );
   }
-  private standbyDetail(source: Source, view: View) {
+  private standbyDetail(id: string, source: Source, view: View) {
     const service =
       source.entry.syntax === "plugin"
         ? source.entry.value.provides[0]!.id
         : "";
     const provider = this.provider(service, view);
+    if (provider === undefined)
+      return `On standby: use it for ${service} with bb plugin use ${service} ${id}`;
     return `On standby: ${service} is provided by ${typeof provider === "string" ? provider : "bb"}`;
+  }
+
+  onStandby(id: string): string | undefined {
+    const node = this.nodes.get(id);
+    return node && !node.mount && this.standby(id, node.source, this.live)
+      ? this.standbyDetail(id, node.source, this.live)
+      : undefined;
   }
 
   private missing(source: Source, view: View): string[] {
@@ -450,6 +463,22 @@ export class ServiceGraph {
             ...(node.unset ?? []).map((key) => `setting ${key}`),
           ],
     };
+  }
+
+  follow(service: string, change: (active?: GraphProvider) => void) {
+    let current: GraphProvider | undefined;
+    const check = () => {
+      const id = this.provider(service, this.live);
+      const next =
+        typeof id === "string"
+          ? this.nodes.get(id)?.mount?.graph.get(service)
+          : undefined;
+      if (next === current) return;
+      current = next;
+      change(next);
+    };
+    this.optional.add(check);
+    check();
   }
 
   private refreshOptional() {
@@ -580,7 +609,7 @@ export class ServiceGraph {
         const source = id === target ? request : previous!.source;
         if (this.standby(id, source, view)) {
           draft.set(id, { source });
-          if (id === target) pending = this.standbyDetail(source, view);
+          if (id === target) pending = this.standbyDetail(id, source, view);
           continue;
         }
         const missing = this.missing(source, view);
@@ -643,7 +672,7 @@ export class ServiceGraph {
             stopped.set(
               id,
               this.standby(id, node.source, view)
-                ? this.standbyDetail(node.source, view)
+                ? this.standbyDetail(id, node.source, view)
                 : this.waitingFor(
                     node.source,
                     (node.unset ?? []).map((key) => `setting ${key}`),
@@ -656,7 +685,7 @@ export class ServiceGraph {
           if (!node.mount || draft.has(id)) continue;
           if (!this.standby(id, node.source, this.live)) continue;
           node.mount = undefined;
-          stopped.set(id, this.standbyDetail(node.source, this.live));
+          stopped.set(id, this.standbyDetail(id, node.source, this.live));
         }
         try {
           for (const { source, mount } of draft.values()) {

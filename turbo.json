@@ -1483,6 +1483,21 @@
         "topo"
       ]
     },
+    "bb-plugin-bb--ai-services#typecheck": {
+      "dependsOn": [
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb--ai-services#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-bb--git#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",

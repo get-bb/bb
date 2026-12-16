@@ -11,7 +11,7 @@ import { createMigratedConnection } from "@bb/db/testing";
 import type { Logger } from "@bb/logger";
 import type { PluginServiceCallRequest } from "@bb/server-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
+import { createAiServices } from "../../../src/services/ai/ai-services.js";
 import {
   createPluginService,
   type PluginService,
@@ -110,7 +110,7 @@ describe("plugin service graph", () => {
 
   function start() {
     return createPluginService({
-      aiServices: createAiServiceRegistry(),
+      aiServices: createAiServices({ changed: () => {} }),
       telemetry: createNoopTelemetryService(),
       db,
       pluginHostArtifacts: new PluginHostArtifactRegistry(),
@@ -358,6 +358,34 @@ describe("plugin service graph", () => {
     const current = Reflect.get(globalThis, "__bbCtx") as typeof ctx;
     expect(await current.notes.add({ text: "no" })).toBe(-1);
     expect(trace).toEqual(["zeta says false"]);
+  });
+
+  it("holds an event sent during apply until the version is live, and drops one from a replaced version", async () => {
+    await install("notes", notes);
+    await install(
+      "listener",
+      `${head} export default definePlugin({ inject: [Notes], apply(ctx) {
+        ctx.on("notes/added", ({ text }) => { trace.push("saw " + text); });
+      } });`,
+    );
+    const emitter = () =>
+      Reflect.get(globalThis, "__bbProvided") as {
+        emit(name: string, payload: { text: string }): Promise<void>;
+      };
+    const old = emitter();
+    await update(
+      "notes",
+      notes.replace(
+        "globalThis.__bbProvided = provided;",
+        `globalThis.__bbProvided = provided;
+         provided.emit("added", { text: "early" });
+         trace.push("applied");`,
+      ),
+    );
+    await vi.waitFor(() => expect(trace).toEqual(["applied", "saw early"]));
+    await old.emit("added", { text: "late" });
+    await emitter().emit("added", { text: "now" });
+    expect(trace).toEqual(["applied", "saw early", "saw now"]);
   });
 
   it("follows state and tells callers apart", async () => {

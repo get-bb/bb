@@ -17,7 +17,7 @@ import type { WatchInterestCoordinator } from "./ws/watch-interests.js";
 import type { HostSharedPortCoordinator } from "./ws/host-shared-ports.js";
 import type { SkillTreeRegistry } from "./services/skills/injected-skills.js";
 import type { ProviderRegistryService } from "./services/providers/provider-registry.js";
-import type { AiServiceRegistry } from "./services/ai/ai-service-registry.js";
+import type { AiServices } from "./services/ai/ai-services.js";
 import type { PluginHostArtifactRegistry } from "./services/plugins/plugin-host-artifact-registry.js";
 import type { ProjectSkillIndexCache } from "./services/skills/skill-listing.js";
 import type { ProviderLiveCommandsCache } from "./services/providers/provider-live-commands.js";
@@ -56,7 +56,7 @@ export interface AppDeps {
   pluginHostArtifacts: PluginHostArtifactRegistry;
   projectSkillIndexes: ProjectSkillIndexCache;
   providerLiveCommands: ProviderLiveCommandsCache;
-  aiServices: AiServiceRegistry;
+  aiServices: AiServices;
   skillTreeRegistry: SkillTreeRegistry;
   telemetry: TelemetryService;
   terminalSessions: TerminalSessionLifecycle;
