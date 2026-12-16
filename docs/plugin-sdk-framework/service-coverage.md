@@ -574,6 +574,19 @@ An accepted commit followed by a lost response sends no second request.
 156 implemented, 26 partial, 209 open. These checks do not replace the
 environment engine or its lifecycle rules.
 
+### Environment provisioning and removal
+
+[Installed callers](../../apps/server/test/environments/environment-holds.test.ts)
+observe unknown availability before the probe completes, then match V1.
+Provider setup works with no thread, with or without waiting. Disabling
+the creator releases only the plugin hold. After exhausted retries, a
+busy machine refuses recovery; a clear check removes the resource once.
+[Archive and removal](../../apps/server/test/public/public-environments.test.ts)
+are separate. A hidden child in another workspace follows its parent,
+an unrelated thread stays active, and a destroyed row can still have an
+in-progress receipt. 161 implemented, 26 partial, 204 open. This wraps
+the existing engine; it does not move the thread usage checks.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
