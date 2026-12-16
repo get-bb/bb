@@ -1042,6 +1042,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/plugin-sdk/scripts/regression/archive/*.bundle",
         "$TURBO_ROOT$/packages/plugin-pilots/keep-awake/**",
         "$TURBO_ROOT$/examples/service-plugins/task-dependencies/**",
         "$TURBO_ROOT$/packages/tasks-api/test/consumer.ts",

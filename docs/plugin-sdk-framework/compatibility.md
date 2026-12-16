@@ -94,6 +94,36 @@ checks the .324 app bytes across two loads while a deliberately unusable
 stale server prebuild falls back to valid source. This is a fixture in
 a disposable installation, not a live registry or desktop test.
 
+### Mixed path upgrade and rollback
+
+The [path test](../../tests/integration/fake/entry-upgrade.test.ts) runs on
+a disposable server and daemon. Its [fixtures](../../tests/integration/fixtures/entry-upgrade)
+are current wrappers around the **original** .304 and .324 bundle bytes.
+The builder checks that the archived data URLs remain intact. The wrappers,
+not those archives, carry the current build metadata. Do not run the
+archive capture script to test a new host.
+
+| Test package release | Server                                                | Browser                                              | Worker       |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------------------- | ------------ |
+| 1.0.0                | .304 V1 activation, CLI and stored message            | .304 V1 setup and a lazy panel                       | .304 V1      |
+| 1.1.0                | Same                                                  | Same                                                 | .324 preview |
+| 1.2.0                | Same factory plus an explicit V1 owner offering state | Same                                                 | .324 preview |
+| 1.3.0                | Same owner                                            | .324 preview setup and its injected directory client | .324 preview |
+| 1.0.0 restored       | Original directory, no service offer                  | Original V1 app hash                                 | .304 V1      |
+
+For a path change, disable, exchange directories at the same path, then
+enable. The test checks the old method and validation error, CLI output,
+settings, storage, app chunks, worker writes and teardown at each step.
+It does not depend on a green archive replay.
+
+In the browser run, the same open page at
+`/plugins/archive/archive/<machineId>` kept its route parameter, loaded
+the split panel and showed all five writes. **Find machine** returned the
+same name before, during and after the change, including through .324's
+`label` → `lookup` alias. A live watch can be replaced during a remount:
+eight started, eight stopped, at most one was active. Five workers started
+and stopped, with one write per step and no extra install hook on rollback.
+
 ## Proposed support and deprecation windows
 
 These are **not current commitments**. Start a window only after a
