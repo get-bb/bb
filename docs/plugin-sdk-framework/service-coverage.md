@@ -402,6 +402,17 @@ both directions. Uploads take bytes, not a browser `File`. 77 implemented,
 37 partial and 277 open. The workspace grant does not expose project
 edits, attachment commands or a product caller route.
 
+### Prompt history and sections
+
+[Installed callers](../../apps/server/test/public/public-prompt-history-list.test.ts)
+compare project, thread and workspace history with the existing SDK.
+The queue is visible in recent thread prompts, not workspace pages.
+One stored attachment keeps its project ID, mentions keep their ranges,
+and the paging grant works after the recent reader is disabled. Section
+name conflicts, rename and deletion are checked against a real assigned
+thread. Seven paths, no product routing change. 84 implemented, 37 partial,
+270 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

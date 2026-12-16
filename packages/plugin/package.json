@@ -43,6 +43,11 @@
       "types": "./dist/skills.d.ts",
       "default": "./dist/skills.js"
     },
+    "./history": {
+      "source": "./src/history.ts",
+      "types": "./dist/history.d.ts",
+      "default": "./dist/history.js"
+    },
     "./projects": {
       "source": "./src/projects.ts",
       "types": "./dist/projects.d.ts",

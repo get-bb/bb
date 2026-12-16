@@ -140,6 +140,19 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "tests/integration/fake/project-workspace.test.ts",
     });
   }
+  for (const [name, target] of [
+    ["projects.promptHistory", "RecentPrompts.forProject"],
+    ["threads.promptHistory", "RecentPrompts.forThread"],
+    ["experimental_promptHistory.list", "PromptHistory.list"],
+    ["threadSections.update", "ThreadSections"],
+  ]) {
+    expect(byName.get("bb.sdk." + name)).toMatchObject({
+      status: "implemented",
+      target,
+      routing: "not-proven",
+      test: "apps/server/test/public/public-prompt-history-list.test.ts",
+    });
+  }
   expect(byName.get("bb.sdk.projects.list")).toMatchObject({
     target: "Projects.list",
     status: "partial",

@@ -10,6 +10,7 @@ import type { PluginBbSdk, BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import * as v from "valibot";
 import { builtinProjectWorkspace } from "./builtin-project-workspace.js";
+import { builtinHistory } from "./builtin-history.js";
 import { builtinProjects } from "./builtin-projects.js";
 import { builtinFiles } from "./builtin-files.js";
 import { builtinInteractions } from "./builtin-interactions.js";
@@ -19,6 +20,8 @@ import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
 
 type Workspace = Pick<
   PluginBbSdk,
+  | "threadSections"
+  | "experimental_promptHistory"
   | "projects"
   | "environments"
   | "files"
@@ -62,6 +65,7 @@ export function builtinWorkspace(
         };
       },
     ),
+    ...builtinHistory(operations),
     ...builtinProjectWorkspace(operations),
     ...builtinProjects((caller) => operations(caller).projects),
     ...builtinFiles((caller) => operations(caller).files),
