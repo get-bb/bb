@@ -147,6 +147,8 @@ function installFetch(plugins: readonly unknown[] = [AUTOMATIONS_PLUGIN]) {
       if (url.pathname === "/api/v1/plugins") {
         return responseJson({ plugins });
       }
+      if (url.pathname === "/api/v1/plugins/services/call")
+        return responseJson({ result: 42 });
       if (url.pathname === "/api/v1/plugins/services/provider")
         return responseJson({ contractId: "tasks", pluginId: "acme" });
       if (url.pathname === "/api/v1/plugins/updates/check") {
@@ -216,6 +218,59 @@ afterEach(() => {
 });
 
 describe("PluginsOverview", () => {
+  it("invokes only the selected user operation and pins the displayed provider", async () => {
+    installFetch([
+      {
+        ...AUTOMATIONS_PLUGIN,
+        id: "acme",
+        context: {
+          state: "active",
+          requires: [],
+          missing: [],
+          provides: ["tasks"],
+          offers: [
+            {
+              id: "tasks",
+              version: "2.0.0",
+              selected: true,
+              calls: [{ name: "list", kind: "state", input: true, id: true }],
+            },
+          ],
+        },
+      },
+    ]);
+    const { wrapper: Wrapper } = createQueryClientTestHarness();
+    render(
+      <MemoryRouter initialEntries={["/plugins?view=installed"]}>
+        <Wrapper>
+          <PluginsOverview />
+        </Wrapper>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByText("Service operations"));
+    fireEvent.click(screen.getByText("tasks / list"));
+    fireEvent.change(screen.getByLabelText("Resource ID"), {
+      target: { value: "p1" },
+    });
+    fireEvent.change(screen.getByLabelText("JSON input"), {
+      target: { value: '{"page":1}' },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Read list" }));
+    expect(await screen.findByText("42")).toBeDefined();
+    const calls = vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) =>
+        String(url).endsWith("/plugins/services/call"),
+      );
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({
+      contractId: "tasks",
+      member: "list",
+      providerId: "acme",
+      id: "p1",
+      input: { page: 1 },
+    });
+  });
   it("uses the full installed list, not filtered cards, to switch an offered service", async () => {
     const provider = (id: string, selected: boolean) => ({
       ...AUTOMATIONS_PLUGIN,

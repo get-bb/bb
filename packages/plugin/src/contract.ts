@@ -3,6 +3,7 @@ import { describe, type Descriptor, type Schema } from "./schema.js";
 
 export type Runtime = "server" | "app" | "host";
 type Endpoint = {
+  readonly user?: true;
   readonly id?: StandardSchemaV1<string, string>;
   readonly input?: Schema;
   readonly output: Schema;
@@ -83,6 +84,8 @@ export function defineService<
       Object.hasOwn(Object.prototype, name)
     )
       throw Error("Invalid service member: " + name);
+    if ("user" in member && member.user && runtime !== "server")
+      throw Error("User calls require a server service");
     if (member.kind === "slot" && runtime !== "app")
       throw Error("Slots require an app service");
   }
@@ -101,7 +104,7 @@ export interface ServiceDescriptor {
   runtime: Runtime;
   members: Record<
     string,
-    { kind: Member["kind"]; schema: Record<string, Descriptor> }
+    { kind: Member["kind"]; user?: true; schema: Record<string, Descriptor> }
   >;
 }
 
@@ -148,7 +151,9 @@ export function describeService(service: Service): ServiceDescriptor {
       if ("input" in member && member.input)
         schema.input = describe(member.input, "input");
       if ("output" in member) schema.output = describe(member.output, "output");
-      return [name, { kind: member.kind, schema }] as const;
+      const exposure =
+        "user" in member && member.user ? { user: true as const } : {};
+      return [name, { kind: member.kind, ...exposure, schema }] as const;
     }),
   );
   return { id, version, runtime, members };

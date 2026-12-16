@@ -26,6 +26,7 @@ import {
 } from "@/components/plugin/management/AddPluginDialog";
 import { BrowsePluginsTab } from "@/components/plugin/management/BrowsePluginsTab";
 import { PluginAttentionBanner } from "@/components/plugin/management/PluginAttentionBanner";
+import { PluginServiceCalls } from "./management/PluginServiceCalls";
 import { PluginServiceChoices } from "./management/PluginServiceChoices";
 import { InstalledPluginsTab } from "@/components/plugin/management/InstalledPluginsTab";
 import { PluginAuthorPage } from "@/components/plugin/management/PluginAuthorPage";
@@ -270,6 +271,7 @@ export function PluginsOverview({
       >
         <div className={cn("space-y-3", TOOLS_PAGE_BAND_CLASSES)}>
           <PluginServiceChoices plugins={plugins} />
+          <PluginServiceCalls plugins={plugins} />
           <PluginAttentionBanner plugins={plugins} onOpenPlugin={openPlugin} />
           {listQuery.isError ? (
             <ResourceListState

@@ -24,6 +24,7 @@ export const storageKv: PluginServiceContract = {
 
 export function builtinStorage(db: DbConnection): ServiceSource {
   function storage(caller: ServiceCaller, write = false) {
+    if ("userId" in caller) throw Error("Storage requires a plugin caller");
     if (write && !caller.committed)
       throw Error("Storage writes require a committed service");
     return createPluginKv(db, caller.pluginId, () =>

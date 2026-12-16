@@ -16,8 +16,23 @@ interface Identity {
   readonly signal: AbortSignal;
 }
 
-export interface ServiceCaller extends Identity {
+export type ServiceCaller = (
+  | Identity
+  | {
+      readonly userId: string;
+      readonly pluginId?: never;
+      readonly signal: AbortSignal;
+    }
+) & {
   readonly committed: boolean;
+};
+
+interface UserCall {
+  contractId: string;
+  member: string;
+  providerId?: string;
+  id?: string;
+  input?: unknown;
 }
 
 type Method = (...args: unknown[]) => unknown;
@@ -229,6 +244,53 @@ export class ServiceGraph {
     return this.sources.keys();
   }
 
+  async callUser(
+    request: UserCall,
+    userId: string,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const { contractId: id, member: name } = request;
+    const owner = ownerOf(this.live, id);
+    const contract = owner?.source.manifest.provides.find(
+      (service) => service.id === id,
+    );
+    const member = contract?.members[name];
+    const method = owner?.services.get(id)?.[name];
+    if (
+      !owner ||
+      !method ||
+      !member?.user ||
+      !["method", "state"].includes(member.kind) ||
+      contract?.runtime !== "server"
+    )
+      throw Error("No user operation: " + id + "/" + name);
+    if (
+      request.providerId !== undefined &&
+      request.providerId !== owner.source.pluginId
+    )
+      throw Error("Service provider changed: " + id);
+    if (
+      (request.id !== undefined) !== Object.hasOwn(member.schema, "id") ||
+      (request.input !== undefined) !== Object.hasOwn(member.schema, "input")
+    )
+      throw Error("Unexpected arguments for " + id + "/" + name);
+    const args: unknown[] = [];
+    if (request.id !== undefined) args.push(request.id);
+    if (request.input !== undefined) args.push(request.input);
+    const caller = Object.freeze({
+      userId,
+      committed: true,
+      signal: AbortSignal.any([signal, owner.controller.signal]),
+    });
+    caller.signal.throwIfAborted();
+    try {
+      return await invoke(owner, () => method(caller, ...args));
+    } finally {
+      caller.signal.throwIfAborted();
+      if (ownerOf(this.live, id) !== owner) throw Error("Stale service: " + id);
+    }
+  }
+
   describe(id: string) {
     const source = this.sources.get(id);
     if (!source) return;
@@ -236,11 +298,32 @@ export class ServiceGraph {
       .map((item) => item.contract.id)
       .sort();
     const active = this.plan.active.has(id);
-    const offers = source.manifest.provides.map(({ id: key, version }) => ({
-      id: key,
-      version,
-      selected: active && selected(this.plan, key) === id,
-    }));
+    const offers = source.manifest.provides.map(
+      ({ id: key, version, members }) => {
+        const current = active && selected(this.plan, key) === id;
+        const calls = current
+          ? Object.entries(members).flatMap(([name, member]) =>
+              member.user &&
+              (member.kind === "method" || member.kind === "state")
+                ? [
+                    {
+                      name,
+                      kind: member.kind,
+                      id: Object.hasOwn(member.schema, "id"),
+                      input: Object.hasOwn(member.schema, "input"),
+                    },
+                  ]
+                : [],
+            )
+          : [];
+        return {
+          id: key,
+          version,
+          selected: current,
+          ...(calls.length ? { calls } : {}),
+        };
+      },
+    );
     return {
       ...(offers.length ? { offers } : {}),
       state: active ? ("active" as const) : ("waiting" as const),

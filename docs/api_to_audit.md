@@ -1169,6 +1169,21 @@ cross-plugin copied-schema compatibility. Verify `bb plugin rpc list|inspect`
 is sufficient to implement a consumer without a shared contract package.
 Method names carry optional versions; there is no negotiation.
 
+## Owner-facing service operations
+
+`plugins.experimental_callService({ contractId, member, id?, input?, providerId?, signal? })`
+is the product SDK path behind Installed Plugins → Service operations and
+`bb plugin call`. Only the selected server provider's `user: true` state
+and methods are eligible. A provider ID is an optional precondition, not a
+routing override. The host supplies the current owner ID, rejects plugin
+callers and refuses calls in safe mode. The V1 plugin SDK and bb harness do
+not expose this method. Provider authorization still applies on each call.
+
+Before stabilizing, review operation discovery, input descriptions, UI
+confirmation for destructive operations, error codes, cancellation and
+non-owner policy. No automatic command retries. See the
+[private package](../packages/plugin/README.md).
+
 ## Server service provider selection
 
 The product SDK's `plugins.experimental_useServiceProvider({ contractId, pluginId })`

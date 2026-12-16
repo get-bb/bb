@@ -494,7 +494,11 @@ function collect() {
       if (HIDDEN_NAME.test(symbol.name)) continue;
       const memberType = checker.getNonNullableType(typeOf(symbol));
       const name = [...prefix, symbol.name].join(".");
-      if (name === "plugins.experimental_useServiceProvider") continue;
+      if (
+        name === "plugins.experimental_useServiceProvider" ||
+        name === "plugins.experimental_callService"
+      )
+        continue;
       const signatures = memberType.getCallSignatures();
       if (signatures.length === 0) {
         if (checker.getPropertiesOfType(memberType).length > 0) {

@@ -55,6 +55,39 @@ const enableResponse = (
 
 describe("bb plugin graph", () => {
   setupCommandOutputTestEnvironment();
+  it("sends IDs and JSON separately to the selected user operation", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ result: ["a"] }));
+    await runCommand(
+      [
+        "plugin",
+        "call",
+        "tasks",
+        "list",
+        "--id",
+        "p1",
+        "--provider",
+        "acme",
+        "--input",
+        '{"page":1}',
+        "--json",
+      ],
+      (program) => registerPluginCommands(program, () => "http://server"),
+    );
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("http://server/api/v1/plugins/services/call");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      contractId: "tasks",
+      member: "list",
+      providerId: "acme",
+      id: "p1",
+      input: { page: 1 },
+    });
+    expect(
+      JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
+    ).toEqual(["a"]);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
   it("chooses an installed owner by contract through the product SDK", async () => {
     const choice = { contractId: "tasks", pluginId: "acme" };
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(choice));

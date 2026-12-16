@@ -34,13 +34,20 @@ export interface Caller {
   readonly signal: AbortSignal;
 }
 
+export interface UserCaller {
+  readonly userId: string;
+  readonly pluginId?: never;
+  readonly signal: AbortSignal;
+}
+type Principal<T> = T extends { user: true } ? Caller | UserCaller : Caller;
+
 export type Implementation<S extends Service> = {
   [K in Keys<S, "method" | "state" | "local">]: Members<S>[K] extends Local<
     infer F
   >
     ? F
     : (
-        this: Caller,
+        this: Principal<Members<S>[K]>,
         ...args: Args<Members<S>[K], true>
       ) => Result<Members<S>[K], true>;
 } & ThisType<Caller>;

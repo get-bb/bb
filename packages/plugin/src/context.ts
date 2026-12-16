@@ -6,7 +6,13 @@ import {
   type Service,
   type Member,
 } from "./contract.js";
-import type { Caller, Implementation, Listeners, Provider } from "./surface.js";
+import type {
+  Caller,
+  UserCaller,
+  Implementation,
+  Listeners,
+  Provider,
+} from "./surface.js";
 import { parseRefresh } from "./refresh.js";
 import { execute } from "./execute.js";
 
@@ -57,7 +63,10 @@ export interface Activation extends Reader {
   onSettingsChange(fn: (next: object, previous: object) => void): () => void;
   provide(
     id: string,
-    methods: Record<string, (caller: Caller, ...args: unknown[]) => unknown>,
+    methods: Record<
+      string,
+      (caller: Caller | UserCaller, ...args: unknown[]) => unknown
+    >,
   ): void;
   listeners(
     id: string,
@@ -129,11 +138,12 @@ function publish(
         throw Error("Invalid implementation: " + key);
       return [
         key,
-        (caller: Caller, ...args: unknown[]) => {
-          const receiver = Object.freeze({
-            pluginId: caller.pluginId,
-            signal: caller.signal,
-          });
+        (caller: Caller | UserCaller, ...args: unknown[]) => {
+          const receiver = Object.freeze(
+            "userId" in caller
+              ? { userId: caller.userId, signal: caller.signal }
+              : { pluginId: caller.pluginId, signal: caller.signal },
+          );
           const call = (...input: unknown[]): unknown =>
             Reflect.apply(fn, receiver, input);
           return operation.kind === "local"

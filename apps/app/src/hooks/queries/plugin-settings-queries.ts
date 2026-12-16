@@ -1,6 +1,7 @@
 import type {
   InstalledPlugin,
   PluginCachePruneResponse,
+  PluginServiceCall,
   PluginRangeUpgrade,
   PluginSafeModeUpdateResponse,
 } from "@bb/server-contract";
@@ -237,4 +238,11 @@ export function useCachedPluginList(): PluginListItem[] | undefined {
     enabled: false,
     select: toPluginListItems,
   }).data;
+}
+
+export async function callPluginService(
+  fetchImpl: FetchLike,
+  request: PluginServiceCall,
+) {
+  return createPluginsClient(fetchImpl).experimental_callService(request);
 }

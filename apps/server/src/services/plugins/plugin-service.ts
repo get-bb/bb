@@ -21,6 +21,7 @@ import {
   parsePersistedPluginMetadata,
   type DeclaredCodeTheme,
   type JsonObject,
+  jsonValueSchema,
   type JsonValue,
   type PluginThemeMeta,
   type SystemChangeKind,
@@ -71,6 +72,7 @@ import {
   type PluginShellSource,
   type PluginShellSummaryResponse,
   type PluginCachePruneResponse,
+  type PluginServiceCall,
   type PluginServiceChoice,
   type PluginSafeModeUpdateResponse,
   type PluginSourceDetail,
@@ -365,6 +367,11 @@ export interface PluginService {
    */
   experimentsChanged(): Promise<void>;
   getSafeMode(): boolean;
+  callService(
+    input: PluginServiceCall,
+    userId: string,
+    signal: AbortSignal,
+  ): Promise<JsonValue>;
   useServiceProvider(choice: PluginServiceChoice): Promise<void>;
   setSafeMode(enabled: boolean): Promise<PluginSafeModeUpdateResponse>;
   getApi(id: string): BbPluginApi | undefined;
@@ -779,6 +786,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     getStatus,
     serviceSettings,
     configureService,
+    callUserService,
     selectServiceProvider,
     describeContext,
     handlerStats,
@@ -2117,6 +2125,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     getSafeMode() {
       return getPluginSafeMode(deps.db);
+    },
+
+    async callService(input, userId, signal) {
+      if (getPluginSafeMode(deps.db))
+        throw Error("Service calls are unavailable in safe mode");
+      return jsonValueSchema.parse(
+        await callUserService(input, userId, signal),
+      );
     },
 
     async useServiceProvider({ contractId, pluginId }) {

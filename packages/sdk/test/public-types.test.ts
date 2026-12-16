@@ -289,6 +289,7 @@ type ExpectedHostsKey =
 type ExpectedPluginsKey =
   | "experimental_discoverRpc"
   | "experimental_getSafeMode"
+  | "experimental_callService"
   | "experimental_useServiceProvider"
   | "experimental_setSafeMode"
   | "experimental_pruneCache"

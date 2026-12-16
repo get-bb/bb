@@ -2998,6 +2998,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         updateServiceWaiters();
         return changed;
       }),
+    callUserService: services.callUser.bind(services),
     selectServiceProvider: (id: string, pluginId: string) =>
       contexts.transition(async () => {
         if (!pluginIdSchema.safeParse(pluginId).success)
