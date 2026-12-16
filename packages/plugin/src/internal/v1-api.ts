@@ -597,7 +597,7 @@ export const v1Api = {
   "bb.sdk.threads.wait": { to: "threads.wait" },
   "bb.settings.define": {
     to: "settings",
-    note: "List settings in definePlugin and read ctx.settings. bb applies the plugin again when one changes. Replace settings.experimental_set with ctx.saveSettings and a live setting.",
+    note: "List settings in definePlugin and read ctx.settings. bb applies the plugin again when one changes. Replace settings.onChange with ctx.onSettingsChange and settings.experimental_set with ctx.saveSettings, both for live settings.",
   },
   "bb.status.needsConfiguration": {
     to: "settings",

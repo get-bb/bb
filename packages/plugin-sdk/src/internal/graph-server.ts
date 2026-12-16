@@ -49,6 +49,7 @@ export interface ServerParts extends Pick<
   | "order"
   | "settings"
   | "saveSettings"
+  | "onSettingsChange"
   | "invoke"
   | "observe"
   | "whenLive"
@@ -109,6 +110,7 @@ export function createServerEnv(
     log: api.log,
     settings: parts.settings,
     saveSettings: parts.saveSettings,
+    onSettingsChange: parts.onSettingsChange,
     live,
     invoke: parts.invoke,
     observe: parts.observe,
@@ -300,43 +302,51 @@ export function readEntrySettings(
   return { descriptors, required, live };
 }
 
-/** `ctx.saveSettings`. Saving any other setting would stop the version that saves it. */
-export function settingsWriter(
+type Values = Readonly<Record<string, unknown>>;
+/** The settings part of `ctx`: a live setting reads its latest value, the others stay as they were. */
+export function settingsParts(
+  values: Values,
   live: readonly string[],
-  save: (values: Record<string, unknown>) => Promise<unknown>,
-): ServerEnv["saveSettings"] {
-  return async (values) => {
-    const fixed = Object.keys(values).find((key) => !live.includes(key));
-    if (fixed !== undefined)
-      throw new Error(
-        `A plugin can only save its own live settings. Add live: true to "${fixed}".`,
-      );
-    await save({ ...values });
-  };
-}
-
-/** `ctx.settings`: a live setting reads its latest value, the others stay as they were. */
-export function settingsView(
-  values: Readonly<Record<string, unknown>>,
-  live: readonly string[],
-  onChange: (
-    listener: (next: Readonly<Record<string, unknown>>) => void,
-  ) => void,
-): Readonly<Record<string, unknown>> {
-  if (!live.length) return Object.freeze({ ...values });
+  stored: {
+    onChange(listener: (next: Values) => void | Promise<void>): void;
+    save(values: Record<string, unknown>): Promise<unknown>;
+  },
+): Pick<ServerEnv, "settings" | "saveSettings" | "onSettingsChange"> {
   let latest = values;
-  onChange((next) => {
-    latest = next;
-  });
-  return Object.freeze(
-    Object.defineProperties(
-      { ...values },
-      Object.fromEntries(
-        live.map((key) => [
-          key,
-          { get: () => latest[key], enumerable: true, configurable: true },
-        ]),
+  const listeners = new Set<() => void | Promise<void>>();
+  if (live.length)
+    stored.onChange(async (next) => {
+      latest = next;
+      for (const listener of listeners) await listener();
+    });
+  return {
+    settings: Object.freeze(
+      Object.defineProperties(
+        { ...values },
+        Object.fromEntries(
+          live.map((key) => [
+            key,
+            { get: () => latest[key], enumerable: true, configurable: true },
+          ]),
+        ),
       ),
     ),
-  );
+    // Saving any other setting would stop the version that saves it.
+    async saveSettings(next) {
+      const fixed = Object.keys(next).find((key) => !live.includes(key));
+      if (fixed !== undefined)
+        throw new Error(
+          `A plugin can only save its own live settings. Add live: true to "${fixed}".`,
+        );
+      await stored.save({ ...next });
+    },
+    onSettingsChange(listener) {
+      if (!live.length)
+        throw new Error("onSettingsChange needs a setting with live: true");
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }

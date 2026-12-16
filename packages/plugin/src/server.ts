@@ -71,6 +71,8 @@ type Base<
   saveSettings(values: {
     readonly [K in LiveKeys<S>]?: ValueOf<S[K]> | null;
   }): Promise<void>;
+  /** Do something each time a `live` setting changes. `ctx.settings` has the new values. */
+  onSettingsChange(listener: () => void | Promise<void>): () => void;
   /** Listen to an event, or answer a hook, of a service you inject. */
   readonly on: On<D>;
   /** Start work once this version is live, and clean it up when it stops. */

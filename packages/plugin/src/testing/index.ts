@@ -17,8 +17,7 @@ import {
   bindBackground,
   createServerEnv,
   readEntrySettings,
-  settingsView,
-  settingsWriter,
+  settingsParts,
   testGraph,
   type TestGraph,
 } from "@get-bb/plugin-sdk/internal/graph-server";
@@ -242,12 +241,10 @@ export async function startPlugin(
     hooks: host.hooks,
     coreEvents,
     order: bb.pluginId,
-    settings: settingsView(values, inPlace, (listener) =>
-      stored.onChange(listener),
-    ),
-    saveSettings: settingsWriter(inPlace, (values) =>
-      stored.experimental_set(values as never),
-    ),
+    ...settingsParts(values, inPlace, {
+      onChange: (listener) => stored.onChange(listener),
+      save: (next) => stored.experimental_set(next as never),
+    }),
     registering: () => waiting !== undefined,
     live,
     invoke: run,

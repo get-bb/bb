@@ -53,7 +53,8 @@ export default definePlugin({
   again when a provider changes.
 - `settings`: a change applies the plugin again with the new values. Mark a
   setting `live: true` to read the new value from `ctx.settings` without that.
-  `ctx.saveSettings({ key: value })` saves this plugin's own live settings.
+  `ctx.saveSettings({ key: value })` saves this plugin's own live settings,
+  and `ctx.onSettingsChange` runs a function each time one changes.
   A plugin waits until every `required: true` setting has a value.
 - `ctx.on` listens to an event or answers a hook of an injected service.
 - `ctx.effect` starts work once this version is live. Return the cleanup.

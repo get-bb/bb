@@ -25,8 +25,7 @@ import {
 } from "@get-bb/plugin-sdk/internal/graph-runtime";
 import {
   createServerEnv,
-  settingsView,
-  settingsWriter,
+  settingsParts,
 } from "@get-bb/plugin-sdk/internal/graph-server";
 import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {
@@ -813,14 +812,13 @@ export class ServiceGraph {
       },
       coreEvents,
       order: source.order,
-      settings: settingsView(settings.values, source.liveSettings, (listener) =>
-        stored.onChange((next) =>
-          listener(acceptedSettings(source.descriptors, next)),
-        ),
-      ),
-      saveSettings: settingsWriter(source.liveSettings, (values) =>
-        stored.experimental_set(values as never),
-      ),
+      ...settingsParts(settings.values, source.liveSettings, {
+        onChange: (listener) =>
+          stored.onChange((next) =>
+            listener(acceptedSettings(source.descriptors, next)),
+          ),
+        save: (next) => stored.experimental_set(next as never),
+      }),
       registering: () => registering,
       live,
       invoke: (label, run) => this.host.invoke(plugin, label, run),

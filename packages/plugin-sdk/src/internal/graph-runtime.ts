@@ -673,6 +673,7 @@ export interface ServerEnv extends ProviderEnv, Consumer {
   readonly log: object;
   readonly settings: object;
   saveSettings(values: Readonly<Record<string, unknown>>): Promise<void>;
+  onSettingsChange(listener: () => void | Promise<void>): () => void;
   /** The active provider, seen from the version that is being prepared. */
   resolve(service: GraphService): GraphProvider;
   /** Run a setup each time every service is available. The signal ends when one goes. */
@@ -795,6 +796,7 @@ export async function applyGraphEntry(
     log: env.log,
     settings: env.settings,
     saveSettings: env.saveSettings,
+    onSettingsChange: env.onSettingsChange,
     on,
     provide(service: GraphService, implementation: unknown) {
       if (!registering)

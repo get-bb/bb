@@ -156,7 +156,7 @@ A plugin's `apply` runs before its version replaces the old one. `ctx.effect`
 starts only after that. An event emitted earlier is validated, held and sent
 once the version is live. An event from a version that has stopped is dropped.
 A setting change applies the plugin again unless the setting is `live: true`.
-A plugin saves only its own `live` settings (`ctx.saveSettings`): saving any
+A plugin saves only its own `live` settings (`ctx.saveSettings`), and `ctx.onSettingsChange` reports only those: saving any
 other one would stop the version that is saving it.
 A `required` setting without a value makes the plugin wait, which replaces
 `bb.status.needsConfiguration` and keeps decision 5: there is no status

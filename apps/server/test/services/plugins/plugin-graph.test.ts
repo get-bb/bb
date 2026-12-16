@@ -494,6 +494,7 @@ describe("plugin service graph", () => {
           mode: { type: "string", label: "Mode", default: "a" },
         },
         async apply(ctx) {
+          ctx.onSettingsChange(() => trace.push("changed " + ctx.settings.limit));
           await ctx.saveSettings({ limit: 3 });
           trace.push("saved " + ctx.settings.limit);
           await ctx.saveSettings({ limit: null });
@@ -503,7 +504,9 @@ describe("plugin service graph", () => {
       });`,
     );
     expect(trace).toEqual([
+      "changed 3",
       "saved 3",
+      "changed 1",
       "reset 1",
       'A plugin can only save its own live settings. Add live: true to "mode".',
     ]);
