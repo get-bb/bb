@@ -9,11 +9,19 @@
     "branding": {
       "icon": "Link2"
     },
-    "server": "./server.ts"
+    "server": "./server.ts",
+    "app": "./app.tsx"
   },
   "dependencies": {
     "@get-bb/plugin": "0.0.0-next.0",
     "@get-bb/tasks-api": "0.0.0-next.0",
     "valibot": "^1.6.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1"
   }
 }

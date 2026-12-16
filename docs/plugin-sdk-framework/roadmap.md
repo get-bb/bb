@@ -114,6 +114,27 @@ Link dependent PRs as a stack; a green stack is not authorization to merge.
    API. Attach their feedback. Report outstanding feedback as outstanding,
    not as a successful external trial.
 
+**R7 evidence, not an external endorsement.** The
+[standalone example](../../examples/service-plugins/task-dependencies/README.md)
+and [installed test](../../tests/integration/fake/task-dependencies.test.ts)
+use separate offline packages. In a production build of the app on an
+isolated server, the section rendered in compact and wide Properties, and
+the same count appeared on list rows and board cards. Two blockers across
+projects survived a move, removal and reinstall. Closing one reduced the
+count; deleting a task removed only its link. A deletion missed while
+disabled was reconciled on reactivation. With Tasks disabled the original
+page was unavailable; enabling it restored the remaining link.
+
+The browser trial exposed a missed read when the network returned but
+the existing live channel stayed open. After the
+[resume fix](https://github.com/get-bb/bb/pull/10002), repeating an offline
+rename updated the board badge title in the same document without another
+edit. The [regression test](../../apps/app/src/lib/installed-service-apps.test.tsx)
+also checks a failed command isn't retried. Filtered reads and similar IDs
+are covered in [projection tests](../../apps/app/src/components/plugin/ServiceApps.test.tsx),
+not inferred from the browser trial. **An outside author's trial is still
+outstanding.** No public package or switch to the pilot is implied.
+
 R9 also exercises **Concurrency Limit** for dispatch and rechecks,
 **Keep Awake** for machine lifetime, and **Provider Retry + Workflows**
 for a shared optional contract. With **Tasks**, these are the five pilots.

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { pluginServiceManifestSchema } from "@bb/domain/plugin-service-contract";
 import { buildTasks } from "@bb/plugin-pilots/tasks";
 import {
+  buildPluginApp,
   buildPluginServer,
   resolvePluginBuildToolchain,
 } from "@bb/plugin-build";
@@ -27,6 +28,7 @@ const pkgSchema = z.object({
     name: z.string(),
     description: z.string(),
     branding: z.object({ icon: z.string() }),
+    app: z.string(),
     server: z.string(),
   }),
 });
@@ -39,21 +41,33 @@ export async function buildTasksPair(target: string, bbVersion: string) {
   try {
     const cwd = join(work, "author");
     await mkdir(cwd);
-    for (const file of ["package.json", "tsconfig.json", "server.ts", "api.ts"])
+    for (const file of [
+      "package.json",
+      "tsconfig.json",
+      "server.ts",
+      "app.tsx",
+      "api.ts",
+    ])
       await cp(join(example, file), join(cwd, file));
     const pkg = pkgSchema.parse(
       JSON.parse(await readFile(join(cwd, "package.json"), "utf8")),
     );
-    const { node, npm, tsc } = await installTasksContracts(cwd);
+    const { node, npm, tsc } = await installTasksContracts(cwd, {
+      react: true,
+    });
     await node(tsc, "-p", ".");
-    const snapshot = await node(
-      "--input-type=module",
-      "-e",
-      'import definition from "./build/server.js"; console.log(JSON.stringify(definition.services))',
-    );
-    const serviceManifest = pluginServiceManifestSchema.parse(
-      JSON.parse(snapshot.stdout),
-    );
+    const declaration = async (entry: "app" | "server") => {
+      const snapshot = await node(
+        "--input-type=module",
+        "-e",
+        'import definition from "./build/' +
+          entry +
+          '.js"; console.log(JSON.stringify(definition.services))',
+      );
+      return pluginServiceManifestSchema.parse(JSON.parse(snapshot.stdout));
+    };
+    const serviceManifest = await declaration("server");
+    const appManifest = await declaration("app");
     const toolchain = await resolvePluginBuildToolchain(cwd, {
       onFetchStart() {
         throw Error("Expected offline build tools");
@@ -65,6 +79,13 @@ export async function buildTasksPair(target: string, bbVersion: string) {
       serviceManifest,
       outDir: join(extension, "dist"),
     });
+    await buildPluginApp(cwd, bbVersion, toolchain, {
+      serviceManifest: appManifest,
+      minify: true,
+      hostProvidedZod: false,
+    });
+    await cp(join(cwd, "dist"), join(extension, "dist"), { recursive: true });
+    pkg.bb.app = "./dist/app.js";
     pkg.bb.server = "./dist/server.js";
     await writeFile(join(extension, "package.json"), JSON.stringify(pkg));
     await buildTasks(owner, bbVersion);
@@ -92,7 +113,7 @@ export async function buildTasksPair(target: string, bbVersion: string) {
       recursive: true,
     });
     await cp(join(plugins, pkg.name), links, { recursive: true });
-    return { tasks, links, serviceManifest };
+    return { tasks, links, serviceManifest, appManifest };
   } finally {
     await rm(work, { recursive: true, force: true, maxRetries: 3 });
   }
