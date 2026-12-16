@@ -13,6 +13,7 @@ import {
   withMachineServices,
 } from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
+import { builtinHosts } from "./builtin-hosts.js";
 import { builtinThreads } from "./builtin-threads.js";
 import { builtinStorage } from "./builtin-service-sources.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
@@ -496,9 +497,16 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   );
   const storage = builtinStorage(deps.db);
   const threads = builtinThreads(deps);
+  const hosts = deps.hub.onChangedMessage
+    ? [
+        builtinHosts(deps, (id, error) =>
+          pluginLog.warn(id, "Host change handler failed", error),
+        ),
+      ]
+    : [];
   async function ensureBuiltins() {
     if (!services.has(storage.pluginId))
-      await services.install(storage, threads.source);
+      await services.install(storage, threads.source, ...hosts);
   }
   function updateServiceWaiters() {
     for (const id of services.ids()) {
@@ -2511,6 +2519,25 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             hostArtifactCandidate?.machineServices,
             hostArtifacts,
             deps,
+            (id, notify) => {
+              const owner = loaded.get(row.id);
+              if (!owner) throw Error("Machine owner is not active");
+              const handlers = owner.handle.hostWorkerExitHandlers;
+              const listener = ({ hostId }: { hostId: string }) => {
+                const choice = services.plan.selections.get(id);
+                if (
+                  loaded.get(row.id) === owner &&
+                  choice?.status === "selected" &&
+                  choice.providerId === row.id
+                )
+                  return notify(hostId);
+              };
+              handlers.push(listener);
+              return () => {
+                const at = handlers.indexOf(listener);
+                if (at >= 0) handlers.splice(at, 1);
+              };
+            },
           )),
           create() {
             const plugin = create();

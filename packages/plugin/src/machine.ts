@@ -1,6 +1,16 @@
 import * as v from "valibot";
 import { canonical } from "./canonical.js";
 
+import { workerExited } from "./hosts.js";
+import { describe } from "./schema.js";
+
+export function machineExitMember() {
+  return {
+    kind: workerExited.kind,
+    schema: { input: describe(workerExited.input, "input") },
+  };
+}
+
 const id = v.pipe(v.string(), v.nonEmpty());
 export const machineRequest = v.strictObject({
   signature: id,

@@ -1,3 +1,5 @@
+import { describeService } from "@get-bb/plugin";
+import { StorageKv } from "@get-bb/plugin/storage";
 import type { DbConnection } from "@bb/db";
 import { jsonValueSchema } from "@bb/domain";
 import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
@@ -10,17 +12,7 @@ import {
   type ServiceSource,
 } from "@bb/plugin-runtime";
 
-export const storageKv: PluginServiceContract = {
-  id: "storage/kv",
-  runtime: "server",
-  version: "1.0.0",
-  members: {
-    get: { kind: "local", schema: {} },
-    set: { kind: "local", schema: {} },
-    delete: { kind: "local", schema: {} },
-    list: { kind: "local", schema: {} },
-  },
-};
+export const storageKv: PluginServiceContract = describeService(StorageKv);
 
 export function builtinStorage(db: DbConnection): ServiceSource {
   function storage(caller: ServiceCaller, write = false) {

@@ -84,11 +84,17 @@ export const machineServiceManifestSchema = pluginServiceManifestSchema.refine(
     manifest.provides.every(
       (service) =>
         service.runtime === "host" &&
-        Object.values(service.members).every(
-          (member) => !member.user && ["method", "state"].includes(member.kind),
+        Object.values(service.members).some(
+          (member) => member.kind === "method" || member.kind === "state",
+        ) &&
+        Object.entries(service.members).every(
+          ([name, member]) =>
+            !member.user &&
+            (["method", "state"].includes(member.kind) ||
+              (name === "exited" && member.kind === "event")),
         ),
     ),
-  "Worker entries provide only machine methods and state",
+  "Expected machine methods or state with an optional exited event",
 );
 
 export type PluginServiceManifest = z.infer<typeof pluginServiceManifestSchema>;

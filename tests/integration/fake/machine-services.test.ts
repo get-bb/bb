@@ -8,6 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { Hosts } from "@get-bb/plugin/hosts";
 import { describeServices } from "@get-bb/plugin";
 import {
   buildPluginServer,
@@ -77,7 +78,7 @@ async function bundleMeter(
   });
   await buildPluginServer(dir, "0.9.0", toolchain, {
     serviceManifest: describeServices(
-      standby ? {} : { inject: [Machine], provides: [Meter] },
+      standby ? {} : { inject: [Machine, Hosts], provides: [Meter] },
     ),
   });
   await buildPluginHost(dir, "0.9.0", toolchain, {
@@ -89,6 +90,9 @@ async function bundleMeter(
 }
 
 const status = z.object({
+  exits: z.array(z.string()),
+  connected: z.array(z.string()),
+  reconnected: z.array(z.string()),
   instance: z.string(),
   snapshot: z.object({
     bootId: z.string(),
@@ -139,6 +143,8 @@ it("uses only the selected worker on the addressed machine and recovers without 
       await expect(
         call({ contractId: "meter/machine", member: "snapshot", id: a }),
       ).rejects.toThrow();
+      expect(before.connected).toEqual(expect.arrayContaining([a, b]));
+      expect(before.exits).toEqual([]);
       const pending = run(a, "first", "wait");
       await vi.waitFor(
         async () =>
@@ -156,23 +162,35 @@ it("uses only the selected worker on the addressed machine and recovers without 
       });
       expect(await run(a, "third", "exit")).toBe("worker_exit:" + a);
       const recovered = await inspect(a);
+      expect(other.exits).toEqual([]);
       expect(recovered.instance).toBe(before.instance);
       expect(recovered.snapshot.bootId).not.toBe(before.snapshot.bootId);
       expect(recovered.snapshot.writes).toEqual([]);
-      expect(await inspect(b)).toEqual(other);
+      await vi.waitFor(
+        async () => expect((await inspect(b)).exits).toEqual([a]),
+        { timeout: 5000 },
+      );
+      expect((await inspect(b)).snapshot).toEqual(other.snapshot);
       await harness.shutdownDaemon();
       await vi.waitFor(
         () => expect(harness.hub.getDaemonSessionIdForHost(a)).toBeNull(),
         { timeout: 5000 },
       );
       expect(await run(a, "offline", "finish")).toBe("offline:" + a);
-      expect(await inspect(b)).toEqual(other);
+      const online = await inspect(b);
+      expect(online.snapshot).toEqual(other.snapshot);
+      expect(online.connected).toContain(b);
+      expect(online.connected).not.toContain(a);
+      expect(online.exits).toEqual([a]);
       await harness.startDaemon();
       await vi.waitFor(
         () => expect(harness.hub.getDaemonSessionIdForHost(a)).not.toBeNull(),
         { timeout: 5000 },
       );
       const fresh = await inspect(a);
+      expect(fresh.connected).toEqual(expect.arrayContaining([a, b]));
+      expect(fresh.reconnected).toContain(a);
+      expect(fresh.exits).toEqual([a]);
       expect(fresh.instance).toBe(before.instance);
       expect(fresh.snapshot.bootId).not.toBe(recovered.snapshot.bootId);
       expect(fresh.snapshot.writes).toEqual([]);
@@ -196,10 +214,16 @@ it("uses only the selected worker on the addressed machine and recovers without 
         owner: "spare",
         caller: "policy",
       });
+      expect(changed.exits).toEqual([]);
       expect(changed.instance).not.toBe(before.instance);
       expect(await run(b, "fourth", "finish")).toBe("fourth");
       expect((await inspect(b)).snapshot.writes).toEqual(["fourth"]);
       expect((await inspect(a)).snapshot.writes).toEqual([]);
+      expect(await run(b, "replacement", "exit")).toBe("worker_exit:" + b);
+      await vi.waitFor(
+        async () => expect((await inspect(a)).exits).toEqual([b]),
+        { timeout: 5000 },
+      );
       const journal = (await readFile(join(root, "meter.log"), "utf8"))
         .trim()
         .split("\n");
@@ -209,6 +233,7 @@ it("uses only the selected worker on the addressed machine and recovers without 
         "write third",
         "write retiring",
         "write fourth",
+        "write replacement",
       ]);
       expect(
         journal.filter((row) => row === "retired " + other.snapshot.bootId),

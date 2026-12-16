@@ -1,4 +1,7 @@
-import { machineServiceManifestSchema } from "@bb/domain/plugin-service-contract";
+import {
+  machineServiceManifestSchema,
+  sameServiceData,
+} from "@bb/domain/plugin-service-contract";
 import { jsonValueSchema } from "@bb/domain";
 import {
   readServiceEntry,
@@ -8,6 +11,7 @@ import {
 import {
   machineSignature,
   machineMethod,
+  machineExitMember,
   machineRequest,
 } from "@get-bb/plugin/internal/machine";
 import { z } from "zod";
@@ -32,6 +36,8 @@ const optionsSchema = z
   })
   .optional();
 
+const exitMember = machineExitMember();
+
 export function readMachineServices(metadata: unknown, pluginId: string) {
   if (
     !metadata ||
@@ -45,6 +51,11 @@ export function readMachineServices(metadata: unknown, pluginId: string) {
       serviceManifest: machineServiceManifestSchema,
     })
     .parse(metadata);
+  for (const service of serviceManifest.provides) {
+    const exited = service.members.exited;
+    if (exited?.kind === "event" && !sameServiceData(exited, exitMember))
+      throw Error("Invalid machine exit declaration: " + service.id);
+  }
   return readServiceEntry(serviceManifest, {
     pluginId,
     runtime: "host",
@@ -74,6 +85,10 @@ export async function withMachineServices(
   worker: PluginHostArtifactSnapshot["machineServices"],
   artifacts: PluginHostArtifactRegistry,
   deps: Pick<PluginServiceDeps, "callPluginHost" | "hub">,
+  onExit?: (
+    id: string,
+    handler: (hostId: string) => Promise<void>,
+  ) => () => void,
 ): Promise<ServiceSource> {
   if (!worker) return server;
   const { pluginId, manifest } = server;
@@ -150,9 +165,31 @@ export async function withMachineServices(
     },
     async apply(scope) {
       for (const service of worker.provides) {
-        const methods = Object.keys(service.members).map((name) => {
-          return [name, operation(service.id, name)] as const;
-        });
+        const methods = Object.entries(service.members).flatMap(
+          ([name, member]) =>
+            member.kind === "event"
+              ? []
+              : [[name, operation(service.id, name)] as const],
+        );
+        if (service.members.exited?.kind === "event") {
+          if (!onExit) throw Error("Worker exit notifications unavailable");
+          scope.effect(() =>
+            onExit(service.id, async (hostId) => {
+              const listeners = scope.listeners(service.id, "exited", "event");
+              const results = await Promise.allSettled(
+                listeners.map((fn) => fn({ hostId })),
+              );
+              const failed = results.filter(
+                (result) => result.status === "rejected",
+              );
+              if (failed.length)
+                throw new AggregateError(
+                  failed.map((item) => item.reason),
+                  "Machine exit listener failed",
+                );
+            }),
+          );
+        }
         scope.provide(service.id, Object.fromEntries(methods));
       }
       await server.apply(scope);
