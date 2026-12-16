@@ -1,3 +1,6 @@
+import { validatePluginAiServiceDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Model } from "@get-bb/plugin/ai-services";
 import { createAiPlugin } from "@bb/ai-services-plugin";
 import {
   readServiceEntry,
@@ -14,6 +17,56 @@ import {
   reservedServerRoots,
 } from "./server-service-artifact.js";
 import type { PluginServiceDeps } from "./plugin-service-internal.js";
+
+export function registerModel(
+  registry: BbPluginApi["experimental_aiServices"],
+  lifetime: AbortSignal,
+  args: unknown[],
+) {
+  if (args.length !== 1) throw Error("Expected one model declaration");
+  const { id, displayName, complete, transcribe, status } =
+    validatePluginAiServiceDeclaration(args[0] as Model);
+  lifetime.throwIfAborted();
+  const stopped = new AbortController();
+  const owner = AbortSignal.any([lifetime, stopped.signal]);
+  async function scoped<T>(
+    call: (signal: AbortSignal) => Promise<T>,
+    request?: AbortSignal,
+  ) {
+    const signal = request ? AbortSignal.any([request, owner]) : owner;
+    signal.throwIfAborted();
+    const result = await call(signal);
+    signal.throwIfAborted();
+    return result;
+  }
+  const entry = registry.register({
+    id,
+    displayName,
+    ...(complete
+      ? {
+          complete: (prompt, { signal }) =>
+            scoped((request) => complete(prompt, { signal: request }), signal),
+        }
+      : {}),
+    ...(transcribe
+      ? {
+          transcribe: (file, { hint, signal }) =>
+            scoped(
+              (request) => transcribe(file, { hint, signal: request }),
+              signal,
+            ),
+        }
+      : {}),
+    ...(status ? { status: () => scoped(status) } : {}),
+  });
+  function dispose() {
+    lifetime.removeEventListener("abort", dispose);
+    entry.dispose();
+    stopped.abort();
+  }
+  lifetime.addEventListener("abort", dispose, { once: true });
+  return { dispose };
+}
 
 function active(method: ServiceMethods[string]): ServiceMethods[string] {
   return (caller, ...args) =>

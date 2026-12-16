@@ -1,3 +1,4 @@
+const browsers = "bb.sdk.experimental_desktopBrowsers";
 const access = "bb.sdk.experimental_access";
 const move = "bb.sdk.experimental_server";
 const hosts = "bb.sdk.hosts";
@@ -8,6 +9,50 @@ const server = "apps/server/test/";
 const decisions = "docs/plugin-sdk-framework/decisions.md";
 const design = "docs/plugin-sdk-framework/design.md";
 const policies = [
+  [
+    "projection",
+    "Review a thread-scoped listing and subscription that do not disclose unrelated tabs or retain a callback after withdrawal.",
+    "packages/sdk/test/desktop-browsers.test.ts",
+    browsers,
+    ["listInstances", "listTabs", "subscribe"],
+  ],
+  [
+    "operator",
+    "Tab changes, capture and interactive control require an explicit user-visible desktop owner and a cleanup contract. Do not attach them to a thread reader.",
+    server + "desktop-browsers.test.ts",
+    browsers,
+    [
+      "acquireControl",
+      "releaseControl",
+      "openConnection",
+      "captureTab",
+      "closeTab",
+      "createTab",
+      "revealTab",
+    ],
+  ],
+  [
+    "kernel",
+    "Profile transfer is a native user operation. Do not make profile data available to a general plugin contract.",
+    server + "desktop-browsers.test.ts",
+    browsers,
+    ["listImportSources", "importCookies"],
+  ],
+  [
+    "scoped",
+    "Review access providers with Connect and Tailscale. Scope rechecks to a live registration and keep access recovery available when the graph is stopped.",
+    "plugins/connect/src/server-access.test.ts",
+    "bb.experimental_serverAccess",
+    ["register", "recheck"],
+  ],
+  [
+    "scoped",
+    "The legacy read crosses provider boundaries. Review an owned resource projection before migrating allocation reconciliation.",
+    server + "services/machines/runtime-enrollments.test.ts",
+    "bb.experimental_machines",
+    ["getResource"],
+    "available",
+  ],
   [
     "operator",
     "Reloading managed configuration can change the app URL. Keep existing recovery and invalid-file behavior under the operator.",

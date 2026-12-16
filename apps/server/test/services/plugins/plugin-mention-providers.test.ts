@@ -1,3 +1,5 @@
+import { Mentions, type MentionProvider } from "@get-bb/plugin/interactions";
+import { installServiceReader } from "../../helpers/service-reader.js";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -274,6 +276,119 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
   afterEach(async () => {
     await harness.pluginService.stop();
     await harness.cleanup();
+  });
+
+  it("isolates native mention registrations from V1 names, cancels live searches and retires callbacks", async () => {
+    const service = harness.pluginService;
+    let inFlight: AbortSignal | undefined;
+    let calls = 0;
+    const provider: MentionProvider = {
+      id: "issues",
+      label: " Linear issues ",
+      triggers: ["@", "#"],
+      async search({ projectId, threadId, query, signal, trigger }) {
+        if (query === "wait") {
+          inFlight = signal;
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+        }
+        return [
+          {
+            id: "ISS-42",
+            title: "Fix login bug",
+            subtitle: ["ctx", trigger, query, projectId, threadId].join(":"),
+          },
+          { id: "ISS-43", title: "Ship mention providers" },
+        ];
+      },
+      resolve(itemId) {
+        calls++;
+        if (itemId === "image")
+          return {
+            context: "Screenshot context",
+            images: [
+              { type: "image", url: "https://example.com/annotation.png" },
+            ],
+          };
+        return {
+          context: "Issue " + itemId + " details (resolve call " + calls + ")",
+        };
+      },
+    };
+    const id = "issue-reader";
+    try {
+      const { client, refused } = await installServiceReader(
+        harness,
+        id,
+        Mentions,
+        async (c) => {
+          c.register(provider);
+          c.register(provider);
+        },
+      );
+      expect(refused).toContain("already registered");
+      expect(client).not.toHaveProperty("request");
+      expect(() => client.register({ ...provider, id: "later" })).toThrow(
+        "during activation",
+      );
+      const search = async (trigger: string, query: string) => {
+        const url =
+          BASE +
+          "/api/v1/plugins/mentions/search?q=" +
+          query +
+          "&projectId=proj_1&threadId=thr_1&trigger=" +
+          encodeURIComponent(trigger);
+        return responseGroups(await harness.app.request(url));
+      };
+      const groups = await search("#", "fix");
+      const old = groups.find((g) => g.pluginId === "mentions");
+      expect(old?.items[0]).toMatchObject({
+        itemId: "issues:ISS-42",
+        subtitle: "ctx:#:fix:proj_1:thr_1",
+      });
+      expect(groups.find((g) => g.pluginId === id)).toEqual({
+        ...old,
+        pluginId: id,
+      });
+      expect((await search("!", "fix")).some((g) => g.pluginId === id)).toBe(
+        false,
+      );
+      expect(calls).toBe(0);
+      const itemId = "issues:ISS-42";
+      expect(await resolvedContext(service, id, itemId)).toEqual(
+        await resolvedContext(service, "mentions", itemId),
+      );
+      expect(calls).toBe(1);
+      expect(
+        await service.resolveMention({ pluginId: id, itemId: "issues:image" }),
+      ).toMatchObject({
+        ok: true,
+        context: "Screenshot context",
+        images: [{ type: "image", url: "https://example.com/annotation.png" }],
+      });
+      const pending = searchAs(service, "wait", new AbortController().signal);
+      await vi.waitFor(() => expect(inFlight).toBeDefined());
+      await service.setEnabled(id, false);
+      expect(inFlight!.aborted).toBe(true);
+      expect((await pending).some((group) => group.pluginId === id)).toBe(
+        false,
+      );
+      expect((await service.resolveMention({ pluginId: id, itemId })).ok).toBe(
+        false,
+      );
+      expect((await search("#", "fix")).map((g) => g.pluginId)).toEqual([
+        "mentions",
+      ]);
+      expect(() => client.register(provider)).toThrow();
+      await service.setEnabled(id, true);
+      expect(
+        (await search("#", "fix")).filter((g) => g.pluginId === id),
+      ).toHaveLength(1);
+      expect(() => client.register(provider)).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("lists mention providers in GET /plugins/contributions", async () => {

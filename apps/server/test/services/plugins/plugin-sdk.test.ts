@@ -46,6 +46,7 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { HostDirectory } from "@get-bb/plugin/locations";
 import { ServerUrls } from "@get-bb/plugin/server";
 import {
   StorageFiles,
@@ -1424,6 +1425,35 @@ describe("plugin bb.sdk bind gate", () => {
       );
       expect(row.status).toBe("running");
       expect(state.late).toThrow("during activation");
+    });
+
+    it("keeps management and contributions out of a machine directory grant", async () => {
+      const state = {
+        loaded: [] as string[],
+        blocked: [] as string[],
+        grants: [] as string[],
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const row = await service.installPath(
+        await artifact(
+          "roster",
+          describeServices({ inject: [HostDirectory] }),
+          `const hosts=ctx.get("hosts/directory");
+       if (["sdk","experimental_serverAccess","experimental_machines","experimental_desktopBrowsers"].some(name=>name in ctx || name in hosts))throw Error("unexpected legacy surface");
+       state.grants=Object.keys(hosts).sort();
+       for(const forbidden of ["hosts/provisioning","hosts/force","ai-services/models","interactions/mentions"]){
+        try{ctx.get(forbidden)}catch(e){if(e.message.includes("Undeclared"))state.blocked.push(forbidden)}
+       }`,
+        ),
+      );
+      expect(row.status, row.statusDetail ?? "roster").toBe("running");
+      expect(state.grants).toEqual(["get", "list"]);
+      expect(state.blocked).toEqual([
+        "hosts/provisioning",
+        "hosts/force",
+        "ai-services/models",
+        "interactions/mentions",
+      ]);
     });
 
     it("scopes file directories to the caller and resolves server addresses only while live", async () => {

@@ -1,3 +1,6 @@
+import { ModelContributions } from "@get-bb/plugin/ai-services";
+import { registerModel } from "./builtin-ai.js";
+import { Mentions, type MentionProvider } from "@get-bb/plugin/interactions";
 import { Agents, type AgentTool } from "@get-bb/plugin/agents";
 import { sessionSelectors } from "./service-agent-selection.js";
 import { describeService } from "@get-bb/plugin";
@@ -5,10 +8,12 @@ import { PluginLifecycle } from "@get-bb/plugin/lifecycle";
 import { Cli, type CliRegistration } from "@get-bb/plugin/cli";
 import { Background, type BackgroundWork } from "@get-bb/plugin/background";
 import {
+  mentionService,
   agentService,
   bindBackground,
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
+  BbPluginApi,
   PluginAgents,
   PluginBackground,
   PluginCli,
@@ -131,6 +136,8 @@ export function builtinSource(
 }
 
 interface Registrars {
+  models: BbPluginApi["experimental_aiServices"];
+  ui: BbPluginApi["ui"];
   agents: PluginAgents;
   cli: PluginCli;
   background: PluginBackground;
@@ -178,6 +185,18 @@ export function builtinRegistrations(db: DbConnection) {
       cli.register(args[0] as CliRegistration);
     },
   });
+  const models = builtinSource(describeService(ModelContributions), {
+    register(caller, ...args) {
+      return registerModel(draft(caller).models, caller.signal, args);
+    },
+  });
+  const mentions = builtinSource(describeService(Mentions), {
+    register(caller, ...args) {
+      const { ui } = draft(caller);
+      if (args.length !== 1) throw Error("Expected one mention provider");
+      mentionService(ui, caller.signal).register(args[0] as MentionProvider);
+    },
+  });
   const agents = sessionSelectors(
     builtinSource(describeService(Agents), {
       tool(caller, ...args) {
@@ -215,7 +234,7 @@ export function builtinRegistrations(db: DbConnection) {
     storage: builtinStorage(db, (caller, ...args) =>
       draft(caller).sqlite.open(caller, args),
     ),
-    sources: [cli, background, agents.source, installation],
+    sources: [cli, background, agents.source, mentions, models, installation],
     installHandlers,
     selectors: agents.selectors,
     async stage(

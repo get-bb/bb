@@ -35,13 +35,11 @@ const families = {
     ],
     ThreadOverview: ["bb.sdk.status"],
     Guide: ["bb.sdk.guide"],
-    DesktopBrowsers: ["bb.sdk.experimental_desktopBrowsers"],
     AgentContributions: ["bb.agents"],
     ProviderContributions: ["bb.providers"],
     ModelContributions: ["bb.experimental_aiServices"],
     MachineProviders: ["bb.experimental_machines"],
     EnvironmentProviders: ["bb.experimental_environments"],
-    AccessProviders: ["bb.experimental_serverAccess"],
     AppSlots: [
       "app.slots",
       "app.commands",
@@ -66,6 +64,13 @@ const families = {
     AppLifetime: ["app.contentScripts"],
   },
   review: {
+    "Review desktop ownership and disclosure": [
+      "bb.sdk.experimental_desktopBrowsers",
+    ],
+    "Review server access contributions": ["bb.experimental_serverAccess"],
+    "Review cross-provider machine state": [
+      "bb.experimental_machines.getResource",
+    ],
     "V1 setup and plugin-owned settings UI": ["bb.status"],
     "No global flush; refresh owned state": [
       "bb.rpc.experimental_invalidateAll",
@@ -178,6 +183,18 @@ const proofs = [
     "Machine events",
     ["host.experimental_emitSignal"],
     "tests/integration/fake/machine-services.test.ts",
+  ],
+  [
+    "service",
+    "Mentions.register",
+    ["bb.ui.registerMentionProvider"],
+    "apps/server/test/services/plugins/plugin-mention-providers.test.ts",
+  ],
+  [
+    "service",
+    "ModelContributions.register",
+    ["bb.experimental_aiServices.register"],
+    "apps/server/test/services/plugins/plugin-ai-services.test.ts",
   ],
   ["binding", "PluginLifecycle.install", ["bb.onInstall"], installed],
   [

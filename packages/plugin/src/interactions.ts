@@ -184,3 +184,35 @@ export const InteractionForms = defineService("interactions/forms", {
       ) => Promise<FormResult>
     >(),
 });
+
+export type MentionTrigger = "@" | "#" | "$" | "!" | "~";
+export interface MentionSearch {
+  trigger: MentionTrigger;
+  query: string;
+  projectId: string | null;
+  threadId: string | null;
+  signal: AbortSignal;
+}
+export interface MentionItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon?: string;
+}
+export interface MentionContext {
+  context: string;
+  images?: readonly (
+    | { type: "image"; url: string; context?: string }
+    | { type: "localImage"; path: string; context?: string }
+  )[];
+}
+export interface MentionProvider {
+  id: string;
+  label: string;
+  triggers?: readonly MentionTrigger[];
+  search(call: MentionSearch): MentionItem[] | Promise<MentionItem[]>;
+  resolve(itemId: string): MentionContext | Promise<MentionContext>;
+}
+export const Mentions = defineService("interactions/mentions", {
+  register: local<(provider: MentionProvider) => void>(),
+});
