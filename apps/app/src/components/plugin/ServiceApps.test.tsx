@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
 import type { ComponentType } from "react";
+import {
+  MachineInputView,
+  EnvironmentInputView,
+  type EnvironmentInputProps,
+  type MachineInputProps,
+} from "@get-bb/plugin/provider-inputs";
+import { useMachineProviderInputs } from "@/components/pickers/machine-provider-inputs";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   FileOpeners,
@@ -39,7 +46,7 @@ import { AppServiceClient } from "@/lib/app-service-client";
 import { projectAppServices } from "@/lib/app-service-projections";
 import type { AppRequest } from "@bb/domain/plugin-app-services";
 import { ServiceApps, ServiceRoot } from "./ServiceApps";
-import { usePluginId } from "./plugin-context";
+import { PluginContext, usePluginId } from "./plugin-context";
 import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
 
 type Props = { taskId: string };
@@ -830,6 +837,130 @@ it("releases language reservations with the optional child instead of poisoning 
     );
     expect(report).not.toHaveBeenCalled();
   } finally {
+    await graph.stop();
+  }
+});
+
+it("keeps machine and environment controls on the selected owner and revokes old changes", async () => {
+  const { graph, views, install, report } = display();
+  const id = "inputs";
+  let machine: MachineInputProps | undefined;
+  let environment: EnvironmentInputProps | undefined;
+  const make = () =>
+    definePlugin({
+      inject: [MachineInputView, EnvironmentInputView],
+      apply(ctx) {
+        ctx.machinesInputView.machineInputs.add({
+          id: "demo",
+          component: (props) => {
+            machine = props;
+            return <span>Machine</span>;
+          },
+        });
+        ctx.environmentsInputView.environmentInputs.add({
+          id: "demo",
+          component: (props) => {
+            environment = props;
+            return <span>Environment</span>;
+          },
+        });
+      },
+    });
+  const provider = {
+    id: "demo",
+    pluginId: id,
+    displayName: "Machine",
+    inputs: { type: "object" },
+    acceptsEmptyInputs: false,
+  };
+  function Picker({ owner }: { owner: string }) {
+    const { value, blockedReason, control } = useMachineProviderInputs({
+      provider: { ...provider, pluginId: owner },
+      instanceId: "one",
+    });
+    return (
+      <>
+        {control}
+        <span>{blockedReason ?? JSON.stringify(value)}</span>
+      </>
+    );
+  }
+  try {
+    await graph.install(views.source);
+    await install(id, make());
+    const registered = views.collect(id)!.registrations!;
+    setPluginSlotRegistrations(id, registered);
+    const view = render(<Picker owner="other" />);
+    expect(machine).toBeUndefined();
+    expect(screen.getByText(/needs its plugin/)).toBeDefined();
+    view.rerender(<Picker owner={id} />);
+    expect(screen.getByText("Configure Machine.")).toBeDefined();
+    expect(machine!.value).toBeNull();
+    act(() =>
+      machine!.onChange({ status: "blocked", reason: "Choose a region" }),
+    );
+    expect(screen.getByText("Choose a region")).toBeDefined();
+    const settings = { region: "east" };
+    act(() => machine!.onChange({ status: "ready", value: settings }));
+    settings.region = "west";
+    expect(machine!.value).toEqual({ region: "east" });
+    expect(screen.getByText(JSON.stringify({ region: "east" }))).toBeDefined();
+    expect(() =>
+      machine!.onChange({ status: "ready", value: Infinity }),
+    ).toThrow();
+    const saved = machine!.onChange;
+    view.unmount();
+    expect(() => saved({ status: "ready", value: null })).toThrow();
+    const Environment = registered.environmentProviderInputs[0]!.component;
+    const update = vi.fn();
+    const show = (owner: string, hostId?: string) => (
+      <PluginContext.Provider value={owner}>
+        <Environment
+          projectId={hostId ? "p" : null}
+          target={
+            hostId ? { kind: "existing-host", hostId } : { kind: "new-host" }
+          }
+          onChange={update}
+          value={null}
+        />
+      </PluginContext.Provider>
+    );
+    const form = render(show("other", "existing"));
+    expect(environment).toBeUndefined();
+    form.rerender(show(id, "existing"));
+    const first = environment!;
+    expect(first).toMatchObject({
+      projectId: "p",
+      target: { kind: "existing-host", hostId: "existing" },
+      value: null,
+    });
+    const readReason = vi.fn(() => "Missing branch");
+    first.onChange({
+      status: "blocked",
+      get reason() {
+        return readReason();
+      },
+    });
+    expect(readReason).toHaveBeenCalledOnce();
+    form.rerender(show(id));
+    expect(() => first.onChange({ status: "ready", value: {} })).toThrow();
+    const next = environment!;
+    expect(next).toMatchObject({
+      projectId: null,
+      target: { kind: "new-host" },
+    });
+    expect(() => next.onChange({ status: "blocked", reason: " " })).toThrow();
+    next.onChange({ status: "ready", value: { branch: "work" } });
+    await install(id, make());
+    expect(() => next.onChange({ status: "ready", value: null })).toThrow();
+    expect(update.mock.calls).toEqual([
+      [{ status: "blocked", reason: "Missing branch" }],
+      [{ status: "ready", value: { branch: "work" } }],
+    ]);
+    expect(report).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    removePluginSlotRegistrations(id);
     await graph.stop();
   }
 });

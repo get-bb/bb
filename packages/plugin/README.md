@@ -1774,6 +1774,23 @@ Build the installed app with a matching service manifest, as in
 its declared bindings. A paired server or worker does not confer access
 to its own imports.
 
+### Machine and environment inputs
+
+Import `MachineInputView` or `EnvironmentInputView` from
+`@get-bb/plugin/provider-inputs`. Use the provider ID as the slot ID
+in `ctx.machinesInputView.machineInputs.add({ id, component })` or
+`ctx.environmentsInputView.environmentInputs.add({ id, component })`.
+These are independent app grants. Neither registers a provider or
+starts provisioning. The picker matches both installation and provider.
+
+The component receives a copy of `value` (possibly null). Call
+`onChange({ status: "ready", value })` with JSON or
+`onChange({ status: "blocked", reason })` with a nonempty reason.
+Environment controls also receive `projectId` and `target` (new host
+or an existing host ID). Do not reuse callbacks after leaving a
+selection. The server still validates the final inputs. Machine
+inputs persist and are visible to other plugins. Never include secrets.
+
 ### File, code and fence renderers
 
 Import only the app services you need from `@get-bb/plugin/app-renderers`.
