@@ -939,6 +939,22 @@ protocol declarations with a Zod type peer, not a V1 runtime dependency.
 The registration row stays partial for late re-declaration, private setup
 UI and unavailable listings; no change to the totals or routing evidence.
 
+### Environment registration and recheck
+
+[Held setup](../../apps/server/test/environments/create-steps.test.ts)
+compares the engine's version 2 control to an installed service, including
+the path key, attach and setup order and claim release. Retained steps
+are invalid after the operation. [Installed provider checks](../../apps/server/test/threads/environment-providers.test.ts)
+cover checkout facts, Valibot defaults, refusal before allocating a thread,
+live cache recheck, cancellation and removal by key. A [linked collision](../../apps/server/test/services/plugins/plugin-provider-registration.test.ts)
+between a concrete provider and a composition must roll both drafts back.
+
+Registration stays partial: activation only, not late re-declaration or
+the older thread-bound provider API. Recheck uses the existing scheduler.
+No machine bootstrap or change to usage checks. This is not extraction:
+the Threads/Environments cycle is still open. **240 implemented, 21 partial,
+130 open** including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -577,6 +577,19 @@ const proofs = [
   ],
   [
     "service",
+    "EnvironmentProviders.register / compose",
+    ["bb.experimental_environments.register"],
+    "apps/server/test/environments/create-steps.test.ts",
+    "partial",
+  ],
+  [
+    "service",
+    "EnvironmentProviders.recheck",
+    ["bb.experimental_environments.recheck"],
+    "apps/server/test/threads/environment-providers.test.ts",
+  ],
+  [
+    "service",
     "EnvironmentOptions.providers",
     ["bb.sdk.environments.listProviders"],
     "apps/server/test/environments/environment-holds.test.ts",

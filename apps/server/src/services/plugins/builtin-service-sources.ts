@@ -2,6 +2,8 @@ import {
   HostProviders,
   type ProviderOptionsContext,
 } from "@get-bb/plugin/providers";
+import { EnvironmentProviders } from "@get-bb/plugin/environment-providers";
+import { builtinEnvironmentProviders } from "./builtin-environment-providers.js";
 import { ServerProviders } from "@get-bb/plugin/server-providers";
 import { providerClaims } from "./builtin-host-providers.js";
 import { Http } from "@get-bb/plugin/http";
@@ -151,6 +153,7 @@ export function builtinSource(
 }
 
 interface Registrars {
+  environments: BbPluginApi["experimental_environments"];
   providers: BbPluginApi["providers"];
   http: BbPluginApi["http"];
   models: BbPluginApi["experimental_aiServices"];
@@ -302,6 +305,10 @@ export function builtinRegistrations(
       cli,
       background,
       ...agents.sources,
+      builtinSource(
+        describeService(EnvironmentProviders),
+        builtinEnvironmentProviders((caller) => draft(caller).environments),
+      ),
       hostProviders,
       serverProviders,
       toolSources,

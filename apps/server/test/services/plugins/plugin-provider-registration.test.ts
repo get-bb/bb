@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listSystemProviderInfos } from "../../../src/services/system/execution-options.js";
+import { EnvironmentProviders } from "@get-bb/plugin/environment-providers";
 import { HostProviders, type HostProvider } from "@get-bb/plugin/providers";
 import { definePlugin } from "@get-bb/plugin/server";
 import { installServiceEntry } from "../../helpers/service-reader.js";
@@ -169,6 +170,79 @@ describe("bb.providers.register (server)", () => {
       expect(providerRegistry.get("left-id")).not.toBe(first);
       expect(providerRegistry.get("right-id")).not.toBe(second);
       expect(providerRegistry.get("right-id")?.pluginId).toBe("right-offer");
+    });
+  });
+  it("rejects a concrete provider and a composition claiming the same fresh ID across drafts", async () => {
+    await withTestHarness(async (harness) => {
+      const plugins = harness.pluginService;
+      const providers = plugins.environmentProviders;
+      const Link = defineService("folder-source", {
+        version: method({ output: v.string() }),
+      });
+      let conflict = false;
+      const meta = {
+        displayName: "Test folder",
+        description: "Temporary folder",
+        icon: "Folder",
+      };
+      await installServiceEntry(
+        harness,
+        "folder-owner",
+        definePlugin({
+          inject: [EnvironmentProviders],
+          provides: [Link],
+          apply(ctx) {
+            ctx.provide(Link, { version: () => "one" });
+            ctx.environmentsProviders.register({
+              ...meta,
+              id: conflict ? "shared-folder" : "local-folder",
+              async create() {
+                return { status: "failed", message: "not in use" };
+              },
+              async remove() {
+                return { status: "removed" };
+              },
+            });
+          },
+        }),
+      );
+      await installServiceEntry(
+        harness,
+        "composition-owner",
+        definePlugin({
+          inject: [EnvironmentProviders, Link],
+          apply(ctx) {
+            ctx.environmentsProviders.compose({
+              ...meta,
+              id: conflict ? "shared-folder" : "paired-folder",
+              machineProviderId: "dummy",
+              environmentProviderId: "local-folder",
+            });
+          },
+        }),
+      );
+      const get = () =>
+        providers.getEnvironmentProvider("local-folder")?.provider;
+      const pair = () =>
+        providers.listEnvironmentCompositions?.()[0]?.composition;
+      const initial = get();
+      const composed = pair();
+      expect(initial?.id).toBe("local-folder");
+      expect(composed?.id).toBe("paired-folder");
+      conflict = true;
+      expect(await plugins.reload("folder-owner")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(
+          "Environment provider already claimed: shared-folder",
+        ),
+      });
+      expect(get()).toBe(initial);
+      expect(pair()).toBe(composed);
+      expect(providers.getEnvironmentProvider("shared-folder")).toBeUndefined();
+      conflict = false;
+      expect(await plugins.reload("folder-owner")).toMatchObject({ ok: true });
+      expect(get()).not.toBe(initial);
+      expect(pair()).not.toBe(composed);
     });
   });
   it("uses a staged host bridge registration with live settings, existing ownership and revocable leases", async () => {

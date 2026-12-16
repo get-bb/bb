@@ -26,3 +26,4 @@ export type {
   Listeners,
   Provider,
 } from "./surface.js";
+export { type Schema, describe as describeSchema } from "./schema.js";
