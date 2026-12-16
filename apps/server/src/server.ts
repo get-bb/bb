@@ -876,6 +876,7 @@ export function createApp(
           });
       },
     },
+    isDevelopment: deps.config.isDevelopment,
     pluginHostArtifacts: deps.pluginHostArtifacts,
     aiServices: deps.aiServices,
     ensureSharedPortTunnel: (hostId) =>

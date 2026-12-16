@@ -52,6 +52,11 @@
       "source": "./src/storage.ts",
       "types": "./dist/storage.d.ts",
       "default": "./dist/storage.js"
+    },
+    "./ai-services": {
+      "source": "./src/ai-services.ts",
+      "types": "./dist/ai-services.d.ts",
+      "default": "./dist/ai-services.js"
     }
   },
   "scripts": {

@@ -1,6 +1,6 @@
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
-import { isAiTaskAvailable, runAiTask } from "./ai-tasks.js";
+import { isAiTaskAvailable, runAiTask, type AiTaskDeps } from "./ai-tasks.js";
 
 interface TranscribeVoiceInputArgs {
   file: File;
@@ -25,26 +25,7 @@ export async function transcribeVoiceInput(
   deps: LoggedWorkSessionDeps,
   args: TranscribeVoiceInputArgs,
 ): Promise<string> {
-  if (args.file.size === 0) {
-    throw new ApiError(400, "invalid_request", "Audio file must not be empty");
-  }
-  if (args.file.size > VOICE_TRANSCRIPTION_MAX_BYTES) {
-    throw new ApiError(400, "invalid_request", "Audio file exceeds 25MB limit");
-  }
-
-  const hint = trimPrompt(args.prompt);
-  const outcome = await runAiTask(deps, {
-    task: "voice",
-    label: "Voice transcription",
-    signal: args.signal,
-    call: (service, signal) => {
-      if (service.transcribe === null) {
-        throw new Error("This service does not transcribe audio");
-      }
-      return service.transcribe(args.file, { signal, hint });
-    },
-    accept: (raw) => (typeof raw === "string" ? raw.trim() : null),
-  });
+  const outcome = await runVoiceAiTask(deps, args);
   if (outcome.ok) {
     return outcome.value;
   }
@@ -64,4 +45,31 @@ export async function transcribeVoiceInput(
     case "cancelled":
       throw new ApiError(400, "cancelled", "Voice transcription was cancelled");
   }
+}
+
+export async function runVoiceAiTask(
+  deps: AiTaskDeps,
+  args: TranscribeVoiceInputArgs & { timeoutMs?: number },
+) {
+  if (args.file.size === 0) {
+    throw new ApiError(400, "invalid_request", "Audio file must not be empty");
+  }
+  if (args.file.size > VOICE_TRANSCRIPTION_MAX_BYTES) {
+    throw new ApiError(400, "invalid_request", "Audio file exceeds 25MB limit");
+  }
+
+  const hint = trimPrompt(args.prompt);
+  return runAiTask(deps, {
+    task: "voice",
+    label: "Voice transcription",
+    signal: args.signal,
+    timeoutMs: args.timeoutMs,
+    call: (service, signal) => {
+      if (service.transcribe === null) {
+        throw new Error("This service does not transcribe audio");
+      }
+      return service.transcribe(args.file, { signal, hint });
+    },
+    accept: (raw) => (typeof raw === "string" ? raw.trim() : null),
+  });
 }

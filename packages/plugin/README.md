@@ -246,6 +246,31 @@ provides the existing plugin-specific KV store as `ctx.storageKv`. Reads
 return untrusted data; validate before using it. Mutations require a
 committed plugin. Injecting storage grants no database handle.
 
+## AI services
+
+A server can inject `AiServices` from `@get-bb/plugin/ai-services`.
+`await ctx.aiServices.list()` returns readiness, rank and current task
+selections. `ctx.aiServices.available("voice")` reads cached readiness
+synchronously; an unknown status is not ready. `select({ task, selection })`
+changes the same per-task setting as bb. It does not choose a new registry.
+
+```ts
+const result = await ctx.aiServices.complete({
+  task: "thread-title",
+  prompt,
+  timeoutMs: 8000,
+  signal,
+});
+if (result.ok) return result.value;
+ctx.log.warn(result.message);
+```
+
+Use `transcribe({ file, prompt, signal })` for voice. The execution methods
+are local to the server and accept an optional deadline and signal. A
+successful result identifies the model by plugin ID and service ID, not
+by a live callback. Only committed plugins can change settings or run a
+model. Don't send a prompt again on transport failure.
+
 ## Dispatch and capacity
 
 `@get-bb/plugin/threads` exports the first, deliberately limited `Threads`
