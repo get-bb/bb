@@ -73,6 +73,14 @@ const policies = [
   ],
   [
     "operator",
+    "Enabling one provider can reactivate its disabled plugin. Review with the operator controls for plugin activation rather than granting that to catalog readers.",
+    server + "system/provider-management.test.ts",
+    "bb.sdk.providers",
+    ["setEnabled"],
+    "available",
+  ],
+  [
+    "operator",
     "Review enrollment separately from listing hosts. Preserve the old preview binding; do not add setup authority to every host consumer.",
     preview + "next-resources.test.ts",
     hosts,

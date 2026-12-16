@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { appSettingsUpdateSchema, defaultAppSettings } from "@bb/domain";
 import { getDisabledProviderIds } from "@bb/db";
@@ -6,7 +6,13 @@ import { systemProviderCatalogEntrySchema } from "@bb/server-contract";
 import { requireBridgeLaunchForProviderId } from "../../src/services/system/provider-bridge-launch.js";
 import { listSystemProviderInfos } from "../../src/services/system/execution-options.js";
 import { resolveCreateThreadExecutionDefaults } from "../../src/services/threads/thread-default-policy.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ProviderDirectory } from "@get-bb/plugin/providers";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { readJson } from "../helpers/json.js";
 
 async function readCatalog(response: Response) {
@@ -33,6 +39,59 @@ async function visibleProviderIds(harness: TestAppHarness) {
     (provider) => provider.id,
   );
 }
+
+it("keeps the installed catalog read-only while V1 can also enable a disabled plugin", async () => {
+  const server = await startTestServer({ seedFirstPartyProviders: false });
+  try {
+    await server.pluginService.install("builtin:provider-acp", {
+      kind: "root",
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const target = "acp-grok";
+    const sibling = "acp-opencode";
+    const { client: read } = await installServiceReader(
+      server,
+      "catalog-reader",
+      ProviderDirectory,
+      (c) => c.catalog(),
+    );
+    expect(read).not.toHaveProperty("setEnabled");
+    const legacy = server.pluginService.getApi("catalog-reader")!.sdk.providers;
+    expect(await read.catalog()).toEqual(await legacy.catalog());
+    const off = await legacy.setEnabled({ providerId: target, enabled: false });
+    expect(off).toEqual(await read.catalog());
+    expect(off.find((p) => p.id === target)).toMatchObject({
+      enabled: false,
+      pluginEnabled: true,
+    });
+    expect((await read.list()).map((p) => p.id)).not.toContain(target);
+    expect(() => requireBridgeLaunchForProviderId(server.deps, target)).toThrow(
+      /disabled/,
+    );
+    await legacy.setEnabled({ providerId: sibling, enabled: false });
+    await server.pluginService.setEnabled("provider-acp", false);
+    expect((await read.catalog()).find((p) => p.id === target)).toMatchObject({
+      pluginEnabled: false,
+    });
+    const on = await legacy.setEnabled({ providerId: target, enabled: true });
+    expect(on).toEqual(await read.catalog());
+    expect(on.find((p) => p.id === target)).toMatchObject({
+      enabled: true,
+      pluginEnabled: true,
+    });
+    expect(on.find((p) => p.id === sibling)).toMatchObject({
+      enabled: false,
+      pluginEnabled: true,
+    });
+    expect(getDisabledProviderIds(server.db)).toEqual([sibling]);
+    expect((await read.list()).map((p) => p.id)).toContain(target);
+    await server.pluginService.setEnabled("catalog-reader", false);
+    expect(() => read.catalog()).toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("provider management", () => {
   it("lists every registered provider's info in picker order, including providers no host has installed", async () => {

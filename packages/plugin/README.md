@@ -699,6 +699,20 @@ Import only the needed grants from `@get-bb/plugin/environments`:
   subject. Check the returned `commitSha`. If the response is lost,
   inspect the workspace before deciding whether to submit again.
 
+### Provider directory and model picker
+
+Use `@get-bb/plugin/providers`. The existing `Providers` contract used
+by Workflows still returns its narrow projection. For full records:
+
+- `ProviderDirectory`: `ctx.providersDirectory.list({ hostId, capability: "usage" })`
+  lists providers for a host. An environment ID can replace the host ID.
+  `catalog()` also includes disabled entries; neither method enables them.
+- `ProviderPicker`: `ctx.providersPicker.models(providerId, { projectId, selectedModel })`
+  returns the roster, permission ceiling, regular and selected-only models
+  and any model load error. A project uses its default host unless supplied
+  explicitly. An environment replaces both selectors. Omit the provider ID
+  for the server's default lookup. Pass a signal last to cancel a read.
+
 ### Machine lifecycle
 
 Server contracts from `@get-bb/plugin/machines`:

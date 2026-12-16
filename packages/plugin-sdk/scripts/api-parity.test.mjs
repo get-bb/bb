@@ -317,6 +317,28 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     test: null,
     review: { proposal: "operator" },
   });
+  for (const [method, target] of [
+    ["providers.list", "ProviderDirectory.list"],
+    ["providers.catalog", "ProviderDirectory.catalog"],
+    ["system.executionOptions", "ProviderPicker.models"],
+    ["providers.models", "ProviderPicker.models"],
+  ])
+    expect(byName.get("bb.sdk." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test:
+        "apps/server/test/system/provider-" +
+        (method === "providers.catalog" ? "management" : "routing") +
+        ".test.ts",
+    });
+  expect(byName.get("bb.sdk.providers.setEnabled")).toMatchObject({
+    kind: "review",
+    status: "open",
+    preview: "available",
+    test: null,
+    review: { proposal: "operator" },
+  });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],
@@ -534,7 +556,7 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     status: "open",
     review: { proposal: "operator" },
   });
-  expect(review).toHaveLength(70);
+  expect(review).toHaveLength(71);
   for (const row of review) {
     expect(row).toMatchObject({
       status: "open",

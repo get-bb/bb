@@ -1,6 +1,6 @@
 import { getAppSettings, updateHost } from "@bb/db";
 import { defaultAppSettings } from "@bb/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { HostDaemonOnlineRpcRequestMessage } from "@bb/host-daemon-contract";
 import {
@@ -8,6 +8,7 @@ import {
   systemExecutionOptionsResponseSchema,
   systemProviderInfoSchema,
 } from "@bb/server-contract";
+import { registerFirstPartyProviders } from "../helpers/provider-registry.js";
 import { availableModelFixture } from "../helpers/available-models.js";
 import { readJson } from "../helpers/json.js";
 import { registerHostRpcResponder } from "../helpers/host-rpc.js";
@@ -17,7 +18,13 @@ import {
   seedPrimaryHost,
   seedProjectWithSource,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ProviderDirectory, ProviderPicker } from "@get-bb/plugin/providers";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { createProviderRegistryService } from "../../src/services/providers/provider-registry.js";
 import { listSystemProviderInfos } from "../../src/services/system/execution-options.js";
 
@@ -69,6 +76,183 @@ async function providerIds(response: Response): Promise<string[]> {
   const body = systemProviderInfoSchema.array().parse(await readJson(response));
   return body.map((provider) => provider.id);
 }
+
+it("uses the selected machine for full provider facts and picker options without changing workflow access", async () => {
+  const server = await startTestServer();
+  try {
+    const primary = seedHostSession(server.deps, {
+      id: "primary-provider-machine",
+    });
+    const remote = seedHostSession(server.deps, {
+      id: "remote-provider-machine",
+    });
+    seedPrimaryHost(server.deps, primary.host.id);
+    const hostId = remote.host.id;
+    updateHost(server.db, server.hub, hostId, {
+      maxPermissionMode: "accept-edits",
+    });
+    const { project } = seedProjectWithSource(server.deps, { hostId });
+    const projectId = project.id;
+    const { id: environmentId } = seedEnvironment(server.deps, {
+      hostId,
+      projectId,
+    });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: directory } = await installServiceReader(
+      server,
+      "provider-directory",
+      ProviderDirectory,
+      (c) => c.list(),
+    );
+    const providerId = "codex";
+    const { client: picker, refused } = await installServiceReader(
+      server,
+      "picker",
+      ProviderPicker,
+      (c) => c.models(providerId),
+    );
+    expect(refused).toContain("active plugin");
+    expect(directory).not.toHaveProperty("setEnabled");
+    expect(picker).not.toHaveProperty("list");
+    const sdk = server.pluginService.getApi("picker")!.sdk;
+    const first = registerHostRpcResponder(server, {
+      hostId: primary.host.id,
+      sessionId: primary.session.id,
+      handle: (r) => providerHostResponse(r, "acp-opencode", "primary-model"),
+    });
+    const second = registerHostRpcResponder(server, {
+      hostId,
+      sessionId: remote.session.id,
+      handle: (r) =>
+        r.command.type === "provider.list_models"
+          ? {
+              ok: true,
+              result: {
+                models: [availableModelFixture({ model: "remote-model" })],
+                selectedOnlyModels: [
+                  availableModelFixture({ model: "retired-model" }),
+                ],
+              },
+            }
+          : providerHostResponse(r, "acp-omp", "remote-model"),
+    });
+    const send = vi.spyOn(sdk.providers, "models");
+    for (const mixed of [
+      { hostId, environmentId },
+      { projectId, environmentId },
+      { providerId: "unexpected" },
+    ])
+      await expect(
+        Reflect.apply(picker.models, null, [providerId, mixed]),
+      ).rejects.toThrow();
+    await expect(
+      picker.models(providerId, { projectId }, AbortSignal.abort()),
+    ).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+    const roster = await directory.list();
+    expect(roster).toEqual(await sdk.providers.list());
+    expect(roster.map((p) => p.id)).toContain("acp-opencode");
+    const there = await directory.list({ hostId });
+    expect(there).toEqual(await directory.list({ environmentId }));
+    expect(there.map((p) => p.id)).toContain("acp-omp");
+    expect(there.map((p) => p.id)).not.toContain("acp-opencode");
+    const usage = await directory.list({ capability: "usage", hostId });
+    expect(usage).toEqual(
+      await sdk.providers.list({ capability: "usage", hostId }),
+    );
+    expect(usage.length).toBeGreaterThan(0);
+    expect(usage.every((p) => p.maintenance.usage)).toBe(true);
+    expect(await picker.models(providerId)).toMatchObject({
+      permissionCeiling: "full",
+      models: [{ model: "primary-model" }],
+    });
+    const selected = await picker.models(providerId, { environmentId });
+    expect(selected).toMatchObject({
+      permissionCeiling: "accept-edits",
+      models: [{ model: "remote-model" }],
+    });
+    expect(selected).toEqual(
+      await sdk.providers.models({ providerId, environmentId }),
+    );
+    expect(selected).toEqual(
+      await sdk.system.executionOptions({ providerId, hostId }),
+    );
+    expect(
+      await picker.models(providerId, { projectId, preferCached: true }),
+    ).toEqual(selected);
+    expect(
+      second.requests.filter((r) => r.command.type === "provider.list_models"),
+    ).toHaveLength(1);
+    const pinned = { hostId, projectId, selectedModel: "retired-model" };
+    const selectedOnly = await picker.models(providerId, pinned);
+    expect(selectedOnly).toEqual(
+      await sdk.providers.models({ providerId, ...pinned }),
+    );
+    expect(selectedOnly.selectedOnlyModels.map((row) => row.model)).toContain(
+      "retired-model",
+    );
+    expect(await picker.models()).toEqual(await sdk.system.executionOptions());
+    first.unregister();
+    second.unregister();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
+
+it("keeps an unavailable provider visible without probing it or selecting another model", async () => {
+  const server = await startTestServer({ seedFirstPartyProviders: false });
+  try {
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client } = await installServiceReader(
+      server,
+      "model-selection",
+      ProviderPicker,
+      (c) => c.models(),
+    );
+    await registerFirstPartyProviders(server.deps.providerRegistry, {
+      excludePluginIds: ["provider-acp"],
+      unavailablePluginIds: ["provider-codex"],
+    });
+    const { host, session } = seedHostSession(server.deps, {
+      id: "unavailable-machine",
+    });
+    const responder = registerHostRpcResponder(server, {
+      hostId: host.id,
+      sessionId: session.id,
+      handle: (r) => providerHostResponse(r, "other", "unexpected"),
+    });
+    const input = { hostId: host.id };
+    const result = await client.models("codex", input);
+    expect(result).toMatchObject({
+      models: [],
+      selectedOnlyModels: [],
+      modelLoadError: {
+        providerId: "codex",
+        code: "provider_unavailable",
+        detail: null,
+      },
+    });
+    expect(result.providers.find((row) => row.id === "codex")?.available).toBe(
+      false,
+    );
+    expect(result).toEqual(
+      await server.pluginService
+        .getApi("model-selection")!
+        .sdk.system.executionOptions({ ...input, providerId: "codex" }),
+    );
+    expect(
+      responder.requests.filter(
+        (r) => r.command.type === "provider.list_models",
+      ),
+    ).toHaveLength(0);
+    responder.unregister();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("system provider host routing", () => {
   it("separates provider discovery by explicit host and environment host while preserving primary fallback", async () => {

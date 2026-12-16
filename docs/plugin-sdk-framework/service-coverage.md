@@ -622,6 +622,19 @@ commands, so it remains open for operator review alongside enrollment,
 not an approved exclusion. 181 implemented, 26 partial, 184 open; 285
 service paths, 36 bindings and 70 review proposals.
 
+### Full provider directory and model picker
+
+[Two scripted machines](../../apps/server/test/system/provider-routing.test.ts)
+verify primary, host, environment and project lookups. The same picker
+covers both V1 model queries and system execution options. It retains
+the target permission ceiling, selected-only models and structured
+errors. The narrow [workflow inputs](../../tests/integration/fake/workflow-inputs.test.ts)
+remain unchanged. The [installed catalog test](../../apps/server/test/system/provider-management.test.ts)
+shows that enabling a provider can reactivate a disabled plugin while
+leaving a sibling off. Keep that command open for operator review, not
+part of catalog reads. 185 implemented, 24 partial, 182 open including
+71 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

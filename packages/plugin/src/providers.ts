@@ -1,3 +1,4 @@
+import type { TurnExecution } from "./queue.js";
 import * as v from "valibot";
 import { defineService, local, method } from "./contract.js";
 
@@ -36,5 +37,127 @@ export const Providers = defineService("providers", {
         input: v.InferOutput<typeof modelQuery>,
         signal?: AbortSignal,
       ) => Promise<v.InferOutput<typeof modelCatalog>>
+    >(),
+});
+
+type Permission = TurnExecution["permissionMode"];
+type Trigger = "/" | "$";
+type ComposerAction =
+  | { kind: "skills"; trigger: Trigger }
+  | {
+      kind: "plan" | "goal";
+      command: { trigger: Trigger; name: string; trailingText: string };
+    };
+type Option = { id: string; label: string; description?: string };
+export interface ProviderInfo {
+  id: string;
+  pluginId: string;
+  displayName: string;
+  family?: string;
+  icon?: { glyph: string };
+  logoUrl: string | null;
+  maintenance: { health: boolean; usage: boolean; installation: boolean };
+  capabilities: {
+    supportsThreadArchive: boolean;
+    supportsThreadRename: boolean;
+    supportsServiceTier: boolean;
+    supportsNativeUserQuestion: boolean;
+    supportsFork: boolean;
+    supportsSessionRewind: boolean;
+    permissionModes: Permission[];
+    modelCatalogScope: "host" | "workspace";
+  };
+  composerActions: ComposerAction[];
+  completedTurnDisplay: "collapse" | "flat";
+  activeTurnDisplay?: "rows" | "rollup";
+  available: boolean;
+  placement?: "host" | "server";
+  strings?: {
+    signInHint: string;
+    expiredHint: string;
+    installUrl: string;
+    brandPrefix?: string;
+    planModeCopy?: string;
+    iconTint?: { light: string; dark: string };
+  };
+  serviceTiers?: (Option & { icon?: string })[];
+  reasoningLevels?: (Option & { icon?: string })[];
+  extensionKinds?: Record<string, { item: boolean; state: boolean }>;
+}
+export interface ProviderListing {
+  id: string;
+  displayName: string;
+  pluginId: string;
+  pluginName: string;
+  pluginEnabled: boolean;
+  enabled: boolean;
+  available: boolean;
+  logoUrl: string | null;
+  info: ProviderInfo | null;
+}
+export type SessionOption = Option & { category?: string } & (
+    | { type: "select"; value: string; values: (Option & { group?: string })[] }
+    | { type: "boolean"; value: boolean; fixed?: boolean }
+  );
+export interface PickerModel {
+  id: string;
+  model: string;
+  displayName: string;
+  description: string;
+  routeProviderId?: string;
+  routeProviderLabel?: string;
+  reasoningDiscovery: "unknown" | "known";
+  supportedReasoningEfforts: {
+    reasoningEffort: string;
+    label?: string;
+    description: string;
+  }[];
+  defaultReasoningEffort: string;
+  supportedServiceTiers?: {
+    id: string;
+    label?: string;
+    description?: string;
+  }[];
+  sessionOptions?: SessionOption[];
+  isDefault: boolean;
+}
+export interface PickerOptions {
+  providers: ProviderInfo[];
+  permissionCeiling: Permission;
+  models: PickerModel[];
+  selectedOnlyModels: PickerModel[];
+  modelLoadError: {
+    providerId: string;
+    code:
+      | "provider_unavailable"
+      | "missing_executable"
+      | "auth_required"
+      | "timeout"
+      | "failed";
+    detail: string | null;
+  } | null;
+}
+type Source =
+  | { hostId?: string; environmentId?: never }
+  | { environmentId: string; hostId?: never };
+export type ProviderFilter = Source & { capability?: "usage" };
+export type PickerInput = (
+  | { hostId?: string; projectId?: string; environmentId?: never }
+  | { environmentId: string; hostId?: never; projectId?: never }
+) & { selectedModel?: string; preferCached?: boolean };
+export const ProviderDirectory = defineService("providers/directory", {
+  list: local<
+    (input?: ProviderFilter, signal?: AbortSignal) => Promise<ProviderInfo[]>
+  >(),
+  catalog: local<() => Promise<ProviderListing[]>>(),
+});
+export const ProviderPicker = defineService("providers/picker", {
+  models:
+    local<
+      (
+        providerId?: string,
+        input?: PickerInput,
+        signal?: AbortSignal,
+      ) => Promise<PickerOptions>
     >(),
 });
