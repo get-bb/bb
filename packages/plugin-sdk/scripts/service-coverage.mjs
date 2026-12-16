@@ -129,6 +129,7 @@ const proofs = [
     author,
     "partial",
   ],
+  ["binding", "PluginLifecycle.install", ["bb.onInstall"], installed],
   [
     "binding",
     "Cli",

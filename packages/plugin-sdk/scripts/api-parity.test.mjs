@@ -109,6 +109,13 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     routing: "not-proven",
     test: "apps/app/src/lib/installed-service-apps.test.tsx",
   });
+  expect(byName.get("bb.onInstall")).toMatchObject({
+    status: "implemented",
+    kind: "binding",
+    target: "PluginLifecycle.install",
+    routing: "not-proven",
+    test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
+  });
   expect(byName.get("bb.sdk.terminals.restart")).toMatchObject({
     status: "implemented",
     target: "Terminals",

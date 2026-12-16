@@ -350,6 +350,18 @@ aborted the invocation and left no pending form. Re-enabling it accepted
 a new answer via the configured keyboard shortcuts. This is not a new
 CLI command, a general decision grant or a custom timeline renderer.
 
+### Fresh installation
+
+The [installer](../../apps/server/src/services/plugins/plugin-registration.ts)
+captures the fresh generation's `plugin/install` listeners while it still
+holds the lifecycle lock. The existing handler runner dispatches after
+CLI synchronization. The [installed test](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+pauses that synchronization and reloads the plugin: the new generation
+must not receive the old event. It also checks serial callbacks, failure,
+withdrawal, a rejected draft, missing dependencies, restart, removal and
+reinstallation. This is one scoped binding (47 implemented, 37 partial,
+307 open). The 67 pending policy questions are unchanged.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

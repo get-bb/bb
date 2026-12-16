@@ -134,7 +134,7 @@ interface PluginRegistrationContext {
   syncCliSkill: () => Promise<void>;
   notifyPluginsChanged: () => void;
   list: () => InstalledPlugin[];
-  runInstallHandlers: (id: string) => Promise<void>;
+  prepareInstallHandlers: (id: string) => () => Promise<void>;
   pluginLog: PluginEventLog;
   safeModeActivationRefusal: (
     args: SafeModeActivationRefusalArgs,
@@ -156,7 +156,7 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
     syncCliSkill,
     notifyPluginsChanged,
     list,
-    runInstallHandlers,
+    prepareInstallHandlers,
     pluginLog,
   } = context;
   const logger = deps.logger;
@@ -397,6 +397,7 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
       ? initialManifest
       : await validateInstallDir(args);
     let isFreshInstall = false;
+    let dispatchInstall: (() => Promise<void>) | undefined;
     commitInstall();
     await withLifecycleLock(manifest.id, async () => {
       const existing = getInstalledPlugin(deps.db, manifest.id);
@@ -459,10 +460,11 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
           `plugin ${manifest.id} source moved from ${movedFrom.source} to ${args.source}; settings, secrets, and schedules were kept`,
         );
       }
+      if (isFreshInstall) dispatchInstall = prepareInstallHandlers(manifest.id);
     });
     await syncCliSkill();
     notifyPluginsChanged();
-    if (isFreshInstall) await runInstallHandlers(manifest.id);
+    if (dispatchInstall) await dispatchInstall();
     const entry = list().find((p) => p.id === manifest.id);
     if (!entry) throw new Error(`plugin ${manifest.id} missing after install`);
     deps.telemetry.capture(
