@@ -1,8 +1,10 @@
 import {
   copyFile,
+  cp,
   mkdir,
+  mkdtemp,
   readFile,
-  symlink,
+  rm,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -20,13 +22,25 @@ import { withHarness, startHarnessDaemon } from "../helpers/harness.js";
 import { createIntegrationFetch } from "../helpers/fetch.js";
 
 async function buildMeter(root: string, id: string, standby = false) {
-  const dir = join(root, "bb-plugin-" + id);
-  await mkdir(dir);
-  await symlink(
-    join(import.meta.dirname, "../node_modules"),
-    join(dir, "node_modules"),
-    "junction",
-  );
+  const dir = await mkdtemp(join(import.meta.dirname, "../.meter-build-"));
+  try {
+    await bundleMeter(dir, join(root, "meter.log"), id, standby);
+    const target = join(root, "bb-plugin-" + id);
+    await mkdir(target);
+    await copyFile(join(dir, "package.json"), join(target, "package.json"));
+    await cp(join(dir, "dist"), join(target, "dist"), { recursive: true });
+    return "path:" + target;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function bundleMeter(
+  dir: string,
+  journal: string,
+  id: string,
+  standby: boolean,
+) {
   const config = {
     name: "bb-plugin-" + id,
     type: "module",
@@ -49,7 +63,7 @@ async function buildMeter(root: string, id: string, standby = false) {
     );
   await writeFile(
     join(dir, "journal.ts"),
-    "export const journal=" + JSON.stringify(join(root, "meter.log")) + ";",
+    "export const journal=" + JSON.stringify(journal) + ";",
   );
   if (standby)
     await writeFile(
@@ -72,7 +86,6 @@ async function buildMeter(root: string, id: string, standby = false) {
   config.bb.server = "./dist/server.js";
   config.bb.host = "./dist/host.js";
   await writePackage();
-  return "path:" + dir;
 }
 
 const status = z.object({
