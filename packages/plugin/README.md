@@ -276,6 +276,42 @@ describes the schema shown to the model, not a new input parser.
 [Workflows](../../plugins/workflows/src/tools.ts) uses this to request a
 specific result on a worker and verifies it against the stored schema.
 
+### More session contributions
+
+These separate contracts also come from `@get-bb/plugin/agents`. Choose
+the smallest input you need.
+
+- `AgentInstructions`: answer `agents/instructions/section` with a
+  string or `null`. Receives only `{ threadId, projectId }`. Sections
+  are ordered by plugin ID, capped at 32,768 characters and separate
+  from tool-specific instructions and the selector's instructions.
+- `AgentSessions`: answer `agents/sessions/configure` **instead of**
+  `agents/configure` to select with a full session. A session has
+  `thread`, `project`, `origin`, `provider` (model and capabilities),
+  `environment` and `host` (both null for server placement) and frozen
+  `pluginMetadata` for this plugin. Validate metadata as untrusted
+  input. Registering both selectors rejects the selection for this
+  plugin, not the other contributions.
+- `AgentServers`: answer `agents/mcp/servers` with `null` or up to
+  16 HTTP MCP servers for a machine session. Use either an absolute
+  `url` or one of this plugin's HTTP routes, not both. Route registration
+  needs `Http` separately. Names must be unique. The first plugin by
+  ID wins across plugins. Running sessions keep their original servers.
+- `AgentSources`: call `ctx.agentsSources.register({ list, execute })`
+  once during activation. A synchronous `list(session)` returns `null`
+  or `{ tools, namespaces? }` with at most 128 entries each. Tools name
+  their namespace if any and carry a description and object JSON
+  `inputSchema`. Validate the raw input inside `execute(name, input, call)`.
+  Calls use the current listing for that thread. The host marks these
+  tools as alternatives to the same plugin's MCP servers on bridges
+  that support them. Server sessions keep namespaces; machine tools
+  are flat.
+
+The three hooks can answer asynchronously. Duplicate, malformed, timed
+out and retired answers are omitted for that plugin and decision. A
+source instead registers a pair of local functions; listing and calling
+a tool are different operations.
+
 ## Exposing an operation to the owner
 
 A server method or state is not automatically callable by an end user.

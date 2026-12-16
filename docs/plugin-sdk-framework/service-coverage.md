@@ -870,6 +870,25 @@ V1 decisions. Only the dispatch program is routed through the policy
 checkpoint; this does not prove a replaceable Threads implementation.
 233 implemented, 20 partial, 138 open including 90 review proposals.
 
+### Session contributions
+
+[Installed session tests](../../apps/server/test/services/plugins/plugin-agent-contributions.test.ts)
+build the actual start and submit payloads and the separate server
+configuration. V1 callbacks remain synchronous. Service hooks have a
+five-second limit. The existing compact selector stays separate; a
+full selector, a server list or a tool source gets only the metadata
+of the declaring plugin. Instructions use IDs only. Covered conflicts,
+own-route validation, omission, label order, truncation and retirement.
+
+The same V1 and service source cases compare names, namespaces, invalid
+entries, fallback markers and calls. A retained listing from a different
+thread or a previous load cannot execute. The [agent bridge](../../packages/agent-runtime/src/thread-mcp-servers.test.ts)
+checks whether to prefer a server over the corresponding tools. These
+are fixture commands, not live agent sessions. The raw JSON escape hatch
+for static tools remains partial: dynamic listings do not make it part
+of `Agents.tool`. No conversion of MCP Gateway or other stock entries.
+237 implemented, 19 partial and 135 open including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

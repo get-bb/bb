@@ -59,3 +59,88 @@ export const Agents = defineService("agents", {
     }),
   }),
 });
+
+const text = v.nullable(v.string());
+const session = v.object({
+  pluginMetadata: v.unknown(),
+  thread: v.object({
+    id,
+    title: text,
+    parentThreadId: text,
+    sourceThreadId: text,
+  }),
+  project: v.object({
+    id,
+    kind: v.picklist(["standard", "personal"]),
+    name: v.string(),
+    gitRemoteUrl: text,
+  }),
+  environment: v.nullable(
+    v.object({
+      id,
+      name: text,
+      path: text,
+      branchName: text,
+      workspaceProvisionType: v.nullable(
+        v.picklist(["unmanaged", "managed-worktree", "personal"]),
+      ),
+    }),
+  ),
+  host: v.nullable(v.object({ id, name: v.string() })),
+  provider: v.object({
+    id,
+    model: v.string(),
+    capabilities: v.object({ supportsNativeUserQuestion: v.boolean() }),
+  }),
+  origin: v.object({ kind: v.nullable(v.literal("fork")), pluginId: text }),
+});
+export type AgentSession = v.InferOutput<typeof session>;
+export const AgentSessions = defineService("agents/sessions", {
+  configure: hook({ input: session, output: Agents.members.configure.output }),
+});
+export const AgentInstructions = defineService("agents/instructions", {
+  section: hook({
+    input: v.object({ threadId: id, projectId: id }),
+    output: text,
+  }),
+});
+const address = {
+  name: id,
+  headers: v.optional(v.record(v.string(), v.string())),
+};
+export const AgentServers = defineService("agents/mcp", {
+  servers: hook({
+    input: session,
+    output: v.nullable(
+      v.pipe(
+        v.array(
+          v.union([
+            v.strictObject({ ...address, route: id }),
+            v.strictObject({ ...address, url: id }),
+          ]),
+        ),
+        v.maxLength(16),
+      ),
+    ),
+  }),
+});
+export interface AgentToolSource {
+  list(context: AgentSession): {
+    tools: readonly {
+      name: string;
+      description: string;
+      inputSchema: Record<string, unknown>;
+      namespace?: string;
+    }[];
+    namespaces?: readonly { name: string; description: string }[];
+  } | null;
+  execute(
+    name: string,
+    input: unknown,
+    call: AgentCall,
+  ): AgentToolResult | Promise<AgentToolResult>;
+  presentation?: AgentTool<unknown>["presentation"];
+}
+export const AgentSources = defineService("agents/sources", {
+  register: local<(source: AgentToolSource) => void>(),
+});

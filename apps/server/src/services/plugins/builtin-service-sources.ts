@@ -3,7 +3,13 @@ import { registerRoute, registerSocket } from "./builtin-http.js";
 import { ModelContributions } from "@get-bb/plugin/ai-services";
 import { registerModel } from "./builtin-ai.js";
 import { Mentions, type MentionProvider } from "@get-bb/plugin/interactions";
-import { Agents, type AgentTool } from "@get-bb/plugin/agents";
+import {
+  AgentSessions,
+  AgentSources,
+  Agents,
+  type AgentTool,
+  type AgentToolSource,
+} from "@get-bb/plugin/agents";
 import { sessionSelectors } from "./service-agent-selection.js";
 import { describeService } from "@get-bb/plugin";
 import { PluginLifecycle } from "@get-bb/plugin/lifecycle";
@@ -25,6 +31,7 @@ import type { stageSqlite } from "./service-sqlite.js";
 import type { DbConnection } from "@bb/db";
 import { jsonValueSchema } from "@bb/domain";
 import type { PluginServiceContract } from "@bb/domain/plugin-service-contract";
+import * as v from "valibot";
 import { z } from "zod";
 import { createPluginKv } from "./plugin-kv.js";
 import { reservedServerRoots } from "./server-service-artifact.js";
@@ -218,7 +225,31 @@ export function builtinRegistrations(db: DbConnection) {
         );
       },
     }),
+    (service) => builtinSource(describeService(service), {}),
   );
+  const toolSources = builtinSource(describeService(AgentSources), {
+    register(caller, ...args) {
+      const { agents } = draft(caller);
+      const source = args[0] as AgentToolSource;
+      if (
+        args.length !== 1 ||
+        typeof source?.list !== "function" ||
+        typeof source.execute !== "function"
+      )
+        throw Error("Expected a tool source");
+      agentService(agents, caller.signal, true).toolSource({
+        presentation: source.presentation,
+        list(context) {
+          return source.list(
+            v.parse(AgentSessions.members.configure.input, context),
+          );
+        },
+        execute(name, input, call) {
+          return source.execute(name, input, call);
+        },
+      });
+    },
+  });
   function jobs(caller: ServiceCaller) {
     const { background } = draft(caller);
     return bindBackground(background, caller.signal, () => !caller.committed);
@@ -248,7 +279,8 @@ export function builtinRegistrations(db: DbConnection) {
     sources: [
       cli,
       background,
-      agents.source,
+      ...agents.sources,
+      toolSources,
       mentions,
       models,
       http,
@@ -256,6 +288,8 @@ export function builtinRegistrations(db: DbConnection) {
     ],
     installHandlers,
     selectors: agents.selectors,
+    instructions: agents.instructions,
+    servers: agents.servers,
     async stage(
       id: string,
       registrars: Registrars,

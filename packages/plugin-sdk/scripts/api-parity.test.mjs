@@ -586,18 +586,23 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
         test: directory,
       });
     }
-  expect(byName.get("bb.agents.configure")).toMatchObject({
-    target: "Agents.configure",
-    status: "partial",
-    routing: "not-proven",
-  });
+  for (const [name, target] of Object.entries({
+    configure: "AgentSessions.configure",
+    contributeInstructions: "AgentInstructions.section",
+    experimental_contributeMcpServers: "AgentServers.servers",
+    experimental_registerToolSource: "AgentSources.register",
+  })) {
+    expect(byName.get("bb.agents." + name)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/services/plugins/plugin-agent-contributions.test.ts",
+    });
+  }
   expect(byName.get("bb.agents.registerTool")).toMatchObject({
     target: "Agents.tool",
     status: "partial",
   });
-  expect(byName.get("bb.agents.experimental_registerToolSource")?.status).toBe(
-    "open",
-  );
   for (const method of [
     "childSummary",
     "experimental_listAncestors",

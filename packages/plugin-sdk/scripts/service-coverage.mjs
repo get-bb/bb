@@ -132,6 +132,8 @@ const files = "tests/integration/fake/files.test.ts";
 const providerRouting = "apps/server/test/system/provider-routing.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
+const sessions =
+  "apps/server/test/services/plugins/plugin-agent-contributions.test.ts";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
 const cascade = "apps/server/test/public/public-thread-cascade.test.ts";
 const restoration =
@@ -267,7 +269,25 @@ const proofs = [
     installed,
   ],
   ["service", "Agents.tool", ["bb.agents.registerTool"], tools, "partial"],
-  ["service", "Agents.configure", ["bb.agents.configure"], tools, "partial"],
+  ["service", "AgentSessions.configure", ["bb.agents.configure"], sessions],
+  [
+    "service",
+    "AgentInstructions.section",
+    ["bb.agents.contributeInstructions"],
+    sessions,
+  ],
+  [
+    "service",
+    "AgentServers.servers",
+    ["bb.agents.experimental_contributeMcpServers"],
+    sessions,
+  ],
+  [
+    "service",
+    "AgentSources.register",
+    ["bb.agents.experimental_registerToolSource"],
+    sessions,
+  ],
   ["binding", "Context.pluginId", ["bb.pluginId"], installed],
   ["binding", "Context.effect", ["bb.onDispose"], installed],
   ["binding", "Context.settings", ["bb.settings.define"], installed, "partial"],

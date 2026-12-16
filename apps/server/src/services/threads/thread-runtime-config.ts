@@ -218,10 +218,11 @@ export async function resolveServerPlacedRuntimeConfig(
     );
   }
   for (const contribution of listPluginInstructionContributions()) {
-    const text = contribution.provider({
+    const section = contribution.provider({
       threadId: thread.id,
       projectId: thread.projectId,
     });
+    const text = section instanceof Promise ? await section : section;
     if (text === null || text.trim().length === 0) continue;
     instructionSections.push(
       `The following instructions come from the BB plugin "${contribution.pluginId}":`,
@@ -418,10 +419,11 @@ export async function resolveThreadRuntimeCommandConfig(
     }
   }
   for (const contribution of listPluginInstructionContributions()) {
-    let text = contribution.provider({
+    const section = contribution.provider({
       threadId: args.thread.id,
       projectId: args.thread.projectId,
     });
+    let text = section instanceof Promise ? await section : section;
     if (text === null || text.trim().length === 0) continue;
     text = sliceUtf16Head(text, PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS);
     instructionSections.push(
