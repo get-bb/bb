@@ -223,6 +223,12 @@ function warnIfSdkPinIsStale(pin: string | null): void {
   );
 }
 
+interface MigrationOptions extends JsonOutputOptions {
+  yes?: boolean;
+  services?: boolean;
+  dryRun?: boolean;
+}
+
 function printMigrationPlan(plan: PluginPackageLayoutMigration): void {
   if (plan.pin !== null) {
     console.log(
@@ -2037,9 +2043,30 @@ export function registerPluginCommands(
       "Switch a plugin that vendors types/ to the @get-bb/plugin-sdk npm package (default: cwd): pin the SDK where `bb plugin types` would, drop the tsconfig path map, delete the vendored declarations, and rewrite pre-rename @bb/plugin-sdk imports in the plugin's sources; prints the plan and asks first",
     )
     .option("--yes", "Skip the confirmation prompt")
+    .option(
+      "--services",
+      "Plan a private service migration (requires --dry-run; never rewrites files)",
+    )
+    .option("--dry-run", "Inspect source only, with --services")
+    .option("--json", "Output the --services --dry-run plan as JSON")
     .action(
-      action(async (path: string | undefined, opts: { yes?: boolean }) => {
+      action(async (path: string | undefined, opts: MigrationOptions) => {
         const rootDir = resolve(process.cwd(), path ?? ".");
+        if (opts.services || opts.dryRun || opts.json) {
+          if (!opts.services || !opts.dryRun || opts.yes)
+            throw new CliExitError(
+              "Use bb plugin migrate [path] --services --dry-run [--json] without --yes. No files changed.",
+              1,
+            );
+          const { planServiceMigration, printServicePlan } =
+            await import("../plugin-service-migration.js");
+          const plan = await planServiceMigration(
+            rootDir,
+            await readAuthorManifest(rootDir),
+          );
+          if (!outputJson(opts, plan)) printServicePlan(plan);
+          return;
+        }
         await requirePluginManifest(rootDir);
         const layout = await resolvePluginSdkLayout(rootDir);
         const sdkInDependencies =

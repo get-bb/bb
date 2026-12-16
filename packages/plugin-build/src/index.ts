@@ -13,6 +13,7 @@ export { installedPluginSdkDirectory } from "./plugin-sdk-install.js";
 export { pluginBuildCodeDigest } from "./code-digest.js";
 export {
   findPluginSdkInstallImports,
+  readPluginSourceFile,
   type PluginSdkInstallImport,
 } from "./plugin-sdk-install-imports.js";
 export * from "./plugin-dev-loop.js";

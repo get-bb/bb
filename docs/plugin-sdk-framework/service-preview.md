@@ -83,3 +83,39 @@ with `bb plugin use <contractId> <pluginId>`. This does not transfer data.
 If needed restore the saved package at the same path and reload. Do not
 uninstall to repair an upgrade. Data changes are not rolled back with
 code. Read state before retrying any failed write.
+
+## Inspect a V1 or Context preview project
+
+From a trusted local bb installation, point the planner at the plugin's
+**source** directory. The default command without these flags remains
+the existing vendored-layout migration and can write files.
+
+```sh
+bb plugin migrate ./bb-plugin-hello --services --dry-run
+bb plugin migrate ./bb-plugin-hello --services --dry-run --json
+```
+
+This is a review plan, not a codemod or a declaration of compatibility.
+It reads package.json and scans relative runtime imports of the server,
+app and host entries independently. It does not load the plugin, install
+packages, contact the server or write files. Both flags are required;
+`--yes` is rejected. The JSON result has `dryRun: true`, `changed: false`
+and one entry per runtime, with visited files, suggestions and reviews.
+Missing files, unsupported syntax, computed aliases and indirect grants
+need human inspection. No findings does not mean safe to migrate.
+
+For the `--next` todo starter, check the proposed server and app imports
+separately. In the shared file, `hello:todos` suggests `hello/todos`
+and the explicit `todos_set_done` wire name belongs to `method setDone`.
+These are starting points. Confirm identity, provider selection, handler
+signatures and the range. Do **not** drop old wire aliases or route a
+failure to another provider. For a V1 RPC contract the planner lists
+wire names without guessing which operations are reads.
+
+Before changing code, compare each grant. A service grant includes the
+whole public service. It does not confer owner-only operations. Choose a
+domain registry for discovery; decide whether a notification belongs to
+state refresh or a scoped event. Check required and restart-only settings,
+cancellation, app and worker cleanup. Run old and new providers against
+the same users' scenarios, including failed calls and disconnects. Preserve
+a working old build and verify rollback, not just compilation.

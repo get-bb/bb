@@ -47,7 +47,7 @@ export async function findPluginSdkInstallImports(
     const pending = [resolve(pluginRoot, entryPath)];
     const visited = new Set<string>();
     for (const path of pending) {
-      const file = await readSourceFile(pluginRoot, path);
+      const file = await readPluginSourceFile(pluginRoot, path);
       if (file === null || visited.has(file.path)) continue;
       visited.add(file.path);
       const relativeFile = relative(pluginRoot, file.path).split(sep).join("/");
@@ -83,7 +83,7 @@ export async function findPluginSdkInstallImports(
   return found;
 }
 
-async function readSourceFile(
+export async function readPluginSourceFile(
   rootDir: string,
   path: string,
 ): Promise<{ path: string; source: string } | null> {

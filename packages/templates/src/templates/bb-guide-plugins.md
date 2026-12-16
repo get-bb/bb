@@ -436,6 +436,10 @@ Authoring a plugin
                                  SDK install; --check reports stale pins
                                  and the wrong dependency field. Without
                                  --check, raise low detected Next floors
+  bb plugin migrate [path] --services --dry-run [--json]
+                                 Review service imports, wire aliases and
+                                 behavior changes by entry. No plugin runs
+                                 and no files change. Do not add --yes.
   bb plugin migrate [path] [--yes]  Move a plugin that vendors types/ to the
                                  @get-bb/plugin-sdk npm package
   bb plugin publish --check [dir] [--source github|npm] [--offline] [--json]
@@ -463,6 +467,12 @@ source. Edit the message in the plugin's settings and read it again with
 the CLI. Keep a copy of the last good package; rebuild and reload hello,
 or restore the copy to the same path and reload. Don't use plugin dev or
 plugin types for this preview.
+
+To assess existing source, run bb plugin migrate . --services --dry-run.
+Review every suggested import and alias. The report does not infer user
+authority, register a service, translate discovery into a generic grant,
+or replace a tag with an event. Preserve old callers. Decide on registry,
+settings restart behavior, refresh scope and cleanup before changing code.
 
 SDK Next is opt-in per entry. The --next starter uses Valibot for RPC
 schemas; the default starter still uses Zod. Both implement Standard Schema.
