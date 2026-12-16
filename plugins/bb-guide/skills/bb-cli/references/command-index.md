@@ -297,6 +297,7 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb plugin call`
 - `bb plugin use`
 - `bb plugin graph`
+  Inspect waitingReason, restartSettings and offers[].selected with `--json`.
 - `bb plugin doctor`
 - `bb plugin list`
 - `bb plugin source`

@@ -937,6 +937,60 @@ describe("PluginSettingsDetail settings gating", () => {
     ).toBe(false);
   });
 
+  it("keeps waiting settings editable and clears the reason after activation", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          jsonOk({
+            ...SETTINGS_VIEW,
+            schema: {
+              greeting: {
+                type: "string",
+                label: "Greeting",
+                description: "Changing this setting restarts the plugin.",
+              },
+            },
+          }),
+        ),
+      ),
+    );
+    const { wrapper } = createQueryClientTestHarness();
+    const common = {
+      provides: [],
+      requires: [],
+      missing: [],
+      restartSettings: ["greeting"],
+    };
+    const { rerender } = render(
+      <PluginSettingsDetail
+        plugin={{
+          ...rowPlugin("needs-configuration"),
+          context: {
+            ...common,
+            state: "waiting",
+            waitingReason: "Waiting for setting: greeting",
+          },
+        }}
+      />,
+      { wrapper },
+    );
+    const field = await screen.findByLabelText("Greeting");
+    expect(screen.getByText("Waiting for setting: greeting")).toBeTruthy();
+    expect(
+      screen.getByText("Changing this setting restarts the plugin."),
+    ).toBeTruthy();
+    rerender(
+      <PluginSettingsDetail
+        plugin={{
+          ...rowPlugin("running"),
+          context: { ...common, state: "active" },
+        }}
+      />,
+    );
+    expect(screen.queryByText("Waiting for setting: greeting")).toBeNull();
+    expect(screen.getByLabelText("Greeting")).toBe(field);
+  });
   it("renders the settings form for a needs-configuration plugin (regression: the plugin that most needs configuring must be configurable)", async () => {
     vi.stubGlobal(
       "fetch",

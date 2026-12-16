@@ -78,7 +78,13 @@ Save a copy of the last good package before rebuilding. After a successful
 rebuild run `bb plugin reload hello`. Check the plugin page and
 `bb plugin graph --json` for missing services or an unexpected selection.
 In the SDK inspect `(await sdk.plugins.list()).plugins` and the entry's
-`context`. Restore a compatible dependency or select the intended provider
+`context`. Read `waitingReason` for an inactive service entry and check
+`offers[].selected` for its active bindings. An empty `missing` list does
+not imply readiness: a provider can be on standby or need configuration.
+`restartSettings` lists keys whose effective changes restart the plugin
+and its required dependents. Check those fields in plugin settings or
+`bb plugin config` before editing. Older servers can omit both diagnostics.
+Restore a compatible dependency or select the intended provider
 with `bb plugin use <contractId> <pluginId>`. This does not transfer data.
 If needed restore the saved package at the same path and reload. Do not
 uninstall to repair an upgrade. Data changes are not rolled back with

@@ -2848,6 +2848,11 @@ describe("plugin bb.sdk bind gate", () => {
       expect(row).toMatchObject({
         status: "needs-configuration",
         hasSettings: true,
+        context: {
+          state: "waiting",
+          waitingReason: "Waiting for setting: region",
+          restartSettings: ["region"],
+        },
         statusDetail: expect.stringContaining("setting: region"),
       });
       expect(state.evaluated).toEqual([]);
@@ -2862,6 +2867,13 @@ describe("plugin bb.sdk bind gate", () => {
       await expect(update({ region: " " })).rejects.toThrow("Required setting");
       expect(state.evaluated).toEqual([]);
       expect(await update({ region: "first" })).toMatchObject({ ok: true });
+      const graph = () =>
+        service.list().find((item) => item.id === "limits")?.context;
+      expect(graph()).toMatchObject({
+        state: "active",
+        restartSettings: ["region"],
+      });
+      expect(graph()).not.toHaveProperty("waitingReason");
       expect(state.evaluated).toEqual(["limits"]);
       await installDefinition(
         "observer",
@@ -2891,6 +2903,11 @@ describe("plugin bb.sdk bind gate", () => {
         error: expect.stringContaining("observer refused"),
         view: { values: { region: "first", max: 3 } },
       });
+      expect(graph()).toMatchObject({
+        state: "active",
+        restartSettings: ["region"],
+      });
+      expect(graph()).not.toHaveProperty("waitingReason");
       expect(original()).toBe(3);
       expect(state.events).toEqual([]);
       state.fail = false;

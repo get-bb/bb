@@ -371,6 +371,14 @@ settings: {
 },
 ```
 
+For this example `bb plugin graph --json` shows `restartSettings: ["region"]`
+and, until configured, `waitingReason: "Waiting for setting: region"`.
+These optional fields appear under the installed entry's `context` in
+`sdk.plugins.list()`. They contain no setting values. A waiting entry may
+also be on standby or blocked by another service. Check the selected
+provider before changing configuration. The settings page shows the
+reason and marks restart fields before you edit them.
+
 Read `ctx.settings.max` at the point of use. For changes that should
 schedule other work, register `ctx.settings.onChange((next, previous) => …)`
 during activation. The callback belongs to this generation. Equal effective

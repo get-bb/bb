@@ -420,7 +420,11 @@ Authoring a plugin
                                 previous choice. No data is copied.
   bb plugin graph [--json]       Show active and waiting server Contexts,
                                  services they provide, require and lack,
-                                 and the selected providers' user operations
+                                 and the selected providers' user operations.
+                                 Service entries also show why they wait
+                                 and which setting changes restart them.
+                                 JSON: waitingReason and restartSettings
+                                 when applicable. No setting values.
   bb plugin graph --legacy       Filter to explicit @bb/legacy dependencies
   bb plugin install .            Register the directory in place
   bb plugin dev [path]           Watch sources, rebuild, and reload the

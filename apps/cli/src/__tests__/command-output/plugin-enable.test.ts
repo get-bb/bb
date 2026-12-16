@@ -132,6 +132,44 @@ describe("bb plugin graph", () => {
       JSON.parse(collectLogPayloads(vi.mocked(console.log))[0] ?? ""),
     ).toEqual({ nodes: [{ id: "consumer", ...context }] });
   });
+  it.each([false, true])(
+    "explains service activation without fetching configuration (JSON: %s)",
+    async (json) => {
+      const { plugin } = await enableResponse(
+        "needs-configuration",
+        "Unrelated status",
+      ).json();
+      const context = {
+        state: "waiting",
+        provides: [],
+        requires: [],
+        missing: [],
+        waitingReason: "Waiting for setting: region",
+        restartSettings: ["region", "store"],
+        offers: [{ id: "tasks", version: "1.0.0", selected: false }],
+      };
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ plugins: [{ ...plugin, context }] }),
+      );
+      await runCommand(
+        ["plugin", "graph", ...(json ? ["--json"] : [])],
+        (program) => registerPluginCommands(program, () => "http://server"),
+      );
+      const lines = collectLogPayloads(vi.mocked(console.log));
+      if (json)
+        expect(JSON.parse(lines[0] ?? "")).toEqual({
+          nodes: [{ id: "boom", ...context }],
+        });
+      else
+        expect(lines).toEqual([
+          "boom (waiting)",
+          "  reason: Waiting for setting: region",
+          "  restart on change: region, store",
+          "  offers: tasks@1.0.0",
+        ]);
+      expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    },
+  );
   it("shows waiting services without leaking other installed plugin fields or legacy entries", async () => {
     const { plugin } = (await enableResponse("degraded", null).json()) as {
       plugin: Record<string, unknown>;
