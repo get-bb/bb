@@ -34,7 +34,36 @@ const requirement = z.strictObject({
   range: z.string().min(1).max(256),
 });
 
+const settingBase = {
+  label: z.string().min(1),
+  description: z.string().min(1).optional(),
+  required: z.literal(true).optional(),
+  restart: z.literal(true).optional(),
+};
+const setting = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...settingBase,
+    type: z.literal("number"),
+    default: z.number().finite().optional(),
+  }),
+  z.strictObject({
+    ...settingBase,
+    type: z.literal("string"),
+    default: z.string().optional(),
+  }),
+  z.strictObject({
+    ...settingBase,
+    type: z.literal("boolean"),
+    default: z.boolean().optional(),
+  }),
+]);
+const settingKey = z
+  .string()
+  .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/u)
+  .refine((key) => key !== "onChange" && !Object.hasOwn(Object.prototype, key));
+
 export const pluginServiceManifestSchema = z.strictObject({
+  settings: z.record(settingKey, setting).optional(),
   format: z.literal(1),
   inject: z.array(requirement),
   optional: z.array(requirement),

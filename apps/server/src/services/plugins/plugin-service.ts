@@ -777,6 +777,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    serviceSettings,
+    configureService,
     selectServiceProvider,
     describeContext,
     handlerStats,
@@ -1247,8 +1249,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       status: runtime.status,
       statusDetail: runtime.detail,
       hasSettings:
-        loadedPlugin !== undefined &&
-        Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
+        serviceSettings(row.id) !== undefined ||
+        (loadedPlugin !== undefined &&
+          Object.keys(loadedPlugin.handle.settings.descriptors).length > 0),
       app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
       logoUrl: brandingSet?.logo?.url ?? null,
       logoDarkUrl: brandingSet?.logoDark?.url ?? null,
@@ -2336,6 +2339,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async getSettings(id) {
+      const settings = serviceSettings(id);
+      if (settings) return settings.view();
       const plugin = loaded.get(id);
       if (!plugin) return undefined;
       return buildPluginSettingsView({
@@ -2347,6 +2352,29 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async updateSettings(id, values) {
+      if (serviceSettings(id)) {
+        return withPluginOperationLock(REGISTRATION_MUTATION_KEY, async () => {
+          const previous = serviceSettings(id);
+          if (!previous) return undefined;
+          let changed: boolean;
+          try {
+            changed = await configureService(id, values);
+          } catch (error) {
+            if (error instanceof PluginSettingsValidationError) throw error;
+            return {
+              ok: false as const,
+              error: error instanceof Error ? error.message : String(error),
+              view: previous.view(),
+            };
+          }
+          if (changed) {
+            deps.onSettingsChanged?.(id);
+            notifyPluginsChanged();
+          }
+          const next = serviceSettings(id);
+          return next ? { ok: true as const, view: next.view() } : undefined;
+        });
+      }
       const plugin = loaded.get(id);
       if (!plugin) return undefined;
       const storeArgs = {

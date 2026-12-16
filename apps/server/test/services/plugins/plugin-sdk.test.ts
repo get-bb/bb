@@ -656,6 +656,164 @@ describe("plugin bb.sdk bind gate", () => {
       await service.setSafeMode(false);
       expect(state.read()).toBe("reader:other");
     });
+    async function installDefinition(
+      id: string,
+      owner: boolean,
+      body: string,
+      settings?: ReturnType<typeof describeServices>["settings"],
+    ) {
+      const toolchain = await resolvePluginBuildToolchain(workDir, {
+        onFetchStart() {
+          throw Error("Expected workspace toolchain");
+        },
+      });
+      const declaration = owner ? { provides: [Gate] } : { inject: [Gate] };
+      const manifest = describeServices({ ...declaration, settings });
+      const dir = await artifact(id, manifest, "");
+      const source = join(dir, "server.ts");
+      await writeFile(
+        source,
+        `
+          import {definePlugin} from "@get-bb/plugin/server";
+          import {Gate} from "fixture/dispatch";
+          const state=globalThis.__serviceGraph;
+          state.evaluated?.push(${JSON.stringify(id)});
+          export default definePlugin({
+            settings:${JSON.stringify(settings)},
+            ${owner ? "provides" : "inject"}:[Gate],
+            apply(ctx){
+              if(["get","rpc","status","coreDeps"].some(key=>key in ctx))throw Error("extra grants");
+              ${body}
+            }
+          })
+        `,
+      );
+      const author = fileURLToPath(
+        new URL("../../../../../packages/plugin/src/", import.meta.url),
+      );
+      await buildPluginServer(dir, "0.9.0", toolchain, {
+        validatedConfig: {
+          serverEntry: source,
+          packageName: "bb-plugin-" + id,
+          pluginVersion: "7.1.0",
+        },
+        serviceManifest: manifest,
+        runtimeImports: {
+          "@get-bb/plugin": { path: join(author, "index.ts") },
+          "@get-bb/plugin/server": { path: join(author, "server.ts") },
+          "fixture/dispatch": {
+            path: fileURLToPath(
+              new URL("../../fixtures/dispatch-contract.ts", import.meta.url),
+            ),
+          },
+        },
+      });
+      return service.installPath(dir);
+    }
+
+    it("waits for setup before import and stages activation-sensitive settings with consumers", async () => {
+      const state = {
+        loaded: [] as string[],
+        evaluated: [] as string[],
+        events: [] as string[],
+        fail: false,
+        read: () => 0,
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const row = await installDefinition(
+        "limits",
+        true,
+        `
+        const {settings}=ctx;
+        const gate=ctx.provide(Gate,{
+          running:()=>settings.max,
+          recheck:()=>settings.region,
+        });
+        settings.onChange((next,previous)=>{
+          state.events.push(previous.max+" -> "+next.max);
+        });
+        ctx.effect(()=>{
+          state.events.push("started "+settings.region);
+          state.read=()=>settings.max;
+          return ()=>{state.events.push("stopped")};
+        });
+      `,
+        {
+          region: {
+            type: "string",
+            label: "Region",
+            required: true,
+            restart: true,
+          },
+          max: { type: "number", label: "Capacity", default: 4 },
+        },
+      );
+      expect(row).toMatchObject({
+        status: "needs-configuration",
+        hasSettings: true,
+        statusDetail: expect.stringContaining("setting: region"),
+      });
+      expect(state.evaluated).toEqual([]);
+      expect(await service.getSettings("limits")).toMatchObject({
+        values: { max: 4 },
+        schema: {
+          region: { description: expect.stringContaining("restarts") },
+        },
+      });
+      const update = (patch: Record<string, unknown>) =>
+        service.updateSettings("limits", patch);
+      await expect(update({ region: " " })).rejects.toThrow("Required setting");
+      expect(state.evaluated).toEqual([]);
+      expect(await update({ region: "first" })).toMatchObject({ ok: true });
+      expect(state.evaluated).toEqual(["limits"]);
+      await installDefinition(
+        "observer",
+        false,
+        `
+        if(state.fail)throw Error("observer refused");
+        ctx.effect(()=>{state.events.push("observing")});
+      `,
+      );
+      const original = state.read;
+      expect(original()).toBe(4);
+      await expect(update({ max: "3", region: "second" })).rejects.toThrow(
+        "finite number",
+      );
+      expect(original()).toBe(4);
+      await update({ max: 3 });
+      await update({ max: 3 });
+      expect(original()).toBe(3);
+      expect(state.events.splice(0)).toEqual([
+        "started first",
+        "observing",
+        "4 -> 3",
+      ]);
+      state.fail = true;
+      expect(await update({ max: 7, region: "second" })).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("observer refused"),
+        view: { values: { region: "first", max: 3 } },
+      });
+      expect(original()).toBe(3);
+      expect(state.events).toEqual([]);
+      state.fail = false;
+      await update({ region: "second" });
+      expect(original).toThrow();
+      expect(state.events.splice(0)).toEqual([
+        "started second",
+        "observing",
+        "stopped",
+      ]);
+      await update({ max: null });
+      expect(state.read()).toBe(4);
+      expect(state.events).toEqual(["3 -> 4"]);
+      await service.stop();
+      service = await restart();
+      expect(await service.getSettings("limits")).toMatchObject({
+        values: { region: "second", max: 4 },
+      });
+    });
+
     it("loads separately bundled server definitions and keeps decisions and event delivery scoped", async () => {
       const state = {
         loaded: [] as string[],
@@ -665,52 +823,8 @@ describe("plugin bb.sdk bind gate", () => {
         invalid: false,
       };
       vi.stubGlobal("__serviceGraph", state);
-      const toolchain = await resolvePluginBuildToolchain(workDir, {
-        onFetchStart() {
-          throw Error("Expected workspace toolchain");
-        },
-      });
       const bundle = async (id: string, owner: boolean, body: string) => {
-        const declaration = owner ? { provides: [Gate] } : { inject: [Gate] };
-        const manifest = describeServices(declaration);
-        const dir = await artifact(id, manifest, "");
-        const source = join(dir, "server.ts");
-        await writeFile(
-          source,
-          `
-          import {definePlugin} from "@get-bb/plugin/server";
-          import {Gate} from "fixture/dispatch";
-          const state=globalThis.__serviceGraph;
-          export default definePlugin({
-            ${owner ? "provides" : "inject"}:[Gate],
-            apply(ctx){
-              if(["get","rpc","status","coreDeps"].some(key=>key in ctx))throw Error("extra grants");
-              ${body}
-            }
-          })
-        `,
-        );
-        const author = fileURLToPath(
-          new URL("../../../../../packages/plugin/src/", import.meta.url),
-        );
-        await buildPluginServer(dir, "0.9.0", toolchain, {
-          validatedConfig: {
-            serverEntry: source,
-            packageName: "bb-plugin-" + id,
-            pluginVersion: "7.1.0",
-          },
-          serviceManifest: manifest,
-          runtimeImports: {
-            "@get-bb/plugin": { path: join(author, "index.ts") },
-            "@get-bb/plugin/server": { path: join(author, "server.ts") },
-            "fixture/dispatch": {
-              path: fileURLToPath(
-                new URL("../../fixtures/dispatch-contract.ts", import.meta.url),
-              ),
-            },
-          },
-        });
-        const row = await service.installPath(dir);
+        const row = await installDefinition(id, owner, body);
         expect(row.status, row.statusDetail ?? id).toBe(
           owner && id === "replacement" ? "degraded" : "running",
         );

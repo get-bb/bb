@@ -7,6 +7,7 @@ import {
   installedServiceEntry,
   serverServiceSource,
 } from "./server-service-artifact.js";
+import { ServiceSettings } from "./service-settings.js";
 import { builtinStorage } from "./builtin-service-sources.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
@@ -479,6 +480,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       setStatus(id, "degraded", message);
     },
     {
+      settings: ({ pluginId, manifest }) =>
+        manifest.settings && Object.keys(manifest.settings).length
+          ? new ServiceSettings(deps.db, pluginId, manifest.settings)
+          : undefined,
       read: () => getServiceProviders(deps.db),
       write: (id, pluginId) => setServiceProvider(deps.db, id, pluginId),
     },
@@ -490,7 +495,12 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   function updateServiceWaiters() {
     for (const id of services.ids()) {
       const detail = services.pending(id);
-      if (detail) setStatus(id, "degraded", detail);
+      if (detail)
+        setStatus(
+          id,
+          services.settings(id)?.required ? "needs-configuration" : "degraded",
+          detail,
+        );
     }
   }
   const contexts = new ContextServices({
@@ -2978,6 +2988,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     buildQueuedMessageEventEmitter,
     emitThreadEvent,
     getStatus,
+    serviceSettings: (id: string) => services.settings(id),
+    configureService: (id: string, values: Record<string, unknown>) =>
+      contexts.transition(async () => {
+        const changed = await services.configure(id, values);
+        updateServiceWaiters();
+        return changed;
+      }),
     selectServiceProvider: (id: string, pluginId: string) =>
       contexts.transition(async () => {
         if (!pluginIdSchema.safeParse(pluginId).success)

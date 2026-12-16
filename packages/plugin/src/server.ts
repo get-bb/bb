@@ -1,5 +1,7 @@
 import {
   describeServices,
+  type Settings,
+  type Values,
   type Manifest,
   type Service,
   type Member,
@@ -48,8 +50,11 @@ export type Context<
   I extends List,
   O extends List,
   P extends List,
+  D extends Settings = {},
 > = ReadContext<I> & {
-  readonly settings: Readonly<Record<never, never>>;
+  readonly settings: Values<D> & {
+    onChange(fn: (next: Values<D>, previous: Values<D>) => void): () => void;
+  };
   provide<S extends P[number]>(
     service: S,
     implementation: Implementation<NoInfer<S>>,
@@ -67,6 +72,8 @@ interface Reader extends Caller {
   on(id: string, name: string, fn: (value: unknown) => unknown): () => void;
 }
 interface Activation extends Reader {
+  setting(key: string): unknown;
+  onSettingsChange(fn: (next: object, previous: object) => void): () => void;
   provide(
     id: string,
     methods: Record<string, (caller: Caller, ...args: unknown[]) => unknown>,
@@ -188,6 +195,16 @@ function publish(
   });
 }
 
+function liveSettings(scope: Activation, keys: readonly string[]) {
+  const view = { onChange: scope.onSettingsChange };
+  for (const key of keys)
+    Object.defineProperty(view, key, {
+      enumerable: true,
+      get: () => scope.setting(key),
+    });
+  return Object.freeze(view);
+}
+
 export interface Definition {
   readonly services: Manifest;
 }
@@ -196,22 +213,29 @@ export function definePlugin<
   const I extends List = readonly [],
   const O extends List = readonly [],
   const P extends List = readonly [],
+  const D extends Settings = {},
 >(definition: {
+  readonly settings?: D;
   readonly inject?: I;
   readonly optional?: O;
   readonly provides?: P;
-  apply(ctx: Context<I, O, P>): void | Promise<void>;
+  apply(ctx: Context<I, O, P, D>): void | Promise<void>;
 }): Definition {
   const inject = [...(definition.inject ?? [])],
     optional = [...(definition.optional ?? [])],
     provides = [...(definition.provides ?? [])];
   const { apply } = definition;
   return Object.freeze({
-    services: describeServices({ inject, optional, provides }),
+    services: describeServices({
+      inject,
+      optional,
+      provides,
+      settings: definition.settings,
+    }),
     apply(scope: Activation) {
       const context = {
         ...reader(scope, inject),
-        settings: Object.freeze({}),
+        settings: liveSettings(scope, Object.keys(definition.settings ?? {})),
         effect: scope.effect,
         provide(service: Service, implementation: Record<string, unknown>) {
           return publish(scope, contract(provides, service.id), implementation);
@@ -226,7 +250,7 @@ export function definePlugin<
           );
         },
       };
-      return apply(Object.freeze(context) as unknown as Context<I, O, P>);
+      return apply(Object.freeze(context) as unknown as Context<I, O, P, D>);
     },
   });
 }

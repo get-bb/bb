@@ -109,7 +109,30 @@ interface Requirement {
   range: string;
   contract: ServiceDescriptor;
 }
+type Primitive = { number: number; string: string; boolean: boolean };
+export type Settings = Record<
+  string,
+  {
+    [T in keyof Primitive]: {
+      readonly type: T;
+      readonly label: string;
+      readonly description?: string;
+      readonly default?: Primitive[T];
+      readonly required?: true;
+      readonly restart?: true;
+    };
+  }[keyof Primitive]
+>;
+export type Values<D extends Settings> = {
+  readonly [K in keyof D]:
+    | Primitive[D[K]["type"]]
+    | (D[K] extends { required: true } | { default: unknown }
+        ? never
+        : undefined);
+};
+
 export interface Manifest {
+  settings?: Settings;
   format: 1;
   inject: Requirement[];
   optional: Requirement[];
@@ -132,12 +155,14 @@ export function describeService(service: Service): ServiceDescriptor {
 }
 
 export interface Declarations {
+  readonly settings?: Settings;
   readonly inject?: readonly Service[];
   readonly optional?: readonly Service[];
   readonly provides?: readonly Service[];
 }
 
 export function describeServices({
+  settings,
   inject = [],
   optional = [],
   provides = [],
@@ -147,6 +172,7 @@ export function describeServices({
     range: service.range,
   });
   return {
+    ...(settings ? { settings: structuredClone(settings) } : {}),
     format: 1 as const,
     inject: inject.map(need),
     optional: optional.map(need),
