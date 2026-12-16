@@ -681,7 +681,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/plugins/tasks/**/*.ts",
+        "$TURBO_ROOT$/plugins/tasks/**/*.{ts,tsx}",
         "$TURBO_ROOT$/vitest*.ts"
       ]
     },
@@ -690,7 +690,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/plugins/keep-awake/*.ts",
-        "$TURBO_ROOT$/plugins/tasks/**/*.ts"
+        "$TURBO_ROOT$/plugins/tasks/**/*.{ts,tsx}"
       ]
     },
     // Integration tests typecheck without the `source` condition, so
@@ -709,7 +709,7 @@
         "$TURBO_ROOT$/packages/tasks-api/test/consumer.ts",
         "$TURBO_ROOT$/packages/plugin-pilots/tasks/**",
         "$TURBO_ROOT$/plugins/keep-awake/*.ts",
-        "$TURBO_ROOT$/plugins/tasks/**/*.ts",
+        "$TURBO_ROOT$/plugins/tasks/**/*.{ts,tsx}",
         "$TURBO_ROOT$/apps/server/package.json",
         "$TURBO_ROOT$/apps/server/tsconfig.json",
         "$TURBO_ROOT$/apps/server/src/**",

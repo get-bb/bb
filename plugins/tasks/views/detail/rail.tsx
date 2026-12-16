@@ -1,3 +1,4 @@
+import { TaskOutlet } from "../../components/task-outlet.js";
 import { useState } from "react";
 import type {
   Label,
@@ -567,6 +568,7 @@ export function PropertiesRail({
         triggerClassName={RAIL_ROW_CLASS}
       />
 
+      <TaskOutlet slot="detailSection" taskId={task.id} />
       <div className="mb-1 mt-3 text-2xs font-semibold text-muted-foreground">
         Dispatch target
       </div>
@@ -683,6 +685,7 @@ export function InlineProperties({
         onError={onError}
         className="ml-auto max-w-56"
       />
+      <TaskOutlet slot="detailSection" taskId={task.id} />
     </div>
   );
 }

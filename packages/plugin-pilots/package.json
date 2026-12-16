@@ -23,6 +23,8 @@
     "@bb/plugin-runtime": "workspace:*",
     "@bb/tsconfig": "workspace:*",
     "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
+    "react": "^19.3.1",
     "bb-plugin-tasks": "workspace:*",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "vitest": "^5.1.2",

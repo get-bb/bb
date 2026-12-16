@@ -75,9 +75,9 @@ interface Options {
   updateTask?: (input: Record<string, unknown>) => TaskMutationResult;
 }
 
-function renderList(tasks: Task[], options: Options = {}) {
+function renderList(tasks: Task[], options: Options = {}, entry = app) {
   return renderSlot(
-    app.navPanels[0]!,
+    entry.navPanels[0]!,
     { subPath: PROJECT_ID },
     {
       rpc: {
@@ -113,6 +113,37 @@ async function rowFor(slot: ReturnType<typeof renderList>, key: string) {
   if (row === null) throw new Error(`row ${key} not found`);
   return row as HTMLElement;
 }
+
+it("renders the optional row outlet with the stable task id and no extra payload", async () => {
+  const tasks = [
+    task({ id: "01HZT1ZZZZZZZZZZZZZZZZZZT1", number: 1 }),
+    task({ id: "01HZT1ZZZZZZZZZZZZZZZZZZT2", number: 2 }),
+  ];
+  const framed = await loadPluginApp(async () => {
+    const { tasksApp } = await import("../../app");
+    const { TaskOutlets } = await import("../../components/task-outlet");
+    return {
+      default: tasksApp(function Frame({ children }) {
+        return (
+          <TaskOutlets.Provider
+            value={(props) => <span>{JSON.stringify(props)}</span>}
+          >
+            {children}
+          </TaskOutlets.Provider>
+        );
+      }),
+    };
+  });
+  const slot = renderList(tasks, {}, framed);
+  for (const task of tasks) {
+    const row = await rowFor(slot, task.key);
+    expect(
+      within(row).getByText(
+        JSON.stringify({ slot: "rowBadge", taskId: task.id }),
+      ),
+    ).toBeDefined();
+  }
+});
 
 describe("inline row editing", () => {
   it("optimistically applies a status change and persists it", async () => {

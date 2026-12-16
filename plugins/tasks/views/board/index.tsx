@@ -1,3 +1,4 @@
+import { TaskOutlet } from "../../components/task-outlet.js";
 import {
   useEffect,
   useRef,
@@ -117,6 +118,7 @@ function TaskCard({
     >
       <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
         <span className="tabular-nums">{task.key}</span>
+        <TaskOutlet slot="rowBadge" taskId={task.id} />
         <WorkingAgentsChip threads={meta.workingThreads} />
       </div>
       <div className="mt-1 line-clamp-2 text-sm leading-snug font-medium">

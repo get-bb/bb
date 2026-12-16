@@ -796,6 +796,7 @@ interface PluginAppBuildResult {
 }
 
 interface PluginAppBuildOptions {
+  bundledContentRoots?: readonly string[];
   serviceManifest?: PluginServiceManifest;
   v1Owner?: true;
   minify: boolean;
@@ -816,6 +817,9 @@ export async function buildPluginApp(
     await readPluginAppConfig(rootDir);
   const pluginId = derivePluginId(packageName);
   const dependencySources = await readDependencyTailwindSources(rootDir);
+  for (const base of options.bundledContentRoots ?? []) {
+    dependencySources.push({ base, pattern: "**/*.{ts,tsx}", negated: false });
+  }
   const distDir = join(rootDir, "dist");
   await mkdir(distDir, { recursive: true });
   const jsPath = join(distDir, "app.js");
