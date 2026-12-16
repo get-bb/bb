@@ -648,6 +648,20 @@ Legacy provider aliases, deduplication, keyed maps, empty lists and
 nullable defaults keep their meanings. 193 implemented, 24 partial,
 174 open.
 
+### Workspace activity and release information
+
+[Installed readers](../../apps/server/test/public/public-thread-directory.test.ts)
+distinguish absent threads from empty child lists, read an active plan,
+and match V1 attention and desktop quit prompts. The legacy status
+lookup summarizes a project and a thread independently. It is not a
+health service and does not introduce `ctx.status`.
+[Release tests](../../apps/server/test/app/mobile-app-releases.test.ts)
+use scripted version and mobile metadata. Concurrent V1 and service
+requests share one manifest and asset lookup. Missing, invalid and
+mismatched metadata return no Android details. No update permission,
+installer download or product routing change. 199 implemented, 24
+partial, 168 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

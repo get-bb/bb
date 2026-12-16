@@ -1,3 +1,4 @@
+import { turnScope } from "@bb/domain";
 import { eq } from "drizzle-orm";
 import {
   EnvironmentDirectory,
@@ -5,6 +6,7 @@ import {
   ThreadLocation,
 } from "@get-bb/plugin/locations";
 import {
+  insertEvents,
   hosts,
   environments,
   updateHost,
@@ -12,6 +14,8 @@ import {
   createThreadSection,
 } from "@bb/db";
 import {
+  ThreadOverview,
+  WorkspaceActivity,
   ThreadDirectory,
   ThreadSearch,
   ThreadMarkers,
@@ -26,16 +30,115 @@ import {
 import { installServiceReader } from "../helpers/service-reader.js";
 import { startTestServer } from "../helpers/test-app.js";
 
-async function fixture() {
+async function fixture(status: "active" | "idle" = "idle") {
   const server = await startTestServer();
   server.pluginService.bindSdk({ baseUrl: server.baseUrl });
   const { thread, project, environment, host } = seedThreadFixture(server, {
-    thread: { title: "Orchard plan" },
+    thread: { title: "Orchard plan", status },
   });
   const peer = (title: string) =>
     seedThread(server.deps, { title, projectId: project.id });
   return { server, thread, project, environment, host, peer };
 }
+
+it("keeps thread summaries, child rows and todos distinct from workspace attention", async () => {
+  const { server, thread, project } = await fixture("active");
+  try {
+    const projectId = project.id;
+    const threadId = thread.id;
+    const { client, refused } = await installServiceReader(
+      server,
+      "overview",
+      ThreadOverview,
+      (c) => c.get(threadId),
+    );
+    const { client: activity } = await installServiceReader(
+      server,
+      "activity",
+      WorkspaceActivity,
+      (c) => c.attention(),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("markRead");
+    expect(activity).not.toHaveProperty("get");
+    const legacy = server.pluginService.getApi("overview")!.sdk;
+    expect(await client.get()).toEqual({
+      thread: null,
+      project: null,
+      pendingTodos: null,
+      childThreads: null,
+    });
+    expect(await client.get("missing", { projectId })).toMatchObject({
+      thread: null,
+      project: { id: projectId },
+      pendingTodos: null,
+      childThreads: null,
+    });
+    expect(await client.get(threadId, { projectId: "missing" })).toMatchObject({
+      thread: { id: threadId },
+      project: null,
+      childThreads: [],
+    });
+    await legacy.threads.markRead({ threadId });
+    expect(await activity.attention()).toEqual({ hasAttention: false });
+    const child = seedThread(server.deps, {
+      projectId,
+      parentThreadId: threadId,
+      status: "idle",
+    });
+    await legacy.threads.markUnread({ threadId: child.id });
+    const providerThreadId = "overview-provider";
+    insertEvents(server.db, server.hub, [
+      {
+        threadId,
+        sequence: 1,
+        type: "item/completed",
+        scope: turnScope("overview-turn"),
+        providerThreadId,
+        itemId: "steps",
+        itemKind: "planSteps",
+        parentToolCallId: null,
+        data: JSON.stringify({
+          providerThreadId,
+          item: {
+            type: "planSteps",
+            id: "steps",
+            status: "completed",
+            steps: [
+              { step: "Review", status: "active" },
+              { step: "Write docs", status: "pending" },
+            ],
+          },
+        }),
+      },
+    ]);
+    const read = await client.get(threadId, { projectId });
+    expect(read).toEqual(await legacy.status.get({ threadId, projectId }));
+    expect(read.thread).not.toHaveProperty("failedTurn");
+    expect(read.childThreads?.map((c) => c.id)).toEqual([child.id]);
+    expect(read.pendingTodos?.items.map((item) => item.text)).toEqual([
+      "Review",
+      "Write docs",
+    ]);
+    expect(await activity.attention()).toEqual({ hasAttention: true });
+    expect(await activity.quitPrompt()).toEqual({
+      confirmDesktopQuit: true,
+      runningAgentCount: 1,
+    });
+    expect(await activity.quitPrompt()).toEqual(
+      await legacy.system.quitStatus(),
+    );
+    await expect(
+      client.get(threadId, {}, AbortSignal.abort()),
+    ).rejects.toThrow();
+    await server.pluginService.setEnabled("overview", false);
+    expect(() => client.get(threadId)).toThrow();
+    expect(await activity.attention()).toEqual(await legacy.system.attention());
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 it("keeps expanded placement, removed machines and held environments separate from lifecycle controls", async () => {
   const { server, thread, environment, project, host, peer } = await fixture();

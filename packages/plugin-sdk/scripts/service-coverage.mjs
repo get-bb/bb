@@ -33,7 +33,7 @@ const families = {
       "bb.sdk.threadSections",
       "bb.sdk.experimental_promptHistory",
     ],
-    Health: ["bb.sdk.status"],
+    ThreadOverview: ["bb.sdk.status"],
     Guide: ["bb.sdk.guide"],
     DesktopBrowsers: ["bb.sdk.experimental_desktopBrowsers"],
     AgentContributions: ["bb.agents"],
@@ -628,6 +628,23 @@ const proofs = [
     "PreferenceEdits",
     ["bb.sdk.system.uiPreferences.set", "bb.sdk.system.uiPreferences.reset"],
     "apps/server/test/public/public-ui-preferences.test.ts",
+  ],
+  ["service", "ThreadOverview.get", ["bb.sdk.status.get"], directory],
+  [
+    "service",
+    "WorkspaceActivity",
+    ["bb.sdk.system.attention", "bb.sdk.system.quitStatus"],
+    directory,
+  ],
+  [
+    "service",
+    "Releases",
+    [
+      "bb.sdk.system.version",
+      "bb.sdk.system.mobileAppReleases",
+      "bb.sdk.system.mobileAppDownloads",
+    ],
+    "apps/server/test/app/mobile-app-releases.test.ts",
   ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [

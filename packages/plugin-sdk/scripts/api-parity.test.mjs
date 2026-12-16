@@ -359,6 +359,24 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/public/public-ui-preferences.test.ts",
     });
+  for (const [method, target] of [
+    ["status.get", "ThreadOverview.get"],
+    ["system.attention", "WorkspaceActivity"],
+    ["system.quitStatus", "WorkspaceActivity"],
+  ])
+    expect(byName.get("bb.sdk." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/public/public-thread-directory.test.ts",
+    });
+  for (const method of ["mobileAppDownloads", "mobileAppReleases", "version"])
+    expect(byName.get("bb.sdk.system." + method)).toMatchObject({
+      target: "Releases",
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/app/mobile-app-releases.test.ts",
+    });
   const directory = "apps/server/test/public/public-thread-directory.test.ts";
   for (const [area, target] of [
     ["threads.get", "ThreadDirectory.get / ThreadLocation.get"],

@@ -25,6 +25,8 @@ import { builtinProviderDirectory } from "./builtin-provider-directory.js";
 import { builtinMachines } from "./builtin-machines.js";
 import { builtinCustomization } from "./builtin-customization.js";
 import { builtinPreferences } from "./builtin-preferences.js";
+import { builtinActivity } from "./builtin-activity.js";
+import { builtinReleases } from "./builtin-releases.js";
 import { builtinHostWorkspace } from "./builtin-host-workspace.js";
 import { builtinLocations } from "./builtin-locations.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
@@ -42,6 +44,7 @@ type Workspace = Pick<
   | "theme"
   | "guide"
   | "system"
+  | "status"
   | "threadSections"
   | "experimental_promptHistory"
   | "projects"
@@ -103,6 +106,8 @@ export function builtinWorkspace(
     ...builtinMachines((caller) => operations(caller).hosts),
     ...builtinCustomization(operations),
     ...builtinPreferences((caller) => operations(caller).system.uiPreferences),
+    ...builtinActivity(operations),
+    builtinReleases((caller) => operations(caller).system),
     ...builtinHostWorkspace((caller) => operations(caller).hosts),
     ...builtinLocations(operations),
     ...builtinThreadDirectory(operations),

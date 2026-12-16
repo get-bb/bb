@@ -699,6 +699,27 @@ Import only the needed grants from `@get-bb/plugin/environments`:
   subject. Check the returned `commitSha`. If the response is lost,
   inspect the workspace before deciding whether to submit again.
 
+### Read-only workspace and release information
+
+Inject `ThreadOverview` from `@get-bb/plugin/thread-directory` to read
+`ctx.threadsOverview.get(threadId, { projectId }, ctx.signal)`. The two
+IDs select independent records. An omitted or missing thread gives null
+for the summary, child list and plan. An existing thread without children
+has an empty list. Pending steps come from the active turn's head state.
+This is not a plugin configuration or health API.
+
+In the same module, `WorkspaceActivity` provides
+`ctx.systemActivity.attention(ctx.signal)` and `await ctx.systemActivity.quitPrompt()`.
+They return the attention flag and the desktop quit **prompt inputs**
+respectively; neither changes read markers or quits the app.
+
+`Releases` from `@get-bb/plugin/releases` provides
+`ctx.systemReleases.version({ force: true }, ctx.signal)`, synchronous
+`mobileDownloads()` links and asynchronous `mobileReleases()` metadata.
+Use the Android result only when non-null. The server matches the
+checksum-named asset and size before reporting it; this check neither
+downloads an installer nor grants update authority.
+
 ### Workspace appearance and layout
 
 Use server grants from `@get-bb/plugin/customization`:
