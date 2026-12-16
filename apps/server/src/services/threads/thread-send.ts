@@ -292,8 +292,11 @@ export function resolveMessageSenderThreadId(
   deps: Pick<AppDeps, "db">,
   args: ResolveMessageSenderArgs,
 ): string | null {
-  if (!args.senderThreadId || args.senderThreadId === args.targetThread.id) {
+  if (!args.senderThreadId) {
     return null;
+  }
+  if (args.senderThreadId === args.targetThread.id) {
+    return args.targetThread.id;
   }
 
   const senderThread = getThread(deps.db, args.senderThreadId);

@@ -2919,6 +2919,55 @@ describe("public thread data routes", () => {
     });
   });
 
+  it("preserves senderThreadId when a thread sends a scheduled message to itself", async () => {
+    await withTestHarness(async (harness) => {
+      const { thread } = seedThreadFixture(harness, {
+        thread: {
+          status: "active",
+        },
+      });
+      const sendAt = Date.now() + 60_000;
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/send`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            input: [{ type: "text", text: "Scheduled self follow-up" }],
+            mode: "queue-if-active",
+            model: "gpt-5",
+            permissionMode: "full",
+            reasoningLevel: "medium",
+            serviceTier: "default",
+            senderThreadId: thread.id,
+            sendAt,
+          }),
+        },
+      );
+
+      expect(response.status).toBe(200);
+      await expect(readJson(response)).resolves.toMatchObject({
+        ok: true,
+        delivery: "queued",
+        queuedMessage: {
+          id: expect.any(String),
+          sendAt,
+        },
+      });
+      const queuedRows = listQueuedThreadMessages(harness.db, thread.id);
+      expect(queuedRows).toMatchObject([
+        {
+          senderThreadId: thread.id,
+          threadId: thread.id,
+          sendAt,
+        },
+      ]);
+    });
+  });
+
   it("queues send requests whose senderThreadId is in another project", async () => {
     await withTestHarness(async (harness) => {
       const { thread } = seedThreadFixture(harness, {
