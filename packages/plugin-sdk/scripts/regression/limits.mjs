@@ -36,6 +36,29 @@ export function compareCoverage(base, rows) {
   return issues;
 }
 
+export function checkAdoptionAssignments(assignments, entries) {
+  const expected = new Set(
+    entries.map((entry) => entry.package + ":" + entry.runtime),
+  );
+  if (expected.size !== entries.length)
+    throw Error("Duplicate stock package and runtime");
+  const tracked = new Set();
+  const issues = [];
+  for (const [task, keys] of Object.entries(assignments)) {
+    if (!/^BB-[1-9][0-9]*$/u.test(task) || !Array.isArray(keys) || !keys.length)
+      throw Error("Invalid adoption task: " + task);
+    for (const key of keys) {
+      if (tracked.has(key)) issues.push("Duplicate adoption entry: " + key);
+      if (!expected.has(key))
+        issues.push("Stale adoption entry: " + key + " (" + task + ")");
+      tracked.add(key);
+    }
+  }
+  for (const key of expected)
+    if (!tracked.has(key)) issues.push("Missing adoption task: " + key);
+  return issues;
+}
+
 export function compareEntries(base, entries) {
   const issues = [];
   const identity = (entry) => entry.package + ":" + entry.runtime;

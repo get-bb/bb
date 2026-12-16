@@ -1,5 +1,10 @@
 import { it, expect } from "vitest";
-import { compareCoverage, compareEntries, compareSurface } from "./limits.mjs";
+import {
+  checkAdoptionAssignments,
+  compareCoverage,
+  compareEntries,
+  compareSurface,
+} from "./limits.mjs";
 
 it("keeps earlier mappings and evidence even if aggregate counts do not change", () => {
   const mapped = {
@@ -40,6 +45,45 @@ it("keeps earlier mappings and evidence even if aggregate counts do not change",
       { key: "method bb.b", availability: "unmapped", tests: partial.tests },
     ]),
   ).toEqual(["Lost coverage: method bb.b (partial -> unmapped)"]);
+});
+
+it("tracks stock runtimes independently of file paths, generation and core routing", () => {
+  const entries = [
+    { package: "a", runtime: "app", path: "one.ts" },
+    {
+      package: "a",
+      runtime: "server",
+      path: "two.ts",
+      kind: "context-preview.1",
+    },
+  ];
+  expect(() => checkAdoptionAssignments({}, [entries[0], entries[0]])).toThrow(
+    "Duplicate stock",
+  );
+  const assignments = { "BB-1": ["a:server", "a:app"] };
+  expect(checkAdoptionAssignments(assignments, entries)).toEqual([]);
+  expect(
+    checkAdoptionAssignments(assignments, [
+      { ...entries[0], path: "new.ts" },
+      entries[1],
+    ]),
+  ).toEqual([]);
+  expect(
+    checkAdoptionAssignments(
+      { "BB-1": ["a:server"], "BB-2": ["a:server", "a:host"] },
+      entries,
+    ),
+  ).toEqual([
+    "Duplicate adoption entry: a:server",
+    "Stale adoption entry: a:host (BB-2)",
+    "Missing adoption task: a:app",
+  ]);
+  expect(() => checkAdoptionAssignments({ "BB-1": [] }, entries)).toThrow(
+    "Invalid adoption task",
+  );
+  expect(() =>
+    checkAdoptionAssignments({ pending: ["a:server"] }, entries),
+  ).toThrow("Invalid adoption task");
 });
 
 it("tracks adoption by package and runtime and blocks grant swaps, not entry file moves", () => {

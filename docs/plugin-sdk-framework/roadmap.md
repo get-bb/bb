@@ -203,6 +203,9 @@ evidence for each gate. These are not automatic release instructions.
 
 ## Extraction matrix
 
+See [R12 work and rollback records](adoption-tracks.md) for the task
+assigned to each entry and each domain. A task is not a completed gate.
+
 **Track A: convert entries.** Use the generated inventory with BB-104.
 Split work by dependency cluster and test mixed versions. An entry that
 no longer requests `legacy` may still contain old query hooks.
