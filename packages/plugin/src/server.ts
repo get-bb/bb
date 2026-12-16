@@ -1,10 +1,12 @@
-import { describeServices, type Settings } from "./contract.js";
+import { execute } from "./execute.js";
+import { describeServices, type Settings, type Service } from "./contract.js";
 import type { ServiceClient } from "./surface.js";
 import {
   context,
   snapshot,
   type Base,
   type ReadBase,
+  type Reader,
   type List,
   type Alias,
   type Cleanup,
@@ -30,6 +32,35 @@ export type Context<
     ): void;
   };
 
+function serverProjection(scope: Reader, service: Service) {
+  const client = scope.get(service.id);
+  if (service.runtime !== "host") return client;
+  const methods = Object.entries(service.members).flatMap(([key, member]) => {
+    if (member.kind !== "method" && member.kind !== "state") return [];
+    const count = Number(Boolean(member.id)) + Number(Boolean(member.input));
+    const invoke = Reflect.get(client, key);
+    if (typeof invoke !== "function")
+      throw Error("Missing machine operation: " + key);
+    return [
+      [
+        key,
+        async (hostId: string, ...args: unknown[]) => {
+          if (typeof hostId !== "string" || !hostId.trim())
+            throw Error("Expected a host ID");
+          const options = args.length === count + 1 ? args.pop() : undefined;
+          return execute(
+            member,
+            args,
+            () => invoke(hostId, args, options),
+            scope.signal,
+          );
+        },
+      ] as const,
+    ];
+  });
+  return Object.freeze(Object.fromEntries(methods));
+}
+
 export function definePlugin<
   const I extends List = readonly [],
   const O extends List = readonly [],
@@ -47,7 +78,14 @@ export function definePlugin<
   return Object.freeze({
     services: describeServices(entry),
     apply(scope: Activation) {
-      return apply(context(scope, entry) as unknown as Context<I, O, P, D>);
+      return apply(
+        context(scope, entry, serverProjection) as unknown as Context<
+          I,
+          O,
+          P,
+          D
+        >,
+      );
     },
   });
 }

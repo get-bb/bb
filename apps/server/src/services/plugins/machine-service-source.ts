@@ -1,0 +1,161 @@
+import { machineServiceManifestSchema } from "@bb/domain/plugin-service-contract";
+import { jsonValueSchema } from "@bb/domain";
+import {
+  readServiceEntry,
+  type ServiceSource,
+  type ServiceCaller,
+} from "@bb/plugin-runtime";
+import {
+  machineSignature,
+  machineMethod,
+  machineRequest,
+} from "@get-bb/plugin/internal/machine";
+import { z } from "zod";
+import { PLUGIN_HOST_CALL_MAX_TIMEOUT_MS } from "../../constants.js";
+import { ApiError } from "../../errors.js";
+import { reservedServerRoots } from "./server-service-artifact.js";
+import type { PluginHostArtifactRegistry } from "./plugin-host-artifact-registry.js";
+import type {
+  PluginServiceDeps,
+  PluginHostArtifactSnapshot,
+} from "./plugin-service-internal.js";
+
+const optionsSchema = z
+  .strictObject({
+    timeoutMs: z
+      .number()
+      .int()
+      .positive()
+      .max(PLUGIN_HOST_CALL_MAX_TIMEOUT_MS)
+      .optional(),
+    signal: z.instanceof(AbortSignal).optional(),
+  })
+  .optional();
+
+export function readMachineServices(metadata: unknown, pluginId: string) {
+  if (
+    !metadata ||
+    typeof metadata !== "object" ||
+    !Object.hasOwn(metadata, "serviceManifest")
+  )
+    return;
+  const { serviceManifest } = z
+    .object({
+      artifactFormatVersion: z.literal(1),
+      serviceManifest: machineServiceManifestSchema,
+    })
+    .parse(metadata);
+  return readServiceEntry(serviceManifest, {
+    pluginId,
+    runtime: "host",
+    coreNames: reservedServerRoots,
+  }).manifest;
+}
+
+function failure(hostId: string, error: unknown) {
+  const code = error instanceof ApiError ? error.body.code : undefined;
+  const reason =
+    code === "host_unavailable"
+      ? "offline"
+      : code === "command_timeout" || code === "host_plugin_timeout"
+        ? "timeout"
+        : code === "host_plugin_worker_exited"
+          ? "worker_exit"
+          : "failed";
+  const detail = error instanceof Error ? error.message : String(error);
+  return Object.assign(
+    Error("Machine " + hostId + " " + reason + ": " + detail, { cause: error }),
+    { code: reason, hostId },
+  );
+}
+
+export async function withMachineServices(
+  server: ServiceSource,
+  worker: PluginHostArtifactSnapshot["machineServices"],
+  artifacts: PluginHostArtifactRegistry,
+  deps: Pick<PluginServiceDeps, "callPluginHost" | "hub">,
+): Promise<ServiceSource> {
+  if (!worker) return server;
+  const { pluginId, manifest } = server;
+  if (
+    worker.provides.some((machine) =>
+      manifest.provides.some((service) => service.id === machine.id),
+    )
+  )
+    throw Error("Conflicting machine and server service names");
+  const signature = await machineSignature(worker);
+  function operation(id: string, name: string) {
+    const method = machineMethod(id, name);
+    const contract = {
+      [method]: { input: machineRequest, output: jsonValueSchema },
+    };
+    return async (
+      caller: ServiceCaller,
+      hostId: unknown,
+      args: unknown,
+      options: unknown,
+    ) => {
+      if (!caller.committed || !caller.pluginId)
+        throw Error("Machine calls require an active plugin");
+      if (typeof hostId !== "string" || !hostId.trim())
+        throw Error("Expected a host ID");
+      const { timeoutMs, signal: request } = optionsSchema.parse(options) ?? {};
+      const signal = request
+        ? AbortSignal.any([caller.signal, request])
+        : caller.signal;
+      signal.throwIfAborted();
+      const artifact = artifacts.get(pluginId);
+      if (!artifact || artifact.machineServices !== worker)
+        throw Error("Machine provider changed: " + pluginId);
+      if (!deps.callPluginHost) throw Error("Machine transport is unavailable");
+      const sessionId = deps.hub.getDaemonSessionIdForHost(hostId);
+      if (!sessionId)
+        throw failure(
+          hostId,
+          new ApiError(502, "host_unavailable", "Host is not connected"),
+        );
+      try {
+        const value = await deps.callPluginHost({
+          artifact,
+          pluginId,
+          method,
+          contract,
+          hostId,
+          timeoutMs,
+          signal,
+          sessionId,
+          input: {
+            ownerId: pluginId,
+            pluginId: caller.pluginId,
+            signature,
+            args,
+          },
+        });
+        signal.throwIfAborted();
+        if (artifacts.get(pluginId) !== artifact)
+          throw Error("Machine provider changed: " + pluginId);
+        return value;
+      } catch (error) {
+        signal.throwIfAborted();
+        throw failure(hostId, error);
+      }
+    };
+  }
+
+  return {
+    ...server,
+    manifest: {
+      ...manifest,
+      provides: [...manifest.provides, ...worker.provides],
+    },
+    async apply(scope) {
+      for (const service of worker.provides) {
+        const methods = Object.keys(service.members).map((name) => {
+          return [name, operation(service.id, name)] as const;
+        });
+        scope.provide(service.id, Object.fromEntries(methods));
+      }
+      await server.apply(scope);
+    },
+  };
+}

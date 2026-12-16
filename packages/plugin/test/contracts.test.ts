@@ -16,6 +16,7 @@ import {
   hook,
   slot,
   type Implementation,
+  type MachineCallOptions,
   type ServiceClient,
   type SlotProps,
   type Listeners,
@@ -132,7 +133,11 @@ it("keeps declaration-only methods and listener paths separate from provider han
   type Target = ServiceClient<typeof Machine, "server">;
   expectTypeOf<keyof Target>().toEqualTypeOf<"setEnabled">();
   expectTypeOf<Target["setEnabled"]>().toEqualTypeOf<
-    (hostId: string, input: boolean) => Promise<boolean>
+    (
+      hostId: string,
+      input: boolean,
+      options?: MachineCallOptions,
+    ) => Promise<boolean>
   >();
 });
 

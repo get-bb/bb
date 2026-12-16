@@ -1,3 +1,4 @@
+import type { PluginServiceManifest } from "@bb/domain/plugin-service-contract";
 import type { EnvironmentRemoval, DynamicToolNamespace } from "@bb/domain";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
 import type { AiServiceRegistry } from "../ai/ai-service-registry.js";
@@ -61,6 +62,7 @@ export interface LoadedPlugin {
 }
 
 export interface PluginHostArtifactSnapshot {
+  machineServices?: PluginServiceManifest;
   path: string;
   byteLength: number;
   digest: string;
@@ -171,6 +173,7 @@ export interface PluginServiceDeps {
     hostId: string;
     signal?: AbortSignal;
     timeoutMs?: number;
+    sessionId?: string;
     artifact: PluginHostArtifactSnapshot;
   }) => Promise<unknown>;
   disposePluginHost?: (args: {

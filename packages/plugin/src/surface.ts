@@ -64,6 +64,17 @@ type Target<S extends Service, Here extends Runtime> = Here extends "server"
     : []
   : [];
 
+export interface MachineCallOptions {
+  readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
+}
+
+type Options<S extends Service, Here extends Runtime> = Here extends "server"
+  ? S["runtime"] extends "host"
+    ? [options?: MachineCallOptions]
+    : []
+  : [];
+
 export type ServiceClient<
   S extends Service,
   Here extends Runtime = S["runtime"],
@@ -76,7 +87,11 @@ export type ServiceClient<
   ]: Members<S>[K] extends Local<infer F>
     ? F
     : (
-        ...args: [...Target<S, Here>, ...Args<Members<S>[K], false>]
+        ...args: [
+          ...Target<S, Here>,
+          ...Args<Members<S>[K], false>,
+          ...Options<S, Here>,
+        ]
       ) => Here extends "app"
         ? Members<S>[K] extends {
             kind: "state";

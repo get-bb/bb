@@ -999,6 +999,7 @@
     "@bb/integration-tests#test": {
       "env": ["BB_TEST_TIMEOUT_SCALE"],
       "dependsOn": [
+        "@get-bb/plugin#build",
         "//#ensure-native-modules",
         "@get-bb/plugin-sdk#build",
         "topo"
