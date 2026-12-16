@@ -15,6 +15,16 @@ import {
 import { createDeferredPromise } from "@bb/test-helpers";
 import { eq } from "drizzle-orm";
 import type { JsonValue } from "@bb/domain";
+import {
+  MachineProviders,
+  MachineBootstrap,
+  type MachineCreation,
+  type MachineExecutor,
+  type MachineProvider,
+} from "@get-bb/plugin/machine-providers";
+import { defineService, method } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/server";
+import * as v from "valibot";
 import type { PluginMachineProviderDeclaration } from "@get-bb/plugin-sdk";
 import {
   waitForMachineMaintenance,
@@ -49,16 +59,32 @@ import {
   MachinePower,
   MachineRemoval,
 } from "@get-bb/plugin/machines";
-import { installServiceReader } from "../../helpers/service-reader.js";
+import {
+  installServiceEntry,
+  installServiceReader,
+} from "../../helpers/service-reader.js";
 import { startTestServer, withTestHarness } from "../../helpers/test-app.js";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
   setPluginMachineProviderBridge(undefined);
 });
 
-it("launches one keyed machine, keeps provider choices read-only and preserves lifecycle phases", async () => {
+const metadata = {
+  id: "test-machine",
+  displayName: "Test machine",
+  description: "Provision a test machine.",
+  icon: "Terminal",
+};
+const removed = async () => ({ status: "removed" as const });
+
+it.each(["control", "service"])(
+  "launches one keyed machine, keeps provider choices read-only and preserves lifecycle phases (%s)",
+  exercisePower,
+);
+async function exercisePower(kind: string) {
   const server = await startTestServer();
   const launch = createDeferredPromise<void>();
   const awaken = createDeferredPromise<void>();
@@ -112,7 +138,9 @@ it("launches one keyed machine, keeps provider choices read-only and preserves l
       return { resource: { id: "machine" } };
     });
     const remove = vi.fn(async () => ({ status: "removed" as const }));
-    installMachineProvider({
+    const definition: MachineProvider = {
+      ...metadata,
+      reconcileCleanup: removed,
       async create({ key }) {
         starts.push(key);
         await launch.promise;
@@ -121,7 +149,23 @@ it("launches one keyed machine, keeps provider choices read-only and preserves l
       suspend,
       resume,
       remove,
-    });
+    };
+    if (kind === "control") installMachineProvider(definition);
+    else {
+      setPluginMachineProviderBridge(server.pluginService.machineProviders);
+      await installServiceEntry(
+        server,
+        "machine-offer",
+        definePlugin({
+          inject: [MachineProviders],
+          apply(ctx) {
+            expect(ctx).not.toHaveProperty("machinesBootstrap");
+            expect(ctx).not.toHaveProperty("machinesProvisioning");
+            ctx.machinesProviders.register(definition);
+          },
+        }),
+      );
+    }
     const native = server.pluginService.getApi("machine-creation")!.sdk.hosts;
     const providers = await choices.providers();
     expect(providers).toEqual(await native.experimental_listProviders());
@@ -213,8 +257,287 @@ it("launches one keyed machine, keeps provider choices read-only and preserves l
     vi.unstubAllGlobals();
     await server.close();
   }
+}
+
+it("accepts only the live launch object from the owning provider, once, and revokes its saved checkpoints", async () => {
+  await withTestHarness(async (harness) => {
+    const service = harness.pluginService;
+    const pluginId = "machine-launcher";
+    setPluginMachineProviderBridge(service.machineProviders);
+    const exec = vi.fn(async () => ({ exitCode: 0 }));
+    const executor: MachineExecutor = { exec };
+    type Connect = (
+      creation: MachineCreation,
+      executor: MachineExecutor,
+    ) => Promise<{ hostId: string }>;
+    let other!: Connect;
+    await installServiceEntry(
+      harness,
+      "separate-owner",
+      definePlugin({
+        inject: [MachineBootstrap],
+        apply(ctx) {
+          other = ctx.machinesBootstrap.connect;
+        },
+      }),
+    );
+    let late!: MachineCreation;
+    let connect!: Connect;
+    let reject = false;
+    const launch = vi.fn();
+    const rollback = vi.fn();
+    const invalid = vi.fn();
+    await installServiceEntry(
+      harness,
+      pluginId,
+      definePlugin({
+        inject: [MachineProviders, MachineBootstrap],
+        apply(ctx) {
+          const offers = ctx.machinesProviders;
+          expect(offers).not.toHaveProperty("getResource");
+          expect(ctx.machinesBootstrap).not.toHaveProperty("register");
+          expect(() =>
+            offers.register({
+              ...metadata,
+              create: invalid,
+              remove: removed,
+              reconcileCleanup: removed,
+              suspend: async () => ({ resource: "bad" }),
+            }),
+          ).toThrow(/together/);
+          offers.register({
+            ...metadata,
+            inputs: v.strictObject({ size: v.optional(v.number(), 1) }),
+            availability: () => ({ status: "available" }),
+            validate: ({ inputs }) =>
+              inputs.size === 1
+                ? { action: "accept" }
+                : { action: "refuse", message: "Unsupported machine size" },
+            async create(context) {
+              const { key, attempt, inputs } = context;
+              launch({ key, attempt, size: inputs.size });
+              late = context;
+              await context.checkpoint({ stage: "ready" });
+              await expect(other(context, executor)).rejects.toThrow(/owned/);
+              await expect(connect({ ...context }, executor)).rejects.toThrow(
+                /owned/,
+              );
+              context.key = "different-key";
+              const connected = await connect(context, executor);
+              await expect(connect(context, executor)).rejects.toThrow(
+                /unused/,
+              );
+              return {
+                status: "created",
+                name: "Scripted machine",
+                resource: { linked: connected.hostId },
+              };
+            },
+            remove: removed,
+            reconcileCleanup: removed,
+          });
+          if (reject) {
+            rollback();
+            throw Error("broken update");
+          }
+          connect = ctx.machinesBootstrap.connect;
+        },
+      }),
+    );
+    const registered = service.machineProviders.getMachineProvider(
+      metadata.id,
+    )!;
+    const api = service.getApi(pluginId)!.experimental_machines;
+    const port = vi
+      .spyOn(api, "bootstrap")
+      .mockImplementation(
+        async ({ report, key, signal, executor: received }) => {
+          expect(getHostByKey()?.resource).toEqual({ stage: "ready" });
+          expect(key).toBe("test-key");
+          expect(signal.aborted).toBe(false);
+          expect(received).toBe(executor);
+          report.step("Linked to test fixture");
+          return { hostId: "scripted" };
+        },
+      );
+    const getHostByKey = () =>
+      harness.db
+        .select()
+        .from(hosts)
+        .where(eq(hosts.launchKey, "test-key"))
+        .get();
+    const request = { key: "test-key", machineProviderId: metadata.id };
+    await expect(
+      submitMachine(harness.deps, { ...request, inputs: { size: 4 } }),
+    ).rejects.toThrow(/Unsupported machine size/);
+    expect(getHostByKey()).toBeUndefined();
+    reject = true;
+    expect(await service.reload(pluginId)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("broken update"),
+    });
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(
+      service.machineProviders.getMachineProvider(metadata.id)?.provider,
+    ).toBe(registered.provider);
+    const created = await submitMachine(harness.deps, {
+      ...request,
+      inputs: {},
+    });
+    await vi.waitFor(() =>
+      expect(getHost(harness.db, created.id)).toMatchObject({
+        phase: "active",
+        resource: { linked: "scripted" },
+      }),
+    );
+    expect(launch).toHaveBeenCalledExactlyOnceWith({
+      key: "test-key",
+      attempt: 1,
+      size: 1,
+    });
+    expect(port).toHaveBeenCalledOnce();
+    expect(exec).not.toHaveBeenCalled();
+    expect(invalid).not.toHaveBeenCalled();
+    await expect(late.checkpoint("late")).rejects.toThrow();
+    expect(() => late.report.log("late")).toThrow();
+    await expect(connect(late, executor)).rejects.toThrow(/unused/);
+    reject = false;
+    const stale = connect;
+    expect(await service.reload(pluginId)).toMatchObject({ ok: true });
+    await expect(async () => stale(late, executor)).rejects.toThrow();
+    await expect(async () =>
+      registered.provider.availability!(),
+    ).rejects.toThrow();
+    await service.setEnabled(pluginId, false);
+    expect(
+      service.machineProviders.getMachineProvider(metadata.id),
+    ).toBeUndefined();
+  });
+});
+it("discards a late bootstrap result and reconciles a canceled launch without a second allocation", async () => {
+  await withTestHarness(async (harness) => {
+    const service = harness.pluginService;
+    const id = "canceled-launch";
+    setPluginMachineProviderBridge(service.machineProviders);
+    const linked = vi.fn();
+    const started = createDeferredPromise<void>();
+    const cleanup = vi.fn(removed);
+    const exec = vi.fn(async () => ({ exitCode: 0 }));
+    const remove = vi.fn(removed);
+    await installServiceEntry(
+      harness,
+      id,
+      definePlugin({
+        inject: [MachineProviders, MachineBootstrap],
+        apply(ctx) {
+          ctx.machinesProviders.register({
+            ...metadata,
+            async create(operation) {
+              const result = await ctx.machinesBootstrap.connect(operation, {
+                exec,
+              });
+              linked(result);
+              return { status: "created", name: "late", resource: "late" };
+            },
+            reconcileCleanup: cleanup,
+            remove,
+          });
+        },
+      }),
+    );
+    const port = vi
+      .spyOn(service.getApi(id)!.experimental_machines, "bootstrap")
+      .mockImplementation(async ({ signal }) => {
+        started.resolve();
+        await new Promise<void>((done) =>
+          signal.addEventListener("abort", () => done(), { once: true }),
+        );
+        return { hostId: "late" };
+      });
+    const host = await submitMachine(harness.deps, {
+      machineProviderId: metadata.id,
+      key: "interrupted",
+      inputs: null,
+    });
+    await started.promise;
+    const response = await harness.app.request("/api/v1/hosts/" + host.id, {
+      method: "DELETE",
+    });
+    expect(response.status).toBe(200);
+    expect(port).toHaveBeenCalledOnce();
+    expect(linked).not.toHaveBeenCalled();
+    expect(exec).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(cleanup).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ key: "interrupted" }),
+    );
+    expect(getHost(harness.db, host.id)).toMatchObject({
+      phase: "destroyed",
+      teardownStatus: "removed",
+    });
+  });
 });
 
+it("rolls back both machine offers when a dependency update duplicates a new ID", async () => {
+  await withTestHarness(async (harness) => {
+    const service = harness.pluginService;
+    const offers = service.machineProviders;
+    const Link = defineService("allocation-source", {
+      version: method({ output: v.string() }),
+    });
+    let conflict = false;
+    const offer = (id: string): MachineProvider => ({
+      ...metadata,
+      id: conflict ? "shared-id" : id,
+      async create() {
+        return { status: "failed", message: "No allocation" };
+      },
+      reconcileCleanup: removed,
+      remove: removed,
+    });
+    await installServiceEntry(
+      harness,
+      "left-source",
+      definePlugin({
+        inject: [MachineProviders],
+        provides: [Link],
+        apply(ctx) {
+          ctx.provide(Link, { version: () => "one" });
+          ctx.machinesProviders.register(offer("left-id"));
+        },
+      }),
+    );
+    await installServiceEntry(
+      harness,
+      "right-source",
+      definePlugin({
+        inject: [MachineProviders, Link],
+        apply(ctx) {
+          ctx.machinesProviders.register(offer("right-id"));
+        },
+      }),
+    );
+    const get = (id: string) => offers.getMachineProvider(id)?.provider;
+    const first = get("left-id"),
+      second = get("right-id");
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    conflict = true;
+    expect(await service.reload("left-source")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(
+        "Machine provider already claimed: shared-id",
+      ),
+    });
+    expect(get("shared-id")).toBeUndefined();
+    expect(get("left-id")).toBe(first);
+    expect(get("right-id")).toBe(second);
+    conflict = false;
+    expect(await service.reload("left-source")).toMatchObject({ ok: true });
+    expect(get("left-id")).not.toBe(first);
+    expect(get("right-id")).not.toBe(second);
+  });
+});
 describe("machine creation hosts", () => {
   it("recovers a persisted creating host with its original launch key", async () =>
     withTestHarness(async (harness) => {

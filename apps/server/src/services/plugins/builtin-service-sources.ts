@@ -2,6 +2,11 @@ import {
   HostProviders,
   type ProviderOptionsContext,
 } from "@get-bb/plugin/providers";
+import {
+  MachineProviders,
+  MachineBootstrap,
+} from "@get-bb/plugin/machine-providers";
+import { builtinMachineProviders } from "./builtin-machine-providers.js";
 import { EnvironmentProviders } from "@get-bb/plugin/environment-providers";
 import { builtinEnvironmentProviders } from "./builtin-environment-providers.js";
 import { ServerProviders } from "@get-bb/plugin/server-providers";
@@ -153,6 +158,7 @@ export function builtinSource(
 }
 
 interface Registrars {
+  machines: BbPluginApi["experimental_machines"];
   environments: BbPluginApi["experimental_environments"];
   providers: BbPluginApi["providers"];
   http: BbPluginApi["http"];
@@ -169,6 +175,7 @@ export function builtinRegistrations(
   settings: (id: string) => ProviderOptionsContext["settings"],
   report: (pluginId: string, error: unknown) => void,
 ) {
+  const machines = builtinMachineProviders((caller) => draft(caller).machines);
   const claims = providerClaims(settings, report);
   const hostProviders = builtinSource(describeService(HostProviders), {
     register(caller, ...args) {
@@ -309,6 +316,8 @@ export function builtinRegistrations(
         describeService(EnvironmentProviders),
         builtinEnvironmentProviders((caller) => draft(caller).environments),
       ),
+      builtinSource(describeService(MachineProviders), machines.registration),
+      builtinSource(describeService(MachineBootstrap), machines.bootstrap),
       hostProviders,
       serverProviders,
       toolSources,
