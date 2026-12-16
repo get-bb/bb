@@ -208,6 +208,9 @@ export function prepareHostPtyCommand(
   options: { env: NodeJS.ProcessEnv; cwd: string },
 ): { command: string; args: string[] | string; env: NodeJS.ProcessEnv } {
   const launch = hostToolchain.command(command, args, options);
+  if (process.platform === "win32" && /\.(?:com|exe)$/iu.test(launch.command)) {
+    return { command: launch.command, args: launch.args, env: launch.env };
+  }
   const parsed = parse(launch.command, launch.args, {
     cwd: options.cwd,
     env: launch.env,
