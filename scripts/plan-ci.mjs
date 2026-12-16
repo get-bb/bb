@@ -237,7 +237,7 @@ function select() {
       (task) => task.package === "@bb/app" && task.name === "build",
     ),
     pluginRegression: paths.some((path) =>
-      /^(?:plugins\/|packages\/(?:plugin-sdk|plugin-build|query-tags)\/|apps\/(?:app|host-daemon|server)\/.*plugin)/u.test(
+      /^(?:plugins\/|packages\/(?:plugin|plugin-sdk|plugin-build|plugin-runtime|plugin-pilots|tasks-api|ai-services-plugin|query-tags)\/|packages\/domain\/src\/plugin-service-contract\.ts$|apps\/(?:app|host-daemon|server)\/.*plugin)/u.test(
         path,
       ),
     ),

@@ -6,7 +6,7 @@ import {
   resolvePluginBuildToolchain,
 } from "@bb/plugin-build";
 import { describeServices } from "@get-bb/plugin";
-import { Tasks, TasksView } from "@get-bb/tasks-api";
+import { appServices, serverServices } from "./api.js";
 
 export async function buildTasks(target: string, bbVersion: string) {
   const dir = await mkdtemp(join(import.meta.dirname, "../.tasks-"));
@@ -39,11 +39,11 @@ export async function buildTasks(target: string, bbVersion: string) {
       },
     });
     await buildPluginServer(dir, bbVersion, toolchain, {
-      serviceManifest: describeServices({ provides: [Tasks] }),
+      serviceManifest: describeServices(serverServices),
       v1Owner: true,
     });
     await buildPluginApp(dir, bbVersion, toolchain, {
-      serviceManifest: describeServices({ provides: [TasksView] }),
+      serviceManifest: describeServices(appServices),
       v1Owner: true,
       minify: true,
       hostProvidedZod: false,

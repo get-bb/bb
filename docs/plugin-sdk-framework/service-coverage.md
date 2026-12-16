@@ -20,6 +20,23 @@ scoped runtime binding, or a policy question. These are destinations,
 private dispatch or an unrestricted SDK object. Keep V1 available
 until the replacement and compatibility policy have been reviewed.
 
+## Current review snapshot
+
+The [five-pilot matrix](pilot-matrix.md) lists required and optional
+contracts by entry, installed control comparisons, caller routing and
+remaining extraction work. R9 has **260 implemented, 41 partial and
+90 open**. Each partial row now has a specific limitation. Each open
+row has a review proposal. Neither is a waiver.
+
+```sh
+jq '.paths[] | select(.limitation) | {name,target,limitation,test}' services.json
+jq '.paths[] | select(.routing != "not-proven") | {name,routing,test}' services.json
+```
+
+Counts below are historical checkpoints, not additional paths.
+The regression budget fails on a new name without evidence or an exact
+review and on unreviewed changes to a mixed entry's capabilities.
+
 ## Baseline after R8
 
 Starting from [1b83ede139](https://github.com/get-bb/bb/commit/1b83ede139b3660467e0b2de8af2c1c2c91a7d21)

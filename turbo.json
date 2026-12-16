@@ -691,6 +691,9 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/plugin-sdk-framework/pilot-matrix.md",
+        "$TURBO_ROOT$/plugins/keep-awake/*.{ts,tsx}",
+        "$TURBO_ROOT$/plugins/concurrency-limit/*.{ts,tsx}",
         "$TURBO_ROOT$/plugins/provider-retry/**/*.ts",
         "$TURBO_ROOT$/plugins/workflows/src/**/*.ts",
         "$TURBO_ROOT$/plugins/tasks/**/*.{ts,tsx}",
@@ -701,7 +704,8 @@
       "dependsOn": ["topo", "@get-bb/plugin-sdk#build:types"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/plugins/keep-awake/*.ts",
+        "$TURBO_ROOT$/plugins/keep-awake/*.{ts,tsx}",
+        "$TURBO_ROOT$/plugins/concurrency-limit/*.{ts,tsx}",
         "$TURBO_ROOT$/plugins/provider-retry/**/*.ts",
         "$TURBO_ROOT$/plugins/workflows/src/**/*.ts",
         "$TURBO_ROOT$/plugins/tasks/**/*.{ts,tsx}"

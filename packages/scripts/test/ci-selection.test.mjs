@@ -41,7 +41,7 @@ function fixture() {
   );
   put(
     "pnpm-lock.yaml",
-    "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  apps/app:\n    dependencies:\n      '@bb/config':\n        specifier: workspace:*\n        version: link:../../packages/config\n  packages/config: {}\n  packages/text-utils: {}\n  apps/mobile: {}\n  plugins/with-app: {}\n  plugins/server-only: {}\n",
+    "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  apps/app:\n    dependencies:\n      '@bb/config':\n        specifier: workspace:*\n        version: link:../../packages/config\n  packages/config: {}\n  packages/text-utils: {}\n  packages/plugin: {}\n  apps/mobile: {}\n  plugins/with-app: {}\n  plugins/server-only: {}\n",
   );
   put(
     "turbo.json",
@@ -59,6 +59,7 @@ function fixture() {
     ["apps/app", "@bb/app", { "@bb/config": "workspace:*" }],
     ["packages/config", "@bb/config", {}],
     ["packages/text-utils", "@bb/text-utils", {}],
+    ["packages/plugin", "@get-bb/plugin", {}],
     ["apps/mobile", "@bb/mobile", {}],
     [
       "plugins/mcp-gateway",
@@ -179,6 +180,9 @@ it("selects app checks without provisioning unrelated Windows or package smoke j
 }, 30_000);
 
 it("selects behavior comparisons for plugin changes and full CI", () => {
+  expect(fixture().plan("packages/plugin/src/index.ts").pluginRegression).toBe(
+    true,
+  );
   expect(
     fixture().plan("plugins/server-only/src/index.ts").pluginRegression,
   ).toBe(true);
