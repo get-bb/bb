@@ -12,6 +12,7 @@ import * as v from "valibot";
 import { builtinProjectWorkspace } from "./builtin-project-workspace.js";
 import { builtinQueue } from "./builtin-queue.js";
 import { builtinThreadActions } from "./builtin-thread-actions.js";
+import { builtinThreadPanels } from "./builtin-thread-panels.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
 import { builtinThreadTree } from "./builtin-thread-tree.js";
 import { builtinHistory } from "./builtin-history.js";
@@ -71,6 +72,7 @@ export function builtinWorkspace(
     ),
     ...builtinQueue((caller) => operations(caller).threads),
     ...builtinThreadActions((caller) => operations(caller).threads),
+    ...builtinThreadPanels((caller) => operations(caller).threads),
     ...builtinThreadDirectory(operations),
     ...builtinThreadTree((caller) => operations(caller).threads),
     ...builtinHistory(operations),

@@ -83,6 +83,11 @@
       "types": "./dist/thread-actions.d.ts",
       "default": "./dist/thread-actions.js"
     },
+    "./thread-panels": {
+      "source": "./src/thread-panels.ts",
+      "types": "./dist/thread-panels.d.ts",
+      "default": "./dist/thread-panels.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",

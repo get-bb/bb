@@ -23,7 +23,7 @@ import {
 } from "@get-bb/plugin/projects";
 import type { ServiceCaller } from "@bb/plugin-runtime";
 import type { PluginBbSdk } from "@get-bb/plugin-sdk";
-import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
+import { builtinSource, builtinRead } from "./builtin-service-sources.js";
 
 const id = z.string().min(1);
 const limit = z.number().int().positive().optional();
@@ -91,19 +91,7 @@ const uploaded: z.ZodType<ProjectAttachment> = uploadedPromptAttachmentSchema;
 
 type Api = Pick<PluginBbSdk, "projects" | "environments">;
 export function builtinProjectWorkspace(api: (caller: ServiceCaller) => Api) {
-  function read<A extends unknown[], R>(
-    args: z.ZodType<A> & { def: { items: readonly unknown[] } },
-    get: (client: Api, input: A, signal: AbortSignal) => Promise<R>,
-    response: z.ZodType<R>,
-  ) {
-    return async (caller: ServiceCaller, ...values: unknown[]) => {
-      const signal = takeReadSignal(caller, values, args.def.items.length);
-      const query = args.parse(values);
-      const data = await get(api(caller), query, signal);
-      signal.throwIfAborted();
-      return response.parse(data);
-    };
-  }
+  const read = builtinRead(api);
   return [
     builtinSource(describeService(ProjectWorkspace), {
       files: read(

@@ -2,7 +2,14 @@ import { threadTabsResponseSchema, type ThreadTab } from "@bb/server-contract";
 import { describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
 import { seedThreadFixture } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { ThreadNavigation, ThreadTabs } from "@get-bb/plugin/thread-panels";
+import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  withTestHarness,
+  startTestServer,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 
 async function getTabs(
   harness: TestAppHarness,
@@ -93,6 +100,101 @@ const ALL_TAB_KINDS: readonly ThreadTab[] = [
   },
   { id: "terminal", kind: "terminal", terminalId: "term_1" },
 ];
+
+it("separates live pane signals from saved tabs and rejects stale replacements", async () => {
+  const server = await startTestServer();
+  try {
+    const { thread, project } = seedThreadFixture(server);
+    const threadId = thread.id;
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: nav, refused } = await installServiceReader(
+      server,
+      "thread-navigation",
+      ThreadNavigation,
+      (c) => c.open(threadId, { file: null }),
+    );
+    const { client: saved } = await installServiceReader(
+      server,
+      "thread-tabs",
+      ThreadTabs,
+      (c) => c.update(threadId, { expectedRevision: 0, tabs: [] }),
+    );
+    expect(refused).toContain("active plugin");
+    expect(nav).not.toHaveProperty("update");
+    expect(saved).not.toHaveProperty("pane");
+    const legacy = server.pluginService.getApi("thread-tabs")!.sdk.threads;
+    expect(await nav.open(threadId, { file: null })).toEqual({ delivered: 0 });
+    const socket = createMockHubSocket();
+    server.hub.registerClient(socket);
+    const signals = () =>
+      socket.messages
+        .map((s) => JSON.parse(s))
+        .filter(
+          (m) => m.type === "thread-open" || m.type === "thread-pane-action",
+        );
+    const file = {
+      source: "workspace" as const,
+      path: "docs/README.md",
+      lineNumber: 7,
+    };
+    const body = { file, split: "right" as const };
+    await expect(
+      nav.open(threadId, { file: { ...file, path: "../outside" } }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      Reflect.apply(nav.pane, null, [threadId, "unexpected"]),
+    ).rejects.toThrow();
+    expect(signals()).toEqual([]);
+    expect(await nav.open(threadId, body)).toEqual({ delivered: 1 });
+    expect(await nav.pane(threadId, "maximize")).toEqual({ delivered: 1 });
+    expect(await legacy.open({ threadId, ...body })).toEqual({ delivered: 1 });
+    expect(await legacy.paneAction({ threadId, action: "maximize" })).toEqual({
+      delivered: 1,
+    });
+    const address = { threadId, projectId: project.id };
+    const pair = [
+      { ...address, ...body, type: "thread-open" },
+      { ...address, type: "thread-pane-action", action: "maximize" },
+    ];
+    expect(signals()).toEqual([...pair, ...pair]);
+    expect(await saved.get(threadId)).toEqual({ revision: 0, tabs: [] });
+    const notify = vi.spyOn(server.hub, "notifyThread");
+    const update = vi.spyOn(legacy.tabs, "update");
+    const tabs = [...ALL_TAB_KINDS];
+    await expect(
+      saved.update(threadId, {
+        expectedRevision: 0,
+        tabs: [...tabs, tabs[0]!],
+      }),
+    ).rejects.toThrow();
+    expect(update).not.toHaveBeenCalled();
+    const initial = await saved.update(threadId, { expectedRevision: 0, tabs });
+    expect(initial).toEqual({ revision: 1, tabs });
+    expect(await legacy.tabs.get({ threadId })).toEqual(initial);
+    await expect(
+      saved.update(threadId, { expectedRevision: 0, tabs: [] }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await saved.get(threadId)).toEqual(initial);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(
+      notify.mock.calls.filter(([, changes]) =>
+        changes.includes("tabs-changed"),
+      ),
+    ).toHaveLength(1);
+    expect(
+      await legacy.tabs.update({ threadId, expectedRevision: 1, tabs: [] }),
+    ).toEqual({ revision: 2, tabs: [] });
+    await expect(saved.get(threadId, AbortSignal.abort())).rejects.toThrow();
+    await server.pluginService.setEnabled("thread-navigation", false);
+    expect(() => nav.open(threadId, body)).toThrow();
+    expect(await saved.get(threadId)).toEqual({ revision: 2, tabs: [] });
+    expect(signals()).toHaveLength(4);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public thread tabs", () => {
   it("stores every tab kind and rejects stale writes", async () => {

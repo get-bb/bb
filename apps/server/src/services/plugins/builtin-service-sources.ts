@@ -92,6 +92,22 @@ export function takeReadSignal(
   return signal;
 }
 
+export function builtinRead<Api>(api: (caller: ServiceCaller) => Api) {
+  return function read<A extends unknown[], R>(
+    args: z.ZodType<A> & { def: { items: readonly unknown[] } },
+    get: (client: Api, input: A, signal: AbortSignal) => Promise<R>,
+    response: z.ZodType<R>,
+  ) {
+    return async (caller: ServiceCaller, ...values: unknown[]) => {
+      const signal = takeReadSignal(caller, values, args.def.items.length);
+      const query = args.parse(values);
+      const data = await get(api(caller), query, signal);
+      signal.throwIfAborted();
+      return response.parse(data);
+    };
+  };
+}
+
 export function builtinSource(
   contract: PluginServiceContract,
   methods: ServiceMethods,
