@@ -24,6 +24,7 @@ import {
 import { describeServices, type ServiceClient } from "@get-bb/plugin";
 import { Threads } from "@get-bb/plugin/threads";
 import { installServiceReader } from "../helpers/service-reader.js";
+import { ThreadEvents } from "@get-bb/plugin/thread-events";
 import { ThreadDelivery } from "@get-bb/plugin/thread-delivery";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1322,6 +1323,12 @@ it("preserves complete execution provenance, schedules attributed input and retr
     );
     const threadId = thread.id;
     server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: observer } = await installServiceReader(
+      server,
+      "retry-observer",
+      ThreadEvents,
+      (c) => c.wait(threadId),
+    );
     const pluginId = "turn-delivery";
     const { client, refused } = await installServiceReader(
       server,
@@ -1347,6 +1354,12 @@ it("preserves complete execution provenance, schedules attributed input and retr
       resetsAtMs: sendAt,
     });
     failThread(server, threadId);
+    await expect(
+      observer.wait(threadId, { timeoutMs: 0 }),
+    ).rejects.toMatchObject({
+      name: "ThreadWaitUnreachableError",
+      currentStatus: "error",
+    });
     const retry = vi.spyOn(legacy, "retry");
     await expect(
       Reflect.apply(client.retry, null, [threadId, { threadId: "other" }]),
@@ -1370,6 +1383,12 @@ it("preserves complete execution provenance, schedules attributed input and retr
       waitingOn: { kind: "time" },
     });
     expect(retry).toHaveBeenCalledTimes(1);
+    await expect(
+      observer.wait(threadId, { timeoutMs: 0 }),
+    ).rejects.toMatchObject({
+      name: "ThreadWaitTimeoutError",
+      message: expect.stringContaining(new Date(sendAt).toISOString()),
+    });
     await legacy.queuedMessages.delete({ threadId, queuedMessageId: row.id });
     const immediate = await client.retry(threadId);
     expect(immediate).toMatchObject({

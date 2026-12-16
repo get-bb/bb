@@ -10,11 +10,13 @@ import {
   threadTimelineResponseSchema,
   type TimelineRow,
 } from "@bb/server-contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppDeps } from "../../src/types.js";
 import { readJson } from "../helpers/json.js";
 import { seedEvent, seedThreadFixture } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { ThreadMessages } from "@get-bb/plugin/thread-events";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 interface SeedRequestArgs {
   threadId: string;
@@ -170,6 +172,46 @@ function seedSteeredThread(
     target: { kind: "new-turn" },
   });
 }
+
+it("reads visible message neighbors in timeline order without exposing the raw event stream", async () => {
+  const server = await startTestServer();
+  try {
+    const { thread, environment } = seedThreadFixture(server);
+    const threadId = thread.id;
+    seedSteeredThread(server.deps, { threadId, environmentId: environment.id });
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client } = await installServiceReader(
+      server,
+      "message-rows",
+      ThreadMessages,
+      (c) => c.message(threadId, 1),
+    );
+    expect(client).not.toHaveProperty("next");
+    const legacy = server.pluginService.getApi("message-rows")!.sdk.threads;
+    const context = { before: 5, after: 5 };
+    const result = await client.message(threadId, 5, context);
+    expect(result).toEqual(
+      await legacy.message({ threadId, seq: 5, ...context }),
+    );
+    expect(result.message.messageSeq).toBe(5);
+    expect(result.before.map((r) => r.messageSeq)).toEqual([1, 4]);
+    expect(result.after.map((r) => r.messageSeq)).toEqual([8]);
+    await expect(client.message(threadId, 2)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(client.message(threadId, 9)).rejects.toMatchObject({
+      status: 404,
+      code: "message_not_found",
+    });
+    await expect(client.message(threadId, 5, { before: 21 })).rejects.toThrow();
+    await expect(
+      client.message(threadId, 5, {}, AbortSignal.abort()),
+    ).rejects.toThrow();
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("thread messages", () => {
   it("resolves every timeline conversation row by its message seq", async () => {

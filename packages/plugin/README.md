@@ -756,6 +756,27 @@ Use `@get-bb/plugin/thread-work` on the server after activation.
 
 Both lists accept a final abort signal.
 
+### Reading a conversation
+
+Choose the narrowest local server service from `@get-bb/plugin/thread-events`:
+
+- `ThreadSummary`: `ctx.threadsSummary.context(threadId)` returns the
+  recorded usage or `{ usage: null }`. `outline(threadId, { role: "user" })`
+  reads visible previews with their message sequences.
+- `ThreadMessages`: `ctx.threadsMessages.message(threadId, seq, { before: 2, after: 1 })`
+  reads one visible message and up to 20 neighbors on either side, in
+  conversation order. Use `messageSeq` from the outline, not a list index.
+- `ThreadEvents`: `ctx.threadsEvents.list(threadId, { afterSeq, types: ["item/completed"], limit: 50 })`
+  reads stored events (up to 100 per page). These can include content
+  not shown in the conversation. Validate the event-specific data before
+  using it. `next(threadId, { type, afterSeq, waitMs }, signal)` returns
+  a matching event or null on timeout. Omit `afterSeq` to consider existing
+  matches. This is a history query, not an event subscription.
+- `ctx.threadsEvents.wait(threadId, { status: "idle", timeoutMs }, signal)`
+  follows status changes, including a scheduled retry. A terminal failure
+  without a retry makes idle unreachable. Alternatively provide `event`
+  instead of `status`. Unlike `next`, a timeout rejects.
+
 ### Creating or forking a thread
 
 Inject `ThreadCreation` from `@get-bb/plugin/thread-creation` on the server.

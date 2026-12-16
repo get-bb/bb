@@ -150,6 +150,20 @@ function parseThreadTimelinePage(
   };
 }
 
+async function waitForThreadChange(
+  work: Promise<readonly ThreadChangeKind[] | null>,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return null;
+  return new Promise<readonly ThreadChangeKind[] | null>((resolve, reject) => {
+    const stop = () => resolve(null);
+    signal.addEventListener("abort", stop, { once: true });
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
   const { get, patch } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
@@ -411,13 +425,15 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       const waiter = deps.hub.registerThreadEventWaiter(threadId, remaining);
-      match = findMatch();
-      if (match) {
+      try {
+        match = findMatch();
+        if (match) break;
+        await waitForThreadChange(waiter.promise, context.req.raw.signal);
+        if (context.req.raw.signal.aborted) break;
+        match = findMatch();
+      } finally {
         waiter.cancel();
-        break;
       }
-      await waiter.promise;
-      match = findMatch();
     }
 
     if (!match) {
@@ -447,7 +463,12 @@ export function registerThreadDataRoutes(app: Hono, deps: AppDeps): void {
         if (remaining === 0) {
           return new Response(null, { status: 204 });
         }
-        changes = await waiter.promise;
+        changes = await waitForThreadChange(
+          waiter.promise,
+          context.req.raw.signal,
+        );
+        if (context.req.raw.signal.aborted)
+          return new Response(null, { status: 204 });
       } finally {
         waiter.cancel();
       }

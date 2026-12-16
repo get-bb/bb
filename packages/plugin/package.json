@@ -103,6 +103,11 @@
       "types": "./dist/thread-creation.d.ts",
       "default": "./dist/thread-creation.js"
     },
+    "./thread-events": {
+      "source": "./src/thread-events.ts",
+      "types": "./dist/thread-events.d.ts",
+      "default": "./dist/thread-events.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",

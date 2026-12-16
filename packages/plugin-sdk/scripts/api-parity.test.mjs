@@ -78,19 +78,24 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     rows.filter((row) => ["method", "property"].includes(row.kind)).length,
   );
   for (const [name, target] of [
-    [
-      "bb.sdk.threads.events.list",
-      "Threads.latestRequest / latestRequestModel",
-    ],
+    ["bb.sdk.threads.events.list", "ThreadEvents"],
+    ["bb.sdk.threads.events.wait", "ThreadEvents"],
+    ["bb.sdk.threads.wait", "ThreadEvents"],
+    ["bb.sdk.threads.conversationOutline", "ThreadSummary"],
+    ["bb.sdk.threads.context", "ThreadSummary"],
+    ["bb.sdk.threads.message", "ThreadMessages"],
   ]) {
     expect(byName.get(name)).toMatchObject({
       target,
-      status: "partial",
-      preview: "available",
+      status: "implemented",
       routing: "not-proven",
-      test: "apps/server/test/threads/turn-failed-retry.test.ts",
+      test:
+        target === "ThreadMessages"
+          ? "apps/server/test/public/public-thread-messages.test.ts"
+          : "apps/server/test/public/public-thread-status-wait.test.ts",
     });
   }
+  expect(byName.get("bb.sdk.threads.events.list")?.preview).toBe("available");
   for (const [name, target] of [
     ["bb.sdk.threads.interactions.resolve", "Interactions"],
     ["bb.ui.requestInput", "InteractionForms.request"],

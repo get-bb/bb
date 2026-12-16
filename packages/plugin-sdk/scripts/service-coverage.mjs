@@ -583,10 +583,25 @@ const proofs = [
   ],
   [
     "service",
-    "Threads.latestRequest / latestRequestModel",
-    ["bb.sdk.threads.events.list"],
-    retries,
-    "partial",
+    "ThreadEvents",
+    [
+      "bb.sdk.threads.events.list",
+      "bb.sdk.threads.events.wait",
+      "bb.sdk.threads.wait",
+    ],
+    "apps/server/test/public/public-thread-status-wait.test.ts",
+  ],
+  [
+    "service",
+    "ThreadSummary",
+    ["bb.sdk.threads.context", "bb.sdk.threads.conversationOutline"],
+    "apps/server/test/public/public-thread-status-wait.test.ts",
+  ],
+  [
+    "service",
+    "ThreadMessages",
+    ["bb.sdk.threads.message"],
+    "apps/server/test/public/public-thread-messages.test.ts",
   ],
   ["service", "WorkspaceQueue.list", ["bb.sdk.threads.queue.list"], queue],
   [
