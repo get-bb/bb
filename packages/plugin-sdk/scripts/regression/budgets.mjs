@@ -11,7 +11,12 @@ import {
   serviceEntries,
   migrationReport,
 } from "../service-coverage.mjs";
-import { compareCoverage, compareEntries, compareSurface } from "./limits.mjs";
+import {
+  checkAdoptionAssignments,
+  compareCoverage,
+  compareEntries,
+  compareSurface,
+} from "./limits.mjs";
 
 const sdk = resolve(import.meta.dirname, "../..");
 const root = resolve(sdk, "../..");
@@ -65,6 +70,12 @@ console.log(
     " test-linked",
 );
 const current = serviceEntries(root);
+issues.push(
+  ...checkAdoptionAssignments(
+    read(join(import.meta.dirname, "adoption.json")),
+    current,
+  ),
+);
 const services = serviceCoverage(rows);
 const mixed = mixedCoverage(current);
 issues.push(...services.issues, ...mixed.issues);
