@@ -23,6 +23,14 @@ import {
   type ThreadActionTabProps,
 } from "@get-bb/plugin/thread-view";
 import type { PluginRegistrationSet } from "./plugin-slots";
+import {
+  AppCommands,
+  ComposerCommands,
+  type ComposerInvocation,
+} from "@get-bb/plugin/app-commands";
+import { collectPluginAppRegistrations } from "./plugin-app-definition";
+import { buildPluginPaletteActions } from "./command-palette/palette-plugin-actions";
+import { unavailablePluginActionContext } from "./plugin-action-context-provider";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   definePlugin,
@@ -350,6 +358,202 @@ it("does not evaluate a stale catalog entry, run a waiting reader as V1 or take 
     );
     expect(register.mock.calls.map(([id]) => id)).toEqual(["plain", "board"]);
   } finally {
+    discardPluginFrontends(state, host);
+  }
+});
+
+it("publishes app and composer commands through the palette as a unit, scoped to one activation and invocation", async () => {
+  const state = createPluginFrontendReconcileState();
+  const pluginId = "pilot";
+  const item = marked(pluginId, "one");
+  let candidates = [item];
+  const host = deps(() => candidates);
+  const installed: PluginRegistrationSet[] = [];
+  host.setRegistrations = vi.fn<
+    PluginFrontendReconcileDeps["setRegistrations"]
+  >((id, set) => {
+    expect(id).toBe(pluginId);
+    installed.push(set);
+  });
+  host.removeRegistrations = vi.fn();
+  const shortcut = { key: "c" };
+  const appCommand = {
+    id: "create",
+    title: "Create",
+    defaultShortcut: shortcut,
+  };
+  const composerCommand = {
+    id: "insert",
+    title: "Insert",
+    scopes: ["thread"] as const,
+    defaultShortcut: { key: "i", alt: true },
+  };
+  const control = collectPluginAppRegistrations(
+    definePluginApp((app) => {
+      app.slots.commandPaletteAction({
+        ...appCommand,
+        experimental_keyScope: "pluginPage",
+        run() {},
+      });
+      app.composer.experimental_registerCommand({
+        ...composerCommand,
+        run() {},
+      });
+    }),
+  );
+  const invoked = vi.fn();
+  const available = vi.fn(() => true);
+  let edit!: ComposerInvocation;
+  let late!: () => void;
+  let release: (() => void) | undefined;
+  const make = (name: string) =>
+    definePlugin({
+      inject: [AppCommands, ComposerCommands, SettingsView],
+      apply(ctx) {
+        const register = () =>
+          ctx.pluginCommands.register({
+            ...appCommand,
+            keyScope: name === "bare" ? undefined : "pluginPage",
+            isAvailable: (target) => target.threadId !== null,
+            run(target) {
+              invoked(name, target);
+            },
+          });
+        register();
+        ctx.pluginComposerCommands.register({
+          ...composerCommand,
+          id: name === "duplicate" ? "create" : "insert",
+          isAvailable: available,
+          run(action) {
+            edit = action;
+            action.focus();
+            if (name === "two")
+              return new Promise<void>((resolve) => {
+                release = resolve;
+              }).then(() => action.insertText("sample"));
+            action.insertText("sample");
+          },
+        });
+        if (name === "broken") throw Error("refused activation");
+        if (name === "two")
+          ctx.settingsView.section.add({ id: "side", component: () => null });
+        ctx.effect(() => {
+          late = register;
+        });
+      },
+    });
+  let current = make("one");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json([entry(pluginId, item.bundle.hash, current)]),
+    ),
+  );
+  host.importModule = async () => ({ default: current });
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  const rows = () => installed.at(-1)!.commandPaletteActions!;
+  const pair = () => {
+    const [app, composer] = rows();
+    if (app?.target !== "app" || composer?.target !== "composer")
+      throw Error("Expected two commands");
+    return { app, composer };
+  };
+  const focus = vi.fn(),
+    insert = vi.fn();
+  const scope = {
+    kind: "thread",
+    threadId: "t",
+    projectId: "p",
+    environmentId: null,
+  };
+  const context = {
+    composer: {
+      scope: { ...scope, private: true },
+      layout: "compact",
+      isRunning: false,
+      isSubmitting: false,
+      isEmpty: true,
+      text: "private",
+      key: "editor",
+      focus,
+      insert,
+    },
+  } as unknown as Parameters<ReturnType<typeof pair>["composer"]["run"]>[0];
+  try {
+    await run();
+    expect(installed).toHaveLength(1);
+    const first = pair();
+    const metadata = (
+      list: typeof control.commandPaletteActions | ReturnType<typeof rows>,
+    ) => list.map(({ run, isAvailable, ...rest }) => rest);
+    expect(metadata(rows())).toEqual(metadata(control.commandPaletteActions));
+    expect(late).toThrow(/during activation/);
+    const palette = (threadId: string | null) =>
+      buildPluginPaletteActions({
+        slots: [{ ...first.app, pluginId, generation: 1 }],
+        threadId,
+        projectId: "p",
+        actionContext: unavailablePluginActionContext,
+      });
+    expect(palette(null)).toEqual([]);
+    const [action] = palette("t");
+    expect(action?.id).toBe("plugin:pilot/create");
+    action!.run();
+    expect(invoked).toHaveBeenCalledExactlyOnceWith("one", {
+      threadId: "t",
+      projectId: "p",
+    });
+    expect(first.composer.isAvailable?.(context)).toBe(true);
+    expect(available).toHaveBeenCalledExactlyOnceWith({
+      scope,
+      layout: "compact",
+      isRunning: false,
+      isSubmitting: false,
+      isEmpty: true,
+    });
+    const completed = first.composer.run(context);
+    expect(() => edit.insertText("after return")).toThrow(/ended/);
+    await completed;
+    expect(focus).toHaveBeenCalledOnce();
+    expect(insert).toHaveBeenCalledExactlyOnceWith("sample");
+    expect(edit).not.toHaveProperty("text");
+    expect(() => edit.insertText("again")).toThrow(/ended/);
+    await run();
+    for (const [bad, diagnostic] of [
+      ["bare", /shortcut|key/i],
+      ["duplicate", /Duplicate command/],
+      ["broken", /refused activation/],
+    ] as const) {
+      current = make(bad);
+      item.bundle.hash = bad;
+      await run();
+      expect(state.diagnostics.get(pluginId)?.lastFailure?.message).toMatch(
+        diagnostic,
+      );
+      expect(installed).toHaveLength(1);
+      expect(palette("t")).toHaveLength(1);
+    }
+    current = make("two");
+    item.bundle.hash = "two";
+    await run();
+    expect(installed).toHaveLength(2);
+    expect(installed[1]!.settingsSections).toHaveLength(1);
+    expect(palette("t")).toEqual([]);
+    await expect(first.composer.run(context)).rejects.toThrow();
+    const second = pair();
+    const pending = second.composer.run(context);
+    expect(release).toBeDefined();
+    candidates = [];
+    await run();
+    expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(pluginId);
+    expect(second.composer.isAvailable?.(context)).toBe(false);
+    expect(() => edit.focus()).toThrow();
+    release?.();
+    await expect(pending).rejects.toThrow();
+    expect(insert).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledTimes(2);
+  } finally {
+    release?.();
     discardPluginFrontends(state, host);
   }
 });

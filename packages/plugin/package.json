@@ -78,6 +78,11 @@
       "types": "./dist/interaction-view.d.ts",
       "default": "./dist/interaction-view.js"
     },
+    "./app-commands": {
+      "source": "./src/app-commands.ts",
+      "types": "./dist/app-commands.d.ts",
+      "default": "./dist/app-commands.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",
