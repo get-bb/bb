@@ -72,6 +72,25 @@ pnpm exec turbo run test --filter=bb-plugin-provider-retry --filter=@bb/plugin-p
 pnpm exec turbo run test --filter=@bb/integration-tests -- fake/retry-services.test.ts
 ```
 
+### Account Pool routing
+
+[accountRouting](retry/account-routing.ts) is the contribution only. It
+follows RetryRouting optionally, using the same [route and family
+policy](../../plugins/account-pool/src/retry-routing.ts) as the old entry.
+A route belongs to the contributing install. Without a valid route, skip
+both the model and the hub. For a routed failure, require the model from
+the matching latest turn, never the current default. A superseded request
+means unavailable. Withdrawal during lookup must not query the hub.
+
+The [installed comparison](../../tests/integration/fake/account-routing.test.ts)
+seeds disposable route keys and uses a scripted hub, not real accounts.
+It pairs the historical registration with the preview and the hook with
+the service generation. Disable retry first when swapping the pair.
+Test a shorter pooled reset, a refusal despite local quota data, absent
+and invalid routes, reattachment of either side, and rollback with the
+same queued rows. This does not migrate the account store, provider
+environment or credential handling. Do not mix entry generations.
+
 ## Workflows source preparation
 
 [workflowInputs](retry/inputs.ts) binds the stock resolver and validator

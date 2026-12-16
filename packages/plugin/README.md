@@ -482,6 +482,11 @@ options are returned. The [Workflows policy](../../plugins/workflows/src/handoff
 checks lifecycle before the optional decision, then the queue before
 the most recent request. Do not infer pending work from a past event.
 
+Threads 1.5 adds `latestRequestModel(threadId, { requestId })`. Read the
+recorded model only if that request is still the latest one. A missing,
+malformed or superseded request returns `null`. Never substitute the
+thread's current default model when interpreting a failed turn.
+
 ### Resolving a workflow input on the server
 
 Threads 1.3 adds `origin(threadId)`, returning the provider ID and a

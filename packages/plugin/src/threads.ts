@@ -161,6 +161,11 @@ export const Threads = defineService(
         }),
       ),
     }),
+    latestRequestModel: method({
+      id: identifier,
+      input: v.strictObject({ requestId: identifier }),
+      output: v.nullable(v.string()),
+    }),
     latestRequest: method({
       id: identifier,
       output: v.nullable(
@@ -196,5 +201,5 @@ export const Threads = defineService(
     }),
     cancelQueued: method({ ...queuedTarget, output: v.null() }),
   },
-  { version: "1.4.0" },
+  { version: "1.5.0" },
 );

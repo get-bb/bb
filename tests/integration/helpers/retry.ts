@@ -13,7 +13,10 @@ export async function rateLimitFixture(h: IntegrationHarness) {
     projectId: project.id,
     workspace: { type: "unmanaged", path: h.repoDir },
   });
-  return (hours: number) => {
+  return (
+    hours: number,
+    options: { model?: string; prepare?(threadId: string): void } = {},
+  ) => {
     const { id: threadId } = seedThread(h.server, {
       projectId: project.id,
       environmentId: environment.id,
@@ -25,7 +28,8 @@ export async function rateLimitFixture(h: IntegrationHarness) {
       environmentId: environment.id,
       providerThreadId: "session-" + threadId,
     };
-    seedThreadRuntimeState(h.server, key);
+    seedThreadRuntimeState(h.server, { ...key, model: options.model });
+    options.prepare?.(threadId);
     const resetsAtMs = Date.now() + hours * 3_600_000;
     seedEvent(h.server, {
       ...key,

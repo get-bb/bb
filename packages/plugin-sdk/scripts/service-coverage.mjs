@@ -289,7 +289,7 @@ const proofs = [
   ["service", "Threads.lifecycle", ["bb.sdk.threads.get"], retries, "partial"],
   [
     "service",
-    "Threads.latestRequest",
+    "Threads.latestRequest / latestRequestModel",
     ["bb.sdk.threads.events.list"],
     retries,
     "partial",

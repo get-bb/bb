@@ -1405,6 +1405,26 @@ it("delivers projected failures and runs by-reference retries under the installe
       archivedAt: null,
       deletedAt: null,
     });
+    const actualModel = lastTurnRequest(server, id).execution.model;
+    expect(await client.latestRequestModel(id, { requestId })).toBe(
+      actualModel,
+    );
+    expect(
+      await client.latestRequestModel(id, { requestId: "wrong" }),
+    ).toBeNull();
+    await expect(
+      Reflect.apply(client.latestRequestModel, null, [
+        id,
+        { requestId, threadId: id },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      Reflect.apply(client.latestRequestModel, null, [
+        id,
+        { requestId },
+        "extra",
+      ]),
+    ).rejects.toThrow();
     expect(await client.latestRequest(id)).toEqual({ requestId });
     await expect(
       Reflect.apply(client.latestRequest, null, [
@@ -1462,6 +1482,7 @@ it("delivers projected failures and runs by-reference retries under the installe
       requestId: lastTurnRequest(server, id).requestId,
       retryOfRequestId: requestId,
     });
+    expect(await client.latestRequestModel(id, { requestId })).toBeNull();
     const inline = onlyQueuedRow(server, id);
     expect(inline.payload.kind).toBe("inline");
     expect(await client.listQueuedRetries()).toEqual([]);
@@ -1469,6 +1490,7 @@ it("delivers projected failures and runs by-reference retries under the installe
     await client.cancelQueued(id, inline.id);
     expect(queuedRows(server, id)).toEqual([]);
     await plugins.setEnabled(row.id, false);
+    expect(() => client.latestRequestModel(id, { requestId })).toThrow();
     expect(() => client.cancelQueued(id, pending.id)).toThrow();
     failThread(server, id);
     await new Promise<void>((resolve) => setImmediate(resolve));

@@ -92,6 +92,7 @@ it("filters host state, preserves old clients, rechecks freed capacity and cance
             archive: vi.fn(),
             origin: vi.fn(),
             lifecycle: vi.fn(),
+            latestRequestModel: vi.fn(),
             latestRequest: vi.fn(),
             listQueuedRetries: vi.fn(),
             queuedRetries: vi.fn(),
