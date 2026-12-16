@@ -7,7 +7,7 @@ import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestH
 import {
   experimental_trackChildProcesses,
   type ExperimentalChildProcessTracker,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import { handleLine } from "./bridge.js";
 import { cleanupBridgeProcessTest } from "./bridge-process.test-support.js";
 import {

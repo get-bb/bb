@@ -1,16 +1,26 @@
-import { registerUsageSource } from "./src/usage-source.js";
-import type {
-  BbPluginApi,
-  PluginProviderDeclaration,
-} from "@get-bb/plugin-sdk";
+import {
+  Cli,
+  Environments,
+  Hosts,
+  Providers,
+  Storage,
+  Threads,
+} from "@get-bb/plugin";
+import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import type { AcpAgentProbe } from "@get-bb/plugin-sdk/provider-bridge/acp";
 import { z } from "zod";
 import { type AcpAgentDefinition } from "./src/agents.js";
 import { resolveConfiguredAcpAgents } from "./src/configured-agents.js";
-import { acpHostContract } from "./src/contract.js";
-import { acpProviderDeclaration } from "./src/declaration.js";
+import { AcpMachine } from "./src/contract.js";
+import {
+  acpProviderDeclaration,
+  type AcpProviderDeclaration,
+} from "./src/declaration.js";
 import { applyAcpAgentProbe } from "./src/probe-capabilities.js";
+import { AcpRegistry } from "./src/registry-contract.js";
 import { registerAcpRegistry } from "./src/registry-service.js";
+import { UsageSource } from "./src/usage-contract.js";
+import { createUsageSource } from "./src/usage-source.js";
 import {
   KNOWN_ACP_AGENTS,
   RESERVED_ACP_PROVIDER_IDS,
@@ -27,51 +37,70 @@ const PROBEABLE_ACP_AGENTS = new Map(
 
 const REGISTRY_PROVIDER_IDS_OF_SHIPPED_AGENTS = ["acp-grok-build"];
 
-export default async function acpProvidersPlugin(
-  bb: BbPluginApi,
-): Promise<void> {
-  registerUsageSource(bb);
-  const host = bb.hosts.experimental_client({ contract: acpHostContract });
-  const settings = bb.settings.define({
-    customAgents: {
-      type: "string",
-      label: "Custom agents",
-      description: CUSTOM_AGENTS_SETTING_DESCRIPTION,
-      experimental_multiline: true,
-      experimental_schema: z.string().superRefine((value, context) => {
-        const { warnings } = resolveConfiguredAcpAgents({
-          settingValue: value,
-          reservedProviderIds: RESERVED_ACP_PROVIDER_IDS,
-          shippedAgents: KNOWN_ACP_AGENTS,
-        });
-        const errors = warnings.map((warning) => {
-          if (warning.includes("not valid JSON")) {
-            return "Custom agents must be valid JSON.";
-          }
-          if (warning.includes("must be a JSON array")) {
-            return "Custom agents must be a JSON array.";
-          }
-          return warning.replace(/^ACP custom agent setting: /u, "");
-        });
-        if (errors.length > 0) {
-          context.addIssue({ code: "custom", message: errors.join(" ") });
+const inject = [
+  AcpMachine,
+  Cli,
+  Environments,
+  Hosts,
+  Providers,
+  Storage,
+  Threads,
+] as const;
+const provides = [AcpRegistry, UsageSource] as const;
+const settings = {
+  customAgents: {
+    type: "string",
+    label: "Custom agents",
+    description: CUSTOM_AGENTS_SETTING_DESCRIPTION,
+    live: true,
+    keepInvalid: true,
+    multiline: true,
+    schema: z.string().superRefine((value, context) => {
+      const { warnings } = resolveConfiguredAcpAgents({
+        settingValue: value,
+        reservedProviderIds: RESERVED_ACP_PROVIDER_IDS,
+        shippedAgents: KNOWN_ACP_AGENTS,
+      });
+      const errors = warnings.map((warning) => {
+        if (warning.includes("not valid JSON")) {
+          return "Custom agents must be valid JSON.";
         }
-      }),
-      default: "",
-    },
-  });
+        if (warning.includes("must be a JSON array")) {
+          return "Custom agents must be a JSON array.";
+        }
+        return warning.replace(/^ACP custom agent setting: /u, "");
+      });
+      if (errors.length > 0) {
+        context.addIssue({ code: "custom", message: errors.join(" ") });
+      }
+    }),
+    default: "",
+  },
+} as const;
 
-  registerAcpRegistry({
-    bb,
-    readCustomAgents: async () => (await settings.get()).customAgents,
-    writeCustomAgents: async (value) => {
-      await settings.experimental_set({ customAgents: value });
-    },
-    reservedProviderIds: new Set([
-      ...KNOWN_ACP_AGENTS.map((agent) => agent.id),
-      ...REGISTRY_PROVIDER_IDS_OF_SHIPPED_AGENTS,
-    ]),
-  });
+export default definePlugin({ inject, provides, settings, apply });
+
+async function apply(
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof settings
+  >,
+): Promise<void> {
+  ctx.provide(UsageSource, createUsageSource(ctx));
+  ctx.provide(
+    AcpRegistry,
+    registerAcpRegistry({
+      ctx,
+      readCustomAgents: () => ctx.settings.customAgents,
+      writeCustomAgents: (value) => ctx.saveSettings({ customAgents: value }),
+      reservedProviderIds: new Set([
+        ...KNOWN_ACP_AGENTS.map((agent) => agent.id),
+        ...REGISTRY_PROVIDER_IDS_OF_SHIPPED_AGENTS,
+      ]),
+    }),
+  );
 
   const registered = new Map<string, { key: string; dispose(): void }>();
 
@@ -88,15 +117,15 @@ export default async function acpProvidersPlugin(
     ];
   }
 
-  function register(declaration: PluginProviderDeclaration): void {
+  function register(declaration: AcpProviderDeclaration): void {
     try {
-      const { dispose } = bb.providers.register(declaration);
+      const { dispose } = ctx.providers.register(declaration);
       registered.set(declaration.id, {
         key: JSON.stringify(declaration),
         dispose,
       });
     } catch (error) {
-      bb.log.error(
+      ctx.log.error(
         `Could not register ACP provider "${declaration.id}": ${String(error)}`,
       );
     }
@@ -129,12 +158,12 @@ export default async function acpProvidersPlugin(
       shippedAgents: KNOWN_ACP_AGENTS,
     });
     for (const warning of resolved.warnings) {
-      bb.log.warn(warning);
+      ctx.log.warn(warning);
     }
     configuredAgents = resolved.agents;
     reconcile(desiredAgents());
     if (resolved.agents.length > 0) {
-      bb.log.info(
+      ctx.log.info(
         `Registered ${resolved.agents.length} configured ACP agent(s).`,
       );
     }
@@ -151,23 +180,18 @@ export default async function acpProvidersPlugin(
   async function probeAgent(
     shipped: AcpAgentDefinition,
     hostId: string,
-    signal: AbortSignal,
   ): Promise<void> {
     const agent = narrowed.get(shipped.id) ?? shipped;
     if ((agent.fork ?? "none") === "none") return;
     let probe: AcpAgentProbe;
     try {
-      probe = await host.call(
-        "probeAgent",
-        {
-          command: agent.launch.command,
-          args: agent.launch.args,
-          env: agent.launch.env,
-        },
-        { hostId, signal },
-      );
+      probe = await ctx.providerAcpMachine.probeAgent(hostId, {
+        command: agent.launch.command,
+        args: agent.launch.args,
+        env: agent.launch.env,
+      });
     } catch (error) {
-      bb.log.debug(
+      ctx.log.debug(
         `Could not probe ${agent.id} on host ${hostId}: ${String(error)}`,
       );
       return;
@@ -176,7 +200,7 @@ export default async function acpProvidersPlugin(
     if (applied === null) {
       return;
     }
-    bb.log.info(
+    ctx.log.info(
       `${agent.id} on host ${hostId}: ${applied.reason}; re-registering.`,
     );
     narrowed.set(agent.id, applied.agent);
@@ -187,19 +211,17 @@ export default async function acpProvidersPlugin(
     register(acpProviderDeclaration(agent));
   }
 
-  const initial = await settings.get();
-  await queueReconcile(initial.customAgents);
-  settings.onChange((next) => {
-    void queueReconcile(next.customAgents).catch((error: unknown) => {
-      bb.log.error(
+  await queueReconcile(ctx.settings.customAgents);
+  ctx.onSettingsChange(() => {
+    void queueReconcile(ctx.settings.customAgents).catch((error: unknown) => {
+      ctx.log.error(
         `Could not re-register the configured ACP agents: ${String(error)}`,
       );
     });
   });
 
-  const probeAbort = new AbortController();
   const probedAgentIdsByHostId = new Map<string, Set<string>>();
-  bb.events.on("thread.active", async ({ thread }) => {
+  ctx.on("threads/active", async ({ thread }) => {
     const shipped = PROBEABLE_ACP_AGENTS.get(thread.providerId);
     if (
       shipped === undefined ||
@@ -210,31 +232,21 @@ export default async function acpProvidersPlugin(
     }
     let hostId: string;
     try {
-      ({ hostId } = await bb.sdk.environments.get({
-        environmentId: thread.environmentId,
-      }));
+      ({ hostId } = await ctx.environments.get(thread.environmentId));
     } catch (error) {
-      bb.log.debug(
+      ctx.log.debug(
         `Could not resolve the host of thread ${thread.id} to probe ${shipped.id}: ${String(error)}`,
       );
       return;
     }
     const probedAgentIds =
       probedAgentIdsByHostId.get(hostId) ?? new Set<string>();
-    if (probeAbort.signal.aborted || probedAgentIds.has(shipped.id)) return;
+    if (ctx.signal.aborted || probedAgentIds.has(shipped.id)) return;
     probedAgentIds.add(shipped.id);
     probedAgentIdsByHostId.set(hostId, probedAgentIds);
-    await probeAgent(shipped, hostId, probeAbort.signal);
+    await probeAgent(shipped, hostId);
   });
-  bb.events.on("experimental_host.deleted", ({ host: deleted }) => {
+  ctx.on("hosts/deleted", ({ host: deleted }) => {
     probedAgentIdsByHostId.delete(deleted.id);
-  });
-
-  bb.onDispose(() => {
-    probeAbort.abort();
-    for (const [, entry] of registered) {
-      entry.dispose();
-    }
-    registered.clear();
   });
 }

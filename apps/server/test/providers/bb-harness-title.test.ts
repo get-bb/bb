@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { environments, hosts } from "@bb/db";
 import {
+  installAiServices,
   installBbHarness,
   listen,
   BB_HARNESS_PLUGIN_ID,
@@ -36,6 +37,7 @@ describe("a generated title for a thread of bb harness", () => {
     process.env.BB_HARNESS_ECHO = "1";
     harness = await createTestAppHarness({ seedFirstPartyProviders: false });
     stopListening = await listen(harness);
+    await installAiServices(harness);
     await installBbHarness(harness, "direct");
   }, 60_000);
 

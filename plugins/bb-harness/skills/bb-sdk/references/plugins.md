@@ -1,6 +1,6 @@
 # bb SDK: plugins
 
-35 methods of `plugins`: installed plugins, their settings and commands.
+38 methods of `plugins`: installed plugins, their settings and commands.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -27,6 +27,77 @@ Returns: `{ applied: boolean; from: { version: string; label: string; display: s
   input?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
   method: string;
   pluginId: string;
+}
+```
+
+Returns: `TOutput extends null | undefined ? TOutput : TOutput extends object & { then(onfulfilled: infer F, ...args: infer _): any; } ? F extends (value: infer V, ...args: infer _) => any ? Awaited<V> : never : TOutput`
+
+## plugins.callService
+
+**Cannot be called from a script (callback).** It needs a function (outputSchema) as an argument, and a script can only pass JSON.
+
+`args`:
+
+```ts
+{
+  hostId?: string;
+  id?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
+  input?: string | number | unknown[] | { [key: string]: unknown } | boolean | null;
+  member: string;
+  outputSchema: {
+    _def: $ZodTypeDef;
+    _input: unknown;
+    _output: unknown;
+    _zod: { bag, constr, def, deferred, input, isst, optin?, optout?, output, parent?, parse, pattern, propValues?, run, traits, values?, version };
+    and: unknown;
+    apply: unknown;
+    array: unknown;
+    brand: unknown;
+    catch: unknown;
+    check: unknown;
+    clone: unknown;
+    decode: unknown;
+    decodeAsync: unknown;
+    def: $ZodTypeDef;
+    default: unknown;
+    describe: unknown;
+    description?: string;
+    encode: unknown;
+    encodeAsync: unknown;
+    exactOptional: unknown;
+    isNullable: unknown;
+    isOptional: unknown;
+    meta: unknown;
+    nonoptional: unknown;
+    nullable: unknown;
+    nullish: unknown;
+    optional: unknown;
+    or: unknown;
+    overwrite: unknown;
+    parse: unknown;
+    parseAsync: unknown;
+    pipe: unknown;
+    prefault: unknown;
+    readonly: unknown;
+    refine: unknown;
+    register: unknown;
+    safeDecode: unknown;
+    safeDecodeAsync: unknown;
+    safeEncode: unknown;
+    safeEncodeAsync: unknown;
+    safeParse: unknown;
+    safeParseAsync: unknown;
+    spa: unknown;
+    superRefine: unknown;
+    toJSONSchema: unknown;
+    transform: unknown;
+    type: "any" | "array" | "bigint" | "boolean" | "catch" | "custom" | "date" | "default" | "enum" | "file" | "function" | "int" | "intersection" | "lazy" | "literal" | "map" | "nan" | "never" | "nonoptional" | "null" | "nullable" | "number" | "object" | "optional" | "pipe" | "prefault" | "promise" | "readonly" | "record" | "set" | "string" | "success" | "symbol" | "template_literal" | "transform" | "tuple" | "undefined" | "union" | "unknown" | "void";
+    validate: unknown;
+    validateAsync: unknown;
+    with: unknown;
+    ~standard: { jsonSchema, types?, validate, vendor, version };
+  };
+  service: string;
 }
 ```
 
@@ -339,6 +410,17 @@ Returns: `({ state: "queued"; id: string; target: { kind: "catalog"; entryId: st
 
 Returns: `{ plugins: { id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: string; sou…`
 
+## plugins.listServices
+
+`args` (optional):
+
+```ts
+{
+}
+```
+
+Returns: `{ id: string; on: "server" | "host"; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<string, JsonValue> | null; out…`
+
 ## plugins.listUpdateResults
 
 `args` (optional):
@@ -475,7 +557,60 @@ Returns: `{ ok: true; token: string; }`
 
 Returns: `{ ok: true; schema: Record<string, { type: "string"; label: string; secret?: true | undefined; experimental_multiline?: boolean | undefined; default?: string | undefined; description?: string | undefined; } | { type: "boolean"; label: string; default?: boolean | undefined; description?: string | un…`
 
+## plugins.useService
+
+`args`:
+
+```ts
+{
+  pluginId: string | null;
+  service: string;
+}
+```
+
+Returns: `{ id: string; on: "server" | "host"; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<string, JsonValue> | null; out…`
+
 ## Types named above
+
+### $ZodCheckDef
+
+```ts
+{
+  abort?: boolean;
+  check: string;
+}
+```
+
+### $ZodIssueBase
+
+```ts
+{
+  code?: string;
+  input?: unknown;
+  message: string;
+  path: unknown[];
+}
+```
+
+### $ZodTypeDef
+
+```ts
+{
+  checks?: {
+    _zod: { check, def, issc?, onattach };
+  }[];
+  type: "any" | "array" | "bigint" | "boolean" | "catch" | "custom" | "date" | "default" | "enum" | "file" | "function" | "int" | "intersection" | "lazy" | "literal" | "map" | "nan" | "never" | "nonoptional" | "null" | "nullable" | "number" | "object" | "optional" | "pipe" | "prefault" | "promise" | "readonly" | "record" | "set" | "string" | "success" | "symbol" | "template_literal" | "transform" | "tuple" | "undefined" | "union" | "unknown" | "void";
+}
+```
+
+### Converter
+
+```ts
+{
+  input: unknown;
+  output: unknown;
+}
+```
 
 ### PluginApplyUpdateArgs
 
@@ -611,6 +746,13 @@ Returns: `{ ok: true; schema: Record<string, { type: "string"; label: string; se
 }
 ```
 
+### PluginListServicesArgs
+
+```ts
+{
+}
+```
+
 ### PluginListUpdateResultsArgs
 
 ```ts
@@ -707,5 +849,30 @@ Returns: `{ ok: true; schema: Record<string, { type: "string"; label: string; se
 {
   pluginId: string;
   rotate?: boolean;
+}
+```
+
+### PluginUseServiceArgs
+
+```ts
+{
+  pluginId: string | null;
+  service: string;
+}
+```
+
+### PrimitiveSet
+
+```ts
+{
+  add: unknown;
+  clear: unknown;
+  delete: unknown;
+  entries: unknown;
+  forEach: unknown;
+  has: unknown;
+  keys: unknown;
+  size: number;
+  values: unknown;
 }
 ```

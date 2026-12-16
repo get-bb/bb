@@ -1,16 +1,15 @@
 import { homedir } from "node:os";
-import {
-  experimental_defineHostEntry,
-  experimental_nativeRootsHostContract,
-} from "@get-bb/plugin-sdk/host";
-import { resolvePiNativeRoots } from "./native-roots.js";
+import { definePlugin } from "@get-bb/plugin/host";
+import { PiNativeRoots, resolvePiNativeRoots } from "./native-roots.js";
 
 export { experimental_providerBridge } from "./bridge/bridge.js";
 
-export default experimental_defineHostEntry({
-  contract: experimental_nativeRootsHostContract,
-  handlers: {
-    resolveNativeRoots: () =>
-      resolvePiNativeRoots({ homeDir: homedir(), env: process.env }),
+export default definePlugin({
+  provides: [PiNativeRoots],
+  apply(ctx) {
+    ctx.provide(PiNativeRoots, {
+      resolveNativeRoots: () =>
+        resolvePiNativeRoots({ homeDir: homedir(), env: process.env }),
+    });
   },
 });

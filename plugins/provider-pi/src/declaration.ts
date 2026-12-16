@@ -1,7 +1,9 @@
-import type { ProviderDeclaration } from "@get-bb/plugin-sdk/next";
+import type { Client, Providers } from "@get-bb/plugin";
 import { PI_NATIVE_ROOTS_DECLARATION } from "./native-roots.js";
 
-export function piProviderDeclaration(): ProviderDeclaration {
+export function piProviderDeclaration(): Parameters<
+  Client<typeof Providers>["register"]
+>[0] {
   return {
     id: "pi",
     displayName: "Pi",
@@ -32,9 +34,7 @@ export function piProviderDeclaration(): ProviderDeclaration {
       { id: "xhigh", label: "Extra High" },
       { id: "max", label: "Max" },
     ],
-    nativeSkillRoots: PI_NATIVE_ROOTS_DECLARATION.experimental_nativeSkillRoots,
-    resolvesNativeRoots:
-      PI_NATIVE_ROOTS_DECLARATION.experimental_resolvesNativeRoots,
+    ...PI_NATIVE_ROOTS_DECLARATION,
     composerActions: [],
   };
 }

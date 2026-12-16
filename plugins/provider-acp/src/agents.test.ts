@@ -251,8 +251,8 @@ describe("custom agents that report usage", () => {
     )!;
     expect(acpProviderDeclaration(known)).toMatchObject({
       maintenance: { usage: true, installation: false },
-      experimental_visibility: "installed",
-      experimental_bridgeOptions: {
+      visibility: "installed",
+      bridgeOptions: {
         acpDialect: "antigravity",
         acpLaunchSpec: { command: "agy", args: ["acp"] },
       },
@@ -270,7 +270,7 @@ describe("custom agents that report usage", () => {
     );
     expect(acpProviderDeclaration(custom)).toMatchObject({
       maintenance: { usage: true },
-      experimental_bridgeOptions: {
+      bridgeOptions: {
         acpDialect: "antigravity",
         acpLaunchSpec: { command: "/custom/agy" },
       },
@@ -314,7 +314,7 @@ describe("acpProviderDeclaration", () => {
     expect(byId.get("acp-grok")?.capabilities.fork).toBe("none");
     expect(byId.get("acp-opencode")?.capabilities.fork).toBe("tip");
     expect(byId.get("acp-antigravity")?.capabilities.fork).toBe("tip");
-    expect(byId.get("acp-grok")?.experimental_bridgeOptions).toMatchObject({
+    expect(byId.get("acp-grok")?.bridgeOptions).toMatchObject({
       acpDialect: "grok",
       acpLaunchSpec: {
         command: "grok",
@@ -326,12 +326,12 @@ describe("acpProviderDeclaration", () => {
       },
     });
     expect(
-      byId.get("acp-grok")?.experimental_bridgeOptions?.["acpLaunchSpec"],
+      byId.get("acp-grok")?.bridgeOptions?.["acpLaunchSpec"],
     ).not.toHaveProperty("modelCli");
     expect(
-      byId.get("acp-grok")?.experimental_bridgeOptions?.["acpLaunchSpec"],
+      byId.get("acp-grok")?.bridgeOptions?.["acpLaunchSpec"],
     ).not.toHaveProperty("reasoningCli");
-    expect(byId.get("acp-opencode")?.experimental_bridgeOptions).toMatchObject({
+    expect(byId.get("acp-opencode")?.bridgeOptions).toMatchObject({
       acpDialect: "opencode",
     });
     expect(byId.get("acp-opencode")?.maintenance).toEqual({

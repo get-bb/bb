@@ -1,8 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { experimental_createHostEntryHarness } from "@get-bb/plugin/testing/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { acpProviderDeclaration } from "../declaration.js";
+import hostEntry from "../host.js";
 import { KNOWN_ACP_AGENTS } from "../known-agents.js";
 import { resolveAcpNativeRoots } from "./index.js";
 
@@ -98,13 +100,32 @@ describe("resolveAcpNativeRoots", () => {
   });
 });
 
+describe("the ACP host entry", () => {
+  it("answers the native-roots method the daemon calls by name", async () => {
+    const cwd = path.join(tempRoot, "workspace");
+    const harness = experimental_createHostEntryHarness(hostEntry);
+    try {
+      await expect(
+        harness.experimental_call("resolveNativeRoots", {
+          providerId: "acp-opencode",
+          cwd,
+        }),
+      ).resolves.toMatchObject({
+        commands: [
+          { path: path.join(cwd, ".opencode", "commands"), origin: "project" },
+        ],
+      });
+    } finally {
+      await harness.experimental_dispose();
+    }
+  });
+});
+
 describe("known agent declarations", () => {
   it("declares the native-roots resolver flag for every shipped agent", () => {
     expect(
       KNOWN_ACP_AGENTS.filter(
-        (agent) =>
-          acpProviderDeclaration(agent).experimental_resolvesNativeRoots ===
-          true,
+        (agent) => acpProviderDeclaration(agent).resolvesNativeRoots === true,
       ).map((agent) => agent.id),
     ).toEqual(KNOWN_ACP_AGENTS.map((agent) => agent.id));
   });

@@ -1,11 +1,15 @@
+import type { Client, Providers } from "@get-bb/plugin";
 import type {
-  PluginProviderCapabilities,
-  PluginProviderDeclaration,
-  PluginProviderStrings,
-} from "@get-bb/plugin-sdk";
+  ProviderCapabilities,
+  ProviderStrings,
+} from "@get-bb/plugin/server";
 import { ACP_FAMILY, type AcpAgentDefinition } from "./agents.js";
 
-const ACP_BASE_CAPABILITIES: PluginProviderCapabilities = {
+export type AcpProviderDeclaration = Parameters<
+  Client<typeof Providers>["register"]
+>[0];
+
+const ACP_BASE_CAPABILITIES: ProviderCapabilities = {
   supportsServiceTier: true,
   supportsNativeUserQuestion: false,
   supportsManualCompaction: false,
@@ -23,7 +27,7 @@ const ACP_SERVICE_TIERS = [
 
 const DEFAULT_FORK = "none" as const;
 
-function acpStrings(agent: AcpAgentDefinition): PluginProviderStrings {
+function acpStrings(agent: AcpAgentDefinition): ProviderStrings {
   const signIn = agent.signInCommand;
   return {
     signInHint:
@@ -41,7 +45,7 @@ function acpStrings(agent: AcpAgentDefinition): PluginProviderStrings {
 
 export function acpProviderDeclaration(
   agent: AcpAgentDefinition,
-): PluginProviderDeclaration {
+): AcpProviderDeclaration {
   return {
     id: agent.id,
     displayName: agent.displayName,
@@ -49,21 +53,19 @@ export function acpProviderDeclaration(
     ...(agent.icon === undefined ? {} : { icon: agent.icon }),
     strings: acpStrings(agent),
     serviceTiers: [...ACP_SERVICE_TIERS],
-    ...(agent.visibility === undefined
-      ? {}
-      : { experimental_visibility: agent.visibility }),
+    ...(agent.visibility === undefined ? {} : { visibility: agent.visibility }),
     ...(agent.launch.nativeSkillRoots === undefined
       ? {}
       : {
-          experimental_nativeSkillRoots: {
+          nativeSkillRoots: {
             user: [...agent.launch.nativeSkillRoots.user],
             project: [...agent.launch.nativeSkillRoots.project],
           },
         }),
     ...(agent.nativeRootsResolver === undefined
       ? {}
-      : { experimental_resolvesNativeRoots: true }),
-    experimental_bridgeOptions: {
+      : { resolvesNativeRoots: true }),
+    bridgeOptions: {
       ...(agent.dialect === undefined ? {} : { acpDialect: agent.dialect }),
       acpLaunchSpec: { ...agent.launch },
     },

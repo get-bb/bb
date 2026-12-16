@@ -1,17 +1,36 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
+import {
+  defineService,
+  method,
+  type Client,
+  type Providers,
+} from "@get-bb/plugin";
 import {
   experimental_filterResolvedNativeRoots,
+  experimental_nativeRootsResolveInputSchema,
+  experimental_nativeRootsResolveOutputSchema,
   type ExperimentalNativeRootsResolveAnswer,
 } from "@get-bb/plugin-sdk/host";
 import { z } from "zod";
 
+export const PiNativeRoots = defineService(
+  "provider-pi/native-roots",
+  {
+    resolveNativeRoots: method({
+      input: experimental_nativeRootsResolveInputSchema,
+      output: experimental_nativeRootsResolveOutputSchema,
+      alias: "resolveNativeRoots",
+    }),
+  },
+  { on: "host" },
+);
+
 export const PI_NATIVE_ROOTS_DECLARATION: Pick<
-  PluginProviderDeclaration,
-  "experimental_nativeSkillRoots" | "experimental_resolvesNativeRoots"
+  Parameters<Client<typeof Providers>["register"]>[0],
+  "nativeSkillRoots" | "resolvesNativeRoots"
 > = {
-  experimental_nativeSkillRoots: {
+  nativeSkillRoots: {
     user: [
       { path: ".pi/agent/skills", recursive: true },
       { path: ".agents/skills", recursive: true },
@@ -21,7 +40,7 @@ export const PI_NATIVE_ROOTS_DECLARATION: Pick<
       { path: ".agents/skills", recursive: true, ancestors: true },
     ],
   },
-  experimental_resolvesNativeRoots: true,
+  resolvesNativeRoots: true,
 };
 
 const piSettingsSchema = z

@@ -29,10 +29,10 @@ This page lists the names only. Before calling a method whose arguments you do n
 
 ## What a script cannot call
 
-9 of the 285 methods cannot work from a script. Calling one fails with the reason and what to use instead.
+10 of the 288 methods cannot work from a script. Calling one fails with the reason and what to use instead.
 
 - They subscribe to live events: `experimental_desktopBrowsers.subscribe`, `subscribe`.
-- They need a function as an argument: `experimental_access.pairDevice`.
+- They need a function as an argument: `experimental_access.pairDevice`, `plugins.callService`.
 - They take or return file bytes: `experimental_server.export`, `projects.attachments.read`, `projects.attachments.upload`, `system.transcribeVoice`, `threads.experimental_export`, `threads.experimental_import`.
 
 ## environments
@@ -87,7 +87,7 @@ Detail in `references/hosts.md`: `cloneDefaultPath`, `createJoinCode`, `delete`,
 
 installed plugins, their settings and commands.
 
-Detail in `references/plugins.md`: `applyUpdate`, `callRpc`, `catalog.install`, `catalog.installPlan`, `catalog.search`, `catalog.startInstall`, `catalog.status`, `checkUpdates`, `disable`, `enable`, `experimental_discoverRpc`, `experimental_getSafeMode`, `experimental_pruneCache`, `experimental_setSafeMode`, `experimental_startUpdate`, `experimental_updateJobs.get`, `experimental_updateJobs.list`, `getSettings`, `getSource`, `install`, `installJobs.cancel`, `installJobs.get`, `installJobs.list`, `list`, `listUpdateResults`, `marketplaces.add`, `marketplaces.list`, `marketplaces.refresh`, `marketplaces.remove`, `marketplaces.setEnabled`, `reload`, `remove`, `startInstall`, `token`, `updateSettings`
+Detail in `references/plugins.md`: `applyUpdate`, `callRpc`, ~~`callService`~~, `catalog.install`, `catalog.installPlan`, `catalog.search`, `catalog.startInstall`, `catalog.status`, `checkUpdates`, `disable`, `enable`, `experimental_discoverRpc`, `experimental_getSafeMode`, `experimental_pruneCache`, `experimental_setSafeMode`, `experimental_startUpdate`, `experimental_updateJobs.get`, `experimental_updateJobs.list`, `getSettings`, `getSource`, `install`, `installJobs.cancel`, `installJobs.get`, `installJobs.list`, `list`, `listServices`, `listUpdateResults`, `marketplaces.add`, `marketplaces.list`, `marketplaces.refresh`, `marketplaces.remove`, `marketplaces.setEnabled`, `reload`, `remove`, `startInstall`, `token`, `updateSettings`, `useService`
 
 ## projects
 

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type { PluginPendingInteractionProps } from "@get-bb/plugin-sdk/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import type { PendingInteractionProps } from "@get-bb/plugin/ui";
 
 const app = await loadPluginApp(() => import("../app.js"));
 
@@ -13,7 +13,7 @@ it("renders Claude Code's MCP form and submits the typed answer", () => {
     (interaction) => interaction.id === "mcp-elicitation",
   );
   if (!registration) throw new Error("Missing MCP elicitation renderer");
-  const submit = vi.fn<PluginPendingInteractionProps["submit"]>(async () => {});
+  const submit = vi.fn<PendingInteractionProps["submit"]>(async () => {});
   const view = renderSlot(registration, {
     interaction: {
       id: "pint_claude_form",
@@ -40,7 +40,7 @@ it("renders Claude Code's MCP form and submits the typed answer", () => {
       expiresAt: null,
     },
     submit,
-    cancel: vi.fn<PluginPendingInteractionProps["cancel"]>(async () => {}),
+    cancel: vi.fn<PendingInteractionProps["cancel"]>(async () => {}),
   });
 
   expect(view.getByText("deploy")).toBeTruthy();

@@ -1,6 +1,15 @@
 import { join } from "node:path";
 import type { ConversationId } from "@earendil-works/pi-durable";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  Agents,
+  Environments,
+  Hosts,
+  Providers,
+  Storage,
+  Threads,
+} from "@get-bb/plugin";
+import { AiServices, Plugins, Sdk, Skills } from "@get-bb/plugin/experimental";
+import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
 import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
@@ -22,7 +31,8 @@ import {
 import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
 import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
-import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
+import { SIGN_INS_TAG, SignInsService } from "./src/sign-ins/contract.js";
+import { createSignIns, signInsService } from "./src/sign-ins/service.js";
 import { systemPromptFor } from "./src/system-prompt.js";
 import { createBbTool } from "./src/bb-tool.js";
 import {
@@ -30,7 +40,7 @@ import {
   testSeam,
   type ServerHarness,
 } from "./src/harness.js";
-import { machineHostContract } from "./src/machine-contract.js";
+import { MachineHost } from "./src/machine-contract.js";
 import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
 import {
@@ -57,47 +67,75 @@ import { createWebSearchTool } from "./src/web-search.js";
 const SCRIPT_JOBS_DIRECTORY = "script-jobs";
 const SCRIPT_OUTPUTS_DIRECTORY = "script-outputs";
 
-export default function plugin(bb: BbPluginApi): void {
-  const on = bb.experimental_experiment(EXPERIMENT_KEY);
-  bb.agents.configure((context) => ({
+const inject = [
+  Agents,
+  Environments,
+  Hosts,
+  MachineHost,
+  Plugins,
+  Providers,
+  Sdk,
+  Skills,
+  Storage,
+  Threads,
+] as const;
+const optional = [AiServices] as const;
+const provides = [SignInsService] as const;
+const settings = { ...codeModeSettings, ...idleCompactionSettings } as const;
+
+export default definePlugin({
+  experiment: EXPERIMENT_KEY,
+  inject,
+  optional,
+  provides,
+  settings,
+  apply,
+});
+
+function apply(
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    typeof optional,
+    typeof settings
+  >,
+): void {
+  ctx.on("agents/configure", (context) => ({
     tools: [],
-    skills: on && context.provider.id === PROVIDER_ID ? [SDK_SKILL] : [],
+    skills: context.provider.id === PROVIDER_ID ? [SDK_SKILL] : [],
   }));
-  if (!on) {
-    return;
-  }
+  const directory = ctx.storage.directory();
   const echo = createEchoModels();
-  const machines = createMachines(() => bb.sdk.hosts.list());
+  const machines = createMachines(() => ctx.hosts.list());
   const log = (message: string, detail?: unknown): void => {
-    bb.log.warn(
+    ctx.log.warn(
       detail === undefined
         ? message
         : `${message}: ${detail instanceof Error ? detail.message : String(detail)}`,
     );
   };
   const signIns = createSignIns({
-    directory: bb.storage.experimental_directory(),
+    directory,
     agentName: "bb",
     log,
-    accountPool: accountPoolFrom(bb),
+    accountPool: accountPoolFrom(ctx.plugins),
   });
-  registerSignInsRpc(bb, signIns);
+  const provided = ctx.provide(SignInsService, signInsService(signIns));
+  signIns.store.onChange(() => provided.refreshTags([SIGN_INS_TAG]));
   const agentModels = createAgentModels({
     echo: echo.models,
     offerEcho: () => process.env.BB_HARNESS_ECHO === "1",
     providers: signIns.providers,
     store: signIns.store,
   });
-  bb.experimental_aiServices.register(aiServiceDeclaration(agentModels));
-  const stops = createStopLedger();
-  const settings = bb.settings.define({
-    ...codeModeSettings,
-    ...idleCompactionSettings,
+  ctx.inject([AiServices], ({ aiServices }) => {
+    aiServices.register(aiServiceDeclaration(agentModels));
   });
+  const stops = createStopLedger();
   const readIdleTokens = async (): Promise<number> =>
-    idleTokensOf((await settings.get()).idleCompactTokens);
+    idleTokensOf(ctx.settings.idleCompactTokens);
   const restOf = async (threadId: string): Promise<Rest> => {
-    const thread = await bb.sdk.threads.get({ threadId });
+    const thread = await ctx.threads.get(threadId);
     if (thread.archivedAt !== null) {
       return "archived";
     }
@@ -105,8 +143,8 @@ export default function plugin(bb: BbPluginApi): void {
       return "busy";
     }
     const [interactions, { backgroundTasks }] = await Promise.all([
-      bb.sdk.threads.interactions.list({ threadId }),
-      bb.sdk.threads.experimental_backgroundTasks.list({ threadId }),
+      ctx.threads.interactions.list(threadId),
+      ctx.threads.tasks.list(threadId),
     ]);
     return interactions.some(
       (interaction) => interaction.status === "pending",
@@ -117,9 +155,7 @@ export default function plugin(bb: BbPluginApi): void {
   const scripts = createScriptLedger();
   const nested = createNestedCalls();
   const jobs = createScriptJobs({
-    spool: createScriptSpool(
-      join(bb.storage.experimental_directory(), SCRIPT_JOBS_DIRECTORY),
-    ),
+    spool: createScriptSpool(join(directory, SCRIPT_JOBS_DIRECTORY)),
     harness: async (conversationId) => {
       for (const harness of harnesses) {
         if ((await harness.threadOf(conversationId)) !== undefined) {
@@ -178,10 +214,7 @@ export default function plugin(bb: BbPluginApi): void {
     },
   });
   const outputs = createScriptOutputs({
-    directory: join(
-      bb.storage.experimental_directory(),
-      SCRIPT_OUTPUTS_DIRECTORY,
-    ),
+    directory: join(directory, SCRIPT_OUTPUTS_DIRECTORY),
   });
   let scriptWorkers = SCRIPT_WORKERS;
   const codeMode = createCodeMode({
@@ -191,31 +224,27 @@ export default function plugin(bb: BbPluginApi): void {
     outputs,
     maxWorkers: () => scriptWorkers,
   });
-  const hostClient = bb.hosts.experimental_client({
-    contract: machineHostContract,
-  });
   const attachments = createAttachments({
     threadOf: (conversationId) => threadOf(conversationId),
     models: () => agentModels.models,
   });
   const machineTools = createMachineTools({
     attachments,
-    client: hostClient,
+    client: ctx.bbHarnessMachine,
     machines,
     stops,
     threadOf: (conversationId) => threadOf(conversationId),
-    projectOf: async (threadId) =>
-      (await bb.sdk.threads.get({ threadId })).projectId,
+    projectOf: async (threadId) => (await ctx.threads.get(threadId)).projectId,
     made: {
       machines: (threadId) =>
-        bb.sdk.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
+        ctx.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
       environments: (threadId) =>
-        bb.sdk.environments.list({
+        ctx.environments.list({
           heldBy: `thread:${threadId}`,
           limit: 100,
         }),
       machineName: async (hostId) =>
-        (await bb.sdk.hosts.get({ hostId }).catch(() => null))?.name ?? hostId,
+        (await ctx.hosts.get(hostId).catch(() => null))?.name ?? hostId,
     },
     log: (message, detail) => {
       log(message, detail);
@@ -248,20 +277,20 @@ export default function plugin(bb: BbPluginApi): void {
     return undefined;
   };
   const bbTool = createBbTool({
-    sdk: () => bb.sdk,
+    sdk: () => ctx.sdk,
     threadOf,
     providerId: PROVIDER_ID,
   });
   const skillTool = createSkillTool({
-    skills: () => bb.sdk.skills,
+    skills: () => ctx.skills,
     projectOf: async (conversationId) => {
       const threadId = await threadOf(conversationId);
       return threadId === undefined
         ? undefined
-        : (await bb.sdk.threads.get({ threadId })).projectId;
+        : (await ctx.threads.get(threadId)).projectId;
     },
     machines,
-    client: hostClient,
+    client: ctx.bbHarnessMachine,
   });
   const webSearch = createWebSearchTool({
     signIn: (providerId, signal) =>
@@ -294,7 +323,7 @@ export default function plugin(bb: BbPluginApi): void {
       refresh();
     }
   });
-  bb.events.on("thread.deleted", async ({ thread }) => {
+  ctx.on("threads/deleted", async ({ thread }) => {
     if (thread.providerId !== providerDeclaration.id) {
       return;
     }
@@ -306,10 +335,10 @@ export default function plugin(bb: BbPluginApi): void {
       ),
     );
   });
-  const registered = bb.providers.register({
+  const registered = ctx.providers.register({
     ...providerDeclaration,
-    experimental_placement: "server",
-    experimental_serverBridge: (host) => {
+    placement: "server",
+    serverBridge: (host) => {
       const idle = createIdleCompaction({
         harness: () => server.current(),
         models: () => agentModels.models,
@@ -336,7 +365,7 @@ export default function plugin(bb: BbPluginApi): void {
         },
       });
       const server = createServerHarness({
-        directory: bb.storage.experimental_directory(),
+        directory,
         extensions: [
           ownTools,
           ...codeMode.extensions,
@@ -404,9 +433,8 @@ export default function plugin(bb: BbPluginApi): void {
           pluginToolExtensions,
           instructions,
         }) => {
-          const chosen = await settings.get();
-          const mode = toCodeMode(chosen.toolMode);
-          scriptWorkers = chosen.scriptWorkers ?? SCRIPT_WORKERS;
+          const mode = toCodeMode(ctx.settings.toolMode);
+          scriptWorkers = ctx.settings.scriptWorkers;
           const toolExtensions = [ownTools, ...pluginToolExtensions];
           const codeChange = codeMode.agentChange(mode, toolExtensions);
           const prompt = await promptSections.prepareTurn({
@@ -443,7 +471,7 @@ export default function plugin(bb: BbPluginApi): void {
       };
     },
   });
-  bb.onDispose(() => {
+  ctx.effect(() => () => {
     machineTools.dispose();
     signIns.dispose();
     registered.dispose();

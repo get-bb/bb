@@ -12,7 +12,7 @@ import { experimental_createBridgeJsonRpcTestHarness as createBridgeJsonRpcTestH
 import {
   experimental_trackChildProcesses,
   type ExperimentalChildProcessTracker,
-} from "@get-bb/plugin-sdk/testing";
+} from "@get-bb/plugin/testing";
 import * as appServer from "./app-server-connection.js";
 import { handleLine } from "./bridge.js";
 import {

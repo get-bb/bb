@@ -1,9 +1,16 @@
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
+import {
+  defineService,
+  method,
+  type Client,
+  type Providers,
+} from "@get-bb/plugin";
 import {
   experimental_filterResolvedNativeRoots,
+  experimental_nativeRootsResolveInputSchema,
+  experimental_nativeRootsResolveOutputSchema,
   experimental_resolveVendorPluginRoots,
   type ExperimentalNativeRootsResolveAnswer,
   type ExperimentalVendorPlugin,
@@ -11,15 +18,27 @@ import {
 import { z } from "zod";
 import { resolveCodexHome } from "./codex-home.js";
 
+export const CodexNativeRoots = defineService(
+  "provider-codex/native-roots",
+  {
+    resolveNativeRoots: method({
+      input: experimental_nativeRootsResolveInputSchema,
+      output: experimental_nativeRootsResolveOutputSchema,
+      alias: "resolveNativeRoots",
+    }),
+  },
+  { on: "host" },
+);
+
 export const CODEX_NATIVE_ROOTS_DECLARATION: Pick<
-  PluginProviderDeclaration,
-  "experimental_nativeSkillRoots" | "experimental_resolvesNativeRoots"
+  Parameters<Client<typeof Providers>["register"]>[0],
+  "nativeSkillRoots" | "resolvesNativeRoots"
 > = {
-  experimental_nativeSkillRoots: {
+  nativeSkillRoots: {
     user: [".codex/skills", ".agents/skills"],
     project: [".codex/skills", { path: ".agents/skills", ancestors: true }],
   },
-  experimental_resolvesNativeRoots: true,
+  resolvesNativeRoots: true,
 };
 
 export type CodexResolvedSkillRoot = NonNullable<

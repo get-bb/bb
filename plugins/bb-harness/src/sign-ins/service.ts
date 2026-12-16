@@ -1,13 +1,7 @@
-import {
-  experimental_PluginRpcRefusal,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+import { Refusal } from "@get-bb/plugin/server";
+import type { Implementation } from "@get-bb/plugin";
 import type { Provider } from "@earendil-works/pi-ai/models";
-import {
-  SIGN_INS_TAG,
-  signInsRpcContract,
-  type SignInProvider,
-} from "./contract.js";
+import type { SignInProvider, SignInsService } from "./contract.js";
 import {
   createSignInFlows,
   MAX_WAIT_MS,
@@ -146,7 +140,7 @@ export function createSignIns(args: SignInsArgs): SignIns {
 function refusing<T>(work: () => Promise<T>): Promise<T> {
   return work().catch((error: unknown) => {
     if (error instanceof SignInError) {
-      throw new experimental_PluginRpcRefusal({
+      throw new Refusal({
         code: error.code,
         message: error.message,
       });
@@ -155,7 +149,9 @@ function refusing<T>(work: () => Promise<T>): Promise<T> {
   });
 }
 
-export function registerSignInsRpc(bb: BbPluginApi, signIns: SignIns): void {
+export function signInsService(
+  signIns: SignIns,
+): Implementation<typeof SignInsService> {
   const { flows, store } = signIns;
   const providerOf = (id: string): Provider => {
     const found = signIns.providers().find((provider) => provider.id === id);
@@ -179,27 +175,24 @@ export function registerSignInsRpc(bb: BbPluginApi, signIns: SignIns): void {
     }
     return account;
   };
-  store.onChange(() => {
-    bb.rpc.experimental_invalidate([SIGN_INS_TAG]);
-  });
-  bb.rpc.register(signInsRpcContract, {
-    "signIns.list": async () => ({
+  return {
+    list: async () => ({
       holder: "server" as const,
       providers: await signIns.listed(),
     }),
-    "signIns.start": ({ provider, kind, account, add }) =>
+    start: ({ provider, kind, account, add }) =>
       refusing(() => flows.start(provider, kind, account, add)),
-    "signIns.step": ({ id, rev, waitMs }) =>
+    step: ({ id, rev, waitMs }) =>
       refusing(() => flows.step(id, rev, waitMs ?? MAX_WAIT_MS)),
-    "signIns.answer": ({ id, promptId, value }) =>
+    answer: ({ id, promptId, value }) =>
       refusing(() => flows.answer(id, promptId, value)),
-    "signIns.cancel": ({ id }) => refusing(async () => flows.cancel(id)),
-    "signIns.setKey": ({ provider, key, account, add }) =>
+    cancel: ({ id }) => refusing(async () => flows.cancel(id)),
+    setKey: ({ provider, key, account, add }) =>
       refusing(async () => {
         await flows.setKey(provider, key, account, add);
         return signIns.describe(providerOf(provider));
       }),
-    "signIns.signOut": ({ provider, account }) =>
+    signOut: ({ provider, account }) =>
       refusing(async () => {
         const from = providerOf(provider);
         const leaving =
@@ -211,17 +204,17 @@ export function registerSignInsRpc(bb: BbPluginApi, signIns: SignIns): void {
         }
         return signIns.describe(from);
       }),
-    "signIns.rename": ({ provider, account, label }) =>
+    rename: ({ provider, account, label }) =>
       refusing(async () => {
         const from = providerOf(provider);
         await store.rename(accountOf(from, account), label);
         return signIns.describe(from);
       }),
-    "signIns.setDefault": ({ provider, account }) =>
+    setDefault: ({ provider, account }) =>
       refusing(async () => {
         const from = providerOf(provider);
         await store.setDefault(accountOf(from, account));
         return signIns.describe(from);
       }),
-  });
+  };
 }
