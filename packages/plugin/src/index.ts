@@ -8,6 +8,8 @@ export {
   hook,
   slot,
   local,
+  type Slot,
+  type Local,
   type Service,
   type ServiceDescriptor,
   type Manifest,

@@ -100,7 +100,7 @@ Link dependent PRs as a stack; a green stack is not authorization to merge.
 ### R7: can an outside author extend Tasks?
 
 1. Start with [#9937](https://github.com/get-bb/bb/issues/9937). Ship a
-   supported Tasks export for reads, changes and app outlets. Today's
+   supported [Tasks export](../../packages/tasks-api/README.md) for reads, changes and app outlets. Today's
    [Tasks package](../../plugins/tasks/package.json) is private; a workspace
    import alone does not prove distribution.
 2. Build Task Dependencies from a clean consumer project. Install it and

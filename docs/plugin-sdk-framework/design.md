@@ -292,7 +292,7 @@ function TaskDetailExtras({ taskId }: { taskId: string }) {
 ```
 
 ```tsx
-import { TasksView } from "bb-plugin-tasks/api";
+import { TasksView } from "@get-bb/tasks-api";
 import { Links } from "./api";
 
 export default definePlugin({
@@ -309,6 +309,12 @@ function Blockers({ taskId }: { taskId: string }) {
   return <p>Blocked by {result.data.join(", ")}</p>;
 }
 ```
+
+The [contract-only package](../../packages/tasks-api/README.md) is the
+private distribution pilot for these exports. It is independent of the
+forkable Tasks package and does not require React for server readers.
+The [packed consumer](../../packages/tasks-api/test/packed.test.ts)
+checks declarations and runtime snapshots without installing Tasks.
 
 The extension's server injects `Storage` and `Tasks`, owns the links and
 provides `Links`. It needs supported reads and change events, not a copied
