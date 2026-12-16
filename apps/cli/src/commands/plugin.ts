@@ -1242,10 +1242,12 @@ export function registerPluginCommands(
     .action(
       action(
         async (service: string, pluginId: string, opts: JsonOutputOptions) => {
-          const services = await createCliBbSdk(getUrl()).plugins.useService({
-            service,
-            pluginId: pluginId === "default" ? null : pluginId,
-          });
+          const services = await createCliBbSdk(getUrl()).plugins.chooseService(
+            {
+              service,
+              pluginId: pluginId === "default" ? null : pluginId,
+            },
+          );
           const entry = services.find(({ id }) => id === service);
           if (outputJson(opts, { service: entry ?? null })) return;
           console.log(`${service} is provided by ${entry?.active ?? "nobody"}`);

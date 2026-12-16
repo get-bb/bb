@@ -87,7 +87,7 @@ Detail in `references/hosts.md`: `cloneDefaultPath`, `createJoinCode`, `delete`,
 
 installed plugins, their settings and commands.
 
-Detail in `references/plugins.md`: `applyUpdate`, `callRpc`, ~~`callService`~~, `catalog.install`, `catalog.installPlan`, `catalog.search`, `catalog.startInstall`, `catalog.status`, `checkUpdates`, `disable`, `enable`, `experimental_discoverRpc`, `experimental_getSafeMode`, `experimental_pruneCache`, `experimental_setSafeMode`, `experimental_startUpdate`, `experimental_updateJobs.get`, `experimental_updateJobs.list`, `getSettings`, `getSource`, `install`, `installJobs.cancel`, `installJobs.get`, `installJobs.list`, `list`, `listServices`, `listUpdateResults`, `marketplaces.add`, `marketplaces.list`, `marketplaces.refresh`, `marketplaces.remove`, `marketplaces.setEnabled`, `reload`, `remove`, `startInstall`, `token`, `updateSettings`, `useService`
+Detail in `references/plugins.md`: `applyUpdate`, `callRpc`, ~~`callService`~~, `catalog.install`, `catalog.installPlan`, `catalog.search`, `catalog.startInstall`, `catalog.status`, `checkUpdates`, `chooseService`, `disable`, `enable`, `experimental_discoverRpc`, `experimental_getSafeMode`, `experimental_pruneCache`, `experimental_setSafeMode`, `experimental_startUpdate`, `experimental_updateJobs.get`, `experimental_updateJobs.list`, `getSettings`, `getSource`, `install`, `installJobs.cancel`, `installJobs.get`, `installJobs.list`, `list`, `listServices`, `listUpdateResults`, `marketplaces.add`, `marketplaces.list`, `marketplaces.refresh`, `marketplaces.remove`, `marketplaces.setEnabled`, `reload`, `remove`, `startInstall`, `token`, `updateSettings`
 
 ## projects
 

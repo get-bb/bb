@@ -139,6 +139,9 @@ export type {
   DiffRendererProps,
   FileOpenerProps,
   FileOpenerSource,
+  Interaction,
+  InteractionProps,
   ThreadActionDataInput,
+  ThreadActionRegistration,
   ThreadListProps,
 } from "@get-bb/plugin-sdk/internal/graph-types";

@@ -1,12 +1,7 @@
 import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  defineService,
-  method,
-  type Client,
-  type Providers,
-} from "@get-bb/plugin";
+import { defineService, method } from "@get-bb/plugin";
 import {
   experimental_filterResolvedNativeRoots,
   experimental_nativeRootsResolveInputSchema,
@@ -17,6 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/host";
 import { z } from "zod";
 import { resolveCodexHome } from "./codex-home.js";
+import type { ProviderDeclaration } from "@get-bb/plugin/server";
 
 export const CodexNativeRoots = defineService(
   "provider-codex/native-roots",
@@ -31,7 +27,7 @@ export const CodexNativeRoots = defineService(
 );
 
 export const CODEX_NATIVE_ROOTS_DECLARATION: Pick<
-  Parameters<Client<typeof Providers>["register"]>[0],
+  ProviderDeclaration,
   "nativeSkillRoots" | "resolvesNativeRoots"
 > = {
   nativeSkillRoots: {

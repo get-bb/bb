@@ -241,7 +241,7 @@ export interface PluginListServicesArgs {
   signal?: AbortSignal;
 }
 
-export interface PluginUseServiceArgs {
+export interface PluginChooseServiceArgs {
   service: string;
   pluginId: string | null;
 }
@@ -347,7 +347,7 @@ export interface PluginsArea {
   callRpc<TOutput>(args: PluginRpcArgs<TOutput>): Promise<TOutput>;
   callService<TOutput>(args: PluginCallServiceArgs<TOutput>): Promise<TOutput>;
   listServices(args?: PluginListServicesArgs): Promise<PluginServiceInfo[]>;
-  useService(args: PluginUseServiceArgs): Promise<PluginServiceInfo[]>;
+  chooseService(args: PluginChooseServiceArgs): Promise<PluginServiceInfo[]>;
   checkUpdates(
     args?: PluginCheckUpdatesArgs,
   ): Promise<PluginCheckUpdatesResult>;
@@ -700,7 +700,7 @@ export function createPluginsArea(args: CreateSdkAreaArgs): PluginsArea {
       );
       return services;
     },
-    async useService(input) {
+    async chooseService(input) {
       const { services } = await requestParsed(
         "/api/v1/plugins/services",
         pluginServicesResponseSchema,

@@ -18,7 +18,8 @@ export type {
 export type { DecisionEvents } from "../decision-events.js";
 export type { Http, Server } from "./server-services.js";
 export type { Mentions } from "../mentions.js";
-export type { Interactions } from "../interactions.js";
+export type { Interaction, Interactions } from "../interactions.js";
+export type { ProviderDeclaration } from "../providers.js";
 export type { Sidebar, Dialogs, AppSidebar, AppDialogs } from "../sidebar.js";
 export type {
   AiServices,
@@ -37,6 +38,7 @@ export type {
   DiffRendererProps,
   FileOpenerProps,
   FileOpenerSource,
+  InteractionProps,
   MessageActionRegistration,
   SidebarFooterAction,
   SidebarFooterController,

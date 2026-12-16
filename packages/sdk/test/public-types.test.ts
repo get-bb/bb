@@ -297,7 +297,7 @@ type ExpectedPluginsKey =
   | "callRpc"
   | "callService"
   | "listServices"
-  | "useService"
+  | "chooseService"
   | "catalog"
   | "checkUpdates"
   | "disable"

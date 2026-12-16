@@ -1,10 +1,5 @@
 import path from "node:path";
-import {
-  defineService,
-  method,
-  type Client,
-  type Providers,
-} from "@get-bb/plugin";
+import { defineService, method } from "@get-bb/plugin";
 import {
   experimental_filterResolvedNativeRoots,
   experimental_nativeRootsResolveInputSchema,
@@ -13,6 +8,7 @@ import {
   type ExperimentalClaudePluginRootsArgs,
   type ExperimentalVendorPluginRoots,
 } from "@get-bb/plugin-sdk/host";
+import type { ProviderDeclaration } from "@get-bb/plugin/server";
 
 export const ClaudeNativeRoots = defineService(
   "provider-claude-code/native-roots",
@@ -27,7 +23,7 @@ export const ClaudeNativeRoots = defineService(
 );
 
 export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
-  Parameters<Client<typeof Providers>["register"]>[0],
+  ProviderDeclaration,
   "nativeSkillRoots" | "nativeCommandRoots" | "resolvesNativeRoots"
 > = {
   nativeSkillRoots: {

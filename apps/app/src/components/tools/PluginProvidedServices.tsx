@@ -51,7 +51,7 @@ function ProvidedService({
   const use = useMutation({
     meta: { showErrorToast: false },
     mutationFn: (choice: string | null) =>
-      sdk.plugins.useService({ service: service.id, pluginId: choice }),
+      sdk.plugins.chooseService({ service: service.id, pluginId: choice }),
     onSuccess: () => invalidatePluginList({ queryClient }),
     onError: (error) => {
       appToast.error("Couldn't change the provider", {

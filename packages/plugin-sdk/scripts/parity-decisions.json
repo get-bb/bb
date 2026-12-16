@@ -943,7 +943,7 @@
       "method bb.sdk.plugins.startInstall",
       "method bb.sdk.plugins.token",
       "method bb.sdk.plugins.updateSettings",
-      "method bb.sdk.plugins.useService"
+      "method bb.sdk.plugins.chooseService"
     ]
   },
   {

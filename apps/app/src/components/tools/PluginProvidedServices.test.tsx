@@ -58,7 +58,7 @@ it("switches a service to this plugin and back to the default", async () => {
     current,
   ]);
   const use = vi
-    .spyOn(sdk.plugins, "useService")
+    .spyOn(sdk.plugins, "chooseService")
     .mockImplementation(async ({ pluginId }) => {
       current = service({
         active: pluginId ?? "bb--ai-services",

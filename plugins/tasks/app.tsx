@@ -49,7 +49,7 @@ export default definePlugin({
       title: "New task",
       defaultShortcut: { key: "c" },
       keyScope: "pluginPage",
-      run: requestNewTask,
+      run: () => requestNewTask(() => navigate.toPluginPanel("tasks")),
     });
     threadsView.messageDirective.add({
       id: "task",

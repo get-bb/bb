@@ -217,6 +217,19 @@ Returns: `{ pluginCount: number; includedPluginCount: number; optionalPluginCoun
 
 Returns: `{ id: string; outcome: "current" | "unavailable" | "update-available" | "pinned" | "incompatible"; installed: { version: string; label: string; display: string; }; devMode?: true | undefined; candidate?: { version: string; label: string; display: string; } | undefined; blocked?: { version: string; …`
 
+## plugins.chooseService
+
+`args`:
+
+```ts
+{
+  pluginId: string | null;
+  service: string;
+}
+```
+
+Returns: `{ id: string; on: "server" | "host"; description: string | null; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<st…`
+
 ## plugins.disable
 
 `args`:
@@ -419,7 +432,7 @@ Returns: `{ plugins: { id: string; source: string; rootDir: string; version: str
 }
 ```
 
-Returns: `{ id: string; on: "server" | "host"; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<string, JsonValue> | null; out…`
+Returns: `{ id: string; on: "server" | "host"; description: string | null; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<st…`
 
 ## plugins.listUpdateResults
 
@@ -557,19 +570,6 @@ Returns: `{ ok: true; token: string; }`
 
 Returns: `{ ok: true; schema: Record<string, { type: "string"; label: string; secret?: true | undefined; experimental_multiline?: boolean | undefined; default?: string | undefined; description?: string | undefined; } | { type: "boolean"; label: string; default?: boolean | undefined; description?: string | un…`
 
-## plugins.useService
-
-`args`:
-
-```ts
-{
-  pluginId: string | null;
-  service: string;
-}
-```
-
-Returns: `{ id: string; on: "server" | "host"; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<string, JsonValue> | null; out…`
-
 ## Types named above
 
 ### $ZodCheckDef
@@ -680,6 +680,15 @@ Returns: `{ id: string; on: "server" | "host"; plugins: string[]; core: boolean;
 ```ts
 {
   pluginId?: string;
+}
+```
+
+### PluginChooseServiceArgs
+
+```ts
+{
+  pluginId: string | null;
+  service: string;
 }
 ```
 
@@ -849,15 +858,6 @@ Returns: `{ id: string; on: "server" | "host"; plugins: string[]; core: boolean;
 {
   pluginId: string;
   rotate?: boolean;
-}
-```
-
-### PluginUseServiceArgs
-
-```ts
-{
-  pluginId: string | null;
-  service: string;
 }
 ```
 

@@ -1,24 +1,12 @@
 import { useMemo, useState } from "react";
 import { Interactions } from "@get-bb/plugin";
 import { definePlugin } from "@get-bb/plugin/app";
-import type {
-  PendingInteractionProps,
-  PendingInteractionView,
-} from "@get-bb/plugin/ui";
+import type { InteractionProps } from "@get-bb/plugin/ui";
 import { Button } from "@/components/ui/button";
 import { QuestionForm } from "@/components/ui/question-form";
-import {
-  question,
-  type InteractionPayload,
-  type InteractionResponse,
-} from "./src/contracts.js";
+import { question } from "./src/contracts.js";
 
-type Props = Pick<PendingInteractionProps, "cancel"> & {
-  interaction: Omit<PendingInteractionView, "payload"> & {
-    payload: InteractionPayload;
-  };
-  submit(value: InteractionResponse): Promise<void>;
-};
+type Props = InteractionProps<typeof question>;
 function InvalidQuestion({ cancel }: Pick<Props, "cancel">) {
   return (
     <div className="space-y-3">

@@ -346,7 +346,7 @@ export const v1Api = {
   "bb.sdk.plugins.startInstall": { to: "plugins.startInstall" },
   "bb.sdk.plugins.token": { to: "plugins.token" },
   "bb.sdk.plugins.updateSettings": { to: "plugins.updateSettings" },
-  "bb.sdk.plugins.useService": { to: "plugins.useService" },
+  "bb.sdk.plugins.chooseService": { to: "plugins.chooseService" },
   "bb.sdk.projects.attachments.copy": { to: "projects.attachments.copy" },
   "bb.sdk.projects.attachments.read": { to: "projects.attachments.read" },
   "bb.sdk.projects.attachments.upload": { to: "projects.attachments.upload" },

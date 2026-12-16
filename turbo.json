@@ -1217,6 +1217,14 @@
     // ---- In-repo plugins typecheck against the SDK's bundled .d.ts ----------
     // Either through a tsconfig `paths` map or through the workspace symlink's
     // package `types` field; both land on bundled-types/, a build output.
+    "bb-plugin-bb--storage-retention#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-bb--storage-retention#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
@@ -1469,10 +1477,26 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-environment-project-checkout#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-environment-project-checkout#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-environment-git-worktree#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },
@@ -1566,6 +1590,14 @@
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
       ]
     },
+    "bb-plugin-connect#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-connect#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
@@ -1588,10 +1620,26 @@
         "topo"
       ]
     },
+    "bb-plugin-bb-account#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
+        "topo"
+      ]
+    },
     "bb-plugin-bb-account#typecheck": {
       "dependsOn": [
         "@get-bb/plugin#build",
         "@get-bb/plugin-sdk#build:types",
+        "topo"
+      ]
+    },
+    "bb-plugin-bb-ai#test": {
+      "dependsOn": [
+        "//#ensure-native-modules",
+        "@get-bb/plugin#build",
+        "@get-bb/plugin-sdk#build",
         "topo"
       ]
     },

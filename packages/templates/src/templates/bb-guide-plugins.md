@@ -522,7 +522,7 @@ A plugin can provide services that other plugins, the app and the CLI call. `bb 
 
 `bb plugin use <service> <plugin-id>` switches to another provider and restarts the plugins that use the service. Every plugin keeps its old version if one of them fails to start. The choice survives restarts; `bb plugin use <service> default` clears it.
 
-`bb plugin call <service> <member> [--id <id>] [--input <json> | --input-file <json-path>] [--host <machine-id>]` calls a method or reads a state and prints the result as JSON. Pass `--id` when the member takes an ID, such as `bb plugin call provider-retry decision --id <thread-id>`. A service that runs on machines needs `--host`. SDK: `plugins.listServices()`, `plugins.useService({ service, pluginId })` and `plugins.callService({ service, member, id, input, hostId })`.
+`bb plugin call <service> <member> [--id <id>] [--input <json> | --input-file <json-path>] [--host <machine-id>]` calls a method or reads a state and prints the result as JSON. Pass `--id` when the member takes an ID, such as `bb plugin call provider-retry decision --id <thread-id>`. A service that runs on machines needs `--host`. SDK: `plugins.listServices()`, `plugins.chooseService({ service, pluginId })` and `plugins.callService({ service, member, id, input, hostId })`.
 
 ## Inspect plugin RPC
 

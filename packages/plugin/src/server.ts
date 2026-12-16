@@ -229,7 +229,6 @@ export type {
   PluginProviderCapabilities as ProviderCapabilities,
   PluginProviderCompletedTurnDisplay as ProviderCompletedTurnDisplay,
   PluginProviderComposerAction as ProviderComposerAction,
-  PluginProviderDeclaration as ProviderDeclaration,
   PluginProviderExtensionKindDeclaration as ProviderExtensionKindDeclaration,
   PluginProviderFallbackModel as ProviderFallbackModel,
   PluginProviderMaintenance as ProviderMaintenance,
@@ -247,3 +246,4 @@ export type {
   MessageDispatchHookContext as DispatchContext,
   PluginThreadSettledEvent as ThreadSettledEvent,
 } from "@get-bb/plugin-sdk";
+export type { ProviderDeclaration } from "@get-bb/plugin-sdk/internal/graph-types";

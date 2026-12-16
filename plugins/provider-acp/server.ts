@@ -6,16 +6,17 @@ import {
   Storage,
   Threads,
 } from "@get-bb/plugin";
-import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
+import {
+  definePlugin,
+  type ProviderDeclaration,
+  type ServerContext,
+} from "@get-bb/plugin/server";
 import type { AcpAgentProbe } from "@get-bb/plugin-sdk/provider-bridge/acp";
 import { z } from "zod";
 import { type AcpAgentDefinition } from "./src/agents.js";
 import { resolveConfiguredAcpAgents } from "./src/configured-agents.js";
 import { AcpMachine } from "./src/contract.js";
-import {
-  acpProviderDeclaration,
-  type AcpProviderDeclaration,
-} from "./src/declaration.js";
+import { acpProviderDeclaration } from "./src/declaration.js";
 import { applyAcpAgentProbe } from "./src/probe-capabilities.js";
 import { AcpRegistry } from "./src/registry-contract.js";
 import { registerAcpRegistry } from "./src/registry-service.js";
@@ -117,7 +118,7 @@ async function apply(
     ];
   }
 
-  function register(declaration: AcpProviderDeclaration): void {
+  function register(declaration: ProviderDeclaration): void {
     try {
       const { dispose } = ctx.providers.register(declaration);
       registered.set(declaration.id, {

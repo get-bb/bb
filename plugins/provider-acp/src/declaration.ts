@@ -1,13 +1,9 @@
-import type { Client, Providers } from "@get-bb/plugin";
 import type {
   ProviderCapabilities,
+  ProviderDeclaration,
   ProviderStrings,
 } from "@get-bb/plugin/server";
 import { ACP_FAMILY, type AcpAgentDefinition } from "./agents.js";
-
-export type AcpProviderDeclaration = Parameters<
-  Client<typeof Providers>["register"]
->[0];
 
 const ACP_BASE_CAPABILITIES: ProviderCapabilities = {
   supportsServiceTier: true,
@@ -45,7 +41,7 @@ function acpStrings(agent: AcpAgentDefinition): ProviderStrings {
 
 export function acpProviderDeclaration(
   agent: AcpAgentDefinition,
-): AcpProviderDeclaration {
+): ProviderDeclaration {
   return {
     id: agent.id,
     displayName: agent.displayName,

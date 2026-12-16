@@ -1,7 +1,4 @@
-import type {
-  ExperimentalTabRegistration,
-  PluginCommandContext,
-} from "@get-bb/plugin-sdk";
+import type { ExperimentalTabRegistration } from "@get-bb/plugin-sdk";
 // @vitest-environment jsdom
 import {
   act,
@@ -12,7 +9,6 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app, renderTasks } from "../test-app.js";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
 import { labelsByProject, makeTask, rpcInput } from "../test-fixtures.js";
 import type { Task } from "../shared/contract.js";
 import { PROJECTS_TAG, commentsTag } from "../shared/tags";
@@ -856,17 +852,9 @@ describe("tasks app shell", () => {
   });
 
   it("opens quick-create from the new-task command, opening the Tasks page first when it is not mounted", async () => {
-    const actionContext = experimental_makeActionContext();
-    const context: PluginCommandContext = {
-      ...actionContext,
-      threadId: null,
-      projectId: null,
-    };
-
-    requestNewTask(context);
-    expect(actionContext.calls).toEqual([
-      { member: "navigate.toPluginPanel", args: ["tasks"] },
-    ]);
+    const openTasksPage = vi.fn();
+    requestNewTask(openTasksPage);
+    expect(openTasksPage).toHaveBeenCalledOnce();
     const slot = renderTasks(
       app.navPanels[0]!,
       { subPath: "all" },
@@ -878,10 +866,9 @@ describe("tasks app shell", () => {
     fireEvent.keyDown(slot.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(slot.queryByRole("dialog")).toBeNull());
 
-    actionContext.calls.length = 0;
-    act(() => requestNewTask(context));
+    act(() => requestNewTask(openTasksPage));
     await slot.findByRole("dialog");
-    expect(actionContext.calls).toEqual([]);
+    expect(openTasksPage).toHaveBeenCalledOnce();
   });
 
   it("refetches sidebar data only for matching invalidations", async () => {

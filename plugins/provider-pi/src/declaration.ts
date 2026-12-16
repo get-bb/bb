@@ -1,9 +1,7 @@
-import type { Client, Providers } from "@get-bb/plugin";
 import { PI_NATIVE_ROOTS_DECLARATION } from "./native-roots.js";
+import type { ProviderDeclaration } from "@get-bb/plugin/server";
 
-export function piProviderDeclaration(): Parameters<
-  Client<typeof Providers>["register"]
->[0] {
+export function piProviderDeclaration(): ProviderDeclaration {
   return {
     id: "pi",
     displayName: "Pi",
