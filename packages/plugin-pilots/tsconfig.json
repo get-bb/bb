@@ -17,6 +17,7 @@
     }
   },
   "include": [
+    "concurrency",
     "keep-awake",
     "tasks",
     "retry",

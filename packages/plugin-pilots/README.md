@@ -4,6 +4,42 @@ These entries use the unpublished `@get-bb/plugin` workspace. Keep them out
 of the official catalog and distributable built-ins: a copy of the shipping
 plugin must still work with just its public SDK and registry dependencies.
 
+## Concurrency Limit
+
+[buildConcurrency](concurrency/build.ts) builds either the preview or
+the service server, app and host into a **new directory**. Do not
+install the pilot alongside the stock limit: both answer dispatch.
+
+- The [policy](../../plugins/concurrency-limit/policy.ts) owns the CLI,
+  limits, cached capacities, retry loop and dispatch decision. Both
+  entries retain `configuration` and `host-capacities` under the same
+  installed ID. The [service server](concurrency/server.ts) uses
+  `Threads` for decisions and rechecks, `Hosts` for lifecycle and
+  `concurrency-limit/capacity` for each machine. The detector exits with
+  the server. It is not a named background service in the product UI.
+- The [app](concurrency/app.tsx) uses the same form and validation.
+  The [machine](concurrency/host.ts) reads Node's available parallelism;
+  it does not retain a worker.
+- The [installed test](../../tests/integration/fake/concurrency-services.test.ts)
+  uses only the fake provider. It checks the same queued row, wait reasons,
+  one start and completion per release, a second thread waking on idle,
+  validation and rollback. The host and global waits share a plugin ID:
+  allow for core's one-second requeue pacing between rechecks.
+
+```sh
+pnpm exec turbo run test --filter=bb-plugin-concurrency-limit --filter=@bb/plugin-pilots
+pnpm exec turbo run test --filter=@bb/integration-tests -- fake/concurrency-services.test.ts
+```
+
+For the browser trial, open `/settings/plugins/concurrency-limit-pilot`,
+pause in the preview with overall zero, and replace it with the service
+build. With a fake turn queued, set the host limit to zero, then
+`bb concurrency-limit global 3`. The wait moved from all hosts to the
+selected host. Entering 10001 did not change the saved limit. Clearing
+the field restored automatic capacity and released exactly one turn.
+The restored preview showed overall three and the same processor count
+without reloading the page.
+
 ## Keep Awake
 
 The [server](keep-awake/server.ts) injects `Hosts`, `StorageKv`, `Cli` and

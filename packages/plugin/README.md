@@ -248,6 +248,12 @@ receives `{ hostId, type }`. Types are `connected`, `disconnected` and
 `updated`; treat them as reasons to refresh the roster, not as a durable
 connection log.
 
+`Hosts` 1.1 also provides `await ctx.hosts.lifecycle()` to distinguish
+an active machine from one in transition even if both are connected.
+Each row has `id`, `status` and `lifecycle.phase`. Check for `connected`
+**and** `active` before requesting capacity. The original `list` shape
+is unchanged.
+
 To notice an unexpected worker exit, put `exited: workerExited` alongside
 the methods in the machine contract. The server subscribes to
 `ctx.on("keep-awake/machine/exited", ({ hostId }) => …)` after injecting
@@ -305,8 +311,12 @@ Register for `threads/idle`, `threads/failed`, `threads/archived` or
 `threads/deleted` when those events can free capacity. Each carries a
 `threadId`. Recheck when a relevant setting changes, too. The method
 schedules a drain rather than waiting for dispatch while holding its lock.
-It is not available during preparation. This contract does not replace
-the full Concurrency Limit plugin or its host worker.
+It is not available during preparation. Core still controls requeue pacing.
+
+The [Concurrency Limit pilot](../plugin-pilots/concurrency/server.ts) uses
+this checkpoint with the same policy as the preview. Its host reads
+available parallelism without retaining a worker. It does not replace
+the shipped plugin.
 
 ## App outlets
 
