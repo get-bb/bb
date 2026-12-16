@@ -2,7 +2,13 @@ import { overwriteStoredUiPreference } from "@bb/db";
 import { UI_PREFERENCE_KEYS } from "@bb/domain";
 import { describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { Preferences, PreferenceEdits } from "@get-bb/plugin/preferences";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 
 async function listPreferences(harness: TestAppHarness): Promise<Response> {
   return harness.app.request("/api/v1/preferences/ui");
@@ -28,6 +34,93 @@ async function resetPreference(
     method: "DELETE",
   });
 }
+
+it("separates effective preference reads from edits and rejects stale revisions across generations", async () => {
+  const server = await startTestServer();
+  try {
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const key = "sidebar.threadListProvider";
+    const { client: read } = await installServiceReader(
+      server,
+      "preference-reader",
+      Preferences,
+      (c) => c.list(),
+    );
+    const { client, refused } = await installServiceReader(
+      server,
+      "preference-editor",
+      PreferenceEdits,
+      (c) => c.reset(key),
+    );
+    expect(refused).toContain("active plugin");
+    expect(read).not.toHaveProperty("set");
+    expect(client).not.toHaveProperty("list");
+    const legacy =
+      server.pluginService.getApi("preference-reader")!.sdk.system
+        .uiPreferences;
+    const initial = await read.list();
+    expect(initial).toEqual(await legacy.list());
+    expect(Object.keys(initial.preferences).sort()).toEqual(
+      [...UI_PREFERENCE_KEYS].sort(),
+    );
+    expect(initial.preferences[key]).toEqual({
+      revision: 0,
+      value: "__automatic__",
+    });
+    const invalid = async (k: string, value: unknown) =>
+      Reflect.apply(client.set, null, [k, { expectedRevision: 0, value }]);
+    await expect(invalid("sidebar.invalid", true)).rejects.toThrow();
+    await expect(invalid("sidebar.visiblePluginPanels", 42)).rejects.toThrow();
+    const first = await client.set(key, {
+      expectedRevision: 0,
+      value: "__builtin__",
+    });
+    expect(first).toEqual({
+      key,
+      revision: 1,
+      value: "thread-list/thread-list",
+    });
+    await expect(
+      legacy.set({ key, expectedRevision: 0, value: "other/inbox" }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await legacy.reset({ key })).toMatchObject({
+      revision: 2,
+      value: "__automatic__",
+    });
+    await expect(
+      client.set(key, { expectedRevision: 1, value: "other/inbox" }),
+    ).rejects.toMatchObject({ status: 409 });
+    const groups = await client.set("sidebar.hiddenGroups", {
+      expectedRevision: 0,
+      value: ["project:a", "project:a", "section:b"],
+    });
+    expect(groups.value).toEqual(["project:a", "section:b"]);
+    const panels = await client.set("sidebar.visiblePluginPanels", {
+      expectedRevision: 0,
+      value: [],
+    });
+    expect(await client.reset(panels.key)).toEqual({
+      key: panels.key,
+      revision: 2,
+      value: null,
+    });
+    const extensions = await client.set("fileOpener.byExtension", {
+      expectedRevision: 0,
+      value: { md: "example/open" },
+    });
+    expect(extensions.value.md).toBe("example/open");
+    expect(await read.list()).toEqual(await legacy.list());
+    await server.pluginService.setEnabled("preference-editor", false);
+    expect(() => client.reset(key)).toThrow();
+    expect((await read.list()).preferences[key]).toEqual({
+      revision: 2,
+      value: "__automatic__",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("public ui preferences", () => {
   it.each(["__automatic__", "__builtin__", "inbox/inbox"])(

@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getStoredFaviconColor, getStoredThemeId } from "@bb/db";
 import {
   appThemeSchema,
@@ -26,7 +26,9 @@ import {
   systemConfigResponseSchema,
 } from "@bb/server-contract";
 import { readJson } from "../helpers/json.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { Themes, ThemeSelection, Guide } from "@get-bb/plugin/customization";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 async function writeCustomTheme(
   dataDir: string,
@@ -37,6 +39,103 @@ async function writeCustomTheme(
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "theme.css"), css, "utf8");
 }
+
+it("previews palettes separately from applying them and preserves favicon and fallback behavior", async () => {
+  const server = await startTestServer();
+  try {
+    const root = server.config.dataDir;
+    const css = ":root { --primary: #ffaa00; }";
+    await writeCustomTheme(root, "sunset", css);
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client: reader } = await installServiceReader(
+      server,
+      "palettes",
+      Themes,
+      (c) => c.get(),
+    );
+    const {
+      client: pick,
+      refused,
+      scoped,
+    } = await installServiceReader(server, "appearance", ThemeSelection, (c) =>
+      c.set("nord"),
+    );
+    const { client: guide } = await installServiceReader(
+      server,
+      "chapters",
+      Guide,
+      async (c) => c.render("theme"),
+    );
+    expect(refused).toContain("active plugin");
+    expect(guide).not.toHaveProperty("get");
+    expect(reader).not.toHaveProperty("set");
+    const sdk = server.pluginService.getApi("palettes")!.sdk;
+    expect(guide.render()).toEqual(sdk.guide.render());
+    expect(guide.render(" Theme ")).toEqual(
+      sdk.guide.render({ chapter: "customization" }),
+    );
+    expect(() => guide.render("bad-chapter")).toThrow(/Unknown guide chapter/);
+    const catalog = await reader.catalog();
+    expect(catalog).toEqual(await sdk.theme.catalog());
+    expect(catalog.custom).toContain("sunset");
+    expect(await reader.resolve("sunset")).toMatchObject({ customCss: css });
+    expect(await reader.get()).toEqual(defaultAppTheme);
+    await expect(reader.resolve("unknown")).rejects.toMatchObject({
+      status: 404,
+    });
+    const notify = vi.spyOn(server.hub, "notifySystem");
+    await expect(
+      Reflect.apply(pick.set, null, [
+        "sunset",
+        { faviconColor: "pink", themeId: "nord" },
+      ]),
+    ).rejects.toThrow();
+    await expect(pick.set("missing-palette")).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(notify).not.toHaveBeenCalledWith(["config-changed"]);
+    expect(await pick.set("nord", { faviconColor: "teal" })).toEqual(
+      appearanceForPalette("nord", { faviconColor: "teal" }),
+    );
+    const custom = await pick.set("sunset");
+    expect(custom).toEqual(await sdk.theme.get());
+    expect(custom).toMatchObject({ customCss: css, faviconColor: "teal" });
+    expect(
+      notify.mock.calls.filter(([changes]) =>
+        changes.includes("config-changed"),
+      ),
+    ).toHaveLength(2);
+    const editor = server.pluginService.getApi("appearance")!.sdk.theme;
+    const get = editor.get.bind(editor);
+    const set = vi.spyOn(editor, "set");
+    const ended = new AbortController();
+    vi.spyOn(editor, "get").mockImplementationOnce(async () => {
+      const current = await get();
+      ended.abort();
+      return current;
+    });
+    await expect(scoped(ended.signal).set("nord")).rejects.toThrow();
+    expect(set).not.toHaveBeenCalled();
+    const scope = new AbortController();
+    const interrupted = scoped(scope.signal).set("nord");
+    scope.abort();
+    await expect(interrupted).rejects.toThrow();
+    expect((await reader.get()).themeId).toBe("sunset");
+    expect(getStoredThemeId(server.db)).toBe("sunset");
+    expect(set).not.toHaveBeenCalled();
+    await rm(join(root, "theme", "sunset"), { recursive: true });
+    expect((await reader.get()).themeId).toBe("default");
+    expect(getStoredThemeId(server.db)).toBe("sunset");
+    expect(getStoredFaviconColor(server.db)).toBe("teal");
+    await server.pluginService.setEnabled("appearance", false);
+    expect(() => pick.set("nord")).toThrow();
+    expect(await reader.get()).toEqual(await sdk.theme.get());
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("appearance settings", () => {
   it("persists a built-in theme and reflects it in /system/config", async () => {

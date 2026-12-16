@@ -163,6 +163,16 @@
       "types": "./dist/machines.d.ts",
       "default": "./dist/machines.js"
     },
+    "./customization": {
+      "source": "./src/customization.ts",
+      "types": "./dist/customization.d.ts",
+      "default": "./dist/customization.js"
+    },
+    "./preferences": {
+      "source": "./src/preferences.ts",
+      "types": "./dist/preferences.d.ts",
+      "default": "./dist/preferences.js"
+    },
     "./hosts": {
       "source": "./src/hosts.ts",
       "types": "./dist/hosts.d.ts",

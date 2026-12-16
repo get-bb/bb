@@ -23,6 +23,8 @@ import { builtinEnvironmentLifecycle } from "./builtin-environment-lifecycle.js"
 import { builtinHostTools } from "./builtin-host-tools.js";
 import { builtinProviderDirectory } from "./builtin-provider-directory.js";
 import { builtinMachines } from "./builtin-machines.js";
+import { builtinCustomization } from "./builtin-customization.js";
+import { builtinPreferences } from "./builtin-preferences.js";
 import { builtinHostWorkspace } from "./builtin-host-workspace.js";
 import { builtinLocations } from "./builtin-locations.js";
 import { builtinThreadDirectory } from "./builtin-thread-directory.js";
@@ -37,6 +39,9 @@ import { builtinSource, takeReadSignal } from "./builtin-service-sources.js";
 
 type Workspace = Pick<
   PluginBbSdk,
+  | "theme"
+  | "guide"
+  | "system"
   | "threadSections"
   | "experimental_promptHistory"
   | "projects"
@@ -96,6 +101,8 @@ export function builtinWorkspace(
     ...builtinHostTools((caller) => operations(caller).hosts),
     ...builtinProviderDirectory((caller) => operations(caller).providers),
     ...builtinMachines((caller) => operations(caller).hosts),
+    ...builtinCustomization(operations),
+    ...builtinPreferences((caller) => operations(caller).system.uiPreferences),
     ...builtinHostWorkspace((caller) => operations(caller).hosts),
     ...builtinLocations(operations),
     ...builtinThreadDirectory(operations),

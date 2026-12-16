@@ -699,6 +699,36 @@ Import only the needed grants from `@get-bb/plugin/environments`:
   subject. Check the returned `commitSha`. If the response is lost,
   inspect the workspace before deciding whether to submit again.
 
+### Workspace appearance and layout
+
+Use server grants from `@get-bb/plugin/customization`:
+
+- `Themes`: `ctx.systemThemes.get()` reads the active palette.
+  `catalog()` includes custom and plugin palettes. `resolve(themeId)`
+  previews a palette without applying it.
+- `ThemeSelection`: `ctx.systemAppearance.set(themeId)` keeps the current
+  favicon. Pass `{ faviconColor: "teal" }` as the second argument to
+  replace it. Neither variant accepts CSS.
+- `Guide`: `ctx.systemGuide.render("theme")` returns the customization
+  chapter synchronously. Omit the chapter for the overview.
+
+Use `Preferences` and `PreferenceEdits` from `@get-bb/plugin/preferences`
+for the user's layout, not your own plugin settings. Each key has a
+typed value and an independent revision.
+
+```ts
+const key = "threadContextCard.pinned";
+const { preferences } = await ctx.systemPreferences.list(ctx.signal);
+await ctx.systemPreferencesEdits.set(key, {
+  expectedRevision: preferences[key].revision,
+  value: true,
+});
+```
+
+A stale write returns 409. Read again before deciding whether to change
+the newer value. `reset(key)` restores the default and advances the
+revision. For visible sidebar panels, `null` means all and `[]` means none.
+
 ### Provider directory and model picker
 
 Use `@get-bb/plugin/providers`. The existing `Providers` contract used
