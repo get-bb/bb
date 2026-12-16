@@ -4,14 +4,32 @@ import {
   type ExperimentalVcsProcessPriority as VcsProcessPriority,
 } from "@get-bb/plugin-sdk/host";
 import {
-  defineRpcContract,
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  type BbPluginApi,
-  experimental_sliceUtf16Head as sliceUtf16Head,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  sliceUtf16Head,
+  type ServerContext,
+  type SettingDescriptors,
+} from "@get-bb/plugin/server";
+import {
+  Background,
+  Cli,
+  Mentions,
+  Projects,
+  Storage,
+  Threads,
+} from "@get-bb/plugin";
+import { Plugins } from "@get-bb/plugin/experimental";
 import { z } from "zod";
+import {
+  GitHub,
+  itemNumberSchema,
+  itemSchema,
+  repoInfoSchema,
+  repoNameSchema,
+  threadLinkSchema,
+} from "./contract.js";
 
 const SYNC_INTERVAL_MS = 15 * 60_000;
 const SYNC_RETRY_MAX_MS = 5 * 60_000;
@@ -24,255 +42,6 @@ const CLOSED_PR_PAGE = 30;
 const GH_HINT =
   "Install the GitHub CLI (https://cli.github.com) and run `gh auth login`, " +
   "then `bb plugin reload github`.";
-
-const repoNameSchema = z.string().regex(/^[\w.-]+\/[\w.-]+$/);
-const itemNumberSchema = z.number().int().positive();
-const itemInputSchema = z
-  .object({ repo: repoNameSchema, number: itemNumberSchema })
-  .strict();
-const nonBlankStringSchema = z
-  .string()
-  .refine((value) => value.trim().length > 0, "must not be blank");
-const repoInfoSchema = z
-  .object({ repo: repoNameSchema, projectId: z.string().nullable() })
-  .strict();
-const itemSchema = z
-  .object({
-    repo: repoNameSchema,
-    number: itemNumberSchema,
-    kind: z.enum(["issue", "pr"]),
-    title: z.string(),
-    state: z.string(),
-    author: z.string(),
-    labels: z.array(z.string()),
-    assignees: z.array(z.string()),
-    url: z.string(),
-    body: z.string(),
-    updatedAt: z.string(),
-  })
-  .strict();
-const syncResultSchema = z
-  .object({
-    repos: z.number().int().nonnegative(),
-    items: z.number().int().nonnegative(),
-  })
-  .strict();
-const okResultSchema = z.object({ ok: z.literal(true) }).strict();
-const commentSchema = z
-  .object({ author: z.string(), body: z.string(), createdAt: z.string() })
-  .strict();
-const threadLinkSchema = z
-  .object({
-    kind: z.enum(["issue", "pr"]),
-    repo: repoNameSchema,
-    number: itemNumberSchema,
-    threadId: z.string().min(1),
-    createdAt: z.string(),
-  })
-  .strict();
-const pullSchema = z
-  .object({
-    repo: repoNameSchema,
-    number: itemNumberSchema,
-    title: z.string(),
-    state: z.string(),
-    author: z.string(),
-    body: z.string(),
-    url: z.string(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
-    baseRefName: z.string(),
-    headRefName: z.string(),
-    additions: z.number().nonnegative(),
-    deletions: z.number().nonnegative(),
-    changedFiles: z.number().int().nonnegative(),
-    labels: z.array(z.string()),
-    assignees: z.array(z.string()),
-    reviewDecision: z.string(),
-    mergeStateStatus: z.string(),
-    reviewRequests: z.array(z.string()),
-    checks: z.array(
-      z
-        .object({
-          name: z.string(),
-          status: z.enum(["success", "failure", "pending", "neutral"]),
-          url: z.string(),
-        })
-        .strict(),
-    ),
-    comments: z.array(commentSchema),
-    reviews: z.array(
-      z
-        .object({
-          author: z.string(),
-          state: z.string(),
-          body: z.string(),
-          createdAt: z.string(),
-        })
-        .strict(),
-    ),
-    reviewThreads: z.array(
-      z
-        .object({
-          path: z.string(),
-          line: z.number().int().nonnegative().nullable(),
-          diffHunk: z.string(),
-          comments: z.array(commentSchema),
-        })
-        .strict(),
-    ),
-    files: z.array(
-      z
-        .object({
-          path: z.string(),
-          status: z.string(),
-          additions: z.number().nonnegative(),
-          deletions: z.number().nonnegative(),
-          patch: z.string().nullable(),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
-
-export const githubRpcContract = defineRpcContract({
-  status: {
-    input: z.null(),
-    output: z
-      .object({
-        ghOk: z.boolean(),
-        ghState: z.enum(["ready", "needs_configuration", "unavailable"]),
-        ghError: z.string().nullable(),
-        repos: z.array(repoInfoSchema),
-        lastSyncedAt: z.string().nullable(),
-      })
-      .strict(),
-  },
-  refresh: { input: z.null(), output: syncResultSchema },
-  listItems: {
-    input: z
-      .object({
-        kind: z.enum(["issue", "pr"]).optional(),
-        repo: repoNameSchema.optional(),
-        query: z.string().optional(),
-        state: z.enum(["open", "closed"]).optional(),
-        mine: z.boolean().optional(),
-      })
-      .strict(),
-    output: z.object({ items: z.array(itemSchema) }).strict(),
-  },
-  viewer: {
-    input: z.null(),
-    output: z.object({ login: z.string().min(1) }).strict(),
-  },
-  assignableUsers: {
-    input: z.object({ repo: repoNameSchema }).strict(),
-    output: z.object({ users: z.array(z.string().min(1)) }).strict(),
-  },
-  repositoryLabels: {
-    input: z.object({ repo: repoNameSchema }).strict(),
-    output: z.object({ labels: z.array(z.string().min(1)) }).strict(),
-  },
-  setIssueState: {
-    input: itemInputSchema
-      .extend({ state: z.enum(["open", "closed"]) })
-      .strict(),
-    output: okResultSchema,
-  },
-  setAssignees: {
-    input: itemInputSchema
-      .extend({ assignees: z.array(z.string().min(1)) })
-      .strict(),
-    output: z
-      .object({ ok: z.literal(true), assignees: z.array(z.string().min(1)) })
-      .strict(),
-  },
-  setLabels: {
-    input: itemInputSchema.extend({ labels: z.array(z.string()) }).strict(),
-    output: z
-      .object({ ok: z.literal(true), labels: z.array(z.string().min(1)) })
-      .strict(),
-  },
-  getIssue: {
-    input: itemInputSchema,
-    output: z
-      .object({
-        issue: z
-          .object({
-            repo: repoNameSchema,
-            number: itemNumberSchema,
-            title: z.string(),
-            state: z.string(),
-            author: z.string(),
-            body: z.string(),
-            labels: z.array(z.string()),
-            assignees: z.array(z.string()),
-            url: z.string(),
-            updatedAt: z.string(),
-            comments: z.array(commentSchema),
-          })
-          .strict(),
-      })
-      .strict(),
-  },
-  getPull: {
-    input: itemInputSchema,
-    output: z.object({ pull: pullSchema }).strict(),
-  },
-  commentPull: {
-    input: itemInputSchema.extend({ body: nonBlankStringSchema }).strict(),
-    output: okResultSchema,
-  },
-  threadRepos: {
-    input: z.object({ threadId: z.string().min(1) }).strict(),
-    output: z.object({ repos: z.array(repoNameSchema) }).strict(),
-  },
-  pullForThread: {
-    input: z.object({ threadId: z.string().min(1) }).strict(),
-    output: z
-      .object({
-        pull: z
-          .object({
-            repo: repoNameSchema,
-            number: itemNumberSchema,
-            environmentId: z.string().nullable(),
-          })
-          .strict()
-          .nullable(),
-      })
-      .strict(),
-  },
-  commentIssue: {
-    input: itemInputSchema.extend({ body: nonBlankStringSchema }).strict(),
-    output: okResultSchema,
-  },
-  createIssue: {
-    input: z
-      .object({
-        repo: repoNameSchema,
-        title: nonBlankStringSchema,
-        body: z.string().optional(),
-      })
-      .strict(),
-    output: z
-      .object({ number: itemNumberSchema.nullable(), url: z.string() })
-      .strict(),
-  },
-  startWork: {
-    input: itemInputSchema,
-    output: z.object({ threadId: z.string().min(1) }).strict(),
-  },
-  startReview: {
-    input: itemInputSchema,
-    output: z.object({ threadId: z.string().min(1) }).strict(),
-  },
-  listLinks: {
-    input: z.null(),
-    output: z
-      .object({ links: z.record(z.string(), z.array(threadLinkSchema)) })
-      .strict(),
-  },
-});
 
 type RepoInfo = z.infer<typeof repoInfoSchema>;
 type CachedItem = z.infer<typeof itemSchema>;
@@ -421,10 +190,9 @@ export function parsePaginatedGhApi(raw: string): Record<string, unknown>[] {
 function requireRepoName(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   if (!isRepoName(value)) {
-    throw new PluginCliError(
-      `Invalid repository "${value}"; expected owner/repo.`,
-      { code: "invalid_repository" },
-    );
+    throw new CliError(`Invalid repository "${value}"; expected owner/repo.`, {
+      code: "invalid_repository",
+    });
   }
   return value;
 }
@@ -545,32 +313,58 @@ async function fetchRepoItems(
   ];
 }
 
-export default async function plugin(bb: BbPluginApi) {
-  const settings = bb.settings.define({
-    extraRepos: {
-      type: "string",
-      label: "Extra repositories",
-      description:
-        'Comma-separated "owner/repo" list to track in addition to repos discovered from BB projects.',
-      experimental_schema: z.string().superRefine((value, context) => {
-        const { ignored } = parseExtraRepos(value);
-        if (ignored.length > 0) {
-          context.addIssue({
-            code: "custom",
-            message: `Use "owner/repo" for every entry. Invalid: ${ignored.join(", ")}`,
-          });
-        }
-      }),
-      default: "",
-    },
-    defaultProject: {
-      type: "project",
-      label: "Default BB project",
-      description:
-        "Where agent threads spawn for repos that are not attached to a BB project.",
-    },
-  });
+const settings = {
+  extraRepos: {
+    type: "string",
+    label: "Extra repositories",
+    description:
+      'Comma-separated "owner/repo" list to track in addition to repos discovered from BB projects.',
+    schema: z.string().superRefine((value, context) => {
+      const { ignored } = parseExtraRepos(value);
+      if (ignored.length > 0) {
+        context.addIssue({
+          code: "custom",
+          message: `Use "owner/repo" for every entry. Invalid: ${ignored.join(", ")}`,
+        });
+      }
+    }),
+    default: "",
+    live: true,
+    keepInvalid: true,
+  },
+  defaultProject: {
+    type: "project",
+    label: "Default BB project",
+    description:
+      "Where agent threads spawn for repos that are not attached to a BB project.",
+    live: true,
+  },
+} as const satisfies SettingDescriptors;
+const inject = [
+  Background,
+  Cli,
+  Mentions,
+  Plugins,
+  Projects,
+  Storage,
+  Threads,
+] as const;
+const provides = [GitHub] as const;
+export default definePlugin({
+  inject,
+  provides,
+  settings,
+  apply: githubPlugin,
+});
 
+async function githubPlugin(
+  ctx: ServerContext<
+    typeof inject,
+    typeof provides,
+    readonly [],
+    typeof settings
+  >,
+) {
   let ghPath: string | null = null;
   type GhState = "ready" | "needs_configuration" | "unavailable";
   let ghState: GhState = "unavailable";
@@ -669,7 +463,7 @@ export default async function plugin(bb: BbPluginApi) {
     const byRepo = new Map<string, RepoInfo>();
     const projectRepos = new Map<string, string[]>();
     try {
-      const projects = await bb.sdk.projects.list();
+      const projects = await ctx.projects.list();
       for (const project of projects) {
         for (const source of project.sources ?? []) {
           if (source.type !== "local_path") continue;
@@ -692,9 +486,9 @@ export default async function plugin(bb: BbPluginApi) {
         }
       }
     } catch (error) {
-      bb.log.warn(`project discovery failed: ${errorMessage(error)}`);
+      ctx.log.warn(`project discovery failed: ${errorMessage(error)}`);
     }
-    const { extraRepos } = await settings.get();
+    const { extraRepos } = ctx.settings;
     const parsed = parseExtraRepos(extraRepos);
     for (const raw of parsed.repos) {
       if (!byRepo.has(raw)) {
@@ -705,7 +499,7 @@ export default async function plugin(bb: BbPluginApi) {
     if (ignoredKey !== lastIgnoredExtraReposKey) {
       lastIgnoredExtraReposKey = ignoredKey;
       if (parsed.ignored.length > 0) {
-        bb.log.warn(describeIgnoredExtraRepos(parsed.ignored));
+        ctx.log.warn(describeIgnoredExtraRepos(parsed.ignored));
       }
     }
     ignoredExtraRepos = parsed.ignored;
@@ -717,8 +511,8 @@ export default async function plugin(bb: BbPluginApi) {
     return repoCache;
   }
 
-  const db = bb.storage.database();
-  bb.storage.migrate(db, [
+  const db = ctx.storage.sqlite();
+  ctx.storage.migrate(db, [
     `CREATE TABLE IF NOT EXISTS items (
        repo TEXT NOT NULL,
        number INTEGER NOT NULL,
@@ -842,6 +636,12 @@ export default async function plugin(bb: BbPluginApi) {
     })();
   }
 
+  function dataChanged(change: { items?: number } = {}): void {
+    provided.refresh("listItems");
+    provided.refresh("status");
+    provided.emit("dataChanged", change);
+  }
+
   function patchCachedItem(
     repo: string,
     number: number,
@@ -862,7 +662,7 @@ export default async function plugin(bb: BbPluginApi) {
         "UPDATE items SET labels = ? WHERE repo = ? AND kind = 'issue' AND number = ?",
       ).run(JSON.stringify(patch.labels), repo, number);
     }
-    bb.realtime.publish("data-changed", {});
+    dataChanged();
   }
 
   async function syncAll(
@@ -891,7 +691,7 @@ export default async function plugin(bb: BbPluginApi) {
       } catch (error) {
         failed += 1;
         lastFailure = errorMessage(error);
-        bb.log.warn(`sync failed for ${repo}: ${lastFailure}`);
+        ctx.log.warn(`sync failed for ${repo}: ${lastFailure}`);
       }
     }
     if (repos.length > 0 && failed === repos.length) {
@@ -906,61 +706,47 @@ export default async function plugin(bb: BbPluginApi) {
         )
         .all(),
     );
-    await bb.storage.kv.set("sync-cursor", {
+    await ctx.storage.kv.set("sync-cursor", {
       lastSyncedAt: new Date().toISOString(),
     });
     if (before !== after) {
-      bb.realtime.publish("data-changed", { items: total });
+      dataChanged({ items: total });
     }
-    bb.log.info(`synced ${total} item(s) across ${repos.length} repo(s)`);
+    ctx.log.info(`synced ${total} item(s) across ${repos.length} repo(s)`);
     return { repos: repos.length, items: total };
   }
 
-  bb.background.service("sync", {
-    async start(signal) {
-      let failures = 0;
-      while (!signal.aborted) {
-        let delayMs = SYNC_INTERVAL_MS;
-        try {
-          await syncAll();
-          failures = 0;
-        } catch (error) {
-          if (!isGhUnavailableError(error)) throw error;
-          failures += 1;
-          delayMs = Math.min(
-            SYNC_RETRY_BASE_MS * 2 ** (failures - 1),
-            SYNC_RETRY_MAX_MS,
-          );
-          bb.log.warn(
-            `sync failed (retry in ${Math.round(delayMs / 1000)}s): ${errorMessage(
-              error,
-            )}`,
-          );
-        }
-        if (signal.aborted) break;
-        await new Promise<void>((resolve) => {
-          const onAbort = () => {
-            clearTimeout(timer);
-            resolve();
-          };
-          const timer = setTimeout(() => {
-            signal.removeEventListener("abort", onAbort);
-            resolve();
-          }, delayMs);
-          signal.addEventListener("abort", onAbort, { once: true });
-        });
+  ctx.background.service("sync", async ({ signal, sleep }) => {
+    let failures = 0;
+    while (!signal.aborted) {
+      let delayMs = SYNC_INTERVAL_MS;
+      try {
+        await syncAll();
+        failures = 0;
+      } catch (error) {
+        if (!isGhUnavailableError(error)) throw error;
+        failures += 1;
+        delayMs = Math.min(
+          SYNC_RETRY_BASE_MS * 2 ** (failures - 1),
+          SYNC_RETRY_MAX_MS,
+        );
+        ctx.log.warn(
+          `sync failed (retry in ${Math.round(delayMs / 1000)}s): ${errorMessage(
+            error,
+          )}`,
+        );
       }
-    },
+      if (signal.aborted) break;
+      await sleep(delayMs);
+    }
   });
 
   try {
     await checkAuth();
   } catch (error) {
-    if (isNeedsConfigurationError(error)) {
-      bb.status.needsConfiguration(error.message);
-    } else if (isGhUnavailableError(error)) {
-      bb.log.warn(error.message);
-    } else {
+    if (isGhUnavailableError(error)) {
+      ctx.log.warn(error.message);
+    } else if (!isNeedsConfigurationError(error)) {
       throw error;
     }
   }
@@ -971,16 +757,17 @@ export default async function plugin(bb: BbPluginApi) {
 
   async function addLink(link: ThreadLink): Promise<void> {
     const key = linkKey(link.kind, link.repo, link.number);
-    const existing = (await bb.storage.kv.get<ThreadLink[]>(key)) ?? [];
-    await bb.storage.kv.set(key, [...existing, link]);
-    bb.realtime.publish("links-changed", { key });
+    const existing = (await ctx.storage.kv.get<ThreadLink[]>(key)) ?? [];
+    await ctx.storage.kv.set(key, [...existing, link]);
+    provided.refresh("listLinks");
+    provided.emit("linksChanged", { key });
   }
 
   async function listAllLinks(): Promise<Record<string, ThreadLink[]>> {
-    const keys = await bb.storage.kv.list("link:");
+    const keys = await ctx.storage.kv.list("link:");
     const result: Record<string, ThreadLink[]> = {};
     for (const key of keys) {
-      const links = await bb.storage.kv.get<ThreadLink[]>(key);
+      const links = await ctx.storage.kv.get<ThreadLink[]>(key);
       if (links !== undefined && links.length > 0) {
         result[key.slice("link:".length)] = links;
       }
@@ -992,7 +779,7 @@ export default async function plugin(bb: BbPluginApi) {
     const repos = await discoverRepos();
     const info = repos.find((entry) => entry.repo === repo);
     if (info?.projectId != null) return info.projectId;
-    const { defaultProject } = await settings.get();
+    const { defaultProject } = ctx.settings;
     if (defaultProject) return defaultProject;
     throw new Error(
       `No BB project is attached to ${repo}. Create a project whose checkout has ` +
@@ -1035,7 +822,7 @@ export default async function plugin(bb: BbPluginApi) {
               "Summarize your findings with file/line references. Do not push " +
               "changes or post to GitHub unless asked.",
           ].join("\n");
-    const thread = await bb.sdk.threads.spawn({
+    const thread = await ctx.threads.spawn({
       projectId,
       environment: { type: "project-default" },
       title: sliceUtf16Head(`${ref}: ${title}`, 120),
@@ -1048,7 +835,7 @@ export default async function plugin(bb: BbPluginApi) {
       threadId: thread.id,
       createdAt: new Date().toISOString(),
     });
-    bb.log.info(`spawned thread ${thread.id} for ${kind} ${ref}`);
+    ctx.log.info(`spawned thread ${thread.id} for ${kind} ${ref}`);
     return { threadId: thread.id };
   }
 
@@ -1111,14 +898,14 @@ export default async function plugin(bb: BbPluginApi) {
     return labels;
   }
 
-  bb.rpc.register(githubRpcContract, {
+  const provided = ctx.provide(GitHub, {
     async status() {
       if (ghState !== "ready") {
         try {
           await checkAuth();
         } catch {}
       }
-      const cursor = await bb.storage.kv.get<{
+      const cursor = await ctx.storage.kv.get<{
         lastSyncedAt: string;
       }>("sync-cursor");
       const repos = await discoverRepos();
@@ -1483,7 +1270,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
 
     async threadRepos({ threadId }) {
-      const thread = await bb.sdk.threads.get({ threadId });
+      const thread = await ctx.threads.get(threadId);
       const { projectRepos } = await discoverRepoCache();
       return { repos: projectRepos.get(thread.projectId) ?? [] };
     },
@@ -1491,12 +1278,12 @@ export default async function plugin(bb: BbPluginApi) {
     async pullForThread({ threadId }) {
       let environmentId: string | null = null;
       try {
-        const thread = await bb.sdk.threads.get({ threadId });
+        const thread = await ctx.threads.get(threadId);
         environmentId = thread.environmentId;
         const candidates =
           environmentId === null ? thread.workEnvironmentIds : [environmentId];
         if (candidates.length > 0) {
-          const rows = await bb.sdk.plugins.callRpc({
+          const rows = await ctx.plugins.callRpc({
             pluginId: "bb--github-pr-status",
             method: "pullRequests",
             input: { keys: [...candidates] },
@@ -1568,7 +1355,7 @@ export default async function plugin(bb: BbPluginApi) {
       const number = match !== null ? Number(match[1]) : null;
       try {
         replaceRepoRows(input.repo, await fetchRepoItems(gh, input.repo));
-        bb.realtime.publish("data-changed", {});
+        dataChanged();
       } catch {}
       return { number, url: stdout.trim() };
     },
@@ -1662,7 +1449,7 @@ export default async function plugin(bb: BbPluginApi) {
     });
   }
 
-  bb.ui.registerMentionProvider({
+  ctx.mentions.register({
     id: "issue",
     label: "GitHub issues",
     triggers: ["@", "#"],
@@ -1674,7 +1461,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
 
-  bb.ui.registerMentionProvider({
+  ctx.mentions.register({
     id: "pr",
     label: "GitHub pull requests",
     triggers: ["@", "#"],
@@ -1757,7 +1544,7 @@ export default async function plugin(bb: BbPluginApi) {
     });
   }
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "github",
       summary: "Browse tracked GitHub repos, issues, and PRs",

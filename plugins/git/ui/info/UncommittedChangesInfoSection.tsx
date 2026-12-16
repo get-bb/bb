@@ -1,7 +1,7 @@
 import {
-  experimental_InfoSection as InfoSection,
-  type ExperimentalThreadInfoProps,
-} from "@get-bb/plugin-sdk/app";
+  InfoSection,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
 import {
   ChangedFilesList,
   ChangedFilesTally,
@@ -32,15 +32,21 @@ export function UncommittedChangesSectionView({
   );
 }
 
-function UncommittedChangesContent({ environmentId }: { environmentId: string }) {
+function UncommittedChangesContent({
+  environmentId,
+}: {
+  environmentId: string;
+}) {
   const { workspace } = useGitStatus(environmentId);
   const actions = useChangedFileActions(environmentId);
-  return <UncommittedChangesSectionView workspace={workspace} actions={actions} />;
+  return (
+    <UncommittedChangesSectionView workspace={workspace} actions={actions} />
+  );
 }
 
 export function UncommittedChangesInfoSection({
   environment,
-}: ExperimentalThreadInfoProps) {
+}: ThreadInfoProps) {
   return environment === null ? null : (
     <UncommittedChangesContent environmentId={environment.id} />
   );

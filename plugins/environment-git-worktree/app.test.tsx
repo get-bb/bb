@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type { JsonValue } from "@get-bb/plugin-sdk/app";
+import { fakeService } from "@get-bb/plugin/testing";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin/testing/app";
+import type { JsonValue } from "@get-bb/plugin/ui";
+import {
+  Worktrees,
+  type DiscoveredWorktree,
+  type WarmPoolStatus,
+} from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
 
 const app = await loadPluginApp(() => import("./app"));
@@ -26,7 +32,7 @@ function inputsSlot() {
   return registration;
 }
 
-const WORKTREES: JsonValue[] = [
+const WORKTREES: DiscoveredWorktree[] = [
   {
     path: "/code/app-feature",
     branch: "feature",
@@ -36,7 +42,7 @@ const WORKTREES: JsonValue[] = [
   { path: "/code/app-hotfix", branch: "hotfix", locked: false, prunable: true },
 ];
 
-function warmPoolStatus(size: number, readyOnHostA: number): JsonValue {
+function warmPoolStatus(size: number, readyOnHostA: number): WarmPoolStatus {
   return {
     pools: [
       {
@@ -52,6 +58,7 @@ function warmPoolStatus(size: number, readyOnHostA: number): JsonValue {
             path: "/code/app",
             size,
             hostSize: null,
+            folders: [],
             ready: readyOnHostA,
             preparing: 0,
             base: "main",
@@ -63,6 +70,7 @@ function warmPoolStatus(size: number, readyOnHostA: number): JsonValue {
             path: "/code/app",
             size,
             hostSize: null,
+            folders: [],
             ready: 4,
             preparing: 0,
             base: "main",
@@ -77,10 +85,16 @@ function warmPoolStatus(size: number, readyOnHostA: number): JsonValue {
 function render(
   value: JsonValue | null,
   onChange = vi.fn(),
-  worktrees: JsonValue[] = WORKTREES,
-  warmPool: () => JsonValue = () => ({ pools: [] }),
+  worktrees: DiscoveredWorktree[] = WORKTREES,
+  warmPool: () => WarmPoolStatus = () => ({ pools: [] }),
   folders: string[] = [],
 ) {
+  const service = fakeService(Worktrees, {
+    listExistingWorktrees: () => ({ worktrees }),
+    defaultBaseBranch: () => ({ branch: "main" }),
+    warmPoolStatus: warmPool,
+    listBranchableFolders: () => ({ folders }),
+  });
   const slot = renderSlot(
     inputsSlot(),
     {
@@ -90,19 +104,14 @@ function render(
       onChange,
     },
     {
-      rpc: {
-        listExistingWorktrees: () => ({ worktrees }),
-        defaultBaseBranch: () => ({ branch: "main" }),
-        warmPoolStatus: warmPool,
-        listBranchableFolders: () => ({ folders }),
-      },
+      services: [service],
       branchesState: {
         branches: ["main", "release"],
         remoteBranches: ["origin/main"],
       },
     },
   );
-  return { slot, onChange };
+  return { slot, onChange, service };
 }
 
 async function openPicker(slot: ReturnType<typeof render>["slot"]) {
@@ -289,10 +298,12 @@ describe("worktree inputs control", () => {
         onChange: vi.fn(),
       },
       {
-        rpc: {
-          listExistingWorktrees: list,
-          defaultBaseBranch: () => ({ branch: "main" }),
-        },
+        services: [
+          fakeService(Worktrees, {
+            listExistingWorktrees: list,
+            defaultBaseBranch: () => ({ branch: "main" }),
+          }),
+        ],
       },
     );
     await openPicker(slot);
@@ -315,7 +326,7 @@ describe("worktree discovery scope", () => {
     "hides the previous $change paths and ignores a late response (failure=$failOldRequest)",
     async ({ change, failOldRequest }) => {
       const requests: {
-        resolve(value: { worktrees: JsonValue[] }): void;
+        resolve(value: { worktrees: DiscoveredWorktree[] }): void;
         reject(error: Error): void;
       }[] = [];
       const props = {
@@ -325,23 +336,28 @@ describe("worktree discovery scope", () => {
         onChange: vi.fn(),
       };
       const slot = renderSlot(inputsSlot(), props, {
-        rpc: {
-          defaultBaseBranch: () => ({ branch: "main" }),
-          listExistingWorktrees: () =>
-            new Promise<{ worktrees: JsonValue[] }>((resolve, reject) => {
-              requests.push({ resolve, reject });
-            }),
-        },
+        services: [
+          fakeService(Worktrees, {
+            defaultBaseBranch: () => ({ branch: "main" }),
+            listExistingWorktrees: () =>
+              new Promise<{ worktrees: DiscoveredWorktree[] }>(
+                (resolve, reject) => {
+                  requests.push({ resolve, reject });
+                },
+              ),
+          }),
+        ],
         branchesState: { branches: ["main"] },
       });
       expect(requests).toHaveLength(0);
       await openPicker(slot);
       expect(requests).toHaveLength(0);
       fireEvent.click(slot.getByRole("button", { name: "Existing worktree" }));
+      await waitFor(() => expect(requests).toHaveLength(1));
       await act(async () => requests[0]!.resolve({ worktrees: WORKTREES }));
       expect(slot.getByRole("button", { name: /app-feature/u })).toBeTruthy();
       fireEvent.click(slot.getByRole("button", { name: "Existing worktree" }));
-      expect(requests).toHaveLength(2);
+      await waitFor(() => expect(requests).toHaveLength(2));
 
       const Component = inputsSlot().component;
       slot.rerender(
@@ -355,9 +371,9 @@ describe("worktree discovery scope", () => {
         />,
       );
       expect(slot.queryByRole("button", { name: /app-feature/u })).toBeNull();
-      expect(requests).toHaveLength(2);
+      await waitFor(() => expect(requests).toHaveLength(2));
       fireEvent.click(slot.getByRole("button", { name: "Existing worktree" }));
-      expect(requests).toHaveLength(3);
+      await waitFor(() => expect(requests).toHaveLength(3));
       await act(async () =>
         requests[2]!.resolve({
           worktrees: [
@@ -400,13 +416,15 @@ describe("default branch label scope", () => {
       };
       const list = vi.fn(() => ({ worktrees: WORKTREES }));
       const slot = renderSlot(inputsSlot(), props, {
-        rpc: {
-          defaultBaseBranch: () =>
-            new Promise<{ branch: string | null }>((resolve) =>
-              requests.push(resolve),
-            ),
-          listExistingWorktrees: list,
-        },
+        services: [
+          fakeService(Worktrees, {
+            defaultBaseBranch: () =>
+              new Promise<{ branch: string | null }>((resolve) =>
+                requests.push(resolve),
+              ),
+            listExistingWorktrees: list,
+          }),
+        ],
       });
       expect(slot.getByRole("combobox").textContent).toContain(
         "Branch from:default",
@@ -422,6 +440,7 @@ describe("default branch label scope", () => {
           }}
         />,
       );
+      await waitFor(() => expect(requests).toHaveLength(2));
       await act(async () => requests[1]!({ branch: "origin/main" }));
       expect(slot.getByRole("combobox").textContent).toContain(
         "Branch from:origin/main",
@@ -453,7 +472,7 @@ describe("warm worktree hint", () => {
 
   it("updates the count while the picker is open", async () => {
     let ready = 1;
-    const { slot } = render(
+    const { slot, service } = render(
       { branch: { kind: "default" } },
       vi.fn(),
       WORKTREES,
@@ -462,7 +481,10 @@ describe("warm worktree hint", () => {
     await openPicker(slot);
     await slot.findByRole("button", { name: "Default branch 1 warm" });
     ready = 2;
-    await slot.emitRealtime("warm-pools-changed", null);
+    await act(async () => {
+      service.refresh("warmPoolStatus", {});
+      await slot.settled();
+    });
     await slot.findByRole("button", { name: "Default branch 2 warm" });
   });
 

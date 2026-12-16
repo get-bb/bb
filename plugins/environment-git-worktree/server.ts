@@ -1,11 +1,13 @@
+import { Cli, Environments, Hosts, Projects, Storage } from "@get-bb/plugin";
+import { EnvironmentProviders } from "@get-bb/plugin/experimental";
 import {
-  PluginCliError,
+  CliError,
   cliCommand,
   defineCli,
-  defineRpcContract,
-  type BbPluginApi,
-  type JsonValue,
-} from "@get-bb/plugin-sdk";
+  definePlugin,
+  type ServerContext,
+} from "@get-bb/plugin/server";
+import type { JsonValue } from "@get-bb/plugin/ui";
 import type {
   PluginEnvironmentProviderCreateContext,
   PluginEnvironmentProviderCreateResult,
@@ -14,25 +16,20 @@ import type {
 import { reportHostProgress } from "bb-environment-provider-host/progress";
 import { z } from "zod";
 import {
+  MAX_FOLDERS,
   MAX_POOL_SIZE,
-  discoveredWorktreeSchema,
+  WorktreeHost,
+  Worktrees,
   ownedBranchSchema,
   worktreeBaseBranchSchema,
-  worktreeHostContract,
-  worktreeHostSignals,
   type CreatedFolderWorktree,
+  type WarmPoolStatus,
   type WorktreeBaseBranch,
 } from "./contract.js";
 import { GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID } from "./provider-id.js";
-import {
-  createWarmPools,
-  warmPoolStatusSchema,
-  type WarmHandOff,
-  type WarmPoolStatus,
-} from "./warm-pools.js";
+import { createWarmPools, type WarmHandOff } from "./warm-pools.js";
 
 const CREATE_TIMEOUT_MS = 15 * 60 * 1000;
-const MAX_FOLDERS = 64;
 const REMOVE_TIMEOUT_MS = 15 * 60 * 1000;
 
 export const worktreeInputsSchema = z
@@ -65,69 +62,6 @@ type CreatedResult = Extract<
   PluginEnvironmentProviderCreateResult,
   { status: "created" }
 >;
-
-export const worktreeRpcContract = defineRpcContract({
-  defaultBaseBranch: {
-    input: z
-      .object({
-        projectId: z.string().min(1),
-        hostId: z.string().min(1).nullable(),
-      })
-      .strict(),
-    output: z.object({ branch: z.string().min(1).nullable() }).strict(),
-  },
-  listBranchableFolders: {
-    input: z
-      .object({
-        projectId: z.string().min(1),
-        hostId: z.string().min(1),
-      })
-      .strict(),
-    output: z.object({ folders: z.array(z.string().min(1)) }).strict(),
-  },
-  listExistingWorktrees: {
-    input: z
-      .object({
-        projectId: z.string().min(1),
-        hostId: z.string().min(1),
-      })
-      .strict(),
-    output: z.object({ worktrees: z.array(discoveredWorktreeSchema) }).strict(),
-  },
-  warmPoolStatus: {
-    input: z.object({}).strict(),
-    output: warmPoolStatusSchema,
-  },
-  setWarmPoolSize: {
-    input: z
-      .object({
-        projectId: z.string().min(1),
-        size: z.number().int().min(0).max(MAX_POOL_SIZE),
-      })
-      .strict(),
-    output: warmPoolStatusSchema,
-  },
-  setWarmPoolHostSize: {
-    input: z
-      .object({
-        projectId: z.string().min(1),
-        hostId: z.string().min(1),
-        size: z.number().int().min(0).max(MAX_POOL_SIZE).nullable(),
-      })
-      .strict(),
-    output: warmPoolStatusSchema,
-  },
-  setWarmPoolFolders: {
-    input: z
-      .object({
-        projectId: z.string().min(1),
-        hostId: z.string().min(1),
-        folders: z.array(z.string().min(1)).max(MAX_FOLDERS),
-      })
-      .strict(),
-    output: warmPoolStatusSchema,
-  },
-});
 
 const JSON_OPTION = {
   type: "boolean",
@@ -240,29 +174,45 @@ function withFolders(
   return { ...created, additionalPaths: folderAdditionalPaths(folders) };
 }
 
-export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
-  const host = bb.hosts.experimental_client({
-    contract: worktreeHostContract,
-    experimental_signals: worktreeHostSignals,
-  });
-  const reports = new Map<string, PluginEnvironmentProviderProgress>();
-  const pools = await createWarmPools({ bb, host });
-  bb.onDispose(() => pools.dispose());
+const inject = [
+  Cli,
+  EnvironmentProviders,
+  Environments,
+  Hosts,
+  Projects,
+  Storage,
+  WorktreeHost,
+] as const;
+const provides = [Worktrees] as const;
+export default definePlugin({ inject, provides, apply: worktreePlugin });
 
-  host.experimental_onSignal("progress", (event) => {
-    const report = reports.get(event.payload.operationId);
-    if (report !== undefined) reportHostProgress(report, event.payload);
+async function worktreePlugin(
+  ctx: ServerContext<typeof inject, typeof provides>,
+): Promise<void> {
+  const host = ctx.environmentGitWorktreeHost;
+  const reports = new Map<string, PluginEnvironmentProviderProgress>();
+  const pools = await createWarmPools({
+    ctx,
+    onChange() {
+      provided.refresh("warmPoolStatus");
+      provided.emit("warmPoolsChanged", {});
+    },
+  });
+  ctx.effect(() => pools.start());
+
+  ctx.on("environment-git-worktree/host/progress", (progress) => {
+    const report = reports.get(progress.operationId);
+    if (report !== undefined) reportHostProgress(report, progress);
   });
 
   async function adoptExistingWorktree(
     context: WorktreeOperation,
     path: string,
   ): Promise<PluginEnvironmentProviderCreateResult> {
-    const resolved = await host.call(
-      "resolveExistingWorktree",
+    const resolved = await host.resolveExistingWorktree(
+      context.host.id,
       { sourcePath: context.projectCheckout.path, path },
       {
-        hostId: context.host.id,
         signal: context.signal,
         timeoutMs: CREATE_TIMEOUT_MS,
       },
@@ -289,8 +239,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     const operationId = `create#${context.pathKey}#${context.attempt}`;
     reports.set(operationId, context.report);
     try {
-      const result = await host.call(
-        "create",
+      const result = await host.create(
+        context.host.id,
         {
           operationId,
           sourcePath: context.projectCheckout.path,
@@ -298,7 +248,6 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           ...branch,
         },
         {
-          hostId: context.host.id,
           signal: context.signal,
           timeoutMs: CREATE_TIMEOUT_MS,
         },
@@ -350,8 +299,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     const operationId = `folders#${context.pathKey}#${context.attempt}`;
     reports.set(operationId, context.report);
     try {
-      return await host.call(
-        "createFolders",
+      return await host.createFolders(
+        context.host.id,
         {
           operationId,
           sourcePath: context.projectCheckout.path,
@@ -361,7 +310,6 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           branchMode: args.branchMode,
         },
         {
-          hostId: context.host.id,
           signal: context.signal,
           timeoutMs: CREATE_TIMEOUT_MS,
         },
@@ -386,8 +334,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
         labelledReport(context.report, folderLabel(folder.sourcePath)),
       );
       try {
-        const named = await host.call(
-          "nameBranch",
+        const named = await host.nameBranch(
+          context.host.id,
           {
             operationId,
             sourcePath: folder.sourcePath,
@@ -395,7 +343,6 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
             branchName,
           },
           {
-            hostId: context.host.id,
             signal: context.signal,
             timeoutMs: CREATE_TIMEOUT_MS,
           },
@@ -426,8 +373,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     const operationId = `name#${context.pathKey}#${context.attempt}`;
     reports.set(operationId, context.report);
     try {
-      const named = await host.call(
-        "nameBranch",
+      const named = await host.nameBranch(
+        context.host.id,
         {
           operationId,
           sourcePath: context.projectCheckout.path,
@@ -435,7 +382,6 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           branchName,
         },
         {
-          hostId: context.host.id,
           signal: context.signal,
           timeoutMs: CREATE_TIMEOUT_MS,
         },
@@ -475,8 +421,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     folderBranches: OwnedBranch[],
   ): Promise<void> {
     await host
-      .call(
-        "remove",
+      .remove(
+        context.host.id,
         {
           operationId: `unname#${context.pathKey}#${context.attempt}`,
           pathKey: context.pathKey,
@@ -484,7 +430,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           ownedBranch,
           folderBranches,
         },
-        { hostId: context.host.id, timeoutMs: REMOVE_TIMEOUT_MS },
+        { timeoutMs: REMOVE_TIMEOUT_MS },
       )
       .catch(() => undefined);
   }
@@ -493,14 +439,13 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     projectId: string;
     hostId: string;
   }): Promise<string[]> {
-    const project = await bb.sdk.projects.get({ projectId: args.projectId });
+    const project = await ctx.projects.get(args.projectId);
     const source = project.sources.find(
       (candidate) =>
         candidate.type === "local_path" && candidate.hostId === args.hostId,
     );
     if (source === undefined) return [];
-    const folders = await bb.sdk.projects.sources.experimental_folders.list({
-      projectId: args.projectId,
+    const folders = await ctx.projects.sources.folders.list(args.projectId, {
       sourceId: source.id,
     });
     return folders.map((folder) => folder.path);
@@ -539,7 +484,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     return `${folder} is not one of this project's folders on ${context.host.name}, so it can't be branched. List them with \`bb project folder list ${context.project.id}\`.`;
   }
 
-  bb.experimental_environments.register({
+  ctx.environmentProviders.register({
     apiVersion: 2,
     id: GIT_WORKTREE_ENVIRONMENT_PROVIDER_ID,
     displayName: "Worktree",
@@ -597,7 +542,6 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           const folders = warmFolderWorktrees(warm);
           const commit = warm.baseCommit.slice(0, 7);
           const hostOptions = {
-            hostId: context.host.id,
             signal: context.signal,
             timeoutMs: CREATE_TIMEOUT_MS,
           };
@@ -637,8 +581,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
               warm.path,
               ...folders.map((folder) => folder.path),
             ])
-              await host.call(
-                "nameHandedOffBranch",
+              await host.nameHandedOffBranch(
+                context.host.id,
                 {
                   path,
                   fromBranch: warm.placeholder,
@@ -769,8 +713,8 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
       const operationId = `remove#${context.pathKey}#${context.attempt}`;
       reports.set(operationId, context.report);
       try {
-        const result = await host.call(
-          "remove",
+        const result = await host.remove(
+          context.hostId,
           {
             operationId,
             pathKey: context.pathKey,
@@ -779,7 +723,6 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
             folderBranches: resource?.folderBranches ?? [],
           },
           {
-            hostId: context.hostId,
             signal: context.signal,
             timeoutMs: REMOVE_TIMEOUT_MS,
           },
@@ -794,19 +737,17 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     },
   });
 
-  bb.rpc.register(worktreeRpcContract, {
+  const provided = ctx.provide(Worktrees, {
     async listBranchableFolders({ projectId, hostId }) {
       const folders = await listProjectFolderPaths({ projectId, hostId });
       if (folders.length === 0) return { folders: [] };
-      const repositories = await host.call(
-        "listFolderRepositories",
-        { paths: folders },
-        { hostId },
-      );
+      const repositories = await host.listFolderRepositories(hostId, {
+        paths: folders,
+      });
       return { folders: repositories.paths };
     },
     async defaultBaseBranch({ projectId, hostId }) {
-      const project = await bb.sdk.projects.get({ projectId });
+      const project = await ctx.projects.get(projectId);
       const sources = project.sources.filter(
         (source) => source.type === "local_path",
       );
@@ -815,24 +756,16 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
           ? (sources.find((source) => source.isDefault) ?? sources[0])
           : sources.find((source) => source.hostId === hostId);
       if (source === undefined) return { branch: null };
-      return host.call(
-        "defaultBaseBranch",
-        { sourcePath: source.path },
-        { hostId: source.hostId },
-      );
+      return host.defaultBaseBranch(source.hostId, { sourcePath: source.path });
     },
     async listExistingWorktrees({ projectId, hostId }) {
-      const project = await bb.sdk.projects.get({ projectId });
+      const project = await ctx.projects.get(projectId);
       const source = project.sources.find(
         (candidate) =>
           candidate.hostId === hostId && candidate.type === "local_path",
       );
       if (source === undefined) return { worktrees: [] };
-      return host.call(
-        "listWorktrees",
-        { sourcePath: source.path },
-        { hostId },
-      );
+      return host.listWorktrees(hostId, { sourcePath: source.path });
     },
     warmPoolStatus: () => pools.status(),
     async setWarmPoolSize({ projectId, size }) {
@@ -850,7 +783,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
   });
 
   async function onlyCheckoutHost(projectId: string): Promise<string> {
-    const project = await bb.sdk.projects.get({ projectId });
+    const project = await ctx.projects.get(projectId);
     const hosts = project.sources
       .filter((source) => source.type === "local_path")
       .map((source) => source.hostId);
@@ -864,7 +797,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
     return hostId;
   }
 
-  bb.cli.register(
+  ctx.cli.register(
     defineCli({
       name: "worktree",
       summary: "Keep warm worktrees ready for new threads",
@@ -918,7 +851,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
               size !== null &&
               (!Number.isInteger(size) || size < 0 || size > MAX_POOL_SIZE)
             ) {
-              throw new PluginCliError(
+              throw new CliError(
                 hostId === undefined
                   ? `Size must be a whole number from 0 to ${MAX_POOL_SIZE}`
                   : `Size must be a whole number from 0 to ${MAX_POOL_SIZE}, or \`project\``,
@@ -976,7 +909,7 @@ export default async function worktreePlugin(bb: BbPluginApi): Promise<void> {
                 input.positionals.folders ?? [],
               );
             } catch (error) {
-              throw new PluginCliError(errorMessage(error), {
+              throw new CliError(errorMessage(error), {
                 code: "invalid_folders",
               });
             }

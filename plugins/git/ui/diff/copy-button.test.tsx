@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import { GitDiffCopyButton } from "@bb/shared-ui/git-diff/renderers";
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));

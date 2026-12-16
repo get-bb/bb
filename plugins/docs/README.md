@@ -252,12 +252,14 @@ not a revision history. Failed writes leave the candidate available to retry.
 Proposals follow file and folder moves made through Docs and are cleared when
 their document, folder, or vault is removed.
 
-The RPC equivalents are `readProposal`, `proposeNote`, `updateProposal`, and
-`resolveProposal`. The app reads a document, its proposal, and its preview link
-together through `readDocument`, and saves through `saveDocument`, which can
-also give an `Untitled` note its first heading as its file name. Every write, from the
-app, CLI, HTTP API, sync, or the vault watcher, invalidates the tags of the
+Other plugins can inject the `Docs` service from `contract.ts`; its members
+also answer as plugin RPC methods with the same names. The proposal members are
+`readProposal`, `proposeNote`, `updateProposal`, and `resolveProposal`. The app
+reads a document, its proposal, and its preview link together through
+`readDocument`, and saves through `saveDocument`, which can also give an
+`Untitled` note its first heading as its file name. Every write, from the app,
+CLI, HTTP API, sync, or the vault watcher, invalidates the tags of the
 documents, folders, and trees it changed (`doc:<vault>:<path>`,
-`folder:<vault>:<path>`, `tree:<vault>`, `vault:<vault>`, and `vaults`), so only
-the reads on screen that show them refresh. Existing file read, save, and sync
-APIs remain supported.
+`folder:<vault>:<path>`, `tree:<vault>`, `vault:<vault>`, and `vaults`), so
+only the reads on screen that show them refresh. Existing file read, save, and
+sync APIs remain supported.

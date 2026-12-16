@@ -1,3 +1,4 @@
+import { defineService, method, slot, state } from "@get-bb/plugin";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
@@ -249,6 +250,55 @@ export const githubPrStatusRpcContract = defineRpcContract({
   },
 });
 
+const v1 = githubPrStatusRpcContract;
+export const PullRequestStatus = defineService(
+  "bb--github-pr-status",
+  {
+    pullRequests: state({
+      input: v1.pullRequests.input,
+      output: v1.pullRequests.output,
+      keyTags: (key) => [environmentPullRequestTag(key)],
+      description: v1.pullRequests.experimental_description,
+      alias: { method: "pullRequests", discoverable: true },
+    }),
+    refresh: method({
+      input: v1.refresh.input,
+      output: v1.refresh.output,
+      description: v1.refresh.experimental_description,
+      alias: { method: "refresh", discoverable: true },
+    }),
+    markReady: method({
+      input: v1.markReady.input,
+      output: v1.markReady.output,
+      description: v1.markReady.experimental_description,
+      alias: { method: "markReady", discoverable: true },
+    }),
+    markDraft: method({
+      input: v1.markDraft.input,
+      output: v1.markDraft.output,
+      description: v1.markDraft.experimental_description,
+      alias: { method: "markDraft", discoverable: true },
+    }),
+    merge: method({
+      input: v1.merge.input,
+      output: v1.merge.output,
+      description: v1.merge.experimental_description,
+      alias: { method: "merge", discoverable: true },
+    }),
+  },
+  {
+    formerly: {
+      "bb--github-pr-status:status": { pullRequests: "pullRequests" },
+    },
+  },
+);
+
+export const GitDiff = defineService(
+  "bb--git/diff",
+  { actions: slot<{ environmentId: string }>({ alias: "diff-actions" }) },
+  { on: "app" },
+);
+
 const hostPullRequestActionSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("ready") }).strict(),
   z.object({ operation: z.literal("draft") }).strict(),
@@ -285,52 +335,56 @@ const hostRefsSchema = z
   .strict();
 export type HostRefs = z.infer<typeof hostRefsSchema>;
 
-export const githubPrStatusHostContract = defineRpcContract({
-  views: {
-    experimental_retryable: true,
-    input: z
-      .object({
-        reads: z
-          .array(
-            z
-              .object({
-                path: z.string().min(1),
-                known: z
-                  .object({
-                    url: z.string().url(),
-                    branchName: z.string().nullable(),
-                  })
-                  .strict()
-                  .nullable(),
-                refresh: z.boolean(),
-              })
-              .strict(),
-          )
-          .min(1)
-          .max(HOST_VIEWS_MAX_READS),
-      })
-      .strict(),
-    output: z.array(
-      z
+export const PullRequestHost = defineService(
+  "bb--github-pr-status/host",
+  {
+    views: method({
+      retryable: true,
+      input: z
         .object({
-          lookup: hostPullRequestLookupSchema,
-          refs: hostRefsSchema.nullable(),
+          reads: z
+            .array(
+              z
+                .object({
+                  path: z.string().min(1),
+                  known: z
+                    .object({
+                      url: z.string().url(),
+                      branchName: z.string().nullable(),
+                    })
+                    .strict()
+                    .nullable(),
+                  refresh: z.boolean(),
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(HOST_VIEWS_MAX_READS),
         })
         .strict(),
-    ),
+      output: z.array(
+        z
+          .object({
+            lookup: hostPullRequestLookupSchema,
+            refs: hostRefsSchema.nullable(),
+          })
+          .strict(),
+      ),
+    }),
+    upstream: method({
+      input: z.object({ path: z.string().min(1) }).strict(),
+      output: hostRefsSchema,
+    }),
+    act: method({
+      input: z
+        .object({
+          path: z.string().min(1),
+          url: z.string().url(),
+          action: hostPullRequestActionSchema,
+        })
+        .strict(),
+      output: hostPullRequestActionResultSchema,
+    }),
   },
-  upstream: {
-    input: z.object({ path: z.string().min(1) }).strict(),
-    output: hostRefsSchema,
-  },
-  act: {
-    input: z
-      .object({
-        path: z.string().min(1),
-        url: z.string().url(),
-        action: hostPullRequestActionSchema,
-      })
-      .strict(),
-    output: hostPullRequestActionResultSchema,
-  },
-});
+  { on: "host" },
+);

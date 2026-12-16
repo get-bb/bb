@@ -1,17 +1,11 @@
-import {
-  defineSlot,
-  type AppSlots,
-  threadContextItem,
-  threadInfoRow,
-  threadInfoSection,
-  threadRowMetadata,
-} from "@get-bb/plugin-sdk/next/app";
-import { definePlugin } from "@get-bb/plugin-sdk/next";
+import { Navigate, Threads, ThreadsView, type Client } from "@get-bb/plugin";
+import { definePlugin } from "@get-bb/plugin/app";
+import { GitDiff, PullRequestStatus } from "./contract";
 import { DiffPullRequest } from "./ui/DiffPullRequest";
 import {
-  experimental_THREAD_INFO_ROW_GROUPS,
-  experimental_THREAD_INFO_SECTION_GROUPS,
-} from "@get-bb/plugin-sdk/app";
+  THREAD_INFO_ROW_GROUPS,
+  THREAD_INFO_SECTION_GROUPS,
+} from "@get-bb/plugin/experimental-ui";
 import {
   PullRequestSegmentAction,
   PullRequestSegmentSummary,
@@ -28,27 +22,22 @@ import {
   usePullRequestRows,
 } from "./ui/PullRequestRowMetadata";
 
-const diffActions = defineSlot<{ environmentId: string }>(
-  "bb--git:diff-actions",
-);
-
 export default definePlugin({
-  runtime: "app",
-  inject: ["slots", "threads"],
+  inject: [GitDiff, Navigate, PullRequestStatus, Threads, ThreadsView],
   apply(ctx) {
-    registerPullRequests(ctx.slots);
-    ctx.slots.register(diffActions, {
+    registerPullRequests(ctx.threadsView);
+    ctx.bbGitDiff.actions.add({
       id: "pull-request",
       component: DiffPullRequest,
     });
   },
 });
 
-function registerPullRequests(ui: AppSlots) {
-  ui.register(threadContextItem, {
+function registerPullRequests(ui: Client<typeof ThreadsView, "app">) {
+  ui.contextItem.add({
     id: "pull-request",
     title: "Pull request",
-    group: experimental_THREAD_INFO_ROW_GROUPS.pullRequest,
+    group: THREAD_INFO_ROW_GROUPS.pullRequest,
     order: 10,
     banner: {
       summary: PullRequestSegmentSummary,
@@ -57,26 +46,26 @@ function registerPullRequests(ui: AppSlots) {
     },
     card: { row: PullRequestContextCardRow },
   });
-  ui.register(threadContextItem, {
+  ui.contextItem.add({
     id: "pull-requests",
     title: "Pull requests",
-    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    group: THREAD_INFO_SECTION_GROUPS.related,
     order: 25,
     card: { section: PullRequestsContextCardSection },
   });
-  ui.register(threadInfoRow, {
+  ui.infoRow.add({
     id: "pull-request",
-    group: experimental_THREAD_INFO_ROW_GROUPS.pullRequest,
+    group: THREAD_INFO_ROW_GROUPS.pullRequest,
     order: 10,
     component: PullRequestInfoRow,
   });
-  ui.register(threadInfoSection, {
+  ui.infoSection.add({
     id: "pull-requests",
-    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    group: THREAD_INFO_SECTION_GROUPS.related,
     order: 35,
     component: PullRequestsInfoSection,
   });
-  ui.register(threadRowMetadata, {
+  ui.rowMetadata.add({
     id: "pull-request",
     useData: usePullRequestRows,
     component: PullRequestRowMetadata,

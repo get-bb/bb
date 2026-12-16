@@ -1,13 +1,9 @@
-import type { Files, Environments, Remote } from "@get-bb/plugin-sdk/next";
-import {
-  experimental_BbHttpError,
-  experimental_PluginRpcRefusal,
-  type BbPluginApi,
-} from "@get-bb/plugin-sdk";
+import type { Client, Environments, Files } from "@get-bb/plugin";
+import { HttpError, Refusal } from "@get-bb/plugin/server";
 import {
   GIT_DIFF_MAX_DIFF_BYTES,
   GIT_DIFF_MAX_FILE_LIST_BYTES,
-  gitHostContract,
+  type GitHost,
   type DiffPatchEntry,
   type GitDiffResult,
   type GitFileSideResult,
@@ -32,15 +28,12 @@ import { ByteBudgetCache } from "../host/byte-budget-cache.js";
 
 const READ_CACHE_TTL_MS = 3_000;
 const READ_CACHE_MAX_ENTRIES = 1_024;
-const HOST_CALL_TIMEOUT_MS = 30_000;
 const LAST_READS_MAX_BYTES = 32 * 1024 * 1024;
 
-type Environment = Awaited<
-  ReturnType<BbPluginApi["sdk"]["environments"]["get"]>
->;
+type Environment = Awaited<ReturnType<Client<typeof Environments>["get"]>>;
 
 type EnvironmentRepo = Awaited<
-  ReturnType<BbPluginApi["sdk"]["environments"]["experimental_repos"]>
+  ReturnType<Client<typeof Environments>["repos"]>
 >["repos"][number];
 
 interface GitEnvironmentRepos {
@@ -83,7 +76,7 @@ function workspaceUnavailableMessage(environment: Environment): string {
 
 function requireWorkspacePath(environment: Environment): string {
   if (environment.status !== "ready" || environment.path === null) {
-    throw new experimental_PluginRpcRefusal({
+    throw new Refusal({
       code: "conflict",
       message: workspaceUnavailableMessage(environment),
     });
@@ -101,7 +94,7 @@ function fileReadFailure(error: unknown): {
   code: (typeof FILE_READ_FAILURE_CODES)[number];
   message: string;
 } | null {
-  if (!(error instanceof experimental_BbHttpError)) return null;
+  if (!(error instanceof HttpError)) return null;
   const code = FILE_READ_FAILURE_CODES.find((known) => known === error.code);
   if (code === undefined) return null;
   const body = error.body;
@@ -116,14 +109,14 @@ function fileReadFailure(error: unknown): {
 }
 
 export async function requireGitEnvironment(
-  bb: BbPluginApi,
+  environments: Client<typeof Environments>,
   environmentId: string,
 ): Promise<Environment> {
   try {
-    return await bb.sdk.environments.get({ environmentId });
+    return await environments.get(environmentId);
   } catch (error) {
-    if (error instanceof experimental_BbHttpError && error.status === 404) {
-      throw new experimental_PluginRpcRefusal({
+    if (error instanceof HttpError && error.status === 404) {
+      throw new Refusal({
         code: "not_found",
         message: `Environment not found: ${environmentId}`,
       });
@@ -335,13 +328,6 @@ export interface GitReads {
   clearHostCaches(hostId: string): void;
 }
 
-function route(hostId: string, signal?: AbortSignal) {
-  return {
-    hostId,
-    timeoutMs: HOST_CALL_TIMEOUT_MS,
-    ...(signal === undefined ? {} : { signal }),
-  };
-}
 function resolveFileSideRef(query: GitFileSideQuery): string | null {
   switch (query.target) {
     case "uncommitted":
@@ -356,11 +342,14 @@ function resolveFileSideRef(query: GitFileSideQuery): string | null {
 }
 
 export function createGitReads(
-  bb: BbPluginApi,
-  ctx: { files: Files; environments: Environments; remote: Remote },
+  ctx: {
+    files: Client<typeof Files>;
+    environments: Client<typeof Environments>;
+    bbGitHost: Client<typeof GitHost>;
+  },
   freshness: (environmentId: string, shared: boolean) => GitReadFreshness,
 ): GitReads {
-  const host = ctx.remote.host(gitHostContract);
+  const host = ctx.bbGitHost;
   const statusCache = createReadMemo<GitStatusResult>();
   const filesCache = createReadMemo<GitRepoFilesResult>();
   const lastFiles = new ByteBudgetCache<LastRead<AvailableRepoFiles>>(
@@ -457,7 +446,10 @@ export function createGitReads(
   async function requireReady(
     environmentId: string,
   ): Promise<ReadyGitEnvironment | null> {
-    const environment = await requireGitEnvironment(bb, environmentId);
+    const environment = await requireGitEnvironment(
+      ctx.environments,
+      environmentId,
+    );
     const path = requireWorkspacePath(environment);
     if (!environment.isGitRepo) return null;
     return { environment, hostId: environment.hostId, path };
@@ -466,7 +458,10 @@ export function createGitReads(
   async function requireRepos(
     environmentId: string,
   ): Promise<GitEnvironmentRepos | null> {
-    const environment = await requireGitEnvironment(bb, environmentId);
+    const environment = await requireGitEnvironment(
+      ctx.environments,
+      environmentId,
+    );
     requireWorkspacePath(environment);
     const { repos } = await ctx.environments.repos(environmentId);
     return repos.length === 0 ? null : { hostId: environment.hostId, repos };
@@ -482,13 +477,10 @@ export function createGitReads(
       statusKey(environmentId, hostId, repo.rootPath, undefined),
       cache,
       async () => {
-        const result = await host.status(
-          {
-            path: repo.rootPath,
-            freshness: freshness(environmentId, cache === "shared"),
-          },
-          route(hostId),
-        );
+        const result = await host.status(hostId, {
+          path: repo.rootPath,
+          freshness: freshness(environmentId, cache === "shared"),
+        });
         return result.outcome === "available"
           ? { outcome: "available", workspace: result.value }
           : result;
@@ -537,14 +529,11 @@ export function createGitReads(
     return filesCache.read(key, cache, async () => {
       const request = filesRequest(key, { target, ignoreWhitespace });
       return request.complete(
-        await host.files(
-          {
-            path: repo.rootPath,
-            freshness: freshness(environmentId, cache === "shared"),
-            ...request.input,
-          },
-          route(hostId),
-        ),
+        await host.files(hostId, {
+          path: repo.rootPath,
+          freshness: freshness(environmentId, cache === "shared"),
+          ...request.input,
+        }),
       );
     });
   }
@@ -616,12 +605,13 @@ export function createGitReads(
         cache,
         async () => {
           const result = await host.status(
+            ready.hostId,
             {
               path: ready.path,
               freshness: freshness(environmentId, cache === "shared"),
               ...(mergeBaseBranch === undefined ? {} : { mergeBaseBranch }),
             },
-            route(ready.hostId, cache === "bypass" ? signal : undefined),
+            { signal: cache === "bypass" ? signal : undefined },
           );
           return result.outcome === "available"
             ? { outcome: "available", workspace: result.value }
@@ -633,6 +623,7 @@ export function createGitReads(
       const ready = await requireReady(environmentId);
       if (ready === null) return notApplicable("diff");
       const result = await host.diff(
+        ready.hostId,
         {
           path: ready.path,
           freshness: freshness(environmentId, false),
@@ -641,7 +632,7 @@ export function createGitReads(
           maxFileListBytes:
             limits.maxFileListBytes ?? GIT_DIFF_MAX_FILE_LIST_BYTES,
         },
-        route(ready.hostId, signal),
+        { signal },
       );
       return result.outcome === "available"
         ? { outcome: "available", diff: result.value }
@@ -738,23 +729,18 @@ export function createGitReads(
         const key = statusKey(environmentId, hostId, path, mergeBaseBranch);
         const knownStatus = lastStatus.get(key);
         const requests = [...entries.values()];
-        const call = host.snapshot(
-          {
-            path,
-            freshness: freshness(environmentId, true),
-            ...(mergeBaseBranch === undefined ? {} : { mergeBaseBranch }),
-            ...(knownStatus === undefined
-              ? {}
-              : { statusUnless: knownStatus.fingerprint }),
-            files: requests.map((request) => ({
-              ...request.input,
-              ...(request.unless === undefined
-                ? {}
-                : { unless: request.unless }),
-            })),
-          },
-          route(hostId),
-        );
+        const call = host.snapshot(hostId, {
+          path,
+          freshness: freshness(environmentId, true),
+          ...(mergeBaseBranch === undefined ? {} : { mergeBaseBranch }),
+          ...(knownStatus === undefined
+            ? {}
+            : { statusUnless: knownStatus.fingerprint }),
+          files: requests.map((request) => ({
+            ...request.input,
+            ...(request.unless === undefined ? {} : { unless: request.unless }),
+          })),
+        });
         const statusRead = statusCache.read(
           key,
           "replace",
@@ -869,6 +855,7 @@ export function createGitReads(
         let pending = repoPaths;
         while (pending.length > 0) {
           const result = await host.patches(
+            ready.hostId,
             {
               path: repo.rootPath,
               freshness: readFreshness,
@@ -876,7 +863,7 @@ export function createGitReads(
               ignoreWhitespace,
               paths: pending,
             },
-            route(ready.hostId, signal),
+            { signal },
           );
           if (result.outcome !== "available") {
             if (pathsByRepo.size === 1) return result;
@@ -895,7 +882,10 @@ export function createGitReads(
       return { outcome: "available", patches };
     },
     async repos(environmentId) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(
+        ctx.environments,
+        environmentId,
+      );
       if (environment.status !== "ready" || environment.path === null) {
         return { repos: [] };
       }
@@ -909,7 +899,10 @@ export function createGitReads(
       };
     },
     async fileSide(environmentId, query) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(
+        ctx.environments,
+        environmentId,
+      );
       requireWorkspacePath(environment);
       const ready = await requireRepos(environmentId);
       const located =
@@ -969,24 +962,30 @@ export function createGitReads(
       }
     },
     async branches({ environmentId, query, limit, selectedBranch, signal }) {
-      const environment = await requireGitEnvironment(bb, environmentId);
+      const environment = await requireGitEnvironment(
+        ctx.environments,
+        environmentId,
+      );
       const path = requireWorkspacePath(environment);
       return host.branches(
+        environment.hostId,
         {
           path,
           limit,
           ...(query === undefined ? {} : { query }),
           ...(selectedBranch === undefined ? {} : { selectedBranch }),
         },
-        route(environment.hostId, signal),
+        { signal },
       );
     },
     async fetchRemoteBranches(environmentId) {
-      const environment = await requireGitEnvironment(bb, environmentId);
-      return host.fetchRemoteBranches(
-        { path: requireWorkspacePath(environment) },
-        route(environment.hostId),
+      const environment = await requireGitEnvironment(
+        ctx.environments,
+        environmentId,
       );
+      return host.fetchRemoteBranches(environment.hostId, {
+        path: requireWorkspacePath(environment),
+      });
     },
     clearUnwatchedFiles(environmentId, watched) {
       filesCache.clear(environmentId, watched);

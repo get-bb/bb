@@ -7,26 +7,23 @@ import { useEnvironmentPullRequest } from "./queries";
 
 const keyedQuery = vi.hoisted(() => ({
   data: {} as Record<string, EnvironmentPullRequest>,
+  keys: [] as readonly string[],
   refetch: vi.fn(async (_keys: readonly string[]) => {}),
   refresh: vi.fn(async (_input: { environmentId: string }) => ({
     ok: true as const,
   })),
 }));
 
-vi.mock("@get-bb/plugin-sdk/app", () => ({
-  experimental_useRpcKeyedQuery: (options: { keys: readonly string[] }) => ({
-    data: keyedQuery.data,
-    error: null,
-    isLoading: false,
-    isFetching: false,
-    refetch: () => keyedQuery.refetch(options.keys),
-  }),
-  experimental_useRpcMutation: (options: { method: string }) => ({
-    mutate:
-      options.method === "refresh"
-        ? (input: { environmentId: string }) => keyedQuery.refresh(input)
-        : vi.fn(),
-    isPending: false,
+vi.mock("@get-bb/plugin/app", async (original) => ({
+  ...(await original<typeof import("@get-bb/plugin/app")>()),
+  useService: () => ({ refresh: keyedQuery.refresh }),
+  useObserveKeys: (_state: unknown, keys: readonly string[]) => {
+    keyedQuery.keys = keys;
+    return { data: keyedQuery.data, error: null, loading: false };
+  },
+  useRefresh: () => ({
+    refresh: () => keyedQuery.refetch(keyedQuery.keys),
+    refreshing: false,
   }),
 }));
 

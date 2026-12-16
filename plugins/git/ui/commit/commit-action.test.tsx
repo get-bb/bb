@@ -6,21 +6,17 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { experimental_makeActionContext } from "@get-bb/plugin-sdk/testing";
+import { experimental_makeActionContext } from "@get-bb/plugin/testing";
+import { useAppPanel } from "@get-bb/plugin/experimental-ui";
+import {
+  useSdk,
+  type ThreadAction,
+  type ThreadActionTarget,
+} from "@get-bb/plugin/ui";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  experimental_useAppPanel,
-  useBbNavigate,
-  useSdk,
-  type PluginThreadAction,
-  type PluginThreadActionTarget,
-} from "@get-bb/plugin-sdk/app";
-import {
-  renderSlot,
-  type PluginRpcTestHandlers,
-} from "@get-bb/plugin-sdk/testing/app";
-import { gitRpcContract } from "../../rpc-contract.js";
+import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { renderSlot } from "@get-bb/plugin/testing/app";
 import type { WorkspaceStatus } from "../../contract.js";
 import {
   makeWorkspaceStatus,
@@ -29,6 +25,7 @@ import {
 import { commitThreadAction } from "./commit-action.js";
 import { CommitDialogOverlay } from "./CommitDialog.js";
 import { closeCommitDialog, commit, openCommitDialog } from "./commit-store.js";
+import { gitService, gitApp } from "../test-thread-context.js";
 
 const toast = vi.hoisted(() => ({
   loading: vi.fn((_title: string, _options?: unknown) => "toast-1"),
@@ -60,12 +57,12 @@ function statusFor(workspace: WorkspaceStatus) {
       Object.fromEntries(
         keys.map((key) => [key, { outcome: "available" as const, workspace }]),
       ),
-  } as Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
+  };
 }
 
 function target(
-  overrides: Partial<PluginThreadActionTarget> = {},
-): PluginThreadActionTarget {
+  overrides: Partial<ThreadActionTarget> = {},
+): ThreadActionTarget {
   return {
     id: "thr-1",
     projectId: "proj-1",
@@ -87,13 +84,13 @@ function target(
   };
 }
 
-type ItemFor = (thread: PluginThreadActionTarget) => PluginThreadAction | null;
+type ItemFor = (thread: ThreadActionTarget) => ThreadAction | null;
 
 function Probe({
   threads,
   onItem,
 }: {
-  threads: readonly PluginThreadActionTarget[];
+  threads: readonly ThreadActionTarget[];
   onItem(item: ItemFor): void;
 }) {
   const data = commitThreadAction.useData!({
@@ -102,7 +99,7 @@ function Probe({
   });
   const sdk = useSdk();
   const navigate = useBbNavigate();
-  const panel = experimental_useAppPanel();
+  const panel = useAppPanel();
   useLayoutEffect(() => {
     onItem((thread) =>
       commitThreadAction.item({
@@ -126,7 +123,7 @@ function renderAction({
 }: {
   workspace?: WorkspaceStatus;
   settings?: Record<string, boolean>;
-  threads?: readonly PluginThreadActionTarget[];
+  threads?: readonly ThreadActionTarget[];
 } = {}) {
   let itemFor: ItemFor | null = null;
   const onItem = (next: ItemFor) => {
@@ -136,9 +133,9 @@ function renderAction({
     { component: Probe },
     { threads, onItem },
     {
-      rpc: statusFor(workspace) as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
+      services: [gitService(statusFor(workspace))],
       pluginId: "bb--git",
+      appContext: gitApp,
       settings,
       sdk: {
         threads: { get: threadsGet },
@@ -148,7 +145,7 @@ function renderAction({
   );
   return {
     view,
-    item: (overrides: Partial<PluginThreadActionTarget> = {}) =>
+    item: (overrides: Partial<ThreadActionTarget> = {}) =>
       itemFor?.(target(overrides)) ?? null,
   };
 }
@@ -312,9 +309,9 @@ describe("commit dialog", () => {
       { component: CommitDialogOverlay },
       {},
       {
-        rpc: statusFor(DIRTY) as PluginRpcTestHandlers<typeof gitRpcContract>,
-        experimental_rpcContract: gitRpcContract,
+        services: [gitService(statusFor(DIRTY))],
         pluginId: "bb--git",
+        appContext: gitApp,
         sdk: { environments: { commit: commitEnvironment } } as never,
       },
     );

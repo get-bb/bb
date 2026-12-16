@@ -1,9 +1,9 @@
 import {
-  experimental_copyToClipboard,
-  experimental_InfoList as InfoList,
-  experimental_InfoSection as InfoSection,
-  type ExperimentalThreadInfoProps,
-} from "@get-bb/plugin-sdk/app";
+  copyToClipboard,
+  InfoList,
+  InfoSection,
+  type ThreadInfoProps,
+} from "@get-bb/plugin/experimental-ui";
 import { InfoListRow, InfoRowTime } from "@bb/shared-ui/info-list-row";
 import { InfoListRail, InfoSubheading } from "./info-parts.js";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ import { useGitStatus } from "../queries.js";
 import type { WorkspaceStatus } from "../../contract.js";
 
 function copyCommitSha(sha: string): void {
-  void experimental_copyToClipboard({ text: sha }).then((written) => {
+  void copyToClipboard({ text: sha }).then((written) => {
     if (written) toast.success("Commit SHA copied");
     else toast.error("Failed to copy commit SHA");
   });
@@ -94,9 +94,7 @@ function CommitsSectionContent({ environmentId }: { environmentId: string }) {
   return <CommitsSectionView workspace={workspace} actions={actions} />;
 }
 
-export function CommitsInfoSection({
-  environment,
-}: ExperimentalThreadInfoProps) {
+export function CommitsInfoSection({ environment }: ThreadInfoProps) {
   return environment === null ? null : (
     <CommitsSectionContent environmentId={environment.id} />
   );

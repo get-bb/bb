@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { Client, Storage } from "@get-bb/plugin";
 import { z } from "zod";
 import { pullRequestSchema, type PullRequest } from "./contract.js";
 
@@ -27,7 +27,9 @@ const linkRow = z.object({
   discovered_at: z.number(),
 });
 
-export function createPullRequestPersistence(storage: BbPluginApi["storage"]) {
+export function createPullRequestPersistence(
+  storage: Pick<Client<typeof Storage>, "sqlite" | "migrate">,
+) {
   if (!PERSISTENCE_ENABLED)
     return {
       snapshots: () => [],
@@ -36,7 +38,7 @@ export function createPullRequestPersistence(storage: BbPluginApi["storage"]) {
       link() {},
       removeEnvironment() {},
     };
-  const db = storage.database();
+  const db = storage.sqlite();
   storage.migrate(db, [
     `CREATE TABLE snapshots (
       url TEXT PRIMARY KEY,
