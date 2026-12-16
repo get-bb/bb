@@ -59,6 +59,7 @@ export function parseEntrySettings(
   descriptors: PluginSettingDescriptors;
   required: readonly string[];
   live: readonly string[];
+  kept: readonly string[];
 } {
   const { descriptors, ...rest } = readEntrySettings(settings);
   return { descriptors: registerSettingDescriptors({}, descriptors), ...rest };

@@ -8,12 +8,13 @@ import type {
   StreamSnapshot,
 } from "../client.js";
 import type { AppOutlet, AppSlots } from "../next-app.js";
-import { readTags } from "./read-tags.js";
+import { readTags, streamKeys } from "./read-tags.js";
 import { remoteMethod, scoped, wireInput, type Transport } from "../service.js";
 import * as targets from "../slot-contracts.js";
 import { wrapAppAction } from "./app-actions.js";
 import {
   contextKey,
+  entryTags,
   envelope,
   eventChannelName,
   remoteKey,
@@ -124,12 +125,13 @@ function remoteOf(
   pluginId: string,
   method: string,
   member: GraphMember,
+  keyTags?: (key: string) => readonly string[],
 ): Remote {
   const { input, output, pack, unpack } = envelope(member);
   return {
     pluginId,
     method,
-    contract: { [method]: { input, output } },
+    contract: { [method]: { input, output, ...(keyTags && { keyTags }) } },
     pack,
     unpack,
   };
@@ -186,8 +188,9 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
       input: accepts,
       output,
     });
-    const remote = remoteOf(owner, method, member);
-    return (...args: unknown[]) => {
+    const tagsOf = member.keyTags && entryTags(service, name);
+    const remote = remoteOf(owner, method, member, tagsOf);
+    const follow = (...args: unknown[]) => {
       const input = wireInput(pack(args), method);
       const schema = {
         input: accepts,
@@ -199,6 +202,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           ...valueTags(member, packed, value).map((tag) =>
             stateTag(service.id, tag),
           ),
+          ...(tagsOf ? streamKeys(input).flatMap((key) => tagsOf(key)) : []),
         ],
       };
       let source: Observable<StreamSnapshot<unknown>> | undefined;
@@ -209,6 +213,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
           input,
           schema,
           remember: true,
+          ...(tagsOf ? { keyed: true } : {}),
         }));
       return {
         [remoteKey]: { ...remote, input },
@@ -221,6 +226,7 @@ export function applyGraphApp(entry: GraphAppEntry, env: GraphAppEnv): object {
         ) => read(input).then(resolve, reject),
       };
     };
+    return Object.assign(follow, { [remoteKey]: remote });
   }
 
   function call(service: GraphService, name: string, member: GraphMember) {

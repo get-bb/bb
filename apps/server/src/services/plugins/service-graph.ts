@@ -129,6 +129,7 @@ export interface Source {
   readonly descriptors: PluginSettingDescriptors;
 
   readonly liveSettings: readonly string[];
+  readonly keptSettings: readonly string[];
   settings(): Promise<SettingsState>;
   create(): LoadedPlugin;
   publish(plugin: LoadedPlugin): void;
@@ -815,7 +816,9 @@ export class ServiceGraph {
       ...settingsParts(settings.values, source.liveSettings, {
         onChange: (listener) =>
           stored.onChange((next) =>
-            listener(acceptedSettings(source.descriptors, next)),
+            listener(
+              acceptedSettings(source.descriptors, next, source.keptSettings),
+            ),
           ),
         save: (next) => stored.experimental_set(next as never),
       }),

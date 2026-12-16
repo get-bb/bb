@@ -481,19 +481,23 @@ export function validateSettingsUpdate(
   return errors;
 }
 
-/** Replace stored values that a setting's schema no longer accepts with its default. */
+/**
+ * Replace stored values that a setting's schema no longer accepts with its
+ * default, except for the settings named in `kept`.
+ */
 export function acceptedSettings<
   T extends Readonly<Record<string, PluginSettingValue | undefined>>,
 >(
   descriptors: PluginSettingDescriptors,
   values: T,
+  kept: readonly string[],
   onRejected: (error: string) => void = () => {},
 ): T {
   const accepted: Record<string, PluginSettingValue | undefined> = {
     ...values,
   };
   for (const [key, value] of Object.entries(values)) {
-    if (value === undefined) continue;
+    if (value === undefined || kept.includes(key)) continue;
     const [error] = validateSettingsUpdate(descriptors, { [key]: value });
     if (error === undefined) continue;
     accepted[key] = descriptors[key]?.default;

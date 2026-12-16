@@ -138,3 +138,6 @@ export interface AiServiceCalls {
     options?: { readonly signal?: AbortSignal },
   ): Promise<AiReply>;
 }
+
+/** The SDK as a plugin sees it. */
+export type Sdk = PluginBbSdk;

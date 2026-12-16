@@ -108,6 +108,16 @@ interface Runtime {
         },
       ): void;
     }): Mutation;
+    experimental_useRpcKeyedQuery(options: {
+      pluginId: string;
+      contract: object;
+      method: string;
+      keys: readonly string[];
+    }): {
+      readonly data: object;
+      readonly error: Error | null;
+      readonly isLoading: boolean;
+    };
     experimental_useRpcRefresh(): {
       refresh(read?: object): void;
       isRefreshing: boolean;
@@ -229,6 +239,31 @@ export function useMutation<F extends ServiceCall>(
     [pendingInputs, unpack],
   );
   return { run, pending, error, reset };
+}
+
+/**
+ * Follow a state with `keyTags`, one key at a time. When `keys` changes, bb reads
+ * only the new ones, and the others keep their values.
+ */
+export function useObserveKeys<T>(
+  state: (input: { keys: string[] }) => Live<Readonly<Record<string, T>>>,
+  keys: readonly string[],
+): {
+  /** The entries that have arrived. */
+  readonly data: Readonly<Record<string, T>>;
+  readonly error: Error | null;
+  /** Some keys have no entry yet. */
+  readonly loading: boolean;
+} {
+  const { pluginId, method, contract } = remoteOf(state);
+  const { data, error, isLoading } =
+    runtime()!.pluginSdkApp!.experimental_useRpcKeyedQuery({
+      pluginId,
+      contract,
+      method,
+      keys,
+    });
+  return { data: data as Record<string, T>, error, loading: isLoading };
 }
 
 /** Read again on request, such as from a refresh or a retry button. */

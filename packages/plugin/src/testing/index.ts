@@ -219,11 +219,12 @@ export async function startPlugin(
     descriptors,
     required,
     live: inPlace,
+    kept,
   } = readEntrySettings(definition.settings);
   const accepted = descriptors as Parameters<typeof bb.settings.define>[0];
   const stored = bb.settings.define(accepted);
   const values: Record<string, unknown> = {
-    ...acceptedSettings(accepted, await stored.get()),
+    ...acceptedSettings(accepted, await stored.get(), kept),
     ...settings,
   };
   const unset = required.find(

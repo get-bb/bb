@@ -169,9 +169,9 @@ export function createServerEnv(
       const watches = Object.entries(publication.watches);
       if (!watches.length) return;
       const watch = createWatch(api.rpc, signal);
-      for (const [method, { input, start }] of watches)
-        watch(method, { input }, (read) =>
-          "input" in read ? start(read.input, read) : undefined,
+      for (const [method, { input, keyed, start }] of watches)
+        watch(method, { input, keyed }, (read) =>
+          start("key" in read ? { keys: [read.key] } : read.input, read),
         );
     },
   };
@@ -207,14 +207,22 @@ async function callMachine(
   const { arity, pack } = envelope(member);
   if (typeof hostId !== "string" || !hostId)
     throw new TypeError(`${service.id}.${name} needs a machine id first`);
-  const options = args[arity] as { signal?: AbortSignal } | undefined;
+  const options = args[arity] as
+    | { signal?: AbortSignal; timeoutMs?: number }
+    | undefined;
   const signal = options?.signal
     ? AbortSignal.any([consumer.signal, options.signal])
     : consumer.signal;
   const result: unknown = await owner().call(
     wireMethod(service.id, name),
     pack(args) as never,
-    { hostId, signal },
+    {
+      hostId,
+      signal,
+      ...(options?.timeoutMs === undefined
+        ? {}
+        : { timeoutMs: options.timeoutMs }),
+    },
   );
   return member.output ? result : undefined;
 }
@@ -277,9 +285,11 @@ export function readEntrySettings(
   descriptors: Record<string, unknown>;
   required: readonly string[];
   live: readonly string[];
+  kept: readonly string[];
 } {
   const required: string[] = [];
   const live: string[] = [];
+  const kept: string[] = [];
   const descriptors = Object.fromEntries(
     Object.entries(settings).map(([key, descriptor]) => {
       if (typeof descriptor !== "object" || descriptor === null)
@@ -287,10 +297,12 @@ export function readEntrySettings(
       const {
         required: needed,
         live: inPlace,
+        keepInvalid,
         ...fields
       } = descriptor as Record<string, unknown>;
       if (needed === true) required.push(key);
       if (inPlace === true) live.push(key);
+      if (keepInvalid === true) kept.push(key);
       for (const name of plainSettingFields) {
         if (!(name in fields)) continue;
         fields[`experimental_${name}`] = fields[name];
@@ -299,7 +311,7 @@ export function readEntrySettings(
       return [key, fields];
     }),
   );
-  return { descriptors, required, live };
+  return { descriptors, required, live, kept };
 }
 
 type Values = Readonly<Record<string, unknown>>;

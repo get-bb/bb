@@ -25,6 +25,9 @@ export interface GraphMember {
     readonly input: unknown;
     readonly output: unknown;
   }) => readonly string[];
+  /** Set when the value is a record that callers follow one key at a time. */
+  readonly keyTags?: (key: string) => readonly string[];
+  readonly retryable?: boolean;
   readonly alias?: string | GraphAlias;
   /** A core member: bb validates it at its own boundary. */
   readonly native?: boolean;
@@ -83,6 +86,15 @@ export function valueTags(
     input: input ? second : undefined,
     output,
   });
+}
+
+/** The names on one entry of a state with `keyTags`. */
+export function entryTags(service: GraphService, name: string) {
+  const { keyTags } = service.members[name]!;
+  return (key: string): readonly string[] => [
+    "stream:" + wireMethod(service.id, name),
+    ...(keyTags?.(key) ?? []).map((tag) => stateTag(service.id, tag)),
+  ];
 }
 
 export function slotName(service: GraphService, member: string) {
@@ -268,6 +280,7 @@ export function rpcContract(service: GraphService): PluginRpcContract {
       ...(member.description === undefined
         ? {}
         : { experimental_description: member.description }),
+      ...(member.retryable ? { experimental_retryable: true } : {}),
     };
   }
   return contract;
@@ -275,4 +288,69 @@ export function rpcContract(service: GraphService): PluginRpcContract {
 
 export function contextKey(id: string): string {
   return id.replace(/[-/]+(.)/g, (_, letter: string) => letter.toUpperCase());
+}
+
+/** The same method under its V1 name, where the id is a field of the input. */
+export function aliased(
+  alias: GraphAlias,
+  member: GraphMember,
+  endpoint: PluginRpcContract[string],
+  publish?: (
+    schema: StandardSchemaV1,
+    direction: "input" | "output",
+  ) => Record<string, unknown>,
+): PluginRpcContract[string] {
+  const { id, input } = member;
+  const field = alias.id;
+  if (id === undefined || field === undefined) return endpoint;
+  const json = (
+    published: NonNullable<typeof publish>,
+    direction: "input" | "output",
+  ) => {
+    const rest: { properties?: object; required?: readonly string[] } = input
+      ? published(input, direction)
+      : {};
+    return {
+      type: "object",
+      properties: {
+        [field]: published(id, direction),
+        ...rest.properties,
+      },
+      required: [field, ...(rest.required ?? [])],
+    };
+  };
+  const validateInput = async (value: unknown) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      return { issues: [{ message: `Expected { ${field} }` }] };
+    const { [field]: first, ...others } = value as Record<string, unknown>;
+    const checked = await id["~standard"].validate(first);
+    if (checked.issues)
+      return {
+        issues: checked.issues.map(({ message }) => ({
+          message,
+          path: [field],
+        })),
+      };
+    if (!input) return { value: checked.value };
+    const second = await input["~standard"].validate(others);
+    return second.issues
+      ? second
+      : { value: { id: checked.value, input: second.value } };
+  };
+  return {
+    ...endpoint,
+    input: {
+      "~standard": {
+        version: 1 as const,
+        vendor: "bb",
+        validate: validateInput,
+        ...(publish && {
+          jsonSchema: {
+            input: () => json(publish, "input"),
+            output: () => json(publish, "output"),
+          },
+        }),
+      },
+    },
+  };
 }

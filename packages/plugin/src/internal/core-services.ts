@@ -104,6 +104,7 @@ const services: CoreServices = {
     later(() => api.sdk.experimental_desktopBrowsers),
   access: ({ api }) => later(() => api.sdk.experimental_access),
   "server-move": ({ api }) => later(() => api.sdk.experimental_server),
+  sdk: ({ api }) => later(() => api.sdk),
 };
 
 export const coreServiceIds: ReadonlySet<string> = new Set(

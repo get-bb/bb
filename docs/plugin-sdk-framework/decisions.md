@@ -187,6 +187,22 @@ plugin is the active provider. There is no second range in the code.
 
 **Checks:** [plugin graph tests][plugins].
 
+## 15. A keyed state is followed one key at a time
+
+A state that takes `{ keys }` and returns a record has `keyTags`. bb caches,
+watches and refreshes each key by itself, so a long sidebar reads again only
+the row that changed. It stays one member with one batched read.
+
+**Checks:** [server entry tests][server].
+
+## 16. A stored setting that fails its schema becomes the default
+
+A plugin gets only values that its schema accepts. For a list whose good
+entries still count when one is wrong, `keepInvalid` gives the plugin the
+stored value, so a later save cannot erase the list.
+
+**Checks:** [server entry tests][server].
+
 [reference]: ../../plugins/bb-guide/skills/bb-plugin-authoring/references/plugin-api.md
 [v1]: ../../packages/plugin/src/__tests__/v1-api.test.ts
 [contracts]: ../../packages/plugin/src/__tests__/contracts.test.ts

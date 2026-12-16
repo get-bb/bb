@@ -11,7 +11,12 @@ import {
   Storage,
   Threads,
 } from "../index.js";
+import { definePlugin as defineHost } from "../host.js";
 import { definePlugin } from "../server.js";
+import {
+  experimental_createHostEntryHarness,
+  startHost,
+} from "../testing/host.js";
 import {
   createFakePluginHost,
   fakeService,
@@ -251,6 +256,73 @@ describe("a provider", () => {
     }
   });
 
+  it("follows a value with keyTags one key at a time", async () => {
+    const Git = defineService("git", {
+      status: state({
+        input: z.object({ keys: z.array(z.string()) }),
+        output: z.record(z.string(), z.number()),
+        keyTags: (key) => [`repo:${key}`],
+        alias: "status",
+      }),
+    });
+    const watching = new Set<string>();
+    let reads = 0;
+    const status = {
+      read: ({ keys }: { keys: string[] }) => {
+        reads++;
+        return Object.fromEntries(keys.map((key) => [key, reads]));
+      },
+      watch(key: string) {
+        watching.add(key);
+        return () => void watching.delete(key);
+      },
+    };
+    const git = fakeService(Git, { status });
+    await startPlugin(
+      definePlugin({
+        inject: [Git],
+        apply(ctx) {
+          const value = ctx.git.status({ keys: ["a", "b"] });
+          ctx.effect(() => value.subscribe(() => {}));
+        },
+      }),
+      {
+        bb: createFakePluginHost({ pluginId: "links" }).bb,
+        services: [git],
+      },
+    );
+    await vi.waitFor(() => expect([...watching]).toEqual(["a", "b"]));
+    for (const refresh of [
+      () => git.refresh("status", { keys: ["b", "c"] }),
+      () => git.refreshTags(["repo:a"]),
+      () => git.refresh("status"),
+    ]) {
+      const before = reads;
+      refresh();
+      await vi.waitFor(() => expect(reads).toBe(before + 1));
+    }
+    const before = reads;
+    git.refresh("status", { keys: ["c"] });
+    git.refreshTags(["repo:c"]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads).toBe(before);
+
+    const { bb, harness } = createFakePluginHost({ pluginId: "git" });
+    await startPlugin(
+      definePlugin({
+        provides: [Git],
+        apply: (ctx) => void ctx.provide(Git, { status }),
+      }),
+      { bb },
+    );
+    for (const method of ["status", "svc.git.status"]) {
+      const stop = harness.experimental_watchRpc(method, { key: "z" });
+      await vi.waitFor(() => expect([...watching]).toContain("z"));
+      stop();
+      expect([...watching]).toEqual(["a", "b"]);
+    }
+  });
+
   it("answers the same calls over RPC", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
     await startPlugin(tasks, { bb });
@@ -387,6 +459,28 @@ describe("the fake bb", () => {
     await loop.done;
   });
 
+  it("replaces a stored setting that its schema rejects, unless told to keep it", async () => {
+    const list = {
+      type: "string",
+      label: "List",
+      default: "",
+      schema: z.string().regex(/^[a-z,]*$/),
+    } as const;
+    const { bb } = createFakePluginHost({
+      pluginId: "links",
+      settings: { strict: "a,1", kept: "a,1" },
+    });
+    const seen: unknown[] = [];
+    await startPlugin(
+      definePlugin({
+        settings: { strict: list, kept: { ...list, keepInvalid: true } },
+        apply: (ctx) => void seen.push(ctx.settings.strict, ctx.settings.kept),
+      }),
+      { bb },
+    );
+    expect(seen).toEqual(["", "a,1"]);
+  });
+
   it("reads settings, and refuses to start without a required one", async () => {
     const entry = definePlugin({
       settings: {
@@ -411,15 +505,19 @@ describe("the fake bb", () => {
   });
 });
 
-it("tells a plugin when a machine worker dies", async () => {
+it("calls a machine, and hears when its worker dies", async () => {
   const Machine = defineService(
     "links/machine",
     { scan: method({ output: z.string() }) },
     { on: "host" },
   );
+  const calls: unknown[] = [];
   const { bb, harness } = createFakePluginHost({
     pluginId: "links",
-    experimental_callHostRpc: ({ hostId }) => `from ${hostId}`,
+    experimental_callHostRpc({ hostId, timeoutMs }) {
+      calls.push(timeoutMs);
+      return `from ${hostId}`;
+    },
   });
   const exited: string[] = [];
   await startPlugin(
@@ -432,13 +530,47 @@ it("tells a plugin when a machine worker dies", async () => {
           ({ hostId }) => void exited.push(hostId),
         );
         ctx.provide(Links, {
-          count: async () => (await ctx.linksMachine.scan("m1")).length,
+          count: async () =>
+            (await ctx.linksMachine.scan("m1", { timeoutMs: 90_000 })).length,
         });
       },
     }),
     { bb },
   );
   await expect(harness.callRpc("svc.links.count", null)).resolves.toBe(7);
+  expect(calls).toEqual([90_000]);
   await harness.behavior.experimental_emitHostWorkerExit("m1");
   expect(exited).toEqual(["m1"]);
+});
+
+it("answers a machine method under its V1 name too", async () => {
+  const Machine = defineService(
+    "links/machine",
+    {
+      scan: method({
+        id: z.string(),
+        input: z.object({ deep: z.boolean() }),
+        output: z.string(),
+        alias: { method: "scanFolder", id: "path" },
+        retryable: true,
+      }),
+    },
+    { on: "host" },
+  );
+  const entry = () =>
+    defineHost({
+      provides: [Machine],
+      apply: (ctx) =>
+        ctx.provide(Machine, { scan: (path, { deep }) => `${path} ${deep}` }),
+    });
+  expect(entry().contract["scanFolder"]!.experimental_retryable).toBe(true);
+  const worker = startHost(entry());
+  expect(await worker.service(Machine).scan("/a", { deep: true })).toBe(
+    "/a true",
+  );
+  await worker.stop();
+  const old = experimental_createHostEntryHarness(entry());
+  await expect(
+    old.experimental_call("scanFolder", { path: "/a", deep: false }),
+  ).resolves.toBe("/a false");
 });

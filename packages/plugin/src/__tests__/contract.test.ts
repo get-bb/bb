@@ -50,6 +50,12 @@ describe("defineService", () => {
       /cannot run on a machine/,
     ],
     ["its own exited event", { exited: event(z.string()) }, "host", /reserved/],
+    [
+      "a retryable method on the server",
+      { a: method({ retryable: true }) },
+      "server",
+      /on: "host"/,
+    ],
     ["no members", {}, "server", /no members/],
     ["a member named then", { then: method() }, "server", /Invalid member/],
   ] as const)("rejects %s", (_name, members, on, message) =>

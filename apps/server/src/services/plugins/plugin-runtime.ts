@@ -2694,7 +2694,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
 
     function describeSource(value: unknown, ranges: Source["ranges"]): Source {
       const entry = parseServerEntry(value);
-      const { descriptors, required, live } = parseEntrySettings(
+      const { descriptors, required, live, kept } = parseEntrySettings(
         entry.syntax === "plugin" ? entry.value.settings : {},
       );
       return {
@@ -2705,6 +2705,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         bundled: row.sourceKind === "builtin",
         descriptors,
         liveSettings: live,
+        keptSettings: kept,
         async settings() {
           const values = acceptedSettings(
             descriptors,
@@ -2714,6 +2715,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
               pluginId: row.id,
               descriptors,
             }),
+            kept,
             (error) =>
               pluginLog.warn(row.id, `using the default instead: ${error}`),
           );

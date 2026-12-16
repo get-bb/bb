@@ -6,7 +6,7 @@ import type {
 import type { Observable, StreamSnapshot } from "@get-bb/plugin-sdk/next";
 
 export type { Observable, StreamSnapshot };
-export type Schema = StandardSchemaV1;
+export type Schema<I = unknown, O = I> = StandardSchemaV1<I, O>;
 export type Runtime = "server" | "app" | "host";
 
 /** Tells an implementation who is calling. The signal ends when that plugin stops. */
@@ -95,13 +95,39 @@ export interface Service<
 }
 
 /** Do something. Every caller gets a promise of the output. */
-export function method<const D extends CallOptions = {}>(
-  options?: D,
-): Method<D> {
+export function method<
+  const D extends CallOptions & {
+    /**
+     * Only for a machine service: call again if the connection drops before the
+     * answer arrives. Use it for reads and for work that is safe to do twice.
+     */
+    readonly retryable?: boolean;
+  } = {},
+>(options?: D): Method<D> {
   return Object.freeze({ ...options, kind: "method" }) as Method<D>;
 }
 
 /** A value that callers can read once or follow. The provider calls `refresh` when it changes. */
+export function state<
+  O extends Schema<any, Record<string, unknown>>,
+  P extends Schema<any, { keys: string[] }>,
+>(
+  options: Omit<CallOptions, "id" | "input" | "output"> & {
+    readonly id?: undefined;
+    readonly input: P;
+    readonly output: O;
+    /**
+     * For a value that takes `{ keys }` and returns a record by key. It names each
+     * entry for `refreshTags`, as `tags` does for a whole value, and lets callers
+     * cache, follow and refresh one key at a time.
+     */
+    readonly keyTags: (key: string) => readonly string[];
+  },
+): State<{
+  readonly output: O;
+  readonly input: P;
+  readonly keyTags: (key: string) => readonly string[];
+}>;
 export function state<
   O extends Schema,
   I extends Schema = never,
@@ -124,8 +150,9 @@ export function state<
 ): State<
   { readonly output: O } & ([I] extends [never] ? {} : { readonly id: I }) &
     ([P] extends [never] ? {} : { readonly input: P })
-> {
-  return Object.freeze({ ...options, kind: "state" }) as never;
+>;
+export function state(options: object): State {
+  return Object.freeze({ ...options, kind: "state" });
 }
 
 /** Something happened. Only the provider can emit it. */
@@ -216,6 +243,21 @@ export function defineService(
       throw new TypeError(
         `"${id}.${name}" cannot run in the app. An app service has slots and local members.`,
       );
+    const { retryable, keyTags } = member as {
+      readonly retryable?: boolean;
+      readonly keyTags?: unknown;
+    };
+    if (retryable !== undefined && on !== "host")
+      throw new TypeError(
+        `"${id}.${name}" is retryable, so the service needs { on: "host" }`,
+      );
+    if (keyTags !== undefined) {
+      const { id: takesId, input } = member as CallOptions;
+      if (member.kind !== "state" || takesId || !input)
+        throw new TypeError(
+          `"${id}.${name}" has keyTags, so it must be a state whose only input is { keys }`,
+        );
+    }
     if (on === "host" && name === "exited")
       throw new TypeError(
         `"${id}.exited" is reserved: bb emits it when a worker dies`,
@@ -274,6 +316,13 @@ type Answer<M> = M extends { readonly output: infer S extends Schema }
 export interface RequestOptions {
   readonly signal?: AbortSignal;
 }
+export interface HostRequestOptions extends RequestOptions {
+  /**
+   * How long the machine may take, in milliseconds: 30 seconds unless you say
+   * otherwise, and 30 minutes at most.
+   */
+  readonly timeoutMs?: number;
+}
 
 /** Await it to read once, or pass it to `useObserve` to follow it. */
 export interface Live<T>
@@ -284,7 +333,11 @@ type CallMember<M, On, R> = On extends "host"
     ? never
     : (
         hostId: string,
-        ...args: [...IdIn<M>, ...InputIn<M>, options?: RequestOptions]
+        ...args: [
+          ...IdIn<M>,
+          ...InputIn<M>,
+          options?: R extends "app" ? RequestOptions : HostRequestOptions,
+        ]
       ) => Promise<Result<M>>
   : (
       ...args: [...IdIn<M>, ...InputIn<M>, options?: RequestOptions]
@@ -351,11 +404,15 @@ type Answers<M, On> = (
 /** A state that needs work, such as polling, only while somebody follows it. */
 export interface WatchedState<M> {
   read: Answers<M, "server">;
-  /** Starts with the first follower of a value. Clean up when the signal ends, or return a cleanup. */
+  /**
+   * Starts with the first follower of a value. Clean up when the signal ends, or
+   * return a cleanup. A state with `keyTags` starts it once for each key.
+   */
   watch(
     ...args: [
-      ...IdOut<M>,
-      ...InputOut<M>,
+      ...(M extends { readonly keyTags: unknown }
+        ? [key: string]
+        : [...IdOut<M>, ...InputOut<M>]),
       scope: { readonly signal: AbortSignal; refresh(): void },
     ]
   ): void | (() => void);

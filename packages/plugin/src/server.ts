@@ -14,8 +14,14 @@ type PlainName<K> = K extends `experimental_${infer Name}` ? Name : K;
 type Plain<T> = T extends unknown
   ? { [K in keyof T as PlainName<K>]: T[K] }
   : never;
-export type SettingDescriptor = Plain<PluginSettingDescriptor> &
-  (
+export type SettingDescriptor = Plain<PluginSettingDescriptor> & {
+  /**
+   * Give the plugin a stored value that `schema` does not accept, instead of the
+   * default. Use it for a list whose good entries still count when one is wrong.
+   * bb still checks each new value.
+   */
+  readonly keepInvalid?: boolean;
+} & (
     | {
         /** The plugin waits until the user sets a value. */
         readonly required?: boolean;

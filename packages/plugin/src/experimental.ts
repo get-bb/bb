@@ -74,6 +74,11 @@ export const DesktopBrowsers: CoreService<
   Core.DesktopBrowsers
 > = core("desktop-browsers", {});
 export const Access: CoreService<"access", Core.Access> = core("access", {});
+/**
+ * bb's whole SDK as one object, for a tool that takes the name of a method to
+ * call. Otherwise inject the services you use, so that bb can show them.
+ */
+export const Sdk: CoreService<"sdk", Core.Sdk> = core("sdk", {});
 export const ServerMove: CoreService<"server-move", Core.ServerMove> = core(
   "server-move",
   {},

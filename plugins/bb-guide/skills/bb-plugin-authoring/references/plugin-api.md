@@ -56,6 +56,8 @@ export default definePlugin({
   `ctx.saveSettings({ key: value })` saves this plugin's own live settings,
   and `ctx.onSettingsChange` runs a function each time one changes.
   A plugin waits until every `required: true` setting has a value.
+  A stored value that `schema` no longer accepts becomes the default, unless
+  you mark the setting `keepInvalid: true`.
 - `ctx.on` listens to an event or answers a hook of an injected service.
 - `ctx.effect` starts work once this version is live. Return the cleanup.
 - `ctx.signal` ends when this version stops. Pass it to `fetch`.
@@ -144,6 +146,9 @@ export default definePlugin({
   under an ID, or every value of that state.
 - To refresh every list that contains a changed item, give each state `tags`
   and call `refreshTags`.
+- A state that returns a record by key can take `{ keys: string[] }` and list
+  names with `keyTags: (key) => […]`. Then each key is followed, refreshed and
+  watched by itself, and `watch` gets one key.
 - A state that has to poll only while somebody follows it takes
   `{ read, watch }`. Call `refresh()` from `watch` and return a cleanup.
 - Throw `Refusal` to say no. The caller gets the code and message, and bb does
@@ -268,6 +273,8 @@ export default definePlugin({
 - `useMutation(call, { optimistic })` shows a change before the server has
   answered, and takes it back when the call fails.
 - `useRefresh()` reads a value again, for a refresh button.
+- `useObserveKeys(notes.titles, keys)` follows a state with `keyTags`. When
+  `keys` changes, only the new ones are read.
 - UI goes into `Shell`, `ThreadsView` and `Composer`: for example
   `ctx.shell.settingsSection.add` and `ctx.threadsView.action.add`.
 
@@ -330,8 +337,10 @@ export default definePlugin({
 ```
 
 The server entry injects `NotesFiles` and calls
-`ctx.notesFiles.list(hostId, { path })`. When a worker dies, bb emits
-`notes/files/exited`. Keep rules on the server and return plain data from the
+`ctx.notesFiles.list(hostId, { path })`. A call may take 30 seconds. Pass
+`{ timeoutMs }` as the last argument for slower work, up to 30 minutes. Mark a
+method `retryable: true` when it is safe to run twice, and bb calls again if the
+connection drops. When a worker dies, bb emits `notes/files/exited`. Keep rules on the server and return plain data from the
 machine.
 
 ## Services from bb
@@ -344,7 +353,7 @@ and `Workspace`. For the app: `Composer`, `Navigate`, `Shell`, `ThreadsView`.
 May still change, from `@get-bb/plugin/experimental`: `Access`, `AiServices`,
 `DesktopBrowsers`, `Dialogs`, `EnvironmentProviders`, `HostConnections`,
 `Lifecycle`, `MachineEnvironment`, `MachineProviders`, `Platform`, `Plugins`,
-`PromptHistory`, `ServerAccess`, `ServerMove`, `Sidebar`, `Skills`, `Status`,
+`PromptHistory`, `Sdk`, `ServerAccess`, `ServerMove`, `Sidebar`, `Skills`, `Status`,
 `SystemSettings`, `Theme` and `ThreadSections`.
 
 Their types in `node_modules/@get-bb/plugin/dist/` have the exact calls.

@@ -12,18 +12,18 @@ import {
 } from "../rpc-contract.js";
 import { scoped, wireInput } from "../service.js";
 import {
+  aliased,
   contextKey,
   envelope,
   rpcContract,
   stateTag,
   valueTags,
   wireMethod,
-  type GraphAlias,
   type GraphMember,
   type GraphService,
 } from "./graph-contract.js";
 import { publishedSchema } from "./published-schema.js";
-import { readTags } from "./read-tags.js";
+import { readTags, streamKeys } from "./read-tags.js";
 import { validateRpcValue } from "./rpc-validation.js";
 
 export interface GraphEntry {
@@ -125,6 +125,8 @@ export interface GraphPublication {
       string,
       {
         readonly input: Endpoint["input"];
+        /** Followed one key at a time. */
+        readonly keyed: boolean;
         start(packed: unknown, scope: WatchScope): void | (() => void);
       }
     >
@@ -272,54 +274,8 @@ export function publishedMember({ input, output, payload }: GraphMember) {
 }
 
 type Endpoint = PluginRpcContract[string];
-/** The same member as a V1 method: one input object, which may hold the id. */
-function aliased(alias: GraphAlias, member: GraphMember, endpoint: Endpoint) {
-  const { id, input } = member;
-  const field = alias.id;
-  if (id === undefined || field === undefined) return endpoint;
-  const json = (direction: "input" | "output") => () => {
-    const rest: { properties?: object; required?: readonly string[] } = input
-      ? publishedSchema(input, direction)
-      : {};
-    return {
-      type: "object",
-      properties: {
-        [field]: publishedSchema(id, direction),
-        ...rest.properties,
-      },
-      required: [field, ...(rest.required ?? [])],
-    };
-  };
-  const validateInput = async (value: unknown) => {
-    if (value === null || typeof value !== "object" || Array.isArray(value))
-      return { issues: [{ message: `Expected { ${field} }` }] };
-    const { [field]: first, ...others } = value as Record<string, unknown>;
-    const checked = await id["~standard"].validate(first);
-    if (checked.issues)
-      return {
-        issues: checked.issues.map(({ message }) => ({
-          message,
-          path: [field],
-        })),
-      };
-    if (!input) return { value: checked.value };
-    const second = await input["~standard"].validate(others);
-    return second.issues
-      ? second
-      : { value: { id: checked.value, input: second.value } };
-  };
-  return {
-    ...endpoint,
-    input: {
-      "~standard": {
-        version: 1 as const,
-        vendor: "bb",
-        validate: validateInput,
-        jsonSchema: { input: json("input"), output: json("output") },
-      },
-    },
-  };
-}
+const aliasOf = (alias: NonNullable<GraphMember["alias"]>) =>
+  typeof alias === "string" ? alias : alias.method;
 
 /** Turn an implementation into something other plugins can call and follow. */
 export function createProvider(
@@ -332,6 +288,7 @@ export function createProvider(
     Set<{
       key: string;
       id: string | undefined;
+      keys: readonly string[] | undefined;
       tags: readonly string[];
       changed(): void;
     }>
@@ -394,9 +351,15 @@ export function createProvider(
     scope: WatchScope,
   ) {
     const own: unknown = Reflect.get(target, name);
-    return watched(own)
-      ? own.watch(...envelope(member).unpack(packed), scope)
-      : undefined;
+    if (!watched(own)) return undefined;
+    if (!member.keyTags)
+      return own.watch(...envelope(member).unpack(packed), scope);
+    const stops = streamKeys(packed as JsonValue).map((key) =>
+      own.watch(key, scope),
+    );
+    return () => {
+      for (const stop of stops) stop?.();
+    };
   }
   async function call(
     target: object,
@@ -446,13 +409,19 @@ export function createProvider(
           const entry = {
             key,
             id,
+            keys: member.keyTags && streamKeys(wireInput(pack(args), name)),
             tags: [] as readonly string[],
             changed: () => {},
           };
           return followed(
             () =>
               call(target, name, member, args, consumer, (packed, value) => {
-                entry.tags = valueTags(member, packed, value);
+                entry.tags = [
+                  ...valueTags(member, packed, value),
+                  ...(entry.keys ?? []).flatMap((key) => [
+                    ...member.keyTags!(key),
+                  ]),
+                ];
               }),
             (changed) => {
               entry.changed = changed;
@@ -589,11 +558,26 @@ export function createProvider(
         arity > 0 && at[0] !== undefined
           ? wireInput(pack(at.slice(0, arity)), name)
           : undefined;
+      const followed = [...(followers.get(name) ?? [])];
+      if (member.keyTags && one !== undefined) {
+        const keys = streamKeys(one);
+        const methods = [
+          wire,
+          ...(member.alias ? [aliasOf(member.alias)] : []),
+        ];
+        env.invalidate(
+          methods.flatMap((method) => readTags(method, { keyed: true }, one)),
+        );
+        for (const follower of followed)
+          if (follower.keys?.some((key) => keys.includes(key)))
+            follower.changed();
+        return;
+      }
       env.invalidate(
         one === undefined ? ["stream:" + wire] : readTags(wire, {}, one),
       );
       const key = one === undefined ? undefined : canonicalPluginReadInput(one);
-      for (const follower of [...(followers.get(name) ?? [])])
+      for (const follower of followed)
         if (key === undefined || follower.key === key || follower.id === key)
           follower.changed();
     },
@@ -648,6 +632,7 @@ export function createProvider(
         )
           watches[method] = {
             input: answers.input,
+            keyed: member.keyTags !== undefined,
             start: (packed, scope) =>
               startWatch(targetFor("bb"), name, member, packed, scope),
           };
@@ -658,7 +643,10 @@ export function createProvider(
           typeof member.alias === "string"
             ? { method: member.alias }
             : member.alias;
-        publish(alias.method, aliased(alias, member, endpoint));
+        publish(
+          alias.method,
+          aliased(alias, member, endpoint, publishedSchema),
+        );
         if (alias.discoverable) discoverable.add(alias.method);
       }
     }

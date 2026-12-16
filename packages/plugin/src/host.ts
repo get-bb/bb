@@ -9,6 +9,7 @@ import type {
 } from "@get-bb/plugin-sdk/host";
 import type { PluginRpcContract } from "@get-bb/plugin-sdk";
 import {
+  aliased,
   envelope,
   rpcContract,
   wireMethod,
@@ -118,14 +119,15 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
   }
   const dispose = () => (closing ??= release());
 
-  const contract: PluginRpcContract = {};
+  const contract: Record<string, PluginRpcContract[string]> = {};
   const signals: Record<string, { payload: never }> = {};
   const handlers: Record<
     string,
     (input: unknown, call: ExperimentalHostRpcContext) => unknown
   > = {};
   for (const service of services) {
-    Object.assign(contract, rpcContract(service));
+    const endpoints = rpcContract(service);
+    Object.assign(contract, endpoints);
     for (const [name, member] of Object.entries(service.members)) {
       const wire = wireMethod(service.id, name);
       if (member.kind === "event") {
@@ -156,6 +158,44 @@ export function definePlugin<const P extends readonly Service[]>(definition: {
           ...envelope(member).unpack(input),
           scope,
         ]);
+      };
+      if (member.alias === undefined) continue;
+      const alias =
+        typeof member.alias === "string"
+          ? { method: member.alias }
+          : member.alias;
+      const old = aliased(alias, member, endpoints[wire]!);
+      const field = alias.id;
+      if (field === undefined) {
+        contract[alias.method] = old;
+        handlers[alias.method] = handlers[wire];
+        continue;
+      }
+      // The server and the worker both check a call, so the checked input has to
+      // keep its V1 shape until the handler gets it.
+      const checks = old.input["~standard"];
+      contract[alias.method] = {
+        ...old,
+        input: {
+          "~standard": {
+            version: 1,
+            vendor: "bb",
+            async validate(value) {
+              const checked = await checks.validate(value);
+              if (checked.issues) return checked;
+              if (!member.input) return { value: { [field]: checked.value } };
+              const { id, input } = checked.value as {
+                id: unknown;
+                input: object;
+              };
+              return { value: { ...input, [field]: id } };
+            },
+          },
+        },
+      };
+      handlers[alias.method] = (value, call) => {
+        const { [field]: id, ...input } = value as Record<string, unknown>;
+        return handlers[wire]!(member.input ? { id, input } : id, call);
       };
     }
   }

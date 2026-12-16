@@ -8,6 +8,7 @@ import {
   Outlet,
   useMutation,
   useObserve,
+  useObserveKeys,
   useRefresh,
   useService,
 } from "../app.js";
@@ -154,4 +155,57 @@ describe("app services", () => {
     render(fakeService(Notes, { title: () => 1 as never }));
     await screen.findByText(/output validation failed: .*string/u);
   });
+});
+
+it("reads only new keys when the list of keys changes", async () => {
+  const Git = defineService("git", {
+    status: state({
+      input: z.object({ keys: z.array(z.string()) }),
+      output: z.record(z.string(), z.string()),
+      keyTags: () => [],
+    }),
+  });
+  function Rows() {
+    const [keys, setKeys] = useState(["a"]);
+    const { data } = useObserveKeys(useService(Git).status, keys);
+    return (
+      <>
+        <p>{keys.map((key) => data[key] ?? "none").join(" ")}</p>
+        <button onClick={() => setKeys(["a", "b"])}>More</button>
+      </>
+    );
+  }
+  const plugin = await loadPluginApp(
+    definePlugin({
+      inject: [Shell, Git],
+      apply({ shell }) {
+        shell.homepageSection.add({
+          id: "git",
+          title: "Git",
+          component: Rows,
+        });
+      },
+    }),
+    { pluginId: "git" },
+  );
+  const reads: string[][] = [];
+  const git = fakeService(Git, {
+    status({ keys }) {
+      reads.push(keys);
+      return Object.fromEntries(keys.map((key) => [key, key + reads.length]));
+    },
+  });
+  renderSlot(
+    plugin.homepageSections[0]!,
+    { projectId: null },
+    { services: [git] },
+  );
+  await screen.findByText("a1");
+  fireEvent.click(screen.getByText("More"));
+  await screen.findByText("a1 b2");
+  git.refresh("status", { keys: ["b"] });
+  await screen.findByText("a1 b3");
+  git.refresh("status");
+  await screen.findByText("a4 b4");
+  expect(reads).toEqual([["a"], ["b"], ["b"], ["a", "b"]]);
 });
