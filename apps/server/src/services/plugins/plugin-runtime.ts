@@ -14,6 +14,7 @@ import {
   withMachineServices,
 } from "./machine-service-source.js";
 import { ServiceSettings } from "./service-settings.js";
+import { builtinChanges } from "./builtin-changes.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
 import { builtinWorkspace } from "./builtin-workspace.js";
@@ -547,9 +548,13 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         ),
       ]
     : [];
+  const changes = builtinChanges((id) => loaded.get(id)?.handle.api.sdk);
   async function ensureBuiltins() {
+    const missing: ServiceSource[] = [];
+    if (boundSdk && !services.has(changes[0]!.pluginId))
+      missing.push(...changes);
     if (!services.has(storage.pluginId))
-      await services.install(
+      missing.push(
         storage,
         ...registrations.sources,
         ...workspace,
@@ -558,6 +563,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         aiCoreConsumer(deps.aiServices),
         ...hosts,
       );
+    if (missing.length) await services.install(...missing);
   }
   function updateServiceWaiters() {
     for (const id of services.ids()) {

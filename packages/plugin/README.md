@@ -358,6 +358,38 @@ These descriptors support non-secret string, number, boolean and select settings
 Never put a credential in a default or a plain string setting. The V1
 settings and setup path is unchanged.
 
+## Listening for resource changes
+
+Inject the relevant contracts from `@get-bb/plugin/changes`. Each
+grants events, not resource commands. Use `ctx.on` with the event path:
+
+```ts
+const off = ctx.on(
+  "threads/changes/changed",
+  ({ changes, metadata }) => logChange(changes, metadata?.timelineSequence),
+  { id: threadId, signal: view.signal },
+);
+```
+
+`ThreadChanges`, `ProjectChanges`, `EnvironmentChanges` and `HostChanges`
+use `threads/changes/changed`, `projects/changes/changed`,
+`environments/changes/changed` and `hosts/changes/changed` respectively.
+Pass a nonempty `id` for a detail subscription. Omit it for the SDK's
+list subscription, which need not include detail-only changes. Call
+`off()` or abort the optional signal to stop listening sooner than the
+entry or optional scope ends.
+
+`SystemChanges` offers `system/changes/changed` and the narrower
+`system/changes/configChanged`. `ServerConnection` reports
+`system/connection/changed` on the **installed server plugin's SDK
+connection**, not the browser's online status. Listening for connection
+state alone does not initiate traffic. None of these three takes an ID.
+
+For your own occurrences, declare an `event` on your service and call
+`owner.emit(name, value)` on the handle from `ctx.provide`. A consumer
+only listens. Events are not retained or replayed. For values that
+must be correct after a disconnect, use state instead.
+
 ## Reading state in React
 
 The app projection returns an observable for a state member. Read the

@@ -517,6 +517,17 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
     test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
     routing: "not-proven",
   });
+  for (const [path, target] of [
+    ["bb.sdk.subscribe", "Resource changes"],
+    ["bb.realtime.publish", "Declared events"],
+  ])
+    expect(byName.get(path)).toMatchObject({
+      kind: "binding",
+      target,
+      status: "implemented",
+      test: "apps/server/test/services/plugins/plugin-sdk.test.ts",
+      routing: "not-proven",
+    });
   expect(byName.get("bb.ui.registerMentionProvider")).toMatchObject({
     kind: "service",
     target: "Mentions.register",

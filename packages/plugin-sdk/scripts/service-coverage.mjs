@@ -297,6 +297,8 @@ const proofs = [
     ["bb.rpc.experimental_whileWatched"],
     installed,
   ],
+  ["binding", "Resource changes", ["bb.sdk.subscribe"], installed],
+  ["binding", "Declared events", ["bb.realtime.publish"], installed],
   ["binding", "Context.provide", ["bb.rpc.register"], tasks, "partial"],
   [
     "binding",

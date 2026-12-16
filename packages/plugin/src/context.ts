@@ -41,6 +41,15 @@ type Handler<I extends List, Name extends string, App extends boolean> = {
     ? Subscriptions<I, App>[K][Name]
     : never;
 }[keyof Subscriptions<I, App>];
+type ResourcePaths<I extends List> = {
+  [S in I[number] as S["id"]]: {
+    [K in keyof S["members"] & string]: S["members"][K] extends {
+      resource: true;
+    }
+      ? `${S["id"]}/${K}`
+      : never;
+  }[keyof S["members"] & string];
+}[I[number]["id"]];
 type Level = "debug" | "info" | "warn" | "error";
 export type Cleanup = () => void | Promise<void>;
 type Effect = () => Cleanup | void;
@@ -49,6 +58,10 @@ export type ReadBase<I extends List, App extends boolean = false> = Caller & {
   on<Name extends Paths<I, App>>(
     name: Name,
     handler: Handler<I, Name, App>,
+    options?: {
+      signal?: AbortSignal;
+      id?: Name extends ResourcePaths<I> ? string : never;
+    },
   ): () => void;
 };
 export type Base<P extends List, D extends Settings = {}> = {
@@ -110,6 +123,89 @@ function member(service: Service, key: string): Member {
   return service.members[key];
 }
 
+type ListenerOptions = { id?: string; signal?: AbortSignal };
+function listenerOptions(
+  descriptor: Member,
+  options?: ListenerOptions,
+): ListenerOptions {
+  if (options === undefined) return {};
+  if (
+    !options ||
+    typeof options !== "object" ||
+    Array.isArray(options) ||
+    Object.keys(options).some((name) => name !== "id" && name !== "signal")
+  )
+    throw Error("Invalid listener options");
+  const { id, signal } = options;
+  if (
+    id !== undefined &&
+    (!("resource" in descriptor) ||
+      descriptor.resource !== true ||
+      typeof id !== "string" ||
+      !id.trim() ||
+      id !== id.trim())
+  )
+    throw Error("Invalid listener ID");
+  if (signal !== undefined && !(signal instanceof AbortSignal))
+    throw Error("Expected a listener signal");
+  return { id, signal };
+}
+function listen(
+  scope: Reader,
+  service: Service,
+  key: string,
+  descriptor: Extract<Member, { kind: "event" | "hook" }>,
+  handler: (value: unknown) => unknown,
+  id?: string,
+) {
+  if (
+    service.runtime === "host" &&
+    descriptor.kind === "event" &&
+    key !== "exited"
+  ) {
+    const ended = new AbortController();
+    const signal = AbortSignal.any([scope.signal, ended.signal]);
+    const remove = scope.on(service.id, key, async (envelope) => {
+      if (
+        !envelope ||
+        typeof envelope !== "object" ||
+        !("hostId" in envelope) ||
+        typeof envelope.hostId !== "string" ||
+        !envelope.hostId ||
+        !("payload" in envelope)
+      )
+        throw Error("Invalid machine event");
+      const hostId = envelope.hostId;
+      await execute(
+        descriptor,
+        [envelope.payload],
+        (payload) => handler({ hostId, payload }),
+        signal,
+      );
+    });
+    return () => {
+      ended.abort();
+      remove();
+    };
+  }
+
+  if (id === undefined) return scope.on(service.id, key, handler);
+  return scope.on(
+    service.id,
+    key,
+    (value) => {
+      if (
+        value &&
+        typeof value === "object" &&
+        "id" in value &&
+        value.id === id
+      )
+        return handler(value);
+    },
+    [id],
+  );
+}
+
 function reader(scope: Reader, services: List, projection?: Projection) {
   const clients = Object.fromEntries(
     services.map((item) => [
@@ -130,7 +226,11 @@ function reader(scope: Reader, services: List, projection?: Projection) {
     }),
     pluginId: scope.pluginId,
     signal: scope.signal,
-    on(path: string, handler: (value: unknown) => unknown) {
+    on(
+      path: string,
+      handler: (value: unknown) => unknown,
+      options?: ListenerOptions,
+    ) {
       const index = path.lastIndexOf("/");
       const service = contract(services, path.slice(0, index));
       const key = path.slice(index + 1);
@@ -138,35 +238,19 @@ function reader(scope: Reader, services: List, projection?: Projection) {
       const { kind } = descriptor;
       if (index <= 0 || (kind !== "event" && kind !== "hook"))
         throw Error("Not a listener: " + path);
-      if (service.runtime === "host" && kind === "event" && key !== "exited") {
-        if (typeof handler !== "function")
-          throw Error("Expected an event listener");
-        const ended = new AbortController();
-        const signal = AbortSignal.any([scope.signal, ended.signal]);
-        const remove = scope.on(service.id, key, async (envelope) => {
-          if (
-            !envelope ||
-            typeof envelope !== "object" ||
-            !("hostId" in envelope) ||
-            typeof envelope.hostId !== "string" ||
-            !envelope.hostId ||
-            !("payload" in envelope)
-          )
-            throw Error("Invalid machine event");
-          const hostId = envelope.hostId;
-          await execute(
-            descriptor,
-            [envelope.payload],
-            (payload) => handler({ hostId, payload }),
-            signal,
-          );
-        });
-        return () => {
-          ended.abort();
-          remove();
-        };
-      }
-      return scope.on(service.id, key, handler);
+      if (typeof handler !== "function") throw Error("Expected a listener");
+      const { id, signal } = listenerOptions(descriptor, options);
+      if (signal?.aborted) return () => {};
+      const stop = listen(scope, service, key, descriptor, handler, id);
+      if (!signal) return stop;
+      const cancel = AbortSignal.any([signal, scope.signal]);
+      const remove = () => {
+        cancel.removeEventListener("abort", remove);
+        stop();
+      };
+      if (cancel.aborted) remove();
+      else cancel.addEventListener("abort", remove, { once: true });
+      return remove;
     },
   });
 }

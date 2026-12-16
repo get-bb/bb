@@ -43,11 +43,23 @@ import {
 } from "@bb/plugin-build";
 import {
   describeServices,
+  type Service,
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
 import { HostDirectory } from "@get-bb/plugin/locations";
-import { ServerUrls } from "@get-bb/plugin/server";
+import {
+  ServerUrls,
+  definePlugin as serverPlugin,
+} from "@get-bb/plugin/server";
+import {
+  EnvironmentChanges,
+  HostChanges,
+  ProjectChanges,
+  ServerConnection,
+  SystemChanges,
+  ThreadChanges,
+} from "@get-bb/plugin/changes";
 import {
   StorageFiles,
   Storage,
@@ -1974,6 +1986,244 @@ describe("plugin bb.sdk bind gate", () => {
       return target.installPath(dir);
     }
 
+    it("delivers a declared occurrence once to a live listener, never to a late or detached one", async () => {
+      const dir = await writePlugin(workDir, {
+        name: "bb-plugin-legacy-signal",
+        serverSource: "export default function(){}",
+      });
+      expect((await service.installPath(dir)).status).toBe("running");
+      const before = requireApi(service, "legacy-signal");
+      before.realtime.publish("idle", "notice");
+      expect(notifyPluginSignal).toHaveBeenCalledExactlyOnceWith(
+        "legacy-signal",
+        "idle",
+        "notice",
+      );
+      const state = {
+        loaded: [],
+        seen: [] as string[],
+        send: async (_key: string, _data: unknown) => {},
+        stop: () => {},
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const provider = await installDefinition(
+        "source",
+        true,
+        `
+        const owner=ctx.provide(Gate,{running:()=>0,recheck:id=>id});
+        ctx.effect(()=>{state.send=(key,value)=>owner.emit(key,value)});
+      `,
+      );
+      expect(provider.status).toBe("running");
+      await state.send("idle", "missed");
+      const consumer = await installDefinition(
+        "receiver",
+        false,
+        `
+        if("emit" in ctx.dispatchGate)throw Error("not the owner");
+        state.stop=ctx.on("dispatch/gate/idle",value=>{state.seen.push(value)});
+      `,
+      );
+      expect(consumer.status).toBe("running");
+      await expect(state.send("recheck", "wrong")).rejects.toThrow(
+        "Not an event",
+      );
+      await expect(state.send("unknown", "wrong")).rejects.toThrow();
+      await expect(state.send("idle", 123)).rejects.toThrow();
+      await state.send("idle", "notice");
+      state.stop();
+      await state.send("idle", "detached");
+      expect(state.seen).toEqual(["notice"]);
+      expect(notifyPluginSignal).toHaveBeenCalledOnce();
+      await service.setEnabled("source", false);
+      await expect(state.send("idle", "retired")).rejects.toThrow();
+    });
+    it("keeps a required subscriber cold before SDK bind and activates it on the next graph load", async () => {
+      const server = await startTestServer({ seedFirstPartyProviders: false });
+      const state = { loaded: [] as string[] };
+      vi.stubGlobal("__serviceGraph", state);
+      const target = server.pluginService;
+      try {
+        const id = "prebind";
+        const dir = await artifact(
+          id,
+          describeServices({ inject: [HostChanges] }),
+          'ctx.on("hosts/changes","changed",()=>{})',
+        );
+        expect(await target.installPath(dir)).toMatchObject({
+          status: "degraded",
+          statusDetail: expect.stringContaining("hosts/changes"),
+        });
+        expect(state.loaded).toEqual([]);
+        target.bindSdk({ baseUrl: server.baseUrl });
+        expect((await target.reload(id)).ok).toBe(true);
+        expect(target.list().find((row) => row.id === id)?.status).toBe(
+          "running",
+        );
+        expect(state.loaded).toEqual([id]);
+      } finally {
+        await target.stop();
+        await server.close();
+      }
+    });
+    it("matches scoped SDK changes without a product command grant and closes the shorter subscription first", async () => {
+      const server = await startTestServer({ seedFirstPartyProviders: false });
+      const target = server.pluginService;
+      const hub = server.hub;
+      const subscriptions = vi.spyOn(hub, "subscribe");
+      const changes: unknown[] = [],
+        legacy: unknown[] = [],
+        connections: unknown[] = [],
+        configs: unknown[] = [];
+      const stop = new AbortController();
+      const releases: (() => void)[] = [];
+      let remove = () => {};
+      const id = "resource-reader";
+      const definition = serverPlugin({
+        inject: [
+          ThreadChanges,
+          ProjectChanges,
+          EnvironmentChanges,
+          HostChanges,
+          SystemChanges,
+          ServerConnection,
+        ],
+        apply(ctx) {
+          const save = (value: unknown) => {
+            changes.push(value);
+          };
+          expect(ctx).not.toHaveProperty("threads");
+          expect(ctx).not.toHaveProperty("sdk");
+          expect(() =>
+            ctx.on("hosts/changes/changed", save, { id: " " }),
+          ).toThrow("listener ID");
+          ctx.on("system/connection/changed", (event) => {
+            connections.push(event);
+          });
+          remove = ctx.on("threads/changes/changed", save, { id: "t" });
+          ctx.on("projects/changes/changed", save, { id: "p" });
+          ctx.on("environments/changes/changed", save, { id: "e" });
+          ctx.on("hosts/changes/changed", save, {
+            id: "h",
+            signal: stop.signal,
+          });
+          ctx.on("hosts/changes/changed", save, {
+            id: "excluded",
+            signal: AbortSignal.abort(),
+          });
+          ctx.on("system/changes/changed", save);
+          ctx.on("system/changes/configChanged", (value) => {
+            configs.push(value);
+          });
+        },
+      });
+      vi.stubGlobal("__serviceGraph", { loaded: [], definition });
+      try {
+        target.bindSdk({ baseUrl: server.baseUrl });
+        const original = await writePlugin(workDir, {
+          name: "bb-plugin-was-listening",
+          serverSource: "export default function(){}",
+        });
+        expect((await target.installPath(original)).status).toBe("running");
+        const row = await target.installPath(
+          await artifact(
+            id,
+            definition.services,
+            "await state.definition.apply(ctx)",
+          ),
+        );
+        expect(row.status, row.statusDetail ?? id).toBe("running");
+        await vi.waitFor(() =>
+          expect(connections).toContainEqual({
+            state: "connected",
+            reconnected: false,
+            reconnectDelayMs: null,
+          }),
+        );
+        const targets = () => subscriptions.mock.calls.map(([, item]) => item);
+        await vi.waitFor(() =>
+          expect(targets()).toEqual(
+            expect.arrayContaining([
+              { kind: "thread-detail", threadId: "t" },
+              { kind: "project-detail", projectId: "p" },
+              { kind: "environment-detail", environmentId: "e" },
+              { kind: "host-detail", hostId: "h" },
+              { kind: "system" },
+            ]),
+          ),
+        );
+        expect(targets()).not.toContainEqual({
+          kind: "host-detail",
+          hostId: "excluded",
+        });
+        const sdk = requireApi(target, "was-listening").sdk;
+        const callback = (value: unknown) => {
+          legacy.push(value);
+        };
+        for (const interest of [
+          { event: "thread:changed", threadId: "t" },
+          { event: "project:changed", projectId: "p" },
+          { event: "environment:changed", environmentId: "e" },
+          { event: "host:changed", hostId: "h" },
+          { event: "system:changed" },
+        ] as const)
+          releases.push(sdk.subscribe({ ...interest, callback }));
+        await vi.waitFor(() =>
+          expect(targets().filter((t) => t.kind === "system")).toHaveLength(2),
+        );
+        expect(
+          new Set(subscriptions.mock.calls.map(([socket]) => socket)).size,
+        ).toBe(2);
+        changes.length = 0;
+        configs.length = 0;
+        hub.notifyThread("t2", ["tabs-changed"]);
+        hub.notifyThread("t", ["tabs-changed"], {
+          projectId: "p",
+          timelineSequence: 9,
+        });
+        hub.notifyProject("p", ["threads-changed"]);
+        hub.notifyEnvironment("e", ["metadata-changed"]);
+        hub.notifyHost("h", ["host-connected"]);
+        hub.notifySystem(["ui-preferences-changed"]);
+        hub.notifySystem(["config-changed"]);
+        await vi.waitFor(() => expect(configs).toHaveLength(1));
+        await vi.waitFor(() => expect(legacy).toHaveLength(6));
+        expect(changes).toEqual(legacy);
+        expect(changes).toMatchObject([
+          {
+            entity: "thread",
+            id: "t",
+            metadata: { projectId: "p", timelineSequence: 9 },
+          },
+          { entity: "project", id: "p" },
+          { entity: "environment", id: "e" },
+          { entity: "host", id: "h" },
+          { entity: "system", changes: ["ui-preferences-changed"] },
+          { entity: "system", changes: ["config-changed"] },
+        ]);
+        remove();
+        remove();
+        stop.abort();
+        hub.notifyThread("t", ["tabs-changed"]);
+        hub.notifyHost("h", ["host-disconnected"]);
+        hub.notifySystem(["config-changed"]);
+        await vi.waitFor(() => expect(configs).toHaveLength(2));
+        await vi.waitFor(() => expect(legacy).toHaveLength(9));
+        expect(changes).toHaveLength(7);
+        await target.setEnabled(id, false);
+        const before = changes.length;
+        hub.notifyProject("p", ["threads-changed"]);
+        await vi.waitFor(() =>
+          expect(legacy.at(-1)).toMatchObject({ entity: "project", id: "p" }),
+        );
+        expect(changes).toHaveLength(before);
+      } finally {
+        for (const release of releases) release();
+        subscriptions.mockRestore();
+        await target.stop();
+        await server.close();
+      }
+    });
     it("keeps the V1 silent producer baseline for concrete keys and inputs", async () => {
       const id = "old-observation";
       const records: { read: unknown; signal: AbortSignal }[] = [];
@@ -2030,7 +2280,7 @@ describe("plugin bb.sdk bind gate", () => {
         expect(response.headers.get("cache-control")).toContain("no-store");
         return appCatalogSchema.parse(await response.json());
       }
-      const install = async (id: string) => {
+      const install = async (id: string, inject: Service[] = [Gate]) => {
         const dir = await artifact(id, describeServices({}), "");
         const file = join(dir, "package.json");
         const pkg = JSON.parse(await readFile(file, "utf8"));
@@ -2048,7 +2298,7 @@ describe("plugin bb.sdk bind gate", () => {
           join(dist, "app.meta.json"),
           JSON.stringify({
             ...meta,
-            serviceManifest: describeServices({ inject: [Gate] }),
+            serviceManifest: describeServices({ inject }),
           }),
         );
         const row = await target.installPath(dir);
@@ -2265,6 +2515,68 @@ describe("plugin bb.sdk bind gate", () => {
         expect(
           (await catalog()).every((item) => item.servers.length === 0),
         ).toBe(true);
+        target.bindSdk({ baseUrl: server.baseUrl });
+        await install("watching", [ServerConnection, HostChanges]);
+        const active = (await catalog()).find(
+          (x) => x.pluginId === "watching",
+        )!;
+        const listen = (id: string) => ({
+          member: "changed",
+          binding: active.servers.find((s) => s.contract.id === id)!.binding,
+        });
+        const connection = listen(ServerConnection.id);
+        const host = listen(HostChanges.id);
+        const query = { key: "host-one", args: ["h1"] };
+        expect(
+          (await post({ kind: "watch", targets: [{ ...connection, query }] }))
+            .status,
+        ).toBe(422);
+        const subscribed = vi.spyOn(server.hub, "subscribe");
+        const stream2 = await target.appServices(
+          { kind: "watch", targets: [connection, { ...host, query }] },
+          getOwnerUserId(server.db),
+          new AbortController().signal,
+        );
+        if (!(stream2 instanceof ReadableStream)) throw Error("Missing stream");
+        const events = stream2.getReader();
+        const message = async () =>
+          appUpdateSchema.parse(
+            JSON.parse(new TextDecoder().decode((await events.read()).value)),
+          );
+        try {
+          expect(await message()).toEqual({ kind: "ready" });
+          expect(await message()).toMatchObject({
+            ...connection,
+            value: { state: "connecting" },
+          });
+          expect(await message()).toMatchObject({
+            ...connection,
+            value: { state: "connected" },
+          });
+          await vi.waitFor(() =>
+            expect(
+              subscribed.mock.calls.map(([, item]) => item),
+            ).toContainEqual({ kind: "host-detail", hostId: "h1" }),
+          );
+          server.hub.notifyHost("h2", ["host-connected"]);
+          server.hub.notifyHost("h1", ["host-connected"]);
+          expect(await message()).toEqual({
+            kind: "update",
+            ...host,
+            key: query.key,
+            value: {
+              type: "changed",
+              entity: "host",
+              id: "h1",
+              changes: ["host-connected"],
+            },
+          });
+          await target.setEnabled("watching", false);
+          expect((await events.read()).done).toBe(true);
+        } finally {
+          await events.cancel();
+          subscribed.mockRestore();
+        }
         await target.setSafeMode(true);
         expect((await post({ kind: "describe" })).status).toBe(422);
         expect(state.calls).toHaveLength(3);

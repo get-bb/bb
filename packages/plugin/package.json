@@ -188,6 +188,11 @@
       "types": "./dist/hosts.d.ts",
       "default": "./dist/hosts.js"
     },
+    "./changes": {
+      "source": "./src/changes.ts",
+      "types": "./dist/changes.d.ts",
+      "default": "./dist/changes.js"
+    },
     "./http": {
       "source": "./src/http.ts",
       "types": "./dist/http.d.ts",
