@@ -93,6 +93,11 @@
       "types": "./dist/app-renderers.d.ts",
       "default": "./dist/app-renderers.js"
     },
+    "./thread-decorations": {
+      "source": "./src/thread-decorations.ts",
+      "types": "./dist/thread-decorations.d.ts",
+      "default": "./dist/thread-decorations.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

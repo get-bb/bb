@@ -121,6 +121,13 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/app/src/components/plugin/ServiceApps.test.tsx",
     });
+  expect(byName.get("app.contentScripts.register")).toMatchObject({
+    kind: "binding",
+    target: "Context.effect / ThreadDecorations",
+    status: "partial",
+    routing: "not-proven",
+    test: "apps/app/src/lib/installed-service-apps.test.tsx",
+  });
   expect(byName.get("app.slots.pendingInteraction")).toMatchObject({
     status: "implemented",
     target: "InteractionView.form",

@@ -16,6 +16,8 @@ import {
   renderOptions,
   registerRenderer,
 } from "./builtin-renderers";
+import { builtinDecorations } from "./builtin-decorations";
+import { ThreadDecorations } from "@get-bb/plugin/thread-decorations";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -47,7 +49,7 @@ const views = [
   ...displayContracts,
   ...renderContracts,
 ];
-const contracts = [...views, AppCommands, ComposerCommands];
+const contracts = [...views, AppCommands, ComposerCommands, ThreadDecorations];
 const slotOwners = {
   ...renderOwners,
   panel: SettingsView.id,
@@ -208,6 +210,7 @@ export function builtinViews(changed: () => void) {
     validateContribution,
     apply(scope) {
       for (const view of views) scope.provide(view.id, {});
+      scope.provide(ThreadDecorations.id, builtinDecorations());
       scope.provide(AppCommands.id, commands.app);
       scope.provide(ComposerCommands.id, commands.composer);
       scope.effect(() => {

@@ -1029,6 +1029,19 @@ render in the product component.
 **258 implemented, 26 partial, 107 open** including 90 review proposals.
 No new product routing credit.
 
+### Frontend lifetime
+
+[Mixed-generation checks](../../apps/app/src/lib/installed-service-apps.test.tsx)
+hand a thread badge from a V1 content script to an app effect, replace
+the effect and return to V1. They check stylesheet retention, aborted
+signals, cleanup, stale handles, invalid values and failed drafts. V1
+cleanup must not erase the incoming generation's badge.
+
+The content-script row remains partial. Service effects start synchronously
+after commit; they do not promise V1's stylesheet-ready barrier, numbered
+scripts, asynchronous mount timeout or rollback of external work.
+**258 implemented, 27 partial, 106 open** including 90 review proposals.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
