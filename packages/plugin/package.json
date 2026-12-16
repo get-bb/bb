@@ -58,6 +58,11 @@
       "types": "./dist/agents.d.ts",
       "default": "./dist/agents.js"
     },
+    "./interaction-view": {
+      "source": "./src/interaction-view.ts",
+      "types": "./dist/interaction-view.d.ts",
+      "default": "./dist/interaction-view.js"
+    },
     "./thread-view": {
       "source": "./src/thread-view.ts",
       "types": "./dist/thread-view.d.ts",

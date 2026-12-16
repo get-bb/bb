@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import type { PluginAppBuilder } from "@get-bb/plugin-sdk";
 import { describeService } from "@get-bb/plugin";
+import { InteractionView } from "@get-bb/plugin/interaction-view";
+import { FormOutlet } from "./form-outlet";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import { ThreadView, readThreadTabOptions } from "@get-bb/plugin/thread-view";
 import {
@@ -16,11 +18,20 @@ import {
 
 const ThreadOutlet = lazy(() => import("./thread-view-outlet"));
 export const appCoreNames: ReadonlySet<string> = new Set([
+  "interactions",
   "settings",
   "threads",
 ]);
-const slots = ["section", "banner", "directive", "actionTab"] as const;
-type Slot = (typeof slots)[number];
+const views = [InteractionView, SettingsView, ThreadView];
+const slotOwners = {
+  form: InteractionView.id,
+  section: SettingsView.id,
+  banner: ThreadView.id,
+  directive: ThreadView.id,
+  actionTab: ThreadView.id,
+};
+type Slot = keyof typeof slotOwners;
+const slots = Object.keys(slotOwners) as Slot[];
 
 function validateContribution(
   _id: string,
@@ -52,6 +63,22 @@ function register(
 ) {
   const { id, component } = item;
   switch (name) {
+    case "form":
+      app.slots.pendingInteraction({
+        id,
+        component: (props) => (
+          <FormOutlet
+            key={JSON.stringify([
+              props.interaction.threadId,
+              props.interaction.id,
+            ])}
+            {...props}
+            item={item}
+            active={active}
+          />
+        ),
+      });
+      break;
     case "section":
       app.slots.settingsSection({
         id,
@@ -118,7 +145,7 @@ export function builtinViews(changed: () => void) {
     ...readServiceEntry(
       {
         format: 1,
-        provides: [describeService(SettingsView), describeService(ThreadView)],
+        provides: views.map((view) => describeService(view)),
         inject: [],
         optional: [],
       },
@@ -126,19 +153,15 @@ export function builtinViews(changed: () => void) {
         pluginId: "@bb/views",
         runtime: "app",
         coreNames: appCoreNames,
-        allowedCore: new Set([SettingsView.id, ThreadView.id]),
+        allowedCore: new Set(views.map((view) => view.id)),
       },
     ),
     validateContribution,
     apply(scope) {
-      scope.provide(SettingsView.id, {});
-      scope.provide(ThreadView.id, {});
+      for (const view of views) scope.provide(view.id, {});
       scope.effect(() => {
         const releases = slots.map((name) => {
-          const store = scope.outlet(
-            name === "section" ? SettingsView.id : ThreadView.id,
-            name,
-          );
+          const store = scope.outlet(slotOwners[name], name);
           stores.set(name, store);
           return store.subscribe(changed);
         });

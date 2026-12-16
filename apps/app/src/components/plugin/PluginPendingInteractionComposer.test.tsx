@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
 
+import { definePlugin } from "@get-bb/plugin/app";
+import {
+  InteractionView,
+  type FormProps,
+} from "@get-bb/plugin/interaction-view";
+import { builtinViews, appCoreNames } from "@/lib/builtin-views";
+import { ServiceApps } from "./ServiceApps";
 import { resolve } from "node:path";
 import { useEffect, useState } from "react";
 import {
@@ -117,6 +124,131 @@ const secretsRequest = {
 };
 
 describe("PluginPendingInteractionComposer", () => {
+  it.each(["plugin", "provider"] as const)(
+    "routes service forms through the %s composer without duplicate decisions",
+    async (origin) => {
+      const apps = new ServiceApps(appCoreNames, vi.fn());
+      const views = builtinViews(() => {});
+      const pluginId = "labels";
+      const action = vi.fn(() => false);
+      function Label({
+        interaction,
+        density,
+        promptShownAbove,
+        submit,
+        cancel,
+        onAction,
+      }: FormProps) {
+        useEffect(() => onAction(action), [onAction, submit]);
+        return (
+          <>
+            <p>
+              {[density, promptShownAbove ?? "none", interaction.title].join(
+                ":",
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => void submit({ label: "Issue" }).catch(() => {})}
+            >
+              Apply label
+            </button>
+            <button type="button" onClick={() => void cancel()}>
+              Dismiss
+            </button>
+          </>
+        );
+      }
+      const form = definePlugin({
+        inject: [InteractionView],
+        apply(ctx) {
+          ctx.interactionsView.form.add({ id: "pick", component: Label });
+        },
+      });
+      try {
+        await apps.graph.install(
+          views.source,
+          apps.source(pluginId, form.services, async () => form),
+        );
+        const registered = views.collect(pluginId)?.registrations;
+        if (!registered) throw Error("Missing form");
+        setPluginSlotRegistrations(pluginId, registered);
+        const stop = vi
+          .spyOn(sdk.threads, "stop")
+          .mockResolvedValue(undefined as never);
+        const cancel = vi
+          .spyOn(sdk.threads.interactions, "cancel")
+          .mockResolvedValue(undefined as never);
+        const respond = vi
+          .spyOn(sdk.threads.interactions, "respond")
+          .mockRejectedValueOnce(Error("offline"))
+          .mockResolvedValue(undefined as never);
+        const composer = (
+          <PluginPendingInteractionComposer
+            collapsedByDefault={false}
+            interaction={interaction}
+            request={{
+              pluginId,
+              rendererId: "pick",
+              title: "Select",
+              data: { labels: ["Issue"] },
+            }}
+            origin={origin}
+          />
+        );
+        const renderForm = () =>
+          renderComposer(
+            origin === "provider" ? (
+              <InlinePendingInteractionContext.Provider
+                value={{ promptShownAbove: "Choose" }}
+              >
+                {composer}
+              </InlinePendingInteractionContext.Provider>
+            ) : (
+              composer
+            ),
+          );
+        const root = renderForm();
+        expect(
+          screen.getByText(
+            origin === "provider"
+              ? "compact:Choose:Select"
+              : "default:none:Select",
+          ),
+        ).toBeDefined();
+        const send = () => screen.getByRole("button", { name: "Apply label" });
+        fireEvent.click(send());
+        expect(await screen.findByText("offline")).toBeDefined();
+        expect(send().matches(":disabled")).toBe(false);
+        fireEvent.click(send());
+        await act(async () => {});
+        expect(send().matches(":disabled")).toBe(true);
+        const target = {
+          threadId: interaction.threadId,
+          interactionId: interaction.id,
+        };
+        const answer = { ...target, value: { label: "Issue" } };
+        expect(respond.mock.calls).toEqual([[answer], [answer]]);
+        root.unmount();
+        renderForm();
+        fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+        await act(async () => {});
+        expect(cancel.mock.calls).toEqual(
+          origin === "plugin" ? [[target]] : [],
+        );
+        expect(stop.mock.calls).toEqual(
+          origin === "provider" ? [[{ threadId: interaction.threadId }]] : [],
+        );
+        expect(
+          screen.getByRole("button", { name: "Dismiss" }).matches(":disabled"),
+        ).toBe(true);
+      } finally {
+        cleanup();
+        await apps.graph.stop();
+      }
+    },
+  );
+
   it("preserves drafts and pauses keyboard listeners while collapsed", () => {
     const onShortcut = vi.fn();
     function QuestionRenderer() {

@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 
+import {
+  InteractionView,
+  type FormProps,
+} from "@get-bb/plugin/interaction-view";
+import { QuestionFormHostProvider } from "@/components/thread/user-questions/question-form-host-context";
 import { afterEach, expect, it, vi } from "vitest";
 import { settleLazyModules } from "@/test/lazy-modules";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -409,6 +414,186 @@ it("publishes committed settings sections through the host collector, without le
     candidates = [];
     await run();
     expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(pluginId);
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+});
+
+it("publishes only committed form renderers and revokes answers, cancellation and shortcuts with their mount", async () => {
+  const state = createPluginFrontendReconcileState();
+  const id = "review-labels";
+  let candidates = [marked(id, "one")];
+  const host = deps(() => candidates);
+  const registrations: PluginRegistrationSet[] = [];
+  host.setRegistrations = (owner, set) => {
+    expect(owner).toBe(id);
+    registrations.push(set);
+  };
+  host.removeRegistrations = vi.fn();
+  const seen = new Map<string, FormProps>();
+  const make = (version: string) =>
+    definePlugin({
+      inject: [InteractionView],
+      apply(ctx) {
+        function Form(props: FormProps) {
+          const client = useService(InteractionView);
+          const { interaction } = props;
+          seen.set(interaction.id, props);
+          return (
+            <span>
+              {[
+                usePluginId(),
+                version,
+                interaction.id,
+                interaction.threadId,
+                props.density,
+                props.promptShownAbove,
+                typeof client.form.add,
+              ].join(":")}
+            </span>
+          );
+        }
+        const slot = {
+          id: version === "bad" ? "invalid/name" : "pick",
+          component: Form,
+        };
+        ctx.interactionsView.form.add(slot);
+        if (version === "duplicate") ctx.interactionsView.form.add(slot);
+      },
+    });
+  let app = make("one");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(candidates.map((c) => entry(id, c.bundle.hash, app))),
+    ),
+  );
+  host.importModule = async () => ({ default: app });
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(
+      registrations,
+      state.diagnostics.get(id)?.lastFailure?.message,
+    ).toHaveLength(1);
+    expect(registrations[0].pendingInteractions).toMatchObject([
+      { id: "pick" },
+    ]);
+    const First = registrations[0].pendingInteractions![0].component;
+    const submit = vi.fn(async () => {}),
+      cancel = vi.fn(async () => {});
+    const unregister = vi.fn();
+    const choices = vi.fn((_fn: (n: number) => boolean) => unregister);
+    const actions = vi.fn(
+      (_fn: (action: "submit" | "cancel" | "previous" | "next") => boolean) =>
+        unregister,
+    );
+    const renderForm = (key: string, owner = id, Component = First) => (
+      <QuestionFormHostProvider
+        value={{
+          density: "compact",
+          promptShownAbove: "Label?",
+          shortcuts: new Map([["0", { label: "1", ariaKeyshortcuts: "1" }]]),
+          actionShortcuts: new Map(),
+          registerChoiceHandler: choices,
+          registerActionHandler: actions,
+        }}
+      >
+        <PluginContext.Provider value={owner}>
+          <Component
+            interaction={{
+              id: key,
+              threadId: "child",
+              title: "Label",
+              payload: { label: "Proposal" },
+              createdAt: 123,
+              expiresAt: 456,
+            }}
+            submit={submit}
+            cancel={cancel}
+          />
+        </PluginContext.Provider>
+      </QuestionFormHostProvider>
+    );
+    const root = render(renderForm("other", "not-owner"));
+    await settleLazyModules();
+    expect(seen.size).toBe(0);
+    root.rerender(renderForm("q1"));
+    await settleLazyModules();
+    expect(
+      screen.getByText("review-labels:one:q1:child:compact:Label?:function"),
+    ).toBeDefined();
+    const first = seen.get("q1")!;
+    expect(first.interaction).toMatchObject({
+      payload: { label: "Proposal" },
+      createdAt: 123,
+      expiresAt: 456,
+    });
+    expect(first.shortcuts.get("0")?.label).toBe("1");
+    const handle = vi.fn(() => true);
+    first.onAction(handle);
+    first.onChoice(handle);
+    expect(choices.mock.calls[0][0](0)).toBe(true);
+    expect(actions.mock.calls[0][0]("previous")).toBe(true);
+    root.rerender(renderForm("q1", "foreign"));
+    expect(unregister).toHaveBeenCalledTimes(2);
+    expect(choices.mock.calls[0][0](0)).toBe(false);
+    expect(handle).toHaveBeenCalledTimes(2);
+    await expect(first.submit({ label: "stale" })).rejects.toThrow();
+    await expect(first.cancel()).rejects.toThrow();
+    expect(submit).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    root.rerender(renderForm("q1"));
+    const remounted = seen.get("q1")!;
+    await expect(first.submit("old")).rejects.toThrow();
+    root.rerender(renderForm("q2"));
+    await expect(remounted.submit("old")).rejects.toThrow();
+    const second = seen.get("q2")!;
+    for (const failure of ["bad", "duplicate"]) {
+      app = make(failure);
+      candidates = [marked(id, failure)];
+      await run();
+      expect(state.diagnostics.get(id)?.lastFailure).toBeDefined();
+      expect(registrations).toHaveLength(1);
+    }
+    await expect(
+      Reflect.apply(second.submit, null, [{ label: Infinity }]),
+    ).rejects.toThrow();
+    expect(submit).not.toHaveBeenCalled();
+    submit.mockRejectedValueOnce(Error("offline"));
+    await expect(second.submit("Proposal")).rejects.toThrow("offline");
+    const sending = second.submit({ label: "Issue" });
+    const done = second.onAction(handle);
+    expect(actions.mock.calls[1][0]("submit")).toBe(false);
+    done();
+    await expect(second.cancel()).rejects.toThrow();
+    await sending;
+    expect(submit.mock.calls).toEqual([["Proposal"], [{ label: "Issue" }]]);
+    expect(cancel).not.toHaveBeenCalled();
+    root.rerender(renderForm("q3"));
+    const third = seen.get("q3")!;
+    const release = third.onChoice(handle);
+    app = make("two");
+    candidates = [marked(id, "two")];
+    await run();
+    expect(registrations).toHaveLength(2);
+    await expect(third.cancel()).rejects.toThrow();
+    expect(() => third.onAction(handle)).toThrow();
+    expect(choices.mock.calls[1][0](1)).toBe(false);
+    release();
+    release();
+    const Next = registrations[1].pendingInteractions![0].component;
+    root.rerender(renderForm("q4", id, Next));
+    expect(unregister).toHaveBeenCalledTimes(4);
+    await seen.get("q4")!.cancel();
+    expect(cancel).toHaveBeenCalledOnce();
+    root.rerender(renderForm("q5", id, Next));
+    const pending = seen.get("q5")!;
+    candidates = [];
+    await run();
+    await expect(pending.submit("missing")).rejects.toThrow();
+    expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(id);
+    expect(submit).toHaveBeenCalledTimes(2);
   } finally {
     discardPluginFrontends(state, host);
   }

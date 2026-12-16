@@ -292,6 +292,29 @@ timeout and plugin disposal leave no pending form; only submission runs
 the description callback. This is server behavior, not proof of an app
 renderer or a replacement interaction backend.
 
+### Interaction forms in the app
+
+The [app registration](../../apps/app/src/lib/builtin-views.tsx)
+binds `app.slots.pendingInteraction` to `InteractionView.form`
+(46 implemented, 37 partial, 308 open). The [installed app test](../../apps/app/src/lib/installed-service-apps.test.tsx)
+covers owner checks, shortcut cleanup, failed replacement and stale
+submissions; the [composer test](../../apps/app/src/components/plugin/PluginPendingInteractionComposer.test.tsx)
+compares the normal composer with the compact parent card. The latter
+uses a provider request: cancel stops the turn rather than calling the
+plugin-form cancellation route.
+
+For a manual check, pair the [form examples](../../packages/plugin/README.md#render-a-form-in-the-app)
+in a disposable plugin, add two more choices and register choice and
+submit shortcuts. Start the server request from a test CLI handler on a
+scripted thread. In one production-app tab, selecting Documentation and
+submitting offline showed `Failed to fetch`. Reconnecting kept the same
+pending ID and selection until explicit submission. The handler received
+one answer and the saved label appeared in the timeline. A second form
+returned user cancellation. Disabling the plugin with a third form open
+aborted the invocation and left no pending form. Re-enabling it accepted
+a new answer via the configured keyboard shortcuts. This is not a new
+CLI command, a general decision grant or a custom timeline renderer.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

@@ -103,6 +103,12 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       test: "apps/server/test/public/public-thread-interactions.test.ts",
     });
   }
+  expect(byName.get("app.slots.pendingInteraction")).toMatchObject({
+    status: "implemented",
+    target: "InteractionView.form",
+    routing: "not-proven",
+    test: "apps/app/src/lib/installed-service-apps.test.tsx",
+  });
   expect(byName.get("bb.sdk.terminals.restart")).toMatchObject({
     status: "implemented",
     target: "Terminals",
