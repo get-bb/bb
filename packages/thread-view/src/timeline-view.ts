@@ -134,6 +134,12 @@ interface TimelineWorkSummaryRange extends TimelineRowBase {
   status: TimelineRowStatus;
 }
 
+function pushAll<T>(target: T[], items: readonly T[]): void {
+  for (const item of items) {
+    target.push(item);
+  }
+}
+
 function lowerFirst(value: string): string {
   return value.length === 0
     ? value
@@ -1076,22 +1082,22 @@ export function buildTimelineViewRows(
       continue;
     }
     if (isTimelineStepBoundary(row)) {
-      result.push(...closeOpenStepAtBoundary(openStep, cache));
+      pushAll(result, closeOpenStepAtBoundary(openStep, cache));
       openStep = [];
       result.push(row);
       continue;
     }
-    result.push(...flushOpenStepAsBundles(openStep));
+    pushAll(result, flushOpenStepAsBundles(openStep));
     openStep = [];
     result.push(row);
   }
   if (options.closedScope) {
-    result.push(...closeOpenStepAtBoundary(openStep, cache));
+    pushAll(result, closeOpenStepAtBoundary(openStep, cache));
   } else if (rollsUp) {
-    result.push(...rollUpOpenStep(openStep));
-    result.push(...viewRows.slice(stepEnd));
+    pushAll(result, rollUpOpenStep(openStep));
+    pushAll(result, viewRows.slice(stepEnd));
   } else {
-    result.push(...flushOpenStepAsBundles(openStep));
+    pushAll(result, flushOpenStepAsBundles(openStep));
   }
   if (arrayCache) {
     arrayCache.set(rows, result);

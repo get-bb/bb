@@ -1100,7 +1100,9 @@ export function buildPendingSteerMessagesFromEvents(
     if (pendingSteers.length === 0) {
       continue;
     }
-    pendingSteerMessages.push(...pendingSteers);
+    for (const steer of pendingSteers) {
+      pendingSteerMessages.push(steer);
+    }
   }
 
   return pendingSteerMessages;
