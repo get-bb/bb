@@ -882,6 +882,7 @@ export const pluginRpcDiscoveryResponseSchema = z.array(
 export const pluginServiceInfoSchema = z.object({
   id: z.string(),
   on: z.enum(["server", "host"]),
+  version: z.string().nullable(),
   description: z.string().nullable(),
   plugins: z.array(z.string()),
   core: z.boolean(),
@@ -899,6 +900,9 @@ export const pluginServiceInfoSchema = z.object({
   ),
 });
 export type PluginServiceInfo = z.infer<typeof pluginServiceInfoSchema>;
+export function needsProviderChoice(service: PluginServiceInfo): boolean {
+  return service.active === null && service.plugins.length > 1;
+}
 export const pluginServicesResponseSchema = z.object({
   services: z.array(pluginServiceInfoSchema),
 });

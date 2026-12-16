@@ -39,6 +39,7 @@ import type {
   PluginServiceCallRequest,
   PluginServiceInfo,
 } from "@bb/server-contract";
+import semver from "semver";
 import { z } from "zod";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import {
@@ -124,11 +125,9 @@ export interface Source {
   readonly entry: Entry;
 
   readonly order: string;
-  readonly version: string;
 
   readonly bundled: boolean;
 
-  readonly ranges: Readonly<Record<string, string>>;
   readonly descriptors: PluginSettingDescriptors;
 
   readonly liveSettings: readonly string[];
@@ -152,8 +151,6 @@ interface Host {
   suspend(id: string, detail: string): Promise<void>;
   wake(id: string): void;
   loaded(id: string): LoadedPlugin | undefined;
-  satisfies(version: string, range: string): boolean;
-
   swapped(service: string): void;
 }
 
@@ -161,6 +158,10 @@ export type Selection = ReadonlyMap<string, string>;
 export interface SelectionStore {
   read(): Selection;
   write(service: string, plugin: string | null): void;
+}
+export interface ProviderStores {
+  readonly chosen: SelectionStore;
+  readonly inUse: SelectionStore;
 }
 interface View {
   get(id: string): Node | undefined;
@@ -184,10 +185,19 @@ function requirements({ entry }: Source): readonly string[] {
   return [...keys];
 }
 function offers(source: Source | undefined, service: string) {
-  return (
-    source?.entry.syntax === "plugin" &&
-    source.entry.value.provides.some(({ id }) => id === service)
-  );
+  return declared(source, service) !== undefined;
+}
+function declared(source: Source | undefined, service: string) {
+  return source?.entry.syntax === "plugin"
+    ? source.entry.value.provides.find(({ id }) => id === service)
+    : undefined;
+}
+function versionProblem(wanted?: GraphService, found?: GraphService) {
+  if (wanted?.version === undefined || found?.version === undefined)
+    return undefined;
+  return semver.satisfies(`${found.version}.0`, `^${wanted.version}.0`)
+    ? undefined
+    : `${wanted.id} ^${wanted.version} (found ${found.version})`;
 }
 function has(mount: Mount | undefined, key: string) {
   return !!mount && (mount.services.has(key) || mount.graph.has(key));
@@ -198,16 +208,46 @@ export class ServiceGraph {
   private readonly optional = new Set<() => void>();
   private readonly lock = createKeyedLock<string>();
   private readonly live: View;
+  private starting = false;
 
   constructor(
     private readonly host: Host,
-    private readonly selection: SelectionStore,
+    private readonly stores: ProviderStores,
   ) {
     this.live = {
       get: (id) => this.nodes.get(id),
       ids: () => this.nodes.keys(),
-      selected: (service) => this.selection.read().get(service),
+      selected: (service) => this.stores.chosen.read().get(service),
     };
+  }
+
+  async start(load: () => Promise<void>) {
+    this.starting = true;
+    try {
+      await load();
+    } finally {
+      this.starting = false;
+      this.rememberProviders();
+      this.wakeReady();
+    }
+  }
+
+  private rememberProviders() {
+    if (this.starting) return;
+    const { chosen, inUse } = this.stores;
+    for (const service of this.serviceIds()) {
+      const id = this.provider(service, this.live);
+      const known = inUse.read().get(service);
+      if (typeof id !== "string" || id === known) continue;
+      if (!this.nodes.get(id)?.mount) continue;
+      if (
+        chosen.read().get(service) === id &&
+        known !== undefined &&
+        offers(this.nodes.get(known)?.source, service)
+      )
+        continue;
+      inUse.write(service, id);
+    }
   }
 
   transition<T>(run: () => Promise<T>) {
@@ -265,6 +305,14 @@ export class ServiceGraph {
       for (const service of services)
         if (!found.has(service.id)) found.set(service.id, service);
     };
+    for (const id of this.serviceIds()) {
+      const provider = this.providerOf(id);
+      const active =
+        provider === undefined
+          ? undefined
+          : declared(this.nodes.get(provider)?.source, id);
+      if (active) found.set(id, active);
+    }
     for (const { source } of this.nodes.values())
       if (source.entry.syntax === "plugin")
         collect(source.entry.value.provides);
@@ -287,6 +335,7 @@ export class ServiceGraph {
         return {
           id: service.id,
           on: service.on === "host" ? ("host" as const) : ("server" as const),
+          version: service.version ?? null,
           description: service.description ?? null,
           core: coreContractIds.has(service.id),
           ...(service.on === "host"
@@ -365,20 +414,25 @@ export class ServiceGraph {
     const chosen = view.selected(service);
     if (chosen !== undefined && offers(view.get(chosen)?.source, service))
       return chosen;
-    const byDefault = (source: Source | undefined): source is Source =>
-      offers(source, service) &&
-      (source!.bundled || !coreContractIds.has(service));
     const owner = serviceOwner(service);
-    if (byDefault(view.get(owner)?.source)) return owner;
+    const eligible = this.eligible(service, view);
+    if (eligible.includes(owner)) return owner;
     if (coreServiceIds.has(service)) return core;
-    let first: { id: string; order: string } | undefined;
-    for (const id of view.ids()) {
-      const source = view.get(id)?.source;
-      if (!byDefault(source)) continue;
-      if (!first || source.order < first.order)
-        first = { id, order: source.order };
-    }
-    return first?.id;
+    const inUse = this.stores.inUse.read().get(service);
+    if (inUse !== undefined && eligible.includes(inUse)) return inUse;
+    return eligible.length === 1 && !this.starting ? eligible[0] : undefined;
+  }
+
+  private eligible(service: string, view: View): string[] {
+    return [...view.ids()]
+      .filter((id) => {
+        const source = view.get(id)?.source;
+        return (
+          offers(source, service) &&
+          (source!.bundled || !coreContractIds.has(service))
+        );
+      })
+      .sort();
   }
 
   private standby(id: string, source: Source, view: View) {
@@ -395,31 +449,47 @@ export class ServiceGraph {
         ? source.entry.value.provides[0]!.id
         : "";
     const provider = this.provider(service, view);
+    const rivals = this.eligible(service, view);
+    if (provider === undefined && rivals.length > 1)
+      return `On standby: ${rivals.join(" and ")} provide ${service}. Choose one with bb plugin use ${service} <plugin-id>`;
     if (provider === undefined)
       return `On standby: use it for ${service} with bb plugin use ${service} ${id}`;
     return `On standby: ${service} is provided by ${typeof provider === "string" ? provider : "bb"}`;
   }
 
-  onStandby(id: string): string | undefined {
+  idleDetail(id: string): string | undefined {
     const node = this.nodes.get(id);
-    return node && !node.mount && this.standby(id, node.source, this.live)
-      ? this.standbyDetail(id, node.source, this.live)
-      : undefined;
+    if (!node || node.mount) return undefined;
+    if (this.standby(id, node.source, this.live))
+      return this.standbyDetail(id, node.source, this.live);
+    const waiting = this.waitsFor(node, this.live);
+    return waiting.length ? this.waitingFor(node.source, waiting) : undefined;
+  }
+
+  private waitsFor({ source, unset }: Node, view: View) {
+    return [
+      ...this.missing(source, view),
+      ...(unset ?? []).map((key) => `setting ${key}`),
+    ];
   }
 
   private missing(source: Source, view: View): string[] {
     return requirements(source).flatMap((key) => {
       const id = this.provider(key, view);
       if (id === core) return [];
-      if (id === undefined) return [key];
+      if (id === undefined) {
+        const rivals = this.eligible(key, view);
+        return [
+          rivals.length > 1 ? `${key} (choose ${rivals.join(" or ")})` : key,
+        ];
+      }
       const node = view.get(id);
-      const range = id === serviceOwner(key) ? source.ranges[id] : undefined;
-      if (
-        node &&
-        range !== undefined &&
-        !this.host.satisfies(node.source.version, range)
-      )
-        return [`${key} ${range} (found ${node.source.version})`];
+      const wanted =
+        source.entry.syntax === "plugin"
+          ? source.entry.value.inject.find((service) => service.id === key)
+          : undefined;
+      const problem = versionProblem(wanted, declared(node?.source, key));
+      if (problem !== undefined) return [problem];
       return has(node?.mount, key) ? [] : [key];
     });
   }
@@ -471,12 +541,7 @@ export class ServiceGraph {
           ? entry.value.provides.map((service) => service.id).sort()
           : [...(mount?.services.keys() ?? [])].sort(),
       requires: requires.sort(),
-      missing: standby
-        ? []
-        : [
-            ...this.missing(source, this.live),
-            ...(node.unset ?? []).map((key) => `setting ${key}`),
-          ],
+      missing: standby ? [] : this.waitsFor(node, this.live),
     };
   }
 
@@ -576,6 +641,7 @@ export class ServiceGraph {
       child.mount = undefined;
       suspended.push({ id: other, source: child.source });
     }
+    this.rememberProviders();
     this.refreshOptional();
     for (const { id: other, source } of suspended) {
       const missing = this.missing(source, this.live);
@@ -693,20 +759,18 @@ export class ServiceGraph {
               id,
               this.standby(id, node.source, view)
                 ? this.standbyDetail(id, node.source, view)
-                : this.waitingFor(node.source, [
-                    ...this.missing(node.source, view),
-                    ...(node.unset ?? []).map((key) => `setting ${key}`),
-                  ]),
+                : this.waitingFor(node.source, this.waitsFor(node, view)),
             );
           this.nodes.set(id, node);
         }
-        if (choose) this.selection.write(choose.service, choose.plugin);
+        if (choose) this.stores.chosen.write(choose.service, choose.plugin);
         for (const [id, node] of this.nodes) {
           if (!node.mount || draft.has(id)) continue;
           if (!this.standby(id, node.source, this.live)) continue;
           node.mount = undefined;
           stopped.set(id, this.standbyDetail(id, node.source, this.live));
         }
+        this.rememberProviders();
         try {
           for (const { source, mount } of draft.values()) {
             if (!mount) continue;
@@ -856,6 +920,10 @@ export class ServiceGraph {
             if (service.on === "host") return service.id;
             const id = this.provider(key, this.live);
             if (id === undefined || id === core) return id;
+            if (
+              versionProblem(service, declared(this.nodes.get(id)?.source, key))
+            )
+              return undefined;
             return this.nodes.get(id)?.mount?.graph.get(key);
           },
           (child) => run(child, env.resolve),

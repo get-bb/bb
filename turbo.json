@@ -724,11 +724,14 @@
         "$TURBO_ROOT$/scripts/*.mjs",
         "$TURBO_ROOT$/turbo.json",
         "$TURBO_ROOT$/plugins/*/package.json",
+        "$TURBO_ROOT$/plugins/*/**/*.ts",
+        "$TURBO_ROOT$/scripts/service-versions.json",
         "$TURBO_ROOT$/plugins/plugin-api-docs/src/first-party-plugins.json",
         "$TURBO_ROOT$/packages/bundled-plugins/package.json",
         "$TURBO_ROOT$/apps/server/src/services/plugins/builtin-registry.ts",
         "$TURBO_ROOT$/vitest*.ts"
-      ]
+      ],
+      "passThroughEnv": ["UPDATE_SERVICE_VERSIONS"]
     },
     "@bb/provider-bridge-protocol#test": {
       "dependsOn": ["//#ensure-native-modules", "topo"],

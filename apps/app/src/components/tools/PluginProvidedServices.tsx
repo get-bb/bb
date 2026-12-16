@@ -1,4 +1,7 @@
-import type { PluginServiceInfo } from "@bb/server-contract";
+import {
+  needsProviderChoice,
+  type PluginServiceInfo,
+} from "@bb/server-contract";
 import { ResourceActivitySection } from "@bb/shared-ui/resource-list";
 import { Button } from "@bb/shared-ui/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,11 +63,14 @@ function ProvidedService({
     },
   });
   const active = service.active === pluginId;
+  const nameOf = (id: string) =>
+    plugins?.find((entry) => entry.id === id)?.name ?? id;
   const provider =
-    service.active === null || service.active === "bb"
-      ? service.active
-      : (plugins?.find(({ id }) => id === service.active)?.name ??
-        service.active);
+    service.active === null || service.active === "core"
+      ? service.active && "bb"
+      : nameOf(service.active);
+  const rivals = service.plugins.filter((id) => id !== pluginId).map(nameOf);
+  const undecided = needsProviderChoice(service);
   const chosen = service.selected === pluginId;
   const choice = active
     ? chosen && (service.plugins.length > 1 || service.core)
@@ -77,7 +83,9 @@ function ProvidedService({
         <PluginDetailGlyph
           icon={active ? "CircleCheck" : "Clock"}
           className={active ? "text-success" : "text-muted-foreground"}
-          label={active ? "In use" : "Standby"}
+          label={
+            active ? "In use" : undecided ? "Needs your choice" : "Standby"
+          }
         />
       }
       name={service.id}
@@ -87,9 +95,11 @@ function ProvidedService({
           <span>
             {active
               ? "Provided by this plugin"
-              : provider === null
-                ? "Nobody provides this now"
-                : `Provided by ${provider}`}
+              : undecided
+                ? `Not in use until you choose. Also offered by ${rivals.join(" and ")}`
+                : provider === null
+                  ? "Nobody provides this now"
+                  : `Provided by ${provider}`}
           </span>
           {choice === null ? null : (
             <Button

@@ -106,6 +106,9 @@ export const Notes = defineService("notes", {
 - Give a member a `description`, and the service one in the third argument:
   `defineService("notes", { … }, { description: "Notes for each project" })`.
   `bb plugin services` shows both to people and agents.
+- When you change a published service, change its version:
+  `defineService("notes", { … }, { version: "1.1" })`. See
+  [Version a service](#version-a-service).
 
 ```ts
 import {
@@ -168,6 +171,23 @@ export default definePlugin({
 - Pass a function to `ctx.provide` to give each caller its own implementation:
   `ctx.provide(Notes, (caller) => …)` with `caller.plugin`.
 
+### Version a service
+
+A service starts at `"1.0"`. Its version is separate from the version in your
+`package.json`, and only a server service has one.
+
+- You add a member, an optional input or an output field: raise the second
+  number, `"1.1"`.
+- You remove or rename something, or need more input: raise the first number,
+  `"2.0"`.
+
+Each plugin carries the contract it was built with. bb starts it only while the
+provider's version fits: a plugin built with 1.1 runs with 1.1 and 1.4, but not
+with 1.0 or 2.0. It waits with `Waiting for notes ^1.1 (found 1.0)`. bb refuses
+an update of the provider that would stop a running plugin. To provide another
+plugin's service, import its contract, and you state which version you
+implement.
+
 ### Keep V1 callers working
 
 When you convert a V1 plugin, give each member the name that callers already
@@ -194,8 +214,9 @@ export const Notes = defineService("notes", {
 
 ## Use another plugin's service
 
-Import its contract and inject it. For a plugin in your `package.json`
-dependencies, bb checks the installed version against that range.
+Import its contract and inject it. bb checks the [version](#version-a-service)
+of the contract, so you declare no range. If you write the contract out yourself,
+as this example does, give it the version that you wrote it for.
 
 ```ts
 import { defineService, event, method } from "@get-bb/plugin";
@@ -221,7 +242,9 @@ export default definePlugin({
 each time all of them are available, and is cleaned up when one goes away.
 
 Several plugins can provide one service. The plugin the service is named after
-is active, and the others stand by. The user switches with
+is active, and the others stand by. Without that plugin, bb keeps the provider
+that is in use. If none is and several plugins offer the service, bb waits
+until the user chooses. The user chooses with
 `bb plugin use <service> <plugin-id>`. `bb plugin services` lists them all, and
 `bb plugin call <service> <member>` calls one from a shell.
 

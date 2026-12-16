@@ -32,14 +32,12 @@ checks below as they land. Do not silently reinterpret installed entries.
 | 6 · Compatibility | Keep the replay requirement. Evaluate a separate package and generation-aware adapters, not a version bump in place.                                                            | R8–R11: unmodified archives, installed upgrades, rollback and a separate release decision.                  |
 
 Sections 7 to 17 are an implementation of that design in `@get-bb/plugin`.
-They differ from the proposal in four places, which still need a decision:
+They differ from the proposal in two places, which still need a decision:
 
-| Topic                    | Proposal                                        | Implemented                                                                                      |
-| ------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Contract version         | Its own version, separate from the package's    | The version of the package that exports it (14). Another package's provider has no version check |
-| Two providers, no choice | Wait until the person chooses                   | The owner, then bb core, then the one installed first (9)                                        |
-| Refresh                  | A `member/id` path                              | `refresh("member", id)`, and `refreshTags` for every list with a changed item                    |
-| Order of work            | Pause conversions until the two proofs are done | Both proofs and all bundled entries are done; of the core domains, only AI services has moved    |
+| Topic         | Proposal                                        | Implemented                                                                                   |
+| ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Refresh       | A `member/id` path                              | `refresh("member", id)`, and `refreshTags` for every list with a changed item                 |
+| Order of work | Pause conversions until the two proofs are done | Both proofs and all bundled entries are done; of the core domains, only AI services has moved |
 
 ## 1. Provide services, not an RPC API
 
@@ -155,9 +153,14 @@ built against those names still reach it.
 ## 9. Any plugin may provide a service; one provider is active
 
 This replaces decision 1's "one owner". Resolution order: the person's choice
-(`bb plugin use`), the plugin that the service is named after, bb core, then
-the plugin that was installed first. The others stand by, and their effects do
-not run.
+(`bb plugin use`), the plugin that the service is named after, bb core, the
+plugin that was in use before, then the only plugin that offers it. The others
+stand by, and their effects do not run.
+
+When several plugins remain, bb waits and names them, and the person chooses.
+Neither install order nor load order decides. bb stores the provider in use
+apart from the person's choice, and settles services without one only after
+every plugin has loaded.
 
 For a service that belongs to bb, only a bundled plugin becomes active without
 being asked. An installed plugin needs the person to choose it. A service that
@@ -206,13 +209,26 @@ machine that is offline fails that call and does not make a plugin wait.
 
 **Checks:** [plugin graph tests][plugins].
 
-## 14. Version ranges come from `package.json`
+## 14. A service has its own version
 
-The range that a consumer declares for the package it imports the contract
-from is the range that the loader checks. It applies only when that package's
-plugin is the active provider. There is no second range in the code.
+`defineService(id, members, { version: "2.1" })` versions the contract, apart
+from the package that exports it. A plugin bundles the contract it was built
+with, so that copy says what the plugin needs. The provider's copy must have
+the same first number and at least the same second one (for `0.x`, the same
+second one). This holds for every provider, not only the plugin that the
+service is named after. There is no range to declare, and `package.json` is
+not read. The default is `"1.0"`.
 
-**Checks:** [plugin graph tests][plugins].
+This replaces the first version of this decision, which checked the
+`package.json` range against the version of the package. That said nothing
+about another plugin's implementation.
+
+Only server services have a version. Core services follow the engine's version.
+A host or app service comes from the same package as its owner's server entry,
+and a call from an app entry alone is checked only by its schemas.
+
+**Checks:** [plugin graph tests][plugins]; [the version of a bundled service
+rises when its shape changes][service-versions].
 
 ## 15. A keyed state is followed one key at a time
 
@@ -244,6 +260,7 @@ experiment inside `apply` would still show settings that do nothing.
 [contract]: ../../packages/plugin/src/__tests__/contract.test.ts
 [ai]: ../../apps/server/test/services/plugins/ai-services-provider.test.ts
 [server]: ../../packages/plugin/src/__tests__/server.test.ts
+[service-versions]: ../../packages/scripts/test/service-versions.test.mjs
 [plugins]: ../../apps/server/test/services/plugins/plugin-graph.test.ts
 [surface]: ../../packages/plugin-sdk/scripts/api-parity.test.mjs
 [services]: ../../packages/plugin-sdk/src/testing/__tests__/service.test.ts

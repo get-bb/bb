@@ -18,13 +18,14 @@ import {
   pluginInstallBadge,
   type PluginInstallBadge,
 } from "@bb/domain/plugin-install-badge";
-import type {
-  InstalledPlugin as PluginEntry,
-  PluginApplyUpdateResult,
-  PluginCatalogInstallPlan,
-  PluginCatalogResolvedSource,
-  PluginCatalogSearchResult,
-  PluginUpdateCheckEntry as PluginUpdateResult,
+import {
+  needsProviderChoice,
+  type InstalledPlugin as PluginEntry,
+  type PluginApplyUpdateResult,
+  type PluginCatalogInstallPlan,
+  type PluginCatalogResolvedSource,
+  type PluginCatalogSearchResult,
+  type PluginUpdateCheckEntry as PluginUpdateResult,
 } from "@bb/server-contract";
 import { BbHttpError, pluginMutationResponseSchema } from "@bb/sdk";
 import { parseDataDirEnvValue, resolveProdDataDir } from "@bb/config/runtime";
@@ -1212,11 +1213,15 @@ export function registerPluginCommands(
         if (services.length === 0) console.log("No plugin provides a service.");
         for (const entry of services) {
           console.log(
-            `${entry.id}  provided by ${entry.active ?? "nobody"}${entry.on === "host" ? " on each machine" : ""}`,
+            `${entry.id}${entry.version === null ? "" : ` ${entry.version}`}  provided by ${entry.active ?? "nobody"}${entry.on === "host" ? " on each machine" : ""}`,
           );
           if (entry.description !== null) console.log(`  ${entry.description}`);
           const standby = entry.plugins.filter((id) => id !== entry.active);
           if (standby.length) console.log(`  standby: ${standby.join(", ")}`);
+          if (needsProviderChoice(entry))
+            console.log(
+              `  choose one with: bb plugin use ${entry.id} <plugin-id>`,
+            );
           for (const member of entry.members) {
             const args = [
               ...(member.id ? ["id"] : []),

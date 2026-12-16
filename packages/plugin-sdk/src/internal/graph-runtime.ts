@@ -67,6 +67,7 @@ function isService(value: unknown): value is GraphService {
     "id" in value &&
     typeof value.id === "string" &&
     "on" in value &&
+    (!("version" in value) || typeof value.version === "string") &&
     "members" in value &&
     value.members !== null &&
     typeof value.members === "object"

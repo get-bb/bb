@@ -518,9 +518,11 @@ plugins.
 
 ## Use plugin services
 
-A plugin can provide services that other plugins, the app and the CLI call. `bb plugin services [--json]` lists each service with its members, the plugins that can provide it and the active one. A plugin that waits for a missing service or setting, or stands by because another plugin is active, says so in `bb plugin list`.
+A plugin can provide services that other plugins, the app and the CLI call. `bb plugin services [--json]` lists each service with its version, its members, the plugins that can provide it and the active one. A plugin that waits for a missing service or setting, or stands by because another plugin is active, says so in `bb plugin list`.
 
-`bb plugin use <service> <plugin-id>` switches to another provider and restarts the plugins that use the service. Every plugin keeps its old version if one of them fails to start. The choice survives restarts; `bb plugin use <service> default` clears it.
+A plugin also waits when the provider's version of the service does not fit: `Waiting for tasks ^2.1 (found 1.4)`. Update the provider, or choose another one. When several plugins provide a service and none is in use, bb does not pick one: `Waiting for tasks (choose acme-tasks or tasks-lite)`.
+
+`bb plugin use <service> <plugin-id>` chooses the provider and restarts the plugins that use the service. Every plugin keeps its old version if one of them fails to start. The choice survives restarts; `bb plugin use <service> default` clears it.
 
 `bb plugin call <service> <member> [--id <id>] [--input <json> | --input-file <json-path>] [--host <machine-id>]` calls a method or reads a state and prints the result as JSON. Pass `--id` when the member takes an ID, such as `bb plugin call provider-retry decision --id <thread-id>`. A service that runs on machines needs `--host`. SDK: `plugins.listServices()`, `plugins.chooseService({ service, pluginId })` and `plugins.callService({ service, member, id, input, hostId })`.
 

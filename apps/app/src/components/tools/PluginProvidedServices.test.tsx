@@ -17,6 +17,7 @@ const service = (change: Partial<PluginServiceInfo> = {}) => ({
   id: "ai-services",
   on: "server" as const,
   plugins: ["bb--ai-services", "my-ai"],
+  version: "1.0",
   description: null,
   core: false,
   active: "bb--ai-services",
@@ -81,6 +82,17 @@ it("switches a service to this plugin and back to the default", async () => {
     { service: "ai-services", pluginId: "my-ai" },
     { service: "ai-services", pluginId: null },
   ]);
+});
+
+it("asks for a choice when several plugins provide a service", async () => {
+  vi.spyOn(sdk.plugins, "listServices").mockResolvedValue([
+    service({ id: "clock", plugins: ["hourglass", "sundial"], active: null }),
+  ]);
+  show("sundial");
+  await screen.findByText(
+    "Not in use until you choose. Also offered by hourglass",
+  );
+  screen.getByRole("button", { name: "Use this plugin for clock" });
 });
 
 it("offers no choice for the default provider", async () => {

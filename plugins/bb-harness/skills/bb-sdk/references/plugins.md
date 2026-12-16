@@ -228,7 +228,7 @@ Returns: `{ id: string; outcome: "current" | "unavailable" | "update-available" 
 }
 ```
 
-Returns: `{ id: string; on: "server" | "host"; description: string | null; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<st…`
+Returns: `{ id: string; on: "server" | "host"; version: string | null; description: string | null; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean…`
 
 ## plugins.disable
 
@@ -432,7 +432,7 @@ Returns: `{ plugins: { id: string; source: string; rootDir: string; version: str
 }
 ```
 
-Returns: `{ id: string; on: "server" | "host"; description: string | null; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean; inputSchema: Record<st…`
+Returns: `{ id: string; on: "server" | "host"; version: string | null; description: string | null; plugins: string[]; core: boolean; active: string | null; selected: string | null; members: { name: string; kind: "local" | "state" | "method" | "event" | "hook" | "slot"; description: string | null; id: boolean…`
 
 ## plugins.listUpdateResults
 

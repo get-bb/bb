@@ -29,6 +29,21 @@ describe("defineService", () => {
     "rejects the id %j",
     (id) => expect(() => defineService(id, { a: method() })).toThrow(/id/),
   );
+  it("gives a server service a version of its own", () => {
+    const members = { now: method() };
+    expect(defineService("clock", members).version).toBe("1.0");
+    expect(defineService("clock", members, { version: "0.3" }).version).toBe(
+      "0.3",
+    );
+    for (const version of ["1", "1.2.3", "^1.0", "01.0", ""])
+      expect(() => defineService("clock", members, { version })).toThrow(
+        "Use two numbers",
+      );
+    expect(() =>
+      defineService("clock", members, { on: "host", version: "1.0" } as never),
+    ).toThrow("Only a service that runs on the server has one");
+  });
+
   it("accepts the ids that official plugins already have", () => {
     expect(defineService("bb--git", { a: method() }).id).toBe("bb--git");
     expect(contextKey("bb--git")).toBe("bbGit");

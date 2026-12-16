@@ -889,6 +889,10 @@ export const Todos = defineService("${id}", {
     output: todoSchema,
   }),
   remove: method({ id: z.string() }),
+}, {
+  // Raise this when you change Todos: "1.1" to add something, "2.0" if a plugin
+  // that uses the old one would break.
+  version: "1.0",
 });
 `;
 }

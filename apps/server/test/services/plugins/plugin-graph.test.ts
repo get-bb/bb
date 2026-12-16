@@ -134,6 +134,7 @@ describe("plugin service graph", () => {
       logger: testLogger as unknown as Logger,
       dataDir: join(workDir, "data"),
       appVersion: "0.9.0",
+      bundledPlugins: [],
       getAppUrl: () => "https://bb.example.test",
       loadTimeoutMs: 2000,
       callPluginHost,
@@ -192,6 +193,8 @@ describe("plugin service graph", () => {
     await write(id, source);
     return service.reload(id);
   }
+  const clockService = () =>
+    service.listServices().find(({ id }) => id === "clock");
   const status = (id: string) => {
     const plugin = service.list().find((entry) => entry.id === id);
     const state = plugin?.context?.state;
@@ -285,6 +288,7 @@ describe("plugin service graph", () => {
       {
         id: "clock",
         on: "server",
+        version: "1.0",
         plugins: ["clock", "hourglass"],
         description: null,
         core: false,
@@ -703,21 +707,143 @@ describe("plugin service graph", () => {
     });
   });
 
-  it("waits for a version that matches the contract dependency", async () => {
-    await install("clock", clock("noon"));
-    const needs = (range: string) => ({
-      dependencies: { "bb-plugin-clock": range },
+  describe("contract versions", () => {
+    const at = (version: string, source: string) =>
+      source
+        .replace(
+          "export default",
+          `const Versioned = { ...Clock, version: "${version}" }; export default`,
+        )
+        .replaceAll("[Clock]", "[Versioned]")
+        .replace("(Clock,", "(Versioned,");
+
+    it("waits for a version that fits, whichever plugin provides it", async () => {
+      await install("sundial", at("2.1", clock("sun")));
+      await install("reader", at("2.2", clockReader));
+      expect(status("reader")).toEqual([
+        "waiting",
+        "Waiting for clock ^2.2 (found 2.1)",
+      ]);
+      await update("reader", at("1.0", clockReader));
+      expect(status("reader")[1]).toBe("Waiting for clock ^1.0 (found 2.1)");
+      await update("reader", at("2.0", clockReader));
+      expect(status("reader")[0]).toBe("running");
+      expect(clockService()).toMatchObject({ version: "2.1" });
     });
-    await service.installPath(
-      await write("reader", clockReader, undefined, needs("^2")),
-    );
-    expect(status("reader")).toEqual([
-      "waiting",
-      "Waiting for clock ^2 (found 0.1.0)",
-    ]);
-    await write("reader", clockReader, undefined, needs("^0.1.0"));
-    await service.reload("reader");
-    expect(status("reader")[0]).toBe("running");
+
+    it("refuses an update or a choice that would stop a running plugin", async () => {
+      await install("clock", at("1.4", clock("one")));
+      await install("hourglass", at("1.0", clock("sand")));
+      await install("reader", at("1.2", clockReader));
+      await update("clock", at("2.0", clock("two")));
+      expect(status("clock")[1]).toContain(
+        "reader: Waiting for clock ^1.2 (found 2.0)",
+      );
+      expect(await service.useProvider("clock", "hourglass")).toContain(
+        "reader: Waiting for clock ^1.2 (found 1.0)",
+      );
+      expect(clockService()?.active).toBe("clock");
+      expect(await stub<Promise<string>>("__bbRead")()).toBe("one");
+    });
+
+    it("leaves an optional service out until its version fits", async () => {
+      await install("clock", at("1.0", clock("noon")));
+      await install(
+        "reader",
+        `${head}
+          const Newer = { ...Clock, version: "1.1" };
+          export default definePlugin({
+            optional: [Newer],
+            apply(ctx) {
+              ctx.inject([Newer], () => { trace.push("with clock"); });
+            },
+          });`,
+      );
+      expect(status("reader")[0]).toBe("running");
+      expect(trace).toEqual(["start noon"]);
+      await update("clock", at("1.1", clock("noon")));
+      await vi.waitFor(() => expect(trace).toContain("with clock"));
+    });
+  });
+
+  describe("several providers and no choice", () => {
+    async function restart(inUse?: null) {
+      await service.stop();
+      if (inUse === null)
+        setPluginSettingsValues(db, "@bb/services-in-use", { clock: null });
+      trace.length = 0;
+      service = start();
+      await service.start();
+    }
+
+    it("waits and asks when the provider in use goes away", async () => {
+      await install("clock", clock("official"));
+      await install("sundial", clock("sun"));
+      await install("hourglass", clock("sand"));
+      await install("reader", clockReader);
+      await service.setEnabled("clock", false);
+      expect(status("reader")).toEqual([
+        "waiting",
+        "Waiting for clock (choose hourglass or sundial)",
+      ]);
+      expect(status("sundial")).toEqual([
+        "standby",
+        "On standby: hourglass and sundial provide clock. Choose one with bb plugin use clock <plugin-id>",
+      ]);
+      expect(clockService()).toMatchObject({
+        active: null,
+        plugins: ["hourglass", "sundial"],
+      });
+      expect(await service.useProvider("clock", "sundial")).toBeNull();
+      await vi.waitFor(() => expect(status("reader")[0]).toBe("running"));
+      expect(trace.at(-1)).toBe("read sun");
+    });
+
+    it("starts the last one left without a choice", async () => {
+      await install("clock", clock("official"));
+      await install("sundial", clock("sun"));
+      await install("hourglass", clock("sand"));
+      await install("reader", clockReader);
+      await service.setEnabled("clock", false);
+      await service.setEnabled("hourglass", false);
+      await vi.waitFor(() => expect(status("reader")[0]).toBe("running"));
+      expect(trace.at(-1)).toBe("read sun");
+    });
+
+    it("keeps the provider in use after a restart, whatever loads first", async () => {
+      await install("sundial", clock("sun"));
+      await install("hourglass", clock("sand"));
+      await install("reader", clockReader);
+      await restart();
+      expect(trace).toEqual(["start sun", "read sun"]);
+      expect(clockService()).toMatchObject({
+        active: "sundial",
+        selected: null,
+      });
+    });
+
+    it("never lets the load order choose", async () => {
+      await install("sundial", clock("sun"));
+      await install("hourglass", clock("sand"));
+      await install("reader", clockReader);
+      await restart(null);
+      expect(trace).toEqual([]);
+      expect(status("reader")[1]).toBe(
+        "Waiting for clock (choose hourglass or sundial)",
+      );
+      await service.setEnabled("hourglass", false);
+      await restart(null);
+      expect(trace).toEqual(["start sun", "read sun"]);
+    });
+
+    it("goes back to the provider that was in use before a choice", async () => {
+      await install("sundial", clock("sun"));
+      await install("hourglass", clock("sand"));
+      await install("reader", clockReader);
+      await service.useProvider("clock", "hourglass");
+      expect(await service.useProvider("clock", null)).toBeNull();
+      expect(clockService()?.active).toBe("sundial");
+    });
   });
 
   it("explains a service that apply forgot to provide", async () => {

@@ -88,7 +88,6 @@ import {
   readPluginSettingsValuesSync,
 } from "./plugin-settings.js";
 import type { PluginServiceCallRequest } from "@bb/server-contract";
-import { readContractRanges } from "./contract-ranges.js";
 import {
   nextCronRunAt,
   raceTimeout,
@@ -455,17 +454,17 @@ function wireOwner(value: string): string | null {
   return service === null ? null : serviceOwner(service);
 }
 
-const SELECTION_KEY = "@bb/services";
-function providerSelection(db: DbConnection): SelectionStore {
+function providerSelection(db: DbConnection, key: string): SelectionStore {
   const selection = new Map(
-    Object.entries(getPluginSettingsValues(db, SELECTION_KEY)).map(
-      ([service, value]) => [service, z.string().parse(JSON.parse(value))],
-    ),
+    Object.entries(getPluginSettingsValues(db, key)).map(([service, value]) => [
+      service,
+      z.string().parse(JSON.parse(value)),
+    ]),
   );
   return {
     read: () => selection,
     write(service, plugin) {
-      setPluginSettingsValues(db, SELECTION_KEY, {
+      setPluginSettingsValues(db, key, {
         [service]: plugin === null ? null : JSON.stringify(plugin),
       });
       if (plugin === null) selection.delete(service);
@@ -518,14 +517,15 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       retire: disposePluginInstance,
       wake: wakeContext,
       loaded: (id) => loaded.get(id),
-      satisfies: (version, range) =>
-        semver.satisfies(version, range, { includePrerelease: true }),
       swapped(service) {
         deps.hub.notifyPluginChanged(serviceOwner(service), null);
         settingsChanged();
       },
     },
-    providerSelection(deps.db),
+    {
+      chosen: providerSelection(deps.db, "@bb/services"),
+      inUse: providerSelection(deps.db, "@bb/services-in-use"),
+    },
   );
   contexts.follow("ai-services", (provider) =>
     deps.aiServices.connect(provider),
@@ -630,9 +630,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       status: row.enabled ? ("starting" as const) : ("disabled" as const),
       detail: null,
     };
-    const standby =
-      stored.status === "degraded" ? contexts.onStandby(row.id) : undefined;
-    return standby === undefined ? stored : { ...stored, detail: standby };
+    const idle =
+      stored.status === "degraded" ? contexts.idleDetail(row.id) : undefined;
+    return idle === undefined ? stored : { ...stored, detail: idle };
   }
 
   function setDevBuildProblem(
@@ -2594,7 +2594,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         } else {
           stage = await contexts.stage(
             row.id,
-            describeSource(entry, await readContractRanges(row.rootDir)),
+            describeSource(entry),
             choices.get(row.id),
           );
           plugin = stage.candidate;
@@ -2694,7 +2694,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       return null;
     }
 
-    function describeSource(value: unknown, ranges: Source["ranges"]): Source {
+    function describeSource(value: unknown): Source {
       const parsed = parseServerEntry(value);
       const key =
         parsed.syntax === "plugin" ? parsed.value.experiment : undefined;
@@ -2712,8 +2712,6 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       return {
         entry,
         order: `${String(row.installedAt).padStart(16, "0")}:${row.id}`,
-        version: manifest.version,
-        ranges,
         bundled: row.sourceKind === "builtin",
         descriptors,
         liveSettings: live,
@@ -2900,12 +2898,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       a.id.localeCompare(b.id),
     );
     await withServerBridgesHeld(async () => {
-      for (const row of rows) {
-        if (loaded.has(row.id)) continue;
-        await withLifecycleLock(row.id, async () => {
-          if (!loaded.has(row.id)) await loadOne(row);
-        });
-      }
+      await contexts.start(async () => {
+        for (const row of rows) {
+          if (loaded.has(row.id)) continue;
+          await withLifecycleLock(row.id, async () => {
+            if (!loaded.has(row.id)) await loadOne(row);
+          });
+        }
+      });
       while (waking.size) await Promise.all(waking.values());
     });
   }
