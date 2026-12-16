@@ -118,6 +118,11 @@
       "types": "./dist/thread-timeline.d.ts",
       "default": "./dist/thread-timeline.js"
     },
+    "./environment-providers": {
+      "source": "./src/environment-providers.ts",
+      "types": "./dist/environment-providers.d.ts",
+      "default": "./dist/environment-providers.js"
+    },
     "./environments": {
       "source": "./src/environments.ts",
       "types": "./dist/environments.d.ts",

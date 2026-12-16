@@ -47,6 +47,10 @@ import {
   type PluginEnvironmentProviderV1ValidateContext,
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EnvironmentProviders } from "@get-bb/plugin/environment-providers";
+import { definePlugin } from "@get-bb/plugin/server";
+import { installServiceEntry } from "../helpers/service-reader.js";
+import * as v from "valibot";
 import { z } from "zod";
 import { ApiError } from "../../src/errors.js";
 import { eq } from "drizzle-orm";
@@ -68,10 +72,12 @@ import { advanceThreadProvisioning } from "../../src/services/threads/thread-pro
 import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
 import {
   recheckEnvironmentProviderCreations,
+  scheduleEnvironmentProvisioning,
   scheduledEnvironmentProviderAskCount,
 } from "../../src/services/threads/thread-environment-providers.js";
 import { createThreadFromRequest } from "../../src/services/threads/thread-create.js";
 import {
+  listThreadProvisionSchedules,
   clearAllThreadProvisionSchedules,
   getThreadProvisionContext,
 } from "../../src/services/threads/thread-startup-store.js";
@@ -2551,6 +2557,210 @@ describe("environment provider listing", () => {
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(availability).not.toHaveBeenCalled();
+    });
+  });
+
+  it("rechecks installed providers, validates parsed inputs before allocation and revokes the old generation", async () => {
+    await withTestHarness(async (harness) => {
+      const service = harness.pluginService;
+      const providers = service.environmentProviders;
+      setPluginEnvironmentProviderBridge(providers);
+      const owner = "local-target";
+      const { host, project } = seedTargetFixture(
+        harness,
+        "host-target-service",
+      );
+      const path = "projectId=" + project.id + "&hostId=" + host.id;
+      let recheck!: () => Promise<void>;
+      let bad = false;
+      let ready = false;
+      let probe!: Parameters<
+        NonNullable<PluginEnvironmentProviderRecord["provider"]["availability"]>
+      >[0];
+      const probes = vi.fn();
+      const started = vi.fn();
+      const removed = vi.fn();
+      let running!: AbortSignal;
+      const metadata = {
+        id: PROVIDER_ID,
+        icon: "Folder",
+        displayName: "Remote",
+        description: "A test provider.",
+      };
+      try {
+        await installServiceEntry(
+          harness,
+          owner,
+          definePlugin({
+            inject: [EnvironmentProviders],
+            async apply(ctx) {
+              expect(ctx).not.toHaveProperty("environmentsRemoval");
+              const offers = ctx.environmentsProviders;
+              await expect(offers.recheck()).rejects.toThrow(
+                /active environment provider/,
+              );
+              expect(() =>
+                offers.register({
+                  ...metadata,
+                  ...{ apiVersion: 1 },
+                  async create() {
+                    return { status: "failed", message: "no" };
+                  },
+                  async remove() {
+                    return { status: "removed" };
+                  },
+                }),
+              ).toThrow(/concrete/);
+              offers.register({
+                ...metadata,
+                requires: { projectCheckout: true },
+                inputs: v.strictObject({ size: v.optional(v.number(), 2) }),
+                availability(context) {
+                  probe = context;
+                  probes(context.host.id);
+                  return ready
+                    ? { status: "available" }
+                    : { status: "setup-required", message: "Not ready" };
+                },
+                validate({ projectCheckout, inputs }) {
+                  expect(projectCheckout.path).toBe(WORKSPACE_PATH);
+                  return inputs.size === 2
+                    ? { action: "accept" }
+                    : { action: "refuse", message: "Size not available" };
+                },
+                locate({ inputs }) {
+                  return {
+                    path: "/tmp/test-container-" + inputs.size,
+                    reuse: false,
+                  };
+                },
+                async create({ inputs, pathKey, report, signal }) {
+                  started(inputs.size, pathKey);
+                  running = signal;
+                  report.step("Provider running");
+                  await new Promise<void>((done) =>
+                    signal.addEventListener("abort", () => done(), {
+                      once: true,
+                    }),
+                  );
+                  return { status: "failed", message: "stopped" };
+                },
+                async remove({ pathKey }) {
+                  removed(pathKey);
+                  return { status: "removed" };
+                },
+              });
+              offers.compose({
+                ...metadata,
+                id: "paired",
+                environmentProviderId: PROVIDER_ID,
+                machineProviderId: "machine-fixture",
+              });
+              if (bad) throw Error("rollback requested");
+              recheck = () => offers.recheck();
+            },
+          }),
+        );
+        const current = providers.getEnvironmentProvider(PROVIDER_ID)!;
+        expect(current.provider.apiVersion).toBe(2);
+        expect(current.provider.inputsJsonSchema).toMatchObject({
+          properties: { size: { type: "number", default: 2 } },
+        });
+        expect(providers.listEnvironmentCompositions?.()).toMatchObject([
+          {
+            pluginId: owner,
+            composition: { id: "paired", environmentProviderId: PROVIDER_ID },
+          },
+        ]);
+        const availability = async () =>
+          (await listProviders(harness, path)).providers.find(
+            (p) => p.id === PROVIDER_ID,
+          )?.availability;
+        await expect
+          .poll(availability)
+          .toMatchObject({ status: "setup-required" });
+        ready = true;
+        expect(await availability()).toMatchObject({
+          status: "setup-required",
+        });
+        expect(probes).toHaveBeenCalledTimes(1);
+        await recheck();
+        await expect.poll(availability).toMatchObject({ status: "available" });
+        expect(probes).toHaveBeenCalledTimes(2);
+        const count = countThreads(harness.db, { projectId: project.id }).total;
+        await expect(
+          createTargetThread(harness, {
+            projectId: project.id,
+            inputs: { size: 8 },
+          }),
+        ).rejects.toThrow(/Size not available/);
+        expect(countThreads(harness.db, { projectId: project.id }).total).toBe(
+          count,
+        );
+        expect(started).not.toHaveBeenCalled();
+        const thread = await createTargetThread(harness, {
+          projectId: project.id,
+          inputs: {},
+        });
+        await vi.waitFor(() =>
+          expect(started).toHaveBeenCalledExactlyOnceWith(2, thread.id),
+        );
+        expect(running.aborted).toBe(false);
+        expect(blockEntries(harness, thread.id)).toContainEqual([
+          "step",
+          "Provider running",
+        ]);
+        scheduleEnvironmentProvisioning(
+          harness.deps,
+          thread.id,
+          Date.now() + 60000,
+        );
+        const scheduled = () =>
+          listThreadProvisionSchedules().find(
+            (item) => item.threadId === thread.id,
+          )?.timer;
+        const before = scheduled();
+        expect(before).toBeDefined();
+        await recheck();
+        expect(scheduled()).not.toBe(before);
+        bad = true;
+        expect(await service.reload(owner)).toMatchObject({
+          ok: false,
+          error: expect.stringContaining("rollback requested"),
+        });
+        expect(providers.getEnvironmentProvider(PROVIDER_ID)?.provider).toBe(
+          current.provider,
+        );
+        expect(running.aborted).toBe(false);
+        const stop = await harness.app.request(
+          "/api/v1/threads/" + thread.id + "/stop",
+          { method: "POST" },
+        );
+        expect(stop.status).toBe(200);
+        await vi.waitFor(() =>
+          expect(removed).toHaveBeenCalledExactlyOnceWith(thread.id),
+        );
+        expect(started).toHaveBeenCalledTimes(1);
+        expect(running.aborted).toBe(true);
+        bad = false;
+        const old = recheck;
+        expect(await service.reload(owner)).toMatchObject({ ok: true });
+        await expect(
+          current.provider.inputs!["~standard"].validate({}),
+        ).rejects.toThrow();
+        await expect(async () => old()).rejects.toThrow();
+        await expect(async () =>
+          current.provider.availability!(probe),
+        ).rejects.toThrow();
+        expect(
+          providers.getEnvironmentProvider(PROVIDER_ID)?.provider,
+        ).not.toBe(current.provider);
+        await service.setEnabled(owner, false);
+        expect(providers.getEnvironmentProvider(PROVIDER_ID)).toBeUndefined();
+        expect(providers.listEnvironmentCompositions?.()).toEqual([]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 

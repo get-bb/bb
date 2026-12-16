@@ -13,9 +13,12 @@ import type {
   PluginEnvironmentProviderRemoveContext,
 } from "@get-bb/plugin-sdk/environment-provider";
 import { validatePluginEnvironmentProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
+import { EnvironmentProviders } from "@get-bb/plugin/environment-providers";
+import { definePlugin } from "@get-bb/plugin/server";
+import { installServiceEntry } from "../helpers/service-reader.js";
 import { listEvents } from "@bb/db/testing";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { advanceEnvironmentProvisioning } from "../../src/services/environments/environment-engine.js";
 import { resolveHeldEnvironmentOperationContext } from "../../src/services/environments/environment-creation.js";
 import { getEnvironmentProvider } from "../../src/services/plugins/plugin-environment-provider-registry.js";
@@ -353,41 +356,92 @@ describe("KT1: setup is a durable request inside create", () => {
 });
 
 describe("KT1: a held environment that requests setup", () => {
-  it("drops its path claim once create returns, so a thread can take it over", async () => {
-    await withTestHarness(async (harness) => {
-      installStepsProvider(async (context) => {
-        const path = `/tmp/steps/${context.pathKey}`;
-        await context.setup(path);
-        return {
-          status: "created",
-          path,
-          ownsPath: true,
-          resource: { branch: await context.branchName() },
+  it.each(["control", "service"])(
+    "drops its path claim once create returns, so a thread can take it over (%s)",
+    async (kind) => {
+      await withTestHarness(async (harness) => {
+        let retained!: StepsContext;
+        const create = async (
+          context: StepsContext,
+        ): Promise<PluginEnvironmentProviderCreateResult> => {
+          retained = context;
+          const path = `/tmp/steps/${context.pathKey}`;
+          await context.setup(path);
+          return {
+            status: "created",
+            path,
+            ownsPath: true,
+            resource: { branch: await context.branchName() },
+          };
         };
+        if (kind === "control") installStepsProvider(create);
+        else {
+          onTestFinished(() => {
+            vi.unstubAllGlobals();
+          });
+          setPluginEnvironmentProviderBridge(
+            harness.pluginService.environmentProviders,
+          );
+          await installServiceEntry(
+            harness,
+            PLUGIN,
+            definePlugin({
+              inject: [EnvironmentProviders],
+              apply(ctx) {
+                ctx.environmentsProviders.register({
+                  id: PROVIDER,
+                  displayName: "Steps worktree",
+                  description: "Prepare a workspace.",
+                  icon: "Folder",
+                  requires: { projectCheckout: true },
+                  create,
+                  async remove() {
+                    return { status: "removed" };
+                  },
+                });
+              },
+            }),
+          );
+        }
+        const { project, hooks } = seed(harness);
+        const id = await createHeldEnvironment(harness, project.id);
+        await expect.poll(() => hooks.runs.length).toBe(1);
+        await expect
+          .poll(() => getEnvironment(harness.db, id)?.createPending)
+          .toBe(false);
+        expect(retained.pathKey).toBe(id);
+        expect(retained.environment.id).toBe(id);
+        expect(retained.projectCheckout?.path).toBe(CHECKOUT);
+        if (kind === "service") {
+          expect(retained.signal.aborted).toBe(true);
+          expect(() => retained.report.step("late")).toThrow();
+          await expect(retained.setup("/tmp/late")).rejects.toThrow();
+          await expect(retained.branchName()).rejects.toThrow();
+          await expect(retained.adopt("other", null)).rejects.toThrow();
+        }
+        expect(hooks.runs).toHaveLength(1);
+        hooks.finish();
+        await reportAttach(
+          harness,
+          await attachCommand(harness, id),
+          `bb/${id}`,
+        );
+        await expect
+          .poll(() => getEnvironment(harness.db, id)?.status)
+          .toBe("ready");
+        expect(pendingAttaches(harness)).toEqual([]);
+        expect(getEnvironment(harness.db, id)).toMatchObject({
+          claimPath: null,
+          createPending: false,
+          heldBy: "user",
+        });
+        expect(await fetchEnvironment(harness, id)).toMatchObject({
+          status: "ready",
+          statusMessage: null,
+        });
       });
-      const { project, hooks } = seed(harness);
-      const id = await createHeldEnvironment(harness, project.id);
-      await expect.poll(() => hooks.runs.length).toBe(1);
-      await expect
-        .poll(() => getEnvironment(harness.db, id)?.createPending)
-        .toBe(false);
-      hooks.finish();
-      await reportAttach(harness, await attachCommand(harness, id), `bb/${id}`);
-      await expect
-        .poll(() => getEnvironment(harness.db, id)?.status)
-        .toBe("ready");
-      expect(pendingAttaches(harness)).toEqual([]);
-      expect(getEnvironment(harness.db, id)).toMatchObject({
-        claimPath: null,
-        createPending: false,
-        heldBy: "user",
-      });
-      expect(await fetchEnvironment(harness, id)).toMatchObject({
-        status: "ready",
-        statusMessage: null,
-      });
-    });
-  });
+    },
+  );
 
   it("reports why its setup failed", async () => {
     await withTestHarness(async (harness) => {

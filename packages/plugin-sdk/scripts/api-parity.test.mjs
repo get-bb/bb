@@ -222,6 +222,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
           ? "apps/server/test/ai/commit-message.test.ts"
           : "apps/server/test/public/public-environment-repos.test.ts",
     });
+  expect(byName.get("bb.experimental_environments.register")).toMatchObject({
+    status: "partial",
+    target: "EnvironmentProviders.register / compose",
+    routing: "not-proven",
+    test: "apps/server/test/environments/create-steps.test.ts",
+  });
+  expect(byName.get("bb.experimental_environments.recheck")).toMatchObject({
+    status: "implemented",
+    target: "EnvironmentProviders.recheck",
+    routing: "not-proven",
+    test: "apps/server/test/threads/environment-providers.test.ts",
+  });
   for (const [method, target] of [
     ["listProviders", "EnvironmentOptions.providers"],
     ["experimental_create", "EnvironmentProvisioning.create"],

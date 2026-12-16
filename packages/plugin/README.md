@@ -966,6 +966,28 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Offering an environment
+
+Inject `EnvironmentProviders` from `@get-bb/plugin/environment-providers`
+and call `ctx.environmentsProviders.register` during activation. Use
+`requires` to declare checkout or remote requirements and a Standard
+Schema with JSON Schema support for `inputs`. Inputs are persisted,
+not secret. The type declarations use the optional Zod 4 peer.
+
+Use `availability` for picker readiness and `validate` for a refusal
+before allocation. `locate` can identify an existing path. Keep `create`,
+`restore` and `remove` idempotent for the operation's `pathKey`. Only use
+`report`, `branchName`, `setup` and `adopt` during their operation. Observe
+`signal` for cancellation. Core still controls eligibility, usage checks,
+path claims, persisted progress and retries. The new declaration uses
+the environment engine's version 2 shape; do not supply `apiVersion`.
+
+Use `compose` with machine and environment provider IDs instead of
+operation callbacks to offer a pair. After activation, `recheck()`
+invalidates availability and reschedules this plugin's waiting starts;
+it does not create a fresh attempt or wait for provisioning to finish.
+Machine registration and environment deletion are separate grants.
+
 ### Environment lifecycle
 
 Use separate server grants from `@get-bb/plugin/environments`:
