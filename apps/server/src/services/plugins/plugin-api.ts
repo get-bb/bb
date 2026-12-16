@@ -1,3 +1,4 @@
+import { createPluginKv } from "./plugin-kv.js";
 import { requestCaller } from "../../request-access.js";
 import {
   rpcInvalidationTags,
@@ -24,12 +25,8 @@ import { dirname } from "node:path";
 import Database from "better-sqlite3";
 import { CronExpressionParser } from "cron-parser";
 import {
-  deletePluginKvValue,
   getExperiments,
-  getPluginKvValue,
   getHost,
-  listPluginKvKeys,
-  setPluginKvValue,
   type DbConnection,
   type WalCheckpointer,
 } from "@bb/db";
@@ -55,7 +52,6 @@ import type {
   PluginHttpAuthMode,
   PluginHttpHandler,
   PluginHosts,
-  PluginKvStorage,
   PluginLogger,
   PluginMentionItem,
   PluginMentionProviderRegistration,
@@ -89,7 +85,6 @@ import type {
   ExperimentalPluginRpcHandlerContext,
 } from "@get-bb/plugin-sdk";
 import {
-  KV_VALUE_MAX_BYTES,
   normalizeAgentToolRegistration,
   normalizePluginToolSourceRegistration,
   normalizeCliRegistration,
@@ -784,37 +779,7 @@ export function createPluginApi(options: {
     return pending;
   }
 
-  const kv: PluginKvStorage = {
-    async get(key) {
-      assertLive();
-      const raw = getPluginKvValue(db, pluginId, key);
-      if (raw === undefined) return undefined;
-      return JSON.parse(raw);
-    },
-    async set(key, value) {
-      assertLive();
-      const json = JSON.stringify(value);
-      if (json === undefined) {
-        throw new Error(`kv value for "${key}" is not JSON-serializable`);
-      }
-      const bytes = Buffer.byteLength(json, "utf8");
-      if (bytes > KV_VALUE_MAX_BYTES) {
-        throw new Error(
-          `kv value for "${key}" is ${bytes} bytes; the limit is ${KV_VALUE_MAX_BYTES} (256KB). ` +
-            `Store large data in storage.database() instead.`,
-        );
-      }
-      setPluginKvValue(db, pluginId, key, json);
-    },
-    async delete(key) {
-      assertLive();
-      deletePluginKvValue(db, pluginId, key);
-    },
-    async list(kvPrefix) {
-      assertLive();
-      return listPluginKvKeys(db, pluginId, kvPrefix);
-    },
-  };
+  const kv = createPluginKv(db, pluginId, assertLive);
 
   let databaseHandle: Database.Database | undefined;
   const storage: PluginStorage = {

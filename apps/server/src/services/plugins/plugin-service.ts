@@ -799,6 +799,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     getPluginMachineProvider,
     isPackagedBuiltinEntry,
     abortLoad,
+    loadTogether,
     loadAll,
     loaded,
     loadOne,
@@ -2136,14 +2137,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         if (enabled) {
           for (const row of rows) abortLoad(row.id, PLUGIN_SAFE_MODE_DETAIL);
         }
-        const problems: string[] = [];
-        for (const row of rows) {
-          const problem = await withLifecycleLock(row.id, () => loadOne(row));
-          if (problem !== null) {
-            problems.push(`plugin "${row.id}" did not start: ${problem}`);
-          }
-          if (enabled) deps.onPluginUnregistered?.(row.id);
-        }
+        const problems = await loadTogether(rows, enabled);
+        if (enabled)
+          for (const row of rows) deps.onPluginUnregistered?.(row.id);
         await syncCliSkill();
         notifyPluginsChanged();
         return { enabled, problems };

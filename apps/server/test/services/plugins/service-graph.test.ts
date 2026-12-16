@@ -286,6 +286,18 @@ describe("native service transactions", () => {
     expect(graph.plan.active.size).toBe(0);
   });
 
+  it("checks the actual optional bindings, not array methods supplied by the plugin", async () => {
+    const graph = new ServiceGraph(vi.fn());
+    const request = ["tasks"];
+    request.some = () => false;
+    await expect(
+      graph.install(
+        entry("untyped", [], [], (ctx) => ctx.follow(request, () => {}), [
+          "other",
+        ]),
+      ),
+    ).rejects.toThrow("Undeclared optional service");
+  });
   it("does not publish when the durable choice cannot be saved", async () => {
     const publish = vi.fn();
     const graph = new ServiceGraph(vi.fn(), {
