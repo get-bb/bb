@@ -80,16 +80,15 @@ export function usePluginCheckoutState({
 
   return useMemo(
     () => ({
-      isGit:
-        query.data === undefined
-          ? null
-          : query.data.checkout.kind !== "unknown",
+      isGit: query.isPending
+        ? null
+        : checkout !== undefined && checkout.kind !== "unknown",
       unborn: checkout?.kind === "unborn",
       detached: checkout?.kind === "detached",
       dirty: query.data?.hasUncommittedChanges ?? false,
       currentBranch: checkout?.kind === "branch" ? checkout.branchName : null,
       operation: query.data?.operation ?? { kind: "none" },
     }),
-    [checkout, query.data],
+    [checkout, query.data, query.isPending],
   );
 }
