@@ -10,9 +10,13 @@ import {
   type ServicePlan,
 } from "./service-plan.js";
 
-export interface ServiceCaller {
+interface Identity {
   readonly pluginId: string;
   readonly signal: AbortSignal;
+}
+
+export interface ServiceCaller extends Identity {
+  readonly committed: boolean;
 }
 
 type Method = (...args: unknown[]) => unknown;
@@ -22,7 +26,7 @@ export type ServiceMethods = Readonly<
 type Client = Readonly<Record<string, Method>>;
 type Cleanup = () => void | Promise<void>;
 type Start = () => Cleanup | void;
-interface Reader extends ServiceCaller {
+interface Reader extends Identity {
   get(id: string): Client;
 }
 export interface ServiceActivation extends Reader {
@@ -36,6 +40,7 @@ export interface ServiceActivation extends Reader {
 
 interface ServiceInstance {
   run(apply: () => Promise<void>): Promise<void>;
+  invoke<T>(run: () => T): T;
   withdraw(): void;
   activate(): void;
   publish(): void;
@@ -74,6 +79,10 @@ interface View {
   mounts: Map<string, Generation>;
 }
 
+function invoke<T>(mount: Generation, run: () => T): T {
+  return mount.instance ? mount.instance.invoke(run) : run();
+}
+
 function selected(plan: ServicePlan, id: string) {
   const choice = plan.selections.get(id);
   return choice?.status === "selected" ? choice.providerId : undefined;
@@ -98,23 +107,32 @@ function register(mount: Generation, id: string, methods: ServiceMethods) {
         member.kind === "local",
     )
     .map(([name]) => name);
+  const implementation = Object.freeze({ ...methods });
   if (
-    Object.keys(methods).length !== names.length ||
+    Object.keys(implementation).length !== names.length ||
     names.some(
       (name) =>
-        !Object.hasOwn(methods, name) || typeof methods[name] !== "function",
+        !Object.hasOwn(implementation, name) ||
+        typeof implementation[name] !== "function",
     )
   )
     throw Error(`Invalid implementation for ${id}`);
-  mount.services.set(id, Object.freeze({ ...methods }));
+  mount.services.set(id, implementation);
 }
 
 export function serviceGroups(entries: readonly ServiceSource[]) {
+  const provided = new Set(
+    entries.flatMap(({ manifest }) =>
+      manifest.provides.map((service) => service.id),
+    ),
+  );
   const byContract = new Map<string, ServiceSource[]>();
   function contracts({ manifest }: ServiceSource) {
     return [
       ...manifest.provides,
-      ...manifest.inject.map((request) => request.contract),
+      ...manifest.inject
+        .map((request) => request.contract)
+        .filter((contract) => provided.has(contract.id)),
     ];
   }
   for (const entry of entries)
@@ -230,14 +248,15 @@ export class ServiceGraph {
     });
   }
 
-  remove(pluginId: string) {
+  remove(...pluginIds: string[]) {
     return this.lock("graph", async () => {
       const sources = new Map(this.sources);
-      sources.delete(pluginId);
+      const removed = new Set(pluginIds);
+      for (const pluginId of removed) sources.delete(pluginId);
       const chosen = new Map(this.chosen);
       for (const [id, choice] of this.plan.selections)
-        if (choice.status === "selected" && choice.providerId === pluginId)
-          chosen.set(id, pluginId);
+        if (choice.status === "selected" && removed.has(choice.providerId))
+          chosen.set(id, choice.providerId);
       await this.change(sources, chosen, { kind: "withdraw" });
     });
   }
@@ -355,7 +374,7 @@ export class ServiceGraph {
     for (const mount of staged) {
       for (const start of mount.effects.splice(0)) {
         try {
-          const cleanup = start();
+          const cleanup = invoke(mount, start);
           if (cleanup) mount.cleanups.push(cleanup);
         } catch (error) {
           this.report(mount.source.pluginId, error);
@@ -369,7 +388,7 @@ export class ServiceGraph {
       for (const follower of mount.followers)
         await this.withdraw(mount, follower);
       for (const cleanup of mount.cleanups.reverse())
-        await this.cleanup(mount, cleanup);
+        await this.cleanup(mount, () => invoke(mount, cleanup));
       if (mount.instance)
         await this.cleanup(mount, () => mount.instance!.retire());
     }
@@ -388,7 +407,8 @@ export class ServiceGraph {
     if (!child) return;
     follower.child = undefined;
     child.controller.abort();
-    if (child.cleanup) await this.cleanup(mount, child.cleanup);
+    const { cleanup } = child;
+    if (cleanup) await this.cleanup(mount, () => invoke(mount, cleanup));
   }
 
   private async refresh(mount: Generation, follower: Follower) {
@@ -418,7 +438,9 @@ export class ServiceGraph {
       ...owners.map((owner) => owner.controller.signal),
     ]);
     try {
-      const cleanup = follower.start(this.reader(mount, follower.ids, signal));
+      const { start } = follower;
+      const child = this.reader(mount, follower.ids, signal);
+      const cleanup = invoke(mount, () => start(child));
       follower.child = { controller, owners, cleanup: cleanup || undefined };
     } catch (error) {
       controller.abort();
@@ -447,6 +469,9 @@ export class ServiceGraph {
       check();
       const caller = Object.freeze({
         pluginId,
+        get committed() {
+          return mount.draft === undefined && !signal.aborted;
+        },
         signal: AbortSignal.any([signal, owner.controller.signal]),
       });
       return Object.freeze(
@@ -455,7 +480,7 @@ export class ServiceGraph {
             name,
             (...args: unknown[]) => {
               check();
-              const value = method(caller, ...args);
+              const value = invoke(owner, () => method(caller, ...args));
               if (
                 value !== null &&
                 typeof value === "object" &&
@@ -482,7 +507,8 @@ export class ServiceGraph {
     );
     let open = true;
     const check = () => {
-      if (!open) throw Error("Service registration closed");
+      if (!open || mount.controller.signal.aborted)
+        throw Error("Service registration closed");
     };
     try {
       await source.apply({
@@ -497,12 +523,15 @@ export class ServiceGraph {
         },
         follow(ids, start) {
           check();
+          const requested = [...ids];
           if (
-            !ids.length ||
-            ids.some((id) => !optional.some((item) => item.contract.id === id))
+            !requested.length ||
+            requested.some(
+              (id) => !optional.some((item) => item.contract.id === id),
+            )
           )
             throw Error("Undeclared optional service");
-          mount.followers.push({ ids: [...ids], start });
+          mount.followers.push({ ids: requested, start });
         },
       });
       for (const contract of provides)

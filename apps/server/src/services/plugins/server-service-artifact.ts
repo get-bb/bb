@@ -13,7 +13,7 @@ import {
   type ServiceOrigin,
 } from "./service-contracts.js";
 
-const reservedServerRoots = new Set([
+export const reservedServerRoots: ReadonlySet<string> = new Set([
   "threads",
   "storage",
   "projects",

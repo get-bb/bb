@@ -31,6 +31,7 @@ import {
   type JsonValue,
 } from "@bb/domain";
 import type { Logger } from "@bb/logger";
+import { storageKv } from "../../../src/services/plugins/builtin-service-sources.js";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
   createPluginService,
@@ -443,6 +444,171 @@ describe("plugin bb.sdk bind gate", () => {
       expect(status("good")?.status).toBe("running");
       expect(state.loaded).toEqual(["good effect"]);
       expect(service.getApi("acme")).toBeUndefined();
+      await service.setSafeMode(true);
+      expect(state.loaded).toEqual(["good effect"]);
+      await service.setSafeMode(false);
+      expect(status("reader")?.statusDetail).toContain(
+        "Choose a provider for tasks",
+      );
+      expect(state.loaded).toEqual(["good effect", "good effect"]);
+    });
+    it("resolves private built-in storage with installed entries and isolates failed peers", async () => {
+      type Kv = {
+        get(key: string): Promise<unknown>;
+        set(key: string, value: unknown): Promise<void>;
+        list(prefix?: string): Promise<string[]>;
+      };
+      const state = { loaded: [] as string[], stores: new Map<string, Kv>() };
+      vi.stubGlobal("__serviceGraph", state);
+      const usesStorage = {
+        ...consumes,
+        inject: [{ contract: storageKv, range: "^1" }],
+      };
+      for (const id of ["first", "second"]) {
+        const row = await service.installPath(
+          await artifact(
+            id,
+            usesStorage,
+            `
+          const storage=ctx.get("storage/kv");
+          if ("coreDeps" in ctx || "db" in storage)throw Error("private access");
+          ctx.effect(()=>{state.stores.set(ctx.pluginId,storage)});
+        `,
+          ),
+        );
+        expect(row.status).toBe("running");
+      }
+      await expect(
+        service.useServiceProvider({
+          contractId: "storage/kv",
+          pluginId: "@bb/storage",
+        }),
+      ).rejects.toThrow("installed provider");
+      const first = state.stores.get("first")!;
+      const second = state.stores.get("second")!;
+      await first.set("cursor", "a");
+      await second.set("cursor", "b");
+      expect(await first.get("cursor")).toBe("a");
+      expect(await second.get("cursor")).toBe("b");
+      expect(await requireApi(service, "second").storage.kv.get("cursor")).toBe(
+        "b",
+      );
+      expect(() => first.set("cursor", () => {})).toThrow();
+      await expect(first.set("cursor", "x".repeat(256 * 1024))).rejects.toThrow(
+        "256KB",
+      );
+      const bad = await service.installPath(
+        await artifact(
+          "bad",
+          usesStorage,
+          'await ctx.get("storage/kv").set("cursor","draft");',
+        ),
+      );
+      expect(bad.statusDetail).toContain("committed service");
+      const unauthorized = await service.installPath(
+        await artifact(
+          "other",
+          { ...provides, provides: [] },
+          'ctx.get("storage/kv")',
+        ),
+      );
+      expect(unauthorized.statusDetail).toContain("Undeclared service");
+      await service.stop();
+      expect(() => first.get("cursor")).toThrow();
+      state.stores.clear();
+      service = await restart();
+      expect(await state.stores.get("first")!.get("cursor")).toBe("a");
+      expect(await state.stores.get("second")!.list()).toEqual(["cursor"]);
+      expect(service.list().find((row) => row.id === "bad")?.status).toBe(
+        "error",
+      );
+      const active = state.stores.get("first")!;
+      await service.setSafeMode(true);
+      expect(() => active.get("cursor")).toThrow();
+      await service.setSafeMode(false);
+      expect(await state.stores.get("first")!.get("cursor")).toBe("a");
+    });
+
+    it("keeps both branches and the optional child live until a leaf accepts the new owner", async () => {
+      const state = {
+        loaded: [] as string[],
+        stops: [] as string[],
+        fail: false,
+        read: () => "",
+        optional: () => "",
+        follows: 0,
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      await service.installPath(await provider("first"));
+      const sides = ["left", "right"];
+      for (const id of sides)
+        await service.installPath(
+          await artifact(
+            id,
+            { ...consumes, provides: [{ ...tasks, id }] },
+            `
+         const {read}=ctx.get("tasks");
+         ctx.provide(ctx.pluginId,{read:()=>read()});
+        `,
+          ),
+        );
+      await service.installPath(
+        await artifact(
+          "leaf",
+          {
+            ...consumes,
+            inject: sides.map((id) => ({
+              contract: { ...tasks, id },
+              range: "^2",
+            })),
+          },
+          `
+        const left=ctx.get("left"),right=ctx.get("right");
+        if(state.fail)throw Error("leaf refused");
+        ctx.effect(()=>{state.read=()=>left.read()+"/"+right.read()});
+      `,
+        ),
+      );
+      await service.installPath(
+        await artifact(
+          "observer",
+          { ...consumes, inject: [], optional: consumes.inject },
+          `
+        ctx.follow(["tasks"],function(child){
+          if(this!==undefined)throw Error("unexpected host receiver");
+          state.follows++;
+          state.optional=child.get("tasks").read;
+          return ()=>{state.stops.push("observer")};
+        });
+      `,
+        ),
+      );
+      await service.installPath(
+        await artifact(
+          "next",
+          provides,
+          'ctx.provide("tasks",{read:({pluginId})=>pluginId+":next"})',
+        ),
+      );
+      const swap = () =>
+        service.useServiceProvider({ contractId: "tasks", pluginId: "next" });
+      const { read, optional } = state;
+      expect(read()).toBe("left:first/right:first");
+      state.fail = true;
+      await expect(swap()).rejects.toThrow("leaf refused");
+      expect(optional()).toBe("observer:first");
+      expect(read()).toBe("left:first/right:first");
+      expect(state.follows).toBe(1);
+      state.fail = false;
+      await swap();
+      expect(read).toThrow();
+      expect(optional).toThrow();
+      expect(state.read()).toBe("left:next/right:next");
+      expect(state.optional()).toBe("observer:next");
+      expect(state.follows).toBe(2);
+      await service.setEnabled("next", false);
+      expect(state.optional).toThrow();
+      expect(state.stops.filter((id) => id === "observer")).toHaveLength(2);
     });
     it("persists only accepted provider switches, never a failed candidate", async () => {
       const state = {

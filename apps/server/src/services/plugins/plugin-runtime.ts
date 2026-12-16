@@ -7,6 +7,7 @@ import {
   installedServiceEntry,
   serverServiceSource,
 } from "./server-service-artifact.js";
+import { builtinStorage } from "./builtin-service-sources.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
@@ -14,6 +15,7 @@ import {
   type PluginReadSubscriptionTarget,
   calculateExponentialBackoffDelay,
   isPluginOwnedIconPath,
+  pluginIdSchema,
   parseNamespacedGlyph,
   PLUGIN_SDK_MAJOR,
   PLUGIN_SDK_VERSION,
@@ -481,6 +483,10 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       write: (id, pluginId) => setServiceProvider(deps.db, id, pluginId),
     },
   );
+  const storage = builtinStorage(deps.db);
+  async function ensureBuiltins() {
+    if (!services.has(storage.pluginId)) await services.install(storage);
+  }
   function updateServiceWaiters() {
     for (const id of services.ids()) {
       const detail = services.pending(id);
@@ -2455,6 +2461,18 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
           create() {
             const plugin = create();
             return {
+              invoke(run) {
+                const result = pluginCodeContext.run(row.id, run);
+                if (result instanceof Promise) {
+                  const settled = result.then(
+                    () => {},
+                    () => {},
+                  );
+                  plugin.invocations.add(settled);
+                  void settled.then(() => plugin.invocations.delete(settled));
+                }
+                return result;
+              },
               run: (apply) => runEntry(plugin, apply),
               withdraw() {
                 if (loaded.get(row.id) === plugin) loaded.delete(row.id);
@@ -2477,6 +2495,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         if (batch) batch.push(candidate);
         else
           await contexts.transition(async () => {
+            await ensureBuiltins();
             await services.install(candidate);
             updateServiceWaiters();
           });
@@ -2854,12 +2873,31 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     const rows = listInstalledPlugins(deps.db).sort((a, b) =>
       a.id.localeCompare(b.id),
     );
+    await loadTogether(rows);
+  }
+
+  async function loadTogether(
+    rows: readonly InstalledPluginRow[],
+    suppress = false,
+  ): Promise<string[]> {
+    await contexts.transition(async () => {
+      await ensureBuiltins();
+      if (suppress) {
+        const ids = rows.map((row) => row.id).filter((id) => services.has(id));
+        if (ids.length) await services.remove(...ids);
+        updateServiceWaiters();
+      }
+    });
+    const problems: string[] = [];
     await withServerBridgesHeld(async () => {
       const batch: ServiceSource[] = [];
       for (const row of rows) {
-        if (loaded.has(row.id)) continue;
+        if (!suppress && loaded.has(row.id)) continue;
         await withLifecycleLock(row.id, async () => {
-          if (!loaded.has(row.id)) await loadOne(row, batch);
+          if (!suppress && loaded.has(row.id)) return;
+          const problem = await loadOne(row, batch);
+          if (problem !== null)
+            problems.push('plugin "' + row.id + '" did not start: ' + problem);
         });
       }
       if (batch.length)
@@ -2868,18 +2906,21 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
             try {
               await services.install(...group);
             } catch (error) {
-              for (const { pluginId } of group)
-                setStatus(
-                  pluginId,
-                  "error",
-                  error instanceof Error ? error.message : String(error),
+              const problem =
+                error instanceof Error ? error.message : String(error);
+              for (const { pluginId } of group) {
+                setStatus(pluginId, "error", problem);
+                problems.push(
+                  'plugin "' + pluginId + '" did not start: ' + problem,
                 );
+              }
             }
           }
           updateServiceWaiters();
         });
       while (waking.size) await Promise.all(waking.values());
     });
+    return problems;
   }
 
   async function withServerBridgesHeld<T>(pass: () => Promise<T>): Promise<T> {
@@ -2938,6 +2979,8 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     getStatus,
     selectServiceProvider: (id: string, pluginId: string) =>
       contexts.transition(async () => {
+        if (!pluginIdSchema.safeParse(pluginId).success)
+          throw Error("Expected an installed provider ID");
         await services.select(id, pluginId);
         updateServiceWaiters();
       }),
@@ -2962,6 +3005,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     identities,
     isPackagedBuiltinEntry,
     abortLoad,
+    loadTogether,
     loadAll,
     withServerBridgesHeld,
     loaded,

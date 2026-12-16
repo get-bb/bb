@@ -375,6 +375,14 @@ services cannot be removed without a replacement. Safe mode uses built-in
 providers. Private access to existing core dependencies is restricted to
 trusted wrappers, not granted by naming a service or claiming an ID.
 
+The first server wrapper, [storage/kv](../../apps/server/src/services/plugins/builtin-service-sources.ts),
+uses the same private key-value operations as V1. The graph binds the
+installed caller's namespace. Drafts may read but cannot write. There is no
+service that returns the database connection. The wrapper starts independently
+of installed entries, so two readers sharing storage do not share a failure
+boundary. Safe mode withdraws suppressed providers together and considers
+all their offers together on recovery, just as on cold start.
+
 For example, a built-in wrapper can initially forward thread reads and
 sends (other contract members omitted):
 
