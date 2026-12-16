@@ -756,6 +756,26 @@ Use `@get-bb/plugin/thread-work` on the server after activation.
 
 Both lists accept a final abort signal.
 
+### Sending, retrying and editing a turn
+
+`@get-bb/plugin/thread-delivery` exports two local server services.
+
+- `ThreadDelivery`: `ctx.threadsDelivery.defaults(threadId, signal?)`
+  returns the resolved execution options, including source and service tier,
+  or null. `send(threadId, { input, mode })` takes structured prompt parts.
+  For `delivery: "sent"` check `messageSequence` (which may be null);
+  for `"queued"` inspect `queuedMessage`. A lost response does not mean
+  nothing was sent. Do not repeat the send automatically.
+- `ctx.threadsDelivery.retry(threadId, { turnRequestId, sendAt, reason })`
+  retries by reference. Pass the failed request ID to guard against a
+  different failure. Omitting the options targets the current failure.
+  A queued result includes the row ID, deadline and wait reason.
+- `ThreadRewrites`: `ctx.threadsRewrites.edit(threadId, { operationId, expectedRequestSequence, input })`
+  can replace a turn **and remove later conversation history**. This
+  is different from editing an unsent row. Use a unique operation ID
+  and keep the same ID and payload if reconciling a lost edit receipt.
+  A different replacement with that ID conflicts.
+
 ### Working with queued messages
 
 `@get-bb/plugin/queue` exports two local server grants. Neither changes

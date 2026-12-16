@@ -316,6 +316,18 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
       routing: "not-proven",
       test: "apps/server/test/threads/thread-environment-restore.test.ts",
     });
+  for (const [method, target, file] of [
+    ["defaultExecutionOptions", "ThreadDelivery", "threads/turn-failed-retry"],
+    ["retry", "ThreadDelivery", "threads/turn-failed-retry"],
+    ["send", "ThreadDelivery", "public/public-thread-send-idempotency"],
+    ["editMessage", "ThreadRewrites", "threads/thread-edit-message"],
+  ])
+    expect(byName.get("bb.sdk.threads." + method)).toMatchObject({
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/server/test/" + file + ".test.ts",
+    });
   expect(byName.get("bb.sdk.threads.queue.list")).toMatchObject({
     target: "WorkspaceQueue.list",
     status: "implemented",

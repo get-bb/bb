@@ -486,6 +486,18 @@ These services use current server behavior; they do not extract environment
 ownership or replace the thread usage check. 133 implemented, 32 partial,
 226 open.
 
+### Turn delivery and history edits
+
+[Execution and retry](../../apps/server/test/threads/turn-failed-retry.test.ts)
+retain execution source, queued reason, failed request and attempt, plus
+caller attribution on scheduled input. A
+[lost reply after sending](../../apps/server/test/public/public-thread-send-idempotency.test.ts)
+leaves one submitted turn and no duplicate queue entry.
+[Rewrites](../../apps/server/test/threads/thread-edit-message.test.ts) have
+a separate grant: V1 reads the committed operation result without another
+rewrite; changing the replacement conflicts. The narrower worker methods
+remain available. 137 implemented, 29 partial, 225 open.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

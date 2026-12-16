@@ -93,6 +93,11 @@
       "types": "./dist/thread-work.d.ts",
       "default": "./dist/thread-work.js"
     },
+    "./thread-delivery": {
+      "source": "./src/thread-delivery.ts",
+      "types": "./dist/thread-delivery.d.ts",
+      "default": "./dist/thread-delivery.js"
+    },
     "./thread-directory": {
       "source": "./src/thread-directory.ts",
       "types": "./dist/thread-directory.d.ts",

@@ -23,6 +23,8 @@ import {
 } from "@bb/plugin-build";
 import { describeServices, type ServiceClient } from "@get-bb/plugin";
 import { Threads } from "@get-bb/plugin/threads";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { ThreadDelivery } from "@get-bb/plugin/thread-delivery";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   invokePluginInline,
@@ -1309,6 +1311,109 @@ describe("a queued retry", () => {
       ]);
     });
   });
+});
+
+it("preserves complete execution provenance, schedules attributed input and retries a failed request once", async () => {
+  const server = await startTestServer();
+  try {
+    const { thread, environment, requestId } = seedFailableThread(
+      server,
+      "host-turn-delivery",
+    );
+    const threadId = thread.id;
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const pluginId = "turn-delivery";
+    const { client, refused } = await installServiceReader(
+      server,
+      pluginId,
+      ThreadDelivery,
+      (c) => c.retry(threadId),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("edit");
+    const legacy = server.pluginService.getApi(pluginId)!.sdk.threads;
+    const defaults = await client.defaults(threadId);
+    expect(defaults).toEqual(
+      await legacy.defaultExecutionOptions({ threadId }),
+    );
+    expect(defaults?.source).toBeTruthy();
+    await expect(
+      client.defaults(threadId, AbortSignal.abort()),
+    ).rejects.toThrow();
+    const sendAt = Date.now() + 3_600_000;
+    seedRateLimitFailure(server, {
+      threadId,
+      environmentId: environment.id,
+      resetsAtMs: sendAt,
+    });
+    failThread(server, threadId);
+    const retry = vi.spyOn(legacy, "retry");
+    await expect(
+      Reflect.apply(client.retry, null, [threadId, { threadId: "other" }]),
+    ).rejects.toThrow();
+    await expect(
+      client.retry(threadId, { turnRequestId: "invalid" }),
+    ).rejects.toThrow();
+    expect(retry).not.toHaveBeenCalled();
+    const planned = await client.retry(threadId, {
+      sendAt,
+      reason: "Wait for capacity",
+    });
+    const row = onlyQueuedRow(server, threadId);
+    expect(planned).toEqual({
+      ok: true,
+      delivery: "queued",
+      turnRequestId: requestId,
+      attempt: 2,
+      queuedMessageId: row.id,
+      sendAt,
+      waitingOn: { kind: "time" },
+    });
+    expect(retry).toHaveBeenCalledTimes(1);
+    await legacy.queuedMessages.delete({ threadId, queuedMessageId: row.id });
+    const immediate = await client.retry(threadId);
+    expect(immediate).toMatchObject({
+      delivery: "sent",
+      turnRequestId: requestId,
+      attempt: 2,
+    });
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(turnRequests(server, threadId)).toHaveLength(2);
+    const send = vi.spyOn(legacy, "send");
+    const input = {
+      mode: "queue-if-active" as const,
+      input: [{ type: "text" as const, text: "Follow-up" }],
+      sendAt,
+    };
+    await expect(
+      Reflect.apply(client.send, null, [
+        threadId,
+        { ...input, originPluginId: "other" },
+      ]),
+    ).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+    const pending = await client.send(threadId, input);
+    expect(pending.delivery).toBe("queued");
+    if (pending.delivery !== "queued")
+      throw Error("Expected a scheduled message");
+    expect(pending.queuedMessage).toMatchObject({
+      threadId,
+      sendAt,
+      originPluginId: pluginId,
+      content: [{ type: "text", text: "Follow-up" }],
+    });
+    expect(await legacy.queuedMessages.list({ threadId })).toEqual([
+      pending.queuedMessage,
+    ]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(turnRequests(server, threadId)).toHaveLength(2);
+    await server.pluginService.setEnabled(pluginId, false);
+    expect(() => client.send(threadId, input)).toThrow();
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 it("delivers projected failures and runs by-reference retries under the installed caller", async () => {

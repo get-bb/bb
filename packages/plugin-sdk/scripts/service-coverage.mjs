@@ -446,10 +446,9 @@ const proofs = [
   ],
   [
     "service",
-    "Threads.defaults",
-    ["bb.sdk.threads.defaultExecutionOptions"],
-    children,
-    "partial",
+    "ThreadDelivery",
+    ["bb.sdk.threads.defaultExecutionOptions", "bb.sdk.threads.retry"],
+    retries,
   ],
   [
     "service",
@@ -487,7 +486,18 @@ const proofs = [
     "partial",
   ],
   ["service", "Threads.output", ["bb.sdk.threads.output"], children],
-  ["service", "Threads.send", ["bb.sdk.threads.send"], children, "partial"],
+  [
+    "service",
+    "ThreadDelivery",
+    ["bb.sdk.threads.send"],
+    "apps/server/test/public/public-thread-send-idempotency.test.ts",
+  ],
+  [
+    "service",
+    "ThreadRewrites",
+    ["bb.sdk.threads.editMessage"],
+    "apps/server/test/threads/thread-edit-message.test.ts",
+  ],
   [
     "service",
     "ThreadEnvironments",
@@ -578,7 +588,6 @@ const proofs = [
     retries,
     "partial",
   ],
-  ["service", "Threads.retry", ["bb.sdk.threads.retry"], retries, "partial"],
   ["service", "WorkspaceQueue.list", ["bb.sdk.threads.queue.list"], queue],
   [
     "service",

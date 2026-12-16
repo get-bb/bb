@@ -19,6 +19,8 @@ import {
   type ThreadStatus,
 } from "@bb/domain";
 import { threadResponseSchema } from "@bb/server-contract";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { ThreadRewrites } from "@get-bb/plugin/thread-delivery";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
 import { recordQueuedMessageEvents } from "../helpers/plugin-thread-events.js";
@@ -40,7 +42,11 @@ import {
   seedThread,
 } from "../helpers/seed.js";
 import { readJson } from "../helpers/json.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
 const MESSAGE_EDIT_PROVIDERS = ["codex", "pi", "claude-code"] as const;
@@ -294,6 +300,70 @@ function seedEditableThread(
 
 afterEach(() => {
   setPluginThreadEventEmitter(undefined);
+});
+
+it("keeps a committed message rewrite idempotent for a legacy reader and a new installed writer", async () => {
+  const server = await startTestServer();
+  try {
+    const { thread } = seedEditableThread(server);
+    const threadId = thread.id;
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const pluginId = "turn-rewrites";
+    const input = {
+      operationId: "replace-first",
+      expectedRequestSequence: 2,
+      input: [
+        { type: "text" as const, text: "Revised first turn", mentions: [] },
+      ],
+    };
+    const { client, refused } = await installServiceReader(
+      server,
+      pluginId,
+      ThreadRewrites,
+      (c) => c.edit(threadId, input),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("send");
+    const legacy = server.pluginService.getApi(pluginId)!.sdk.threads;
+    const edit = vi.spyOn(legacy, "editMessage");
+    await expect(
+      Reflect.apply(client.edit, null, [threadId, { ...input, mode: "start" }]),
+    ).rejects.toThrow();
+    expect(edit).not.toHaveBeenCalled();
+    const result = await client.edit(threadId, input);
+    expect(result).toEqual({
+      ok: true,
+      operationId: input.operationId,
+      requestSequence: 13,
+    });
+    expect(edit).toHaveBeenCalledTimes(1);
+    const previous = listEvents(server.db, { threadId }).map((e) => e.sequence);
+    expect(previous).toEqual([1, 12, 13]);
+    await expect(
+      client.edit(threadId, {
+        ...input,
+        input: [{ type: "text", text: "Different replacement" }],
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await legacy.editMessage({ threadId, ...input })).toEqual(result);
+    expect(listEvents(server.db, { threadId }).map((e) => e.sequence)).toEqual(
+      previous,
+    );
+    const sent = await waitForQueuedCommand(
+      server,
+      ({ command }) =>
+        command.type === "thread.start" && command.threadId === threadId,
+      5000,
+    );
+    expect(sent.command).toMatchObject({ input: input.input });
+    expect(
+      listQueuedThreadCommands(server, "thread.start", threadId),
+    ).toHaveLength(1);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await server.close();
+  }
 });
 
 describe("editThreadMessage", () => {
