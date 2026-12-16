@@ -161,3 +161,49 @@ export const ProviderPicker = defineService("providers/picker", {
       ) => Promise<PickerOptions>
     >(),
 });
+
+export interface Readiness {
+  providerId: string;
+  displayName: string;
+  status:
+    | "ready"
+    | "not_installed"
+    | "unauthenticated"
+    | "expired"
+    | "unsupported_version"
+    | "unknown";
+  statusMessage: string | null;
+  installedVersion: string | null;
+  minimumSupportedVersion: string | null;
+  canInstall: boolean;
+  canUpdate: boolean;
+}
+export type QuotaWindow = {
+  label: string;
+  usedPercent: number;
+  resetsAt: string | null;
+  cost?: { usedUsdCents: number; limitUsdCents: number };
+};
+export type Usage =
+  | { status: "ok"; windows: QuotaWindow[] }
+  | { status: "unauthenticated" | "expired" | "not_installed" | "error" };
+export const ProviderReadiness = defineService("providers/readiness", {
+  states:
+    local<
+      (
+        providerId?: string,
+        input?: Source,
+        signal?: AbortSignal,
+      ) => Promise<{ providers: Readiness[] }>
+    >(),
+});
+export const ProviderUsage = defineService("providers/usage", {
+  limits:
+    local<
+      (
+        providerId?: string,
+        input?: { hostId?: string; refresh?: boolean },
+        signal?: AbortSignal,
+      ) => Promise<Record<string, Usage>>
+    >(),
+});

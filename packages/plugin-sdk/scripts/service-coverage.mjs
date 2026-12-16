@@ -82,6 +82,9 @@ const families = {
     ],
     "Separate owner controls from plugin reads": [
       "bb.sdk.plugins",
+      "bb.sdk.system.reloadConfig",
+      "bb.sdk.system.updateGeneralSettings",
+      "bb.sdk.system.updateExperiments",
       "bb.sdk.hosts.experimental_reconnect",
       "bb.sdk.providers.setEnabled",
       "bb.sdk.hosts.experimental_getEnrollmentCommand",
@@ -94,6 +97,7 @@ const families = {
       "bb.sdk.system.deleteMachineEnvironmentVariable",
       "bb.sdk.system.replaceMachineEnvironment",
     ],
+    "Review shared server file access": ["bb.server.experimental_dataDir"],
     "Do not expose private telemetry": [
       "bb.sdk.system.experimental_recordTelemetryEvent",
     ],
@@ -144,6 +148,18 @@ const proofs = [
     ["bb.log.debug", "bb.log.info", "bb.log.warn", "bb.log.error"],
     author,
     "partial",
+  ],
+  [
+    "binding",
+    "StorageFiles.directory",
+    ["bb.storage.experimental_directory"],
+    installed,
+  ],
+  [
+    "binding",
+    "ServerUrls",
+    ["bb.server.experimental_appUrl", "bb.server.loopbackBaseUrl"],
+    installed,
   ],
   ["binding", "PluginLifecycle.install", ["bb.onInstall"], installed],
   [
@@ -700,6 +716,33 @@ const proofs = [
     "CliSkills.install",
     ["bb.sdk.system.installCliSkills"],
     "apps/server/test/system/install-cli-skills.test.ts",
+  ],
+  [
+    "service",
+    "ProviderUsage.limits",
+    ["bb.sdk.system.usageLimits"],
+    "apps/server/test/public/public-system-usage-limits.test.ts",
+    "partial",
+  ],
+  [
+    "service",
+    "ProviderReadiness.states",
+    ["bb.sdk.system.providerStates"],
+    "apps/server/test/system/provider-states.test.ts",
+    "partial",
+  ],
+  [
+    "service",
+    "Keyboard.layout",
+    ["bb.sdk.system.config"],
+    "apps/server/test/system/app-keybindings.test.ts",
+    "partial",
+  ],
+  [
+    "service",
+    "KeyboardEdits.replace",
+    ["bb.sdk.system.updateKeyboardSettings"],
+    "apps/server/test/system/app-keybindings.test.ts",
   ],
   ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
   [

@@ -1,6 +1,7 @@
 import { createDeferredPromise } from "@bb/test-helpers";
 import { createHash } from "node:crypto";
 import {
+  stat,
   copyFile,
   mkdtemp,
   mkdir,
@@ -45,7 +46,12 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
-import { Storage, type PluginSqlite } from "@get-bb/plugin/storage";
+import { ServerUrls } from "@get-bb/plugin/server";
+import {
+  StorageFiles,
+  Storage,
+  type PluginSqlite,
+} from "@get-bb/plugin/storage";
 import { Skills, SkillRegistry } from "@get-bb/plugin/skills";
 import { Providers } from "@get-bb/plugin/providers";
 import {
@@ -1418,6 +1424,79 @@ describe("plugin bb.sdk bind gate", () => {
       );
       expect(row.status).toBe("running");
       expect(state.late).toThrow("during activation");
+    });
+
+    it("scopes file directories to the caller and resolves server addresses only while live", async () => {
+      const folders = new Map<string, () => string>();
+      const state = {
+        loaded: [] as string[],
+        errors: [] as string[],
+        folders,
+        urls: null as null | {
+          app: () => string | null;
+          loopback: () => string;
+        },
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const entry = (id: string) =>
+        artifact(
+          id,
+          describeServices({ inject: [StorageFiles] }),
+          `
+ const {directory}=ctx.get("storage/files");
+ for(const check of [directory,()=>ctx.get("system/urls"),()=>ctx.get("storage")]){
+ try{check()}catch(e){state.errors.push(e.message)}
+ }
+ ctx.effect(()=>{state.folders.set(ctx.pluginId,directory)});
+ `,
+        );
+      for (const id of ["files-a", "files-b"]) {
+        const row = await service.installPath(await entry(id));
+        expect(row.status, row.statusDetail ?? id).toBe("running");
+        expect(state.errors.splice(0)).toEqual([
+          expect.stringContaining("active plugin"),
+          expect.stringContaining("Undeclared"),
+          expect.stringContaining("Undeclared"),
+        ]);
+        const dir = folders.get(id)!;
+        const own = join(workDir, "data", "plugins", id, "files");
+        await expect(stat(own)).rejects.toMatchObject({ code: "ENOENT" });
+        expect(() => Reflect.apply(dir, null, ["other"])).toThrow();
+        expect(dir()).toBe(own);
+        await writeFile(join(own, "note"), id);
+        expect(dir()).toEqual(
+          requireApi(service, id).storage.experimental_directory(),
+        );
+      }
+      const stale = folders.get("files-a")!;
+      expect((await service.reload("files-a")).ok).toBe(true);
+      expect(stale).toThrow();
+      for (const id of ["files-a", "files-b"])
+        expect(await readFile(join(folders.get(id)!(), "note"), "utf8")).toBe(
+          id,
+        );
+      const row = await service.installPath(
+        await artifact(
+          "addresses",
+          describeServices({ inject: [ServerUrls] }),
+          'const urls=ctx.get("system/urls");ctx.effect(()=>{state.urls=urls})',
+        ),
+      );
+      expect(row.status, row.statusDetail ?? "urls").toBe("running");
+      const urls = state.urls!;
+      expect(Object.keys(urls).sort()).toEqual(["app", "loopback"]);
+      expect(urls.app()).toBe(appUrl);
+      expect(urls.loopback).toThrow("not available until");
+      service.bindSdk({ baseUrl: "http://127.0.0.1:9" });
+      expect(urls.loopback()).toBe("http://127.0.0.1:9");
+      appUrl = null;
+      expect(urls.app()).toBeNull();
+      await service.setEnabled("addresses", false);
+      expect(urls.app).toThrow();
+      expect(urls.loopback).toThrow();
+      expect(folders.get("files-b")!()).toBe(
+        requireApi(service, "files-b").storage.experimental_directory(),
+      );
     });
 
     it("scopes SQLite statements and transactions to the installed generation, keeping rejected migrations out", async () => {

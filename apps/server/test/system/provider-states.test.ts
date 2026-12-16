@@ -13,7 +13,9 @@ import {
   seedHostSession,
   seedProjectWithSource,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { ProviderReadiness } from "@get-bb/plugin/providers";
+import { installServiceReader } from "../helpers/service-reader.js";
+import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 function readyHealth(providerId: string): ProviderHealth {
   return {
@@ -46,6 +48,90 @@ function healthForInstalledOnlyProvider(
     ? { ...readyHealth(providerId), status: "not_installed" }
     : readyHealth(providerId);
 }
+
+it("routes readiness to the environment and drops account and internal setup fields", async () => {
+  const server = await startTestServer();
+  try {
+    const { host, session } = seedHostSession(server.deps, {
+      id: "provider-ready",
+    });
+    const hostId = host.id;
+    const { project } = seedProjectWithSource(server.deps, { hostId });
+    const environment = seedEnvironment(server.deps, {
+      hostId,
+      projectId: project.id,
+    });
+    const environmentId = environment.id;
+    const providerId = "codex";
+    server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+    const { client, refused } = await installServiceReader(
+      server,
+      "readiness",
+      ProviderReadiness,
+      (c) => c.states(providerId, { hostId }),
+    );
+    expect(refused).toContain("active plugin");
+    expect(client).not.toHaveProperty("limits");
+    const responder = registerHostRpcResponder(server, {
+      hostId,
+      sessionId: session.id,
+      handle({ command }) {
+        if (command.type !== "provider.health") throw Error(command.type);
+        expect(command.cwd).toBe(environment.path);
+        return {
+          ok: true,
+          result: {
+            supported: true,
+            health: { ...readyHealth(command.providerId), extra: "private" },
+          },
+        };
+      },
+    });
+    await expect(
+      Reflect.apply(client.states, null, [
+        providerId,
+        { hostId, environmentId },
+      ]),
+    ).rejects.toThrow();
+    expect(responder.requests).toHaveLength(0);
+    const { providers } = await client.states(providerId, { environmentId });
+    expect(providers).toHaveLength(1);
+    expect(providers[0]).toMatchObject({
+      providerId,
+      status: "ready",
+      installedVersion: "1.0.0",
+    });
+    for (const key of [
+      "accountEmail",
+      "loginCommand",
+      "localLoginCommand",
+      "internal_DO_NOT_USE_guidedSignIn",
+      "extra",
+      "planLabel",
+    ])
+      expect(providers[0]).not.toHaveProperty(key);
+    const legacy = server.pluginService.getApi("readiness")!.sdk.system;
+    const original = await legacy.providerStates({ providerId, environmentId });
+    expect(original.providers[0]).toMatchObject({
+      ...providers[0],
+      accountEmail: providerId + "@example.com",
+    });
+    responder.unregister();
+    const paused = seedHost(server.deps, { id: "paused-reader" });
+    updateHost(server.db, server.hub, paused.id, {
+      phase: "suspended",
+      suspendedAt: 123,
+    });
+    expect(
+      (await client.states(providerId, { hostId: paused.id })).providers,
+    ).toMatchObject([
+      { providerId, status: "unknown", statusMessage: "Machine is paused." },
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+    await server.close();
+  }
+});
 
 describe("getProviderStates", () => {
   it("reports paused readiness without probing a suspended host", async () => {

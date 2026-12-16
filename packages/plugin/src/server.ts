@@ -1,5 +1,11 @@
 import { execute } from "./execute.js";
-import { describeServices, type Settings, type Service } from "./contract.js";
+import {
+  defineService,
+  local,
+  describeServices,
+  type Settings,
+  type Service,
+} from "./contract.js";
 import type { ServiceClient } from "./surface.js";
 import {
   context,
@@ -89,3 +95,8 @@ export function definePlugin<
     },
   });
 }
+
+export const ServerUrls = defineService("system/urls", {
+  app: local<() => string | null>(),
+  loopback: local<() => string>(),
+});

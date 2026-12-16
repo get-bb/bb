@@ -677,6 +677,33 @@ receive one install each and retain distinct success and failure results.
 An unknown machine prevents the batch before dispatch. No real updates
 or skill installations. 210 implemented, 24 partial, 157 open.
 
+### Scoped system reads, overrides and infrastructure
+
+[Provider readiness](../../apps/server/test/system/provider-states.test.ts)
+preserves environment routing and paused-machine behavior.
+[Usage](../../apps/server/test/public/public-system-usage-limits.test.ts)
+shares the V1 cache and refresh behavior. Both remain **partial**:
+account and setup fields and raw quota errors are not part of these
+contracts. [Keyboard tests](../../apps/server/test/system/app-keybindings.test.ts)
+cover platform overrides, null bindings, duplicates, inactive plugin
+commands and V1 reset. The layout is only a **partial** projection of
+system config; replacing keyboard overrides does not replace settings.
+
+[Two installed owners](../../apps/server/test/services/plugins/plugin-sdk.test.ts)
+create separate file directories after commit. Contents survive a
+reload; the original accessor stops working. Loopback fails until bind,
+and the app URL tracks changes. These checks cover **service calls**,
+not sandboxing Node file operations. Account Pool, MCP and Storage
+Retention still reference the wider data root. Review their needs
+individually rather than declaring the owned directory equivalent.
+
+The server root, managed config reload, experimental feature changes
+and full settings replacement remain open for review. The last two can
+affect active plugins, routing or user consent. See the exact
+[proposals and references](../../packages/plugin-sdk/scripts/service-reviews.mjs).
+214 implemented, 27 partial, 150 open including 75 proposals. No routing
+change.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
