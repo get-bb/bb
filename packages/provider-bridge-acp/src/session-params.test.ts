@@ -287,7 +287,12 @@ describe("buildAcpSessionParams bb tool deferral", () => {
       expect(params.instructions).toContain(
         "bb tools available through bb_call_tool: probe_19",
       );
-      expect(params.instructions).not.toContain("AskUserQuestion");
+      expect(params.instructions).not.toContain(
+        "bb_call_tool: AskUserQuestion",
+      );
+      expect(params.instructions).toContain(
+        "`bb-bridge` MCP server's `AskUserQuestion`",
+      );
     }
   });
 
@@ -456,5 +461,65 @@ describe("buildAcpSessionParams skill instructions", () => {
 
   it("omits the instructions key entirely when there is nothing to say", () => {
     expect(paramsWithOptions({})).not.toHaveProperty("instructions");
+  });
+});
+
+describe("buildAcpSessionParams Antigravity question instructions", () => {
+  const askUserQuestionTool = {
+    name: "AskUserQuestion",
+    description: "Ask the user a question.",
+    inputSchema: { type: "object", properties: {} },
+    alwaysListed: true as const,
+  };
+
+  function agyParams(
+    dynamicTools: AcpSessionParams["dynamicTools"],
+    dialectId?: string,
+    command = "agy",
+  ): AcpSessionParams {
+    return buildAcpSessionParams({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      cwd: "/workspace",
+      ...(dialectId === undefined ? {} : { dialectId }),
+      ...(dynamicTools === undefined ? {} : { dynamicTools }),
+      options: { ...BASE_OPTIONS },
+      launchSpec: launchSpecFor({
+        displayName: "Antigravity",
+        command,
+        args: ["acp"],
+        env: {},
+      }),
+      providerLabel: "acp-antigravity",
+      threadId: "thread-1",
+    });
+  }
+
+  it("instructs Antigravity to use bb-bridge AskUserQuestion instead of built-in ask_question", () => {
+    const params = agyParams([askUserQuestionTool], "antigravity");
+    expect(params.instructions).toContain(
+      "`bb-bridge` MCP server's `AskUserQuestion`",
+    );
+    expect(params.instructions).toContain("built-in `ask_question`");
+  });
+
+  it("points to bb_call_tool if AskUserQuestion is deferred past the direct listing budget", () => {
+    const hugeAlwaysListed = {
+      name: "huge_tool",
+      description: "x".repeat(15_900),
+      inputSchema: { type: "object", properties: {} },
+      alwaysListed: true as const,
+    };
+    const params = agyParams([hugeAlwaysListed, askUserQuestionTool]);
+    expect(params.instructions).toContain(
+      "`AskUserQuestion` through `bb-bridge`'s `bb_call_tool`",
+    );
+    expect(params.instructions).toContain("built-in `ask_question`");
+  });
+
+  it("does not emit Antigravity question instructions when AskUserQuestion is absent or on other dialects", () => {
+    expect(agyParams([])).not.toHaveProperty("instructions");
+    const generic = agyParams([askUserQuestionTool], "acp", "custom-agent");
+    expect(generic).not.toHaveProperty("instructions");
   });
 });
