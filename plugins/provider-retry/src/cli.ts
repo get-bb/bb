@@ -1,5 +1,4 @@
-import type { RetryDiagnostic } from "./diagnostics.js";
-import type { ThreadQueue } from "@get-bb/plugin-sdk/next";
+import type { RetryDiagnostic } from "./diagnostic.js";
 import {
   PluginCliError,
   cliCommand,
@@ -8,11 +7,7 @@ import {
   type PluginCliContext,
   type PluginCliResult,
 } from "@get-bb/plugin-sdk";
-import {
-  findQueuedRetry,
-  listQueuedRetries,
-  type QueuedRetry,
-} from "./queued-retries.js";
+import type { RetryQueue, QueuedRetry } from "./queued-retries.js";
 
 const JSON_OPTION = {
   type: "boolean",
@@ -48,13 +43,13 @@ function requiredThreadId(
 }
 
 async function act(
-  queue: ThreadQueue,
+  queue: RetryQueue,
   threadId: string,
   json: boolean,
   command: "cancel" | "retry",
 ): Promise<PluginCliResult> {
-  const queued = await findQueuedRetry(queue, threadId);
-  if (queued === null) {
+  const [queued] = await queue.list(threadId);
+  if (queued === undefined) {
     throw new PluginCliError(
       `No pending provider retry exists for ${threadId}.`,
       {
@@ -82,7 +77,7 @@ async function act(
 
 export function registerProviderRetryCli(
   cli: PluginCli,
-  queue: ThreadQueue,
+  queue: RetryQueue,
   getDecision: (threadId: string) => Promise<RetryDiagnostic | null>,
 ): void {
   cli.register(
@@ -106,8 +101,7 @@ export function registerProviderRetryCli(
           async run(input, context) {
             const threadId =
               input.positionals["thread-id"] ?? context.threadId ?? null;
-            const queued = await listQueuedRetries(
-              queue,
+            const queued = await queue.list(
               threadId === null ? undefined : threadId,
             );
             if (input.options.json) {

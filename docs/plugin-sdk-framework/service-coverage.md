@@ -134,10 +134,17 @@ before deciding whether a worker needs another attempt.
   starts. On a final decline both paths fail the run with the same
   error and one child. Only the preview uses historical discovery.
 
-These are two registration surfaces per pilot in the harness, not
-a change to the default entries. The preview still owns settings,
-tools, background work, CLI and legacy wire names. No public contract
-package, installation proof or conversion credit is implied.
+Those two tests use paired registration surfaces in a harness. The
+[service server](../../packages/plugin-pilots/retry/server.ts) now also
+runs Provider Retry without the preview. An [installed comparison](../../tests/integration/fake/retry-services.test.ts)
+checks real scheduling, live settings, CLI and saved decisions across
+both generations and rollback. [Native routing tests](../../packages/plugin-pilots/test/retry-service.test.ts)
+cover contributor order, validation, timeout, retirement and refusal.
+
+This is not an installed Workflows proof. Stock Account Pool still
+publishes its historical availability method, not the typed routing
+hook. No stock switch, public contract release or conversion credit
+is implied.
 
 ## Five mixed servers (BB-104 / BB-105)
 

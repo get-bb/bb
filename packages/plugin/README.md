@@ -73,8 +73,11 @@ refresh state, emit events or ask hooks. Method functions receive the
 installed caller and lifetime as `this.pluginId` and `this.signal`.
 Use ordinary methods rather than arrow functions if you need that receiver.
 A hook owner iterates `handle.listeners("beforeDispatch")` in registration
-order and decides when to stop. No listener or notification is published
-from a discarded version.
+order and decides when to stop. Each callable has a read-only `pluginId`
+from the contributing entry. An owner that needs a different order can
+sort a copy, as the [retry policy](../plugin-pilots/retry/server.ts) does
+to preserve the earlier contributor order. No listener or notification
+is published from a discarded version.
 
 Declare `optional: [Tasks]` instead of `inject` to use
 `ctx.inject([Tasks], child => ...)`. The parent remains active when Tasks

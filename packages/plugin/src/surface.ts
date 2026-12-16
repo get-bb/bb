@@ -125,6 +125,8 @@ export type Provider<S extends Service> = {
   listeners<K extends Keys<S, "hook">>(
     key: K,
   ): ReadonlyArray<
-    (...args: Args<Members<S>[K], false>) => Result<Members<S>[K], false>
+    ((...args: Args<Members<S>[K], false>) => Result<Members<S>[K], false>) & {
+      readonly pluginId: string;
+    }
   >;
 };
