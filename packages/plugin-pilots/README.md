@@ -140,8 +140,43 @@ a fresh child, switches a refusing optional provider back to Provider Retry
 and interrupts a held child. The background attempt checkpoints the
 interrupted run and requests the child stop before withdrawal. Restart
 claims the run again; cancelling it twice changes it only once. Rollback
-can still inspect all five runs. The service entry does not register the
-agent tools, skill or app UI yet.
+can still inspect all five runs. The same suite compares the two agent
+tools, per-thread skill and schema selection, and the installed app
+bindings. A wrong structured value is repairable by the same worker.
+
+## Installed Workflows UI
+
+The [service app](retry/app.tsx) injects `ThreadView` and `WorkflowRuns`.
+The [preview entry](../../plugins/workflows/src/app.tsx) keeps its
+original slot registrations and grouped reads. Both use [the same
+components](../../plugins/workflows/src/surfaces.tsx), including stale
+data on refresh failure, run ID validation and one stop button.
+
+To repeat the browser check, build the host app and use the integration
+harness with its static directory and scripted provider. Use the
+[worker fixture](../../tests/integration/helpers/workflow-fixture.ts)
+and a fresh folder per generation. Keep one install ID
+(`workflow-worker-pilot`) and one browser document. Do not run the
+stock worker beside the pilot.
+
+1. Build `workflow-worker-preview` with the preview app. Use the CLI
+   on a ready fake thread to start a fixed script with a held child.
+   Have the echo provider return the actual run's preview directive on
+   its own line. Check the card and open the panel from the banner.
+2. Disable, swap in `workflow-worker` with `worker.services` and
+   `describeServices(appServices)` from [runs.ts](retry/runs.ts),
+   and re-enable. The original panel should show the recovered run.
+   Reopen from the message card and follow the agent to the new child.
+3. Go back and start a second run. Expand the two-run stack. Stop
+   the first in its panel; only the second should remain in the banner.
+   Open that run from the banner.
+4. Disconnect the browser and stop the second run by CLI. A failed
+   refresh should retain the existing card. Reconnect without making
+   another edit. Both cards and the panel should now show Cancelled.
+5. Restore the preview pair. In the trial the original app hash and
+   both histories returned, the second tab stayed selected and the
+   CLI reported one delivered notification per run. No real model or
+   user data was involved.
 
 ## Keep Awake
 

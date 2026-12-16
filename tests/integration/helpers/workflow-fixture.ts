@@ -13,7 +13,7 @@ export async function buildWorkflowFixture(
   pluginId: string,
   entry: string,
   serviceManifest?: Manifest,
-  appManifest?: Manifest,
+  appManifest?: Manifest | "preview",
 ) {
   const skills =
     entry === "workflow-worker" || entry === "workflow-worker-preview";
@@ -65,9 +65,19 @@ export async function buildWorkflowFixture(
         join(build, "package.json"),
         JSON.stringify({ ...pkg, bb: { ...pkg.bb, app: "./app.ts" } }),
       );
-      await cp(join(fixtures, "workflow-reader.ts"), join(build, "app.ts"));
+      const preview = appManifest === "preview";
+      await writeFile(
+        join(build, "app.ts"),
+        preview
+          ? 'export {default} from "../../../plugins/workflows/src/app.js";'
+          : 'export {default} from "@bb/plugin-pilots/workflow-app";',
+      );
       await buildPluginApp(build, INTEGRATION_APP_VERSION, toolchain, {
-        serviceManifest: appManifest,
+        serviceManifest: preview ? undefined : appManifest,
+        bundledContentRoots: [
+          join(import.meta.dirname, "../../../plugins/workflows/src"),
+          join(import.meta.dirname, "../../../packages/shared-ui/src"),
+        ],
         minify: true,
         hostProvidedZod: false,
       });

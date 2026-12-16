@@ -1,5 +1,6 @@
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { removePathWithRetry } from "../helpers/remove-path.js";
 import { buildWorkflowFixture } from "../helpers/workflow-fixture.js";
 import {
   appCatalogSchema,
@@ -12,7 +13,8 @@ import { z } from "zod";
 import { RetryDecisions } from "@bb/plugin-pilots/retry-api";
 import { buildRetry } from "@bb/plugin-pilots/retry";
 import fault from "../fixtures/retry-fault.js";
-import readerApp from "../fixtures/workflow-reader.js";
+import { appServices } from "@bb/plugin-pilots/workflow-runs";
+import { describeServices } from "@get-bb/plugin";
 import worker from "../fixtures/workflow-worker.js";
 import { INTEGRATION_APP_VERSION } from "../helpers/builtin-plugin-fixture.js";
 import { createIntegrationFetch } from "../helpers/fetch.js";
@@ -108,13 +110,19 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
   const dir = join(root, "worker");
   const old = join(root, "old-worker");
   const next = join(root, "next-worker");
-  await buildWorkflowFixture(dir, pluginId, "workflow-worker-preview");
+  await buildWorkflowFixture(
+    dir,
+    pluginId,
+    "workflow-worker-preview",
+    undefined,
+    withApp ? "preview" : undefined,
+  );
   await buildWorkflowFixture(
     next,
     pluginId,
     "workflow-worker",
     worker.services,
-    withApp ? readerApp.services : undefined,
+    withApp ? describeServices(appServices) : undefined,
   );
   const enabled = (row: Awaited<ReturnType<typeof plugins.install>>) => {
     expect(row.status, row.statusDetail ?? "worker").toBe("running");
@@ -122,15 +130,30 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
       { name: "workflow-worker", state: "running" },
     ]);
   };
-  const swap = async (from: string, to: string) => {
+  const copy = async (from: string, to: string) => {
+    const app = join(from, "dist", "app.js");
+    await cp(from, to, {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      filter: (file) => file !== app,
+    });
+    if (withApp)
+      await writeFile(join(to, "dist", "app.js"), await readFile(app), {
+        flag: "wx",
+      });
+  };
+  const swap = async (from: string) => {
     await plugins.disable({ pluginId });
-    await rename(dir, to);
-    await rename(from, dir);
+    await removePathWithRetry(dir);
+    await copy(from, dir);
     enabled(await plugins.enable({ pluginId }));
   };
 
-  const install = async () =>
+  const install = async () => {
     enabled(await plugins.install({ source: "path:" + dir }));
+    await copy(dir, old);
+  };
   return {
     root,
     project,
@@ -147,8 +170,8 @@ async function installedWorker(h: IntegrationHarness, withApp = false) {
     running,
     enabled,
     install,
-    upgrade: () => swap(next, old),
-    rollback: () => swap(old, next),
+    upgrade: () => swap(next),
+    rollback: () => swap(old),
   };
 }
 
@@ -514,6 +537,26 @@ it(
           outputSchema: z.unknown(),
         });
       await install();
+      async function appBundle() {
+        const row = (await plugins.list()).plugins.find(
+          (item) => item.id === pluginId,
+        );
+        const bundle = row?.app.bundle;
+        if (!bundle?.compatible)
+          throw Error("Expected the installed Workflow UI");
+        const response = await request(h.serverUrl + bundle.jsUrl);
+        expect(response.status).toBe(200);
+        const source = await response.text();
+        for (const id of [
+          "workflow-status",
+          "workflow-run",
+          "workflow-preview",
+        ])
+          expect(source).toContain(id);
+        return bundle;
+      }
+      const preview = await appBundle();
+      expect(preview.jsUrl).not.toContain("bb_services=1");
       const previous = await run("--script", source('return "cached";'));
       await check(previous, "succeeded");
       const expected = await oldView(previous);
@@ -521,6 +564,9 @@ it(
         run: { id: previous, resultAvailable: true },
       });
       await upgrade();
+      const current = await appBundle();
+      expect(current.jsUrl).toContain("bb_services=1");
+      expect(current.hash).not.toBe(preview.hash);
       const post = (body: object, signal?: AbortSignal) =>
         request(h.serverUrl + "/api/v1/plugins/services/apps", {
           method: "POST",
@@ -532,6 +578,9 @@ it(
         await (await post({ kind: "describe" })).json(),
       );
       const app = catalog.find((item) => item.pluginId === pluginId);
+      expect(app?.declaration.serviceManifest).toEqual(
+        describeServices(appServices),
+      );
       expect(app?.servers).toMatchObject([
         { providerId: pluginId, contract: { id: "workflows/runs" } },
       ]);
@@ -655,6 +704,7 @@ it(
         { data: { run: { id: started, status: "cancelled" } } },
       ]);
       await rollback();
+      expect((await appBundle()).hash).toBe(preview.hash);
       expect((await stop(id, { runId: started })).status).toBe(422);
       expect(terminal[2]).toEqual({
         key: "detail",
