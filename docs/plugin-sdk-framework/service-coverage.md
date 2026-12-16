@@ -1001,6 +1001,19 @@ SDK. The three paths remain partial for the rest of the V1 action context.
 **240 implemented, 27 partial, 124 open** including 90 review proposals.
 No routing credit.
 
+### Home, overlay, thread and message display
+
+[Installed app checks](../../apps/app/src/lib/installed-service-apps.test.tsx)
+compare eleven registrations to the existing collector and exercise
+two icon surfaces, including a live glyph swap and same-ID providers. They render
+each component through the contributor's bindings, check both message
+roles and nullable placement, and reject bad labels, orders, groups or
+placement without publishing any part of a failed update. The app
+passes the environment ID rather than the old one-field wrapper.
+Message labels get no body. **253 implemented, 27 partial, 111 open**
+including 90 review proposals. These are installed grants, not evidence
+that stock renderers use them.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a

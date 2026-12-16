@@ -31,6 +31,16 @@ import {
 import { collectPluginAppRegistrations } from "./plugin-app-definition";
 import { buildPluginPaletteActions } from "./command-palette/palette-plugin-actions";
 import { unavailablePluginActionContext } from "./plugin-action-context-provider";
+import { Icon } from "@bb/shared-ui/icon";
+import { act } from "@testing-library/react";
+import {
+  AppIcons,
+  ProviderIcons,
+  HomeView,
+  AppOverlays,
+  ThreadDetails,
+  MessageLabels,
+} from "@get-bb/plugin/app-views";
 import { SettingsView } from "@get-bb/plugin/settings-view";
 import {
   definePlugin,
@@ -558,6 +568,360 @@ it("publishes app and composer commands through the palette as a unit, scoped to
   }
 });
 
+it("installs app glyphs and provider artwork independently by kind and restores the original on removal", async () => {
+  const state = createPluginFrontendReconcileState();
+  const pluginId = "marks";
+  const item = marked(pluginId, "first");
+  let candidates = [item];
+  const host = deps(() => candidates);
+  let published: PluginRegistrationSet | undefined;
+  host.setRegistrations = (id, set) => {
+    published = set;
+    setPluginSlotRegistrations(id, set);
+  };
+  host.removeRegistrations = removePluginSlotRegistrations;
+  const make = (mode: string) =>
+    definePlugin({
+      inject: [AppIcons, ProviderIcons],
+      apply(ctx) {
+        const art = (name: string) =>
+          function Artwork({ className }: { className?: string }) {
+            const grant = useService(AppIcons);
+            return (
+              <svg
+                data-testid={mode + "-" + name}
+                className={className}
+                data-grant={typeof grant.glyph.add}
+              />
+            );
+          };
+        ctx.pluginIcons.glyph.add({
+          id: "marks/receipt",
+          component: art("glyph"),
+        });
+        ctx.pluginProviderIcons.agentIcon.add({
+          id: "same",
+          component: art("agent"),
+        });
+        ctx.pluginProviderIcons.machineIcon.add({
+          id: "same",
+          component: art("machine"),
+        });
+        ctx.pluginProviderIcons.environmentIcon.add({
+          id: "same",
+          component: art("environment"),
+        });
+        if (mode === "duplicate")
+          ctx.pluginIcons.glyph.add({
+            id: "marks/receipt",
+            component: art("other"),
+          });
+        if (mode === "bad")
+          ctx.pluginProviderIcons.agentIcon.add({
+            id: "bad/key",
+            component: art("bad"),
+          });
+      },
+    });
+  let current = make("first");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json([entry(pluginId, item.bundle.hash, current)]),
+    ),
+  );
+  host.importModule = async () => ({ default: current });
+  const run = async (mode: string) => {
+    current = make(mode);
+    item.bundle.hash = mode;
+    await act(async () => {
+      await settleLazyModules(reconcilePluginFrontends(state, host));
+    });
+  };
+  const view = render(<Icon name="marks/receipt" fallback="Check" />);
+  try {
+    await run("first");
+    expect(screen.getByTestId("first-glyph").getAttribute("data-grant")).toBe(
+      "function",
+    );
+    const icons = published!.providerIcons!;
+    expect(icons.map((row) => [row.providerId, row.providerKind])).toEqual([
+      ["same", "agent"],
+      ["same", "machine"],
+      ["same", "environment"],
+    ]);
+    const drawings = render(
+      <>
+        {icons.map(({ providerKind, icon: Art }) => (
+          <Art key={providerKind} className="size-3" />
+        ))}
+      </>,
+    );
+    for (const kind of ["agent", "machine", "environment"])
+      expect(
+        screen.getByTestId("first-" + kind).classList.contains("size-3"),
+      ).toBe(true);
+    drawings.unmount();
+    for (const bad of ["duplicate", "bad"]) {
+      await run(bad);
+      expect(
+        state.diagnostics.get(pluginId)?.lastFailure?.message,
+      ).toBeTruthy();
+      expect(screen.getByTestId("first-glyph")).toBeDefined();
+    }
+    await run("second");
+    expect(screen.getByTestId("second-glyph")).toBeDefined();
+    candidates = [];
+    await run("removed");
+    expect(view.container.querySelector('[data-icon="Check"]')).not.toBeNull();
+  } finally {
+    discardPluginFrontends(state, host);
+    removePluginSlotRegistrations(pluginId);
+  }
+});
+it("projects home, overlay, thread and message slots under the contributor with validated registration metadata", async () => {
+  const state = createPluginFrontendReconcileState();
+  const pluginId = "display";
+  const item = marked(pluginId, "v1");
+  let candidates = [item];
+  const host = deps(() => candidates);
+  const updates: PluginRegistrationSet[] = [];
+  host.setRegistrations = vi.fn<
+    PluginFrontendReconcileDeps["setRegistrations"]
+  >((id, set) => {
+    expect(id).toBe(pluginId);
+    updates.push(set);
+  });
+  host.removeRegistrations = vi.fn();
+  const group = { group: "usage", order: -2 };
+  const ordered = { order: 10 };
+  const title = { title: "Resources" };
+  const placement = { placement: "actionRow" as const };
+  const control = collectPluginAppRegistrations(
+    definePluginApp((app) => {
+      const component = () => null;
+      const slots = app.slots;
+      slots.homepageSection({ id: "start", ...title, component });
+      slots.experimental_appOverlay({ id: "refresh", component });
+      slots.experimental_threadInfoRow({ id: "info", ...group, component });
+      slots.experimental_threadInfoSection({
+        id: "details",
+        ...group,
+        component,
+      });
+      slots.experimental_threadContextCardRow({
+        id: "card",
+        ...group,
+        component,
+      });
+      slots.experimental_threadContextCardSection({
+        id: "more",
+        ...group,
+        component,
+      });
+      slots.experimental_threadHeaderRow({
+        id: "header",
+        ...ordered,
+        component,
+      });
+      slots.experimental_threadHeaderTitle({ id: "title", component });
+      slots.experimental_threadRail({ id: "right", ...ordered, component });
+      slots.experimental_threadRailOutline({ id: "outline", component });
+      slots.experimental_messageMetadata({
+        id: "time",
+        ...placement,
+        component,
+      });
+    }),
+  );
+  const seen = new Map<string, object>();
+  function capture(id: string) {
+    return function Capture(props: object) {
+      const details = useService(ThreadDetails);
+      seen.set(id, props);
+      return (
+        <span>
+          {typeof details.rail.add}:{id}
+        </span>
+      );
+    };
+  }
+  const make = (mode: string) =>
+    definePlugin({
+      inject: [ThreadDetails, HomeView, AppOverlays, MessageLabels],
+      apply(ctx) {
+        const details = ctx.threadsDetails;
+        ctx.pluginHome.homeSection.add({
+          id: "start",
+          options: mode === "title" ? { title: "" } : title,
+          component: capture("start"),
+        });
+        ctx.pluginOverlays.overlay.add({
+          id: "refresh",
+          component: capture("refresh"),
+        });
+        details.infoRow.add({
+          id: "info",
+          options: group,
+          component: capture("info"),
+        });
+        details.infoSection.add({
+          id: "details",
+          options: group,
+          component: capture("details"),
+        });
+        details.cardRow.add({
+          id: "card",
+          options: group,
+          component: capture("card"),
+        });
+        details.cardSection.add({
+          id: "more",
+          options: mode === "group" ? { group: "" } : group,
+          component: capture("more"),
+        });
+        details.headerRow.add({
+          id: "header",
+          options: ordered,
+          component: capture("header"),
+        });
+        details.headerTitle.add({ id: "title", component: capture("title") });
+        details.rail.add({
+          id: "right",
+          options: mode === "order" ? { order: Infinity } : ordered,
+          component: capture("right"),
+        });
+        details.railOutline.add({
+          id: "outline",
+          component: capture("outline"),
+        });
+        ctx.threadsMessageLabels.messageLabel.add({
+          id: "time",
+          options:
+            mode === "placement" ? { placement: "bad" as never } : placement,
+          component: capture("time"),
+        });
+      },
+    });
+  let current = make("ok");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json([entry(pluginId, item.bundle.hash, current)]),
+    ),
+  );
+  host.importModule = async () => ({ default: current });
+  const run = () => settleLazyModules(reconcilePluginFrontends(state, host));
+  try {
+    await run();
+    expect(updates).toHaveLength(1);
+    const set = updates[0]!;
+    for (const key of [
+      "homepageSections",
+      "appOverlays",
+      "threadInfoRows",
+      "threadInfoSections",
+      "threadContextCardRows",
+      "threadContextCardSections",
+      "threadHeaderRows",
+      "threadHeaderTitles",
+      "threadRails",
+      "threadRailOutlines",
+      "messageMetadata",
+    ] as const) {
+      expect(set[key]).toEqual([
+        { ...control[key][0], component: expect.any(Function) },
+      ]);
+    }
+    const Home = set.homepageSections[0]!.component;
+    const Overlay = set.appOverlays![0]!.component;
+    const Rail = set.threadRails![0]!.component;
+    const Outline = set.threadRailOutlines![0]!.component;
+    const Label = set.messageMetadata![0]!.component;
+    const panels = [
+      set.threadInfoRows!,
+      set.threadInfoSections!,
+      set.threadContextCardRows!,
+      set.threadContextCardSections!,
+      set.threadHeaderRows!,
+      set.threadHeaderTitles!,
+    ];
+    const position = {
+      threadId: "thread",
+      projectId: "project",
+      environment: { id: "env", secret: "ignore" },
+      unrelated: true,
+    };
+    const common = {
+      id: "message",
+      threadId: "thread",
+      createdAt: 10,
+      messageSeq: 5,
+      turnId: null,
+    };
+    const user = {
+      ...common,
+      role: "user" as const,
+      initiator: "agent" as const,
+    };
+    const assistant = { ...common, role: "assistant" as const };
+    const view = render(
+      <>
+        <Home projectId={null} />
+        <Overlay />
+        <Rail {...position} visible={false} />
+        <Outline {...position} environment={null} visible />
+        {panels.map(([item]) => {
+          const Panel = item!.component;
+          return <Panel key={item!.id} {...position} />;
+        })}
+        <Label message={{ ...user, text: "ignore" } as typeof user} />
+      </>,
+    );
+    expect(screen.getAllByText(/^function:/)).toHaveLength(11);
+    expect(seen.get("start")).toEqual({ projectId: null });
+    expect(seen.get("refresh")).toEqual({});
+    const snapshot = {
+      threadId: "thread",
+      projectId: "project",
+      environmentId: "env",
+    };
+    expect(seen.get("right")).toEqual({ ...snapshot, visible: false });
+    expect(seen.get("outline")).toEqual({
+      ...snapshot,
+      environmentId: null,
+      visible: true,
+    });
+    for (const id of ["info", "details", "card", "more", "header", "title"])
+      expect(seen.get(id)).toEqual(snapshot);
+    expect(seen.get("time")).toEqual({ message: user });
+    view.rerender(
+      <Label
+        message={{ ...assistant, initiator: "user" } as typeof assistant}
+      />,
+    );
+    expect(seen.get("time")).toEqual({ message: assistant });
+    for (const bad of ["title", "group", "order", "placement"]) {
+      current = make(bad);
+      item.bundle.hash = bad;
+      await run();
+      expect(
+        state.diagnostics.get(pluginId)?.lastFailure?.message,
+      ).toBeTruthy();
+      expect(updates).toHaveLength(1);
+      expect(screen.getByText("function:time")).toBeDefined();
+    }
+    current = make("ok");
+    item.bundle.hash = "v2";
+    await run();
+    expect(updates).toHaveLength(2);
+    candidates = [];
+    await run();
+    expect(host.removeRegistrations).toHaveBeenCalledExactlyOnceWith(pluginId);
+  } finally {
+    discardPluginFrontends(state, host);
+  }
+});
 it("publishes committed settings sections through the host collector, without leaking failed or replaced entries", async () => {
   const state = createPluginFrontendReconcileState();
   const pluginId = "pilot";

@@ -813,6 +813,31 @@ it("never promotes preview paths, neighbouring methods or wrappers into routed s
   expect(byName.get("bb.sdk.system.aiServices")?.routing).toBe("tested");
   expect(byName.get("bb.status.needsConfiguration")?.kind).toBe("review");
   for (const [name, target] of [
+    ["app.slots.homepageSection", "HomeView.homeSection"],
+    ["app.slots.experimental_appOverlay", "AppOverlays.overlay"],
+    ["app.slots.experimental_messageMetadata", "MessageLabels.messageLabel"],
+    ["app.slots.experimental_threadInfoRow", "ThreadDetails.infoRow"],
+    ["app.slots.experimental_threadInfoSection", "ThreadDetails.infoSection"],
+    ["app.slots.experimental_threadHeaderRow", "ThreadDetails.headerRow"],
+    ["app.slots.experimental_threadHeaderTitle", "ThreadDetails.headerTitle"],
+    ["app.slots.experimental_threadRail", "ThreadDetails.rail"],
+    ["app.slots.experimental_threadRailOutline", "ThreadDetails.railOutline"],
+    ["app.slots.experimental_threadContextCardRow", "ThreadDetails.cardRow"],
+    [
+      "app.slots.experimental_threadContextCardSection",
+      "ThreadDetails.cardSection",
+    ],
+    ["app.experimental_icons.register", "AppIcons.glyph"],
+    ["app.slots.experimental_providerIcon", "ProviderIcons"],
+  ])
+    expect(byName.get(name)).toMatchObject({
+      kind: "service",
+      target,
+      status: "implemented",
+      routing: "not-proven",
+      test: "apps/app/src/lib/installed-service-apps.test.tsx",
+    });
+  for (const [name, target] of [
     ["app.commands.register", "AppCommands.register"],
     ["app.slots.commandPaletteAction", "AppCommands.register"],
     ["app.composer.experimental_registerCommand", "ComposerCommands.register"],

@@ -1757,6 +1757,33 @@ Build the installed app with a matching service manifest, as in
 its declared bindings. A paired server or worker does not confer access
 to its own imports.
 
+### Home, overlays and thread details
+
+Import these app services independently from `@get-bb/plugin/app-views`.
+Each slot accepts `.add({ id, component })` plus `options` where noted.
+The host checks the metadata before replacing the current generation.
+
+- `ctx.pluginIcons.glyph` (`AppIcons`): use the exact app-wide name as
+  the ID, for example `marks/receipt`. Do not pad a name with spaces.
+  `ctx.pluginProviderIcons` (`ProviderIcons`) offers `agentIcon`, `machineIcon`
+  and `environmentIcon`. Use the provider ID within its own kind. All
+  four components receive `className`. The existing icon precedence
+  applies; an app glyph may override built-in artwork.
+- `ctx.pluginHome.homeSection` (`HomeView`): `options: { title }` and
+  a nullable `projectId`. `ctx.pluginOverlays.overlay` (`AppOverlays`)
+  takes no options or props.
+- `ctx.threadsDetails` (`ThreadDetails`): use `infoRow`, `infoSection`,
+  `cardRow` or `cardSection` with `options: { group, order? }`.
+  Use `headerRow` or `rail` with `options: { order? }`, even if empty.
+  `headerTitle` and `railOutline` take no options. Components receive
+  `threadId`, `projectId` and nullable `environmentId`. Both rail slots
+  additionally receive `visible`. Use explicit services for data.
+- `ctx.threadsMessageLabels.messageLabel` (`MessageLabels`):
+  `options: { placement: "above" }` or `{ placement: "actionRow" }`.
+  An empty options object defaults to `above`. Props carry `message`
+  with IDs, sequence, timestamp, role and user initiator where applicable.
+  No message text or attachment data is passed.
+
 ### Thread banners, message directives and action tabs
 
 Import `ThreadView` from `@get-bb/plugin/thread-view` in the app.

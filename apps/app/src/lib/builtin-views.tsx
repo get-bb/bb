@@ -2,6 +2,12 @@ import { lazy, Suspense, type ComponentType } from "react";
 import type { PluginAppBuilder } from "@get-bb/plugin-sdk";
 import { describeService } from "@get-bb/plugin";
 import { AppCommands, ComposerCommands } from "@get-bb/plugin/app-commands";
+import {
+  displayContracts,
+  displayOwners,
+  displayOptions,
+  registerDisplay,
+} from "./builtin-display";
 import { builtinCommands } from "./builtin-commands";
 import { InteractionView } from "@get-bb/plugin/interaction-view";
 import { FormOutlet } from "./form-outlet";
@@ -25,9 +31,10 @@ export const appCoreNames: ReadonlySet<string> = new Set([
   "settings",
   "threads",
 ]);
-const views = [InteractionView, SettingsView, ThreadView];
+const views = [InteractionView, SettingsView, ThreadView, ...displayContracts];
 const contracts = [...views, AppCommands, ComposerCommands];
 const slotOwners = {
+  ...displayOwners,
   form: InteractionView.id,
   section: SettingsView.id,
   banner: ThreadView.id,
@@ -44,9 +51,11 @@ function validateContribution(
   options: unknown,
 ) {
   if (
-    name === "directive"
-      ? !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u.test(key)
-      : !/^[a-zA-Z0-9_-]+$/u.test(key)
+    name === "glyph"
+      ? key.trim() !== key
+      : name === "directive"
+        ? !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u.test(key)
+        : !/^[a-zA-Z0-9_-]+$/u.test(key)
   ) {
     throw Error(
       "Invalid " +
@@ -56,7 +65,7 @@ function validateContribution(
     );
   }
   if (name === "actionTab") return readThreadTabOptions(options);
-  if (options !== undefined) throw Error("Unexpected slot options: " + name);
+  return displayOptions(name, options);
 }
 
 function register(
@@ -141,6 +150,9 @@ function register(
           </Suspense>
         ),
       });
+      break;
+    default:
+      registerDisplay(app, name, item);
   }
 }
 export function builtinViews(changed: () => void) {
