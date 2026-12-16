@@ -1,4 +1,4 @@
-import { experimental_copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { copyToClipboard } from "@get-bb/plugin/experimental-ui";
 import { escapeHtmlText } from "./html-escape";
 import { SURFACES_BY_ID, type PluginSurface } from "./surfaces";
 
@@ -73,9 +73,7 @@ export function pluginSurfaceAgentClipboardContent(
 export function copyPluginSurfaceAgentReference(
   surface: PluginSurface,
 ): Promise<boolean> {
-  return experimental_copyToClipboard(
-    pluginSurfaceAgentClipboardContent(surface),
-  );
+  return copyToClipboard(pluginSurfaceAgentClipboardContent(surface));
 }
 
 export function pluginSurfaceAgentContext(surfaceId: string): string | null {

@@ -16,6 +16,7 @@
   },
   "files": [
     "dist",
+    "contract.ts",
     "server.ts",
     "app.tsx",
     "skills",

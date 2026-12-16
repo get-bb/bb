@@ -1,48 +1,20 @@
 import { watch, type FSWatcher } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
-import { z } from "zod";
+import { Background } from "@get-bb/plugin";
+import { Plugins, Theme } from "@get-bb/plugin/experimental";
+import { definePlugin, type ServerContext } from "@get-bb/plugin/server";
+import type { z } from "zod";
+import {
+  ThemePreview,
+  type catalogSchema,
+  type ThemeSwatch,
+} from "./contract.js";
 
-const swatchSchema = z
-  .object({
-    canvas: z.string().nullable(),
-    sidebar: z.string().nullable(),
-    card: z.string().nullable(),
-    primary: z.string().nullable(),
-    accent: z.string().nullable(),
-    foreground: z.string().nullable(),
-    fontSans: z.string().nullable(),
-    fontMono: z.string().nullable(),
-  })
-  .strict();
-
-const themeSchema = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    light: swatchSchema.nullable(),
-    dark: swatchSchema.nullable(),
-  })
-  .strict();
-
-const catalogSchema = z
-  .object({
-    activeThemeId: z.string().nullable(),
-    themes: z.array(themeSchema),
-    revision: z.number().int().nonnegative(),
-  })
-  .strict();
-
-export const rpcContract = defineRpcContract({
-  themeCatalog: { input: z.object({}).strict(), output: catalogSchema },
-  setTheme: {
-    input: z.object({ themeId: z.string().min(1) }).strict(),
-    output: catalogSchema,
-  },
-});
-
-export type ThemeSwatch = z.infer<typeof swatchSchema>;
+type CatalogContext = Pick<
+  ServerContext<readonly [typeof Plugins, typeof Theme]>,
+  "log" | "plugins" | "theme"
+>;
 
 const SWATCH_TOKENS: ReadonlyArray<[keyof ThemeSwatch, readonly string[]]> = [
   ["canvas", ["canvas", "background"]],
@@ -403,7 +375,7 @@ async function pluginThemeCssPath(
 }
 
 async function readPluginThemeCss(
-  bb: BbPluginApi,
+  ctx: Pick<CatalogContext, "log">,
   themeId: string,
   rootDirs: Map<string, string>,
   signal?: AbortSignal,
@@ -420,7 +392,7 @@ async function readPluginThemeCss(
       : null;
   } catch (error) {
     signal?.throwIfAborted();
-    bb.log.warn(`theme-preview: could not read ${themeId}: ${String(error)}`);
+    ctx.log.warn(`theme-preview: could not read ${themeId}: ${String(error)}`);
     return null;
   }
 }
@@ -456,7 +428,7 @@ async function activeThemePath(
   return null;
 }
 
-export function createCatalogLoader(bb: BbPluginApi) {
+export function createCatalogLoader(ctx: CatalogContext) {
   const slowWarningMs = 5_000;
   const catalogOperationTimeoutMs = 15_000;
   const stamps = new Map<string, string>();
@@ -474,7 +446,7 @@ export function createCatalogLoader(bb: BbPluginApi) {
     operation: () => Promise<T>,
   ): Promise<T> => {
     const warning = setTimeout(() => {
-      bb.log.warn(
+      ctx.log.warn(
         `theme-preview: ${label} still pending after ${slowWarningMs}ms`,
       );
     }, slowWarningMs);
@@ -511,7 +483,7 @@ export function createCatalogLoader(bb: BbPluginApi) {
 
   const loadCatalog = async (selectionAtStart: number) => {
     const raw = (await observeCatalogOperation("theme catalog", (signal) =>
-      bb.sdk.theme.catalog({ signal }),
+      ctx.theme.catalog({ signal }),
     )) as {
       dir?: unknown;
     };
@@ -519,7 +491,7 @@ export function createCatalogLoader(bb: BbPluginApi) {
     const rootDirs = new Map<string, string>();
     try {
       const listed = (await observeCatalogOperation("plugin list", (signal) =>
-        bb.sdk.plugins.list({ signal }),
+        ctx.plugins.list({ signal }),
       )) as {
         plugins?: Array<{ id?: string; rootDir?: string }>;
       };
@@ -528,14 +500,14 @@ export function createCatalogLoader(bb: BbPluginApi) {
           rootDirs.set(entry.id, entry.rootDir);
       }
     } catch (error) {
-      bb.log.warn(`theme-preview: plugin list unavailable: ${String(error)}`);
+      ctx.log.warn(`theme-preview: plugin list unavailable: ${String(error)}`);
     }
     const built = await observeCatalogOperation(
       "catalog enrichment",
       (signal) =>
         buildCatalog(raw, async (id) =>
           id.startsWith("plugin:")
-            ? readPluginThemeCss(bb, id, rootDirs, signal)
+            ? readPluginThemeCss(ctx, id, rootDirs, signal)
             : dir
               ? readCustomThemeCss(dir, id, signal)
               : null,
@@ -564,7 +536,7 @@ export function createCatalogLoader(bb: BbPluginApi) {
           if (previousStamp !== undefined && stamp !== previousStamp) {
             const current = (await observeCatalogOperation(
               "active theme confirmation",
-              (signal) => bb.sdk.theme.catalog({ signal }),
+              (signal) => ctx.theme.catalog({ signal }),
             )) as { active?: { themeId?: unknown } };
             const currentThemeId =
               typeof current.active?.themeId === "string"
@@ -575,16 +547,16 @@ export function createCatalogLoader(bb: BbPluginApi) {
               currentThemeId === built.activeThemeId
             ) {
               await warnIfSlow(`theme re-apply (${built.activeThemeId})`, () =>
-                bb.sdk.theme.set(built.activeThemeId!),
+                ctx.theme.set(built.activeThemeId!),
               );
               revision += 1;
-              bb.log.info(
+              ctx.log.info(
                 `theme-preview: ${built.activeThemeId} changed on disk — re-applied (rev ${revision})`,
               );
             }
           }
         } catch (error) {
-          bb.log.warn(
+          ctx.log.warn(
             `theme-preview: could not stat ${path}: ${String(error)}`,
           );
         }
@@ -612,7 +584,7 @@ export function createCatalogLoader(bb: BbPluginApi) {
     const generation = selectionGeneration;
     const apply = selectionQueue.then(async () => {
       await warnIfSlow(`theme apply (${themeId})`, () =>
-        bb.sdk.theme.set(themeId),
+        ctx.theme.set(themeId),
       );
     });
     selectionQueue = apply.catch(() => undefined);
@@ -627,63 +599,14 @@ export function createCatalogLoader(bb: BbPluginApi) {
   return { catalog, setTheme };
 }
 
-export default async function plugin(bb: BbPluginApi) {
-  const catalogLoader = createCatalogLoader(bb);
+const inject = [Background, Plugins, Theme] as const;
+const provides = [ThemePreview] as const;
+export default definePlugin({ inject, provides, apply });
+function apply(ctx: ServerContext<typeof inject, typeof provides>) {
+  const catalogLoader = createCatalogLoader(ctx);
   const catalog = catalogLoader.catalog;
 
-  bb.background.service("theme-watch", {
-    async start(signal) {
-      let watcher: FSWatcher | null = null;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      try {
-        const raw = (await bb.sdk.theme.catalog({ signal })) as {
-          dir?: unknown;
-        };
-        if (signal.aborted) return;
-        const dir = typeof raw?.dir === "string" ? raw.dir : null;
-        if (!dir) return;
-        const publishChange = async () => {
-          try {
-            const next = await catalog();
-            bb.realtime.publish("theme-preview:changed", {
-              revision: next.revision,
-              at: Date.now(),
-            });
-          } catch (error) {
-            bb.log.warn(
-              `theme-preview: watch refresh failed: ${String(error)}`,
-            );
-          }
-        };
-        const onChange = () => {
-          if (timer) clearTimeout(timer);
-          timer = setTimeout(() => void publishChange(), 120);
-        };
-        try {
-          watcher = watch(dir, { recursive: true }, onChange);
-          watcher.on("error", (error) =>
-            bb.log.warn(`theme-preview: watcher error: ${String(error)}`),
-          );
-          bb.log.info(`theme-preview: watching ${dir}`);
-        } catch (error) {
-          bb.log.warn(`theme-preview: cannot watch ${dir}: ${String(error)}`);
-          return;
-        }
-        await new Promise<void>((resolve) => {
-          if (signal.aborted) resolve();
-          else
-            signal.addEventListener("abort", () => resolve(), { once: true });
-        });
-      } catch (error) {
-        if (!signal.aborted) throw error;
-      } finally {
-        if (timer) clearTimeout(timer);
-        watcher?.close();
-      }
-    },
-  });
-
-  bb.rpc.register(rpcContract, {
+  const preview = ctx.provide(ThemePreview, {
     async themeCatalog() {
       return catalog();
     },
@@ -692,5 +615,52 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
 
-  bb.log.info("theme-preview ready");
+  ctx.background.service("theme-watch", async ({ signal }) => {
+    let watcher: FSWatcher | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const raw = (await ctx.theme.catalog({ signal })) as {
+        dir?: unknown;
+      };
+      if (signal.aborted) return;
+      const dir = typeof raw?.dir === "string" ? raw.dir : null;
+      if (!dir) return;
+      const publishChange = async () => {
+        try {
+          const next = await catalog();
+          await preview.emit("changed", {
+            revision: next.revision,
+            at: Date.now(),
+          });
+        } catch (error) {
+          ctx.log.warn(`theme-preview: watch refresh failed: ${String(error)}`);
+        }
+      };
+      const onChange = () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void publishChange(), 120);
+      };
+      try {
+        watcher = watch(dir, { recursive: true }, onChange);
+        watcher.on("error", (error) =>
+          ctx.log.warn(`theme-preview: watcher error: ${String(error)}`),
+        );
+        ctx.log.info(`theme-preview: watching ${dir}`);
+      } catch (error) {
+        ctx.log.warn(`theme-preview: cannot watch ${dir}: ${String(error)}`);
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) resolve();
+        else signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+      watcher?.close();
+    }
+  });
+
+  ctx.log.info("theme-preview ready");
 }

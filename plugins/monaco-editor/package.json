@@ -18,6 +18,7 @@
     "dist",
     "server.ts",
     "app.tsx",
+    "contract.ts",
     "components",
     "lib",
     "README.md"

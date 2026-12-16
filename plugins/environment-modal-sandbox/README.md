@@ -28,8 +28,8 @@ Dockerfile from the installed plugin version.
 from that thread's host; without thread context it reads on the server's primary
 host. Remote callers without thread context can use the typed RPC with file text.
 All commands accept `--json` as the final flag. `image.definition`, `image.set`
-(input `{dockerfile}`), and `image.reset` are available through `modalRpcContract`
-and `sdk.plugins.callRpc`. They return `{dockerfile, customized}`. Definitions
+(input `{dockerfile}`), and `image.reset` are available through
+`sdk.plugins.callRpc`. They return `{dockerfile, customized}`. Definitions
 are limited to 65,536 characters. Editing needs no Modal credentials.
 
 The plugin ships a [Dockerfile](Dockerfile) with Debian, Node, Git/GitHub CLI,
@@ -78,8 +78,9 @@ without allocating resources. Create with
 `hosts.experimental_create({machineProviderId:"modal-sandbox",key})`. Machine creation
 accepts optional configured names in `{"preset":"Large","image":"Node 22"}`.
 With one or zero choices, the default applies and the composer shows no extra
-chip. Account inspection is also available through the
-plugin's typed `modalRpcContract` (`account.inspect`) and `sdk.plugins.callRpc`.
+chip. Account inspection is also available as the
+`account.inspect` RPC through `sdk.plugins.callRpc`. Plugins can inject the typed
+`ModalSandbox` service from [contract.ts](contract.ts).
 See the [command reference](skills/modal-sandboxes/SKILL.md).
 
 ## Lifecycle
@@ -164,7 +165,7 @@ created by this plugin's debug workflow in the original Modal account; they
 cannot target arbitrary sandboxes or provider-managed machines. Stop removes
 compute without deleting the shared cached image. Expired IDs remain recognizable.
 
-SDK clients use `sdk.plugins.callRpc` with `modalRpcContract`: `image.build({})`,
+SDK clients use `sdk.plugins.callRpc`: `image.build({})`,
 `sandbox.run({})`, `sandbox.exec({sandboxId,command})`, and
 `sandbox.stop({sandboxId})`. Build/run incur Modal usage.
 

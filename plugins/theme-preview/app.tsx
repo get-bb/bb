@@ -1,9 +1,5 @@
-import {
-  definePluginApp,
-  useBbNavigate,
-  useRealtime,
-  useRpc,
-} from "@get-bb/plugin-sdk/app";
+import { Navigate, Shell } from "@get-bb/plugin";
+import { definePlugin, useEvent, useService } from "@get-bb/plugin/app";
 import { Badge as BbBadge } from "@/components/ui/badge";
 import { Button as BbButton } from "@/components/ui/button";
 import { Checkbox as BbCheckbox } from "@/components/ui/checkbox";
@@ -78,7 +74,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { rpcContract } from "./server";
+import { ThemePreview } from "./contract";
 import {
   contentInsetForWidth,
   SURFACE_RAIL_WIDTH,
@@ -3379,9 +3375,9 @@ function useColorMode(): [Mode, (next: Mode) => void] {
 }
 
 function PreviewPage({ subPath }: { subPath: string }) {
-  const rpc = useRpc<typeof rpcContract>();
+  const service = useService(ThemePreview);
   const [mode, setMode] = useColorMode();
-  const navigate = useBbNavigate();
+  const navigate = useService(Navigate);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -3420,7 +3416,7 @@ function PreviewPage({ subPath }: { subPath: string }) {
       catalogLoadQueued.current = false;
       catalogLoadPending.current = true;
       const request = catalogRequests.current.begin();
-      withRpcTimeout(rpc.call("themeCatalog", {}), "Theme catalog")
+      withRpcTimeout(service.themeCatalog({}), "Theme catalog")
         .then((c) => {
           if (
             !cancelled &&
@@ -3452,8 +3448,8 @@ function PreviewPage({ subPath }: { subPath: string }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [rpc]);
-  useRealtime("theme-preview:changed", () => loadRef.current());
+  }, [service]);
+  useEvent(ThemePreview, "changed", () => void loadRef.current());
 
   useEffect(() => {
     if (!pendingSelection) {
@@ -3509,7 +3505,7 @@ function PreviewPage({ subPath }: { subPath: string }) {
     setError(null);
     const request = catalogRequests.current.begin();
     withRpcTimeout(
-      rpc.call("setTheme", { themeId: selection.themeId }),
+      service.setTheme({ themeId: selection.themeId }),
       "Theme selection",
     )
       .then((next) => {
@@ -3742,12 +3738,15 @@ function PreviewPage({ subPath }: { subPath: string }) {
   );
 }
 
-export default definePluginApp((app) => {
-  app.slots.navPanel({
-    id: "preview",
-    title: "Theme Preview",
-    icon: "Palette",
-    path: "preview",
-    component: PreviewPage,
-  });
+export default definePlugin({
+  inject: [Navigate, Shell, ThemePreview],
+  apply(ctx) {
+    ctx.shell.navPanel.add({
+      id: "preview",
+      title: "Theme Preview",
+      icon: "Palette",
+      path: "preview",
+      component: PreviewPage,
+    });
+  },
 });
