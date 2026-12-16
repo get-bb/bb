@@ -661,6 +661,34 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Thread lists, search and markers
+
+Choose the server grants you need from `@get-bb/plugin/thread-directory`.
+
+- `ThreadDirectory`: `ctx.threadsDirectory.get(threadId)` returns a
+  snapshot without expanded host or environment records. Use
+  `list({ projectId, archived: false, limit, offset })` for rows with
+  activity and workspace summaries. `threadIds` accepts up to 200 IDs;
+  an empty array matches none. `mentions(threadIds)` resolves labels
+  for up to 32 IDs. `count({ groupBy: "host" })` excludes hidden and
+  archived threads by default. Use `parentThreadId: "none"` in counts
+  for roots only. `running()` includes hidden threads using capacity.
+- This same grant reads projects **with threads** via
+  `projects({ includePersonal: true })`. For metadata only use
+  `Projects` instead. `sidebar()` returns the full sidebar.
+  `sidebar({ view: "compact", attention: "ids", limit: 20 })` returns
+  pinned trees plus the first page of roots. Pass its non-null
+  `page.nextCursor` to `page({ cursor })`. Section pages use their own
+  cursor. A page can contain more threads than its root limit.
+- `ThreadSearch`: `ctx.threadsSearch.search({ query, limitPerGroup: 5 })`
+  can expose matching message text, not just titles. Inspect `active`
+  and `archived` separately. Directory and search reads accept a
+  final abort signal.
+- `ThreadMarkers`: use `ctx.threadsMarkers.markRead(threadId)`,
+  `markUnread(threadId)`, `pin(threadId)` and `unpin(threadId)`.
+  `reorderPinned(threadId, { previousThreadId, nextThreadId })` uses null
+  for an edge. Refresh the pinned rows on a conflict.
+
 ### Working with queued messages
 
 `@get-bb/plugin/queue` exports two local server grants. Neither changes

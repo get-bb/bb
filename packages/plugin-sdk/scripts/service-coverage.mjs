@@ -119,6 +119,7 @@ const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
 const outlets = "apps/app/src/lib/installed-service-apps.test.tsx";
 const tools = "tests/integration/fake/workflow-worker.test.ts";
+const directory = "apps/server/test/public/public-thread-directory.test.ts";
 const queue = "apps/server/test/threads/queued-message-update.test.ts";
 const retries = "apps/server/test/threads/turn-failed-retry.test.ts";
 const tasks = "tests/integration/fake/task-dependencies.test.ts";
@@ -367,7 +368,12 @@ const proofs = [
     history,
   ],
   ["service", "Projects.get", ["bb.sdk.projects.get"], projects],
-  ["service", "Projects.list", ["bb.sdk.projects.list"], projects, "partial"],
+  [
+    "service",
+    "Projects.list / ThreadDirectory.projects",
+    ["bb.sdk.projects.list"],
+    directory,
+  ],
   [
     "service",
     "ProjectEdits",
@@ -410,22 +416,34 @@ const proofs = [
   ],
   [
     "service",
-    "Threads.listRunning",
-    ["bb.sdk.threads.listRunning"],
-    dispatch,
-    "partial",
+    "ThreadDirectory",
+    [
+      "bb.sdk.threads.list",
+      "bb.sdk.threads.listRunning",
+      "bb.sdk.threads.count",
+      "bb.sdk.threads.resolveMentions",
+      "bb.sdk.threads.sidebarPage",
+      "bb.sdk.projects.sidebarBootstrap",
+    ],
+    directory,
+  ],
+  ["service", "ThreadSearch", ["bb.sdk.threads.search"], directory],
+  [
+    "service",
+    "ThreadMarkers",
+    [
+      "bb.sdk.threads.pin",
+      "bb.sdk.threads.unpin",
+      "bb.sdk.threads.reorderPinned",
+      "bb.sdk.threads.markRead",
+      "bb.sdk.threads.markUnread",
+    ],
+    directory,
   ],
   [
     "service",
     "Threads.defaults",
     ["bb.sdk.threads.defaultExecutionOptions"],
-    children,
-    "partial",
-  ],
-  [
-    "service",
-    "Threads.listOwned",
-    ["bb.sdk.threads.list"],
     children,
     "partial",
   ],
@@ -474,7 +492,13 @@ const proofs = [
     children,
     "partial",
   ],
-  ["service", "Threads.lifecycle", ["bb.sdk.threads.get"], retries, "partial"],
+  [
+    "service",
+    "ThreadDirectory.get",
+    ["bb.sdk.threads.get"],
+    directory,
+    "partial",
+  ],
   [
     "service",
     "Threads.latestRequest / latestRequestModel",

@@ -436,6 +436,19 @@ both APIs can release it. The pilot's retry-only projections are unchanged.
 Ten paths now use the complete queue adapters (one previously implemented,
 two partial and seven open). 97 implemented, 37 partial, 257 open.
 
+### Thread directory, search and markers
+
+[Three installed callers](../../apps/server/test/public/public-thread-directory.test.ts)
+compare list filters, grouped counts, running capacity, mentions, search
+groups, full and compact sidebars and pin order against V1. A hidden active
+thread occupies capacity without appearing in default counts or search.
+Expanded project lists belong to the directory, not to the metadata-only
+Projects grant. Search can return message text; directory access alone
+does not allow that. Marking and pinning return snapshots and reordered
+rows without giving callers a general list operation. Thread detail still
+lacks optional host and environment expansions. 110 implemented, 34 partial,
+247 open. The dispatch pilot and stock sidebar are unchanged.
+
 ## Five mixed servers (BB-104 / BB-105)
 
 The scanner still finds 60/118 Context preview entries, five with a
