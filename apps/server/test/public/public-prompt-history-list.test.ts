@@ -1,6 +1,10 @@
-import { createPromptHistoryEntry, listQueuedThreadMessages } from "@bb/db";
+import {
+  getThread,
+  createPromptHistoryEntry,
+  listQueuedThreadMessages,
+} from "@bb/db";
 import { promptHistoryListResponseSchema } from "@bb/server-contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   readAttachment,
   storeAttachment,
@@ -13,9 +17,200 @@ import {
   seedProjectWithSource,
   seedThread,
 } from "../helpers/seed.js";
-import { withTestHarness } from "../helpers/test-app.js";
+import { withTestHarness, startTestServer } from "../helpers/test-app.js";
+import { installServiceReader } from "../helpers/service-reader.js";
+import {
+  RecentPrompts,
+  PromptHistory,
+  ThreadSections,
+} from "@get-bb/plugin/history";
 
 describe("public prompt history list route", () => {
+  it("keeps scoped recent prompts distinct from accepted history pages for installed clients", async () => {
+    const server = await startTestServer();
+    try {
+      server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+      const { host } = seedHostSession(server.deps);
+      const make = () => {
+        const { project } = seedProjectWithSource(server.deps, {
+          hostId: host.id,
+        });
+        const { id } = seedThread(server.deps, { projectId: project.id });
+        return { projectId: project.id, threadId: id };
+      };
+      const a = make(),
+        b = make();
+      const saved = await storeAttachment(
+        server.db,
+        server.config.dataDir,
+        a.projectId,
+        new File(["preserved"], "notes.txt", { type: "text/plain" }),
+      );
+      const mention = {
+        kind: "project" as const,
+        label: "App",
+        projectId: a.projectId,
+      };
+      const first = createPromptHistoryEntry(server.db, {
+        ...a,
+        scope: "thread",
+        requestSequence: 1,
+        createdAt: 10,
+        input: [
+          {
+            type: "text",
+            text: "App",
+            mentions: [{ start: 0, end: 3, resource: mention }],
+          },
+          {
+            type: "localFile",
+            path: saved.path,
+            name: saved.name,
+            sizeBytes: saved.sizeBytes,
+          },
+        ],
+      });
+      const start = createPromptHistoryEntry(server.db, {
+        ...a,
+        scope: "project",
+        requestSequence: 2,
+        createdAt: 20,
+        input: textInput("Plan the change"),
+      });
+      const other = createPromptHistoryEntry(server.db, {
+        ...b,
+        scope: "thread",
+        requestSequence: 1,
+        createdAt: 30,
+        input: textInput("Review release"),
+      });
+      const { client: recent, refused } = await installServiceReader(
+        server,
+        "recent-prompts",
+        RecentPrompts,
+        (c) => c.forThread(a.threadId),
+      );
+      expect(refused).toContain("active plugin");
+      expect(recent).not.toHaveProperty("list");
+      const { client: pages } = await installServiceReader(
+        server,
+        "prompt-pages",
+        PromptHistory,
+        (c) => c.list(),
+      );
+      expect(pages).not.toHaveProperty("forProject");
+      const sdk = server.pluginService.getApi("recent-prompts")?.sdk;
+      if (!sdk) throw Error("Missing SDK");
+      const queued = textInput("Still in the queue");
+      await sdk.threads.queuedMessages.create({
+        threadId: a.threadId,
+        input: queued,
+        model: "fake-model",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+      });
+      const thread = await recent.forThread(a.threadId);
+      expect(thread).toEqual(
+        await sdk.threads.promptHistory({ threadId: a.threadId }),
+      );
+      expect(thread).toHaveLength(2);
+      expect(thread[0]?.input).toEqual(queued);
+      expect(thread[1]).toMatchObject({
+        id: first.id,
+        input: [
+          { mentions: [{ resource: mention }] },
+          { type: "localFile", sourceProjectId: a.projectId },
+        ],
+      });
+      const project = await recent.forProject(a.projectId, { limit: 1 });
+      expect(project).toEqual(
+        await sdk.projects.promptHistory({ projectId: a.projectId, limit: 1 }),
+      );
+      expect(project.map((row) => row.id)).toEqual([start.id]);
+      const page = await pages.list({ limit: 2 });
+      expect(page).toEqual(
+        await sdk.experimental_promptHistory.list({ limit: 2 }),
+      );
+      expect(page.entries.map((row) => row.id)).toEqual([other.id, start.id]);
+      if (!page.nextCursor) throw Error("Expected history cursor");
+      const tail = await pages.list({ cursor: page.nextCursor, limit: 2 });
+      expect(tail.entries.map((row) => row.id)).toEqual([first.id]);
+      expect(tail.nextCursor).toBeNull();
+      await expect(pages.list({ cursor: "invalid" })).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(
+        recent.forProject(a.projectId, { limit: 0 }),
+      ).rejects.toThrow();
+      await expect(pages.list({}, AbortSignal.abort())).rejects.toThrow();
+      await expect(
+        Reflect.apply(recent.forThread, null, [
+          a.threadId,
+          { threadId: b.threadId },
+        ]),
+      ).rejects.toThrow();
+      await server.pluginService.setEnabled("recent-prompts", false);
+      expect(() => recent.forThread(a.threadId)).toThrow();
+      expect(await pages.list({ limit: 2 })).toEqual(page);
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
+    }
+  });
+
+  it("keeps section edits separate and detaches assigned threads only on deletion", async () => {
+    const server = await startTestServer();
+    try {
+      server.pluginService.bindSdk({ baseUrl: server.baseUrl });
+      const { host } = seedHostSession(server.deps);
+      const { project } = seedProjectWithSource(server.deps, {
+        hostId: host.id,
+      });
+      const { id: threadId } = seedThread(server.deps, {
+        projectId: project.id,
+      });
+      const { client, refused } = await installServiceReader(
+        server,
+        "section-reader",
+        ThreadSections,
+        (c) => c.create("draft"),
+      );
+      expect(refused).toContain("active plugin");
+      const sdk = server.pluginService.getApi("section-reader")?.sdk;
+      if (!sdk) throw Error("Missing SDK");
+      expect(await client.list()).toEqual([]);
+      const { id } = await client.create(" Notes ");
+      expect(await client.list()).toEqual(await sdk.threadSections.list());
+      await expect(
+        sdk.threadSections.create({ name: "Notes" }),
+      ).rejects.toMatchObject({ status: 409, code: "section_name_conflict" });
+      await sdk.threads.update({ threadId, sectionId: id });
+      expect(await client.rename(id, "Review")).toEqual({
+        id,
+        name: "Review",
+        updatedThreadCount: 0,
+      });
+      expect(getThread(server.db, threadId)?.sectionId).toBe(id);
+      expect(await client.delete(id)).toEqual({
+        id,
+        name: "Review",
+        updatedThreadCount: 1,
+      });
+      expect(getThread(server.db, threadId)?.sectionId).toBeNull();
+      await expect(client.delete(id)).rejects.toMatchObject({
+        status: 404,
+        code: "section_not_found",
+      });
+      expect(await sdk.threadSections.list()).toEqual([]);
+      await server.pluginService.setEnabled("section-reader", false);
+      expect(() => client.create("After stop")).toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+      await server.close();
+    }
+  });
+
   it.each(["localImage", "localFile"] as const)(
     "restores history %s attachments into another project's queued prompt",
     async (type) => {

@@ -113,6 +113,7 @@ const installed = "apps/server/test/services/plugins/plugin-sdk.test.ts";
 const dispatch = "apps/server/test/threads/dispatch-hooks.test.ts";
 const workspace = "tests/integration/fake/project-workspace.test.ts";
 const projects = "tests/integration/fake/projects.test.ts";
+const history = "apps/server/test/public/public-prompt-history-list.test.ts";
 const files = "tests/integration/fake/files.test.ts";
 const inputs = "tests/integration/fake/workflow-inputs.test.ts";
 const children = "tests/integration/fake/thread-children.test.ts";
@@ -334,6 +335,35 @@ const proofs = [
       "bb.sdk.projects.attachments.copy",
     ],
     workspace,
+  ],
+  [
+    "service",
+    "RecentPrompts.forProject",
+    ["bb.sdk.projects.promptHistory"],
+    history,
+  ],
+  [
+    "service",
+    "RecentPrompts.forThread",
+    ["bb.sdk.threads.promptHistory"],
+    history,
+  ],
+  [
+    "service",
+    "PromptHistory.list",
+    ["bb.sdk.experimental_promptHistory.list"],
+    history,
+  ],
+  [
+    "service",
+    "ThreadSections",
+    [
+      "bb.sdk.threadSections.create",
+      "bb.sdk.threadSections.delete",
+      "bb.sdk.threadSections.list",
+      "bb.sdk.threadSections.update",
+    ],
+    history,
   ],
   ["service", "Projects.get", ["bb.sdk.projects.get"], projects],
   ["service", "Projects.list", ["bb.sdk.projects.list"], projects, "partial"],

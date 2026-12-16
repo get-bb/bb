@@ -661,6 +661,29 @@ Both services accept a final optional abort signal on reads. These are
 local server calls, not app or user operations. Cancelling a caller
 does not roll back a submitted edit, removal or registry install.
 
+### Prompt history and sections
+
+Use separate server grants from `@get-bb/plugin/history`. None are
+included in `Threads`. Treat prompts and attachments as private content.
+
+- `RecentPrompts` provides `ctx.threadsPrompts.forProject(projectId)` and
+  `forThread(threadId)`. Both accept an optional `{ limit }` (up to 50).
+  These are the visible, recent entries for a specific ID. Thread history
+  includes pending queued prompts; project history only includes prompts
+  recorded at project scope.
+- `PromptHistory` provides a workspace-wide page of accepted prompts.
+  Use `ctx.threadsPromptHistory.list({ limit, cursor })` (default 100,
+  max 1,000). Omit `cursor` to start; stop when `nextCursor` is null.
+  Each entry includes its project, thread, scope and structured input.
+  Keep mention ranges and source project or host fields on attachments.
+- `ThreadSections` provides `ctx.threadsSections.list()`, `create(name)`,
+  `rename(sectionId, name)` and `delete(sectionId)`. A rename preserves
+  thread assignments. Deleting a section detaches the threads and returns
+  `updatedThreadCount`. It does not delete those threads.
+
+Reads accept a final optional abort signal. Pass `undefined` for a skipped
+filter before a signal.
+
 ### Projects and checkouts
 
 Import the grants you need from `@get-bb/plugin/projects`. Call them on
