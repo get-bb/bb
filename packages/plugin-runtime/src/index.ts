@@ -21,3 +21,4 @@ export {
   type ServicePlan,
 } from "./service-plan.js";
 export { ServiceDependencies } from "./service-dependencies.js";
+export type { OutletStore, Contribution } from "./service-outlet.js";

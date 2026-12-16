@@ -28,6 +28,7 @@
     "@bb/fuzzy-match": "workspace:*",
     "@bb/host-daemon-contract": "workspace:*",
     "@bb/mobile-bridge": "workspace:*",
+    "@bb/plugin-runtime": "workspace:*",
     "@bb/query-tags": "workspace:*",
     "@bb/sdk": "workspace:*",
     "@bb/server-contract": "workspace:*",
@@ -101,6 +102,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@get-bb/plugin": "workspace:*",
     "@bb/plugin-build": "workspace:*",
     "@bb/plugin-registry": "workspace:*",
     "@bb/test-helpers": "workspace:*",

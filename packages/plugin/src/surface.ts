@@ -43,7 +43,7 @@ export type Implementation<S extends Service> = {
         this: Caller,
         ...args: Args<Members<S>[K], true>
       ) => Result<Members<S>[K], true>;
-};
+} & ThisType<Caller>;
 
 type Target<S extends Service, Here extends Runtime> = Here extends "server"
   ? S["runtime"] extends "host"
