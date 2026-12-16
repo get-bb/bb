@@ -1,3 +1,4 @@
+import { createDeferredPromise } from "@bb/test-helpers";
 import { describe, expect, it, vi } from "vitest";
 import {
   createAiServiceRegistry,
@@ -62,6 +63,33 @@ describe("AI service registry", () => {
     expect(() => registry.register(service(null))).toThrow(
       'AI service "acme" is already registered by this plugin.',
     );
+  });
+
+  it("does not publish a retired status even when the original object registers again", async () => {
+    const changed = vi.fn();
+    const registry = createAiServiceRegistry({ onStatusChange: changed });
+    const first = createDeferredPromise<{ ready: true }>();
+    let retired = false;
+    const model = service(async () =>
+      retired ? { ready: false, message: "Offline" } : first.promise,
+    );
+    const previous = registry.register(model);
+    const stale = registry.status(ACME);
+    retired = true;
+    previous.dispose();
+    registry.register(model);
+    expect(await registry.status(ACME)).toEqual({
+      ready: false,
+      message: "Offline",
+    });
+    changed.mockClear();
+    first.resolve({ ready: true });
+    expect(await stale).toEqual({ ready: false, message: "Plugin not loaded" });
+    expect(registry.peekStatus(ACME)).toEqual({
+      ready: false,
+      message: "Offline",
+    });
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it("reports a throwing or invalid status as not ready", async () => {

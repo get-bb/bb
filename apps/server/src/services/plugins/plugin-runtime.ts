@@ -7,6 +7,7 @@ import {
   hasServiceManifest,
   installedServiceEntry,
   serverServiceSource,
+  reservedServerRoots,
 } from "./server-service-artifact.js";
 import {
   readMachineServices,
@@ -492,7 +493,14 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         manifest.settings && Object.keys(manifest.settings).length
           ? new ServiceSettings(deps.db, pluginId, manifest.settings)
           : undefined,
-      read: () => getServiceProviders(deps.db),
+      read: () => {
+        const installed = new Map(getServiceProviders(deps.db));
+        for (const id of installed.keys()) {
+          const [root = ""] = id.split("/");
+          if (reservedServerRoots.has(root)) installed.delete(id);
+        }
+        return installed;
+      },
       write: (id, pluginId) => setServiceProvider(deps.db, id, pluginId),
     },
   );

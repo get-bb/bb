@@ -17,6 +17,7 @@
     "test:timeline-history": "vitest run --config vitest.config.ts test/timeline-history"
   },
   "dependencies": {
+    "@bb/ai-services-plugin": "workspace:*",
     "@bb/async-cache": "workspace:*",
     "@bb/config": "workspace:*",
     "@bb/core-ui": "workspace:*",

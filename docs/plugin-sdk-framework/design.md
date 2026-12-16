@@ -427,7 +427,7 @@ Only then can provider substitution be meaningful. It is **extracted** when
 the implementation lives in a plugin. Extraction alone does not prove
 replaceability: require a caller audit, behavior suite and recovery test.
 For example, changing the AI provider must affect bb's
-[task execution](../../apps/server/src/services/ai/ai-tasks.ts) as well as
+[task execution](../../packages/ai-services-plugin/src/ai-tasks.ts) as well as
 plugin callers, not just a new wrapper.
 
 The [delivery plan](roadmap.md) separates those proofs from package launch,
