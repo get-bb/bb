@@ -17,7 +17,7 @@ import { ServiceSettings } from "./service-settings.js";
 import { aiCoreConsumer, builtinAiServices } from "./builtin-ai.js";
 import { builtinHosts } from "./builtin-hosts.js";
 import { builtinThreads } from "./builtin-threads.js";
-import { builtinStorage } from "./builtin-service-sources.js";
+import { builtinStorage, builtinCli } from "./builtin-service-sources.js";
 import { ContextServices, parseContextEntry } from "./context-services.js";
 import { capturePluginUse } from "./plugin-use-telemetry.js";
 import {
@@ -531,6 +531,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     pluginLog.warn(id, "AI service refresh failed", error),
   );
   const storage = builtinStorage(deps.db);
+  const cli = builtinCli();
   const threads = builtinThreads(deps);
   const hosts = deps.hub.onChangedMessage
     ? [
@@ -543,6 +544,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     if (!services.has(storage.pluginId))
       await services.install(
         storage,
+        cli.source,
         threads.source,
         ai,
         aiCoreConsumer(deps.aiServices),
@@ -2645,7 +2647,9 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
                 return result;
               },
               async run(apply) {
-                await runEntry(plugin, apply);
+                await cli.stage(row.id, plugin.handle.api.cli, () =>
+                  runEntry(plugin, apply),
+                );
                 if (service.owners && !plugin.handle.canOverlap)
                   throw Error(
                     "A V1 service owner cannot hold exclusive host registrations",

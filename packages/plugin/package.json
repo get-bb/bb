@@ -48,6 +48,11 @@
       "types": "./dist/hosts.d.ts",
       "default": "./dist/hosts.js"
     },
+    "./cli": {
+      "source": "./src/cli.ts",
+      "types": "./dist/cli.d.ts",
+      "default": "./dist/cli.js"
+    },
     "./storage": {
       "source": "./src/storage.ts",
       "types": "./dist/storage.d.ts",

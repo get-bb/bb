@@ -1,4 +1,6 @@
 import { describeService } from "@get-bb/plugin";
+import { Cli, type CliRegistration } from "@get-bb/plugin/cli";
+import type { PluginCli } from "@get-bb/plugin-sdk";
 import { StorageKv } from "@get-bb/plugin/storage";
 import type { DbConnection } from "@bb/db";
 import { jsonValueSchema } from "@bb/domain";
@@ -51,6 +53,45 @@ export function builtinStorage(db: DbConnection): ServiceSource {
         list: (caller, prefix) =>
           storage(caller).list(key.optional().parse(prefix)),
       });
+    },
+  };
+}
+
+export function builtinCli() {
+  const drafts = new Map<string, PluginCli>();
+  const source: ServiceSource = {
+    ...readServiceEntry(
+      { format: 1, provides: [describeService(Cli)], inject: [], optional: [] },
+      {
+        runtime: "server",
+        pluginId: "@bb/cli",
+        coreNames: reservedServerRoots,
+        allowedCore: new Set([Cli.id]),
+      },
+    ),
+    apply(scope) {
+      scope.provide(Cli.id, {
+        register(caller, ...args) {
+          if ("userId" in caller || caller.committed)
+            throw Error("Register CLI commands during activation");
+          const cli = drafts.get(caller.pluginId);
+          if (!cli) throw Error("No active CLI registration");
+          if (args.length !== 1) throw Error("Expected one CLI registration");
+          cli.register(args[0] as CliRegistration);
+        },
+      });
+    },
+  };
+  return {
+    source,
+    async stage(id: string, cli: PluginCli, apply: () => Promise<void>) {
+      if (drafts.has(id)) throw Error("Already preparing CLI for " + id);
+      drafts.set(id, cli);
+      try {
+        await apply();
+      } finally {
+        drafts.delete(id);
+      }
     },
   };
 }

@@ -44,6 +44,7 @@ import {
   type Provider,
   type ServiceClient,
 } from "@get-bb/plugin";
+import { Cli } from "@get-bb/plugin/cli";
 import { AiServices } from "@get-bb/plugin/ai-services";
 import { createNodeBbSdk } from "@bb/sdk";
 import { Gate } from "../../fixtures/dispatch-contract.js";
@@ -607,6 +608,72 @@ describe("plugin bb.sdk bind gate", () => {
       );
       expect(state.loaded).toEqual(["good effect", "good effect"]);
     });
+    it("stages CLI contributions on the installed caller and keeps the old command through rejected reloads", async () => {
+      const state = {
+        loaded: [] as string[],
+        saved: new Map<string, () => void>(),
+      };
+      vi.stubGlobal("__serviceGraph", state);
+      const registration = describeServices({ inject: [Cli] });
+      const entry = (id: string, version: string, extra = "") =>
+        artifact(
+          id,
+          registration,
+          `
+        const cli=ctx.get("cli");
+        function register(){
+          cli.register({name:ctx.pluginId,summary:"Installed command",commands:[{name:"read",summary:"show the value",usage:"read"}],run(argv,call){
+            return {exitCode:0,stdout:[ctx.pluginId,"${version}",argv[0],call.projectId,call.signal.aborted].join(":")};
+          }});
+        }
+        register();
+        ${extra}
+        ctx.effect(()=>{state.saved.set(ctx.pluginId,register)});
+      `,
+        );
+      for (const id of ["first", "second"]) {
+        const installed = await service.installPath(await entry(id, "one"));
+        expect(installed.status, installed.statusDetail ?? id).toBe("running");
+      }
+      const read = (id: string) =>
+        service.runCliCommand(id, ["read"], { projectId: "project" });
+      expect(await read("first")).toMatchObject({
+        exitCode: 0,
+        stdout: "first:one:read:project:false",
+      });
+      const old = state.saved.get("first")!;
+      expect(old).toThrow("during activation");
+      await entry("first", "two", "register();");
+      expect(await service.reload("first")).toMatchObject({ ok: false });
+      expect(await read("first")).toMatchObject({
+        stdout: "first:one:read:project:false",
+      });
+      await entry("first", "two");
+      expect(await service.reload("first")).toMatchObject({ ok: true });
+      expect(old).toThrow();
+      expect(await read("first")).toMatchObject({
+        stdout: "first:two:read:project:false",
+      });
+      await service.setEnabled("first", false);
+      expect((await read("first")).exitCode).not.toBe(0);
+      expect(await read("second")).toMatchObject({
+        stdout: "second:one:read:project:false",
+      });
+      expect(
+        service
+          .listCliContributions()
+          .filter((row) => row.pluginId === "first"),
+      ).toEqual([]);
+      const missing = await service.installPath(
+        await artifact(
+          "missing",
+          { ...consumes, inject: [] },
+          'ctx.get("cli")',
+        ),
+      );
+      expect(missing.statusDetail).toContain("Undeclared");
+    });
+
     it("resolves private built-in storage with installed entries and isolates failed peers", async () => {
       type Kv = {
         get(key: string): Promise<unknown>;

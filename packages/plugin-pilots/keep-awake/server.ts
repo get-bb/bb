@@ -5,6 +5,7 @@ import {
   normalizeConfiguration,
   CONFIGURATION_KEY,
 } from "../../../plugins/keep-awake/preferences.js";
+import { registerKeepAwakeCli } from "../../../plugins/keep-awake/cli.js";
 import { createReconciler } from "../../../plugins/keep-awake/reconcile.js";
 
 export default definePlugin({
@@ -33,14 +34,18 @@ export default definePlugin({
       hosts: await ctx.hosts.list(),
       ...configuration,
     });
+    async function save(input: typeof configuration) {
+      const next = normalizeConfiguration(input);
+      await ctx.storageKv.set(CONFIGURATION_KEY, next);
+      configuration = next;
+      reconcile.requestReconcile();
+      publication.refresh("getConfiguration");
+    }
+    registerKeepAwakeCli(ctx.cli, () => configuration, save);
     const publication = ctx.provide(Configuration, {
       getConfiguration: read,
       async setConfiguration(input) {
-        const next = normalizeConfiguration(input);
-        await ctx.storageKv.set(CONFIGURATION_KEY, next);
-        configuration = next;
-        reconcile.requestReconcile();
-        publication.refresh("getConfiguration");
+        await save(input);
         return read();
       },
     });

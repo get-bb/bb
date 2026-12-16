@@ -52,6 +52,7 @@ export async function buildKeepAwake(
     if (server === preview) {
       await stage(services, "configuration.ts");
       await stage(preview, "preferences.ts");
+      await stage(preview, "cli.ts");
       await stage(preview, "reconcile.ts");
     }
     if (server === preview || host === preview)
@@ -66,7 +67,14 @@ export async function buildKeepAwake(
       bbVersion,
       toolchain,
       server === services
-        ? { serviceManifest: describeServices(serverServices) }
+        ? {
+            serviceManifest: describeServices(serverServices),
+            runtimeImports: {
+              "@get-bb/plugin-sdk": {
+                path: join(services, "../../plugin-sdk/src/cli-spec.ts"),
+              },
+            },
+          }
         : {},
     );
     await buildPluginHost(
