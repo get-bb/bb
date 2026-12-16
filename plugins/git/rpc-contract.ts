@@ -288,6 +288,8 @@ export const Git = defineService(
     refresh: method(fromV1("refresh", gitRpcContract.refresh)),
   },
   {
+    description:
+      "Git status, changed files, diffs and Viewed marks for bb environments.",
     formerly: {
       "bb--git:workingTree": {
         status: "status",

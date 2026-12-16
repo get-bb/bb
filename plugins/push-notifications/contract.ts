@@ -93,7 +93,10 @@ export const Outbound = defineService(
       output: sendNotificationOutputSchema,
     }),
   },
-  { formerly: { "push-notifications:outbound": { send: "send" } } },
+  {
+    description: "Notifications on bb's mobile, web and desktop channels.",
+    formerly: { "push-notifications:outbound": { send: "send" } },
+  },
 );
 
 export const THREAD_NOTIFICATIONS_LIST_MAX_IDS = 200;

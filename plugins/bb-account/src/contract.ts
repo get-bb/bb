@@ -128,29 +128,36 @@ export const connectCredentialOutputSchema = z
 const discoverable = (name: string) =>
   ({ method: name, discoverable: true }) as const;
 
-export const Account = defineService("bb-account", {
-  status: method({
+export const Account = defineService(
+  "bb-account",
+  {
+    status: method({
+      description:
+        "This bb's getbb.app account. revision increases on every change.",
+      input: emptyInputSchema,
+      output: accountStatusSchema,
+      alias: discoverable(STATUS_METHOD),
+    }),
+    waitForStatusChange: method({
+      description:
+        "Long-poll: resolves once revision exceeds afterRevision, or after 25 seconds with the current status.",
+      input: z.object({ afterRevision: z.number().int() }).strict(),
+      output: accountStatusSchema,
+      alias: discoverable(WAIT_FOR_STATUS_CHANGE_METHOD),
+    }),
+    fetch: method({
+      description:
+        'Authenticated JSON request to getbb.app as this server, for paths under "/api/ai/". The credential is attached but never returned. A 401 signs the account out once getbb.app confirms it no longer accepts the credential.',
+      input: fetchInputSchema,
+      output: fetchOutputSchema,
+      alias: discoverable(FETCH_METHOD),
+    }),
+  },
+  {
     description:
-      "This bb's getbb.app account. revision increases on every change.",
-    input: emptyInputSchema,
-    output: accountStatusSchema,
-    alias: discoverable(STATUS_METHOD),
-  }),
-  waitForStatusChange: method({
-    description:
-      "Long-poll: resolves once revision exceeds afterRevision, or after 25 seconds with the current status.",
-    input: z.object({ afterRevision: z.number().int() }).strict(),
-    output: accountStatusSchema,
-    alias: discoverable(WAIT_FOR_STATUS_CHANGE_METHOD),
-  }),
-  fetch: method({
-    description:
-      'Authenticated JSON request to getbb.app as this server, for paths under "/api/ai/". The credential is attached but never returned. A 401 signs the account out once getbb.app confirms it no longer accepts the credential.',
-    input: fetchInputSchema,
-    output: fetchOutputSchema,
-    alias: discoverable(FETCH_METHOD),
-  }),
-});
+      "Sign-in state for this bb's getbb.app account, and authenticated requests to getbb.app made as this server.",
+  },
+);
 
 const baseUrlOverrideSchema = z.string().url().nullable().default(null);
 
