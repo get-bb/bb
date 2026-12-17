@@ -1,6 +1,6 @@
 # Plugin SDK compatibility and the 1.0 release gate
 
-This describes **0.6.329**, not a 1.0 release. The support windows below
+This describes **0.6.330**, not a 1.0 release. The support windows below
 are a proposal for review. No removal date, loader change, version bump
 or change to the default scaffold follows from this document.
 

@@ -271,6 +271,13 @@ agent, needs `providerUsage: true`, and `dialect: "antigravity"` when its
 command is not named `agy`. Its command must accept `usage --json` as well as
 `acp`.
 
+`agy` stores a sign-in made over SSH in a file, and otherwise uses the OS
+keyring. When only the file holds a login, bb sets
+`AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` for the `agy` it runs, for usage, models
+and threads, so a sign-in over SSH also works in bb. Set the variable in the
+launch `env` to choose the store yourself. To check the login bb sees, run
+`agy login --status` in a bb terminal, with and without the variable.
+
 ## Custom ACP agents
 
 Register another ACP agent in the ACP providers plugin's `customAgents`
