@@ -117,6 +117,7 @@ import {
   buildMutableFlagSettings,
   buildSessionOptions,
   buildWorkspaceWriteDenialMessage,
+  resolveClaudeCodeExecutable,
   toSdkEffort,
   type BuildSessionOptionsArgs,
   type PermissionEscalationWorkContext,
@@ -541,7 +542,7 @@ function applyContextWindowSetting(
     return;
   }
   sessionOptions.disable1MContext = disabled;
-  refreshSessionEnv(attachment);
+  attachment.sessionOptions.env = buildAttachmentEnv(attachment);
   if (attachment.residentSession) {
     attachment.residentSession.restartBeforeNextTurn = {
       reason: "Claude Code 1M context setting changed",
@@ -559,7 +560,7 @@ function applyArtifactSetting(
     return;
   }
   sessionOptions.artifactsEnabled = enabled;
-  refreshSessionEnv(attachment);
+  attachment.sessionOptions.env = buildAttachmentEnv(attachment);
   if (attachment.residentSession) {
     attachment.residentSession.restartBeforeNextTurn = {
       reason: "Claude Artifacts setting changed",
@@ -568,11 +569,14 @@ function applyArtifactSetting(
   }
 }
 
-function refreshSessionEnv(attachment: ThreadAttachment): void {
-  attachment.sessionOptions.env = {
-    ...buildSessionEnv(
-      readConfigEnvOverrides(attachment.sessionConstructionConfig.config),
-    ),
+function buildAttachmentEnv(
+  attachment: ThreadAttachment,
+  overrides = readConfigEnvOverrides(
+    attachment.sessionConstructionConfig.config,
+  ),
+): NodeJS.ProcessEnv {
+  return {
+    ...buildSessionEnv(overrides),
     ...buildClaudeFeatureEnv(
       attachment.sessionConstructionConfig.sessionOptions,
     ),
@@ -2006,12 +2010,20 @@ function applyTurnEnvironment(
   if (attachment.envSignature === signature) {
     return;
   }
+  const env = buildAttachmentEnv(attachment, envOverrides);
+  const launcher = resolveClaudeCodeExecutable({ env });
+  const { sessionOptions } = attachment;
+  sessionOptions.env = env;
+  if (launcher === null) {
+    delete sessionOptions.pathToClaudeCodeExecutable;
+  } else {
+    sessionOptions.pathToClaudeCodeExecutable = launcher;
+  }
   attachment.envSignature = signature;
   attachment.sessionConstructionConfig = {
     ...attachment.sessionConstructionConfig,
     config,
   };
-  refreshSessionEnv(attachment);
   if (attachment.residentSession) {
     attachment.residentSession.restartBeforeNextTurn = {
       reason:
