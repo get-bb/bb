@@ -10,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { sourceImports } from "./source-imports.js";
+import { sourceImports, sourceImportSpecifiers } from "./source-imports.js";
 import {
   isPluginSdkImportProvided,
   PLUGIN_SDK_HOST_FALLBACK_SPECIFIER,
@@ -76,38 +76,32 @@ function privateBbImportError(specifier: string): string {
   return `host entries cannot import private BB workspace package "${specifier}"; use @get-bb/plugin-sdk, Node APIs, or a regular plugin dependency`;
 }
 
-async function owningPackageName(
-  filePath: string,
-  cache: Map<string, string | null>,
-): Promise<string | null> {
-  let directory = dirname(filePath);
-  const visited: string[] = [];
-  while (true) {
-    const cached = cache.get(directory);
-    if (cached !== undefined || cache.has(directory)) {
-      for (const entry of visited) cache.set(entry, cached ?? null);
-      return cached ?? null;
-    }
-    visited.push(directory);
+function createPackageLookup() {
+  const byDirectory = new Map<string, Promise<string | null>>();
+
+  function lookup(directory: string): Promise<string | null> {
+    const cached = byDirectory.get(directory);
+    if (cached) return cached;
+    const pending = readName(directory);
+    byDirectory.set(directory, pending);
+    return pending;
+  }
+
+  async function readName(directory: string): Promise<string | null> {
     try {
       const parsed: unknown = JSON.parse(
         await readFile(join(directory, "package.json"), "utf8"),
       );
-      const name =
-        isRecord(parsed) && typeof parsed.name === "string"
-          ? parsed.name
-          : null;
-      for (const entry of visited) cache.set(entry, name);
-      return name;
+      return isRecord(parsed) && typeof parsed.name === "string"
+        ? parsed.name
+        : null;
     } catch {
       const parent = dirname(directory);
-      if (parent === directory) {
-        for (const entry of visited) cache.set(entry, null);
-        return null;
-      }
-      directory = parent;
+      return parent === directory ? null : lookup(parent);
     }
   }
+
+  return (filePath: string) => lookup(dirname(filePath));
 }
 
 async function readPluginHostConfig(rootDir: string): Promise<{
@@ -193,7 +187,7 @@ export async function buildPluginHost(
     const esbuild = (await import(
       toolchain.esbuild
     )) as typeof import("esbuild");
-    const packageNameByDirectory = new Map<string, string | null>();
+    const owningPackageName = createPackageLookup();
     const sourceImportsByFile = new Map<string, string[]>();
     const bundle = await esbuild.build({
       absWorkingDir: workingDir,
@@ -289,19 +283,14 @@ export async function buildPluginHost(
               errors: [{ text: privateBbImportError(args.path) }],
             }));
             build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, async (args) => {
-              const owner = await owningPackageName(
-                args.path,
-                packageNameByDirectory,
-              );
+              const owner = await owningPackageName(args.path);
               if (owner === "@bb" || owner?.startsWith("@bb/")) {
                 return {
                   errors: [{ text: privateBbImportError(owner) }],
                 };
               }
               const source = await readFile(args.path, "utf8");
-              const specifiers = sourceImports(source).map(
-                (entry) => entry.specifier,
-              );
+              const specifiers = sourceImportSpecifiers(source);
               for (const specifier of specifiers) {
                 if (specifier === "@bb" || specifier.startsWith("@bb/")) {
                   return {
@@ -329,7 +318,7 @@ export async function buildPluginHost(
       throw new Error("Missing host build import graph");
     for (const [input, metadata] of Object.entries(bundle.metafile.inputs)) {
       const importer = resolve(workingDir, input);
-      const owner = await owningPackageName(importer, packageNameByDirectory);
+      const owner = await owningPackageName(importer);
       if (owner === "@bb" || owner?.startsWith("@bb/"))
         throw new Error(privateBbImportError(owner));
       const bundledImports = new Set(
@@ -402,10 +391,7 @@ export async function buildPluginHost(
               build.onLoad(
                 { filter: /.*/, namespace: "file" },
                 async (args) => {
-                  const owner = await owningPackageName(
-                    args.path,
-                    packageNameByDirectory,
-                  );
+                  const owner = await owningPackageName(args.path);
                   if (owner === "@bb" || owner?.startsWith("@bb/"))
                     return { errors: [{ text: privateBbImportError(owner) }] };
                   return { contents: "", loader: "js" };
