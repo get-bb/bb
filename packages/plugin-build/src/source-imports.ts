@@ -3,12 +3,29 @@ interface SourceToken {
   value: string;
 }
 
-function sourceTokens(source: string): SourceToken[] {
-  const tokens: SourceToken[] = [];
+function isIdentifierCode(code: number): boolean {
+  return (
+    (code >= "A".charCodeAt(0) && code <= "Z".charCodeAt(0)) ||
+    (code >= "a".charCodeAt(0) && code <= "z".charCodeAt(0)) ||
+    (code >= "0".charCodeAt(0) && code <= "9".charCodeAt(0)) ||
+    code === "_".charCodeAt(0) ||
+    code === "$".charCodeAt(0)
+  );
+}
+
+function scanTokens(
+  source: string,
+  visit: (kind: SourceToken["kind"], value: string) => void,
+): void {
   let index = 0;
   while (index < source.length) {
+    const code = source.charCodeAt(index);
     const character = source[index] ?? "";
-    if (/\s/u.test(character)) {
+    if (
+      code === 32 ||
+      (code >= 9 && code <= 13) ||
+      (code >= 128 && /\s/u.test(character))
+    ) {
       index += 1;
       continue;
     }
@@ -24,23 +41,18 @@ function sourceTokens(source: string): SourceToken[] {
     }
     if (character === '"' || character === "'") {
       const quote = character;
-      let value = "";
       index += 1;
-      while (index < source.length) {
-        const next = source[index] ?? "";
-        if (next === "\\") {
-          value += source[index + 1] ?? "";
+      let start = index;
+      let value = "";
+      while (index < source.length && source[index] !== quote) {
+        if (source[index] === "\\") {
+          value += source.slice(start, index) + (source[index + 1] ?? "");
           index += 2;
-          continue;
-        }
-        if (next === quote) {
-          index += 1;
-          break;
-        }
-        value += next;
-        index += 1;
+          start = index;
+        } else index += 1;
       }
-      tokens.push({ kind: "string", value });
+      visit("string", value + source.slice(start, index));
+      if (index < source.length) index += 1;
       continue;
     }
     if (character === "`") {
@@ -55,20 +67,40 @@ function sourceTokens(source: string): SourceToken[] {
       }
       continue;
     }
-    if (/[A-Za-z0-9_$]/u.test(character)) {
+    if (isIdentifierCode(code)) {
       const start = index;
       index += 1;
-      while (/[A-Za-z0-9_$]/u.test(source[index] ?? "")) index += 1;
-      tokens.push({
-        kind: "identifier",
-        value: source.slice(start, index),
-      });
+      while (isIdentifierCode(source.charCodeAt(index))) index += 1;
+      visit("identifier", source.slice(start, index));
       continue;
     }
-    tokens.push({ kind: "punctuation", value: character });
+    visit("punctuation", character);
     index += 1;
   }
-  return tokens;
+}
+
+function isImportContext(
+  previous: string | undefined,
+  before: string | undefined,
+): boolean {
+  return (
+    previous === "from" ||
+    previous === "import" ||
+    (previous === "(" && (before === "import" || before === "require"))
+  );
+}
+
+export function sourceImportSpecifiers(source: string): string[] {
+  const specifiers: string[] = [];
+  let previous: string | undefined;
+  let before: string | undefined;
+  scanTokens(source, (kind, value) => {
+    if (kind === "string" && isImportContext(previous, before))
+      specifiers.push(value);
+    before = previous;
+    previous = value;
+  });
+  return specifiers;
 }
 
 interface SourceImport {
@@ -78,19 +110,14 @@ interface SourceImport {
 }
 
 export function sourceImports(source: string): SourceImport[] {
-  const tokens = sourceTokens(source);
+  const tokens: SourceToken[] = [];
+  scanTokens(source, (kind, value) => tokens.push({ kind, value }));
   const imports: SourceImport[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token?.kind !== "string") continue;
     const previous = tokens[index - 1]?.value;
-    const callee = previous === "(" ? tokens[index - 2]?.value : undefined;
-    if (
-      previous === "from" ||
-      previous === "import" ||
-      callee === "import" ||
-      callee === "require"
-    ) {
+    if (isImportContext(previous, tokens[index - 2]?.value)) {
       imports.push({
         specifier: token.value,
         fromClause: previous === "from",
