@@ -93,6 +93,7 @@ import {
   nextPromptTokenUsage,
   promptUsageFromResult,
 } from "../prompt-usage.js";
+import { withAntigravityLogin } from "./antigravity-login.js";
 import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
 import { describeAcpSignIn } from "../auth-guidance.js";
 import {
@@ -1186,7 +1187,11 @@ async function loadDeclaredSessionOptions(
   if (cached !== null) {
     return cached;
   }
-  const childEnv = buildProviderCliEnv(agent.envVars);
+  const childEnv = await withAntigravityLogin({
+    dialectId: resolveAcpDialect({ dialectId, command: agent.command }).id,
+    command: agent.command,
+    env: buildProviderCliEnv(agent.envVars),
+  });
   const connection = createBridgeAgentConnection({
     command: agent.command,
     args: agent.args,
@@ -1350,7 +1355,11 @@ async function loadSessionDiscoveredModels(
 
   const dialect = resolveAcpDialect({ dialectId, command: agent.command });
   const configUpdates = watchDiscoveryConfigUpdates();
-  const childEnv = buildProviderCliEnv(agent.envVars);
+  const childEnv = await withAntigravityLogin({
+    dialectId: dialect.id,
+    command: agent.command,
+    env: buildProviderCliEnv(agent.envVars),
+  });
   const connection = createBridgeAgentConnection({
     command: agent.command,
     args: agent.args,
@@ -2733,9 +2742,13 @@ async function startAgentSession(
   }
   const agentLabel = [params.agent.command, ...params.agent.args].join(" ");
   let session: AcpThreadSession;
-  const childEnv = buildProviderCliEnv({
-    ...params.envVars,
-    ...dialectLaunchEnv(dialect.id, params.permissionMode),
+  const childEnv = await withAntigravityLogin({
+    dialectId: dialect.id,
+    command: params.agent.command,
+    env: buildProviderCliEnv({
+      ...params.envVars,
+      ...dialectLaunchEnv(dialect.id, params.permissionMode),
+    }),
   });
   const connection = createBridgeAgentConnection({
     command: params.agent.command,
