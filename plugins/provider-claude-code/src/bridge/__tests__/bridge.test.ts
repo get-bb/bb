@@ -4740,6 +4740,108 @@ describe("bridge", () => {
     }
   });
 
+  it.each(["override", "PATH", "inherited"])(
+    "resumes with the Claude executable from the next turn's %s environment",
+    async (source) => {
+      const first = createTempClaudeExecutable();
+      const next = createTempClaudeExecutable();
+      const threadId = `thread-executable-${source}`;
+      const providerThreadId = randomUUID();
+      const bridge = createBridgeJsonRpcTestHarness(handleLine);
+      const queries: ControlledClaudeQuery[] = [];
+      queryMock.mockImplementation(() => {
+        const query = createControlledClaudeQuery();
+        queries.push(query);
+        return query;
+      });
+
+      try {
+        vi.stubEnv(
+          "BB_CLAUDE_CODE_EXECUTABLE",
+          source === "inherited" ? next.executablePath : undefined,
+        );
+        bridge.sendRequest(1, "thread/resume", {
+          threadId,
+          providerThreadId,
+          cwd: "/tmp/worktree",
+          instructionMode: "append",
+          options: {
+            ...canonicalOptions(),
+            envVars: { BB_CLAUDE_CODE_EXECUTABLE: first.executablePath },
+          },
+        });
+        await bridge.waitForResponse(1);
+        expect(getLatestQueryOptions()).toMatchObject({
+          pathToClaudeCodeExecutable: first.executablePath,
+        });
+
+        const envVars: Record<string, string> = {};
+        if (source === "override") {
+          envVars.BB_CLAUDE_CODE_EXECUTABLE = next.executablePath;
+        } else if (source === "PATH") {
+          envVars.PATH = next.binDir;
+        }
+        bridge.sendRequest(3, "turn/start", {
+          ...canonicalTurnParams({
+            threadId,
+            providerThreadId,
+            input: [{ type: "text", text: "continue" }],
+          }),
+          options: { ...canonicalOptions(), envVars },
+        });
+        await bridge.flushWork();
+        expect(getLatestQueryOptions()).toMatchObject({
+          pathToClaudeCodeExecutable: next.executablePath,
+          resume: providerThreadId,
+        });
+        expect(queries[0]?.close).toHaveBeenCalledOnce();
+        await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
+          "continue",
+        );
+        expect((await bridge.waitForResponse(3)).error).toBeUndefined();
+      } finally {
+        vi.unstubAllEnvs();
+        await stopBridgeThread({
+          bridge,
+          queries: queries.slice(-1),
+          threadId,
+        });
+        bridge.restore();
+      }
+    },
+  );
+
+  it("rejects a missing Claude executable on every retry without using the previous session", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const query = createControlledClaudeQuery();
+    queryMock.mockReturnValue(query);
+    const threadId = "thread-missing-executable";
+    const missing = join(createTempClaudeExecutable().binDir, "missing");
+    try {
+      await startBridgeThread({ bridge, threadId });
+      for (const id of [3, 4]) {
+        bridge.sendRequest(id, "turn/start", {
+          ...canonicalTurnParams({
+            threadId,
+            input: [{ type: "text", text: "continue" }],
+          }),
+          options: {
+            ...canonicalOptions(),
+            envVars: { BB_CLAUDE_CODE_EXECUTABLE: missing },
+          },
+        });
+        await bridge.flushWork();
+        expect(queryMock).toHaveBeenCalledOnce();
+        expect((await bridge.waitForResponse(id)).error?.message).toContain(
+          "BB_CLAUDE_CODE_EXECUTABLE must point to an executable",
+        );
+      }
+    } finally {
+      await stopBridgeThread({ bridge, queries: [query], threadId });
+      bridge.restore();
+    }
+  });
+
   it("returns an existing live same-provider thread/resume session", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
