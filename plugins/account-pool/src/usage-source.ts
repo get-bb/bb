@@ -22,13 +22,9 @@ export function usageWindowLabel(
 }
 
 function accountKey(account: AccountSummary): string | null {
-  return account.provider === "codex"
-    ? account.codexAccountId
-      ? `openai:chatgpt:${account.codexAccountId}`
-      : null
-    : account.accountUuid
-      ? `anthropic:account:${account.accountUuid}`
-      : null;
+  return account.provider === "codex" && account.codexAccountId
+    ? `openai:chatgpt:${account.codexAccountId}`
+    : null;
 }
 
 async function subscriptionAccounts(
