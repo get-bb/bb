@@ -63,8 +63,7 @@ function buildClaudeCodeConfig(
   if (!envVars) {
     return undefined;
   }
-  const overrides = buildShellEnvOverrides(envVars);
-  return Object.keys(overrides).length > 0 ? { envVars: overrides } : undefined;
+  return { envVars: buildShellEnvOverrides(envVars) };
 }
 
 export type ClaudeSessionExecutionOptions = RuntimePermissionPolicy & {

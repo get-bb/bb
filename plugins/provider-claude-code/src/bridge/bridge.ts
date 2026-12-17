@@ -117,6 +117,7 @@ import {
   buildMutableFlagSettings,
   buildSessionOptions,
   buildWorkspaceWriteDenialMessage,
+  resolveClaudeCodeExecutable,
   toSdkEffort,
   type BuildSessionOptionsArgs,
   type PermissionEscalationWorkContext,
@@ -568,11 +569,14 @@ function applyArtifactSetting(
   }
 }
 
-function refreshSessionEnv(attachment: ThreadAttachment): void {
+function refreshSessionEnv(
+  attachment: ThreadAttachment,
+  baseEnv = buildSessionEnv(
+    readConfigEnvOverrides(attachment.sessionConstructionConfig.config),
+  ),
+): void {
   attachment.sessionOptions.env = {
-    ...buildSessionEnv(
-      readConfigEnvOverrides(attachment.sessionConstructionConfig.config),
-    ),
+    ...baseEnv,
     ...buildClaudeFeatureEnv(
       attachment.sessionConstructionConfig.sessionOptions,
     ),
@@ -2006,12 +2010,19 @@ function applyTurnEnvironment(
   if (attachment.envSignature === signature) {
     return;
   }
+  const env = buildSessionEnv(envOverrides);
+  const executable = resolveClaudeCodeExecutable({ env });
+  if (executable) {
+    attachment.sessionOptions.pathToClaudeCodeExecutable = executable;
+  } else {
+    delete attachment.sessionOptions.pathToClaudeCodeExecutable;
+  }
   attachment.envSignature = signature;
   attachment.sessionConstructionConfig = {
     ...attachment.sessionConstructionConfig,
     config,
   };
-  refreshSessionEnv(attachment);
+  refreshSessionEnv(attachment, env);
   if (attachment.residentSession) {
     attachment.residentSession.restartBeforeNextTurn = {
       reason:
