@@ -4740,6 +4740,89 @@ describe("bridge", () => {
     }
   });
 
+  it.each(["override", "PATH", "reset", "invalid"])(
+    "selects the turn launcher on a resumed thread: %s",
+    async (mode) => {
+      const first = createTempClaudeExecutable();
+      const next = createTempClaudeExecutable();
+      const key = "BB_CLAUDE_CODE_EXECUTABLE";
+      vi.stubEnv(key, mode === "reset" ? next.executablePath : undefined);
+      const bridge = createBridgeJsonRpcTestHarness(handleLine);
+      const queries: ControlledClaudeQuery[] = [];
+      queryMock.mockImplementation(() => {
+        const query = createControlledClaudeQuery();
+        queries.push(query);
+        return query;
+      });
+      const threadId = "launcher-" + mode;
+      const providerThreadId = "history-" + mode;
+      const sendTurn = async (id: number, envVars: Record<string, string>) => {
+        bridge.sendRequest(id, "turn/start", {
+          ...canonicalTurnParams({
+            threadId,
+            providerThreadId,
+            input: [{ type: "text", text: "next" }],
+          }),
+          options: { ...canonicalOptions(), envVars },
+        });
+        await bridge.flushWork();
+      };
+
+      try {
+        bridge.sendRequest(1, "thread/resume", {
+          threadId,
+          providerThreadId,
+          cwd: first.binDir,
+          instructionMode: "append",
+          options: {
+            ...canonicalOptions(),
+            envVars: { [key]: first.executablePath },
+          },
+        });
+        expect(
+          getProviderThreadIdFromResult(await bridge.waitForResponse(1)),
+        ).toBe(providerThreadId);
+        expect(getLatestQueryOptions()).toHaveProperty(
+          "pathToClaudeCodeExecutable",
+          first.executablePath,
+        );
+
+        if (mode === "invalid") {
+          const missing = join(next.binDir, "absent");
+          for (const id of [3, 4]) {
+            await sendTurn(id, { [key]: missing });
+            expect(queries).toHaveLength(1);
+            expect((await bridge.waitForResponse(id)).error?.message).toContain(
+              key,
+            );
+          }
+          expect(queries[0]?.close).not.toHaveBeenCalled();
+        }
+
+        const overrides: Record<string, string> = {};
+        if (mode === "PATH") overrides.PATH = next.binDir;
+        else if (mode !== "reset") overrides[key] = next.executablePath;
+        await sendTurn(5, overrides);
+        expect(queries).toHaveLength(2);
+        expect(getLatestQueryOptions()).toMatchObject({
+          resume: providerThreadId,
+          pathToClaudeCodeExecutable: next.executablePath,
+        });
+        await readNextPrompt(getLatestQueryCall());
+        await bridge.waitForResponse(5);
+        await stopBridgeThread({
+          bridge,
+          queries: queries.slice(-1),
+          threadId,
+        });
+      } finally {
+        queries.forEach((query) => query.finish());
+        bridge.restore();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it("returns an existing live same-provider thread/resume session", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
