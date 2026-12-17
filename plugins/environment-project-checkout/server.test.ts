@@ -133,22 +133,22 @@ describe("checkout provider validate", () => {
     });
   });
 
-  it("refuses a provider-owned directory and names the environment to reuse", async () => {
+  it("explains how to reuse a worktree by ID instead of attaching by path", async () => {
     const environment = {
-      ...environmentAt(CHECKOUT_PATH),
+      ...environmentAt("/worktrees/feature"),
       id: "env_worktree_42",
       environmentProviderId: "git-worktree",
     };
     const decision = await validateWith({
       environments: [environment],
       threads: [],
-      inputs: { path: CHECKOUT_PATH },
+      inputs: { path: environment.path },
     });
 
     expect(decision).toEqual({
       action: "refuse",
       message:
-        "This directory belongs to environment env_worktree_42; reuse that environment instead.",
+        "This directory belongs to another environment. To reuse it with bb thread spawn, pass --environment env_worktree_42 without --machine or --host.",
     });
   });
 
