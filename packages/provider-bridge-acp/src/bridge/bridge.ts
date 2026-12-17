@@ -131,6 +131,7 @@ import {
   acpReadTextFileParamsSchema,
   acpRequestPermissionParamsSchema,
   acpSessionForkResultSchema,
+  acpSessionListResultSchema,
   acpSessionNewResultSchema,
   acpSessionNotificationParamsSchema,
   acpAgentMessageChunkUpdateSchema,
@@ -2667,6 +2668,68 @@ function additionalSessionDirectories(
     : {};
 }
 
+const ACP_SESSION_LIST_MAX_PAGES = 20;
+
+async function findListedAcpSessionCwd(args: {
+  connection: AcpAgentConnection;
+  sessionId: string;
+  cwd?: string;
+}): Promise<string | undefined> {
+  let cursor: string | undefined;
+  const seenCursors = new Set<string>();
+  for (let page = 0; page < ACP_SESSION_LIST_MAX_PAGES; page += 1) {
+    const result = await args.connection.request({
+      method: "session/list",
+      params: {
+        ...(args.cwd === undefined ? {} : { cwd: args.cwd }),
+        ...(cursor === undefined ? {} : { cursor }),
+      },
+      resultSchema: acpSessionListResultSchema,
+      timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
+    });
+    const match = result.sessions.find(
+      (entry) => entry.sessionId === args.sessionId,
+    );
+    if (match !== undefined) {
+      return match.cwd;
+    }
+    if (result.nextCursor === undefined || seenCursors.has(result.nextCursor)) {
+      return undefined;
+    }
+    seenCursors.add(result.nextCursor);
+    cursor = result.nextCursor;
+  }
+  return undefined;
+}
+
+async function antigravityResumeNeedsCwdRebind(args: {
+  connection: AcpAgentConnection;
+  sessionId: string;
+  targetCwd: string;
+}): Promise<boolean> {
+  const targetResolved = resolve(args.targetCwd);
+  try {
+    const matchingCwd = await findListedAcpSessionCwd({
+      connection: args.connection,
+      sessionId: args.sessionId,
+      cwd: args.targetCwd,
+    });
+    if (matchingCwd !== undefined) {
+      return resolve(matchingCwd) !== targetResolved;
+    }
+    const listedCwd = await findListedAcpSessionCwd({
+      connection: args.connection,
+      sessionId: args.sessionId,
+    });
+    return listedCwd !== undefined && resolve(listedCwd) !== targetResolved;
+  } catch (error) {
+    if (isAcpAuthRequiredResponse(error)) {
+      throw error;
+    }
+    return false;
+  }
+}
+
 async function startAgentSession(
   request: AcpSessionStartRequest,
 ): Promise<AcpThreadSession> {
@@ -2926,43 +2989,90 @@ async function startAgentSession(
       resumeProviderThreadId !== undefined &&
       (capabilities.session.resume || supportsLoadSession)
     ) {
-      const restoreMethod = capabilities.session.resume
-        ? "session/resume"
-        : "session/load";
-      session.loading = true;
-      session.loadingSessionId = resumeProviderThreadId;
-      session.pendingLoadUsageUpdate = undefined;
-      session.model.beginReplay();
-      try {
-        const configState = await connection.request({
-          method: restoreMethod,
-          params: {
-            sessionId: resumeProviderThreadId,
-            cwd: params.cwd,
-            mcpServers,
-            ...additionalSessionDirectories(params, capabilities),
-          },
-          resultSchema: z.union([acpConfigStateResultSchema, z.null()]),
-          timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
-        });
-        if (configState?.configOptions !== undefined) {
-          loadedConfigOptions = configState.configOptions;
+      const rebindCwdWithFork =
+        request.kind === "resume" &&
+        dialect.id === "antigravity" &&
+        capabilities.session.list &&
+        supportsFork &&
+        (await antigravityResumeNeedsCwdRebind({
+          connection,
+          sessionId: resumeProviderThreadId,
+          targetCwd: params.cwd,
+        }));
+      if (rebindCwdWithFork) {
+        try {
+          const systemPromptParams = params.instructions
+            ? dialect.systemPromptParams?.(params.instructions, capabilities)
+            : undefined;
+          const forkedSession = await connection.request({
+            method: "session/fork",
+            params: {
+              sessionId: resumeProviderThreadId,
+              cwd: params.cwd,
+              mcpServers,
+              ...additionalSessionDirectories(params, capabilities),
+              ...systemPromptParams,
+            },
+            resultSchema: acpSessionForkResultSchema,
+            timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
+          });
+          if (
+            forkedSession.sessionId === resumeProviderThreadId ||
+            getSessionByProviderThreadId(forkedSession.sessionId) !== undefined
+          ) {
+            throw new Error(
+              `ACP agent "${agentLabel}" returned an active session ID for session/fork.`,
+            );
+          }
+          loadedConfigOptions = forkedSession.configOptions;
+          loadedModels = forkedSession.models;
+          rememberGrokContextWindow(session, forkedSession.models);
+          sessionId = forkedSession.sessionId;
+        } catch (error) {
+          if (isAcpAuthRequiredResponse(error)) {
+            throw error;
+          }
+          sessionId = undefined;
         }
-        if (configState?.models !== undefined) {
-          loadedModels = configState.models;
-        }
-        rememberGrokContextWindow(session, configState?.models);
-        sessionId = resumeProviderThreadId;
-      } catch (error) {
-        if (isAcpAuthRequiredResponse(error) || request.kind === "fork") {
-          throw error;
-        }
-        sessionId = undefined;
-        session.loading = false;
-        session.loadingSessionId = undefined;
+      } else {
+        const restoreMethod = capabilities.session.resume
+          ? "session/resume"
+          : "session/load";
+        session.loading = true;
+        session.loadingSessionId = resumeProviderThreadId;
         session.pendingLoadUsageUpdate = undefined;
-      } finally {
-        session.model.endReplay();
+        session.model.beginReplay();
+        try {
+          const configState = await connection.request({
+            method: restoreMethod,
+            params: {
+              sessionId: resumeProviderThreadId,
+              cwd: params.cwd,
+              mcpServers,
+              ...additionalSessionDirectories(params, capabilities),
+            },
+            resultSchema: z.union([acpConfigStateResultSchema, z.null()]),
+            timeoutMs: ACP_SESSION_SETUP_TIMEOUT_MS,
+          });
+          if (configState?.configOptions !== undefined) {
+            loadedConfigOptions = configState.configOptions;
+          }
+          if (configState?.models !== undefined) {
+            loadedModels = configState.models;
+          }
+          rememberGrokContextWindow(session, configState?.models);
+          sessionId = resumeProviderThreadId;
+        } catch (error) {
+          if (isAcpAuthRequiredResponse(error) || request.kind === "fork") {
+            throw error;
+          }
+          sessionId = undefined;
+          session.loading = false;
+          session.loadingSessionId = undefined;
+          session.pendingLoadUsageUpdate = undefined;
+        } finally {
+          session.model.endReplay();
+        }
       }
     }
 
