@@ -41,17 +41,48 @@ export function isPrivateLanIpv4(address: string): boolean {
   );
 }
 
+const TUNNEL_INTERFACE_NAME_PATTERN =
+  /^(?:u?tun|tap|wg|ppp|ipsec|gif|stf|zt|tailscale)\d*$/iu;
+const VIRTUAL_BRIDGE_NAME_PATTERN =
+  /^(?:bridge|vmenet|vmnet|docker|br-|vboxnet|virbr)/iu;
+const ZERO_MAC = "00:00:00:00:00:00";
+
+function isTunnelInterface(name: string, entry: NetworkInterfaceInfo): boolean {
+  return (
+    TUNNEL_INTERFACE_NAME_PATTERN.test(name) ||
+    entry.netmask === "255.255.255.255"
+  );
+}
+
+function isVirtualBridgeInterface(
+  name: string,
+  entry: NetworkInterfaceInfo,
+): boolean {
+  return VIRTUAL_BRIDGE_NAME_PATTERN.test(name) || entry.mac === ZERO_MAC;
+}
+
 export function detectLocalNetworkAddresses(
   readInterfaces: ReadInterfaces = networkInterfaces,
 ): string[] {
-  const addresses = new Set<string>();
-  for (const entries of Object.values(readInterfaces())) {
+  const physical = new Set<string>();
+  const virtual = new Set<string>();
+  for (const [name, entries] of Object.entries(readInterfaces())) {
     for (const entry of entries ?? []) {
       if (entry.family !== "IPv4" || entry.internal) continue;
-      if (isPrivateLanIpv4(entry.address)) addresses.add(entry.address);
+      if (isTunnelInterface(name, entry)) continue;
+      if (!isPrivateLanIpv4(entry.address)) continue;
+      if (isVirtualBridgeInterface(name, entry)) {
+        virtual.add(entry.address);
+      } else {
+        physical.add(entry.address);
+      }
     }
   }
-  return [...addresses].sort();
+  const ordered = [...physical].sort();
+  for (const address of [...virtual].sort()) {
+    if (!physical.has(address)) ordered.push(address);
+  }
+  return ordered;
 }
 
 const PRIMARY_ROUTE_PROBE_ADDRESS = "1.1.1.1";

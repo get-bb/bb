@@ -17,6 +17,7 @@ import {
   type PushNotificationTarget,
 } from "@/data/notifications";
 import type { ServerProfile } from "@/lib/profiles";
+import { isConnectAnchorRoute } from "@/lib/routes";
 import { ActionSheet, toast, useSheet } from "@/ui";
 import { webViewShellHref } from "@/screens/shell/hrefs";
 import { AppBadgeSync } from "./AppBadgeSync";
@@ -36,10 +37,12 @@ export function PushNotificationsHost() {
   const router = useRouter();
   const profilesRef = useRef(profiles);
   const activeProfileIdRef = useRef(activeProfile?.id ?? null);
+  const connectionRef = useRef(connection);
   useEffect(() => {
     profilesRef.current = profiles;
     activeProfileIdRef.current = activeProfile?.id ?? null;
-  }, [profiles, activeProfile]);
+    connectionRef.current = connection;
+  }, [profiles, activeProfile, connection]);
 
   const activeEnabled =
     activeProfile !== null &&
@@ -59,11 +62,29 @@ export function PushNotificationsHost() {
 
   const openTarget = useCallback(
     async (target: PushNotificationTarget) => {
+      const currentConnection = connectionRef.current;
       const profile = await resolvePushTargetProfile(target, {
-        profiles: profilesRef.current,
+        profiles: profilesRef.current.map((candidate) =>
+          currentConnection !== null &&
+          currentConnection.profile.id === candidate.id
+            ? {
+                ...candidate,
+                routeUrls: currentConnection.route.routes.map(
+                  (route) => route.url,
+                ),
+              }
+            : candidate,
+        ),
         activeProfileId: activeProfileIdRef.current,
         registrations: getPushStore().getSnapshot().registrations,
-        hasThread: hasThreadOnServer,
+        hasThread: (serverUrl, threadId) => {
+          const probeUrl =
+            currentConnection !== null &&
+            currentConnection.profile.serverUrl === serverUrl
+              ? currentConnection.client.serverUrl
+              : serverUrl;
+          return hasThreadOnServer(probeUrl, threadId);
+        },
       });
       if (!profile) {
         if (target.threadId === null) {
@@ -114,21 +135,47 @@ export function PushNotificationsHost() {
     return () => subscription.remove();
   }, [openTarget]);
 
+  const canSyncActiveRoute =
+    activeProfile !== null &&
+    connection !== null &&
+    connection.profile.id === activeProfile.id &&
+    (isConnectAnchorRoute(activeProfile, connection.client.serverUrl) ||
+      isPushRegistrationAllowed({
+        id: activeProfile.id,
+        mode: "direct",
+        serverUrl: connection.client.serverUrl,
+      }));
+
   useEffect(() => {
-    if (!activeProfile || !connected) return;
-    void controller.sync(activeProfile);
-  }, [controller, activeProfile, connected, activeEnabled]);
+    if (!activeProfile || !connected || !canSyncActiveRoute) return;
+    void controller.sync({
+      ...activeProfile,
+      serverUrl: connection.client.serverUrl,
+    });
+  }, [
+    controller,
+    activeProfile,
+    connected,
+    canSyncActiveRoute,
+    connection,
+    activeEnabled,
+  ]);
 
   useEffect(() => {
     const onChange = (state: AppStateStatus) => {
       if (state !== "active") return;
       void controller.refreshPermission().then(() => {
-        if (activeProfile) void controller.sync(activeProfile);
+        if (activeProfile && canSyncActiveRoute && connection !== null) {
+          void controller.sync({
+            ...activeProfile,
+            serverUrl: connection.client.serverUrl,
+          });
+        }
       });
     };
     const subscription = AppState.addEventListener("change", onChange);
     return () => subscription.remove();
-  }, [controller, activeProfile]);
+  }, [controller, activeProfile, canSyncActiveRoute, connection]);
 
   useEffect(
     () =>

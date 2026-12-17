@@ -171,6 +171,75 @@ describe("server routes", () => {
     ]);
   });
 
+  it("ignores RFC1918 VPN tunnel interfaces and ranks physical LAN ahead of virtual bridges when a VPN owns the default route", async () => {
+    const interfaces = () => ({
+      ...LAN_INTERFACES(),
+      en0: [
+        {
+          address: "192.168.200.14",
+          netmask: "255.255.255.0",
+          family: "IPv4" as const,
+          mac: "aa:bb:cc:dd:ee:ff",
+          internal: false,
+          cidr: "192.168.200.14/24",
+        },
+      ],
+      bridge100: [
+        {
+          address: "192.168.64.1",
+          netmask: "255.255.255.0",
+          family: "IPv4" as const,
+          mac: "00:00:00:00:00:00",
+          internal: false,
+          cidr: "192.168.64.1/24",
+        },
+      ],
+      utun4: [
+        {
+          address: "10.8.0.2",
+          netmask: "255.255.0.0",
+          family: "IPv4" as const,
+          mac: "00:00:00:00:00:00",
+          internal: false,
+          cidr: "10.8.0.2/16",
+        },
+      ],
+      wg0: [
+        {
+          address: "172.16.0.9",
+          netmask: "255.255.255.0",
+          family: "IPv4" as const,
+          mac: "00:00:00:00:00:00",
+          internal: false,
+          cidr: "172.16.0.9/24",
+        },
+      ],
+    });
+    expect(detectLocalNetworkAddresses(interfaces)).toEqual([
+      "192.168.200.14",
+      "192.168.64.1",
+    ]);
+    const access = new LocalNetworkAccess({
+      bindHost: "0.0.0.0",
+      port: 38886,
+      logger: { info: () => {}, warn: () => {} },
+      isEnabled: () => true,
+      readInterfaces: interfaces,
+      findPrimaryAddress: async () => "10.8.0.2",
+    });
+    access.attach(createServer());
+    try {
+      await vi.waitFor(() =>
+        expect(access.state().urls).toEqual([
+          "http://192.168.200.14:38886",
+          "http://192.168.64.1:38886",
+        ]),
+      );
+    } finally {
+      access.stop();
+    }
+  });
+
   const lanAddress = detectLocalNetworkAddresses()[0];
 
   it.skipIf(lanAddress === undefined)(

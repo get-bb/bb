@@ -86,6 +86,20 @@ describe("matchProfileForWebLink", () => {
       ),
     ).toBeNull();
   });
+
+  it("matches learned alternate route origins belonging to the same profile", () => {
+    const routed = {
+      ...sawyer,
+      routeUrls: ["http://192.168.0.14:38886", "https://sawyer.getbb.app"],
+    };
+    expect(
+      matchProfileForWebLink(
+        [routed],
+        "http://192.168.0.14:38886",
+        "/threads/thr_42",
+      ),
+    ).toEqual({ profile: routed, pathname: "/threads/thr_42" });
+  });
 });
 
 describe("isDeveloperRoutePath", () => {

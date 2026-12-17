@@ -6,8 +6,16 @@ import {
   type DirectDeviceAuth,
 } from "./direct-device-auth";
 
+export interface RouteDeviceAuthTarget {
+  profileId: string;
+  serverUrl: string;
+  credentialId: string;
+}
+
 export interface DeviceAuthRegistry {
   forProfile(profile: ServerProfile): Promise<DirectDeviceAuth | null>;
+  forRoute(target: RouteDeviceAuthTarget): Promise<DirectDeviceAuth | null>;
+  clearRoute(profileId: string): void;
   forUrl(url: string): DirectDeviceAuth | null;
   sync(profiles: readonly ServerProfile[]): Promise<void>;
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -50,13 +58,54 @@ export function createDeviceAuthRegistry(
   args: CreateDeviceAuthRegistryArgs,
 ): DeviceAuthRegistry {
   const byProfile = new Map<string, DirectDeviceAuth>();
+  const byRoute = new Map<string, DirectDeviceAuth>();
 
   const forOrigin = (origin: string | null): DirectDeviceAuth | null => {
     if (origin === null) return null;
+    for (const auth of byRoute.values()) {
+      if (auth.serverOrigin === origin) return auth;
+    }
     for (const auth of byProfile.values()) {
       if (auth.serverOrigin === origin) return auth;
     }
     return null;
+  };
+
+  const loadForOrigin = async (
+    target: RouteDeviceAuthTarget,
+    map: Map<string, DirectDeviceAuth>,
+  ): Promise<DirectDeviceAuth | null> => {
+    let origin: string;
+    try {
+      origin = new URL(target.serverUrl).origin;
+    } catch {
+      map.delete(target.profileId);
+      return null;
+    }
+    const existing = map.get(target.profileId);
+    if (
+      existing !== undefined &&
+      existing.credentialId === target.credentialId &&
+      existing.serverOrigin === origin
+    ) {
+      return existing;
+    }
+    const record = await args.store.read(target.credentialId);
+    if (record === null || record.credentialId !== target.credentialId) {
+      map.delete(target.profileId);
+      return null;
+    }
+    const auth = createDirectDeviceAuth({
+      profileId: target.profileId,
+      serverUrl: target.serverUrl,
+      record,
+      store: args.store,
+      crypto: args.crypto,
+      baseFetch: args.baseFetch,
+      ...(args.now === undefined ? {} : { now: args.now }),
+    });
+    map.set(target.profileId, auth);
+    return auth;
   };
 
   const load = async (
@@ -66,46 +115,44 @@ export function createDeviceAuthRegistry(
       byProfile.delete(profile.id);
       return null;
     }
-    const existing = byProfile.get(profile.id);
-    if (
-      existing !== undefined &&
-      existing.credentialId === profile.access.credentialId &&
-      existing.serverOrigin === new URL(profile.serverUrl).origin
-    ) {
-      return existing;
-    }
-    const record = await args.store.read(profile.access.credentialId);
-    if (
-      record === null ||
-      record.credentialId !== profile.access.credentialId
-    ) {
-      byProfile.delete(profile.id);
-      return null;
-    }
-    const auth = createDirectDeviceAuth({
-      profileId: profile.id,
-      serverUrl: profile.serverUrl,
-      record,
-      store: args.store,
-      crypto: args.crypto,
-      baseFetch: args.baseFetch,
-      ...(args.now === undefined ? {} : { now: args.now }),
-    });
-    byProfile.set(profile.id, auth);
-    return auth;
+    return loadForOrigin(
+      {
+        profileId: profile.id,
+        serverUrl: profile.serverUrl,
+        credentialId: profile.access.credentialId,
+      },
+      byProfile,
+    );
   };
 
   return {
     forProfile: load,
+    forRoute: (target) => loadForOrigin(target, byRoute),
+    clearRoute(profileId) {
+      byRoute.delete(profileId);
+    },
     forUrl(url) {
       return forOrigin(requestOrigin(url));
     },
     async sync(profiles) {
       const ids = new Set(profiles.map((profile) => profile.id));
-      const removed = [...byProfile.entries()].filter(([id]) => !ids.has(id));
-      for (const [id] of removed) byProfile.delete(id);
+      const removedCredentials = new Set<string>();
+      for (const [id, auth] of [...byProfile.entries()]) {
+        if (!ids.has(id)) {
+          byProfile.delete(id);
+          removedCredentials.add(auth.credentialId);
+        }
+      }
+      for (const [id, auth] of [...byRoute.entries()]) {
+        if (!ids.has(id)) {
+          byRoute.delete(id);
+          removedCredentials.add(auth.credentialId);
+        }
+      }
       await Promise.all(
-        removed.map(([, auth]) => args.store.remove(auth.credentialId)),
+        [...removedCredentials].map((credentialId) =>
+          args.store.remove(credentialId),
+        ),
       );
       await Promise.all(profiles.map((profile) => load(profile)));
     },

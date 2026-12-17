@@ -12,7 +12,13 @@ import {
   type ReactNode,
 } from "react";
 import type { ActiveProfileConnection } from "@/lib/connection";
-import { getProfileStore, nativeAppState } from "@/lib/native";
+import {
+  getDeviceAccessStore,
+  getDeviceAuthRegistry,
+  getProfileRoutesStore,
+  getProfileStore,
+  nativeAppState,
+} from "@/lib/native";
 import {
   useProfileStoreState,
   type NewServerProfile,
@@ -35,6 +41,8 @@ export interface ProfilesContextValue {
   updateProfile(id: string, patch: ServerProfilePatch): Promise<ServerProfile>;
   removeProfile(id: string): Promise<void>;
   setActiveProfile(id: string): Promise<void>;
+  pinRoute(url: string | null): Promise<void>;
+  recheckRoutes(): Promise<void>;
 }
 
 const ProfilesContext = createContext<ProfilesContextValue | null>(null);
@@ -82,12 +90,19 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
       addProfile: (input) => store.addProfile(input),
       updateProfile: (id, patch) => store.updateProfile(id, patch),
       async removeProfile(id) {
+        const removedRoute = getProfileRoutesStore().remove(id);
+        getDeviceAuthRegistry().clearRoute(id);
+        if (removedRoute?.deviceCredentialId) {
+          await getDeviceAccessStore().remove(removedRoute.deviceCredentialId);
+        }
         await store.removeProfile(id);
         getAppProfileClientRegistry().disposeClient(id);
       },
       setActiveProfile: (id) => store.setActiveProfile(id),
+      pinRoute: (url) => connector.pinRoute(url),
+      recheckRoutes: () => connector.recheckRoutes(),
     }),
-    [store, storeState, activeProfile, connection],
+    [store, connector, storeState, activeProfile, connection],
   );
 
   return (

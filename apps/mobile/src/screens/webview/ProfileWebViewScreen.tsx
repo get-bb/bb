@@ -33,6 +33,7 @@ import {
   nativeSessionCache,
 } from "@/lib/native";
 import { adoptDirectDevice } from "@/lib/profiles";
+import { isConnectAnchorRoute } from "@/lib/routes";
 import { describeThisDevice } from "@/lib/device-label";
 import { createMobileFetch } from "@/lib/sdk/mobile-fetch";
 import {
@@ -74,6 +75,7 @@ const APP_VERSION =
 const ANDROID_VERSION_CODE = Number(nativeBuildVersion);
 
 const IDLE_SESSION = { status: "idle" } as const;
+const LOADING_PHASE: ShellLoadPhase = { kind: "loading" };
 
 const adoptionFetch = createMobileFetch((input, init) => fetch(input, init));
 
@@ -95,20 +97,47 @@ export function ProfileWebViewScreen() {
   const requestedPath = firstParam(params.path);
 
   const profile = activeProfile;
+  const activeServerUrl =
+    profile === null
+      ? null
+      : connection !== null && connection.profile.id === profile.id
+        ? connection.client.serverUrl
+        : profile.serverUrl;
+  const usingConnectRoute =
+    profile !== null &&
+    activeServerUrl !== null &&
+    isConnectAnchorRoute(profile, activeServerUrl);
   const session = connection?.session ?? IDLE_SESSION;
   const webViewRef = useRef<WebView>(null);
   const canGoBack = useRef(false);
   const pageNavigates = useRef(false);
-  const [load, setLoad] = useState<ShellLoadPhase>({ kind: "loading" });
+  const loadScope =
+    profile === null || activeServerUrl === null
+      ? null
+      : `${profile.id}#${activeServerUrl}`;
+  const [loadState, setLoadState] = useState<{
+    scope: string | null;
+    phase: ShellLoadPhase;
+  }>({ scope: null, phase: LOADING_PHASE });
+  const load: ShellLoadPhase =
+    loadState.scope === loadScope ? loadState.phase : LOADING_PHASE;
+  const setLoad = useCallback(
+    (next: ShellLoadPhase | ((previous: ShellLoadPhase) => ShellLoadPhase)) => {
+      setLoadState((previous) => {
+        const current =
+          previous.scope === loadScope ? previous.phase : LOADING_PHASE;
+        const phase = typeof next === "function" ? next(current) : next;
+        return { scope: loadScope, phase };
+      });
+    },
+    [loadScope],
+  );
   const [reloadKey, setReloadKey] = useState(0);
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [visited, setVisited] = useState<{
-    scope: string;
+    profileId: string;
     path: string;
   } | null>(null);
-
-  const loadScope =
-    profile === null ? null : `${profile.id}#${profile.serverUrl}`;
 
   useEffect(() => {
     canGoBack.current = false;
@@ -131,27 +160,29 @@ export function ProfileWebViewScreen() {
   );
 
   const sourceUrl = useMemo(() => {
-    if (profile === null) return null;
+    if (profile === null || activeServerUrl === null) return null;
     const path = resolveShellLoadPath({
       openPath,
       visitedPath:
-        visited !== null && visited.scope === loadScope ? visited.path : null,
+        visited !== null && visited.profileId === profile.id
+          ? visited.path
+          : null,
     });
-    return buildShellUrl(profile.serverUrl, path);
-  }, [loadScope, openPath, profile, visited]);
+    return buildShellUrl(activeServerUrl, path);
+  }, [activeServerUrl, openPath, profile, visited]);
 
   const rememberPath = useCallback(
     (path: string) => {
-      if (loadScope === null) return;
+      if (profile === null) return;
       setVisited((previous) =>
         previous !== null &&
-        previous.scope === loadScope &&
+        previous.profileId === profile.id &&
         previous.path === path
           ? previous
-          : { scope: loadScope, path },
+          : { profileId: profile.id, path },
       );
     },
-    [loadScope],
+    [profile],
   );
 
   const openDeviceSettings = useCallback(() => {
@@ -161,8 +192,8 @@ export function ProfileWebViewScreen() {
   const onFileDownload = useShellFileSaver();
 
   const voiceServerUrl =
-    Platform.OS === "ios" && profile?.serverUrl.startsWith("https://")
-      ? profile.serverUrl
+    Platform.OS === "ios" && activeServerUrl?.startsWith("https://")
+      ? activeServerUrl
       : null;
   const bridge = useShellBridge(webViewRef, {
     voiceServerUrl,
@@ -270,7 +301,7 @@ export function ProfileWebViewScreen() {
         setLoad({ kind: "loading" });
         setReloadKey((value) => value + 1);
       }),
-    [connectProfileId],
+    [connectProfileId, setLoad],
   );
 
   const safeArea = useMemo(
@@ -307,7 +338,7 @@ export function ProfileWebViewScreen() {
       setLoad({ kind: "loading" });
     }
     previousSession.current = session;
-  }, [load, session]);
+  }, [load, session, setLoad]);
 
   const handshake = useMemo<NativeShellHandshake | null>(() => {
     if (profile === null || sourceUrl === null) return null;
@@ -332,30 +363,36 @@ export function ProfileWebViewScreen() {
         "open-native",
         ...(voiceServerUrl ? (["voice-recording"] as const) : []),
       ],
-      ...(profile.mode === "direct"
-        ? { deviceAccess: profile.access === null ? "adopt" : "sign-in" }
+      ...(!usingConnectRoute
+        ? {
+            deviceAccess:
+              profile.mode === "direct" && profile.access === null
+                ? ("adopt" as const)
+                : ("sign-in" as const),
+          }
         : {}),
       ...(SHELL_NATIVE_DOWNLOADS_SUPPORTED
         ? { nativeDownloads: true as const }
         : {}),
     };
-  }, [profile, safeArea, sourceUrl, voiceServerUrl]);
+  }, [profile, safeArea, sourceUrl, usingConnectRoute, voiceServerUrl]);
 
   const retry = useCallback(() => {
     setLoad({ kind: "loading" });
     setReloadKey((value) => value + 1);
-  }, []);
+    void getActiveProfileConnector().recheckRoutes();
+  }, [setLoad]);
 
   const screen = resolveShellScreenState({
     storeReady: status === "ready",
     hasAnyProfile: profiles.length > 0,
     hasProfile: profile !== null && sourceUrl !== null,
-    requiresSession: profile?.mode === "connect",
+    requiresSession: usingConnectRoute,
     session,
     load,
   });
 
-  const showsFailure = revealsShellFailure(screen, profile?.mode === "connect");
+  const showsFailure = revealsShellFailure(screen, usingConnectRoute);
   useEffect(() => {
     if (showsFailure) revealApp();
   }, [showsFailure]);
@@ -423,6 +460,7 @@ export function ProfileWebViewScreen() {
 
   if (
     profile === null ||
+    activeServerUrl === null ||
     loadScope === null ||
     sourceUrl === null ||
     handshake === null
@@ -474,11 +512,11 @@ export function ProfileWebViewScreen() {
         onShouldStartLoadWithRequest={(request) => {
           if (
             request.isTopFrame === false &&
-            allowsSubframeLoad(request.url, profile.serverUrl)
+            allowsSubframeLoad(request.url, activeServerUrl)
           ) {
             return true;
           }
-          if (isShellNavigation(request.url, profile.serverUrl)) return true;
+          if (isShellNavigation(request.url, activeServerUrl)) return true;
           if (isExternallyOpenable(request.url)) {
             void Linking.openURL(request.url).catch(() => undefined);
           }
@@ -492,7 +530,7 @@ export function ProfileWebViewScreen() {
             ? undefined
             : (event) => {
                 const { targetUrl } = event.nativeEvent;
-                switch (resolveOpenWindowAction(targetUrl, profile.serverUrl)) {
+                switch (resolveOpenWindowAction(targetUrl, activeServerUrl)) {
                   case "save":
                     webViewRef.current?.injectJavaScript(
                       `var link = document.createElement("a");link.href = ${JSON.stringify(targetUrl)};link.download = "";document.body.append(link);link.click();link.remove();true;`,
@@ -517,7 +555,7 @@ export function ProfileWebViewScreen() {
         }}
         onNavigationStateChange={(state) => {
           canGoBack.current = state.canGoBack;
-          const path = shellPathFromUrl(state.url, profile.serverUrl);
+          const path = shellPathFromUrl(state.url, activeServerUrl);
           if (path !== null) rememberPath(path);
         }}
         onLoadEnd={() =>
@@ -525,12 +563,13 @@ export function ProfileWebViewScreen() {
             previous.kind === "loading" ? { kind: "ready" } : previous,
           )
         }
-        onError={(event) =>
+        onError={(event) => {
+          getActiveProfileConnector().reportLoadFailure();
           setLoad({
             kind: "failed",
             detail: event.nativeEvent.description || "Unknown error",
-          })
-        }
+          });
+        }}
         onHttpError={(event) => {
           const { statusCode } = event.nativeEvent;
           if (statusCode >= 400)

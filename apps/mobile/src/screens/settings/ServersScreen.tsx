@@ -6,6 +6,7 @@ import { useProfiles } from "@/app-shell";
 import { describeError } from "@/lib/describe-error";
 import { haptic } from "@/lib/haptics";
 import type { ServerProfile } from "@/lib/profiles";
+import { serverRouteKey } from "@/lib/routes";
 import {
   ActionSheet,
   confirmDestructive,
@@ -28,11 +29,35 @@ const IS_IOS = process.env.EXPO_OS === "ios";
 export function ServersScreen() {
   const router = useRouter();
   const { tokens } = useTheme();
-  const { profiles, activeProfile, setActiveProfile, removeProfile } =
-    useProfiles();
+  const {
+    profiles,
+    activeProfile,
+    connection,
+    setActiveProfile,
+    removeProfile,
+    pinRoute,
+  } = useProfiles();
   const menu = useSheet();
+  const routeSheet = useSheet();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   const [target, setTarget] = useState<ServerProfile | null>(null);
+
+  const activeRouteState =
+    connection !== null && connection.profile.id === activeProfile?.id
+      ? connection.route
+      : null;
+  const hasMultipleRoutes =
+    activeRouteState !== null && activeRouteState.routes.length > 1;
+
+  const chooseRoute = (url: string | null, label: string) => {
+    pinRoute(url)
+      .then(() => toast.success(`Route: ${label}`))
+      .catch((error: unknown) => {
+        toast.error("Could not change route", {
+          description: describeError(error),
+        });
+      });
+  };
 
   const addServer = () => router.push("/settings/servers/add");
 
@@ -75,6 +100,16 @@ export function ServersScreen() {
             icon: "Check" as const,
             disabled: profile.id === activeProfile?.id,
             onPress: () => activate(profile),
+          },
+        ]
+      : []),
+    ...(profile.id === activeProfile?.id && hasMultipleRoutes
+      ? [
+          {
+            key: "route",
+            label: `Route (${activeRouteState.pinnedRouteUrl === null ? "Auto" : activeRouteState.activeRoute.displayName})`,
+            icon: "ArrowReloadHorizontal" as const,
+            onPress: () => routeSheet.present(),
           },
         ]
       : []),
@@ -153,51 +188,58 @@ export function ServersScreen() {
                 : "Tap a server to make it active. Long-press for more."
             }
           >
-            {profiles.map((profile) => (
-              <GroupedRow
-                key={profile.id}
-                title={profile.label}
-                subtitle={
-                  IS_IOS
-                    ? profile.mode === "connect"
-                      ? `@${profile.handle} · ${profile.serverUrl}`
-                      : profile.serverUrl
-                    : profile.serverUrl
-                        .replace(/^https?:\/\//, "")
-                        .replace(/\/$/, "")
-                }
-                leading={profile.mode === "connect" ? "Globe" : "Laptop"}
-                value={
-                  IS_IOS
-                    ? profile.mode === "connect"
-                      ? "bb connect"
-                      : "Direct"
-                    : undefined
-                }
-                selected={profile.id === activeProfile?.id}
-                accessibilityLabel={`${profile.label}, ${profile.mode === "connect" ? "bb connect" : "Direct"}, ${profile.serverUrl}`}
-                trailing={
-                  IS_IOS ? (
-                    profile.id === activeProfile?.id ? (
-                      "checkmark"
-                    ) : undefined
-                  ) : (
-                    <View className="h-6 w-6 items-center justify-center">
-                      {profile.id === activeProfile?.id ? (
-                        <Icon
-                          name="CircleCheckFilled"
-                          size={20}
-                          color={tokens.success}
-                        />
-                      ) : null}
-                    </View>
-                  )
-                }
-                onPress={() => activate(profile)}
-                onLongPress={() => openMenu(profile)}
-                testID={`server-row-${profile.id}`}
-              />
-            ))}
+            {profiles.map((profile) => {
+              const isCurrent = profile.id === activeProfile?.id;
+              const routeSuffix =
+                isCurrent && hasMultipleRoutes
+                  ? ` · via ${activeRouteState.activeRoute.displayName}`
+                  : "";
+              return (
+                <GroupedRow
+                  key={profile.id}
+                  title={profile.label}
+                  subtitle={
+                    IS_IOS
+                      ? profile.mode === "connect"
+                        ? `@${profile.handle}${routeSuffix} · ${profile.serverUrl}`
+                        : `${profile.serverUrl}${routeSuffix}`
+                      : `${profile.serverUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}${routeSuffix}`
+                  }
+                  leading={profile.mode === "connect" ? "Globe" : "Laptop"}
+                  value={
+                    IS_IOS
+                      ? isCurrent && hasMultipleRoutes
+                        ? activeRouteState.activeRoute.displayName
+                        : profile.mode === "connect"
+                          ? "bb connect"
+                          : "Direct"
+                      : undefined
+                  }
+                  selected={isCurrent}
+                  accessibilityLabel={`${profile.label}, ${profile.mode === "connect" ? "bb connect" : "Direct"}, ${profile.serverUrl}`}
+                  trailing={
+                    IS_IOS ? (
+                      isCurrent ? (
+                        "checkmark"
+                      ) : undefined
+                    ) : (
+                      <View className="h-6 w-6 items-center justify-center">
+                        {isCurrent ? (
+                          <Icon
+                            name="CircleCheckFilled"
+                            size={20}
+                            color={tokens.success}
+                          />
+                        ) : null}
+                      </View>
+                    )
+                  }
+                  onPress={() => activate(profile)}
+                  onLongPress={() => openMenu(profile)}
+                  testID={`server-row-${profile.id}`}
+                />
+              );
+            })}
           </SettingsSection>
         )}
       </GroupedScreen>
@@ -235,6 +277,50 @@ export function ServersScreen() {
             : []
         }
         onDismiss={() => setConfirmingRemoval(false)}
+      />
+
+      <ActionSheet
+        controller={routeSheet}
+        cancelLabel={IS_IOS ? "Cancel" : null}
+        title="Connection route"
+        message={
+          activeRouteState
+            ? `Active: ${activeRouteState.activeRoute.displayName}`
+            : undefined
+        }
+        actions={
+          activeRouteState
+            ? [
+                {
+                  key: "auto",
+                  label:
+                    activeRouteState.pinnedRouteUrl === null
+                      ? "Automatic ✓"
+                      : "Automatic",
+                  icon: "RotateCcw",
+                  onPress: () => chooseRoute(null, "Automatic"),
+                },
+                ...activeRouteState.routes.map((route) => {
+                  const pinned =
+                    activeRouteState.pinnedRouteUrl !== null &&
+                    serverRouteKey(activeRouteState.pinnedRouteUrl) ===
+                      serverRouteKey(route.url);
+                  const host = route.url
+                    .replace(/^https?:\/\//, "")
+                    .replace(/\/$/, "");
+                  return {
+                    key: route.url,
+                    label: `${route.displayName} (${host})${pinned ? " ✓" : ""}`,
+                    icon:
+                      route.kind === "relay"
+                        ? ("Globe" as const)
+                        : ("Laptop" as const),
+                    onPress: () => chooseRoute(route.url, route.displayName),
+                  };
+                }),
+              ]
+            : []
+        }
       />
     </>
   );

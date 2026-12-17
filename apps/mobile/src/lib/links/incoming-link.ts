@@ -5,6 +5,7 @@ const BB_URL_SCHEME = "bb";
 export interface LinkProfileLike {
   id: string;
   serverUrl: string;
+  routeUrls?: readonly string[];
 }
 
 export type IncomingLink =
@@ -104,17 +105,20 @@ export function matchProfileForWebLink(
   let best: ProfileMatch | null = null;
   let bestPrefixLength = -1;
   for (const profile of profiles) {
-    const parsed = parseServerUrl(profile.serverUrl);
-    if (!parsed || parsed.origin !== origin) continue;
-    const { prefix } = parsed;
-    const inside =
-      prefix.length === 0 ||
-      pathname === prefix ||
-      pathname.startsWith(`${prefix}/`);
-    if (!inside || prefix.length <= bestPrefixLength) continue;
-    bestPrefixLength = prefix.length;
-    const remainder = pathname.slice(prefix.length);
-    best = { profile, pathname: remainder.length > 0 ? remainder : "/" };
+    const urls = [profile.serverUrl, ...(profile.routeUrls ?? [])];
+    for (const candidateUrl of urls) {
+      const parsed = parseServerUrl(candidateUrl);
+      if (!parsed || parsed.origin !== origin) continue;
+      const { prefix } = parsed;
+      const inside =
+        prefix.length === 0 ||
+        pathname === prefix ||
+        pathname.startsWith(`${prefix}/`);
+      if (!inside || prefix.length <= bestPrefixLength) continue;
+      bestPrefixLength = prefix.length;
+      const remainder = pathname.slice(prefix.length);
+      best = { profile, pathname: remainder.length > 0 ? remainder : "/" };
+    }
   }
   return best;
 }
