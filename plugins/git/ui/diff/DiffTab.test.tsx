@@ -401,6 +401,68 @@ describe("DiffTab", () => {
     expect(viewport().scrollTop).toBe(0);
   });
 
+  it("restores filename search only for the returning environment", async () => {
+    const open = (environmentId: string, jumpPath?: string) =>
+      renderTab(
+        {
+          files: () => ({
+            outcome: "available",
+            files: ["main.rs", "theme.css"].map((path) =>
+              makeDiffFileEntry({ path, loadMode: "on_demand" }),
+            ),
+            truncated: false,
+            shortstat: "",
+            mergeBaseRef: null,
+            initialPatches: [],
+            repos: [],
+          }),
+        },
+        {
+          environmentId,
+          experimental_fixedTabTarget: jumpPath
+            ? { tabId: "diff", target: { kind: "file", path: jumpPath } }
+            : undefined,
+        },
+      );
+    const search = "Filter changed files by path";
+    const first = open("env-search-a");
+    await screen.findByRole("button", { name: "Collapse theme.css" });
+    fireEvent.click(screen.getByRole("button", { name: "Search filenames" }));
+    fireEvent.change(screen.getByLabelText(search), {
+      target: { value: "*.rs" },
+    });
+    expect(
+      screen.queryByRole("button", { name: "Collapse theme.css" }),
+    ).toBeNull();
+    first.unmount();
+
+    const other = open("env-search-b");
+    await screen.findByRole("button", { name: "Collapse theme.css" });
+    expect(screen.queryByLabelText(search)).toBeNull();
+    other.unmount();
+
+    const jump = open("env-search-a", "theme.css");
+    await screen.findByRole("button", { name: "Collapse theme.css" });
+    expect(screen.queryByLabelText(search)).toBeNull();
+    jump.unmount();
+
+    const back = open("env-search-a");
+    await screen.findByRole("button", { name: "Collapse main.rs" });
+    expect({
+      query: screen.queryByLabelText(search)?.getAttribute("value"),
+      cssVisible: !!screen.queryByRole("button", {
+        name: "Collapse theme.css",
+      }),
+    }).toEqual({ query: "*.rs", cssVisible: false });
+    expect(document.activeElement).not.toBe(screen.getByLabelText(search));
+    fireEvent.keyDown(screen.getByLabelText(search), { key: "Escape" });
+    back.unmount();
+
+    open("env-search-a");
+    await screen.findByRole("button", { name: "Collapse theme.css" });
+    expect(screen.queryByLabelText(search)).toBeNull();
+  });
+
   it("shows the status failure and retries the status read", async () => {
     const rendered = renderTab(
       {
