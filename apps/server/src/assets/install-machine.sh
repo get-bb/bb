@@ -341,6 +341,26 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+# Every mode reads its inputs with node, so check for it before reading the
+# bootstrap bundle: otherwise a missing node surfaces as the usage message.
+if ! command -v node >/dev/null 2>&1; then
+  fail_step "bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested), but node is not on PATH."
+  detail "Version managers such as mise, fnm and nvm often add node to PATH only in interactive shells; add its bin directory to PATH first."
+  exit 1
+fi
+node_version=$(node -p 'process.versions.node')
+# Open-ended floor rather than an allow-list of tested majors: Pi only requires
+# >=22.19, and a closed list turns every future release line into a hard
+# install failure on the day it ships.
+node_supported=$(node -e '
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  const supported = major > 22 || (major === 22 && minor >= 19);
+  process.exit(supported ? 0 : 1);
+' && echo yes || echo no)
+if [ "$node_supported" != yes ]; then
+  fail_step "Node.js $node_version is too old; bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested)."
+  exit 1
+fi
 if [ -n "$lifecycle_action" ]; then
   [ -z "$bootstrap_env$requested_host_daemon_port" ] || usage
   [ "$adopt" = no ] || usage
@@ -390,23 +410,6 @@ case "$(uname -s)" in
     ;;
 esac
 
-if ! command -v node >/dev/null 2>&1; then
-  fail_step "bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested), but node is not on PATH."
-  exit 1
-fi
-node_version=$(node -p 'process.versions.node')
-# Open-ended floor rather than an allow-list of tested majors: Pi only requires
-# >=22.19, and a closed list turns every future release line into a hard
-# install failure on the day it ships.
-node_supported=$(node -e '
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  const supported = major > 22 || (major === 22 && minor >= 19);
-  process.exit(supported ? 0 : 1);
-' && echo yes || echo no)
-if [ "$node_supported" != yes ]; then
-  fail_step "Node.js $node_version is too old; bb-app requires Node.js 22.19 or newer (22.19, 24, and 26 are tested)."
-  exit 1
-fi
 node_bin=$(command -v node)
 fnm_session_dir=${node_bin%/bin/node}
 case "${fnm_session_dir%/*}" in
