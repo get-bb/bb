@@ -458,6 +458,20 @@ export const acpSessionForkResultSchema = acpConfigStateResultSchema.extend({
   sessionId: z.string(),
 });
 
+const acpSessionListEntrySchema = z
+  .object({
+    sessionId: z.string(),
+    cwd: acpOptionalString,
+  })
+  .passthrough();
+
+export const acpSessionListResultSchema = z
+  .object({
+    sessions: z.array(acpSessionListEntrySchema),
+    nextCursor: acpOptionalString,
+  })
+  .passthrough();
+
 export const acpStopReasonSchema = z.string();
 export type AcpStopReason = z.infer<typeof acpStopReasonSchema>;
 

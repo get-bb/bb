@@ -3619,6 +3619,179 @@ describe("acp bridge", () => {
     );
   });
 
+  it("forks an Antigravity session into the new cwd on thread/resume when its stored cwd differs", async () => {
+    const requestLog = join(workspaceDir, "antigravity-rebind-cwd.jsonl");
+    const oldWorktreeDir = join(workspaceDir, "deleted-worktree");
+    const resumeId = sendRequest("thread/resume", {
+      threadId: "thr_agy_rebind",
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        instructions: "Continue in the new directory.",
+        providerOptions: {
+          acpDialect: "antigravity",
+          acpLaunchSpec: acpLaunchSpec({
+            envVars: {
+              FAKE_ACP_RESUME_SESSION: "1",
+              FAKE_ACP_FORK_SESSION: "1",
+              FAKE_ACP_AGENT_META: JSON.stringify({
+                antigravity: { systemPrompt: { append: true } },
+              }),
+              FAKE_ACP_LIST_SESSIONS: JSON.stringify([
+                { sessionId: "agy-old-session", cwd: oldWorktreeDir },
+              ]),
+              FAKE_ACP_REQUEST_LOG: requestLog,
+            },
+          }),
+        },
+      }),
+      providerThreadId: "agy-old-session",
+    });
+    const response = await waitForResponse(resumeId);
+    const result = response.result as {
+      providerThreadId: string;
+      sessionRestorable: boolean;
+    };
+    expect(result.sessionRestorable).toBe(true);
+    expect(result.providerThreadId).not.toBe("agy-old-session");
+    expect(result.providerThreadId).toMatch(/^fake-fork-/);
+    expect(notifications("thread/identity").at(-1)?.params).toMatchObject({
+      threadId: "thr_agy_rebind",
+      providerThreadId: result.providerThreadId,
+      sessionRestorable: true,
+    });
+
+    const requests = loggedAcpRequests(requestLog);
+    expect(requests.map((request) => request.method)).not.toContain(
+      "session/resume",
+    );
+    expect(
+      requests.find((request) => request.method === "session/fork")?.params,
+    ).toMatchObject({
+      sessionId: "agy-old-session",
+      cwd: workspaceDir,
+      _meta: {
+        antigravity: {
+          systemPrompt: { append: "Continue in the new directory." },
+        },
+      },
+    });
+    expect(threadEventsOfType("provider/warning")).toHaveLength(0);
+  });
+
+  it("keeps using session/resume for Antigravity when the stored cwd already matches", async () => {
+    const requestLog = join(workspaceDir, "antigravity-same-cwd.jsonl");
+    const resumeId = sendRequest("thread/resume", {
+      threadId: "thr_agy_same_cwd",
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: {
+          acpDialect: "antigravity",
+          acpLaunchSpec: acpLaunchSpec({
+            envVars: {
+              FAKE_ACP_RESUME_SESSION: "1",
+              FAKE_ACP_FORK_SESSION: "1",
+              FAKE_ACP_LIST_SESSIONS: JSON.stringify([
+                { sessionId: "agy-same-session", cwd: workspaceDir },
+              ]),
+              FAKE_ACP_REQUEST_LOG: requestLog,
+            },
+          }),
+        },
+      }),
+      providerThreadId: "agy-same-session",
+    });
+    const response = await waitForResponse(resumeId);
+    expect(response.result).toEqual({
+      providerThreadId: "agy-same-session",
+      sessionRestorable: true,
+    });
+
+    const methods = loggedAcpRequests(requestLog).map(
+      (request) => request.method,
+    );
+    expect(methods).toContain("session/resume");
+    expect(methods).not.toContain("session/fork");
+  });
+
+  it("falls back to session/new instead of resuming in a stale cwd when Antigravity rebind fork fails", async () => {
+    const requestLog = join(workspaceDir, "antigravity-rebind-fail.jsonl");
+    const resumeId = sendRequest("thread/resume", {
+      threadId: "thr_agy_rebind_fail",
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: {
+          acpDialect: "antigravity",
+          acpLaunchSpec: acpLaunchSpec({
+            envVars: {
+              FAKE_ACP_RESUME_SESSION: "1",
+              FAKE_ACP_FORK_SESSION: "1",
+              FAKE_ACP_FAIL_FORK: "1",
+              FAKE_ACP_LIST_SESSIONS: JSON.stringify([
+                {
+                  sessionId: "agy-stale-session",
+                  cwd: join(workspaceDir, "gone"),
+                },
+              ]),
+              FAKE_ACP_REQUEST_LOG: requestLog,
+            },
+          }),
+        },
+      }),
+      providerThreadId: "agy-stale-session",
+    });
+    const response = await waitForResponse(resumeId);
+    const result = response.result as {
+      providerThreadId: string;
+      sessionRestorable: boolean;
+    };
+    expect(result.providerThreadId).not.toBe("agy-stale-session");
+
+    const methods = loggedAcpRequests(requestLog).map(
+      (request) => request.method,
+    );
+    expect(methods).toContain("session/fork");
+    expect(methods).toContain("session/new");
+    expect(methods).not.toContain("session/resume");
+    expect(threadEventsOfType("provider/warning")).toHaveLength(1);
+  });
+
+  it("falls back to session/resume for Antigravity when session/list fails", async () => {
+    const requestLog = join(workspaceDir, "antigravity-list-fail.jsonl");
+    const resumeId = sendRequest("thread/resume", {
+      threadId: "thr_agy_list_fail",
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        providerOptions: {
+          acpDialect: "antigravity",
+          acpLaunchSpec: acpLaunchSpec({
+            envVars: {
+              FAKE_ACP_RESUME_SESSION: "1",
+              FAKE_ACP_FORK_SESSION: "1",
+              FAKE_ACP_FAIL_LIST: "1",
+              FAKE_ACP_REQUEST_LOG: requestLog,
+            },
+          }),
+        },
+      }),
+      providerThreadId: "agy-list-fail-session",
+    });
+    const response = await waitForResponse(resumeId);
+    expect(response.result).toEqual({
+      providerThreadId: "agy-list-fail-session",
+      sessionRestorable: true,
+    });
+
+    const methods = loggedAcpRequests(requestLog).map(
+      (request) => request.method,
+    );
+    expect(methods).toContain("session/resume");
+    expect(methods).not.toContain("session/fork");
+  });
+
   it("auto-allows permission requests in full mode", async () => {
     const { providerThreadId } = await startThread({ permissionMode: "full" });
     const turnId = sendTurnRequest("turn/start", providerThreadId, {

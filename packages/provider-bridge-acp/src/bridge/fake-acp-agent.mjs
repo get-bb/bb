@@ -179,6 +179,12 @@ import {
 const failLoad = process.env.FAKE_ACP_FAIL_LOAD === "1";
 const loadSession = process.env.FAKE_ACP_LOAD_SESSION === "1" || failLoad;
 const forkSession = process.env.FAKE_ACP_FORK_SESSION === "1";
+const failFork = process.env.FAKE_ACP_FAIL_FORK === "1";
+const failList = process.env.FAKE_ACP_FAIL_LIST === "1";
+const listedSessions = process.env.FAKE_ACP_LIST_SESSIONS
+  ? JSON.parse(process.env.FAKE_ACP_LIST_SESSIONS)
+  : undefined;
+const listSession = listedSessions !== undefined || failList;
 const closeSession = process.env.FAKE_ACP_CLOSE_SESSION === "1";
 const deleteSession = process.env.FAKE_ACP_DELETE_SESSION === "1";
 const systemPromptCapability = process.env.FAKE_ACP_SYSTEM_PROMPT === "1";
@@ -1326,6 +1332,7 @@ async function handleMessage(message) {
             ...(mcpHttpCapability ? { mcpCapabilities: { http: true } } : {}),
             ...(forkSession ||
             resumeSession ||
+            listSession ||
             closeSession ||
             deleteSession ||
             additionalDirectories ||
@@ -1334,6 +1341,7 @@ async function handleMessage(message) {
                   sessionCapabilities: {
                     ...(forkSession ? { fork: {} } : {}),
                     ...(resumeSession ? { resume: {} } : {}),
+                    ...(listSession ? { list: {} } : {}),
                     ...(closeSession ? { close: {} } : {}),
                     ...(deleteSession ? { delete: {} } : {}),
                     ...(additionalDirectories
@@ -1534,6 +1542,39 @@ async function handleMessage(message) {
         result: resumeIdOnly ? {} : configState(),
       });
       return;
+    case "session/list":
+      if (!requireAuthenticated(message)) {
+        return;
+      }
+      if (!listSession) {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32601, message: "session/list is not supported" },
+        });
+        return;
+      }
+      if (failList) {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32000, message: "session/list failed" },
+        });
+        return;
+      }
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          sessions:
+            typeof message.params?.cwd === "string"
+              ? listedSessions.filter(
+                  (entry) => entry.cwd === message.params.cwd,
+                )
+              : listedSessions,
+        },
+      });
+      return;
     case "session/fork":
       if (!requireAuthenticated(message)) {
         return;
@@ -1543,6 +1584,14 @@ async function handleMessage(message) {
           jsonrpc: "2.0",
           id: message.id,
           error: { code: -32601, message: "session/fork is not supported" },
+        });
+        return;
+      }
+      if (failFork) {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32000, message: "session/fork failed" },
         });
         return;
       }
