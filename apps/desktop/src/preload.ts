@@ -1,8 +1,10 @@
 import {
   bbDesktopServerListSchema,
   bbDesktopPairServerResultSchema,
+  bbDesktopRenewServerSessionResultSchema,
   type BbDesktopPairServerRequest,
   type BbDesktopPairServerResult,
+  type BbDesktopRenewServerSessionResult,
   MACOS_TRAFFIC_LIGHT_INSET_PX,
   MACOS_TRAFFIC_LIGHT_TOP_INSET_PX,
   type BbDesktopServerChoice,
@@ -110,6 +112,7 @@ import {
   BB_DESKTOP_OPEN_WINDOW_FIND_CHANNEL,
   BB_DESKTOP_PAIR_SERVER_CHANNEL,
   BB_DESKTOP_RELOAD_WINDOW_CHANNEL,
+  BB_DESKTOP_RENEW_SERVER_SESSION_CHANNEL,
   BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
@@ -557,6 +560,11 @@ const bbDesktopApi: BbDesktopApi = {
   },
   reloadWindow(): void {
     ipcRenderer.send(BB_DESKTOP_RELOAD_WINDOW_CHANNEL);
+  },
+  async renewServerSession(): Promise<BbDesktopRenewServerSessionResult> {
+    return bbDesktopRenewServerSessionResultSchema.parse(
+      await ipcRenderer.invoke(BB_DESKTOP_RENEW_SERVER_SESSION_CHANNEL),
+    );
   },
   setSplitNavigationEnabled(
     enabled: boolean,

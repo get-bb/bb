@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   createDeviceCredentialStore,
+  createDeviceSessionKeeper,
   nextKeepAliveDelayMs,
   pairDevice,
   refreshDeviceSession,
   sendDpopRequest,
+  serverSessionRenewalResult,
   type DeviceCredentialFs,
   type DeviceFetch,
   type StoredDeviceCredential,
@@ -288,5 +290,97 @@ describe("pairing and keeping a direct server sign-in alive", () => {
     });
     expect(outcome.kind).toBe("active");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("renewing the window's session when it lands on the sign-in screen", () => {
+  function keeper(args: {
+    fetchImpl: DeviceFetch;
+    jar: SessionCookieJar;
+    deviceStore: ReturnType<typeof store>["store"];
+  }) {
+    return createDeviceSessionKeeper({
+      cookieJar: args.jar,
+      fetchImpl: args.fetchImpl,
+      logWarning: () => {},
+      now: () => 0,
+      onRevoked: () => {},
+      origin: ORIGIN,
+      schedule: () => () => {},
+      store: args.deviceStore,
+    });
+  }
+
+  const mintedCookie = () =>
+    json({
+      token: "bbs_child",
+      cookieName: "bb_session_443",
+      expiresAt: 3_600_000,
+    });
+
+  it("mints a new window cookie even when the last one has not expired yet", async () => {
+    const { store: deviceStore } = store();
+    await deviceStore.write(ORIGIN, credential());
+    const fetchImpl = vi.fn<DeviceFetch>(async () => mintedCookie());
+    const jar = cookieJar();
+    const sessionKeeper = keeper({ fetchImpl, jar, deviceStore });
+    await sessionKeeper.refresh();
+    await sessionKeeper.refresh();
+    expect(jar.sets).toHaveLength(1);
+
+    const outcome = await sessionKeeper.renewBrowserSession();
+
+    expect(outcome.kind).toBe("active");
+    expect(jar.sets).toHaveLength(2);
+  });
+
+  it("reports a failure while the network is down, then renews once it is back", async () => {
+    const { store: deviceStore } = store();
+    await deviceStore.write(ORIGIN, credential());
+    let online = false;
+    const fetchImpl = vi.fn<DeviceFetch>(async () => {
+      if (!online) throw new Error("net::ERR_NETWORK_CHANGED");
+      return mintedCookie();
+    });
+    const jar = cookieJar();
+    const sessionKeeper = keeper({ fetchImpl, jar, deviceStore });
+
+    const offline = await sessionKeeper.renewBrowserSession();
+    online = true;
+    const back = await sessionKeeper.renewBrowserSession();
+
+    expect(serverSessionRenewalResult(offline)).toEqual({ outcome: "failed" });
+    expect(serverSessionRenewalResult(back)).toEqual({ outcome: "renewed" });
+    expect(jar.sets).toHaveLength(1);
+    expect(await deviceStore.read(ORIGIN)).not.toBeNull();
+  });
+
+  it("sends the window to the code form only when this computer has no sign-in or the server revoked it", async () => {
+    const { store: emptyStore } = store();
+    const noCredential = await keeper({
+      fetchImpl: vi.fn<DeviceFetch>(),
+      jar: cookieJar(),
+      deviceStore: emptyStore,
+    }).renewBrowserSession();
+
+    const { store: revokedStore } = store();
+    await revokedStore.write(ORIGIN, credential());
+    const revoked = await keeper({
+      fetchImpl: vi.fn<DeviceFetch>(async () =>
+        json({ code: "unauthenticated", message: "revoked" }, 401),
+      ),
+      jar: cookieJar(),
+      deviceStore: revokedStore,
+    }).renewBrowserSession();
+
+    expect(serverSessionRenewalResult(noCredential)).toEqual({
+      outcome: "signed-out",
+    });
+    expect(serverSessionRenewalResult(revoked)).toEqual({
+      outcome: "signed-out",
+    });
+    expect(serverSessionRenewalResult(null)).toEqual({
+      outcome: "signed-out",
+    });
   });
 });

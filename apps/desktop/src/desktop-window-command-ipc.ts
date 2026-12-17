@@ -21,6 +21,8 @@ export const BB_DESKTOP_OPEN_WINDOW_FIND_CHANNEL =
   "bb-desktop:open-window-find";
 export const BB_DESKTOP_RELOAD_WINDOW_CHANNEL = "bb-desktop:reload-window";
 export const BB_DESKTOP_PAIR_SERVER_CHANNEL = "bb-desktop:pair-server";
+export const BB_DESKTOP_RENEW_SERVER_SESSION_CHANNEL =
+  "bb-desktop:renew-server-session";
 
 export const BB_DESKTOP_GET_SERVER_CHOICES_CHANNEL =
   "bb-desktop:get-server-choices";

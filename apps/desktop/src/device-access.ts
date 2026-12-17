@@ -7,6 +7,7 @@ import {
   generateDpopPrivateJwk,
   type DpopSigner,
 } from "@bb/sdk/node";
+import type { BbDesktopRenewServerSessionResult } from "@bb/desktop-contract";
 import { z } from "zod";
 import type { SessionCookieJar } from "./local-server-access.js";
 
@@ -408,9 +409,25 @@ export async function refreshDeviceSession(args: {
   }
 }
 
+export function serverSessionRenewalResult(
+  outcome: DeviceSessionOutcome | null,
+): BbDesktopRenewServerSessionResult {
+  if (outcome === null) return { outcome: "signed-out" };
+  switch (outcome.kind) {
+    case "active":
+      return { outcome: "renewed" };
+    case "failed":
+      return { outcome: "failed" };
+    case "no-credential":
+    case "revoked":
+      return { outcome: "signed-out" };
+  }
+}
+
 export interface DeviceSessionKeeper {
   readonly origin: string;
   refresh(): Promise<DeviceSessionOutcome>;
+  renewBrowserSession(): Promise<DeviceSessionOutcome>;
   stop(): void;
 }
 
@@ -487,6 +504,11 @@ export function createDeviceSessionKeeper(args: {
   return {
     origin,
     refresh,
+    async renewBrowserSession() {
+      if (inFlight !== null) await inFlight;
+      cookieExpiresAt = null;
+      return refresh();
+    },
     stop() {
       stopped = true;
       cancelTimer?.();

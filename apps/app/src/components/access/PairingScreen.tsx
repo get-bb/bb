@@ -1,7 +1,14 @@
+import type { BbDesktopRenewServerSessionResult } from "@bb/desktop-contract";
 import { Button } from "@bb/shared-ui/button";
 import { Input } from "@bb/shared-ui/input";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { PAIR_ROUTE_PATH, type AccessSignOutReason } from "@/lib/access-state";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import { getNativeShell, type NativeShell } from "@/lib/native-shell";
@@ -69,12 +76,123 @@ function NativeShellSignIn({ shell }: { shell: NativeShell }) {
   );
 }
 
+type RenewDesktopSession = () => Promise<BbDesktopRenewServerSessionResult>;
+
+const DESKTOP_SESSION_RETRY_DELAY_MS = 10_000;
+const DESKTOP_RENEWAL_RELOAD_KEY = "bb.desktop-session-renewal-reload";
+const DESKTOP_RENEWAL_RELOAD_GUARD_MS = 60_000;
+
+function desktopSessionRenewer(): RenewDesktopSession | null {
+  const desktop = getBbDesktopInfo();
+  if (desktop?.renewServerSession === undefined) return null;
+  return desktop.renewServerSession.bind(desktop);
+}
+
+function reloadedAfterRenewalMomentsAgo(): boolean {
+  try {
+    const reloadedAt = Number(
+      window.sessionStorage.getItem(DESKTOP_RENEWAL_RELOAD_KEY),
+    );
+    return Date.now() - reloadedAt < DESKTOP_RENEWAL_RELOAD_GUARD_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberRenewalReload(): void {
+  try {
+    window.sessionStorage.setItem(
+      DESKTOP_RENEWAL_RELOAD_KEY,
+      String(Date.now()),
+    );
+  } catch {}
+}
+
+function DesktopReconnecting({
+  renew,
+  onSignedOut,
+}: {
+  renew: RenewDesktopSession;
+  onSignedOut: () => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const attempt = (): void => {
+      void renew()
+        .then(
+          (result) => result.outcome,
+          () => "failed" as const,
+        )
+        .then((outcome) => {
+          if (cancelled) return;
+          if (outcome === "failed") {
+            setRetrying(true);
+            retryTimer = setTimeout(attempt, DESKTOP_SESSION_RETRY_DELAY_MS);
+          } else if (
+            outcome === "signed-out" ||
+            reloadedAfterRenewalMomentsAgo()
+          ) {
+            onSignedOut();
+          } else {
+            rememberRenewalReload();
+            window.location.replace(returnPath());
+          }
+        });
+    };
+    attempt();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+    };
+  }, [renew, onSignedOut]);
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-background px-4">
+      <div className="w-full max-w-sm space-y-1 rounded-lg border border-border bg-card p-5">
+        <h1 className="text-base font-semibold">Reconnecting to bb…</h1>
+        {retrying && (
+          <>
+            <p className="text-sm text-subtle-foreground">
+              This computer can't reach this bb yet. bb keeps trying.
+            </p>
+            <Button
+              variant="link"
+              className="h-auto px-0"
+              onClick={onSignedOut}
+            >
+              Sign in with a code instead
+            </Button>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function DesktopSignIn({
+  renew,
+  ...props
+}: PairingScreenProps & { renew: RenewDesktopSession }) {
+  const [showCodeForm, setShowCodeForm] = useState(false);
+  const showCode = useCallback(() => setShowCodeForm(true), []);
+  return showCodeForm ? (
+    <CodePairingScreen {...props} />
+  ) : (
+    <DesktopReconnecting renew={renew} onSignedOut={showCode} />
+  );
+}
+
 export function PairingScreen(props: PairingScreenProps) {
   const shell = getNativeShell();
-  return shell?.handshake.deviceAccess === "sign-in" ? (
-    <NativeShellSignIn shell={shell} />
-  ) : (
+  const [renewDesktopSession] = useState(desktopSessionRenewer);
+  if (shell?.handshake.deviceAccess === "sign-in") {
+    return <NativeShellSignIn shell={shell} />;
+  }
+  return renewDesktopSession === null ? (
     <CodePairingScreen {...props} />
+  ) : (
+    <DesktopSignIn {...props} renew={renewDesktopSession} />
   );
 }
 

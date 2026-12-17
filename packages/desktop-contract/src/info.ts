@@ -70,6 +70,13 @@ export type BbDesktopPairServerResult = z.infer<
   typeof bbDesktopPairServerResultSchema
 >;
 
+export const bbDesktopRenewServerSessionResultSchema = z
+  .object({ outcome: z.enum(["renewed", "signed-out", "failed"]) })
+  .strict();
+export type BbDesktopRenewServerSessionResult = z.infer<
+  typeof bbDesktopRenewServerSessionResultSchema
+>;
+
 export const bbDesktopZoomCommandSchema = z.enum(["in", "out", "reset"]);
 export type BbDesktopZoomCommand = z.infer<typeof bbDesktopZoomCommandSchema>;
 export const BB_DESKTOP_MIN_ZOOM_PERCENT = 50;
@@ -132,6 +139,7 @@ export interface BbDesktopApi extends BbDesktopInfo {
     request: BbDesktopPairServerRequest,
   ): Promise<BbDesktopPairServerResult>;
   reloadWindow?(): void;
+  renewServerSession?(): Promise<BbDesktopRenewServerSessionResult>;
   setSplitNavigationEnabled?(
     enabled: boolean,
     directionalCommands?: readonly AppCommandId[],

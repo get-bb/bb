@@ -58,6 +58,7 @@ import {
   type BbDesktopInfo,
   type BbDesktopServerList,
   type BbDesktopPairServerResult,
+  type BbDesktopRenewServerSessionResult,
   type BbDesktopWindowState,
 } from "@bb/desktop-contract";
 import {
@@ -130,6 +131,7 @@ import {
   createDeviceCredentialStore,
   createDeviceSessionKeeper,
   pairDevice,
+  serverSessionRenewalResult,
   type DeviceCredentialStore,
   type DeviceSessionKeeper,
 } from "./device-access.js";
@@ -242,6 +244,7 @@ import {
   BB_DESKTOP_OPEN_WINDOW_FIND_CHANNEL,
   BB_DESKTOP_PAIR_SERVER_CHANNEL,
   BB_DESKTOP_RELOAD_WINDOW_CHANNEL,
+  BB_DESKTOP_RENEW_SERVER_SESSION_CHANNEL,
   BB_DESKTOP_SET_SPLIT_NAVIGATION_ENABLED_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_REQUEST_CHANNEL,
   BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
@@ -2664,6 +2667,20 @@ function registerDesktopUpdateIpc(): void {
       }
       const request = bbDesktopPairServerRequestSchema.parse(payload);
       return pairCurrentServer(request.code);
+    },
+  );
+  ipcMain.handle(
+    BB_DESKTOP_RENEW_SERVER_SESSION_CHANNEL,
+    async (event): Promise<BbDesktopRenewServerSessionResult> => {
+      if (
+        !applicationWindowWebContentsIds.has(event.sender.id) ||
+        event.senderFrame !== event.sender.mainFrame
+      ) {
+        throw new Error("Server sign-in is limited to bb windows");
+      }
+      return serverSessionRenewalResult(
+        (await deviceSessionKeeper?.renewBrowserSession()) ?? null,
+      );
     },
   );
   ipcMain.on(BB_DESKTOP_ZOOM_COMMAND_CHANNEL, (event, payload: unknown) => {
