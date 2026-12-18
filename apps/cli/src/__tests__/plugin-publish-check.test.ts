@@ -654,6 +654,76 @@ describe("bb plugin publish --check", () => {
     );
   });
 
+  it("rejects omitted install-time files even when the source and bundles exist", async () => {
+    await writePlugin(root, {
+      bb: {
+        name: "Notes",
+        description: "Keep notes beside a thread.",
+        server: "./server.ts",
+        host: "worker.ts",
+        branding: {
+          icon: "NotebookPen",
+          logo: { light: "./light.svg", dark: "./dark.svg" },
+          experimental_icons: { note: "./note.svg" },
+        },
+        themes: [
+          {
+            id: "ink",
+            name: "Ink",
+            css: "./ink.css",
+            codeTheme: { dark: "./ink.json", light: "pierre-light" },
+          },
+        ],
+      },
+    });
+    const omitted = [
+      ["bb.server", "server.ts"],
+      ["bb.host", "worker.ts"],
+      ["bb.branding.logo.light", "light.svg"],
+      ["bb.branding.logo.dark", "dark.svg"],
+      ["bb.branding.experimental_icons", "note.svg"],
+      ["bb.themes", "ink.css"],
+      ["codeTheme.dark", "ink.json"],
+    ] as const;
+    for (const [, path] of omitted) {
+      await writeFile(join(root, path), "");
+    }
+    const paths = [
+      "package.json",
+      "dist/server.js",
+      "dist/host.js",
+      "PLUGIN_OVERVIEW.md",
+      "screenshots/main.png",
+    ];
+    const check = async () => {
+      world.npmPack = JSON.stringify([
+        { files: paths.map((path) => ({ path })) },
+      ]);
+      return runPublishCheck({
+        directory: root,
+        source: "npm",
+        offline: true,
+        environment: fakeEnvironment(world),
+      });
+    };
+
+    const missing = await check();
+    expect(missing.npm?.tarballChecked).toBe(true);
+    expect(missing.ok).toBe(false);
+    const errors = missing.findings.filter((item) => item.severity === "error");
+    expect(errors).toHaveLength(omitted.length);
+    for (const [field, path] of omitted) {
+      expect(
+        errors.some(
+          ({ message }) => message.includes(field) && message.includes(path),
+        ),
+      ).toBe(true);
+    }
+
+    paths.push(...omitted.map(([, path]) => path));
+    expect((await check()).ok).toBe(true);
+  });
+
   it("checks that an npm tarball carries the listing assets", async () => {
     await writePlugin(root, { keywords: ["notes"] });
     world.npmPack = JSON.stringify([
