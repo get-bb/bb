@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { Editor } from "@tiptap/core";
+import type { Node } from "@tiptap/pm/model";
 import Image from "@tiptap/extension-image";
 import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import { TaskItem } from "@tiptap/extension-list";
@@ -35,7 +36,7 @@ const DOCUMENT = `${[
   '[ref]: https://example.com "Title"',
 ].join("\n\n")}\n`;
 
-function open(markdown: string) {
+function open(markdown: string, display = (source: string) => source) {
   const editor = new Editor({
     extensions: [
       MarkdownStarterKit,
@@ -58,19 +59,13 @@ function open(markdown: string) {
     ],
     content: "",
   });
-  const blocks = loadMarkdownBlocks(
-    editor,
-    markdown,
-    (source) => source,
-    false,
-  );
-  const save = () =>
-    saveMarkdownBlocks(editor, blocks, (nodes) =>
-      editor.storage.markdown.serializer.serialize(
-        editor.schema.topNodeType.create(null, nodes),
-      ),
+  const blocks = loadMarkdownBlocks(editor, markdown, display, false);
+  const serialize = (nodes: Node[]) =>
+    editor.storage.markdown.serializer.serialize(
+      editor.schema.topNodeType.create(null, nodes),
     );
-  return { editor, save };
+  const save = () => saveMarkdownBlocks(editor, blocks, serialize);
+  return { editor, save, blocks, serialize };
 }
 
 function textPosition(editor: Editor, text: string) {
@@ -92,6 +87,57 @@ function topLevelRange(editor: Editor, text: string) {
 }
 
 describe("markdown blocks", () => {
+  it("keeps typing in the paragraph when image previews renew", () => {
+    const note = "![map](./map.jpg)\n\nRoute north\n\n![key](./key.jpg)";
+    const display = (base: string) => (source: string) =>
+      source.replaceAll("](./", "](" + base + "/");
+    const { editor, blocks, save, serialize } = open(note, display("/v1"));
+    try {
+      editor.commands.setTextSelection(textPosition(editor, "north"));
+      editor.commands.insertContent("due ");
+      const caret = editor.state.selection.toJSON();
+      const refreshed = loadMarkdownBlocks(
+        editor,
+        save(),
+        display("/v2"),
+        false,
+        {
+          loaded: blocks,
+          serialize,
+          refreshMedia: true,
+        },
+      );
+      expect(editor.state.doc.firstChild?.attrs.src).toBe("/v2/map.jpg");
+      expect(editor.state.doc.lastChild?.attrs.src).toBe("/v2/key.jpg");
+      expect(editor.state.selection.toJSON()).toEqual(caret);
+
+      editor.view.dispatch(editor.state.tr.insertText("east of "));
+      expect(saveMarkdownBlocks(editor, refreshed, serialize)).toBe(
+        note.replace("north", "due east of north"),
+      );
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("applies a same-size text edit arriving with a preview renewal", () => {
+    const note = "![map](./map.jpg)\n\nRoute north";
+    const { editor, blocks, serialize } = open(note);
+    try {
+      loadMarkdownBlocks(
+        editor,
+        note.replace("north", "south"),
+        (source) => source.replace("./map.jpg", "/v2/map.jpg"),
+        false,
+        { loaded: blocks, serialize, refreshMedia: true },
+      );
+      expect(editor.state.doc.firstChild?.attrs.src).toBe("/v2/map.jpg");
+      expect(editor.state.doc.textContent).toBe("Route south");
+    } finally {
+      editor.destroy();
+    }
+  });
+
   it("saves an unedited document byte for byte", () => {
     const { editor, save } = open(DOCUMENT);
     try {
