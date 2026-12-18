@@ -2865,6 +2865,7 @@ async function startAgentSession(
     });
 
     let sessionId: string | undefined;
+    let restoreErrorMessage: string | undefined;
     let loadedConfigOptions: readonly AcpConfigOption[] | undefined;
     let loadedModels: AcpSessionModels | undefined;
     let createdFreshSession = false;
@@ -2957,6 +2958,8 @@ async function startAgentSession(
         if (isAcpAuthRequiredResponse(error) || request.kind === "fork") {
           throw error;
         }
+        restoreErrorMessage =
+          error instanceof Error ? error.message : String(error);
         sessionId = undefined;
         session.loading = false;
         session.loadingSessionId = undefined;
@@ -3003,6 +3006,7 @@ async function startAgentSession(
       if (request.kind === "resume") {
         emitStartNotification(ACP_WARNING_METHOD, {
           threadId: bbThreadId,
+          details: restoreErrorMessage,
           summary: `${agentLabel} could not restore the previous session; continuing in a fresh session without in-agent history.`,
         });
       }
