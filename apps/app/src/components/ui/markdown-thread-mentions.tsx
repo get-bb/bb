@@ -27,7 +27,10 @@ import {
   useSidebarThreadMentionResource,
   useThreadMentionResource,
 } from "@/components/thread/ThreadTitleMentions.js";
-import { replaceTextMatches } from "./markdown-text-matches.js";
+import {
+  collectAuthoredMarkdownLinkNodes,
+  replaceTextMatches,
+} from "./markdown-text-matches.js";
 
 const THREAD_MENTION_PREFIX = "@thread";
 const PROJECT_MENTION_PREFIX = "@project";
@@ -270,19 +273,6 @@ function isUndecoratedTextDirective(directive: ParsedTextDirective): boolean {
     !Array.isArray(directive.attributes) &&
     Object.keys(directive.attributes).length === 0
   );
-}
-
-function collectAuthoredMarkdownLinkNodes(tree: Nodes): WeakSet<object> {
-  const linkNodes = new WeakSet<object>();
-  visit(tree, (node) => {
-    if (node.type !== "link" && node.type !== "linkReference") {
-      return;
-    }
-    visit(node, (descendant) => {
-      linkNodes.add(descendant);
-    });
-  });
-  return linkNodes;
 }
 
 interface RawThreadIdTextSegment {

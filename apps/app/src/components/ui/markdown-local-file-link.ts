@@ -248,7 +248,7 @@ function hasControlCharacter(value: string): boolean {
   return false;
 }
 
-function isValidAbsoluteLocalFilePath({
+export function isValidAbsoluteLocalFilePath({
   path,
   requireLikelyFileBasename,
 }: LocalFilePathValidationArgs): boolean {

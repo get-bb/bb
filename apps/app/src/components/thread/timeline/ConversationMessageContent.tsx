@@ -505,6 +505,7 @@ function AssistantConversationMessage({
   const messageDirectives = useMessageDirectives(
     slotMessage,
     openDirectiveWorkspaceFile,
+    liveMarkdown,
   );
   const markdown = (
     <MarkdownPreview

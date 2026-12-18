@@ -1,4 +1,18 @@
-import type { PhrasingContent, Text } from "mdast";
+import { visit } from "unist-util-visit";
+import type { Nodes, PhrasingContent, Text } from "mdast";
+
+export function collectAuthoredMarkdownLinkNodes(tree: Nodes): WeakSet<object> {
+  const linkNodes = new WeakSet<object>();
+  visit(tree, (node) => {
+    if (node.type !== "link" && node.type !== "linkReference") {
+      return;
+    }
+    visit(node, (descendant) => {
+      linkNodes.add(descendant);
+    });
+  });
+  return linkNodes;
+}
 
 export function replaceTextMatches(
   node: Text,

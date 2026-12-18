@@ -23,6 +23,7 @@ const MARKDOWN_HTML_SCHEMA = {
     ...defaultSchema.protocols,
     href: [
       ...(defaultSchema.protocols?.href ?? []),
+      "file",
       ...EDITOR_FILE_URL_SCHEMES,
     ],
     poster: ["http", "https"],

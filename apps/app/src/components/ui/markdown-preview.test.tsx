@@ -1037,6 +1037,27 @@ describe("MarkdownPreview", () => {
     ]);
   });
 
+  it("keeps file URLs in HTML subject to the local file routing policy", () => {
+    const content =
+      '<a href="file:///workspace/LICENSE">inside</a> <a href="file:///outside/LICENSE">outside</a> <a href="file://other/README">remote</a>';
+    const view = render(<MarkdownPreview allowHtml content={content} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    view.rerender(
+      <MarkdownPreview
+        allowHtml
+        content={content}
+        linkRouting={{
+          localFile: {
+            absoluteLinks: { kind: "contained", rootPath: "/workspace" },
+            hostId: null,
+            onOpenLink: () => true,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByRole("link").textContent).toBe("inside");
+  });
+
   it("renders links with blocked protocols as inert text", () => {
     const onOpenLink = vi.fn(() => true);
     const onOpenLocalFileLink = vi.fn(() => true);

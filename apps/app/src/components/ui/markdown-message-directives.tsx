@@ -1,5 +1,11 @@
 import { createContext, memo, useContext, type ReactNode } from "react";
-import type { Nodes, Paragraph, Parent, RootContent } from "mdast";
+import { getHostPathBasename } from "@bb/domain";
+import { collectAuthoredMarkdownLinkNodes } from "./markdown-text-matches.js";
+import {
+  buildLocalFileAnchorHref,
+  isValidAbsoluteLocalFilePath,
+} from "./markdown-local-file-link.js";
+import type { Link, Nodes, Paragraph, Parent, RootContent } from "mdast";
 import type {} from "mdast-util-to-hast";
 import type { PluginMessageDirectiveProps } from "@get-bb/plugin-sdk";
 import { SKIP, visit } from "unist-util-visit";
@@ -174,6 +180,24 @@ function directiveSourceFromNode(
   return reconstructDirectiveSource(name, attributes, marker);
 }
 
+export const CODEX_FILE_CITATION = "codex-file-citation";
+
+function fileCitationLink({
+  path,
+  purpose,
+}: Record<string, string>): Link | null {
+  if (!path || (purpose !== "output" && purpose !== "source")) return null;
+  if (!isValidAbsoluteLocalFilePath({ path, requireLikelyFileBasename: false }))
+    return null;
+  const name = getHostPathBasename(path);
+  const url = buildLocalFileAnchorHref(
+    { path, lineRange: null, openTargetId: null },
+    undefined,
+  );
+  if (!name || !url) return null;
+  return { type: "link", url, children: [{ type: "text", value: name }] };
+}
+
 function heldMessageDirectiveNode(): RootContent {
   return {
     type: "paragraph",
@@ -315,6 +339,9 @@ export function remarkMessageDirectives(
   return (tree: Nodes, file: RemarkMessageDirectiveFile): void => {
     const markdownSource =
       typeof file.value === "string" ? file.value : String(file.value ?? "");
+    const inLink = markdownSource.includes(CODEX_FILE_CITATION)
+      ? collectAuthoredMarkdownLinkNodes(tree)
+      : null;
     mounts.length = 0;
     visit(tree, (node, index, parent: Parent | undefined) => {
       if (parent === undefined || index === undefined) return;
@@ -341,6 +368,18 @@ export function remarkMessageDirectives(
 
       const entry = registry.directives.get(name);
       const isBlock = isGlued || directive.type === "leafDirective";
+      if (
+        !isBlock &&
+        name === CODEX_FILE_CITATION &&
+        !directive.children?.length &&
+        !inLink?.has(node)
+      ) {
+        const link = fileCitationLink(attributes);
+        if (link !== null) {
+          parent.children.splice(index, 1, link);
+          return [SKIP, index + 1];
+        }
+      }
       if (
         isBlock &&
         name.length > 0 &&

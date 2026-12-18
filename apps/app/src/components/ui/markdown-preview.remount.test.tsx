@@ -61,7 +61,7 @@ const remountMessage = {
 };
 
 function AssistantMarkdown({ content }: { content: string }) {
-  const messageDirectives = useMessageDirectives(remountMessage, null);
+  const messageDirectives = useMessageDirectives(remountMessage, null, content);
   return (
     <MarkdownPreview
       allowHtml
@@ -99,6 +99,15 @@ const messageDirectives = {
 };
 
 describe("MarkdownPreview remounts", () => {
+  it("renders file citations without any directive plugins", () => {
+    const content =
+      ':codex-file-citation{path="/workspace/Dockerfile" purpose="source"}';
+    const view = render(<AssistantMarkdown content={content} />);
+    expect(
+      view.getByRole("link", { name: "Dockerfile" }).getAttribute("href"),
+    ).toBe("file:///workspace/Dockerfile");
+  });
+
   it("parses a finished message once across unmount and remount and renders the same HTML", () => {
     const content = [
       "## Remount summary",

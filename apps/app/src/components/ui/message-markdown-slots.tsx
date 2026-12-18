@@ -26,6 +26,7 @@ import {
 } from "./markdown-code-fence-renderers.js";
 import {
   buildMessageDirectiveRegistry,
+  CODEX_FILE_CITATION,
   MessageDirectiveRegistryProvider,
   useMessageDirectiveRegistry,
   type MarkdownMessageDirectives,
@@ -128,18 +129,24 @@ export function MessageSlotRegistriesProvider({
   );
 }
 
+const EMPTY_DIRECTIVE_REGISTRY: MessageDirectiveRegistry = {
+  directives: new Map(),
+  unclaimed: "literal",
+};
+
 export function useMessageDirectives(
   message: PluginMessageDirectiveMessage,
   openWorkspaceFile: MarkdownMessageDirectives["openWorkspaceFile"],
+  content: string,
 ): MarkdownMessageDirectives | undefined {
-  const registry = useMessageDirectiveRegistry();
+  const registry = useMessageDirectiveRegistry() ?? EMPTY_DIRECTIVE_REGISTRY;
+  const enabled =
+    registry.directives.size > 0 ||
+    registry.unclaimed === "hold" ||
+    content.includes(`:${CODEX_FILE_CITATION}{`);
   return useMemo(
-    () =>
-      registry === null ||
-      (registry.directives.size === 0 && registry.unclaimed === "literal")
-        ? undefined
-        : { registry, message, openWorkspaceFile },
-    [registry, message, openWorkspaceFile],
+    () => (enabled ? { registry, message, openWorkspaceFile } : undefined),
+    [enabled, registry, message, openWorkspaceFile],
   );
 }
 

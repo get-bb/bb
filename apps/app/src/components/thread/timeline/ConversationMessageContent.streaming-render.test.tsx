@@ -132,6 +132,81 @@ afterEach(() => {
 });
 
 describe("assistant streaming Markdown rendering", () => {
+  it("opens a completed Codex output citation while streaming and after settling", () => {
+    const open = vi.fn(() => true);
+    const path = "/workspace/output/pdf/First-Principles-Thinking-ZH-CN.pdf";
+    const text = `已完成简体中文版。\n\n:codex-file-citation{path="${path}" purpose="output"}`;
+    const view = render(assistant(text.slice(0, -1), true, open), {
+      wrapper: TestQueryClientProvider,
+    });
+    expect(screen.queryByRole("link")).toBeNull();
+    for (const streaming of [true, false]) {
+      view.rerender(assistant(text, streaming, open));
+      expect(view.container.textContent).not.toContain(":codex-file-citation");
+      fireEvent.click(
+        screen.getByRole("link", {
+          name: "First-Principles-Thinking-ZH-CN.pdf",
+        }),
+      );
+      expect(open).toHaveBeenCalledExactlyOnceWith({
+        path,
+        lineRange: null,
+        openTargetId: null,
+      });
+      open.mockClear();
+    }
+  });
+
+  it("routes inline Codex sources alongside HTML without changing the file name", async () => {
+    const open = vi.fn(() => true);
+    const path = "/workspace/Notes 100%20中文.pdf";
+    render(
+      assistant(
+        `Read :codex-file-citation{path="${path}" purpose="source"} <em>today</em>.`,
+        false,
+        open,
+      ),
+      {
+        wrapper: TestQueryClientProvider,
+      },
+    );
+    await screen.findByText("today");
+    fireEvent.click(screen.getByRole("link", { name: "Notes 100%20中文.pdf" }));
+    expect(open).toHaveBeenCalledExactlyOnceWith({
+      path,
+      lineRange: null,
+      openTargetId: null,
+    });
+  });
+
+  it("leaves code examples, invalid citations and existing link labels alone", () => {
+    const citation = ':codex-file-citation{path="/a.pdf" purpose="source"}';
+    const text = [
+      `\`${citation}\``,
+      `~~~text\n${citation}\n~~~`,
+      citation.replace("/a.pdf", "https://example.org/a.pdf"),
+      citation.replace("source", "unknown"),
+      `[**${citation}**](https://example.org)`,
+    ].join("\n\n");
+    const view = render(
+      assistant(
+        text,
+        false,
+        vi.fn(() => true),
+      ),
+      {
+        wrapper: TestQueryClientProvider,
+      },
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link").getAttribute("href")).toBe(
+      "https://example.org",
+    );
+    expect(
+      view.container.textContent?.match(/:codex-file-citation/g),
+    ).toHaveLength(5);
+  });
+
   it.each([
     ["**Live bold and `live code", ["strong"]],
     ["__Live bold and `live code", ["strong"]],

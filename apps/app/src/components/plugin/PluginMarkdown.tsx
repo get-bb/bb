@@ -216,7 +216,7 @@ function PluginMessageMarkdown({
     () => ({ id, threadId, turnId, projectId }),
     [id, threadId, turnId, projectId],
   );
-  const messageDirectives = useMessageDirectives(message, null);
+  const messageDirectives = useMessageDirectives(message, null, props.content);
   return (
     <MessageCodeFences message={message} streaming={false}>
       <PluginMarkdownBody {...props} messageDirectives={messageDirectives} />
