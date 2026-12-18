@@ -17,6 +17,7 @@ import {
 } from "../src/desktop-window-factory.js";
 import type { DesktopContextMenuWebContents } from "../src/desktop-context-menu.js";
 import { BB_DESKTOP_ZOOM_CHANGED_CHANNEL } from "../src/desktop-update-ipc.js";
+import { BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG } from "../src/desktop-window-command-ipc.js";
 import { readPersistedWindowStateFile } from "../src/window-state.js";
 import {
   MIN_WINDOW_HEIGHT,
@@ -367,7 +368,11 @@ describe("desktop window factory", () => {
   it("keeps saving a window's state after its close is held", async () => {
     const { factory, createdWindows, userDataPath } =
       await createFactoryHarness({ shouldCloseWindow: () => false });
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0]!;
     window.emitClosed();
     expect(window.isDestroyed()).toBe(false);
@@ -386,6 +391,7 @@ describe("desktop window factory", () => {
     const original = await createFactoryHarness();
     for (const stateKey of ["primary", "window-second", "window-third"]) {
       const browserWindow = await original.factory.createWindow({
+        inheritSplitLayout: true,
         initialUrl: null,
         stateKey,
       });
@@ -443,7 +449,11 @@ describe("desktop window factory", () => {
     const { createdWindows, factory } = await createFactoryHarness({
       isMac: true,
     });
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0];
     if (!window) throw new Error("Expected a window");
     window.webContents.zoomFactor = zoomFactor;
@@ -463,6 +473,7 @@ describe("desktop window factory", () => {
       },
     });
     await factory.createWindow({
+      inheritSplitLayout: true,
       initialUrl: "http://127.0.0.1:38886",
       stateKey: null,
     });
@@ -477,7 +488,11 @@ describe("desktop window factory", () => {
     "ignores only aborted loads (errno $errno, code $code) when loading every window",
     async ({ code, errno, rejects }) => {
       const { createdWindows, factory } = await createFactoryHarness();
-      await factory.createWindow({ initialUrl: null, stateKey: null });
+      await factory.createWindow({
+        inheritSplitLayout: true,
+        initialUrl: null,
+        stateKey: null,
+      });
       const window = createdWindows[0];
       if (!window) throw new Error("Expected a window");
       window.loadURL = async (url: string) => {
@@ -501,7 +516,11 @@ describe("desktop window factory", () => {
 
   it("fails a load with ERR_TIMED_OUT when the server sends no response", async () => {
     const { createdWindows, factory } = await createFactoryHarness();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0];
     if (!window) throw new Error("Expected a window");
     window.loadURL = (url: string) =>
@@ -539,7 +558,11 @@ describe("desktop window factory", () => {
 
   it("keeps waiting for a slow page once the server has responded", async () => {
     const { createdWindows, factory } = await createFactoryHarness();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0];
     if (!window) throw new Error("Expected a window");
     let finishLoad = (): void => {};
@@ -566,7 +589,11 @@ describe("desktop window factory", () => {
 
   it("waits for a silent server when the load has no deadline", async () => {
     const { createdWindows, factory } = await createFactoryHarness();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0];
     if (!window) throw new Error("Expected a window");
     let finishLoad = (): void => {};
@@ -593,13 +620,21 @@ describe("desktop window factory", () => {
   it("restores the last closed window on Dock reopen and after quitting without windows", async () => {
     const { factory, createdWindows, userDataPath } =
       await createFactoryHarness();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0]!;
     const bounds = { x: 140, y: 120, width: 1000, height: 700 };
     window.bounds = bounds;
     window.emitClosed();
     await factory.persistOpenWindows();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     expect(createdWindows[1]?.getBounds()).toEqual(bounds);
     expect(
       (await readPersistedWindowStateFile({ userDataPath })).windows,
@@ -609,8 +644,16 @@ describe("desktop window factory", () => {
   it("saves move and resize events without quitting, including simultaneous windows", async () => {
     const { factory, createdWindows, userDataPath } =
       await createFactoryHarness();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const first = createdWindows[0]!;
     const second = createdWindows[1]!;
     first.bounds = { x: 150, y: 100, width: 1000, height: 700 };
@@ -633,7 +676,11 @@ describe("desktop window factory", () => {
     ).toEqual(["window-fallback"]);
     second.emitClosed();
     await factory.persistOpenWindows();
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     expect(createdWindows[2]?.getBounds()).toEqual(second.bounds);
   });
 
@@ -641,7 +688,11 @@ describe("desktop window factory", () => {
     "saves normal bounds during %s so restoring and unmaximizing preserves size",
     async (event) => {
       const { factory, createdWindows } = await createFactoryHarness();
-      await factory.createWindow({ initialUrl: null, stateKey: null });
+      await factory.createWindow({
+        inheritSplitLayout: true,
+        initialUrl: null,
+        stateKey: null,
+      });
       const window = createdWindows[0]!;
       window.normalBounds = { x: 130, y: 90, width: 1000, height: 700 };
       window.bounds = { x: 0, y: 0, width: 1440, height: 900 };
@@ -649,7 +700,11 @@ describe("desktop window factory", () => {
       window.fullScreen = event === "enter-full-screen";
       await factory.persistOpenWindows();
       window.emitClosed();
-      await factory.createWindow({ initialUrl: null, stateKey: null });
+      await factory.createWindow({
+        inheritSplitLayout: true,
+        initialUrl: null,
+        stateKey: null,
+      });
       expect(createdWindows[1]?.getBounds()).toEqual(window.normalBounds);
       expect(createdWindows[1]?.isMaximized()).toBe(window.maximized);
       expect(createdWindows[1]?.isFullScreen()).toBe(window.fullScreen);
@@ -660,6 +715,7 @@ describe("desktop window factory", () => {
     const { factory, createdWindows, userDataPath } =
       await createFactoryHarness();
     await factory.createWindow({
+      inheritSplitLayout: true,
       initialUrl: "https://one.example",
       stateKey: null,
     });
@@ -672,6 +728,7 @@ describe("desktop window factory", () => {
       )
       .toBe(1.4);
     await factory.createWindow({
+      inheritSplitLayout: true,
       initialUrl: "https://one.example",
       stateKey: null,
     });
@@ -699,7 +756,11 @@ describe("desktop window factory", () => {
     let quitting = false;
     const { factory, createdWindows, userDataPath } =
       await createFactoryHarness({ isQuitting: () => quitting });
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0]!;
     const bounds = { x: 120, y: 100, width: 1100, height: 750 };
     window.bounds = bounds;
@@ -721,8 +782,16 @@ describe("desktop window factory", () => {
       const { createdWindows, factory } = await createFactoryHarness({
         shouldUseDarkColors: () => dark,
       });
-      await factory.createWindow({ initialUrl: null, stateKey: null });
-      await factory.createWindow({ initialUrl: null, stateKey: null });
+      await factory.createWindow({
+        inheritSplitLayout: true,
+        initialUrl: null,
+        stateKey: null,
+      });
+      await factory.createWindow({
+        inheritSplitLayout: true,
+        initialUrl: null,
+        stateKey: null,
+      });
       const [first, second] = createdWindows;
       if (!first || !second) throw new Error("Expected two windows");
       expect(first.backgroundColor).toBe(dark ? "#151515" : "#ffffff");
@@ -741,7 +810,11 @@ describe("desktop window factory", () => {
       isMac: false,
       isLinuxTransparent: true,
     });
-    await factory.createWindow({ initialUrl: null, stateKey: null });
+    await factory.createWindow({
+      inheritSplitLayout: true,
+      initialUrl: null,
+      stateKey: null,
+    });
     const window = createdWindows[0];
     if (!window) throw new Error("Expected a window");
     for (const listener of window.webContents.themeColorListeners) {
@@ -760,10 +833,12 @@ describe("desktop window factory", () => {
       });
 
     const firstWindow = await factory.createWindow({
+      inheritSplitLayout: true,
       initialUrl: "http://127.0.0.1:38886",
       stateKey: null,
     });
     const secondWindow = await factory.createWindow({
+      inheritSplitLayout: true,
       initialUrl: "http://127.0.0.1:38886",
       stateKey: null,
     });
@@ -831,10 +906,12 @@ describe("desktop window factory", () => {
 
     const [firstWindow, secondWindow] = await Promise.all([
       factory.createWindow({
+        inheritSplitLayout: true,
         initialUrl: "http://127.0.0.1:38886",
         stateKey: null,
       }),
       factory.createWindow({
+        inheritSplitLayout: true,
         initialUrl: "http://127.0.0.1:38886",
         stateKey: null,
       }),
@@ -862,6 +939,7 @@ describe("desktop window factory", () => {
     });
 
     await factory.createWindow({
+      inheritSplitLayout: true,
       initialUrl: "http://127.0.0.1:38886",
       stateKey: null,
     });
@@ -890,5 +968,26 @@ describe("desktop window factory", () => {
     expect(new Set(results.map((result) => result.action))).toEqual(
       new Set(["deny"]),
     );
+  });
+
+  it("marks only explicit non-inheriting windows with the split-layout skip argument", async () => {
+    const { createdWindows, factory } = await createFactoryHarness();
+
+    await factory.restoreSavedWindows({
+      initialUrl: "http://127.0.0.1:38886",
+    });
+    await factory.createWindow({
+      inheritSplitLayout: false,
+      initialUrl: "http://127.0.0.1:38886",
+      stateKey: null,
+    });
+
+    expect(createdWindows).toHaveLength(2);
+    expect(
+      createdWindows[0]?.options.webPreferences?.additionalArguments,
+    ).toBeUndefined();
+    expect(
+      createdWindows[1]?.options.webPreferences?.additionalArguments,
+    ).toEqual([BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG]);
   });
 });

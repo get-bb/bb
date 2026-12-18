@@ -75,6 +75,7 @@ import { SplitThreadArea } from "./SplitThreadArea";
 import { applyThreadOpenToLayout } from "./splitThreadNavigation";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { LocationProbe } from "@/test/location-probe";
+import { createBbDesktopApi } from "@/test/bb-desktop-test-utils";
 
 const threadStore = vi.hoisted(
   () =>
@@ -2611,6 +2612,36 @@ describe("SplitThreadArea", () => {
     expect(screen.queryAllByTestId(/^pane-/)).toHaveLength(1);
     expect(screen.getByTestId("pane-thr-a")).toBeTruthy();
     expect(screen.queryByTestId("pane-thr-b")).toBeNull();
+  });
+
+  it("opens a new desktop window with a single pane instead of inheriting shared splitLayout (issue #9967)", async () => {
+    window.localStorage.setItem(
+      SPLIT_LAYOUT_STORAGE_KEY,
+      serializeSplitLayout(twoPaneLayout("pane-1")),
+    );
+    window.bbDesktop = {
+      ...createBbDesktopApi({
+        lastCheckedAt: null,
+        latestVersion: null,
+        pendingVersion: null,
+        platform: "macos",
+        updateAvailable: false,
+        updateDownloaded: false,
+        version: "0.0.0-test",
+      }),
+      inheritSplitLayout: false,
+    };
+
+    try {
+      renderSplitArea({ path: threadPath("thr-c") });
+
+      expect(await screen.findByTestId("pane-thr-c")).toBeTruthy();
+      expect(screen.queryAllByTestId(/^pane-/)).toHaveLength(1);
+      expect(screen.queryByTestId("pane-thr-a")).toBeNull();
+      expect(screen.queryByTestId("pane-thr-b")).toBeNull();
+    } finally {
+      delete window.bbDesktop;
+    }
   });
 
   it("falls back to a single pane from the route when persisted state is malformed", async () => {

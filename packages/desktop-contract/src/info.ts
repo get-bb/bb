@@ -109,6 +109,7 @@ export interface BbDesktopApi extends BbDesktopInfo {
   focusWindow?(): void;
   setAttentionThreads?(threads: BbDesktopAttentionThreads): void;
   getWindowState?(): Promise<BbDesktopWindowState>;
+  inheritSplitLayout?: boolean;
   installUpdate(): Promise<void>;
   macosTrafficLightInset?: number;
   macosTrafficLightTopInset?: number;

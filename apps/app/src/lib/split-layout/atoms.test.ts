@@ -36,12 +36,17 @@ const sessionStorage = createMemoryStorage();
 const windowStub = Object.assign(new EventTarget(), {
   localStorage,
   sessionStorage,
-});
+}) as EventTarget & {
+  localStorage: Storage;
+  sessionStorage: Storage;
+  bbDesktop?: { inheritSplitLayout?: boolean };
+};
 vi.stubGlobal("window", windowStub);
 
 afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  delete windowStub.bbDesktop;
 });
 
 afterAll(() => {
@@ -110,6 +115,22 @@ describe("tab-scoped workspace state", () => {
       serializeSplitLayout(singlePane("thread-9")),
     );
 
+    expect(hydrateLayoutOnLoad()).toEqual(singlePane("thread-3"));
+  });
+
+  it("skips localStorage seeding when desktop opens a non-inheriting new window, then reloads its own", () => {
+    localStorage.setItem(
+      SPLIT_LAYOUT_STORAGE_KEY,
+      serializeSplitLayout(twoPanes()),
+    );
+    localStorage.setItem(MAXIMIZED_PANE_STORAGE_KEY, "pane-1");
+    windowStub.bbDesktop = { inheritSplitLayout: false };
+
+    expect(hydrateLayoutOnLoad()).toBeNull();
+    expect(createStore().get(maximizedPaneIdAtom)).toBeNull();
+
+    const store = createStore();
+    store.set(splitLayoutAtom, singlePane("thread-3"));
     expect(hydrateLayoutOnLoad()).toEqual(singlePane("thread-3"));
   });
 });

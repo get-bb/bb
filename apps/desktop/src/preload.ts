@@ -115,6 +115,7 @@ import {
   BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
   BB_DESKTOP_FOCUS_WINDOW_CHANNEL,
   BB_DESKTOP_SET_ATTENTION_THREADS_CHANNEL,
+  BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG,
   BB_DESKTOP_GET_WINDOW_STATE_CHANNEL,
   BB_DESKTOP_OPEN_NEW_TAB_CHANNEL,
   BB_DESKTOP_OPEN_DATA_DIRECTORY_CHANNEL,
@@ -505,6 +506,9 @@ const bbDesktopApi: BbDesktopApi = {
   getWindowState() {
     return invokeDesktopWindowState();
   },
+  inheritSplitLayout: !process.argv.includes(
+    BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG,
+  ),
   installUpdate() {
     return invokeInstallUpdate();
   },
