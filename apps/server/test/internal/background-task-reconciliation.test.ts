@@ -29,6 +29,7 @@ import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-
 import { onDaemonSocketOpen } from "../../src/ws/daemon-protocol.js";
 import { runThreadLifecycleTransaction } from "../../src/services/threads/lifecycle/run.js";
 import {
+  createTestDaemonEventEnvelope,
   internalAuthHeaders,
   listQueuedThreadCommands,
   registerTestHostRpcCapture,
@@ -1528,6 +1529,259 @@ describe("active thread disconnect reconciliation triggers", () => {
           .map((row) => row.type),
       ).toEqual([]);
       harness.hub.cancelPendingDaemonDisconnect(session.id);
+    });
+  });
+
+  it("closes an open parent command when /internal/session/events ingests an interrupted background task completion", async () => {
+    await withTestHarness(async (harness) => {
+      const fixture = seedThreadFixture(harness, {});
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 1,
+        type: "turn/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        data: { providerThreadId: "codex-thread-1" },
+      });
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 2,
+        type: "item/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        itemId: "cmd-1",
+        itemKind: "commandExecution",
+        data: {
+          providerThreadId: "codex-thread-1",
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            command: "npm run dev",
+            cwd: "/tmp/workspace",
+            approvalStatus: null,
+            status: "pending",
+          },
+        },
+      });
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 3,
+        type: "item/commandExecution/outputDelta",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        itemId: "cmd-1",
+        itemKind: "commandExecution",
+        data: {
+          providerThreadId: "codex-thread-1",
+          itemId: "cmd-1",
+          delta: "ready on :3000\n",
+        },
+      });
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 4,
+        type: "item/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        itemId: "background-cmd-1",
+        itemKind: "backgroundTask",
+        data: {
+          providerThreadId: "codex-thread-1",
+          item: {
+            id: "background-cmd-1",
+            type: "backgroundTask",
+            familyId: "exec-1",
+            taskType: "local_bash",
+            description: "npm run dev",
+            status: "pending",
+            taskStatus: "running",
+            skipTranscript: false,
+            foreground: false,
+            stoppable: true,
+            parentToolCallId: "cmd-1",
+          },
+        },
+      });
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 5,
+        type: "turn/completed",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        data: { providerThreadId: "codex-thread-1", status: "completed" },
+      });
+
+      const response = await harness.app.request("/internal/session/events", {
+        method: "POST",
+        headers: {
+          ...internalAuthHeaders(harness),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: fixture.session.id,
+          eventGroups: groupHostDaemonEvents([
+            createTestDaemonEventEnvelope({
+              event: {
+                type: "item/backgroundTask/completed",
+                threadId: fixture.thread.id,
+                providerThreadId: "codex-thread-1",
+                scope: threadScope(),
+                item: {
+                  id: "background-cmd-1",
+                  type: "backgroundTask",
+                  familyId: "exec-1",
+                  taskType: "local_bash",
+                  description: "npm run dev",
+                  status: "interrupted",
+                  taskStatus: "stopped",
+                  skipTranscript: false,
+                  foreground: false,
+                  stoppable: true,
+                  parentToolCallId: "cmd-1",
+                },
+              },
+            }),
+          ]),
+        }),
+      });
+      expect(response.status).toBe(200);
+
+      const commandCompletions = listEvents(harness.deps.db, {
+        threadId: fixture.thread.id,
+      }).filter((row) => row.type === "item/completed");
+      expect(commandCompletions).toHaveLength(1);
+      expect(JSON.parse(commandCompletions[0]!.data)).toMatchObject({
+        item: {
+          id: "cmd-1",
+          type: "commandExecution",
+          status: "interrupted",
+          aggregatedOutput: "ready on :3000\n",
+        },
+      });
+    });
+  });
+
+  it("does not duplicate parent command completion when item/completed arrives in the same batch", async () => {
+    await withTestHarness(async (harness) => {
+      const fixture = seedThreadFixture(harness, {});
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 1,
+        type: "turn/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        data: { providerThreadId: "codex-thread-1" },
+      });
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 2,
+        type: "item/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        itemId: "cmd-1",
+        itemKind: "commandExecution",
+        data: {
+          providerThreadId: "codex-thread-1",
+          item: {
+            id: "cmd-1",
+            type: "commandExecution",
+            command: "npm run dev",
+            cwd: "/tmp/workspace",
+            approvalStatus: null,
+            status: "pending",
+          },
+        },
+      });
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 3,
+        type: "item/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "codex-thread-1",
+        itemId: "background-cmd-1",
+        itemKind: "backgroundTask",
+        data: {
+          providerThreadId: "codex-thread-1",
+          item: {
+            id: "background-cmd-1",
+            type: "backgroundTask",
+            familyId: "exec-1",
+            taskType: "local_bash",
+            description: "npm run dev",
+            status: "pending",
+            taskStatus: "running",
+            skipTranscript: false,
+            foreground: false,
+            stoppable: true,
+            parentToolCallId: "cmd-1",
+          },
+        },
+      });
+
+      const response = await harness.app.request("/internal/session/events", {
+        method: "POST",
+        headers: {
+          ...internalAuthHeaders(harness),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: fixture.session.id,
+          eventGroups: groupHostDaemonEvents([
+            createTestDaemonEventEnvelope({
+              event: {
+                type: "item/completed",
+                threadId: fixture.thread.id,
+                providerThreadId: "codex-thread-1",
+                scope: turnScope("turn-1"),
+                item: {
+                  id: "cmd-1",
+                  type: "commandExecution",
+                  command: "npm run dev",
+                  cwd: "/tmp/workspace",
+                  approvalStatus: null,
+                  status: "interrupted",
+                  aggregatedOutput: "done\n",
+                },
+              },
+            }),
+            createTestDaemonEventEnvelope({
+              event: {
+                type: "item/backgroundTask/completed",
+                threadId: fixture.thread.id,
+                providerThreadId: "codex-thread-1",
+                scope: threadScope(),
+                item: {
+                  id: "background-cmd-1",
+                  type: "backgroundTask",
+                  familyId: "exec-1",
+                  taskType: "local_bash",
+                  description: "npm run dev",
+                  status: "interrupted",
+                  taskStatus: "stopped",
+                  skipTranscript: false,
+                  foreground: false,
+                  stoppable: true,
+                  parentToolCallId: "cmd-1",
+                },
+              },
+            }),
+          ]),
+        }),
+      });
+      expect(response.status).toBe(200);
+
+      const commandCompletions = listEvents(harness.deps.db, {
+        threadId: fixture.thread.id,
+      }).filter((row) => row.type === "item/completed");
+      expect(commandCompletions).toHaveLength(1);
     });
   });
 });
