@@ -20,6 +20,9 @@ export function withNativeParcelBackend(
   options: ParcelWatcherSubscribeOptions,
   platform: NodeJS.Platform,
 ): ParcelWatcherSubscribeOptions {
+  if (platform === "linux") {
+    return { ...options, backend: "inotify" };
+  }
   return platform === "win32" ? { ...options, backend: "windows" } : options;
 }
 

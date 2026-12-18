@@ -166,9 +166,10 @@ describe("watchPathChanges", () => {
 
   it.each([
     ["win32", "windows"],
-    ["linux", undefined],
+    ["linux", "inotify"],
+    ["darwin", undefined],
   ] as const)(
-    "on %s subscribes with backend %s so Windows skips the watchman console probe",
+    "on %s subscribes with Parcel backend %s",
     async (platform, expectedBackend) => {
       const watchedRoot = await makeTempDir("bb-watch-path-backend-");
       const subscribedOptions: ParcelWatcherSubscribeArgs[2][] = [];
