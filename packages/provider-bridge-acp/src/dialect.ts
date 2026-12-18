@@ -712,8 +712,46 @@ function normalizeOpenCodeCommandEvent(
   };
 }
 
+const OPENCODE_SUBAGENT_TOOL = "subagent";
+const opencodeSubagentInputSchema = z
+  .object({
+    agent: z.string().optional(),
+    description: z.string().optional(),
+    prompt: z.string().optional(),
+  })
+  .passthrough();
+
+function opencodeClassifyToolCall(
+  event: AcpToolCallUpdateEvent,
+): AcpClassifiedToolCall | undefined {
+  const name = event.name?.toLowerCase();
+  const title = event.title?.toLowerCase();
+  const parsed = opencodeSubagentInputSchema.safeParse(event.rawInput);
+  const input = parsed.success ? parsed.data : undefined;
+  const isSubagent =
+    name === OPENCODE_SUBAGENT_TOOL ||
+    title === OPENCODE_SUBAGENT_TOOL ||
+    (event.kind === "think" &&
+      input !== undefined &&
+      (input.description !== undefined || input.prompt !== undefined));
+  if (!isSubagent) {
+    return undefined;
+  }
+  const label = input?.description ?? input?.agent ?? event.title ?? "Subagent";
+  return {
+    item: {
+      type: "delegation",
+      childRef: event.toolCallId,
+      label,
+      background: true,
+    },
+    presentation: undefined,
+  };
+}
+
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   id: "opencode",
+  classifyToolCall: opencodeClassifyToolCall,
   normalizeCommandEvent: normalizeOpenCodeCommandEvent,
   presentModel: presentProviderPrefixedModel,
   modelCatalogUpdateTimeoutMs: 10_000,

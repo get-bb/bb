@@ -392,13 +392,27 @@ export function createAcpAgentConnection(
   };
 }
 
-function acpClientCapabilities(fsAccess: boolean, elicitation: boolean) {
+export const OPENCODE_CHILD_SESSION_UPDATES_CAPABILITY =
+  "opencode/child-session-updates";
+
+function acpClientCapabilities(
+  fsAccess: boolean,
+  elicitation: boolean,
+  childSessionUpdates = false,
+) {
   return {
     fs: { readTextFile: fsAccess, writeTextFile: fsAccess },
     terminal: false,
     auth: { terminal: true },
     session: { compaction: {} },
     ...(elicitation ? { elicitation: { form: {} } } : {}),
+    ...(childSessionUpdates
+      ? {
+          _meta: {
+            [OPENCODE_CHILD_SESSION_UPDATES_CAPABILITY]: true,
+          },
+        }
+      : {}),
   };
 }
 
@@ -409,9 +423,11 @@ export async function requestAcpInitialize(
   {
     fsAccess,
     elicitation = false,
+    childSessionUpdates = false,
   }: {
     fsAccess: boolean;
     elicitation?: boolean;
+    childSessionUpdates?: boolean;
   },
 ): Promise<AcpAgentCapabilities> {
   const result = await connection.request({
@@ -419,7 +435,11 @@ export async function requestAcpInitialize(
     params: {
       protocolVersion: ACP_CLIENT_PROTOCOL_VERSION,
       clientInfo: { name: "bb", version: "1.0.0" },
-      clientCapabilities: acpClientCapabilities(fsAccess, elicitation),
+      clientCapabilities: acpClientCapabilities(
+        fsAccess,
+        elicitation,
+        childSessionUpdates,
+      ),
     },
     resultSchema: z.unknown(),
     timeoutMs: ACP_INITIALIZE_TIMEOUT_MS,

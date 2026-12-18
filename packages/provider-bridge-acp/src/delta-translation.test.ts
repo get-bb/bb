@@ -3881,3 +3881,388 @@ describe("acp dialect tool call event normalization", () => {
     expect(close).not.toHaveProperty("resultText");
   });
 });
+
+describe("opencode session updates", () => {
+  function opencodeHarness(): AcpEquivalenceHarness {
+    const translator = createAcpDeltaTranslator({
+      cwd: SESSION_CWD,
+      dialect: resolveAcpDialect({ dialectId: "opencode", command: "node" }),
+    });
+    const assembler = createDeltaAssembler({
+      providerId: "acp",
+      entropyPrefix: ENTROPY,
+      textDeltaFlushMs: 0,
+      progressThrottleMs: 0,
+    });
+    const harness: AcpEquivalenceHarness = {
+      assembler,
+      translator,
+      translate: (event) =>
+        assembler.assemble({
+          threadId: THREAD_ID,
+          deltas: translator.translateAcpEvent(event, { threadId: THREAD_ID }),
+        }),
+      openTurnId: () => assembler.getOpenTurnId(THREAD_ID) ?? "",
+    };
+    harness.translate(turnStartedEvent());
+    return harness;
+  }
+
+  const childMeta = {
+    "opencode/child-session": {
+      id: "ses_child",
+      parentID: "ses_parent",
+      depth: 1,
+      title: "Subagent",
+    },
+  };
+
+  it("keeps one item when projected child tool calls arrive during a streamed message", () => {
+    const harness = opencodeHarness();
+    const first = harness.translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "msg_1",
+        content: { type: "text", text: "Hello " },
+      }),
+    );
+    const started = first.find((event) => event.type === "item/started");
+    expect(started?.item).toMatchObject({ type: "agentMessage", text: "" });
+
+    const childUpdate = harness.translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "ses_child:call_1",
+        title: "Subagent: shell",
+        kind: "execute",
+        status: "in_progress",
+        rawInput: { command: "ls" },
+        _meta: childMeta,
+      }),
+    );
+    expect(childUpdate).toEqual([]);
+
+    const second = harness.translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "msg_1",
+        content: { type: "text", text: "world" },
+      }),
+    );
+    expect(second.map((event) => event.type)).toEqual([
+      "item/agentMessage/delta",
+    ]);
+
+    const completed = completedItems(
+      harness.translate(turnCompletedEvent("end_turn")),
+    );
+    expect(completed).toEqual([
+      expect.objectContaining({
+        type: "agentMessage",
+        id: started?.item.id,
+        text: "Hello world",
+      }),
+    ]);
+  });
+
+  it("closes the previous item when the assistant message id changes", () => {
+    const harness = opencodeHarness();
+    const first = harness.translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "msg_1",
+        content: { type: "text", text: "First" },
+      }),
+    );
+    const firstId = first.find((event) => event.type === "item/started")?.item
+      .id;
+    const next = harness.translate(
+      updateEvent({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "msg_2",
+        content: { type: "text", text: "Second" },
+      }),
+    );
+    expect(next.map((event) => event.type)).toEqual([
+      "item/completed",
+      "item/started",
+      "item/agentMessage/delta",
+    ]);
+    expect(next[0]).toMatchObject({
+      type: "item/completed",
+      item: { type: "agentMessage", id: firstId, text: "First" },
+    });
+    const secondId = next[1]?.type === "item/started" ? next[1].item.id : "";
+    expect(secondId).not.toBe(firstId);
+    expect(
+      completedItems(harness.translate(turnCompletedEvent("end_turn"))),
+    ).toEqual([
+      expect.objectContaining({
+        type: "agentMessage",
+        id: secondId,
+        text: "Second",
+      }),
+    ]);
+  });
+
+  it("tracks an opencode subagent call as a held background delegation until its child session finishes", () => {
+    const harness = opencodeHarness();
+    const related = harness.translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call_subagent",
+        name: "subagent",
+        title: "subagent",
+        kind: "think",
+        status: "pending",
+        rawInput: {},
+      }),
+    );
+    expect(related).toEqual([
+      expect.objectContaining({
+        type: "item/started",
+        item: expect.objectContaining({
+          type: "delegation",
+          childRef: "call_subagent",
+          label: "subagent",
+          background: true,
+          status: "pending",
+        }),
+      }),
+    ]);
+
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "call_subagent",
+          status: "in_progress",
+          rawInput: {
+            agent: "general",
+            description: "Research websites",
+            prompt: "Find websites",
+          },
+        }),
+      ),
+    ).toEqual([]);
+
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "call_subagent",
+          status: "completed",
+          content: [
+            {
+              type: "content",
+              content: {
+                type: "text",
+                text: "The subagent is working in the background (sessionID: ses_child).",
+              },
+            },
+          ],
+        }),
+      ),
+    ).toEqual([]);
+
+    const translateChild = (childUpdate: Record<string, unknown>) =>
+      harness.assembler.assemble({
+        threadId: THREAD_ID,
+        deltas: harness.translator.noteOpenCodeChildUpdate(
+          THREAD_ID,
+          childUpdate as never,
+        ),
+      });
+    const childBase = {
+      rootSessionId: "root",
+      childSessionId: "ses_child",
+      parentSessionId: "root",
+      depth: 1,
+      title: "Research websites",
+    };
+
+    expect(
+      translateChild({
+        ...childBase,
+        type: "status",
+        status: "running",
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        type: "item/delegation/progress",
+        item: expect.objectContaining({
+          type: "delegation",
+          childRef: "ses_child",
+          label: "Research websites",
+          background: true,
+          status: "pending",
+          summary: "Working",
+        }),
+      }),
+    ]);
+
+    expect(
+      translateChild({
+        ...childBase,
+        type: "update",
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId: "ses_child:call_1",
+          name: "shell",
+          title: "Research websites: ls -la",
+          kind: "execute",
+          status: "pending",
+          rawInput: { command: "ls -la" },
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        type: "item/delegation/progress",
+        item: expect.objectContaining({
+          summary: "shell: ls -la",
+        }),
+      }),
+    ]);
+
+    expect(
+      translateChild({
+        ...childBase,
+        type: "update",
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          messageId: "msg_child",
+          content: { type: "text", text: "Found 12 sites" },
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        type: "item/delegation/progress",
+        item: expect.objectContaining({ summary: "Writing report" }),
+      }),
+    ]);
+    expect(
+      translateChild({
+        ...childBase,
+        type: "update",
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          messageId: "msg_child",
+          content: { type: "text", text: " with high confidence." },
+        },
+      }),
+    ).toEqual([]);
+
+    expect(
+      translateChild({
+        ...childBase,
+        type: "status",
+        status: "completed",
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        type: "item/delegation/completed",
+        item: expect.objectContaining({
+          type: "delegation",
+          childRef: "ses_child",
+          label: "Research websites",
+          background: true,
+          status: "completed",
+          summary: "Found 12 sites with high confidence.",
+        }),
+      }),
+    ]);
+  });
+
+  it("marks a failed opencode child session with its error and closes unclaimed calls at turn end", () => {
+    const harness = opencodeHarness();
+    harness.translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call_subagent",
+        name: "subagent",
+        title: "subagent",
+        kind: "think",
+        status: "pending",
+        rawInput: {},
+      }),
+    );
+    harness.translate(
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call_subagent",
+        status: "completed",
+        content: [
+          {
+            type: "content",
+            content: {
+              type: "text",
+              text: "The subagent is working in the background (sessionID: ses_failed).",
+            },
+          },
+        ],
+      }),
+    );
+    const translateChild = (childUpdate: Record<string, unknown>) =>
+      harness.assembler.assemble({
+        threadId: THREAD_ID,
+        deltas: harness.translator.noteOpenCodeChildUpdate(
+          THREAD_ID,
+          childUpdate as never,
+        ),
+      });
+    translateChild({
+      rootSessionId: "root",
+      childSessionId: "ses_failed",
+      type: "status",
+      status: "running",
+    });
+    expect(
+      translateChild({
+        rootSessionId: "root",
+        childSessionId: "ses_failed",
+        type: "status",
+        status: "failed",
+        error: { type: "provider.internal", message: "Provider failed" },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        type: "item/delegation/completed",
+        item: expect.objectContaining({
+          status: "failed",
+          summary: "Provider failed",
+        }),
+      }),
+    ]);
+
+    const unclaimed = opencodeHarness();
+    unclaimed.translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call_unclaimed",
+        name: "subagent",
+        title: "subagent",
+        kind: "think",
+        status: "pending",
+        rawInput: {},
+      }),
+    );
+    unclaimed.translate(
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "call_unclaimed",
+        status: "completed",
+      }),
+    );
+    expect(unclaimed.translate(turnCompletedEvent("end_turn"))).toEqual([
+      expect.objectContaining({
+        type: "item/delegation/completed",
+        item: expect.objectContaining({
+          childRef: "call_unclaimed",
+          background: true,
+          status: "completed",
+        }),
+      }),
+      expect.objectContaining({ type: "turn/completed" }),
+    ]);
+  });
+});

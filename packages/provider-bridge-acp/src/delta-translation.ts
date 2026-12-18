@@ -69,10 +69,12 @@ import {
   acpToolCallUpdateEventSchema,
   acpUsageUpdateSchema,
   extractAcpContentText,
+  isProjectedChildSessionUpdate,
   type AcpSessionUpdate,
   type AcpStopReason,
   type AcpToolCallContent,
   type AcpToolCallUpdateEvent,
+  type OpenCodeChildSessionUpdate,
 } from "./wire.js";
 
 interface AcpDeltaTranslationContext {
@@ -263,6 +265,38 @@ export function createAcpDeltaTranslator(
 
   const openAgentCompactions = new Set<string>();
   const finishedAgentCompactions = new Set<string>();
+
+  let assistantStream:
+    | { key: DeltaItemKey; messageId: string | undefined }
+    | undefined;
+  let thoughtStream:
+    | { key: DeltaItemKey; messageId: string | undefined }
+    | undefined;
+
+  interface HeldOpenCodeSubagentCall {
+    callKey: string;
+    toolCallId: string;
+    label: string;
+    childSessionId?: string;
+    sawChild: boolean;
+    lastProgress?: string;
+  }
+
+  interface OpenCodeChildState {
+    id: string;
+    title?: string;
+    status?: NonNullable<OpenCodeChildSessionUpdate["status"]>;
+    errorMessage?: string;
+    callKey?: string;
+    toolCount: number;
+    currentMessageId?: string;
+    reportText: string;
+    lastReport: string;
+    activity?: string;
+  }
+
+  const openCodeChildren = new Map<string, OpenCodeChildState>();
+  const heldSubagentCalls = new Map<string, HeldOpenCodeSubagentCall>();
 
   let injectedToolsByName = new Map<string, AcpInjectedTool>();
   const injectedToolBindings = new Map<string, AcpInjectedToolBinding>();
@@ -586,19 +620,259 @@ export function createAcpDeltaTranslator(
   }
 
   function closeThoughtStream(): ThreadDelta {
+    const key = thoughtStream?.key ?? { channel: THOUGHT_STREAM_KEY };
+    thoughtStream = undefined;
     return {
       kind: "item.textClose",
-      key: { channel: THOUGHT_STREAM_KEY },
+      key,
       channel: "reasoningText",
     };
   }
 
   function closeAssistantStream(): ThreadDelta {
+    const key = assistantStream?.key ?? { channel: ASSISTANT_STREAM_KEY };
+    assistantStream = undefined;
     return {
       kind: "item.textClose",
-      key: { channel: ASSISTANT_STREAM_KEY },
+      key,
       channel: "agentMessage",
     };
+  }
+
+  function streamKeyForMessage(
+    messageId: string | undefined,
+    fallbackChannel: string,
+  ): DeltaItemKey {
+    return messageId === undefined
+      ? { channel: fallbackChannel }
+      : { providerItemId: `acp-message:${messageId}` };
+  }
+
+  const OPENCODE_CHILD_SESSION_PATTERN = /\(sessionID:\s*([^\s)]+)\)/;
+  const OPENCODE_CHILD_REPORT_MAX_CHARS = 8_000;
+
+  function normalizedLabel(label: string): string {
+    return label.trim().toLocaleLowerCase();
+  }
+
+  function isOpenCodeSubagentDelegation(
+    classified: AcpClassifiedToolCall,
+  ): classified is AcpClassifiedToolCall & {
+    item: Extract<DeltaItemShape, { type: "delegation" }>;
+  } {
+    return (
+      dialect.id === "opencode" &&
+      classified.item.type === "delegation" &&
+      classified.item.background
+    );
+  }
+
+  function extractOpenCodeChildSessionId(
+    event: AcpToolCallUpdateEvent,
+  ): string | undefined {
+    const output = extractAcpToolCallOutputText(
+      dialect.normalizeToolCallEvent?.(event, event) ?? event,
+    );
+    if (output === undefined) {
+      return undefined;
+    }
+    return OPENCODE_CHILD_SESSION_PATTERN.exec(output)?.[1];
+  }
+
+  function findOpenCodeChildForHeldCall(
+    held: HeldOpenCodeSubagentCall,
+  ): OpenCodeChildState | undefined {
+    if (held.childSessionId !== undefined) {
+      const byId = openCodeChildren.get(held.childSessionId);
+      if (byId !== undefined) {
+        return byId;
+      }
+    }
+    const wanted = normalizedLabel(held.label);
+    const matching = [...openCodeChildren.values()].filter(
+      (child) =>
+        child.callKey === undefined &&
+        child.title !== undefined &&
+        normalizedLabel(child.title) === wanted,
+    );
+    return matching.length === 1 ? matching[0] : undefined;
+  }
+
+  function findHeldCallForOpenCodeChild(
+    child: OpenCodeChildState,
+  ): HeldOpenCodeSubagentCall | undefined {
+    if (child.callKey !== undefined) {
+      const held = heldSubagentCalls.get(child.callKey);
+      if (held !== undefined) {
+        return held;
+      }
+    }
+    for (const held of heldSubagentCalls.values()) {
+      if (held.childSessionId === child.id) {
+        return held;
+      }
+    }
+    if (child.title === undefined) {
+      return undefined;
+    }
+    const wanted = normalizedLabel(child.title);
+    const matching = [...heldSubagentCalls.values()].filter(
+      (held) =>
+        held.childSessionId === undefined &&
+        normalizedLabel(held.label) === wanted,
+    );
+    return matching.length === 1 ? matching[0] : undefined;
+  }
+
+  function attachOpenCodeChild(
+    held: HeldOpenCodeSubagentCall,
+    child: OpenCodeChildState,
+  ): void {
+    held.childSessionId = child.id;
+    held.sawChild = true;
+    child.callKey = held.callKey;
+  }
+
+  function emitOpenCodeChildProgress(
+    held: HeldOpenCodeSubagentCall,
+    child: OpenCodeChildState,
+    summary: string,
+  ): ThreadDelta[] {
+    const label = child.title ?? held.label;
+    held.label = label;
+    const key = `${label}\u0000${summary}`;
+    if (held.lastProgress === key) {
+      return [];
+    }
+    held.lastProgress = key;
+    return [
+      {
+        kind: "item.progress",
+        key: { providerItemId: held.toolCallId },
+        snapshot: {
+          type: "delegation",
+          childRef: child.id,
+          label,
+          background: true,
+          summary,
+        },
+      },
+    ];
+  }
+
+  function openCodeChildFinalSummary(
+    child: OpenCodeChildState,
+  ): string | undefined {
+    const raw =
+      child.status === "failed" && child.errorMessage !== undefined
+        ? child.errorMessage
+        : child.reportText.trim() ||
+          child.lastReport.trim() ||
+          child.activity ||
+          "";
+    if (raw.length === 0) {
+      return undefined;
+    }
+    return raw.length > OPENCODE_CHILD_REPORT_MAX_CHARS
+      ? `${raw.slice(0, OPENCODE_CHILD_REPORT_MAX_CHARS)}\n… [truncated]`
+      : raw;
+  }
+
+  function mapOpenCodeChildStatus(
+    status: NonNullable<OpenCodeChildSessionUpdate["status"]>,
+  ): ThreadEventItemStatus {
+    switch (status) {
+      case "completed":
+        return "completed";
+      case "failed":
+        return "failed";
+      case "interrupted":
+        return "interrupted";
+      default:
+        return "pending";
+    }
+  }
+
+  function closeOpenCodeChildDelegation(
+    held: HeldOpenCodeSubagentCall,
+    child: OpenCodeChildState,
+  ): ThreadDelta[] {
+    heldSubagentCalls.delete(held.callKey);
+    const summary = openCodeChildFinalSummary(child);
+    return [
+      {
+        kind: "item.close",
+        key: { providerItemId: held.toolCallId },
+        status: mapOpenCodeChildStatus(child.status ?? "completed"),
+        item: {
+          type: "delegation",
+          childRef: child.id,
+          label: child.title ?? held.label,
+          background: true,
+          ...(summary === undefined ? {} : { summary }),
+        },
+      },
+    ];
+  }
+
+  function stripOpenCodeChildTitlePrefix(
+    title: string,
+    childTitle: string | undefined,
+  ): string {
+    if (childTitle === undefined || childTitle.length === 0) {
+      return title;
+    }
+    const prefix = `${childTitle}: `;
+    return title.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())
+      ? title.slice(prefix.length)
+      : title;
+  }
+
+  function ingestOpenCodeChildText(
+    child: OpenCodeChildState,
+    messageId: string | undefined,
+    text: string,
+  ): void {
+    if (child.currentMessageId !== messageId) {
+      const previous = child.reportText.trim();
+      if (previous.length > 0) {
+        child.lastReport = previous;
+      }
+      child.currentMessageId = messageId;
+      child.reportText = "";
+    }
+    child.reportText += text;
+    if (child.reportText.length > OPENCODE_CHILD_REPORT_MAX_CHARS) {
+      child.reportText = child.reportText.slice(
+        0,
+        OPENCODE_CHILD_REPORT_MAX_CHARS,
+      );
+    }
+  }
+
+  function drainUnclaimedHeldSubagentCalls(
+    context: AcpDeltaTranslationContext | undefined,
+  ): ThreadDelta[] {
+    const prefix = `${context?.threadId ?? ""} `;
+    const deltas: ThreadDelta[] = [];
+    for (const [key, held] of [...heldSubagentCalls]) {
+      if (!key.startsWith(prefix) || held.sawChild) {
+        continue;
+      }
+      heldSubagentCalls.delete(key);
+      deltas.push({
+        kind: "item.close",
+        key: { providerItemId: held.toolCallId },
+        status: "completed",
+        item: {
+          type: "delegation",
+          childRef: held.childSessionId ?? held.toolCallId,
+          label: held.label,
+          background: true,
+        },
+      });
+    }
+    return deltas;
   }
 
   interface AcpCloseArgs {
@@ -753,6 +1027,7 @@ export function createAcpDeltaTranslator(
       closeThoughtStream(),
       closeAssistantStream(),
       ...drainOpenToolCalls(context, status),
+      ...drainUnclaimedHeldSubagentCalls(context),
     ];
   }
 
@@ -839,6 +1114,9 @@ export function createAcpDeltaTranslator(
     update: AcpSessionUpdate,
     context: AcpDeltaTranslationContext | undefined,
   ): ThreadDelta[] {
+    if (isProjectedChildSessionUpdate(update)) {
+      return [];
+    }
     const rawEvent = updateEnvelope(context, update);
 
     switch (update.sessionUpdate) {
@@ -850,16 +1128,25 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
-        return [
-          closeThoughtStream(),
-          {
-            kind: "item.textDelta",
-            key: { channel: ASSISTANT_STREAM_KEY },
-            channel: "agentMessage",
-            text,
-            noTurnFallback: noTurnFallbackFor(rawEvent),
-          },
-        ];
+        const messageId = parsed.success ? parsed.data.messageId : undefined;
+        const deltas: ThreadDelta[] = [];
+        if (
+          assistantStream !== undefined &&
+          assistantStream.messageId !== messageId
+        ) {
+          deltas.push(closeAssistantStream());
+        }
+        deltas.push(closeThoughtStream());
+        const key = streamKeyForMessage(messageId, ASSISTANT_STREAM_KEY);
+        assistantStream = { key, messageId };
+        deltas.push({
+          kind: "item.textDelta",
+          key,
+          channel: "agentMessage",
+          text,
+          noTurnFallback: noTurnFallbackFor(rawEvent),
+        });
+        return deltas;
       }
 
       case "agent_thought_chunk": {
@@ -870,15 +1157,24 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
-        return [
-          {
-            kind: "item.textDelta",
-            key: { channel: THOUGHT_STREAM_KEY },
-            channel: "reasoningText",
-            text,
-            noTurnFallback: noTurnFallbackFor(rawEvent),
-          },
-        ];
+        const messageId = parsed.success ? parsed.data.messageId : undefined;
+        const deltas: ThreadDelta[] = [];
+        if (
+          thoughtStream !== undefined &&
+          thoughtStream.messageId !== messageId
+        ) {
+          deltas.push(closeThoughtStream());
+        }
+        const key = streamKeyForMessage(messageId, THOUGHT_STREAM_KEY);
+        thoughtStream = { key, messageId };
+        deltas.push({
+          kind: "item.textDelta",
+          key,
+          channel: "reasoningText",
+          text,
+          noTurnFallback: noTurnFallbackFor(rawEvent),
+        });
+        return deltas;
       }
 
       case "tool_call": {
@@ -946,6 +1242,57 @@ export function createAcpDeltaTranslator(
           }
         }
         if (isTerminalAcpStatus(merged.status)) {
+          const classified = classifyCall(context, merged);
+          if (
+            merged.status === "completed" &&
+            isOpenCodeSubagentDelegation(classified)
+          ) {
+            mergedToolCalls.delete(key);
+            injectedToolBindings.delete(key);
+            fileExistence.delete(key);
+            const childSessionId = extractOpenCodeChildSessionId(merged);
+            const held: HeldOpenCodeSubagentCall = {
+              callKey: key,
+              toolCallId: merged.toolCallId,
+              label: classified.item.label,
+              ...(childSessionId === undefined ? {} : { childSessionId }),
+              sawChild: false,
+            };
+            heldSubagentCalls.set(key, held);
+            const openedDelta: ThreadDelta[] =
+              open === undefined
+                ? [
+                    {
+                      kind: "item.open",
+                      key: { providerItemId: merged.toolCallId },
+                      item: classified.item,
+                    },
+                  ]
+                : [];
+            const child = findOpenCodeChildForHeldCall(held);
+            if (child !== undefined) {
+              attachOpenCodeChild(held, child);
+              if (
+                child.status === "completed" ||
+                child.status === "failed" ||
+                child.status === "interrupted"
+              ) {
+                return [
+                  ...openedDelta,
+                  ...closeOpenCodeChildDelegation(held, child),
+                ];
+              }
+              return [
+                ...openedDelta,
+                ...emitOpenCodeChildProgress(
+                  held,
+                  child,
+                  child.activity ?? "Working",
+                ),
+              ];
+            }
+            return openedDelta;
+          }
           mergedToolCalls.delete(key);
           return toolCallClose({
             context,
@@ -1460,6 +1807,125 @@ export function createAcpDeltaTranslator(
     ];
   }
 
+  function noteOpenCodeChildUpdate(
+    threadId: string,
+    update: OpenCodeChildSessionUpdate,
+  ): ThreadDelta[] {
+    if (dialect.id !== "opencode") {
+      return [];
+    }
+    let child = openCodeChildren.get(update.childSessionId);
+    if (child === undefined) {
+      child = {
+        id: update.childSessionId,
+        toolCount: 0,
+        reportText: "",
+        lastReport: "",
+      };
+      openCodeChildren.set(child.id, child);
+    }
+    if (update.title !== undefined && update.title.trim().length > 0) {
+      child.title = update.title;
+    }
+    const held = findHeldCallForOpenCodeChild(child);
+    if (held !== undefined) {
+      attachOpenCodeChild(held, child);
+    }
+    if (update.type === "status") {
+      const status = update.status;
+      if (status === undefined) {
+        return [];
+      }
+      child.status = status;
+      if (
+        update.error?.message !== undefined &&
+        update.error.message.trim().length > 0
+      ) {
+        child.errorMessage = update.error.message;
+      }
+      if (status === "created" || status === "running") {
+        if (child.activity === undefined) {
+          child.activity = status === "created" ? "Starting" : "Working";
+        }
+        return held === undefined
+          ? []
+          : emitOpenCodeChildProgress(held, child, child.activity);
+      }
+      if (
+        status === "completed" ||
+        status === "failed" ||
+        status === "interrupted"
+      ) {
+        if (held === undefined) {
+          return [];
+        }
+        openCodeChildren.delete(child.id);
+        return closeOpenCodeChildDelegation(held, child);
+      }
+      return [];
+    }
+    if (update.type !== "update" || update.update === undefined) {
+      return [];
+    }
+    const childUpdate = update.update;
+    switch (childUpdate.sessionUpdate) {
+      case "tool_call": {
+        const parsed = acpToolCallUpdateEventSchema.safeParse(childUpdate);
+        if (!parsed.success) {
+          return [];
+        }
+        child.toolCount += 1;
+        const toolName = parsed.data.name ?? parsed.data.kind ?? "tool";
+        const rawTitle = parsed.data.title;
+        const title =
+          rawTitle === undefined
+            ? toolName
+            : stripOpenCodeChildTitlePrefix(rawTitle, child.title);
+        const activity =
+          title === toolName ? toolName : `${toolName}: ${title}`;
+        child.activity =
+          child.toolCount > 1
+            ? `${activity} \u00b7 ${child.toolCount} tools`
+            : activity;
+        return held === undefined
+          ? []
+          : emitOpenCodeChildProgress(held, child, child.activity);
+      }
+      case "agent_message_chunk": {
+        const parsed = acpAgentMessageChunkUpdateSchema.safeParse(childUpdate);
+        const text = parsed.success
+          ? extractAcpContentText(parsed.data.content)
+          : undefined;
+        if (text === undefined || text.length === 0) {
+          return [];
+        }
+        ingestOpenCodeChildText(
+          child,
+          parsed.success ? parsed.data.messageId : undefined,
+          text,
+        );
+        if (child.activity !== "Writing report") {
+          child.activity = "Writing report";
+          return held === undefined
+            ? []
+            : emitOpenCodeChildProgress(held, child, child.activity);
+        }
+        return [];
+      }
+      case "agent_thought_chunk": {
+        if (child.activity === "Thinking") {
+          return [];
+        }
+        child.activity = "Thinking";
+        return held === undefined
+          ? []
+          : emitOpenCodeChildProgress(held, child, child.activity);
+      }
+      default:
+        return [];
+    }
+  }
+
   function getInjectedToolBinding(
     threadId: string,
     toolCallId: string,
@@ -1473,6 +1939,7 @@ export function createAcpDeltaTranslator(
     hasOpenToolCalls,
     noteDelegationReport,
     noteInjectedToolCall,
+    noteOpenCodeChildUpdate,
     notePermissionToolCall,
     translateAcpEvent,
   };

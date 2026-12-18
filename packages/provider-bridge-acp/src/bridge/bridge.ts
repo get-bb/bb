@@ -140,6 +140,7 @@ import {
   readAcpMetaCompaction,
   type AcpExtensionCompaction,
   acpUsageUpdateSchema,
+  opencodeChildSessionUpdateSchema,
   type AcpCompactionUpdate,
   type AcpSessionUpdate,
   type AcpConfigStateResult,
@@ -2833,6 +2834,7 @@ async function startAgentSession(
     const capabilities = await requestAcpInitialize(connection, {
       fsAccess: true,
       elicitation: true,
+      childSessionUpdates: dialect.id === "opencode",
     });
     session.capabilities = capabilities;
     session.steering = capabilities.steering
@@ -2922,6 +2924,7 @@ async function startAgentSession(
       request.kind === "resume"
         ? request.resumeProviderThreadId
         : forkHandoffProviderThreadId;
+    let restoreFailureDetail: string | undefined;
     if (
       resumeProviderThreadId !== undefined &&
       (capabilities.session.resume || supportsLoadSession)
@@ -2957,6 +2960,8 @@ async function startAgentSession(
         if (isAcpAuthRequiredResponse(error) || request.kind === "fork") {
           throw error;
         }
+        restoreFailureDetail =
+          error instanceof Error ? error.message : String(error);
         sessionId = undefined;
         session.loading = false;
         session.loadingSessionId = undefined;
@@ -3004,6 +3009,9 @@ async function startAgentSession(
         emitStartNotification(ACP_WARNING_METHOD, {
           threadId: bbThreadId,
           summary: `${agentLabel} could not restore the previous session; continuing in a fresh session without in-agent history.`,
+          ...(restoreFailureDetail === undefined
+            ? {}
+            : { details: restoreFailureDetail }),
         });
       }
     } else {
@@ -4188,6 +4196,8 @@ function handleDialectRequest(
   responder.result(outcome.result);
 }
 
+const OPENCODE_CHILD_UPDATE_METHOD = "opencode/session/child_update";
+
 function handleAgentNotification(
   session: AcpThreadSession,
   method: string,
@@ -4198,6 +4208,10 @@ function handleAgentNotification(
   }
   if (method === "session/update") {
     handleSessionUpdateNotification(session, params);
+    return;
+  }
+  if (method === OPENCODE_CHILD_UPDATE_METHOD) {
+    handleOpenCodeChildUpdateNotification(session, params);
     return;
   }
   const extension = readAcpExtensionCompactionNotification(method, params);
@@ -4211,6 +4225,26 @@ function handleAgentNotification(
   }
   const update = compactionUpdateFromExtension(session, extension.compaction);
   applyLiveSessionUpdate(session, update, update);
+}
+
+function handleOpenCodeChildUpdateNotification(
+  session: AcpThreadSession,
+  params: unknown,
+): void {
+  const parsed = opencodeChildSessionUpdateSchema.safeParse(params);
+  if (
+    !parsed.success ||
+    session.loading ||
+    session.providerThreadId === "" ||
+    parsed.data.rootSessionId !== session.providerThreadId
+  ) {
+    return;
+  }
+  sendThreadDeltas(
+    session.bbThreadId,
+    session.translator.noteOpenCodeChildUpdate(session.bbThreadId, parsed.data),
+  );
+  releaseHeldSteerCancel(session);
 }
 
 function handleSessionUpdateNotification(

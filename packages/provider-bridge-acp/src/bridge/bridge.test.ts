@@ -7529,6 +7529,20 @@ describe("acp bridge: questions the agent asks", () => {
     });
   });
 
+  it("opts into OpenCode child-session updates", async () => {
+    const requestLog = join(workspaceDir, "requests.log");
+    await startThread({
+      dialectId: "opencode",
+      envVars: { FAKE_ACP_REQUEST_LOG: requestLog },
+    });
+    const initialize = loggedAcpRequests(requestLog).find(
+      (request) => request.method === "initialize",
+    );
+    expect(initialize?.params?.["clientCapabilities"]).toMatchObject({
+      _meta: { "opencode/child-session-updates": true },
+    });
+  });
+
   it.each([
     {
       name: "answers",

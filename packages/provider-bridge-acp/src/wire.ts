@@ -148,6 +148,7 @@ export const acpAgentMessageChunkUpdateSchema = z
   .object({
     sessionUpdate: z.literal("agent_message_chunk"),
     content: acpContentBlockSchema,
+    messageId: z.string().min(1).optional(),
   })
   .passthrough();
 
@@ -155,8 +156,19 @@ export const acpAgentThoughtChunkUpdateSchema = z
   .object({
     sessionUpdate: z.literal("agent_thought_chunk"),
     content: acpContentBlockSchema,
+    messageId: z.string().min(1).optional(),
   })
   .passthrough();
+
+export const OPENCODE_CHILD_SESSION_META_KEY = "opencode/child-session";
+
+export function isProjectedChildSessionUpdate(update: unknown): boolean {
+  if (!isJsonObject(update)) return false;
+  const meta = update["_meta"];
+  return (
+    isJsonObject(meta) && isJsonObject(meta[OPENCODE_CHILD_SESSION_META_KEY])
+  );
+}
 
 export const acpToolCallUpdateEventSchema = z.preprocess(
   openAcpToolCallEnums,
@@ -297,6 +309,39 @@ export const acpSessionUpdateSchema = z.union([
   acpOtherSessionUpdateSchema,
 ]);
 export type AcpSessionUpdate = z.infer<typeof acpSessionUpdateSchema>;
+
+export const opencodeChildSessionStatusSchema = z.enum([
+  "created",
+  "running",
+  "completed",
+  "failed",
+  "interrupted",
+]);
+export type OpenCodeChildSessionStatus = z.infer<
+  typeof opencodeChildSessionStatusSchema
+>;
+
+export const opencodeChildSessionUpdateSchema = z
+  .object({
+    rootSessionId: z.string().min(1),
+    childSessionId: z.string().min(1),
+    parentSessionId: z.string().optional(),
+    depth: z.number().int().optional(),
+    title: z.string().optional(),
+    type: z.enum(["update", "status"]),
+    status: opencodeChildSessionStatusSchema.optional(),
+    error: z
+      .object({
+        message: z.string(),
+      })
+      .passthrough()
+      .optional(),
+    update: acpSessionUpdateSchema.optional(),
+  })
+  .passthrough();
+export type OpenCodeChildSessionUpdate = z.infer<
+  typeof opencodeChildSessionUpdateSchema
+>;
 
 export const acpSessionNotificationParamsSchema = z
   .object({
