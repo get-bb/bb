@@ -3165,6 +3165,112 @@ describe("acp delta translation (dialects)", () => {
     return harness;
   }
 
+  it.each([
+    [
+      "execute",
+      "Terminal",
+      { command: "pwd" },
+      { type: "commandExecution", command: "pwd" },
+    ],
+    [
+      "read",
+      "Read",
+      { filePath: "/workspace/a.ts" },
+      { type: "fileRead", path: "/workspace/a.ts" },
+    ],
+    ["search", "Grep", { pattern: "abc" }, { type: "search", query: "abc" }],
+    [
+      "fetch",
+      "Fetch",
+      { url: "https://example.org/" },
+      { type: "webFetch", url: "https://example.org/" },
+    ],
+    [
+      "edit",
+      "Edit",
+      { filePath: "/workspace/a.ts" },
+      { type: "fileChange", changes: [{ path: "/workspace/a.ts" }] },
+    ],
+  ] as const)(
+    "starts one OpenCode %s item when input arrives",
+    (kind, title, rawInput, expected) => {
+      const harness = dialectHarness("opencode");
+      const toolCallId = "late-input";
+      const update = { sessionUpdate: "tool_call_update", toolCallId };
+      const events = [
+        ...harness.translate(
+          updateEvent({
+            sessionUpdate: "tool_call",
+            toolCallId,
+            title,
+            kind,
+            status: "pending",
+            rawInput: kind === "execute" ? { cwd: SESSION_CWD } : {},
+          }),
+        ),
+        ...harness.translate(updateEvent({ ...update, status: "in_progress" })),
+        ...harness.translate(
+          updateEvent({
+            ...update,
+            rawInput,
+            ...(kind === "execute"
+              ? { status: "in_progress", rawOutput: { output: "ok" } }
+              : {}),
+          }),
+        ),
+        ...harness.translate(updateEvent({ ...update, status: "completed" })),
+      ];
+      const id = completedItems(events)[0]?.id;
+      expect(events).toMatchObject([
+        { type: "item/started", item: { id, ...expected } },
+        ...(kind === "execute"
+          ? [
+              {
+                type: "item/commandExecution/outputDelta",
+                itemId: id,
+                delta: "ok",
+              },
+            ]
+          : []),
+        { type: "item/completed", item: { id, ...expected } },
+      ]);
+    },
+  );
+
+  it.each(["completed", "turn end"])(
+    "settles a deferred OpenCode call at %s",
+    (end) => {
+      const harness = dialectHarness("opencode");
+      const toolCallId = "pending-edit";
+      expect(
+        harness.translate(
+          updateEvent({
+            sessionUpdate: "tool_call",
+            toolCallId,
+            title: "Edit",
+            kind: "edit",
+            status: "pending",
+          }),
+        ),
+      ).toEqual([]);
+      const events = harness.translate(
+        end === "completed"
+          ? updateEvent({
+              sessionUpdate: "tool_call_update",
+              toolCallId,
+              status: end,
+              locations: [{ path: "/workspace/a.ts" }],
+            })
+          : turnCompletedEvent("end_turn"),
+      );
+      const id = completedItems(events)[0]?.id;
+      expect(events.slice(0, 2)).toMatchObject([
+        { type: "item/started", item: { id, type: "fileChange" } },
+        { type: "item/completed", item: { id, type: "fileChange" } },
+      ]);
+    },
+  );
+
   function completedDialectCommand(args: {
     dialectId: string;
     rawInput: Record<string, unknown>;

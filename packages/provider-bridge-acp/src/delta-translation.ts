@@ -112,6 +112,17 @@ const ACP_PLAN_STEP_STATUS_BY_ENTRY_STATUS = {
 
 const PLAN_STEPS_CHANNEL = "planSteps";
 
+function lacksOpenCodeToolDetails(event: AcpToolCallUpdateEvent): boolean {
+  const input = event.rawInput;
+  return (
+    !event.locations?.length &&
+    !event.content?.length &&
+    event.rawOutput == null &&
+    (input == null ||
+      (isJsonObject(input) && Object.keys(input).every((key) => key === "cwd")))
+  );
+}
+
 function toolItemRefreshNeeded(
   previous: AcpClassifiedToolCall,
   next: AcpClassifiedToolCall,
@@ -216,7 +227,7 @@ function announcementCarries(
 interface AcpOpenToolCall {
   event: AcpToolCallUpdateEvent;
   clientFileWrites?: Extract<AcpToolCallContent, { type: "diff" }>[];
-  openedType: DeltaItemShape["type"];
+  openedType: DeltaItemShape["type"] | "deferred";
   permissionTitle?: string;
   delegation?: AcpDelegationReport;
 }
@@ -464,7 +475,10 @@ export function createAcpDeltaTranslator(
     const writePath = resolveAcpToolCallPath(write.path, pathOptions);
     const fileChangeCalls = threadCallEntries(context).flatMap(
       ([key, open]) => {
-        if (open.openedType !== "fileChange") {
+        if (
+          open.openedType !== "deferred" &&
+          open.openedType !== "fileChange"
+        ) {
           return [];
         }
         const classified = classifyCall(context, open.event);
@@ -607,7 +621,7 @@ export function createAcpDeltaTranslator(
     status: ThreadEventItemStatus;
     permissionTitle?: string | undefined;
     delegation?: AcpDelegationReport | undefined;
-    openedType?: DeltaItemShape["type"] | undefined;
+    openedType?: AcpOpenToolCall["openedType"] | undefined;
     noTurnFallback?: DeltaNoTurnFallback;
   }
 
@@ -679,7 +693,7 @@ export function createAcpDeltaTranslator(
       presentation: classified.presentation,
       ...noTurnFallback,
     };
-    if (!drawnBeforeBound) {
+    if (args.openedType !== "deferred" && !drawnBeforeBound) {
       return [close];
     }
     return [
@@ -905,6 +919,14 @@ export function createAcpDeltaTranslator(
             }),
           ];
         }
+        if (
+          dialect.id === "opencode" &&
+          event.status === "pending" &&
+          lacksOpenCodeToolDetails(event)
+        ) {
+          mergedToolCalls.set(announcedKey, { event, openedType: "deferred" });
+          return flush;
+        }
         const classified = classifyCall(context, event);
         mergedToolCalls.set(announcedKey, {
           event,
@@ -957,14 +979,23 @@ export function createAcpDeltaTranslator(
             noTurnFallback: noTurnFallbackFor(rawEvent),
           });
         }
+        if (
+          open?.openedType === "deferred" &&
+          lacksOpenCodeToolDetails(merged)
+        ) {
+          mergedToolCalls.set(key, { ...open, event: merged });
+          return suppressedUnhandled(rawEvent);
+        }
         const classified = classifyCall(context, merged);
         const mergedType = classified.item.type;
-        const previous =
-          open === undefined ? undefined : classifyCall(context, open.event);
         const refreshed: ThreadDelta[] = [];
         if (
-          previous !== undefined &&
-          toolItemRefreshNeeded(previous, classified)
+          open !== undefined &&
+          (open.openedType === "deferred" ||
+            toolItemRefreshNeeded(
+              classifyCall(context, open.event),
+              classified,
+            ))
         ) {
           refreshed.push({
             kind: "item.open",
