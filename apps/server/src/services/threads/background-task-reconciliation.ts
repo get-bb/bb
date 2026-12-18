@@ -239,7 +239,7 @@ function appendDanglingBackgroundTaskCompletions(
   return settledThreadIds;
 }
 
-function interruptOpenParentCommand(
+export function interruptOpenParentCommand(
   db: DbTransaction,
   args: {
     commandItemId: string;
@@ -247,7 +247,8 @@ function interruptOpenParentCommand(
     providerThreadId: string;
     threadId: string;
   },
-): void {
+): boolean {
+  let interrupted = false;
   for (const row of listOpenCommandItemRowsByItemIds(db, {
     itemIds: [args.commandItemId],
     threadId: args.threadId,
@@ -282,5 +283,7 @@ function interruptOpenParentCommand(
         },
       },
     ]);
+    interrupted = true;
   }
+  return interrupted;
 }

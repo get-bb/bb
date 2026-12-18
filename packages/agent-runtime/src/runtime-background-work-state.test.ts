@@ -222,7 +222,7 @@ describe("RuntimeBackgroundWorkState", () => {
     });
     state.observe(taskStarted("task-3", { threadId: "t2" }));
 
-    expect(state.settleThread("t1")).toEqual([
+    expect(state.settleThread("t1", { ownerStopped: true })).toEqual([
       {
         type: "item/backgroundTask/completed",
         threadId: "t1",
@@ -238,8 +238,27 @@ describe("RuntimeBackgroundWorkState", () => {
       },
     ]);
     expect(state.hasOpenThreadWork("t1")).toBe(false);
-    expect(state.settleThread("t1")).toEqual([]);
+    expect(state.settleThread("t1", { ownerStopped: true })).toEqual([]);
     expect(state.hasOpenThreadWork("t2")).toBe(true);
+  });
+
+  it("settles a thread without ownerStopped when stopped intentionally", () => {
+    const state = new RuntimeBackgroundWorkState();
+    state.observe(taskStarted("task-1"));
+
+    expect(state.settleThread("t1", { ownerStopped: false })).toEqual([
+      {
+        type: "item/backgroundTask/completed",
+        threadId: "t1",
+        providerThreadId: "p1",
+        scope: threadScope(),
+        item: {
+          ...task("task-1"),
+          status: "interrupted",
+          taskStatus: "stopped",
+        },
+      },
+    ]);
   });
 
   it("settles the open tasks of every thread", () => {
