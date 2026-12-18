@@ -177,8 +177,31 @@ export function loadMarkdownBlocks(
   }
   const nodes = parsed.blocks.flatMap((block) => block.nodes);
   const doc = editor.schema.topNodeType.createAndFill(null, nodes)!;
-  const current = editor.state.doc.content;
   const transaction = editor.state.tr;
+  // Renew local image URLs in place. Replacing the slice from the first
+  // changed image to the last would move selections and lose undo history.
+  if (previous?.refreshMedia && !editor.isEmpty) {
+    doc.descendants((next, pos) => {
+      if (next.type.name !== "image" || pos >= transaction.doc.content.size)
+        return;
+      const old = transaction.doc.nodeAt(pos);
+      if (old?.type !== next.type) return;
+      const { src } = next.attrs;
+      if (old.attrs.src === src || typeof src !== "string") return;
+      // Only reconcile a refreshed preview of the same asset at the same
+      // position. Leave content edits and document moves to the normal diff.
+      const prefix = /^\/api\/v1\/file-previews\/[^/]+\//;
+      if (
+        typeof old.attrs.src === "string" &&
+        prefix.test(src) &&
+        prefix.test(old.attrs.src) &&
+        old.attrs.src.replace(prefix, "") === src.replace(prefix, "")
+      ) {
+        transaction.setNodeAttribute(pos, "src", src);
+      }
+    });
+  }
+  const current = transaction.doc.content;
   const start = editor.isEmpty ? 0 : current.findDiffStart(doc.content);
   if (editor.isEmpty) transaction.replaceWith(0, current.size, doc.content);
   else if (start !== null) {

@@ -457,3 +457,40 @@ describe("Markdown serializer safeguards", () => {
     }
   });
 });
+
+it("keeps selection and edits between images when the preview URL rotates", () => {
+  const text =
+    "![first](./a.png)\n\nEdit this paragraph.\n\n![last](./b.png)\n";
+  const { editor } = open(text);
+  try {
+    const display = (base: string) => (source: string) =>
+      source.replaceAll("](./", "](" + base + "/");
+    const serialize = (
+      nodes: Parameters<typeof editor.schema.topNodeType.create>[1],
+    ) =>
+      editor.storage.markdown.serializer.serialize(
+        editor.schema.topNodeType.create(null, nodes),
+      );
+    const first = "/api/v1/file-previews/old";
+    const second = "/api/v1/file-previews/new";
+    const loaded = loadMarkdownBlocks(editor, text, display(first), false);
+    const pos = textPosition(editor, "this");
+    editor.commands.setTextSelection(pos);
+    editor.commands.insertContent("only ");
+    const edited = text.replace("Edit this", "Edit only this");
+    const before = editor.state.selection.toJSON();
+    const fresh = loadMarkdownBlocks(editor, edited, display(second), false, {
+      loaded,
+      serialize,
+      refreshMedia: true,
+    });
+    expect(editor.state.selection.toJSON()).toEqual(before);
+    expect(editor.state.doc.firstChild?.attrs.src).toBe(second + "/a.png");
+    expect(editor.state.doc.lastChild?.attrs.src).toBe(second + "/b.png");
+    expect(saveMarkdownBlocks(editor, fresh, serialize)).toBe(edited);
+    editor.commands.undo();
+    expect(editor.getText()).toContain("Edit this paragraph.");
+  } finally {
+    editor.destroy();
+  }
+});
