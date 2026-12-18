@@ -18,14 +18,28 @@ const { parentPort, workerData } = require("node:worker_threads");
 const { performance } = require("node:perf_hooks");
 const Database = require(workerData.driverPath);
 const targets = new Map();
+let pollTimer = null;
+function schedulePoll() {
+  if (pollTimer !== null) return;
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    for (const [id, target] of targets) {
+      if (!target.paused && target.catchUpTimer === null) poll(id, target);
+    }
+  }, workerData.intervalMs);
+}
 function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 function close(id) {
   const target = targets.get(id);
   if (target === undefined) return;
-  clearTimeout(target.timer);
+  clearTimeout(target.catchUpTimer);
   targets.delete(id);
+  if (targets.size === 0) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
   target.database.close();
 }
 function pendingFrames(target) {
@@ -39,8 +53,7 @@ function pendingFrames(target) {
 function poll(id, target) {
   const pending = pendingFrames(target);
   if (pending !== null && pending < workerData.pendingFrames) {
-    clearTimeout(target.timer);
-    target.timer = setTimeout(() => poll(id, target), workerData.intervalMs);
+    schedulePoll();
     return;
   }
   run(id, target);
@@ -69,7 +82,8 @@ function run(id, target) {
     parentPort.postMessage({ type: "failed", id, message: errorMessage(error) });
     return;
   }
-  clearTimeout(target.timer);
+  clearTimeout(target.catchUpTimer);
+  target.catchUpTimer = null;
   const growing = result.walFrames > target.previousWalFrames;
   const progressed =
     result.checkpointedFrames !== target.previousCheckpointedFrames ||
@@ -88,9 +102,11 @@ function run(id, target) {
     progressed &&
     result.walFrames >= workerData.frameThreshold &&
     (growing || result.checkpointedFrames < result.walFrames);
-  target.timer = catchUp
-    ? setTimeout(() => run(id, target), 0)
-    : setTimeout(() => poll(id, target), workerData.intervalMs);
+  if (catchUp) {
+    target.catchUpTimer = setTimeout(() => run(id, target), 0);
+  } else {
+    schedulePoll();
+  }
 }
 parentPort.on("message", (message) => {
   switch (message.type) {
@@ -105,7 +121,7 @@ parentPort.on("message", (message) => {
       }
       const target = {
         database,
-        timer: null,
+        catchUpTimer: null,
         paused: false,
         previousWalFrames: 0,
         previousCheckpointedFrames: 0,
@@ -134,7 +150,6 @@ parentPort.on("message", (message) => {
       return;
     case "stop":
       for (const [id, target] of targets) {
-        clearTimeout(target.timer);
         try {
           checkpoint(id, target);
         } catch {}
