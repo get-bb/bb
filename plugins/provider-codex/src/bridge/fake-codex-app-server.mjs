@@ -939,11 +939,14 @@ async function handleRequest(message) {
       return;
     }
     case "thread/goal/clear":
-      goalsByThreadId.delete(params.threadId);
       if (script?.goalClearError) {
         respondError(id, -32600, script.goalClearError);
       } else {
-        respond(id, script?.goalClearResult ?? { cleared: true });
+        const result = script?.goalClearResult ?? { cleared: true };
+        respond(id, result);
+        if (result.cleared && goalsByThreadId.delete(params.threadId)) {
+          notify("thread/goal/cleared", { threadId: params.threadId });
+        }
       }
       return;
     default:

@@ -63,7 +63,11 @@ function goalStatesSent() {
   return deltasSent().flatMap((delta) =>
     delta.kind === "extension.state" &&
     delta.extensionKind === "provider-codex/goal"
-      ? [z.object({ status: z.string() }).parse(delta.payload).status]
+      ? [
+          delta.payload === null
+            ? null
+            : z.object({ status: z.string() }).parse(delta.payload).status,
+        ]
       : [],
   );
 }
@@ -269,4 +273,93 @@ it("sends other /goal text to Codex as a normal prompt", async () => {
       request.method.startsWith("thread/goal/"),
     ),
   ).toBe(false);
+});
+
+async function steerRunningTurn(
+  initial: string,
+  text: string,
+  expectedTurnId = "turn-fx-1",
+) {
+  const providerThreadId = await startThread(initial, {
+    goalResumeStartsNoTurn: true,
+  });
+  const started = await sendUserTurn(
+    providerThreadId,
+    2,
+    "creq_gastart222",
+    "/wait-for-interrupt",
+  );
+  expect(started.error).toBeUndefined();
+  expect(acceptedTurnIdFor("creq_gastart222")).toBe("turn-fx-1");
+
+  const before = recordedRequests().length;
+  harness.sendRequest(3, "turn/steer", {
+    threadId: THREAD_ID,
+    providerThreadId,
+    clientRequestId: "creq_gasteer222",
+    expectedTurnId,
+    input: [{ type: "text", text, mentions: [] }],
+    options: FULL_ACCESS_SESSION_OPTIONS,
+  });
+  const { error } = await harness.waitForResponse(3);
+  return {
+    error,
+    providerThreadId,
+    requests: recordedRequests().slice(before),
+  };
+}
+
+it.each([
+  { command: "resume", initial: "blocked", status: "active" },
+  { command: "pause", initial: "active", status: "paused" },
+  { command: "clear", initial: "paused", status: null },
+])(
+  "handles goal $command within the open turn",
+  async ({ command, initial, status }) => {
+    const { error, providerThreadId, requests } = await steerRunningTurn(
+      initial,
+      `/goal ${command}`,
+    );
+    expect(error).toBeUndefined();
+    expect(acceptedTurnIdFor("creq_gasteer222")).toBe("turn-fx-1");
+    expect(requests.map((request) => request.method)).toEqual([
+      "thread/goal/get",
+      status === null ? "thread/goal/clear" : "thread/goal/set",
+    ]);
+    if (status !== null) {
+      expect(goalSetParams()).toEqual([
+        { threadId: providerThreadId, origin: "user", status },
+      ]);
+    }
+    await vi.waitFor(() => expect(goalStatesSent().at(-1)).toBe(status));
+  },
+);
+
+it("rejects a stale goal steer without changing the goal", async () => {
+  const { error, requests } = await steerRunningTurn(
+    "active",
+    "/goal pause",
+    "turn-ended",
+  );
+  expect(error).toMatchObject({ data: { recovery: { kind: "staleTurn" } } });
+  expect(requests).toEqual([]);
+  expect(acceptedTurnIdFor("creq_gasteer222")).toBeUndefined();
+});
+
+it("does not acknowledge a rejected goal command as a steer", async () => {
+  const { error, requests } = await steerRunningTurn("active", "/goal resume");
+  expect(error?.message).toBe("The Goal is already active.");
+  expect(requests.map((request) => request.method)).toEqual([
+    "thread/goal/get",
+  ]);
+  expect(acceptedTurnIdFor("creq_gasteer222")).toBeUndefined();
+});
+
+it("steers other goal text as normal input", async () => {
+  const { error, requests } = await steerRunningTurn(
+    "active",
+    "/goal review tests",
+  );
+  expect(error).toBeUndefined();
+  expect(requests.map((request) => request.method)).toEqual(["turn/steer"]);
 });
