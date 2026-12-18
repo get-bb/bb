@@ -468,7 +468,7 @@ const SCENARIOS = {
   onlyBb: {
     title: "Only bb",
     description:
-      "The button stays so you can see what is coming and restart early. Two threads are running, so Restart into bb 0.49.0 now asks first.",
+      "The button stays so you can see what is coming and restart early. Two threads are running, so Restart bb now asks first.",
     bb: "auto",
     providers: false,
     plugins: false,
