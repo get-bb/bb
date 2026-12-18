@@ -148,7 +148,13 @@ export function createBooleanPreferenceAtom(
 
 export function createTabScopedStorage<T>(
   codec: StoredValueCodec<T>,
-  { persistInitialValue = false }: { persistInitialValue?: boolean } = {},
+  {
+    persistInitialValue = false,
+    inheritFromLocalStorage = () => true,
+  }: {
+    persistInitialValue?: boolean;
+    inheritFromLocalStorage?: () => boolean;
+  } = {},
 ): SyncStorage<T> {
   return {
     getItem: (key: string, initialValue: T) => {
@@ -156,7 +162,11 @@ export function createTabScopedStorage<T>(
         (storage) => storage.getItem(key),
         null,
       );
-      const storedValue = tabValue ?? localStorageStringStorage.getItem(key);
+      const storedValue =
+        tabValue ??
+        (inheritFromLocalStorage()
+          ? localStorageStringStorage.getItem(key)
+          : null);
       const value = codec.parse(storedValue, initialValue);
       if (persistInitialValue) {
         withSessionStorage(

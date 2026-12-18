@@ -14,11 +14,21 @@ import {
 } from "./persistence";
 import type { SplitLayout } from "./types";
 
+function shouldInheritSplitLayoutFromLocalStorage(): boolean {
+  return (
+    typeof window === "undefined" ||
+    window.bbDesktop?.inheritSplitLayout !== false
+  );
+}
+
 function createSplitLayoutStorage(): SyncStorage<SplitLayout | null> {
-  return createTabScopedStorage<SplitLayout | null>({
-    parse: (storedValue) => deserializeSplitLayout(storedValue),
-    serialize: (value) => (value === null ? "" : serializeSplitLayout(value)),
-  });
+  return createTabScopedStorage<SplitLayout | null>(
+    {
+      parse: (storedValue) => deserializeSplitLayout(storedValue),
+      serialize: (value) => (value === null ? "" : serializeSplitLayout(value)),
+    },
+    { inheritFromLocalStorage: shouldInheritSplitLayoutFromLocalStorage },
+  );
 }
 
 export const splitLayoutAtom = atomWithStorage<SplitLayout | null>(
@@ -38,13 +48,16 @@ export const MAXIMIZED_PANE_STORAGE_KEY = "bb.splitLayout.maximizedPaneId";
 export const maximizedPaneIdAtom = atomWithStorage<string | null>(
   MAXIMIZED_PANE_STORAGE_KEY,
   null,
-  createTabScopedStorage<string | null>({
-    parse: (storedValue, initialValue) =>
-      storedValue !== null && storedValue.length > 0
-        ? storedValue
-        : initialValue,
-    serialize: (value) => value ?? "",
-  }),
+  createTabScopedStorage<string | null>(
+    {
+      parse: (storedValue, initialValue) =>
+        storedValue !== null && storedValue.length > 0
+          ? storedValue
+          : initialValue,
+      serialize: (value) => value ?? "",
+    },
+    { inheritFromLocalStorage: shouldInheritSplitLayoutFromLocalStorage },
+  ),
   { getOnInit: true },
 );
 

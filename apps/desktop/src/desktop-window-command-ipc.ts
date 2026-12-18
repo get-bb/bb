@@ -33,3 +33,5 @@ export const BB_DESKTOP_SIGN_IN_TO_CONNECT_CHANNEL =
 
 export const BB_DESKTOP_SET_ATTENTION_THREADS_CHANNEL =
   "bb-desktop:set-attention-threads";
+export const BB_DESKTOP_SKIP_SPLIT_LAYOUT_INHERIT_ARG =
+  "--bb-skip-split-layout-inherit";
