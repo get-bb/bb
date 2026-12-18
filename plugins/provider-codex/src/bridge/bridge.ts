@@ -765,6 +765,7 @@ async function handleChildNotification(
   }
   const deltas = session.translator.translateEvent(
     toProviderRuntimeEvent(method, params),
+    session.codexThreadId,
   );
   const quotaFailure = deltas.some(
     (delta) =>

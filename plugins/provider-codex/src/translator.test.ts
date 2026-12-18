@@ -63,6 +63,7 @@ function createHarness(
   translator = createCodexEventTranslator({
     additionalWorkspaceWriteRoots: [],
   }),
+  rootProviderThreadId?: string,
 ): CodexTranslatorHarness {
   const assembler = createDeltaAssembler({
     providerId: "codex",
@@ -75,7 +76,7 @@ function createHarness(
     translate(event) {
       return assembler.assemble({
         threadId: THREAD_ID,
-        deltas: translator.translateEvent(event),
+        deltas: translator.translateEvent(event, rootProviderThreadId),
       });
     },
     turnId(codexTurnId) {
@@ -729,6 +730,131 @@ describe("codex subagent activity correlation", () => {
     ).toEqual([]);
     expect(harness.translate(completion)).toEqual([]);
     expect(harness.translate(completion)).toEqual([]);
+  });
+
+  it("keeps an early worker turn nested while the root continues", () => {
+    const harness = createHarness(createTranslator(), rootProviderThreadId);
+    const root = harness.translate(childTurnStarted("parent-turn"));
+    const early = harness.translate(childTurnStarted("review", "worker"));
+    const linked = harness.translate(
+      subAgentActivity({
+        kind: "started",
+        id: "review-job",
+        agentThreadId: "worker",
+      }),
+    );
+    const finished = harness.translate(childTurnCompleted("review", "worker"));
+    const starts = [...root, ...early, ...linked].filter(
+      (event) => event.type === "turn/started",
+    );
+    expect(starts.filter((event) => !event.parentToolCallId)).toEqual(root);
+    expect(linked).toMatchObject([
+      { type: "item/started", item: { type: "delegation" } },
+      {
+        type: "turn/started",
+        scope: turnScope(harness.turnId("review")),
+        parentToolCallId: harness.itemId("review-job"),
+      },
+    ]);
+    expect(finished).toMatchObject([
+      { type: "turn/completed", scope: turnScope(harness.turnId("review")) },
+      {
+        type: "item/completed",
+        scope: turnScope(harness.turnId("parent-turn")),
+        item: {
+          type: "delegation",
+          id: harness.itemId("review-job"),
+          status: "completed",
+        },
+      },
+    ]);
+  });
+
+  it("replays a fast worker's output and completion only for its own late delegation", () => {
+    const harness = createHarness(createTranslator(), rootProviderThreadId);
+    for (const id of ["one", "two"]) {
+      expect(harness.translate(childTurnStarted(id, `worker-${id}`))).toEqual(
+        [],
+      );
+    }
+    expect(
+      harness.translate(
+        codexEvent("item/completed", {
+          threadId: "worker-two",
+          turnId: "two",
+          completedAtMs: 0,
+          item: {
+            type: "agentMessage",
+            id: "reply",
+            text: "done",
+            phase: null,
+            memoryCitation: null,
+            delivery: null,
+            questions: null,
+          },
+        }),
+      ),
+    ).toEqual([]);
+    expect(harness.translate(childTurnCompleted("two", "worker-two"))).toEqual(
+      [],
+    );
+    const replay = harness.translate(
+      subAgentActivity({
+        kind: "started",
+        id: "second",
+        agentThreadId: "worker-two",
+      }),
+    );
+    const parentToolCallId = harness.itemId("second");
+    expect(replay).toMatchObject([
+      { type: "item/started", item: { id: parentToolCallId } },
+      {
+        type: "turn/started",
+        scope: turnScope(harness.turnId("two")),
+        parentToolCallId,
+      },
+      { type: "item/completed", item: { parentToolCallId } },
+      { type: "turn/completed" },
+      {
+        type: "item/completed",
+        item: { id: parentToolCallId, status: "completed" },
+      },
+    ]);
+    const remaining = harness.translate(
+      subAgentActivity({
+        kind: "started",
+        id: "first",
+        agentThreadId: "worker-one",
+      }),
+    );
+    expect(remaining).toMatchObject([
+      { type: "item/started" },
+      {
+        type: "turn/started",
+        scope: turnScope(harness.turnId("one")),
+        parentToolCallId: harness.itemId("first"),
+      },
+    ]);
+  });
+
+  it("forgets an unmatched start when the worker closes", () => {
+    const harness = createHarness(createTranslator(), rootProviderThreadId);
+    harness.translate(childTurnStarted("abandoned", "worker"));
+    harness.translate(codexEvent("thread/closed", { threadId: "worker" }));
+    expect(
+      harness.translate(
+        subAgentActivity({
+          kind: "started",
+          id: "new-job",
+          agentThreadId: "worker",
+        }),
+      ),
+    ).toMatchObject([{ type: "item/started" }]);
+    expect(
+      harness.translate(childTurnStarted("new-turn", "worker")),
+    ).toMatchObject([
+      { type: "turn/started", parentToolCallId: harness.itemId("new-job") },
+    ]);
   });
 
   it("materializes subagent activity as a nested delegation lifecycle", () => {

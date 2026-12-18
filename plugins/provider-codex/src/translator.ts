@@ -49,6 +49,8 @@ const codexTurnLifecyclePeekSchema = z
   .passthrough();
 
 const MAX_RESPONSE_HANDLED_TURNS_PER_THREAD = 256;
+const MAX_UNLINKED_WORKERS = 64;
+const MAX_UNLINKED_EVENTS_PER_WORKER = 256;
 
 const CODEX_SHELL_TOOL_NAMES = new Set(["exec_command", "Bash", "bash"]);
 const CODEX_DELEGATION_TOOL_NAMES = new Set(["spawnAgent", "resumeAgent"]);
@@ -426,6 +428,7 @@ export function createCodexEventTranslator(
     string,
     CodexSubAgentActivityEvent[]
   >();
+  const unlinkedWorkerEvents = new Map<string, ProviderRuntimeEvent[]>();
   const trackedSubAgentsByCallId = new Map<string, CodexTrackedSubAgent>();
   const trackedSubAgentCallIdsByAgentThreadId = new Map<string, string>();
 
@@ -576,6 +579,7 @@ export function createCodexEventTranslator(
   }): ThreadDelta[] {
     rawCommandOutputStateByProviderThreadId.delete(providerThreadId);
     responseHandledTurnsByThreadId.delete(providerThreadId);
+    unlinkedWorkerEvents.delete(providerThreadId);
     return [
       ...settleCodexRunningCommands(eventTranslationState, {
         providerThreadId,
@@ -1675,7 +1679,57 @@ export function createCodexEventTranslator(
     ];
   }
 
-  function translateEvent(event: ProviderRuntimeEvent): ThreadDelta[] {
+  function translateEvent(
+    event: ProviderRuntimeEvent,
+    rootProviderThreadId?: string | null,
+  ): ThreadDelta[] {
+    const providerThreadId = extractCodexProviderThreadId(event);
+    const isWorker =
+      rootProviderThreadId != null &&
+      providerThreadId !== undefined &&
+      providerThreadId !== rootProviderThreadId;
+    if (isWorker && event.method !== "thread/closed") {
+      const pending = unlinkedWorkerEvents.get(providerThreadId);
+      if (pending) {
+        if (pending.length < MAX_UNLINKED_EVENTS_PER_WORKER) {
+          pending.push(event);
+        } else if (event.method === "turn/completed") {
+          pending[pending.length - 1] = event;
+        }
+        return [];
+      }
+    }
+
+    const deltas = translateNotification(event, providerThreadId);
+    if (
+      isWorker &&
+      event.method === "turn/started" &&
+      deltas.some((delta) => delta.kind === "turn.open" && !delta.parentRef)
+    ) {
+      if (unlinkedWorkerEvents.size >= MAX_UNLINKED_WORKERS) {
+        const oldest = unlinkedWorkerEvents.keys().next().value;
+        if (oldest !== undefined) unlinkedWorkerEvents.delete(oldest);
+      }
+      unlinkedWorkerEvents.set(providerThreadId, [event]);
+      return [];
+    }
+
+    for (const [workerId, pending] of unlinkedWorkerEvents) {
+      if (!delegationParentToolCallIdsByProviderThreadId.has(workerId)) {
+        continue;
+      }
+      unlinkedWorkerEvents.delete(workerId);
+      for (const queued of pending) {
+        deltas.push(...translateEvent(queued, rootProviderThreadId));
+      }
+    }
+    return deltas;
+  }
+
+  function translateNotification(
+    event: ProviderRuntimeEvent,
+    providerThreadId: string | undefined,
+  ): ThreadDelta[] {
     if (consumeResponseHandledTurnLifecycle(event)) {
       return [];
     }
@@ -1688,7 +1742,6 @@ export function createCodexEventTranslator(
       return rawResponseDeltas;
     }
 
-    const providerThreadId = extractCodexProviderThreadId(event);
     const subAgentActivityDeltas = translateCodexSubAgentActivity(event);
     if (subAgentActivityDeltas !== null) {
       return reconcileRawCommandOutputLifecycle(
