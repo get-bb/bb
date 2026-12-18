@@ -33,6 +33,7 @@ import {
 import {
   cancelEnvironmentProvision,
   provisionEnvironment,
+  retireEnvironment,
 } from "./command-handlers/environment.js";
 import {
   inspectHostGitCheckout,
@@ -655,6 +656,7 @@ const onlineRpcHandlers: OnlineRpcHandlerMap = {
   },
   "environment.hook.run": runEnvironmentHook,
   "environment.hook.cancel": cancelEnvironmentHook,
+  "environment.retire": retireEnvironment,
   "environment.inspect_cleanup": inspectEnvironmentCleanup,
   "desktop.browser.list_instances": forwardDesktopBrowserCommand,
   "desktop.browser.list_tabs": forwardDesktopBrowserCommand,

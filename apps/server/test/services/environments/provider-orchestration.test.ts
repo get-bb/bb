@@ -2981,6 +2981,8 @@ it.each([false, true])(
           handle: async ({ command }) => {
             if (command.type === "environment.inspect_cleanup")
               return { ok: true, result: inspection };
+            if (command.type === "environment.retire")
+              return { ok: true, result: {} };
             if (command.type === "environment.hook.run") {
               teardownRan = true;
               return { ok: true, result: {} };
