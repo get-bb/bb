@@ -242,9 +242,22 @@ describe("acp file change kinds", () => {
         },
       );
       expect(changes).toEqual([{ path: "/workspace/fresh.txt", kind }]);
-      expect(checked).toEqual(["/workspace/fresh.txt"]);
+      expect(checked).toEqual(
+        created === undefined
+          ? ["/workspace/fresh.txt", "/workspace/fresh.txt"]
+          : ["/workspace/fresh.txt"],
+      );
     },
   );
+
+  it("recognizes a new file when only the completion probe can see it", () => {
+    const path = "/workspace/receipt.txt";
+    const observations = [undefined, true];
+    const changes = fileChangesFor(writeTo("late", path), () =>
+      observations.shift(),
+    );
+    expect(changes).toEqual([{ path, kind: "add" }]);
+  });
 
   it("adds a file created this turn once, then reports later writes to it as updates", () => {
     const harness = createHarness(() => true);

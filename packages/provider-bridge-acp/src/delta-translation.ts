@@ -227,7 +227,7 @@ export function createAcpDeltaTranslator(
   const dialect = options.dialect ?? GENERIC_ACP_DIALECT;
   const pathOptions = { cwd: options.cwd };
   const mergedToolCalls = new Map<string, AcpOpenToolCall>();
-  const fileExistence = new Map<string, Map<string, boolean | undefined>>();
+  const fileExistence = new Map<string, Map<string, boolean>>();
   const filesAddedThisTurn = new Set<string>();
 
   function noteEditedPaths(key: string, event: AcpToolCallUpdateEvent): void {
@@ -235,8 +235,7 @@ export function createAcpDeltaTranslator(
     if (fileCreatedThisTurn === undefined || event.kind !== "edit") {
       return;
     }
-    const seen =
-      fileExistence.get(key) ?? new Map<string, boolean | undefined>();
+    const seen = fileExistence.get(key) ?? new Map<string, boolean>();
     for (const location of event.locations ?? []) {
       const resolved = resolveAcpToolCallPath(location.path, pathOptions);
       if (seen.has(resolved)) {
@@ -244,7 +243,6 @@ export function createAcpDeltaTranslator(
       }
       const created = fileCreatedThisTurn(resolved);
       if (created === undefined) {
-        seen.set(resolved, undefined);
         continue;
       }
       const added = created && !filesAddedThisTurn.has(resolved);
