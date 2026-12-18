@@ -302,7 +302,12 @@ export function useLocalOpenTargets(
           columnNumber: location.columnNumber,
           context: openContext,
           lineNumber: location.lineNumber,
-          path: request.path,
+          path:
+            contextKind === "remote-ssh" &&
+            request.targetKind === "directory-open-target" &&
+            !request.path.endsWith("/")
+              ? `${request.path}/`
+              : request.path,
           targetId: request.target.id,
         });
         return true;
