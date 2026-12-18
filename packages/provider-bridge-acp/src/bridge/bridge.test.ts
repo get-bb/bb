@@ -601,6 +601,17 @@ async function waitForTurnCompleted(
   }, "turn/completed thread event");
 }
 
+async function expectSingleTurnFailure(detail: string | RegExp): Promise<void> {
+  expect(await waitForTurnCompleted()).toMatchObject({ status: "failed" });
+  expect(threadEventsOfType("provider/error")).toMatchObject([
+    {
+      detail:
+        typeof detail === "string" ? detail : expect.stringMatching(detail),
+    },
+  ]);
+  expect(notifications("error")).toEqual([]);
+}
+
 async function completeTurnWith(
   providerThreadId: string,
   text: string,
@@ -4269,16 +4280,7 @@ describe("acp bridge", () => {
       }),
     });
     expect((await waitForResponse(steer)).error).toBeUndefined();
-    await waitFor(
-      () =>
-        notifications("error").find(
-          (message) =>
-            z
-              .object({ message: z.literal("permission restart failed") })
-              .safeParse(message.params).success,
-        ),
-      "replacement error",
-    );
+    await expectSingleTurnFailure("permission restart failed");
     expect(agentMessageTexts()).toEqual([]);
     expect(threadEventsOfType("turn/input/accepted")).toHaveLength(1);
     expect(
@@ -4509,13 +4511,9 @@ describe("acp bridge", () => {
           input: [{ type: "text", text: "steered", mentions: [] }],
         }),
       );
-      expect(await waitForTurnCompleted()).toMatchObject({
-        status: "failed",
-      });
-      expect(notifications("error").at(-1)?.params).toMatchObject({
-        message:
-          "Internal error: 'NoneType' object has no attribute 'startswith'",
-      });
+      await expectSingleTurnFailure(
+        "Internal error: 'NoneType' object has no attribute 'startswith'",
+      );
       expect(agentMessageTexts()).not.toContain("echo:steered");
       expect(
         emittedDeltaKinds().filter((kind) => kind === "input.accepted"),
@@ -6291,6 +6289,19 @@ describe("acp bridge", () => {
     },
   );
 
+  it("reports a rejected prompt only through the failed turn", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "opencode",
+      envVars: { FAKE_ACP_PROMPT_ERROR: "1" },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "probe", mentions: [] }],
+    });
+    expect((await waitForResponse(turnId)).error).toBeUndefined();
+
+    await expectSingleTurnFailure("Fake prompt failure");
+  });
+
   it("reports unexpected agent exits as a single provider error", async () => {
     const { bbThreadId, providerThreadId } = await startThread();
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
@@ -6298,14 +6309,11 @@ describe("acp bridge", () => {
     });
     await waitForResponse(turnId);
 
-    const errors = await waitFor(() => {
-      const errorNotifications = notifications("error");
-      return errorNotifications.length > 0 ? errorNotifications : undefined;
-    }, "agent exit error notification");
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.params).toMatchObject({ threadId: bbThreadId });
-    expect(threadEventsOfType("turn/completed").at(-1)).toMatchObject({
-      status: "failed",
+    await expectSingleTurnFailure(/exited unexpectedly/);
+    expect(
+      notifications(THREAD_DELTA_NOTIFICATION_METHOD).at(-1)?.params,
+    ).toMatchObject({
+      threadId: bbThreadId,
     });
     const response = await waitForResponse(
       sendTurnRequest("turn/start", providerThreadId, {
@@ -6369,26 +6377,27 @@ describe("acp bridge", () => {
       }
       trackedAgent(readyFile).kill("SIGTERM");
       await waitForAgentExit(readyFile);
-      const error = await waitFor(
-        () => notifications("error").at(-1),
-        "external agent exit notification",
-      );
-      expect(error.params).toMatchObject({
-        threadId: bbThreadId,
-        message: expect.stringContaining("exited unexpectedly"),
-      });
-      expect(notifications("error")).toHaveLength(1);
-      if (process.platform !== "win32") {
+      if (activeTurn) {
+        await expectSingleTurnFailure(
+          process.platform === "win32"
+            ? /exited unexpectedly/
+            : /exited unexpectedly \(code 0\)/,
+        );
+      } else {
+        const error = await waitFor(
+          () => notifications("error").at(-1),
+          "idle agent exit notification",
+        );
         expect(error.params).toMatchObject({
+          threadId: bbThreadId,
           message: expect.stringContaining(
-            activeTurn ? "(code 0)" : "(code 7)",
+            process.platform === "win32"
+              ? "exited unexpectedly"
+              : "exited unexpectedly (code 7)",
           ),
         });
-      }
-      if (activeTurn) {
-        expect(threadEventsOfType("turn/completed").at(-1)).toMatchObject({
-          status: "failed",
-        });
+        expect(notifications("error")).toHaveLength(1);
+        expect(threadEventsOfType("provider/error")).toEqual([]);
       }
       const completionCount = threadEventsOfType("turn/completed").length;
       const response = await waitForResponse(
