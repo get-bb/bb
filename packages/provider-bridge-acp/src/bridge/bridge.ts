@@ -513,6 +513,7 @@ function emitSessionError(session: AcpThreadSession, message: string): void {
       threadId: session.bbThreadId,
       message,
     });
+    return;
   }
   sendNotification(BRIDGE_NOTIFICATION_METHODS.error, {
     threadId: session.bbThreadId,
@@ -4007,7 +4008,6 @@ async function rebuildAgentSession(
         threadId: session.bbThreadId,
         message,
       });
-      emitSessionError(session, message);
     }
     throw error;
   }
