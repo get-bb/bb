@@ -47,6 +47,7 @@ describe("thread creation on a path another project already uses", () => {
 
       const thread = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "host",
           hostId: host.id,
@@ -128,6 +129,7 @@ describe("thread creation on a path another project already uses", () => {
       await expect(
         createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: {
             type: "host",
             hostId: host.id,
@@ -187,6 +189,7 @@ describe("thread creation on a path another project already uses", () => {
       await expect(
         createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: {
             type: "host",
             hostId: host.id,
@@ -233,6 +236,7 @@ describe("thread creation on a path another project already uses", () => {
       await expect(
         createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: {
             type: "host",
             hostId: host.id,
@@ -281,6 +285,7 @@ describe("thread creation on a path another project already uses", () => {
 
       const thread = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "host",
           hostId: host.id,
@@ -355,6 +360,7 @@ describe("attaching to a path that already has an environment", () => {
 
       const thread = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "provider",
           environmentProviderId: DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree,

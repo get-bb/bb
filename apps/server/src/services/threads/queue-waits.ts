@@ -21,6 +21,7 @@ import type {
   Thread,
   ThreadCreateOrigin,
   ThreadQueuedMessage,
+  RequestAuth,
 } from "@bb/domain";
 import { ApiError } from "../../errors.js";
 import {
@@ -76,6 +77,7 @@ export interface QueuedDispatchMessage {
   origin: ThreadCreateOrigin | null;
   originPluginId: string | null;
   senderUserId: string | null;
+  requestAuth: RequestAuth | null;
   requestedBy: StartedOnBehalfOf | null;
   payload: QueuedMessagePayload;
   /** Non-null only when core is queueing one of its own system notices. */
@@ -151,6 +153,7 @@ export function recordQueuedMessageWait(
           senderUserId: args.message.senderUserId,
           origin: args.message.origin,
           originPluginId: args.message.originPluginId,
+          requestAuth: args.message.requestAuth,
           requestedBy: args.message.requestedBy,
           model: args.message.execution.model,
           reasoningLevel: args.message.execution.reasoningLevel,

@@ -9,12 +9,14 @@ import {
   type RequestAppSurface,
 } from "@bb/config/app-surface";
 import { getOwnerUserId, getThread, type DbConnection } from "@bb/db";
+import type { RequestAuth } from "@bb/domain";
 import type { Context } from "hono";
 import { ApiError } from "./errors.js";
 import {
   getRequestAccess,
   isAuthenticatedAccess,
   isLoopbackPeer,
+  type RequestAccessReader,
 } from "./request-access.js";
 import {
   PLUGIN_RPC_CALLER_HEADER,
@@ -227,4 +229,54 @@ export function attributeToVerifiedCaller(
     return { ...claim, originPluginId: source.pluginId };
   }
   return claim;
+}
+
+/**
+ * How the request that supplied a message's text was authenticated, recorded
+ * on that message. It comes only from what the server verified: the request
+ * source's plugin caller token, then the request's resolved access. Body
+ * fields such as `senderThreadId` and `originPluginId`, and self-declared
+ * headers such as `x-bb-cli` or `x-bb-app-surface`, never reach it.
+ */
+export function getRequestAuth(
+  context: RequestAccessReader & {
+    get(key: typeof REQUEST_SOURCE_CONTEXT_KEY): RequestSource | undefined;
+  },
+): RequestAuth {
+  const source = getRequestSource(context);
+  if (source.kind === "plugin") {
+    return { kind: "plugin", pluginId: source.pluginId };
+  }
+  const access = getRequestAccess(context);
+  switch (access.kind) {
+    case "owner":
+      switch (access.via) {
+        case "connect":
+          return { kind: "connect-session", accountId: access.accountId };
+        case "credential":
+          return {
+            kind: "credential",
+            credentialId: access.credential.id,
+            credentialKind: access.credential.kind,
+            parentCredentialId: access.credential.parentId,
+          };
+        // In-process requests carry no peer; `/access/session` reports them
+        // as local too.
+        case "local":
+        case "in-process":
+          return { kind: "local" };
+        // A plugin token the registry no longer knows (revoked between
+        // access and here) proves nothing about which plugin sent it.
+        case "plugin":
+        case "open":
+          return { kind: "unauthenticated" };
+      }
+      break;
+    case "machine":
+      return { kind: "machine" };
+    case "oauth":
+      return { kind: "oauth" };
+    case "anonymous":
+      return { kind: "unauthenticated" };
+  }
 }

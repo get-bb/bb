@@ -131,6 +131,7 @@ function startThread(
 ) {
   return createThreadFromRequest(harness.deps, {
     createdByUserId: getOwnerUserId(harness.db),
+    requestAuth: { kind: "local" },
     startedOnBehalfOf: null,
     environment: {
       type: "provider",
@@ -678,6 +679,7 @@ describe("review fixes", () => {
       await expect.poll(() => hooks.runs.length).toBe(1);
       const thread = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         startedOnBehalfOf: null,
         environment: { type: "reuse", environmentId: id },
         input: textInput("join while setup runs"),

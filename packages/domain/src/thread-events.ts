@@ -12,6 +12,7 @@ import {
   recordedThreadExecutionOptionsSchema,
 } from "./shared-types.js";
 import { jsonValueSchema } from "./json-value.js";
+import { requestAuthSchema } from "./request-auth.js";
 import { pluginIdSchema } from "./plugin-id.js";
 import { clientTurnRequestIdSchema } from "./protocol-ids.js";
 import {
@@ -77,6 +78,11 @@ export const turnRequestEventDataSchema = z.object({
   senderThreadId: z.string().nullable(),
   senderUserId: z.string().nullable().optional(),
   originPluginId: pluginIdSchema.optional(),
+  /**
+   * How the request that supplied this input was authenticated, set by the
+   * server. Absent on requests recorded before bb kept it.
+   */
+  requestAuth: requestAuthSchema.optional(),
   systemMessageKind: systemMessageKindSchema.optional(),
   systemMessageSubject: systemMessageSubjectSchema.nullable().optional(),
   input: z.array(promptInputSchema),

@@ -491,6 +491,7 @@ export function conversationRow({
           : resolvedInitiator === "agent"
             ? "thr_sender"
             : null,
+      requestAuth: null,
       systemMessageKind,
       systemMessageSubject,
       turnRequest: turnRequest ?? {

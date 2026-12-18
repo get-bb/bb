@@ -498,6 +498,7 @@ describe("plugin thread lifecycle events", () => {
     try {
       const { environment, project } = seedThreadFixture(harness);
       const request: ThreadCreateServiceRequest = {
+        requestAuth: { kind: "local" },
         environment: { type: "reuse", environmentId: environment.id },
         input: [],
         createdByUserId: getOwnerUserId(harness.db),
@@ -542,6 +543,7 @@ describe("plugin thread lifecycle events", () => {
           {
             environmentId: environment.id,
             request: {
+              requestAuth: { kind: "local" },
               environment: { type: "reuse", environmentId: environment.id },
               input: [],
               createdByUserId: getOwnerUserId(harness.db),

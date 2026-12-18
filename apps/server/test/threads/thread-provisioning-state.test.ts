@@ -49,6 +49,7 @@ describe("thread provisioning state", () => {
       { db, hub },
       {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         thread,

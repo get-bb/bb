@@ -88,6 +88,7 @@ function enqueue(
     payload: { kind: "inline" },
     systemNotice: null,
     senderUserId: null,
+    requestAuth: { kind: "local" },
     ...overrides,
   });
 }
@@ -280,6 +281,7 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
       db.transaction((tx) =>
         createQueuedThreadMessageInTransaction(tx, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           ...EXECUTION,
           threadId: fixture.threadId,
           content: [
@@ -344,9 +346,12 @@ export const QUEUED_THREAD_MESSAGES_COST_CASES: readonly QueryCostCase[] = [
       updateQueuedThreadMessage(db, noopNotifier, {
         id: fixture.queuedMessageId,
         threadId: fixture.threadId,
-        content: [
-          { type: "text", text: "Then update the changelog.", mentions: [] },
-        ],
+        content: {
+          input: [
+            { type: "text", text: "Then update the changelog.", mentions: [] },
+          ],
+          requestAuth: { kind: "local" },
+        },
         execution: { ...EXECUTION, reasoningLevel: "high" },
         reschedule: { sendAt: Date.now() + 60_000 },
         expectedUpdatedAt: queuedMessageUpdatedAt,

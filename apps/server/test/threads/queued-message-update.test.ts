@@ -131,6 +131,7 @@ async function scheduleMessage(
   if (!thread) throw new Error("expected a thread");
   const response = await acceptThreadSendRequest(harness.deps, {
     senderUserId: null,
+    requestAuth: { kind: "local" },
     payload: { input: textInput(text), mode: "auto", sendAt },
     thread,
   });
@@ -346,6 +347,7 @@ describe("a queued bb notice", () => {
       };
       const row = createQueuedThreadMessage(harness.db, harness.hub, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: textInput("[bb system]\n\nChild thread updates:"),
         senderThreadId: null,

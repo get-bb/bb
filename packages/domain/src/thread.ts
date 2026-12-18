@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { requestAuthSchema } from "./request-auth.js";
 import { threadCreateOriginSchema } from "./thread-create-origin.js";
 import {
   environmentHostLifecycleSchema,
@@ -66,6 +67,12 @@ export const threadQueuedMessageSchema = z.object({
   originPluginId: z.string().nullable(),
   initiator: z.enum(["user", "agent", "system"]),
   senderThreadId: z.string().nullable(),
+  /**
+   * How the request that supplied this text was authenticated, set by the
+   * server; it becomes the turn's `requestAuth` when the row dispatches. Null
+   * on rows queued before bb recorded it.
+   */
+  requestAuth: requestAuthSchema.nullable(),
   /**
    * The thread this row is waiting on. Redundant on the thread-scoped list
    * route that first served this DTO, and load-bearing everywhere else it is

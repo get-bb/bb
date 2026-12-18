@@ -114,6 +114,7 @@ describe("message sender user", () => {
         threadId: thread.id,
         content: textInput("Written by a teammate"),
         senderUserId: "usr_teammate",
+        requestAuth: { kind: "local" },
         model: "gpt-5",
         reasoningLevel: "medium",
         permissionMode: "full",

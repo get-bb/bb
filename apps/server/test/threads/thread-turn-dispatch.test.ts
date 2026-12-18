@@ -53,6 +53,7 @@ it("leaves reprovision unstarted when dispatch admission rejects the request", a
     await expect(
       dispatchTurnDuringReprovision({
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         deps: harness.deps,
         environment,

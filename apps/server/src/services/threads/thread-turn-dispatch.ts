@@ -5,6 +5,7 @@ import type {
   SystemMessageSubject,
   Thread,
   ThreadTurnInitiator,
+  RequestAuth,
 } from "@bb/domain";
 import { getThread, type DbTransaction, type EnvironmentRow } from "@bb/db";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
@@ -35,6 +36,7 @@ interface DispatchTurnDuringReprovisionArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  requestAuth: RequestAuth | null;
   retryOf?: TurnRequestRetryMarker;
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -91,6 +93,7 @@ export async function dispatchTurnDuringReprovision(
       input: args.input,
       inputGroups: args.inputGroups,
       originPluginId: args.originPluginId,
+      requestAuth: args.requestAuth,
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
       senderThreadId: args.senderThreadId,
       senderUserId: args.senderUserId,

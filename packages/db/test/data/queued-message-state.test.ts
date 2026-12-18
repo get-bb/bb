@@ -29,6 +29,7 @@ function setup() {
   const queue = (waitingOn: QueuedMessageWaitingOn | null, sendAt: number | null) =>
     createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: [{ type: "text", text: "hello", mentions: [] }],
       model: "gpt-5",

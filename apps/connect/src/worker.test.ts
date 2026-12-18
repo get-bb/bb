@@ -23,6 +23,7 @@ import {
   requestForTunnelDo,
 } from "./worker";
 import {
+  GATE_ACCOUNT_HEADER,
   GATE_AUTH_HEADER,
   GATE_MACHINE_ID_HEADER,
   GATE_OWNER_HEADER,
@@ -71,9 +72,32 @@ describe("requestForTunnelDo", () => {
         [GATE_MACHINE_ID_HEADER]: "forged-machine",
       },
     });
-    const out = requestForTunnelDo(req, null, "session");
+    const out = requestForTunnelDo(req, null, {
+      kind: "session",
+      accountId: "usr_owner",
+    });
     expect(out.headers.get(GATE_AUTH_HEADER)).toBe("session");
     expect(out.headers.get(GATE_MACHINE_ID_HEADER)).toBeNull();
+  });
+
+  it("replaces a forged account header with the verified session's account", () => {
+    const req = new Request("https://sawyer.getbb.app/api/v1/threads", {
+      headers: { [GATE_ACCOUNT_HEADER]: "usr_forged" },
+    });
+    const session = requestForTunnelDo(req, null, {
+      kind: "session",
+      accountId: "usr_owner",
+    });
+    expect(session.headers.get(GATE_ACCOUNT_HEADER)).toBe("usr_owner");
+    for (const out of [
+      requestForTunnelDo(req, null),
+      requestForTunnelDo(req, null, {
+        kind: "machine",
+        machineId: "mch_verified",
+      }),
+    ]) {
+      expect(out.headers.get(GATE_ACCOUNT_HEADER)).toBeNull();
+    }
   });
 
   it("replaces forged gate headers with the verified machine identity", () => {
@@ -83,7 +107,10 @@ describe("requestForTunnelDo", () => {
         [GATE_MACHINE_ID_HEADER]: "forged-machine",
       },
     });
-    const out = requestForTunnelDo(req, null, "machine", "mch_verified");
+    const out = requestForTunnelDo(req, null, {
+      kind: "machine",
+      machineId: "mch_verified",
+    });
     expect(out.headers.get(GATE_AUTH_HEADER)).toBe("machine");
     expect(out.headers.get(GATE_MACHINE_ID_HEADER)).toBe("mch_verified");
   });
@@ -1929,7 +1956,10 @@ describe("gate worker share hosts", () => {
     const response = await worker.fetch(
       visitorRequest("sawyer.getbb.app", "/api/v1/hosts/join-codes", {
         method: "POST",
-        headers: { [GATE_AUTH_HEADER]: "machine" },
+        headers: {
+          [GATE_AUTH_HEADER]: "machine",
+          [GATE_ACCOUNT_HEADER]: "usr_forged",
+        },
       }),
       env as never,
       ctx,
@@ -1937,6 +1967,7 @@ describe("gate worker share hosts", () => {
     expect(response.status).toBe(200);
     expect(captured).toHaveLength(1);
     expect(captured[0].headers.get(GATE_AUTH_HEADER)).toBe("session");
+    expect(captured[0].headers.get(GATE_ACCOUNT_HEADER)).toBe(OWNER);
   });
 
   it("forwards a share host on a non-primary label (single-dash subdomain)", async () => {
@@ -3858,8 +3889,11 @@ describe("gate worker MCP routing", () => {
     });
     for (const out of [
       requestForTunnelDo(req, null),
-      requestForTunnelDo(req, "8000", "session"),
-      requestForTunnelDo(req, null, "machine", "mch_verified"),
+      requestForTunnelDo(req, "8000", { kind: "session", accountId: "usr_1" }),
+      requestForTunnelDo(req, null, {
+        kind: "machine",
+        machineId: "mch_verified",
+      }),
     ]) {
       expect(out.headers.get(GATE_OAUTH_SCOPE_HEADER)).toBeNull();
       expect(out.headers.get(GATE_OAUTH_GRANT_HEADER)).toBeNull();

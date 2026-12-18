@@ -544,6 +544,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
 
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment,
       payload: {
@@ -602,6 +603,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
 
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment,
       payload: {
@@ -699,6 +701,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
     await expect(
       sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -747,6 +750,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
     await expect(
       sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -770,6 +774,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
     await expect(
       sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -789,6 +794,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
     await expect(
       sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {

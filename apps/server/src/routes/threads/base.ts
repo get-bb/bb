@@ -65,6 +65,7 @@ import { createThreadFromRequest } from "../../services/threads/thread-create.js
 import { createThreadForkFromRequest } from "../../services/threads/thread-fork.js";
 import {
   attributeToVerifiedCaller,
+  getRequestAuth,
   getRequestSource,
   getRequestUser,
 } from "../../request-context.js";
@@ -421,6 +422,7 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
       }),
       createdByUserId: getRequestUser(context),
       origin: payload.origin,
+      requestAuth: getRequestAuth(context),
     });
     return context.json(toThreadResponseFromThread(deps, { thread }), 201);
   });
@@ -428,6 +430,7 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
   post(routes.fork, async (context, payload) => {
     const thread = await createThreadForkFromRequest(deps, payload, {
       createdByUserId: getRequestUser(context),
+      requestAuth: getRequestAuth(context),
     });
     return context.json(toThreadResponseFromThread(deps, { thread }), 201);
   });

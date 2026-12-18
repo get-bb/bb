@@ -184,6 +184,7 @@ describe("system notices", () => {
       });
       const parent = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "host",
           hostId: host.id,
@@ -527,7 +528,10 @@ describe("coalesced notices", () => {
       });
       const [row] = listQueuedThreadMessages(harness.db, parent.id);
       updateQueuedThreadMessage(harness.db, harness.hub, {
-        content: textInput("Edited by hand"),
+        content: {
+          input: textInput("Edited by hand"),
+          requestAuth: { kind: "local" },
+        },
         execution: null,
         expectedUpdatedAt: row!.updatedAt,
         id: row!.id,
@@ -558,6 +562,7 @@ describe("notice recovery", () => {
       });
       const blocker = await createQueuedMessageForThread(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread: parent,
         payload: { input: textInput("Behind the turn") },
       });

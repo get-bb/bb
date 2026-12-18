@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { threadScope, type PromptInput } from "@bb/domain";
+import { threadScope, type PromptInput, type RequestAuth } from "@bb/domain";
 import { noopNotifier } from "../../src/notifier.js";
 import { insertEvents } from "../../src/data/events.js";
 import {
@@ -52,9 +52,11 @@ function queueTurnEndMessage(
     sendAt: null,
     waitingOn: { kind: "thread-busy" },
   },
+  requestAuth: RequestAuth = { kind: "local" },
 ) {
   return createQueuedThreadMessage(db, noopNotifier, {
     senderUserId: null,
+    requestAuth,
     threadId,
     content,
     model: "gpt-5",
@@ -102,6 +104,7 @@ describe("queued thread messages", () => {
           { ...noopNotifier, notifyThread },
           {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             threadId: thread.id,
             content: defaultInput,
             model: "gpt-5",
@@ -136,6 +139,7 @@ describe("queued thread messages", () => {
     });
     createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -157,6 +161,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const first = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -170,6 +175,7 @@ describe("queued thread messages", () => {
     });
     const second = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -193,7 +199,7 @@ describe("queued thread messages", () => {
     const result = updateQueuedThreadMessage(db, noopNotifier, {
       execution: null,
       reschedule: null,
-      content: textInput("edited in place"),
+      content: { input: textInput("edited in place"), requestAuth: { kind: "local" } },
       expectedUpdatedAt: before?.updatedAt ?? -1,
       id: first.id,
       threadId: thread.id,
@@ -220,6 +226,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -236,7 +243,7 @@ describe("queued thread messages", () => {
       updateQueuedThreadMessage(db, noopNotifier, {
         execution: null,
         reschedule: null,
-        content: textInput("first edit"),
+        content: { input: textInput("first edit"), requestAuth: { kind: "local" } },
         expectedUpdatedAt: queuedMessage.updatedAt,
         id: queuedMessage.id,
         threadId: thread.id,
@@ -246,7 +253,7 @@ describe("queued thread messages", () => {
       updateQueuedThreadMessage(db, noopNotifier, {
         execution: null,
         reschedule: null,
-        content: textInput("stale edit"),
+        content: { input: textInput("stale edit"), requestAuth: { kind: "local" } },
         expectedUpdatedAt: queuedMessage.updatedAt,
         id: queuedMessage.id,
         threadId: thread.id,
@@ -264,6 +271,7 @@ describe("queued thread messages", () => {
       const { db, thread } = setup();
       const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: defaultInput,
         model: "gpt-5",
@@ -279,7 +287,7 @@ describe("queued thread messages", () => {
       const result = updateQueuedThreadMessage(db, noopNotifier, {
         execution: null,
         reschedule: null,
-        content: altInput,
+        content: { input: altInput, requestAuth: { kind: "local" } },
         expectedUpdatedAt: queuedMessage.updatedAt,
         id: queuedMessage.id,
         threadId: thread.id,
@@ -298,6 +306,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -317,7 +326,7 @@ describe("queued thread messages", () => {
       updateQueuedThreadMessage(db, noopNotifier, {
         execution: null,
         reschedule: null,
-        content: altInput,
+        content: { input: altInput, requestAuth: { kind: "local" } },
         expectedUpdatedAt: queuedMessage.updatedAt,
         id: queuedMessage.id,
         threadId: thread.id,
@@ -332,6 +341,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -357,6 +367,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -395,6 +406,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -481,6 +493,7 @@ describe("queued thread messages", () => {
       nowSpy.mockReturnValue(1_000);
       const queuedMessage = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: defaultInput,
         model: "gpt-5",
@@ -530,6 +543,7 @@ describe("queued thread messages", () => {
         noopNotifier,
         {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           threadId: thread.id,
           content: defaultInput,
           model: "gpt-5",
@@ -547,6 +561,7 @@ describe("queued thread messages", () => {
         noopNotifier,
         {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           threadId: thread.id,
           content: altInput,
           model: "gpt-5",
@@ -604,6 +619,7 @@ describe("queued thread messages", () => {
       nowSpy.mockReturnValueOnce(1_000);
       const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: defaultInput,
         model: "gpt-5",
@@ -618,6 +634,7 @@ describe("queued thread messages", () => {
       nowSpy.mockReturnValueOnce(2_000);
       const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: altInput,
         model: "gpt-5",
@@ -651,6 +668,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -664,6 +682,7 @@ describe("queued thread messages", () => {
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -677,6 +696,7 @@ describe("queued thread messages", () => {
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -717,6 +737,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -730,6 +751,7 @@ describe("queued thread messages", () => {
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -743,6 +765,7 @@ describe("queued thread messages", () => {
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -793,6 +816,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -806,6 +830,7 @@ describe("queued thread messages", () => {
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -819,6 +844,7 @@ describe("queued thread messages", () => {
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -868,6 +894,7 @@ describe("queued thread messages", () => {
     });
     const ordinary = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -881,6 +908,7 @@ describe("queued thread messages", () => {
     });
     const notice = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -945,6 +973,7 @@ describe("queued thread messages", () => {
     });
     const heldBack = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -958,6 +987,7 @@ describe("queued thread messages", () => {
     });
     const askedForDuringStop = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1015,6 +1045,7 @@ describe("queued thread messages", () => {
     });
     createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1048,6 +1079,7 @@ describe("queued thread messages", () => {
     const { db, thread } = setup();
     const lead = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1061,6 +1093,7 @@ describe("queued thread messages", () => {
     });
     const tail = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1112,6 +1145,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     // An independent row behind the blocked group still drains past it.
     const independent = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("independent"),
       model: "gpt-5",
@@ -1137,6 +1171,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const lead = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1150,6 +1185,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const tail = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1200,6 +1236,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1213,6 +1250,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1226,6 +1264,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1269,6 +1308,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1282,6 +1322,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1295,6 +1336,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1344,6 +1386,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1357,6 +1400,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1370,6 +1414,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1413,6 +1458,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1426,6 +1472,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1439,6 +1486,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1495,6 +1543,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1508,6 +1557,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       senderThreadId: "thr_sender",
@@ -1548,6 +1598,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1561,6 +1612,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5.5",
@@ -1600,6 +1652,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1613,6 +1666,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1668,6 +1722,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1681,6 +1736,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1694,6 +1750,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1762,6 +1819,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1775,6 +1833,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1814,6 +1873,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1827,6 +1887,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       senderThreadId: "thr_sender",
@@ -1841,6 +1902,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1881,6 +1943,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     const { db, thread } = setup();
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1894,6 +1957,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1907,6 +1971,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -1969,6 +2034,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const firstQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -1982,6 +2048,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const secondQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: altInput,
       model: "gpt-5",
@@ -1995,6 +2062,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const thirdQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: thread.id,
       content: textInput("third"),
       model: "gpt-5",
@@ -2008,6 +2076,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
     });
     const otherQueuedMessage = createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       threadId: otherThread.id,
       content: defaultInput,
       model: "gpt-5",
@@ -2149,6 +2218,59 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
       expect(getQueuedThreadMessage(db, second.id)?.model).toBe("gpt-5");
       expect(update(loose)).toMatchObject({ kind: "updated" });
       expect(getQueuedThreadMessage(db, loose.id)?.model).toBe(opus.model);
+    });
+
+    it("refuses text rewritten by another author inside a group", () => {
+      const { db, thread } = setup();
+      const first = queueTurnEndMessage(db, thread.id, defaultInput);
+      const second = queueTurnEndMessage(db, thread.id, altInput);
+      setQueuedThreadMessageGroupBoundary({
+        db,
+        expectedGroupedPrefixQueuedMessageIds: [first.id, second.id],
+        groupBoundaryQueuedMessageId: second.id,
+        notifier: noopNotifier,
+        threadId: thread.id,
+      });
+      const rewrite = (requestAuth: RequestAuth) =>
+        updateQueuedThreadMessage(db, noopNotifier, {
+          content: { input: textInput("rewritten"), requestAuth },
+          execution: null,
+          reschedule: null,
+          expectedUpdatedAt:
+            getQueuedThreadMessage(db, second.id)?.updatedAt ?? -1,
+          id: second.id,
+          threadId: thread.id,
+        });
+
+      expect(rewrite({ kind: "connect-session", accountId: "usr_1" })).toEqual(
+        { kind: "invalid_sender" },
+      );
+      expect(getQueuedThreadMessage(db, second.id)?.requestAuth).toEqual({
+        kind: "local",
+      });
+      expect(rewrite({ kind: "local" })).toMatchObject({ kind: "updated" });
+    });
+
+    it("refuses to group rows whose text came from different authors", () => {
+      const { db, thread } = setup();
+      const first = queueTurnEndMessage(db, thread.id, defaultInput);
+      const second = queueTurnEndMessage(
+        db,
+        thread.id,
+        altInput,
+        undefined,
+        { kind: "connect-session", accountId: "usr_1" },
+      );
+
+      expect(
+        setQueuedThreadMessageGroupBoundary({
+          db,
+          expectedGroupedPrefixQueuedMessageIds: [first.id, second.id],
+          groupBoundaryQueuedMessageId: second.id,
+          notifier: noopNotifier,
+          threadId: thread.id,
+        }).kind,
+      ).toBe("invalid_sender");
     });
   });
 
@@ -2299,7 +2421,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
 
       const result = updateQueuedThreadMessage(db, noopNotifier, {
         execution: null,
-        content: altInput,
+        content: { input: altInput, requestAuth: { kind: "local" } },
         reschedule: { sendAt },
         expectedUpdatedAt: queued.updatedAt,
         id: queued.id,
@@ -2433,7 +2555,7 @@ claims: claimed!.map(({ id, claimToken }) => ({ id, claimToken })),
       const saved = updateQueuedThreadMessage(db, noopNotifier, {
         execution: null,
         reschedule: null,
-        content: textInput("SAVED EDIT"),
+        content: { input: textInput("SAVED EDIT"), requestAuth: { kind: "local" } },
         expectedUpdatedAt: edited.updatedAt,
         id: edited.id,
         threadId: thread.id,

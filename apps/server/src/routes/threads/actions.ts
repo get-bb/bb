@@ -98,6 +98,7 @@ import {
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
 import {
   attributeToVerifiedCaller,
+  getRequestAuth,
   getRequestSource,
   getRequestUser,
 } from "../../request-context.js";
@@ -244,11 +245,13 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       }),
     };
     const senderUserId = getRequestUser(context);
+    const requestAuth = getRequestAuth(context);
     const key = context.req.header(IDEMPOTENCY_KEY_HEADER);
     if (key === undefined) {
       return context.json(
         await acceptThreadSendRequest(deps, {
           payload: attributedPayload,
+          requestAuth,
           senderUserId,
           thread,
         }),
@@ -259,6 +262,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     if (result === undefined) {
       result = acceptThreadSendRequest(deps, {
         payload: attributedPayload,
+        requestAuth,
         senderUserId,
         thread,
       });
@@ -284,6 +288,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     const result = await editThreadMessage(deps, {
       environment,
       payload,
+      requestAuth: getRequestAuth(context),
       senderUserId: getRequestUser(context),
       thread,
     });
@@ -306,6 +311,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     );
     const queuedMessage = await createQueuedMessageForThread(deps, {
       payload: { ...payload, senderThreadId },
+      requestAuth: getRequestAuth(context),
       senderUserId: getRequestUser(context),
       thread,
     });
@@ -405,7 +411,13 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       thread,
     });
     const result = updateQueuedThreadMessage(deps.db, deps.hub, {
-      content,
+      content:
+        content === null
+          ? null
+          : {
+              input: content,
+              requestAuth: getRequestAuth(context),
+            },
       execution,
       reschedule:
         payload.sendAt === undefined ? null : { sendAt: payload.sendAt },
@@ -428,6 +440,13 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
         409,
         "invalid_request",
         "Queued message changed since editing began",
+      );
+    }
+    if (result.kind === "invalid_sender") {
+      throw new ApiError(
+        409,
+        "invalid_request",
+        "This queued message is grouped with messages from a differently signed-in sender; ungroup it first",
       );
     }
     if (result.kind === "invalid_execution_options") {
@@ -523,7 +542,10 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   post(routes.compact, async (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    await compactThreadContext(deps, thread, getRequestUser(context));
+    await compactThreadContext(deps, thread, {
+      requestAuth: getRequestAuth(context),
+      senderUserId: getRequestUser(context),
+    });
     return context.json(operationInProgress());
   });
 

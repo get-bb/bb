@@ -10,6 +10,7 @@ import type {
   PendingInteractionUserQuestionQuestion,
   ProviderErrorInfo,
   PromptTextMention,
+  RequestAuth,
   SystemMessageKind,
   SystemMessageSubject,
   Thread,
@@ -105,6 +106,8 @@ export interface EventProjectionUserMessage extends EventProjectionMessageBase {
   messageSeq: number;
   initiator: ThreadTurnInitiator;
   senderThreadId: string | null;
+  /** How the request that supplied this text was authenticated; null when bb did not record it. */
+  requestAuth: RequestAuth | null;
   systemMessageKind: SystemMessageKind;
   systemMessageSubject: SystemMessageSubject | null;
   turnRequest: EventProjectionTurnRequest;

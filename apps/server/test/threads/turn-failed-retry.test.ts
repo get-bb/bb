@@ -133,6 +133,7 @@ function seedFailableThread(harness: TestAppHarness, hostId: string) {
     environmentId: environment.id,
     inputText: "Do the thing",
     providerThreadId: `provider-${hostId}`,
+    requestAuth: { kind: "connect-session", accountId: "usr_owner" },
     threadId: thread.id,
   });
   return {
@@ -148,6 +149,7 @@ interface StoredTurnRequest {
   execution: { model: string };
   initiator: string;
   input: { text: string; visibility?: string }[];
+  requestAuth?: unknown;
   requestId: string;
   retryAttempt?: number;
   retryOfRequestId?: string;
@@ -319,6 +321,7 @@ async function sendUserMessage(
 ): Promise<void> {
   const delivery = await attemptDispatch(harness.deps, {
     senderUserId: null,
+    requestAuth: { kind: "local" },
     systemNotice: null,
     thread: requireThread(harness, threadId),
     payload: {
@@ -555,6 +558,11 @@ describe("retrying a failed turn", () => {
       expect(data.execution.model).toBe("gpt-5");
       expect(data.initiator).toBe("system");
       expect(data.input[0]?.visibility).toBe("agent-only");
+      // The replayed text is the original sender's, so it keeps their author.
+      expect(data.requestAuth).toEqual({
+        kind: "connect-session",
+        accountId: "usr_owner",
+      });
       const userRequests = turnRequests(harness, thread.id).filter(
         (event) => turnRequestData(event).initiator === "user",
       );
@@ -638,6 +646,8 @@ describe("retrying a failed turn", () => {
       expect(data.input).toHaveLength(1);
       expect(data.input[0]?.text).toBe("Please continue.");
       expect(data.input[0]?.visibility).toBe("agent-only");
+      // bb wrote the continuation, not the original sender.
+      expect(data.requestAuth).toEqual({ kind: "server" });
     });
   });
 
@@ -1123,6 +1133,7 @@ async function sendNewMessage(
 ): Promise<void> {
   await acceptThreadSendRequest(harness.deps, {
     senderUserId: null,
+    requestAuth: { kind: "local" },
     payload: {
       input: textInput(args.text),
       mode: "auto",

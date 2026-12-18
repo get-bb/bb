@@ -106,6 +106,7 @@ function createHookedThread(
 ) {
   return createThreadFromRequest(harness.deps, {
     createdByUserId: getOwnerUserId(harness.db),
+    requestAuth: { kind: "local" },
     environment: {
       type: "host",
       hostId: args.hostId,
@@ -209,6 +210,7 @@ describe("message.dispatch hook context", () => {
 
       await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "host",
           hostId: host.id,
@@ -245,6 +247,7 @@ describe("message.dispatch hook context", () => {
       const sendAt = Date.now() + 60_000;
       const response = await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("scheduled draft"),
           mode: "auto",
@@ -285,6 +288,7 @@ describe("message.dispatch hook context", () => {
 
       const thread = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "host",
           hostId: host.id,
@@ -324,6 +328,7 @@ describe("pending admission races", () => {
       const attempt = (text: string) =>
         attemptDispatch(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           systemNotice: null,
           thread: stale,
           payload: { input: textInput(text), mode: "start" },
@@ -389,6 +394,7 @@ describe("thread status races under a send", () => {
 
       const response = await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("keep me"), mode: "auto" },
         thread,
       });
@@ -641,6 +647,7 @@ describe("message.dispatch hook admission visibility", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("first follow-up"), mode: "auto" },
         thread,
       });
@@ -657,6 +664,7 @@ describe("message.dispatch hook admission visibility", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("a steer"), mode: "steer" },
         thread: getThread(harness.db, thread.id)!,
       });
@@ -707,6 +715,7 @@ describe("dispatch hooks and the no-hook path", () => {
       const error = await expectApiError(() =>
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: { input: textInput("actually, stop"), mode: "steer" },
           thread,
         }),
@@ -748,6 +757,7 @@ describe("message.dispatch hook message author", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("typed by hand"), mode: "auto" },
         thread,
       });
@@ -768,6 +778,7 @@ describe("message.dispatch hook message author", () => {
 
       await attemptDispatch(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         systemNotice: null,
         thread,
         payload: { input: textInput("retried work"), mode: "auto" },
@@ -824,6 +835,7 @@ describe("message.dispatch hook message author", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("sent by an agent"),
           mode: "auto",
@@ -870,6 +882,7 @@ describe("message.dispatch hook message author", () => {
 
         const spawned = await createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: {
             type: "host",
             hostId: "host-author-spawn",
@@ -931,6 +944,7 @@ describe("message.dispatch hook message author", () => {
 
       const thread = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: {
           type: "host",
           hostId: host.id,
@@ -973,6 +987,7 @@ describe("message.dispatch hook message author", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("a follow-up"), mode: "auto" },
         thread,
       });
@@ -1011,6 +1026,7 @@ describe("message.dispatch hook message author", () => {
 
       await attemptDispatch(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         systemNotice: null,
         thread,
         payload: { input: textInput("spawned work"), mode: "auto" },
@@ -1141,6 +1157,7 @@ describe("message.dispatch grouped authors", () => {
         const rows = authors.map((author, index) =>
           createQueuedThreadMessage(harness.db, harness.deps.hub, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             threadId: thread.id,
             content: textInput(`message ${index + 1}`),
             senderThreadId: null,
@@ -1273,6 +1290,7 @@ describe("message.dispatch hooks on the queue drain", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("unfinished draft"),
           mode: "auto",
@@ -1330,6 +1348,7 @@ describe("message.dispatch hooks on the queue drain", () => {
       installHooks(registry);
       createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: textInput("released draft"),
         senderThreadId: null,
@@ -1385,6 +1404,7 @@ describe("message.dispatch hooks on the queue drain", () => {
 
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("queued draft"),
           mode: "auto",
@@ -1414,6 +1434,7 @@ describe("message.dispatch hooks on the queue drain", () => {
       });
       const queued = await createQueuedMessageForThread(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("queued work") },
         thread,
       });
@@ -1456,6 +1477,7 @@ describe("message.dispatch hooks on the queue drain", () => {
       });
       const queued = await createQueuedMessageForThread(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: textInput("stay paused") },
         thread,
       });
@@ -1604,6 +1626,7 @@ describe("a scheduled send held by a plugin wait", () => {
 
         const response = await acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: {
             input: textInput("at the scheduled time"),
             mode: "auto",
@@ -1667,6 +1690,7 @@ describe("a scheduled send held by a plugin wait", () => {
         const input = textInput("scheduled prompt");
         await acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: { input, mode: "auto", sendAt: notBefore },
           thread,
         });
@@ -1730,11 +1754,13 @@ describe("a scheduled send held by a plugin wait", () => {
         const unscheduledInput = textInput("not scheduled");
         await acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: { input: unscheduledInput, mode: "auto" },
           thread,
         });
         await acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: { input: textInput("scheduled"), mode: "auto", sendAt },
           thread,
         });
@@ -1811,6 +1837,7 @@ describe("a scheduled send held by a plugin wait", () => {
       const scheduledInput = textInput("send me now");
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: { input: scheduledInput, mode: "auto", sendAt },
         thread,
       });
@@ -1859,6 +1886,7 @@ describe("a scheduled send held by a plugin wait", () => {
       });
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("override starting"),
           mode: "auto",
@@ -1918,6 +1946,7 @@ describe("a scheduled send held by a plugin wait", () => {
       const turnsBefore = turnRequests(harness, thread.id).length;
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("still scheduled"),
           mode: "auto",
@@ -1967,6 +1996,7 @@ describe("a scheduled send held by a plugin wait", () => {
       const turnsBefore = turnRequests(harness, thread.id).length;
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("no longer scheduled"),
           mode: "auto",
@@ -2022,6 +2052,7 @@ describe("a scheduled send held by a plugin wait", () => {
       });
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("moved"),
           mode: "auto",
@@ -2071,6 +2102,7 @@ describe("a scheduled send held by a plugin wait", () => {
       const turnsBefore = turnRequests(harness, thread.id).length;
       await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("held past its time"),
           mode: "auto",
@@ -2141,6 +2173,7 @@ describe("a wait decision's re-ask time", () => {
 
         await acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: { input: textInput("after the window"), mode: "auto" },
           thread,
         });
@@ -2182,6 +2215,7 @@ describe("a wait decision's re-ask time", () => {
       await expect(
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: { input: textInput("ambiguous"), mode: "auto" },
           thread,
         }),

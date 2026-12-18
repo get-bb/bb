@@ -9,6 +9,7 @@ import type {
   Thread,
   ThreadTurnInitiator,
   TurnRequestTarget,
+  RequestAuth,
 } from "@bb/domain";
 import {
   flattenPromptInputGroups,
@@ -107,6 +108,8 @@ interface SendThreadMessageArgs {
   originPluginId: string | null;
   payload: SendThreadMessagePayload;
   senderUserId: string | null;
+  /** How the request that supplied this text was authenticated. */
+  requestAuth: RequestAuth | null;
   systemNotice?: QueuedMessageSystemNotice;
   thread: Thread;
   trigger: SendThreadMessageTrigger;
@@ -161,6 +164,7 @@ interface AppendAndQueueSendThreadMessageArgs {
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
   queueInTransaction: SendThreadMessageQueueRequest;
+  requestAuth: RequestAuth | null;
   requestId: ClientTurnRequestId;
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -410,6 +414,7 @@ export function appendAndQueueSendThreadMessageInTransaction({
   inputGroups,
   originPluginId,
   queueInTransaction,
+  requestAuth,
   requestId,
   senderThreadId,
   senderUserId,
@@ -435,6 +440,7 @@ export function appendAndQueueSendThreadMessageInTransaction({
             execution,
             initiator,
             originPluginId,
+            requestAuth,
             senderThreadId,
             senderUserId,
             ...(systemNotice !== undefined
@@ -659,6 +665,7 @@ async function sendThreadMessageWithoutContextClear(
     input,
     inputGroups,
     originPluginId: args.originPluginId,
+    requestAuth: args.requestAuth,
     ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
     senderThreadId,
     senderUserId: args.senderUserId,
@@ -769,6 +776,7 @@ async function sendThreadMessageWithoutContextClear(
     input,
     inputGroups,
     originPluginId: args.originPluginId,
+    requestAuth: args.requestAuth,
     queueInTransaction: ({ tx }) => ({
       lifecycle: recordSentTurnRequestInTransaction(
         { db: tx, hub: deps.hub, logger: deps.logger },
