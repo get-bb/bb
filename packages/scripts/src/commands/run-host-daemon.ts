@@ -1,7 +1,7 @@
 import { readLocalAccessTokenSync } from "@bb/config/local-access-token";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   BB_PROD_HOST_DAEMON_PORT,
   resolvePortFromEnv,
@@ -24,6 +24,8 @@ import { pathExists } from "../lib/legacy-dev-data-migration.js";
 import { runScriptProcess } from "../lib/process-helpers.js";
 import { repoRoot, runMainIfEntrypoint } from "../lib/script-entry.js";
 import { waitForServerHealth } from "../lib/wait-for-server-health.js";
+
+const DEV_EXTRA_HOST_DIR_NAME = "extra-host";
 
 interface HostDaemonProcessCommand {
   args: string[];
@@ -79,7 +81,9 @@ export function resolveHostDaemonRuntimeEnvironment(
   ensureDevOverridePair(mode);
   const usesDefaultDevExtraHost =
     mode === "dev" && process.env.BB_DATA_DIR === undefined;
-  const devDataDirSuffix = usesDefaultDevExtraHost ? "extra-host" : undefined;
+  const devDataDirSuffix = usesDefaultDevExtraHost
+    ? DEV_EXTRA_HOST_DIR_NAME
+    : undefined;
   const dataDir = resolveRuntimeDataDir({
     env: process.env,
     homeDir: homedir(),
@@ -225,7 +229,11 @@ async function main(): Promise<void> {
 runMainIfEntrypoint(import.meta.url, main);
 
 function requireLocalAccessToken(dataDir: string): string {
-  const token = readLocalAccessTokenSync(dataDir);
+  const token =
+    readLocalAccessTokenSync(dataDir) ??
+    (basename(dataDir) === DEV_EXTRA_HOST_DIR_NAME
+      ? readLocalAccessTokenSync(dirname(dataDir))
+      : null);
   if (token === null) {
     throw new Error(
       `The dev server has not written ${dataDir}/local-access-token yet; start the server before the host daemon.`,

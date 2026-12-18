@@ -265,6 +265,49 @@ describe("run-host-daemon auto join", () => {
     expect(requests[1]?.body).toBe(JSON.stringify({}));
   });
 
+  it("reads the server's access token for the default dev extra host", async () => {
+    const serverDataDir = await makeTempDir("bb-run-host-daemon-");
+    const dataDir = path.join(serverDataDir, "extra-host");
+    await fs.mkdir(dataDir);
+    await fs.writeFile(
+      path.join(serverDataDir, "local-access-token"),
+      "server-secret\n",
+    );
+
+    const authorizations: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      async (input: TestFetchInput, init?: RequestInit): Promise<Response> => {
+        const url =
+          input instanceof Request
+            ? input.url
+            : input instanceof URL
+              ? input.toString()
+              : input;
+        if (url.endsWith("/health")) {
+          return new Response("", { status: 200 });
+        }
+        authorizations.push(new Headers(init?.headers).get("authorization"));
+        return new Response(
+          JSON.stringify({
+            enrollKey: "bbde_extra_host_key",
+            expiresAt: Date.now() + 60_000,
+            hostId: "host_extra",
+          }),
+          { headers: { "content-type": "application/json" }, status: 201 },
+        );
+      },
+    );
+
+    const env = await runHostDaemon.maybeAddAutoJoinEnv(
+      createTestRuntimeEnv({ dataDir }),
+      true,
+    );
+
+    expect(authorizations).toEqual(["Bearer bbl_server-secret"]);
+    expect(env.BB_HOST_ENROLL_KEY).toBe("bbde_extra_host_key");
+  });
+
   it("surfaces enroll-key request failures", async () => {
     const dataDir = await makeTempDir("bb-run-host-daemon-");
     await fs.writeFile(
