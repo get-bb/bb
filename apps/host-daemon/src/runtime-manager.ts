@@ -1368,6 +1368,7 @@ export class RuntimeManager {
           runtime.listRunningProviders().length === 0
         ) {
           this.entries.delete(args.environmentId);
+          void this.cleanupUnusedInjectedSkillStagingDirs([]).catch(() => {});
         }
         this.options.onProcessExit?.(info);
       },
