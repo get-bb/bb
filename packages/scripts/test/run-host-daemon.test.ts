@@ -265,7 +265,31 @@ describe("run-host-daemon auto join", () => {
     expect(requests[1]?.body).toBe(JSON.stringify({}));
   });
 
-  it("reads the server's access token for the default dev extra host", async () => {
+  it("keeps the default dev extra host inside the server's data dir", () => {
+    vi.stubEnv("BB_DATA_DIR", undefined);
+    vi.stubEnv("BB_HOST_DAEMON_PORT", "39999");
+    vi.stubEnv("BB_SERVER_URL", undefined);
+
+    const serverDataDir = runHostDaemon.resolveServerDataDir("dev");
+
+    expect(serverDataDir).toBe(
+      expectedDevDataDir({ homeDir: os.homedir(), repoRoot }),
+    );
+    expect(
+      runHostDaemon.resolveHostDaemonRuntimeEnvironment("dev").BB_DATA_DIR,
+    ).toBe(path.join(serverDataDir, "extra-host"));
+  });
+
+  it("uses an explicit data dir as the server's data dir", () => {
+    vi.stubEnv("BB_DATA_DIR", "~/bb-host-daemon-test");
+    vi.stubEnv("BB_SERVER_URL", "http://127.0.0.1:19333");
+
+    expect(runHostDaemon.resolveServerDataDir("dev")).toBe(
+      path.join(os.homedir(), "bb-host-daemon-test"),
+    );
+  });
+
+  it("reads the access token from the server's data dir", async () => {
     const serverDataDir = await makeTempDir("bb-run-host-daemon-");
     const dataDir = path.join(serverDataDir, "extra-host");
     await fs.mkdir(dataDir);
@@ -302,10 +326,34 @@ describe("run-host-daemon auto join", () => {
     const env = await runHostDaemon.maybeAddAutoJoinEnv(
       createTestRuntimeEnv({ dataDir }),
       true,
+      serverDataDir,
     );
 
     expect(authorizations).toEqual(["Bearer bbl_server-secret"]);
     expect(env.BB_HOST_ENROLL_KEY).toBe("bbde_extra_host_key");
+  });
+
+  it("does not take a parent directory's token for an explicit data dir", async () => {
+    const parentDir = await makeTempDir("bb-run-host-daemon-");
+    const dataDir = path.join(parentDir, "extra-host");
+    await fs.mkdir(dataDir);
+    await fs.writeFile(
+      path.join(parentDir, "local-access-token"),
+      "parent-secret\n",
+    );
+    const fetchMock = vi.fn(async (input: TestFetchInput) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      return new Response("", { status: url.endsWith("/health") ? 200 : 500 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      runHostDaemon.maybeAddAutoJoinEnv(
+        createTestRuntimeEnv({ dataDir }),
+        true,
+      ),
+    ).rejects.toThrow(`${dataDir}/local-access-token`);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces enroll-key request failures", async () => {
