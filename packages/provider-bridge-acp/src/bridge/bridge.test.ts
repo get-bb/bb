@@ -54,7 +54,7 @@ import type {
 } from "@bb/provider-bridge-protocol/testing";
 
 import * as agentConnection from "./agent-connection.js";
-import { handleLine } from "./bridge.js";
+import { handleLine, pendingRuntimeRequests } from "./bridge.js";
 import { ACP_BRIDGE_MCP_SERVER_NAME } from "./tool-proxy-mcp.js";
 
 const modelListResultSchema = z.object({
@@ -8224,5 +8224,153 @@ describe("acp bridge: live session state", () => {
     const { providerThreadId } = await startThread();
     await completeTurnWith(providerThreadId, "hello", executionOptions({}));
     expect(threadEventsOfType("thread/extensionState/updated")).toEqual([]);
+  });
+
+  it("honors thread/stop while turn/start is rebuilding a session without leaking an orphan session or sending a prompt", async () => {
+    const launchLog = join(workspaceDir, "rebuild-launch.log");
+    const promptLog = join(workspaceDir, "rebuild-prompt.log");
+    const baseEnv = {
+      FAKE_ACP_LOAD_SESSION: "1",
+      FAKE_ACP_SESSION_NEW_DELAY_MS: "400",
+      FAKE_ACP_LAUNCH_LOG: launchLog,
+      FAKE_ACP_PROMPT_LOG: promptLog,
+    };
+    const baseSpec = acpLaunchSpec({ envVars: baseEnv });
+    const { bbThreadId, providerThreadId } = await startThread({
+      permissionMode: "accept-edits",
+      envVars: { ...baseEnv, REBUILD_TRIGGER: "v1" },
+    });
+
+    const rebuiltOptions = executionOptions({
+      permissionMode: "accept-edits",
+      envVars: { ...baseEnv, REBUILD_TRIGGER: "v2" },
+      providerOptions: { acpLaunchSpec: baseSpec },
+    });
+    const firstTurnId = sendTurnRequest("turn/start", providerThreadId, {
+      clientRequestId: "creq_2222222222",
+      input: [{ type: "text", text: "first-after-rebuild", mentions: [] }],
+      options: rebuiltOptions,
+    });
+
+    const stopId = sendRequest("thread/stop", {
+      threadId: bbThreadId,
+      providerThreadId,
+      intent: "interrupt",
+      activeTurnId: null,
+    });
+    expect((await waitForResponse(stopId)).result).toEqual({ ok: true });
+
+    const firstResponse = await waitForResponse(firstTurnId);
+    expect(firstResponse.error).toBeDefined();
+
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 600));
+    expect(loggedPrompts(promptLog)).toEqual([]);
+    const postStopTurn = await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        clientRequestId: "creq_4444444444",
+        input: [{ type: "text", text: "must-not-run", mentions: [] }],
+        options: rebuiltOptions,
+      }),
+    );
+    expect(postStopTurn.error?.message).toBe("No active ACP session");
+  });
+
+  it("rejects concurrent turn/start while sessionOptions are being applied asynchronously", async () => {
+    const promptLog = join(workspaceDir, "opts-prompt.log");
+    const { providerThreadId } = await startThread({
+      envVars: {
+        FAKE_ACP_SESSION_OPTIONS: "1",
+        FAKE_ACP_PROMPT_LOG: promptLog,
+      },
+    });
+    const opts = {
+      ...executionOptions({}),
+      sessionOptions: { approach: "plan" },
+    };
+    const firstTurnId = sendTurnRequest("turn/start", providerThreadId, {
+      clientRequestId: "creq_5555555555",
+      input: [{ type: "text", text: "hang", mentions: [] }],
+      options: opts,
+    });
+    const secondTurnId = sendTurnRequest("turn/start", providerThreadId, {
+      clientRequestId: "creq_6666666666",
+      input: [{ type: "text", text: "concurrent-second", mentions: [] }],
+      options: opts,
+    });
+    const secondResponse = await waitForResponse(secondTurnId);
+    expect(secondResponse.error?.message).toBe("A turn is already active");
+    expect((await waitForResponse(firstTurnId)).error).toBeUndefined();
+    await stopThread(providerThreadId);
+  });
+
+  it("clears pendingRuntimeRequests when a prompt fails after a permission request or elicitation", async () => {
+    const cases = [
+      {
+        label: "permission",
+        promptText: "permission-then-prompt-error",
+        expectedError: "Injected prompt failure after permission request",
+        expectedAgentLog: '{"permissionResult":{"outcome":{"outcome":"cancelled"}}}',
+      },
+      {
+        label: "elicitation",
+        promptText: "elicitation-then-prompt-error",
+        expectedError: "Injected prompt failure after elicitation request",
+        expectedAgentLog: '{"elicitationResult":{"action":"cancel"}}',
+      },
+    ] as const;
+
+    for (const testCase of cases) {
+      const requestLog = join(workspaceDir, `${testCase.label}-err.log`);
+      const { providerThreadId } = await startThread({
+        permissionMode: "accept-edits",
+        envVars: { FAKE_ACP_REQUEST_LOG: requestLog },
+      });
+      const baseErrorCount = notifications("error").length;
+      const baseInteractionCount = output.messages.filter(
+        (message) => message.method === "interaction/request",
+      ).length;
+
+      const turnId = sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: testCase.promptText, mentions: [] }],
+        options: executionOptions({ permissionMode: "accept-edits" }),
+      });
+      expect((await waitForResponse(turnId)).error).toBeUndefined();
+
+      const forwarded = await waitFor(() => {
+        const interactions = output.messages.filter(
+          (message) => message.method === "interaction/request",
+        );
+        return interactions.length > baseInteractionCount
+          ? interactions.at(-1)
+          : undefined;
+      }, `forwarded ${testCase.label} interaction/request`);
+      expect(typeof forwarded.id).toBe("number");
+      const forwardedId = forwarded.id as number;
+
+      await waitFor(
+        () =>
+          notifications("error")
+            .slice(baseErrorCount)
+            .find((message) =>
+              String(
+                (message.params as { message?: unknown } | undefined)
+                  ?.message ?? "",
+              ).includes(testCase.expectedError),
+            ),
+        `prompt failure error notification for ${testCase.label}`,
+      );
+      await waitFor(
+        () =>
+          existsSync(requestLog) &&
+          readFileSync(requestLog, "utf8").includes(testCase.expectedAgentLog)
+            ? true
+            : undefined,
+        `cancelled ${testCase.label} response reaching agent`,
+      );
+
+      expect(pendingRuntimeRequests.has(forwardedId)).toBe(false);
+      expect(pendingRuntimeRequests.size).toBe(0);
+      await stopThread(providerThreadId);
+    }
   });
 });
