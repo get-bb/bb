@@ -3,6 +3,7 @@ import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import type { ExperimentalSidebarHeaderProps } from "@get-bb/plugin-sdk";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { PluginReplacementSlot } from "@/components/plugin/PluginReplacementSlot";
+import type { PluginSlotCrash } from "@/components/plugin/PluginSlotMount";
 import { appToast } from "@/components/ui/app-toast";
 import { useSidebar } from "@/components/ui/sidebar";
 import type { ExperimentalSidebarNavigationSlot } from "@/lib/plugin-slots";
@@ -40,7 +41,7 @@ function HeaderSlot({
   slot: ExperimentalSidebarNavigationSlot;
   original: ReactNode;
   props: ExperimentalSidebarHeaderProps;
-  onCrash?: (pluginId: string) => void;
+  onCrash?: (pluginId: string, crash: PluginSlotCrash) => void;
 }) {
   const Header = slot.headerComponent;
   if (Header === undefined) return original;
