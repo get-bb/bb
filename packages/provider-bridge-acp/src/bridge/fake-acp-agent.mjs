@@ -903,6 +903,81 @@ async function handlePrompt(message) {
       outcome = "error";
     }
     notifyUpdate(messageChunk(`permission:${outcome}`));
+  } else if (text.includes("permission-then-prompt-error")) {
+    permissionRequestCount += 1;
+    const toolCallId = `perm-err-tool-${permissionRequestCount}`;
+    void requestClient("session/request_permission", {
+      sessionId: activeSessionId,
+      toolCall: {
+        toolCallId,
+        title: "Run failing command",
+        kind: "execute",
+        rawInput: { command: "echo hi" },
+      },
+      options: [
+        { optionId: "yes", name: "Allow", kind: "allow_once" },
+        { optionId: "no", name: "Deny", kind: "reject_once" },
+      ],
+    }).then(
+      (result) => {
+        if (requestLog) {
+          appendFileSync(
+            requestLog,
+            `${JSON.stringify({ permissionResult: result })}\n`,
+          );
+        }
+      },
+      () => {},
+    );
+    await sleep(100);
+    if (activePromptId === message.id) {
+      activePromptId = null;
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: {
+          code: -32000,
+          message: "Injected prompt failure after permission request",
+        },
+      });
+    }
+    return;
+  } else if (text.includes("elicitation-then-prompt-error")) {
+    void requestClient("elicitation/create", {
+      sessionId: activeSessionId,
+      mode: "form",
+      message: "Should we continue?",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          confirm: { type: "boolean", title: "Confirm" },
+        },
+        required: ["confirm"],
+      },
+    }).then(
+      (result) => {
+        if (requestLog) {
+          appendFileSync(
+            requestLog,
+            `${JSON.stringify({ elicitationResult: result })}\n`,
+          );
+        }
+      },
+      () => {},
+    );
+    await sleep(100);
+    if (activePromptId === message.id) {
+      activePromptId = null;
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: {
+          code: -32000,
+          message: "Injected prompt failure after elicitation request",
+        },
+      });
+    }
+    return;
   } else if (text.includes("request-permission")) {
     permissionRequestCount += 1;
     const toolCallId = `perm-tool-${permissionRequestCount}`;
