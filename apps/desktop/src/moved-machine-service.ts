@@ -18,7 +18,8 @@ export type MachineInstallResult = { ok: true } | { ok: false; reason: string };
 export type KeepMovedMachineConnectedResult =
   | "existing-service"
   | "install-failed"
-  | "installed";
+  | "installed"
+  | "unsupported";
 
 interface RunMachineInstallerArgs {
   dataDir: string;
@@ -40,6 +41,7 @@ interface KeepMovedMachineConnectedArgs {
   logPath: string;
   move: DesktopServerMove;
   noticeStore: ServerMoveNoticeStore;
+  platform: NodeJS.Platform;
   showNotice(notice: ServerMovedNotice): void;
   stopLocalRuntime(): Promise<void>;
 }
@@ -116,15 +118,18 @@ export async function runMachineInstaller(
   };
 }
 
-export function formatMachineServiceFailureNotice(args: {
-  logPath: string;
-  move: DesktopServerMove;
-  reason: string;
-}): ServerMovedNotice {
-  return {
-    detail: `bb couldn't install the background service that keeps this computer connected and up to date: ${args.reason} bb tries again the next time it opens. The installer log is ${args.logPath}.`,
+async function showMachineServiceNoticeOnce(
+  args: KeepMovedMachineConnectedArgs,
+  detail: string,
+): Promise<void> {
+  if (await args.noticeStore.hasShown(args.move.moveId)) {
+    return;
+  }
+  await args.noticeStore.markShown(args.move.moveId);
+  args.showNotice({
+    detail,
     message: `This computer stays connected to ${args.move.toHostName} only while bb is open`,
-  };
+  });
 }
 
 export async function keepMovedMachineConnected(
@@ -133,6 +138,13 @@ export async function keepMovedMachineConnected(
   const existing = await args.findService();
   if (existing !== null) {
     return "existing-service";
+  }
+  if (args.platform === "win32") {
+    await showMachineServiceNoticeOnce(
+      args,
+      "On Windows, bb can't install a background service after a server move. Keep bb open to use this computer as a machine.",
+    );
+    return "unsupported";
   }
   await args.stopLocalRuntime();
   const result = await args.install();
@@ -145,15 +157,9 @@ export async function keepMovedMachineConnected(
   args.logInfo(
     `[desktop] could not install the background service for this computer: ${result.reason}`,
   );
-  if (!(await args.noticeStore.hasShown(args.move.moveId))) {
-    await args.noticeStore.markShown(args.move.moveId);
-    args.showNotice(
-      formatMachineServiceFailureNotice({
-        logPath: args.logPath,
-        move: args.move,
-        reason: result.reason,
-      }),
-    );
-  }
+  await showMachineServiceNoticeOnce(
+    args,
+    `bb couldn't install the background service that keeps this computer connected and up to date: ${result.reason} bb tries again the next time it opens. The installer log is ${args.logPath}.`,
+  );
   return "install-failed";
 }

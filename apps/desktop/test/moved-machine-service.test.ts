@@ -60,6 +60,7 @@ async function writeFakeInstaller(dir: string): Promise<string> {
 function createHarness(args: {
   dir: string;
   install: () => Promise<MachineInstallResult>;
+  platform: NodeJS.Platform;
   service: string | null;
 }) {
   const events: string[] = [];
@@ -77,6 +78,7 @@ function createHarness(args: {
         logInfo: () => undefined,
         logPath: join(args.dir, "install-machine-service.log"),
         move: MOVE,
+        platform: args.platform,
         noticeStore: createServerMoveNoticeStore({
           storagePath: join(args.dir, "machine-service-notice.json"),
         }),
@@ -156,6 +158,7 @@ describe("keepMovedMachineConnected", () => {
     const harness = createHarness({
       dir,
       install: async () => ({ ok: true }),
+      platform: "darwin",
       service: "/Users/me/Library/LaunchAgents/app.getbb.host-daemon.me.plist",
     });
 
@@ -163,11 +166,34 @@ describe("keepMovedMachineConnected", () => {
     expect(harness.events).toEqual([]);
   });
 
+  it("keeps the Windows runtime and explains the limitation once per move", async () => {
+    const harness = createHarness({
+      dir: await createTempDir(),
+      install: async () => ({ ok: true }),
+      platform: "win32",
+      service: null,
+    });
+
+    await harness.keep();
+    await harness.keep();
+
+    expect(harness.events).toEqual([]);
+    expect(harness.notices).toEqual([
+      {
+        detail:
+          "On Windows, bb can't install a background service after a server move. Keep bb open to use this computer as a machine.",
+        message:
+          "This computer stays connected to Studio desktop only while bb is open",
+      },
+    ]);
+  });
+
   it("stops the app's own runtime before installing the service", async () => {
     const dir = await createTempDir();
     const harness = createHarness({
       dir,
       install: async () => ({ ok: true }),
+      platform: "linux",
       service: null,
     });
 
@@ -184,6 +210,7 @@ describe("keepMovedMachineConnected", () => {
         ok: false,
         reason: "Node.js 20.18.1 is too old.",
       }),
+      platform: "linux",
       service: null,
     });
 
