@@ -644,7 +644,7 @@ export async function createWorktree(
   }
 
   throwIfProvisionAborted(args.signal);
-  if (branchName !== null)
+  if (branchName !== null && args.branchMode === "reset")
     await removeAbandonedAttemptWorktree({
       sourcePath: args.sourcePath,
       ownWorktreesRoot: args.ownWorktreesRoot,
